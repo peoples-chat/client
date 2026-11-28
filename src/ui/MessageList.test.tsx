@@ -1,18 +1,22 @@
-// Issue 123: every message shows something, also the ones the app can't render yet.
+// What a chat shows for a message: one the app can't render yet (#123), and one its sender edited
+// or deleted, or that never reached the chat (#122). Rendered to markup, without a browser.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Message } from "../core/types";
-import { MessageBubble } from "./MessageList";
+import { MessageBubble, MessageList } from "./MessageList";
 import { messageSummary, quoteSummary } from "./messageContent";
 
-const message = (extra: Partial<Message>): Message => ({
-  id: "m1",
+const message = (id: string, extra: Partial<Message> = {}): Message => ({
+  id,
   direction: "in",
-  text: "",
-  sentAt: Date.UTC(2026, 10, 28, 12),
+  text: `Text of ${id}`,
+  sentAt: 1_795_300_000_000,
   transport: "internet",
   ...extra,
 });
+
+/** A message without text, changed by `extra`. */
+const unshown = (extra: Partial<Message>): Message => message("m1", { text: "", ...extra });
 
 /** The bubble as static HTML. The tests run without a DOM, so they read it by `data-testid`. */
 function render(shown: Message): string {
@@ -53,7 +57,7 @@ function byTestId(html: string, id: string, attribute?: string): string[] {
 
 describe("issue 123: messages the app can't show", () => {
   it("names a photo and shows its caption", () => {
-    const shown = render(message({ placeholder: "photo", text: "The view from the hill" }));
+    const shown = render(unshown({ placeholder: "photo", text: "The view from the hill" }));
     expect(byTestId(shown, "message-placeholder")).toEqual(["Photopeoples.chat can't show this yet"]);
     expect(byTestId(shown, "message-text")).toEqual(["The view from the hill"]);
   });
@@ -64,21 +68,21 @@ describe("issue 123: messages the app can't show", () => {
       ["poll", "Poll"],
       ["unsupported", "Unsupported message"],
     ] as const) {
-      const shown = render(message({ placeholder }));
+      const shown = render(unshown({ placeholder }));
       expect(byTestId(shown, "message-placeholder")[0]).toContain(label);
       expect(byTestId(shown, "message-text")).toEqual([]);
     }
   });
 
   it("shows a chat event as a line, not a bubble", () => {
-    const shown = render(message({ placeholder: "chatEvent", text: "Bea left the chat" }));
+    const shown = render(unshown({ placeholder: "chatEvent", text: "Bea left the chat" }));
     expect(byTestId(shown, "message-chat-event")).toEqual(["Bea left the chat"]);
-    expect(byTestId(shown, "message")).toEqual([]);
+    expect(byTestId(shown, "message-m1")).toEqual([]);
   });
 
   it("shows reactions on their message, with a count", () => {
     const shown = render(
-      message({
+      unshown({
         text: "Shall we meet?",
         direction: "out",
         delivery: "sent",
@@ -94,20 +98,20 @@ describe("issue 123: messages the app can't show", () => {
 
   it("shows the quote a reply answers, and says when it is not available", () => {
     const mine = render(
-      message({ text: "Three works", replyTo: { messageId: "m0", direction: "out", text: "Shall we meet at three?" } }),
+      unshown({ text: "Three works", replyTo: { messageId: "m0", direction: "out", text: "Shall we meet at three?" } }),
     );
     expect(byTestId(mine, "message-quote")).toEqual(["YouShall we meet at three?"]);
     expect(byTestId(mine, "message-text")).toEqual(["Three works"]);
 
-    const theirs = render(message({ text: "Nice", replyTo: { messageId: "m0", direction: "in", text: "", placeholder: "photo" } }));
+    const theirs = render(unshown({ text: "Nice", replyTo: { messageId: "m0", direction: "in", text: "", placeholder: "photo" } }));
     expect(byTestId(theirs, "message-quote")).toEqual(["Bea HolmPhoto"]);
 
-    const gone = render(message({ text: "What?", replyTo: { messageId: "m0", text: "" } }));
+    const gone = render(unshown({ text: "What?", replyTo: { messageId: "m0", text: "" } }));
     expect(byTestId(gone, "message-quote")).toEqual(["Message not available"]);
   });
 
   it("doesn't credit the contact with a quote in a group chat, where anyone can have written it", () => {
-    const reply = message({
+    const reply = unshown({
       text: "Agreed",
       sender: { publicKey: "c".repeat(64), name: "Cy Berg" },
       replyTo: { messageId: "m0", direction: "in", text: "Shall we meet?" },
@@ -119,10 +123,50 @@ describe("issue 123: messages the app can't show", () => {
   });
 
   it("sums a message up in one line for the chat list", () => {
-    expect(messageSummary(message({ text: "Hello" }))).toBe("Hello");
-    expect(messageSummary(message({ placeholder: "photo", text: "Look" }))).toBe("Photo: Look");
-    expect(messageSummary(message({ placeholder: "sticker" }))).toBe("Sticker");
-    expect(messageSummary(message({ placeholder: "chatEvent", text: "" }))).toBe("Chat update");
+    expect(messageSummary(unshown({ text: "Hello" }))).toBe("Hello");
+    expect(messageSummary(unshown({ placeholder: "photo", text: "Look" }))).toBe("Photo: Look");
+    expect(messageSummary(unshown({ placeholder: "sticker" }))).toBe("Sticker");
+    expect(messageSummary(unshown({ placeholder: "chatEvent", text: "" }))).toBe("Chat update");
+    expect(messageSummary(unshown({ deleted: true }))).toBe("This message was deleted.");
     expect(quoteSummary({ messageId: "m0", text: "" })).toBe("Message not available");
+  });
+});
+
+/** The markup of a chat with the one message `shown`. */
+function rendered(shown: Message): string {
+  const html = renderToStaticMarkup(<MessageList messages={[shown]} />);
+  expect(html).toContain(`data-testid="message-${shown.id}"`);
+  return html;
+}
+
+describe("issue 122: MessageList", () => {
+  it("shows an edited message with its new text and an edited mark", () => {
+    const html = rendered(message("m1", { text: "Meet at the new mill", edited: true }));
+    expect(html).toContain('data-state="edited"');
+    expect(html).toContain("Meet at the new mill");
+    expect(html).toContain('data-testid="message-edited"');
+  });
+
+  it("shows a deleted message as deleted, without text or an edited mark", () => {
+    const html = rendered(message("m1", { text: "", deleted: true, edited: true }));
+    expect(html).toContain('data-state="deleted"');
+    expect(html).toContain("This message was deleted.");
+    expect(html).not.toContain('data-testid="message-edited"');
+  });
+
+  it("shows a withdrawn message of the user's as not delivered, not as sent", () => {
+    const html = rendered(message("m1", { direction: "out", delivery: "sent", withdrawn: true, text: "See you there." }));
+    expect(html).toContain('data-state="withdrawn"');
+    expect(html).toContain("See you there.");
+    expect(html).toContain('data-testid="message-not-delivered"');
+    expect(html).toContain('data-testid="message-withdrawn-note"');
+    expect(html).not.toContain('aria-label="Sent"');
+  });
+
+  it("shows a plain message as it was", () => {
+    const html = rendered(message("m1", { direction: "out", delivery: "sent" }));
+    expect(html).not.toContain("data-state=");
+    expect(html).toContain('aria-label="Sent"');
+    expect(html).not.toContain('data-testid="message-not-delivered"');
   });
 });

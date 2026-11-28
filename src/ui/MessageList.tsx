@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { radioBytes } from "../core/radio";
 import { RADIO_TEXT_LIMIT, type DeliveryState, type Message, type Quote } from "../core/types";
-import { formatDay, formatTime, sameDay } from "./format";
+import { formatDay, formatTime, sameDay, shownText } from "./format";
 import { Icon } from "./Icon";
 import { messageSummary, PLACEHOLDER_ICONS, PLACEHOLDER_LABELS, quoteSummary, reactionLabel } from "./messageContent";
 import styles from "./MessageList.module.css";
@@ -61,7 +61,15 @@ export function MessageList({ messages, empty, onCancel, byRadio = false, contac
             <div className={styles.day}>{formatDay(message.sentAt, now)}</div>
           )}
           <MessageBubble message={message} contactName={contactName} />
-          {message.direction === "out" && message.delivery === "timedOut" && (
+          {message.withdrawn && !message.deleted && (
+            <p
+              className={`${styles.waiting} ${message.direction === "in" ? styles.noteIn : ""}`}
+              data-testid="message-withdrawn-note"
+            >
+              {WITHDRAWN_NOTE}
+            </p>
+          )}
+          {message.direction === "out" && message.delivery === "timedOut" && !message.withdrawn && (
             <p className={styles.waiting}>Not confirmed by radio. It goes by internet once a relay is back.</p>
           )}
           {message.cancellable && onCancel && (
@@ -81,6 +89,7 @@ export function MessageBubble({ message, contactName }: { message: Message; cont
   // Radio messages say so, in the radio colour (#48). Internet is the usual way and says nothing.
   const radio = message.transport === "radio";
   const { placeholder, replyTo, reactions = [] } = message;
+  const state = message.deleted ? "deleted" : message.withdrawn ? "withdrawn" : message.edited ? "edited" : undefined;
   // A change to the chat itself is a line in the chat, not something someone said (#123).
   if (placeholder === "chatEvent") {
     return (
@@ -92,8 +101,11 @@ export function MessageBubble({ message, contactName }: { message: Message; cont
   return (
     <div className={`${styles.message} ${outgoing ? styles.outSide : styles.inSide}`}>
       <div
-        className={`${styles.bubble} ${outgoing ? styles.out : styles.in} ${radio ? styles.radio : ""}`}
-        data-testid="message"
+        className={`${styles.bubble} ${outgoing ? styles.out : styles.in} ${radio ? styles.radio : ""} ${
+          message.deleted ? styles.deleted : ""
+        } ${message.withdrawn ? styles.withdrawn : ""}`}
+        data-testid={`message-${message.id}`}
+        data-state={state}
       >
         {message.sender && !outgoing && (
           <div className={styles.sender} data-testid="message-sender">
@@ -110,9 +122,9 @@ export function MessageBubble({ message, contactName }: { message: Message; cont
             </div>
           </div>
         )}
-        {message.text && (
+        {(message.text || message.deleted) && (
           <div className={styles.text} data-testid="message-text">
-            {message.text}
+            {shownText(message)}
           </div>
         )}
         <div className={styles.meta}>
@@ -122,8 +134,21 @@ export function MessageBubble({ message, contactName }: { message: Message; cont
               Radio
             </span>
           )}
+          {message.edited && !message.deleted && (
+            <span className={styles.edited} data-testid="message-edited">
+              Edited
+            </span>
+          )}
           <time dateTime={new Date(message.sentAt).toISOString()}>{formatTime(message.sentAt)}</time>
-          {outgoing && message.delivery && <Delivery state={message.delivery} radio={radio} />}
+          {/* A withdrawn message never reached the chat, whatever the relay said (#122). */}
+          {outgoing && message.delivery && !message.withdrawn && !message.deleted && (
+            <Delivery state={message.delivery} radio={radio} />
+          )}
+          {message.withdrawn && !message.deleted && (
+            <span role="img" aria-label="Not delivered" className={styles.delivery} data-testid="message-not-delivered">
+              <Icon name="info" size={15} strokeWidth={2} />
+            </span>
+          )}
         </div>
       </div>
       {reactions.length > 0 && (
@@ -173,6 +198,9 @@ function WaitingNote({ tooLongForRadio, onCancel }: { tooLongForRadio: boolean; 
     </div>
   );
 }
+
+/** Under a message that lost a race between two versions of the chat's state (#122). */
+const WITHDRAWN_NOTE = "Not delivered. This message didn't reach the chat.";
 
 const DELIVERY_LABELS: Record<DeliveryState, string> = {
   waiting: "Waiting to send",

@@ -826,6 +826,7 @@ impl Core {
                     confirm_by: Some(due(wait)),
                     timed_out: false,
                     kept_at: now_ms(),
+                    deleted: false,
                     expires_at: message.expires_at,
                     expired: false,
                 };
@@ -1068,6 +1069,7 @@ impl Core {
             confirm_by: None,
             timed_out: false,
             kept_at: now_ms(),
+            deleted: false,
             expires_at: message.expires_at,
             expired: false,
         });

@@ -1,4 +1,5 @@
 import type { Message, Placeholder, Quote } from "../core/types";
+import { shownText } from "./format";
 import type { IconName } from "./Icon";
 
 /** What a message the app can't show yet is called (#123). */
@@ -27,9 +28,13 @@ export const PLACEHOLDER_ICONS: Record<Placeholder, IconName> = {
 /** A quoted message that is deleted, or never reached this device. */
 export const QUOTE_UNAVAILABLE = "Message not available";
 
-/** One line for a message: its text, or what it is and its caption. For the chat list and quotes. */
-export function messageSummary(message: Pick<Message, "text" | "placeholder">): string {
+/**
+ * One line for a message: its text, or what it is and its caption, or that it was deleted (#122).
+ * For the chat list and quotes.
+ */
+export function messageSummary(message: Pick<Message, "text" | "placeholder" | "deleted">): string {
   const { text, placeholder } = message;
+  if (message.deleted) return shownText(message);
   if (!placeholder) return text;
   if (placeholder === "chatEvent") return text || PLACEHOLDER_LABELS.chatEvent;
   return text ? `${PLACEHOLDER_LABELS[placeholder]}: ${text}` : PLACEHOLDER_LABELS[placeholder];

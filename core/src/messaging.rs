@@ -277,6 +277,13 @@ pub struct TextMessage {
     pub sent_at: u64,
     /// Outgoing only: a relay has acknowledged it.
     pub acknowledged: bool,
+    /// The sender changed its text since sending it (#122). `text` is the latest.
+    pub edited: bool,
+    /// The sender deleted it for everyone (#122). MDK has emptied `text`.
+    pub deleted: bool,
+    /// It lost a race between two versions of the chat's state, so it never reached the chat
+    /// (#122).
+    pub withdrawn: bool,
     /// When it disappears, in milliseconds since the Unix epoch (whole seconds), if it was sent
     /// while the chat's messages disappear (#124). MDK pins it to the message: the sender's
     /// clock when it was sent, plus the chat's timer then.
@@ -331,24 +338,35 @@ const POLL_KIND: u64 = 1_068;
 const THREAD_KIND: u64 = 1_111;
 const GROUP_SYSTEM_KIND: u64 = 1_210;
 
-/// The message in `record` as the account `account_hex` sees it, unless it is one the core keeps
-/// out of the chat: its own app events (an invitation's token, a radio address record), a
-/// deleted message, or one withdrawn when the chat's state was settled. Anything else shows,
-/// as text or as a [`Placeholder`] (#123).
+/// The message in `record` as the account `account_hex` sees it, unless it is one of the core's
+/// own app events: an invitation's token or a radio address record. Anything else shows, as text
+/// or as a [`Placeholder`] (#123). A deleted message shows as deleted, without its text, its
+/// quote or what it was: MDK no longer tells (#122).
 fn text_message(account_hex: &str, record: &TimelineMessageRecord) -> Option<TextMessage> {
     let outgoing = match record.direction.as_str() {
         "sent" => true,
         "received" => false,
         _ => return None,
     };
-    // A message no relay would take stays: MDK keeps it, and it shows as not sent yet.
-    let withdrawn = record
-        .invalidation_status
-        .as_deref()
-        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED);
-    if matches!(record.kind, INVITE_TOKEN_KIND | RADIO_ADDRESS_KIND) || record.deleted || withdrawn
-    {
+    if matches!(record.kind, INVITE_TOKEN_KIND | RADIO_ADDRESS_KIND) {
         return None;
+    }
+    if record.deleted {
+        return Some(TextMessage {
+            chat_id: record.group_id_hex.clone(),
+            id: record.message_id_hex.clone(),
+            outgoing,
+            sender_hex: record.sender.clone(),
+            sent_at: record.timeline_at.saturating_mul(1000),
+            acknowledged: outgoing
+                && (record.source_message_id_hex.is_some() || record.recipient_confirmed),
+            deleted: true,
+            withdrawn: is_withdrawn(record),
+            expires_at: record
+                .retention_expires_at
+                .map(|seconds| seconds.saturating_mul(1000)),
+            ..TextMessage::default()
+        });
     }
     let placeholder = placeholder(
         record.kind,
@@ -380,6 +398,9 @@ fn text_message(account_hex: &str, record: &TimelineMessageRecord) -> Option<Tex
         sent_at: record.timeline_at.saturating_mul(1000),
         acknowledged: outgoing
             && (record.source_message_id_hex.is_some() || record.recipient_confirmed),
+        edited: !record.deleted && record.edit.is_some(),
+        deleted: record.deleted,
+        withdrawn: is_withdrawn(record),
         expires_at: record
             .retention_expires_at
             .map(|seconds| seconds.saturating_mul(1000)),
@@ -510,6 +531,16 @@ fn reactions(account_hex: &str, summary: &marmot_app::TimelineReactionSummary) -
     reactions
 }
 
+/// Whether MDK withdrew `record` when the chat's state was settled: it was on the losing side
+/// of two versions of the chat's state. A message no relay would take isn't: MDK keeps it, and
+/// it shows as not sent yet.
+fn is_withdrawn(record: &TimelineMessageRecord) -> bool {
+    record
+        .invalidation_status
+        .as_deref()
+        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED)
+}
+
 /// An invitation's token that the other person sent in a chat (#95).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InviteToken {
@@ -551,10 +582,51 @@ pub enum ChatItem {
     Text(TextMessage),
     InviteToken(InviteToken),
     RadioAddress(RadioAddressItem),
+    /// MDK took a message out of the chat's timeline, other than for its time being up (#122).
+    Removed(RemovedMessage),
     /// MDK deleted the message `message_id` because its time was up (#124).
     Expired {
         message_id: String,
     },
+}
+
+/// A message MDK took out of a chat's timeline, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedMessage {
+    pub chat_id: String,
+    pub id: String,
+    pub removal: Removal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// It lost a race between two versions of the chat's state: it never reached the chat.
+    Withdrawn,
+    /// It is gone from this device: the user discarded an own message that reached no one.
+    Gone,
+}
+
+/// The removal in `change`, unless it is something else. `NoLongerMatchesQuery` is about the
+/// subscription's query, which asks for every message, not about the message. `Pruned` is an
+/// expired message, which [`ChatItem::Expired`] takes (#124).
+fn removed_message(chat_id: &str, change: &TimelineMessageChange) -> Option<RemovedMessage> {
+    let TimelineMessageChange::Remove {
+        message_id_hex,
+        reason,
+    } = change
+    else {
+        return None;
+    };
+    let removal = match reason {
+        TimelineRemoveReason::Invalidated => Removal::Withdrawn,
+        TimelineRemoveReason::Cleared => Removal::Gone,
+        TimelineRemoveReason::Pruned | TimelineRemoveReason::NoLongerMatchesQuery => return None,
+    };
+    Some(RemovedMessage {
+        chat_id: chat_id.to_owned(),
+        id: message_id_hex.clone(),
+        removal,
+    })
 }
 
 fn chat_item(account_hex: &str, record: &TimelineMessageRecord) -> Option<ChatItem> {
@@ -589,19 +661,25 @@ impl ChatItems {
                     );
                 }
                 RuntimeTimelineMessageUpdate::Projection(projection) => {
+                    let chat_id = &projection.update.group_id_hex;
                     for change in &projection.update.timeline_changes {
                         match change {
                             TimelineMessageChange::Upsert { message, .. } => {
                                 self.ready.extend(chat_item(&self.account_hex, message));
                             }
-                            // The retention sweep deleted it (#124). Deletions are #122's.
+                            // The retention sweep deleted it (#124).
                             TimelineMessageChange::Remove {
                                 message_id_hex,
                                 reason: TimelineRemoveReason::Pruned,
                             } => self.ready.push_back(ChatItem::Expired {
                                 message_id: message_id_hex.clone(),
                             }),
-                            TimelineMessageChange::Remove { .. } => {}
+                            // Withdrawn, or gone from this device otherwise (#122).
+                            TimelineMessageChange::Remove { .. } => {
+                                self.ready.extend(
+                                    removed_message(chat_id, change).map(ChatItem::Removed),
+                                );
+                            }
                         }
                     }
                 }
@@ -1642,9 +1720,10 @@ fn profile_name(profile: &UserProfileMetadata) -> Option<String> {
 mod tests {
     use super::{
         ChatForm, DEFAULT_RELAYS, GROUP_SYSTEM_KIND, INVITE_TOKEN_KIND, LOCAL_PUBLISH_FAILED,
-        POLL_KIND, Placeholder, Quote, RADIO_ADDRESS_KIND, TextMessage, TimelineMessageRecord,
-        WHITE_NOISE_RELAYS, canonical_relay, chat_media_servers, direct_chat, directory_relays,
-        lookup_relays, profile_copy_relays, text_message,
+        POLL_KIND, Placeholder, Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage, TextMessage,
+        TimelineMessageChange, TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS,
+        canonical_relay, chat_media_servers, direct_chat, directory_relays, lookup_relays,
+        profile_copy_relays, removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -1705,6 +1784,132 @@ mod tests {
         let chat = direct_chat(&me, &removed);
         assert_eq!(chat.form, ChatForm::Direct);
         assert!(!chat.active);
+    }
+
+    /// A chat message as MDK records it, with `change` made to its JSON.
+    fn chat_record(change: impl FnOnce(&mut serde_json::Value)) -> TimelineMessageRecord {
+        let mut json = serde_json::json!({
+            "message_id_hex": "aa".repeat(32),
+            "source_message_id_hex": "bb".repeat(32),
+            "source_epoch": 3,
+            "retention_seconds": null,
+            "retention_expires_at": null,
+            "direction": "received",
+            "group_id_hex": "cc".repeat(16),
+            "sender": "dd".repeat(32),
+            "plaintext": "Meet at the old mill",
+            "kind": 9,
+            "tags": [],
+            "timeline_at": 1_795_300_000,
+            "received_at": 1_795_300_001,
+            "reply_to_message_id_hex": null,
+            "reply_preview": null,
+            "media": null,
+            "agent_text_stream": null,
+            "reactions": { "by_emoji": {}, "user_reactions": [] },
+            "deleted": false,
+            "deleted_by_message_id_hex": null,
+            "invalidation_status": null,
+        });
+        change(&mut json);
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn issue_122_edits_deletions_and_withdrawals_are_read_from_mdk() {
+        let plain = text_message(ME, &chat_record(|_| {})).unwrap();
+        assert!(!plain.edited && !plain.deleted && !plain.withdrawn);
+        assert_eq!(plain.text, "Meet at the old mill");
+
+        // An edit: MDK puts the new text in the record and sums the edits up.
+        let edited = text_message(
+            ME,
+            &chat_record(|json| {
+                json["plaintext"] = "Meet at the new mill".into();
+                json["edit"] = serde_json::json!({
+                    "edit_count": 1,
+                    "latest_edit_message_id_hex": "ee".repeat(32),
+                    "edited_at": 1_795_300_060,
+                });
+            }),
+        )
+        .unwrap();
+        assert!(edited.edited && !edited.deleted);
+        assert_eq!(edited.text, "Meet at the new mill");
+
+        // A deletion: MDK empties the text. The message stays, as deleted.
+        let deleted = text_message(
+            ME,
+            &chat_record(|json| {
+                json["plaintext"] = "".into();
+                json["deleted"] = true.into();
+                json["deleted_by_message_id_hex"] = "ff".repeat(32).into();
+            }),
+        )
+        .unwrap();
+        assert!(deleted.deleted && !deleted.edited);
+        assert_eq!(deleted.text, "");
+
+        // Withdrawn when the chat's state was settled: the engine's reason.
+        for reason in [
+            "LosingBranch",
+            "BeyondAnchor",
+            "SupersededByBranchSelection",
+        ] {
+            let withdrawn = text_message(
+                ME,
+                &chat_record(|json| {
+                    json["direction"] = "sent".into();
+                    json["invalidation_status"] = reason.into();
+                }),
+            )
+            .unwrap();
+            assert!(withdrawn.withdrawn, "{reason}");
+            assert!(withdrawn.outgoing);
+        }
+        // A message no relay would take is not withdrawn: it waits to go again.
+        let failed = text_message(
+            ME,
+            &chat_record(|json| {
+                json["direction"] = "sent".into();
+                json["invalidation_status"] = "local_publish_failed".into();
+            }),
+        )
+        .unwrap();
+        assert!(!failed.withdrawn);
+    }
+
+    #[test]
+    fn issue_122_removals_say_whether_the_message_was_withdrawn_or_is_gone() {
+        let chat = "cc".repeat(16);
+        let remove = |reason| TimelineMessageChange::Remove {
+            message_id_hex: "aa".repeat(32),
+            reason,
+        };
+        let removed = |removal| {
+            Some(RemovedMessage {
+                chat_id: chat.clone(),
+                id: "aa".repeat(32),
+                removal,
+            })
+        };
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Invalidated)),
+            removed(Removal::Withdrawn)
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Cleared)),
+            removed(Removal::Gone)
+        );
+        // An expired message is #124's: `ChatItem::Expired` takes it.
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Pruned)),
+            None
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::NoLongerMatchesQuery)),
+            None
+        );
     }
 
     #[test]
@@ -1888,7 +2093,7 @@ mod tests {
     }
 
     #[test]
-    fn issue_123_the_apps_own_events_and_removed_messages_stay_hidden() {
+    fn issue_123_the_apps_own_events_stay_hidden() {
         for direction in ["sent", "received"] {
             for kind in [INVITE_TOKEN_KIND, RADIO_ADDRESS_KIND] {
                 assert_eq!(
@@ -1897,11 +2102,31 @@ mod tests {
                 );
             }
         }
-        assert_eq!(shown(serde_json::json!({ "deleted": true })), None);
+        // A deleted photo, reply or poll shows as deleted (#122), with nothing of what it was.
+        let deleted = shown(serde_json::json!({
+            "kind": POLL_KIND,
+            "plaintext": "",
+            "deleted": true,
+            "media": { "imeta": [["imeta", "m image/jpeg"]] },
+            "reply_to_message_id_hex": "m0",
+            "reactions": { "by_emoji": { "+": [ME] }, "user_reactions": [] },
+        }))
+        .unwrap();
+        assert!(deleted.deleted);
         assert_eq!(
-            shown(serde_json::json!({ "invalidation_status": "LosingBranch" })),
-            None
+            (
+                deleted.text.as_str(),
+                deleted.placeholder,
+                &deleted.reply_to
+            ),
+            ("", None, &None)
         );
+        assert!(deleted.reactions.is_empty());
+        // A withdrawn one shows as withdrawn (#122), as what it was.
+        let withdrawn =
+            shown(serde_json::json!({ "invalidation_status": "LosingBranch" })).unwrap();
+        assert!(withdrawn.withdrawn);
+        assert_eq!(withdrawn.text, "Hello");
         // One that no relay took stays, and shows as not sent yet.
         let failed = shown(serde_json::json!({
             "direction": "sent",
