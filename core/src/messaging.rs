@@ -21,11 +21,11 @@ use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_app::{
     AccountSetupReadiness, AccountSetupRequest, AppError, AppGroupLifecycleState, AppGroupMlsState,
     AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MarmotDeployment,
-    RelayLiveness, RelayLivenessStatus, RetentionSweepStatus, RuntimeChatsSubscription,
-    RuntimeRelayLivenessSubscription, RuntimeTimelineMessageUpdate,
-    RuntimeTimelineMessagesSubscription, SelfMembership, TimelineMessageChange,
-    TimelineMessageQuery, TimelineMessageRecord, TimelinePagination, TimelineRemoveReason,
-    UserProfileMetadata,
+    PendingWelcomeDelivery, RelayLiveness, RelayLivenessStatus, RetentionSweepStatus,
+    RuntimeChatsSubscription, RuntimeEventsSubscription, RuntimeRelayLivenessSubscription,
+    RuntimeTimelineMessageUpdate, RuntimeTimelineMessagesSubscription, SelfMembership,
+    TimelineMessageChange, TimelineMessageQuery, TimelineMessageRecord, TimelinePagination,
+    TimelineRemoveReason, UserProfileMetadata,
 };
 use nostr::types::RelayUrl;
 
@@ -67,10 +67,11 @@ static SENDS: AtomicU64 = AtomicU64::new(0);
 /// Relays for new accounts unless the app is built with others (#18). New accounts publish their
 /// relay lists, profile and KeyPackage here.
 ///
-/// These are public, general-purpose relays. Who runs the project's own relays is decided later
-/// (#11). They don't make accounts made here findable from White Noise: it looks a contact's
-/// relay lists up only on its own relays (#22), and that stays to be decided (#76).
+/// The project's own relay (#90, `relay/`), then three public, general-purpose relays. No two
+/// share an operator. They don't make accounts made here findable from White Noise: it looks a
+/// contact's relay lists up only on its own relays (#22), and that stays to be decided (#76).
 pub const DEFAULT_RELAYS: &[&str] = &[
+    PEOPLES_CHAT_RELAY,
     "wss://relay.damus.io",
     "wss://nos.lol",
     "wss://relay.primal.net",
@@ -138,9 +139,11 @@ pub fn lookup_relays(relays: &[String]) -> Vec<String> {
     only_on_defaults(relays, WHITE_NOISE_RELAYS)
 }
 
-/// Relays the project runs, which the interface shows as run by peoples.chat (#88). None yet:
-/// who runs the project's relays is decided later (#11).
-pub const PROJECT_RELAYS: &[&str] = &[];
+/// The relay the project runs and pays for (#90). Its configuration is in `relay/`.
+pub const PEOPLES_CHAT_RELAY: &str = "wss://relay.peoples.chat";
+
+/// Relays the project runs, which the interface shows as run by peoples.chat (#88).
+pub const PROJECT_RELAYS: &[&str] = &[PEOPLES_CHAT_RELAY];
 
 /// Where the core keeps its messaging data and which relays it starts with.
 #[derive(Clone, Debug)]
@@ -727,6 +730,57 @@ fn direct_chat(account_hex: &str, record: &AppGroupRecord) -> DirectChat {
         // Marmot: 0 means off (message-retention-v1).
         disappear_after: Some(record.message_retention.disappearing_message_secs)
             .filter(|secs| *secs > 0),
+    }
+}
+
+/// An invitation to a chat, an MLS Welcome, that MDK could not deliver to the other person's
+/// inbox relays yet (#126). MDK keeps it and can send it again; it lists it until a relay has
+/// taken it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndeliveredInvitation {
+    /// The chat it invites to.
+    pub chat_id: String,
+    /// MDK's handle for sending it again.
+    pub message_id: String,
+    /// When MDK recorded that it couldn't deliver it, in milliseconds since the Unix epoch.
+    pub since: u64,
+    /// A relay refused it as too large. MDK says nothing more specific about a failure.
+    pub too_large: bool,
+}
+
+fn undelivered_invitation(pending: PendingWelcomeDelivery) -> UndeliveredInvitation {
+    UndeliveredInvitation {
+        chat_id: pending.group_id_hex,
+        message_id: pending.message_id_hex,
+        // MDK records seconds.
+        since: pending.recorded_at.saturating_mul(1000),
+        too_large: pending.size_class.is_some(),
+    }
+}
+
+/// MDK's notices that an invitation the account sent could not be delivered (#126). MDK sends
+/// each notice once per run of the app, and drops notices a slow listener missed, so they say
+/// when to read [`Messaging::undelivered_invitations`] again rather than standing on their own.
+pub struct InvitationFailures {
+    account_hex: String,
+    subscription: RuntimeEventsSubscription,
+}
+
+impl InvitationFailures {
+    /// The chat of the next invitation that could not be delivered. `None` once messaging has
+    /// stopped.
+    pub async fn next(&mut self) -> Option<String> {
+        loop {
+            if let MarmotAppEvent::WelcomeDeliveryPending {
+                account_id_hex,
+                group_id,
+                ..
+            } = self.subscription.recv().await?
+                && account_id_hex == self.account_hex
+            {
+                return Some(group_id.to_string());
+            }
+        }
     }
 }
 
@@ -1464,6 +1518,43 @@ impl Messaging {
         })
     }
 
+    /// The invitations the account sent that haven't reached the other person's inbox relays yet,
+    /// oldest first (#126). Right after a chat starts, this waits for the invitation's first
+    /// attempt.
+    pub async fn undelivered_invitations(
+        &self,
+        account_hex: &str,
+    ) -> Result<Vec<UndeliveredInvitation>, MessagingError> {
+        Ok(self
+            .runtime
+            .pending_welcome_deliveries(account_hex)
+            .await?
+            .into_iter()
+            .map(undelivered_invitation)
+            .collect())
+    }
+
+    /// Sends an invitation that couldn't be delivered again, the same one: nothing in the chat
+    /// changes (#126). Fails if no relay takes it this time either; MDK then keeps it listed.
+    pub async fn redeliver_invitation(
+        &self,
+        account_hex: &str,
+        message_id: &str,
+    ) -> Result<(), MessagingError> {
+        self.runtime
+            .redeliver_welcome(account_hex, message_id)
+            .await?;
+        Ok(())
+    }
+
+    /// Follows MDK's notices about the account's invitations that couldn't be delivered (#126).
+    pub fn follow_invitation_failures(&self, account_hex: &str) -> InvitationFailures {
+        InvitationFailures {
+            account_hex: account_hex.to_owned(),
+            subscription: self.runtime.subscribe_events(),
+        }
+    }
+
     /// Follows the account's connections to its relays: the relays its relay lists name and the
     /// ones it was set up with. Relays that only a chat names aren't among them.
     pub async fn follow_relays(&self, account_hex: &str) -> Result<RelayLinks, MessagingError> {
@@ -1720,10 +1811,10 @@ fn profile_name(profile: &UserProfileMetadata) -> Option<String> {
 mod tests {
     use super::{
         ChatForm, DEFAULT_RELAYS, GROUP_SYSTEM_KIND, INVITE_TOKEN_KIND, LOCAL_PUBLISH_FAILED,
-        POLL_KIND, Placeholder, Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage, TextMessage,
-        TimelineMessageChange, TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS,
-        canonical_relay, chat_media_servers, direct_chat, directory_relays, lookup_relays,
-        profile_copy_relays, removed_message, text_message,
+        POLL_KIND, PROJECT_RELAYS, Placeholder, Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage,
+        TextMessage, TimelineMessageChange, TimelineMessageRecord, TimelineRemoveReason,
+        WHITE_NOISE_RELAYS, canonical_relay, chat_media_servers, direct_chat, directory_relays,
+        lookup_relays, profile_copy_relays, removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -1784,6 +1875,33 @@ mod tests {
         let chat = direct_chat(&me, &removed);
         assert_eq!(chat.form, ChatForm::Direct);
         assert!(!chat.active);
+    }
+
+    /// #90: new accounts use the project's relay, and the interface shows it as run by
+    /// peoples.chat. The other defaults stay, each with an operator of its own.
+    #[test]
+    fn issue_90_the_projects_relay_is_a_default_and_run_by_peoples_chat() {
+        assert_eq!(PROJECT_RELAYS, ["wss://relay.peoples.chat"]);
+        assert_eq!(
+            DEFAULT_RELAYS,
+            [
+                "wss://relay.peoples.chat",
+                "wss://relay.damus.io",
+                "wss://nos.lol",
+                "wss://relay.primal.net",
+            ]
+        );
+        // Every project relay is a default, spelled as the core compares relays.
+        for relay in PROJECT_RELAYS {
+            assert_eq!(canonical_relay(relay), *relay);
+            assert!(DEFAULT_RELAYS.contains(relay), "{relay}");
+        }
+        // Only one default is the project's: the others belong to independent operators.
+        let own = DEFAULT_RELAYS
+            .iter()
+            .filter(|relay| PROJECT_RELAYS.contains(relay))
+            .count();
+        assert_eq!(own, 1);
     }
 
     /// A chat message as MDK records it, with `change` made to its JSON.
@@ -1922,6 +2040,7 @@ mod tests {
             profile_copy_relays(&owned(&[
                 "wss://relay.primal.net/",
                 "WSS://nos.lol",
+                "wss://Relay.Peoples.Chat",
                 "wss://relay.damus.io"
             ])),
             white_noise
@@ -1933,10 +2052,10 @@ mod tests {
             &["wss://relay.peoples.chat"],
             &["wss://nos.lol", "wss://relay.primal.net"],
             &[
-                "wss://relay.damus.io",
+                "wss://relay.peoples.chat",
                 "wss://nos.lol",
                 "wss://relay.primal.net",
-                "wss://relay.peoples.chat",
+                "ws://127.0.0.1:7777",
             ],
             &[],
         ] {
