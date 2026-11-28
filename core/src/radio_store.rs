@@ -1201,6 +1201,22 @@ mod tests {
     }
 
     #[test]
+    fn issue_163_an_empty_entry_is_no_record() {
+        let data = tempfile::tempdir().unwrap();
+        let store = RadioStore::open(data.path());
+        store
+            .set_contact_records("a", "bea", vec![contact_record(Mesh::MeshCore, 1)], 100)
+            .unwrap();
+        assert_eq!(store.contact_records("a").len(), 1);
+
+        // MDK can't remove a component, so removing the records leaves one with no bytes.
+        let emptied = crate::radio::decode_component(&[]);
+        assert!(emptied.is_empty());
+        assert!(store.set_contact_records("a", "bea", emptied, 200).unwrap());
+        assert!(store.contact_records("a").is_empty());
+    }
+
+    #[test]
     fn issue_163_an_exposed_key_is_never_used_or_accepted_again() {
         let data = tempfile::tempdir().unwrap();
         let store = RadioStore::open(data.path());

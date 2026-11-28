@@ -301,6 +301,25 @@ async fn issue_163_someone_added_by_another_app_gets_no_key_that_is_used_again()
         }
     }
 
+    // What a member's app leaves when it removes its records: an empty entry. It is read as no
+    // record.
+    stable(&bea_app, &bea_account, &first).await;
+    bea_app
+        .update_app_component(
+            &bea_account,
+            &group(&first),
+            radio_component_id(&bea_account, &ada_account),
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+    until("no record of Bea's", || {
+        ada.radio_contact_record(&first, RadioMesh::MeshCore)
+            .is_none()
+            .then_some(())
+    })
+    .await;
+
     bea_app.shutdown_and_close().await.unwrap();
     ada.close().await.unwrap();
 }

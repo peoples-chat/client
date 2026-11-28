@@ -101,13 +101,14 @@ current record drops the packet, and the relay copy of the message follows.
 
 The records are meant for the two members alone, but they are part of the chat's state, and whoever joins the chat gets
 its state. peoples.chat has no way to add a member to a chat. Another app, White Noise for example, does, and need not
-remove the records first ([#163](https://github.com/peoples-chat/client/issues/163)).
+remove the records first ([#163](https://github.com/peoples-chat/client/issues/163)). Once peoples.chat can add
+members, its own invitation is to remove them ([#167](https://github.com/peoples-chat/client/issues/167)).
 
 **What the app does** once it sees, in a chat it knows as direct, anyone but the account and its contact. It looks when
 the chat changes or moves to a new epoch, before each radio send, at start, and every minute while it has a radio.
 
-- It empties its own component. MDK v0.18.0 can replace a component, not remove one, so an empty entry stays. Only an
-  admin can write, and the change waits for a relay like any other.
+- It empties its own component. MDK v0.18.0 can replace a component, not remove one, so an empty entry stays. An empty
+  entry is read as no record. Only an admin can write, and the change waits for a relay like any other.
 - It never uses or accepts any key the new member could have read: its own keys that the chat's state had, and the
   contact's keys for the chat. It keeps their hashes, so one that is still in the chat's state, or comes back there,
   stays refused, also if the chat is direct again later.
