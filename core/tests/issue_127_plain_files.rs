@@ -24,7 +24,7 @@ use support::{Phone, TestRelay, WAIT, make_contacts, until};
 use tokio::time::Instant;
 
 const BY_RADIO: &str = "The key is under the mat";
-const WAITING: &str = "This one is too long for a single radio packet, so it waits for the internet to come back to us.";
+const WAITING: &str = "This one is too long for a single radio packet, so it waits for the internet to come back to the two of us.";
 
 fn messages(core: &Core, chat_id: &str) -> Vec<Message> {
     core.snapshot()
@@ -82,15 +82,16 @@ async fn reach_becomes(core: &Core, chat_id: &str, wanted: Reach) {
     .await;
 }
 
-async fn settled(one: &Core, other: &Core, chat_id: &str) -> u64 {
+/// Waits until both phones are in the chat's same epoch.
+async fn settled(one: &Core, other: &Core, chat_id: &str) {
     let deadline = Instant::now() + WAIT;
     loop {
         if let (Ok(a), Ok(b)) = (
-            one.radio_keys(chat_id).await,
-            other.radio_keys(chat_id).await,
+            one.chat_membership(chat_id).await,
+            other.chat_membership(chat_id).await,
         ) && a.epoch == b.epoch
         {
-            return a.epoch;
+            return;
         }
         assert!(Instant::now() < deadline, "the chat didn't settle");
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -198,7 +199,6 @@ async fn text_stays_encrypted_until_the_relay_copy_arrives(keys_in_file: bool) {
         bea_radio,
     } = pair(name, keys_in_file).await;
     relay.block();
-    reach_becomes(&ada, &chat_id, Reach::Radio).await;
 
     // By radio, and one too long for it, which waits.
     let mut air = bea_radio.events();
@@ -215,6 +215,8 @@ async fn text_stays_encrypted_until_the_relay_copy_arrives(keys_in_file: bool) {
         }
     };
     until("Bea has it", || has(&bea, &chat_id, &sent.id).then_some(())).await;
+    // The relay counts as gone, and Bea's radio was heard: it confirmed.
+    reach_becomes(&ada, &chat_id, Reach::Radio).await;
     ada.set_force_radio(false).unwrap();
     let waiting = ada.send_message(&chat_id, WAITING).await.unwrap();
     assert!(waiting.cancellable);
@@ -318,7 +320,6 @@ async fn issue_127_a_deleted_message_does_not_come_back_from_the_radio_store() {
         ..
     } = pair("issue-127-delete", false).await;
     relay.block();
-    reach_becomes(&ada, &chat_id, Reach::Radio).await;
     let sent = ada.send_message(&chat_id, BY_RADIO).await.unwrap();
     until("Bea has it", || has(&bea, &chat_id, &sent.id).then_some(())).await;
 
@@ -381,22 +382,20 @@ async fn issue_127_a_radio_message_disappears_when_its_time_is_up() {
     } = pair("issue-127-expiry", false).await;
 
     // Ada turns disappearing messages on, as another Marmot app would.
-    let before = settled(&ada, &bea, &chat_id).await;
     ada.close().await.unwrap();
     let (app, runtime, account) = mdk(&ada_phone, &relay.url()).await;
     runtime
         .update_message_retention(&account, &group(&chat_id), SECS)
         .await
         .unwrap();
-    let deadline = Instant::now() + WAIT;
-    while !bea
-        .radio_keys(&chat_id)
-        .await
-        .is_ok_and(|keys| keys.epoch > before)
-    {
-        assert!(Instant::now() < deadline, "Bea didn't get the setting");
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    until("Bea to get the setting", || {
+        bea.snapshot()
+            .chats
+            .iter()
+            .any(|chat| chat.id == chat_id && chat.disappear_after == Some(SECS))
+            .then_some(())
+    })
+    .await;
     runtime.shutdown_and_close().await.unwrap();
     drop((app, runtime));
     let ada = ada_phone.start().await;
@@ -409,7 +408,6 @@ async fn issue_127_a_radio_message_disappears_when_its_time_is_up() {
     ada.set_force_radio(true).unwrap();
 
     relay.block();
-    reach_becomes(&ada, &chat_id, Reach::Radio).await;
     let sent = ada.send_message(&chat_id, BY_RADIO).await.unwrap();
     until("Bea has it", || has(&bea, &chat_id, &sent.id).then_some(())).await;
     assert!(entry(bea_phone.data_dir(), &sent.id)["sealed"].is_string());

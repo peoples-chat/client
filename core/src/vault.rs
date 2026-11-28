@@ -12,11 +12,10 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
-use hkdf::Hkdf;
 use marmot_account::{AccountSecretStore, AccountSummary};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 const NONCE_BYTES: usize = 12;
@@ -144,10 +143,11 @@ impl Vault {
         } else {
             return Ok(None);
         };
-        let mut key = Zeroizing::new([0u8; 32]);
-        Hkdf::<Sha256>::new(None, secret.secret_key().as_secret_bytes())
-            .expand(KEY_INFO, key.as_mut_slice())
-            .map_err(|_| std::io::Error::other("could not derive the data key"))?;
+        // The stored secret is random, so a hash that names its use is enough.
+        let mut hash = Sha256::new();
+        hash.update(KEY_INFO);
+        hash.update(secret.secret_key().as_secret_bytes());
+        let key: DataKey = Zeroizing::new(hash.finalize().into());
         current.key = Some(key.clone());
         Ok(Some(key))
     }
