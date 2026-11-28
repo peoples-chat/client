@@ -107,6 +107,27 @@ describe("applyEvent", () => {
     expect(applyEvent(next, { type: "reachChanged", chatId: "b", reach: "unreachable" })).toBe(next);
   });
 
+  it("issue 126: marks a chat whose invitation hasn't arrived, and clears it once it has", () => {
+    const state = ready([chat("a"), chat("b")]);
+    const undelivered = { since: 1_795_300_170_000 };
+    const marked = applyEvent(state, { type: "invitationDeliveryChanged", chatId: "b", undelivered });
+
+    expect(marked.chats.map((c) => c.undelivered)).toEqual([undefined, undelivered]);
+    expect(marked.chats[0]).toBe(state.chats[0]);
+    expect(applyEvent(marked, { type: "invitationDeliveryChanged", chatId: "b", undelivered: { ...undelivered } })).toBe(marked);
+
+    const tooLarge = applyEvent(marked, {
+      type: "invitationDeliveryChanged",
+      chatId: "b",
+      undelivered: { ...undelivered, reason: "tooLarge" },
+    });
+    expect(tooLarge.chats[1].undelivered?.reason).toBe("tooLarge");
+
+    const delivered = applyEvent(tooLarge, { type: "invitationDeliveryChanged", chatId: "b" });
+    expect(delivered.chats[1].undelivered).toBeUndefined();
+    expect(applyEvent(delivered, { type: "invitationDeliveryChanged", chatId: "b" })).toBe(delivered);
+  });
+
   it("replaces the relays, and changes nothing when they are the same", () => {
     const state = { ...ready(), relays: [relay("wss://a.example", "connected"), relay("wss://b.example", "connected")] };
     const relays = [relay("wss://a.example", "connected"), relay("wss://b.example", "unreachable")];
@@ -158,6 +179,59 @@ describe("applyEvent", () => {
     expect(next.chats[0].messages.map((m) => m.id)).toEqual(["m2"]);
     expect(applyEvent(next, event)).toBe(next);
     expect(applyEvent(state, { type: "messageRemoved", chatId: "x", messageId: "m1" })).toBe(state);
+  });
+
+  it("issue 122: an edited, deleted or withdrawn message replaces the one shown, once", () => {
+    const received = (id: string, extra: Partial<Message> = {}) =>
+      message(id, 1, { direction: "in", delivery: undefined, ...extra });
+    const state = ready([chat("a", [received("m1"), message("m2", 2)])]);
+
+    const edit: CoreEvent = {
+      type: "messageChanged",
+      chatId: "a",
+      message: received("m1", { text: "Changed", edited: true }),
+    };
+    const edited = applyEvent(state, edit);
+    expect(edited.chats[0].messages[0]).toMatchObject({ text: "Changed", edited: true });
+    expect(edited.chats[0].messages[1]).toBe(state.chats[0].messages[1]);
+    expect(applyEvent(edited, structuredClone(edit))).toBe(edited);
+
+    const deleted = applyEvent(edited, {
+      type: "messageChanged",
+      chatId: "a",
+      message: received("m1", { text: "", deleted: true }),
+    });
+    expect(deleted.chats[0].messages[0]).toMatchObject({ text: "", deleted: true });
+    expect(deleted.chats[0].messages[0].edited).toBeUndefined();
+
+    const withdrawn = applyEvent(deleted, {
+      type: "messageChanged",
+      chatId: "a",
+      message: message("m2", 2, { delivery: "sent", withdrawn: true }),
+    });
+    expect(withdrawn.chats[0].messages[1]).toMatchObject({ withdrawn: true, delivery: "sent" });
+
+    // Nothing for a message or a chat the state doesn't have.
+    expect(applyEvent(state, { type: "messageChanged", chatId: "a", message: received("m9") })).toBe(state);
+    expect(applyEvent(state, { type: "messageChanged", chatId: "x", message: received("m1") })).toBe(state);
+  });
+
+  it("issue 122: a message that came with an invitation changes too", () => {
+    const state = applyEvent(ready(), {
+      type: "invitationReceived",
+      invitation: {
+        id: "inv",
+        from: { publicKey: "key-c", name: "Contact c" },
+        receivedAt: 1,
+        messages: [message("m1", 1, { direction: "in", delivery: undefined })],
+      },
+    });
+    const next = applyEvent(state, {
+      type: "messageChanged",
+      chatId: "inv",
+      message: message("m1", 1, { direction: "in", delivery: undefined, text: "", deleted: true }),
+    });
+    expect(next.invitations[0].messages[0].deleted).toBe(true);
   });
 
   it("issue 124: follows the chat's timer, and takes away a message that disappeared, also from a request", () => {

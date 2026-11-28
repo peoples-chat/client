@@ -2,7 +2,7 @@
 //! blocked: Bea's radio store keeps the text she received encrypted, Ada's keeps none of what she
 //! sent, and a message waiting for a path is encrypted too. Once the relay copy arrives, Bea's
 //! store drops the text and keeps the id, so a replayed packet still shows nothing. A deletion
-//! then leaves no copy to bring the message back. In a chat whose messages disappear, a radio
+//! then leaves no copy to bring the text back. In a chat whose messages disappear, a radio
 //! message without its relay copy goes from the screen and the disk by itself.
 //!
 //! The deletion and the disappearing messages setting come from MDK driven directly on Ada's
@@ -339,28 +339,22 @@ async fn issue_127_a_deleted_message_does_not_come_back_from_the_radio_store() {
         .await
         .unwrap();
 
-    // Bea's history comes from MDK alone, so once MDK has the deletion the message is gone.
-    let deadline = Instant::now() + WAIT;
-    let mut bea = bea;
-    loop {
-        bea.close().await.unwrap();
-        bea = bea_phone.start().await;
-        until("Bea's chat", || {
-            (!bea.snapshot().chats.is_empty()).then_some(())
-        })
-        .await;
-        if !has(&bea, &chat_id, &sent.id) {
-            break;
-        }
-        assert!(Instant::now() < deadline, "the deleted message stayed");
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
+    // Bea's history comes from MDK alone, so once MDK has the deletion the message shows as
+    // deleted (#122), without its text, also after a restart.
+    let deleted = |core: &Core| {
+        messages(core, &chat_id)
+            .iter()
+            .any(|m| m.id == sent.id && m.deleted && m.text.is_empty())
+            .then_some(())
+    };
+    until("Bea to see the deletion", || deleted(&bea)).await;
+    bea.close().await.unwrap();
+    let bea = bea_phone.start().await;
+    until("the deletion after a restart", || deleted(&bea)).await;
     assert_no_plain_text(bea_phone.data_dir(), &[BY_RADIO]);
-    assert!(
-        entry(bea_phone.data_dir(), &sent.id)
-            .get("sealed")
-            .is_none()
-    );
+    let left = entry(bea_phone.data_dir(), &sent.id);
+    assert!(left.get("sealed").is_none(), "{left}");
+    assert_eq!(left["deleted"], true, "{left}");
 
     runtime.shutdown_and_close().await.unwrap();
     bea.close().await.unwrap();
@@ -417,11 +411,14 @@ async fn issue_127_a_radio_message_disappears_when_its_time_is_up() {
         (!has(&bea, &chat_id, &sent.id)).then_some(())
     })
     .await;
-    assert!(
+    // The screen loses it just before the file does.
+    until("its text to leave the disk", || {
         entry(bea_phone.data_dir(), &sent.id)
             .get("sealed")
             .is_none()
-    );
+            .then_some(())
+    })
+    .await;
     bea.close().await.unwrap();
     let bea = bea_phone.start().await;
     until("Bea's chat", || {

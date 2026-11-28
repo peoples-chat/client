@@ -74,9 +74,11 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `invitationRemoved` | `invitationId` | The invitation was accepted, or withdrawn by its sender | Done (#19) |
 | `messageAdded` | `chatId`, `message` | A message arrived, or the user sent one. `chatId` can be an invitation's id | Done (#20) |
 | `deliveryChanged` | `chatId`, `messageId`, `delivery` | An outgoing message's delivery changed | Done (#20; `timedOut` #41) |
-| `messageRemoved` | `chatId`, `messageId` | A waiting message was cancelled, or went and came back under the core's id, or a message disappeared. `chatId` can be an invitation's id | Done (#46, #124) |
+| `messageChanged` | `chatId`, `message` | A message the snapshot has was edited, deleted or withdrawn. The whole message replaces the one with its id. `chatId` can be an invitation's id | Done (#122) |
+| `messageRemoved` | `chatId`, `messageId` | A waiting message was cancelled, or went and came back under the core's id, or a message disappeared, or MDK removed it from this device. `chatId` can be an invitation's id | Done (#46, #124, #122) |
 | `disappearingChanged` | `chatId`, `disappearAfter` (optional) | Someone in the chat turned disappearing messages on or off, or changed the timer | Done (#124) |
 | `reachChanged` | `chatId`, `reach`, `radioIssue` (optional) | A chat's relays went away or came back, or the contact's radio was heard or not any more | Done (#43, #44) |
+| `invitationDeliveryChanged` | `chatId`, `undelivered` (optional) | The invitation to a chat the user started couldn't be delivered, or now has been: without `undelivered` | Done (#126) |
 | `relaysChanged` | `relays` | The account's relays changed, or their connections did. Carries all of them | Done (#88) |
 | `accountChanged` | `account` | The user changed their profile | Done (#93) |
 | `contactChanged` | `contact` | A contact's name, photo or radio changed | Done (#93, #94, #34) |
@@ -91,8 +93,9 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `Snapshot` | `account` (or `null`), `chats`, `invitations`, `relays`, `invites`, `radio` |
 | `Account` | `name`, `about`, `photo` (optional), `publicKey` (hex), `npub`, `inviteLink`, `shareLink` |
 | `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34) |
-| `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
-| `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125) |
+| `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `undelivered` (optional, #126), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
+| `UndeliveredInvitation` | `since`, `reason` (optional: `tooLarge`); see [When the invitation doesn't arrive](#contacts-and-invitations) |
+| `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `edited`, `deleted`, `withdrawn` (each optional, #122), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125) |
 | `Invitation` | `id`, `from`, `receivedAt`, `messages` |
 | `SentInvite` | `id`, `name`, `link`, `createdAt`, `expiresAt`, `joinedChatId` (once used) |
 | `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`) |
@@ -150,6 +153,23 @@ mistake.
   other's codes end up in one chat.
 - **When their account can't be found on the relays**, it says "Could not find this person's account. Try again
   later." The lookup can take up to 50 seconds.
+
+**When the invitation doesn't arrive** (#126). The invitation is an MLS Welcome that MDK sends to the other person's
+inbox relays after the chat has opened. If no relay takes it, the other person never sees the chat, while the user's
+messages in it still show "Sent" once a relay has them.
+
+- MDK keeps such an invitation and lists it (`pending_welcome_deliveries`) until a relay takes it. It announces each one
+  once per run with a `WelcomeDeliveryPending` notice. There is no notice when it is delivered.
+- The core reads that list when it starts following the account, right after each chat it starts (the read waits for the
+  invitation's first try), and after each notice. A chat with an invitation in the list has `undelivered`: when it
+  first failed (`since`), and `reason: "tooLarge"` when a relay refused it as too large, the only reason MDK gives.
+- The core sends the listed invitations again every 20 seconds (`REDELIVERY_EVERY` in `core/src/app/undelivered.rs`),
+  and at once when relays are back after an outage. One refused as too large goes again only when relays are back.
+  After each try it reads the list again. A chat whose invitation has left it gets `invitationDeliveryChanged` without
+  `undelivered`.
+- "Delivered" means a relay took it, not that the other person's app has read it: MDK can't tell more.
+- **The interface:** an amber notice above the composer, "Bea hasn't received your invitation yet, so they can't see this
+  chat. The app keeps trying.", with the reason when there is one.
 
 **Receiving and accepting:**
 
@@ -309,6 +329,19 @@ that comes before the user accepts an invitation is added to the invitation: `me
 - `sentAt` is the sender's clock, in whole seconds. After a restart, messages sent within the same second can come back
   in another order.
 
+**Edits, deletions and withdrawn messages** (#122). Another app, such as White Noise, can edit or delete its user's
+messages. The core follows MDK's changes to messages the snapshot has, and `messageChanged` carries the message as it
+is now:
+
+- An edit: `text` is the new text, and `edited` is set. The message keeps its place and time.
+- A deletion for everyone: `deleted` is set and `text` is empty. The interface shows "This message was deleted." The
+  radio store's copy of the text goes too.
+- A withdrawn message lost a race between two versions of the chat's state, so the other side never got it: `withdrawn`
+  is set, and the interface shows it as not delivered, whatever `delivery` says. It stays withdrawn.
+- A restart shows the same from MDK's history, except a withdrawn message that MDK took away entirely: it is gone then.
+- A message MDK removes from this device goes with `messageRemoved`; an expired one is below (#124).
+- Changes to a message the snapshot never showed, such as one deleted before it arrived, emit nothing.
+
 **Disappearing messages** (#124, `core/src/app/expiry.rs`). peoples.chat doesn't offer the timer, but anyone in a
 chat can set it: Marmot lets any admin ([message-retention-v1](https://github.com/marmot-protocol/marmot/blob/36757fed3c5053aa3c194cc6c26f6985b344af51/app-components/message-retention-v1.md#L68-L70)),
 both people are admins in a chat MDK starts, and White Noise for Android offers it in direct chats.
@@ -330,7 +363,7 @@ both people are admins in a chat MDK starts, and White Noise for Android offers 
 
 - turning disappearing messages on from peoples.chat;
 - a failed state: a message that every relay refuses stays `waiting` (#48 shows delivery);
-- editing, deleting and reactions. Messages from other apps that use them, and media or stickers, aren't shown.
+- editing and deleting the user's own messages, and reactions. Media and stickers aren't shown.
 
 ## Reach
 
@@ -497,8 +530,8 @@ demo ports: a radio on the expected preset, one on another preset, and a device 
 The snapshot lists the account's relays, and `relaysChanged` carries all of them whenever one changes (#88):
 
 - `url`: the relay's address, such as `wss://nos.lol`.
-- `operator`: `peoplesChat` for a relay the project runs, `independent` for any other. The project runs none yet (#11),
-  so every relay is `independent` for now. The core's list of them is `PROJECT_RELAYS` in `core/src/messaging.rs`.
+- `operator`: `peoplesChat` for a relay the project runs, `independent` for any other. The project runs one,
+  `wss://relay.peoples.chat` (#90, `relay/`). The core's list of them is `PROJECT_RELAYS` in `core/src/messaging.rs`.
 - `status`:
   - `connected`;
   - `connecting` while the connection opens, or during a drop shorter than 10 seconds;

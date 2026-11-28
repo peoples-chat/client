@@ -46,7 +46,7 @@ impl Core {
 
     /// MDK has the message `id`: the radio store keeps its text no longer.
     pub(super) fn drop_radio_text(&self, id: &str) {
-        if let Err(error) = self.inner.radio_store.forget_text(id) {
+        if let Err(error) = self.inner.radio_store.drop_text(id) {
             log::warn!("could not drop a radio message's text: {error}");
         }
     }

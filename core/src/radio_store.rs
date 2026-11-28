@@ -123,6 +123,9 @@ pub(crate) struct RadioMessage {
     /// within the same second.
     #[serde(default)]
     pub kept_at: u64,
+    /// The sender deleted it for everyone, and its text is gone from here too (#122).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
     /// When it disappears, in milliseconds since the Unix epoch, if the chat's messages
     /// disappeared when it was sent (#124). Its text is dropped then; its id stays, for the
     /// replay check.
@@ -560,7 +563,7 @@ impl RadioStore {
 
     /// Drops the text of the message `id`, and keeps what replay checks and confirmations need
     /// (#127). Returns whether it had any.
-    pub fn forget_text(&self, id: &str) -> std::io::Result<bool> {
+    pub fn drop_text(&self, id: &str) -> std::io::Result<bool> {
         let mut data = self.lock();
         let Some(message) = data
             .messages
@@ -571,6 +574,25 @@ impl RadioStore {
         };
         message.sealed = None;
         message.plain = None;
+        self.save(&data)?;
+        Ok(true)
+    }
+
+    /// Removes the text of the message `id`, which its sender deleted for everyone (#122), and
+    /// marks it deleted. What the radio needs to match a confirmation stays. Returns whether
+    /// it wasn't marked yet.
+    pub fn forget_text(&self, id: &str) -> std::io::Result<bool> {
+        let mut data = self.lock();
+        let Some(message) = data
+            .messages
+            .iter_mut()
+            .find(|message| message.id == id && !message.deleted)
+        else {
+            return Ok(false);
+        };
+        message.sealed = None;
+        message.plain = None;
+        message.deleted = true;
         self.save(&data)?;
         Ok(true)
     }
@@ -588,8 +610,8 @@ impl RadioStore {
             let Some(plain) = &message.plain else {
                 continue;
             };
-            // One that expired (#124) was left with an empty text.
-            if !message.outgoing && !message.expired {
+            // One that expired (#124) or was deleted (#122) was left with an empty text.
+            if !message.outgoing && !message.expired && !message.deleted {
                 message.sealed = Some(seal(plain, &message.id)?);
             }
             message.plain = None;
@@ -855,6 +877,7 @@ mod tests {
             confirm_by: None,
             timed_out: false,
             kept_at: 1_795_300_000_100,
+            deleted: false,
             expires_at: None,
             expired: false,
         }
@@ -908,6 +931,42 @@ mod tests {
         assert_eq!(json.matches("\"sealed\"").count(), 1);
         // The id still catches a replay.
         assert!(!reopened.add_message(sent("timed", "0009")).unwrap());
+    }
+
+    #[test]
+    fn issue_122_a_deleted_message_leaves_no_text_on_disk() {
+        let data = tempfile::tempdir().unwrap();
+        let vault = crate::vault::test_vault(data.path());
+        let store = RadioStore::open(data.path());
+        // With text kept: in plain as by an earlier version, and encrypted (#127).
+        store
+            .add_message(RadioMessage {
+                plain: Some("Meet at the old mill".to_owned()),
+                ..sent("m1", "0001")
+            })
+            .unwrap();
+        store
+            .add_message(RadioMessage {
+                sealed: Some(vault.seal("Hello", "m2").unwrap()),
+                ..sent("m2", "0002")
+            })
+            .unwrap();
+
+        assert!(store.forget_text("m1").unwrap());
+        let forgotten = store.message("m1").unwrap();
+        assert!(forgotten.deleted);
+        assert!(!forgotten.holds_text());
+        // The confirmation still finds it.
+        assert_eq!(forgotten.ack.as_deref(), Some("0001"));
+        // Once is enough, and other messages and unknown ids are left alone.
+        assert!(!store.forget_text("m1").unwrap());
+        assert!(!store.forget_text("m9").unwrap());
+        assert!(store.message("m2").unwrap().holds_text());
+
+        let file = std::fs::read_to_string(data.path().join("radio.json")).unwrap();
+        assert!(!file.contains("old mill"), "{file}");
+        let reopened = RadioStore::open(data.path());
+        assert!(reopened.message("m1").unwrap().deleted);
     }
 
     #[test]
@@ -1001,9 +1060,9 @@ mod tests {
         store.add_message(sent("out", "0001")).unwrap();
         assert_eq!(store.messages_with_text().len(), 1);
 
-        assert!(store.forget_text("in").unwrap());
-        assert!(!store.forget_text("in").unwrap());
-        assert!(!store.forget_text("out").unwrap());
+        assert!(store.drop_text("in").unwrap());
+        assert!(!store.drop_text("in").unwrap());
+        assert!(!store.drop_text("out").unwrap());
         let reopened = RadioStore::open(data.path());
         assert!(reopened.messages_with_text().is_empty());
         let kept = reopened.message("in").unwrap();
@@ -1025,7 +1084,8 @@ mod tests {
             br#"{"messages":[
                 {"chat_id":"c","id":"in","outgoing":false,"text":"Received secret","sent_at":1},
                 {"chat_id":"c","id":"out","outgoing":true,"text":"Sent secret","sent_at":2},
-                {"chat_id":"c","id":"gone","outgoing":false,"text":"","sent_at":3,"expired":true}
+                {"chat_id":"c","id":"gone","outgoing":false,"text":"","sent_at":3,"expired":true},
+                {"chat_id":"c","id":"deleted","outgoing":false,"text":"","sent_at":4,"deleted":true}
             ]}"#,
         )
         .unwrap();
@@ -1043,6 +1103,7 @@ mod tests {
         );
         assert!(!store.message("out").unwrap().holds_text());
         assert!(!store.message("gone").unwrap().holds_text());
+        assert!(!store.message("deleted").unwrap().holds_text());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
