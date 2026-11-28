@@ -15,6 +15,7 @@ Work is tracked in the issues of this repository.
 | --- | --- |
 | `core/` | Rust core (`peoples-chat-core`). All protocol logic goes here. It must not depend on Tauri or on interface code. It builds on MDK; see [docs/mdk.md](docs/mdk.md). |
 | `fake-radio/` | A fake MeshCore companion radio over TCP, for tests without hardware ([docs/radio.md](docs/radio.md#fake-radios-over-tcp)). |
+| `tools/ble-bridge/` | A Mac program that passes a Bluetooth MeshCore radio's frames to TCP on this computer, for the radio lab ([docs/radio-lab.md](docs/radio-lab.md#the-bluetooth-bridge)). |
 | `src-tauri/` | Tauri 2 app shell (`peoples-chat`). Hosts the web view and forwards commands to the core. |
 | `src-tauri/plugins/share-sheet/` | A Tauri plugin of the app's own: the system share sheet on iOS (Swift) and Android (Kotlin), which the phones' web views can't open. |
 | `src-tauri/gen/apple`, `src-tauri/gen/android` | Generated Xcode and Android Studio projects. They are committed. |
@@ -100,6 +101,14 @@ pnpm check
 pnpm test
 pnpm build
 ```
+
+## Releases
+
+`pnpm release:android` and `pnpm release:ios` build unsigned release artefacts into `target/release-artifacts/`, and
+`pnpm version:check` checks that every file carries the same version. Version numbers, signing and the proposed release
+workflow are in [docs/release/README.md](docs/release/README.md).
+
+## Radio lab
 
 With the radio lab's hardware plugged in, `pnpm verify:radio` runs the checks that need it
 ([docs/radio-lab.md](docs/radio-lab.md)).

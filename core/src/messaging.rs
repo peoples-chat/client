@@ -16,11 +16,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use cgka_traits::engine::GroupEvent;
 use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_app::{
     AccountSetupReadiness, AccountSetupRequest, AppError, AppGroupLifecycleState, AppGroupMlsState,
-    AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppRuntime, MarmotDeployment, RelayLiveness,
-    RelayLivenessStatus, RetentionSweepStatus, RuntimeChatsSubscription,
+    AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MarmotDeployment,
+    RelayLiveness, RelayLivenessStatus, RetentionSweepStatus, RuntimeChatsSubscription,
     RuntimeRelayLivenessSubscription, RuntimeTimelineMessageUpdate,
     RuntimeTimelineMessagesSubscription, SelfMembership, TimelineMessageChange,
     TimelineMessageQuery, TimelineMessageRecord, TimelinePagination, TimelineRemoveReason,
@@ -40,17 +41,13 @@ const ACCEPT_RETRY_FOR: Duration = Duration::from_secs(30);
 const ACCEPT_RETRY_POLL: Duration = Duration::from_millis(50);
 /// How many of a chat's latest messages [`Messaging::chat_messages`] reads: MDK's largest page.
 const HISTORY_LIMIT: usize = 200;
-/// MDK's name for `MLS-Exporter("marmot", "group-event", 32)`, one of the three exporter secrets
-/// it computes for every epoch and lets the app read.
-const GROUP_EVENT_EXPORTER: &str = "marmot/group-event";
-const EXPORTER_BYTES: usize = 32;
 /// The surface that MDK's audit log records for a key export: a fixed label, never a person or a
 /// key.
 const EXPORT_CALLER: &str = "peoples_chat_core::Core::export_account_key";
-/// How often [`Messaging::chat_secret`] tries while the chat is changing, and how long it waits
-/// in between.
-const SECRET_ATTEMPTS: usize = 5;
-const SECRET_RETRY: Duration = Duration::from_millis(100);
+/// How often [`Messaging::chat_membership`] tries while the chat is changing, and how long it
+/// waits in between.
+const MEMBERSHIP_ATTEMPTS: usize = 5;
+const MEMBERSHIP_RETRY: Duration = Duration::from_millis(100);
 /// MDK's kind for chat messages (NIP-C7).
 const CHAT_KIND: u64 = 9;
 /// The app's own kind for an invitation's token (#95), which the invited person's app sends
@@ -59,9 +56,9 @@ const CHAT_KIND: u64 = 9;
 /// iOS as an "Unsupported event" card (#123). That does no harm here: only the inviter's app,
 /// which is peoples.chat, receives the token.
 pub const INVITE_TOKEN_KIND: u64 = 9_910;
-/// The app's own kind for a radio address record (#34), which each app sends in its direct
-/// chats when it has a radio. Provisional, like 9910: Marmot assigns kinds only for adopted specs.
-pub const RADIO_ADDRESS_KIND: u64 = 9_911;
+/// The app event that carried a version 0 radio address record (#34), in builds before the
+/// records moved into the chat's state (#128). Still read, never sent.
+const RADIO_ADDRESS_KIND: u64 = 9_911;
 /// The mark MDK puts on a message of ours that no relay would take.
 const LOCAL_PUBLISH_FAILED: &str = "local_publish_failed";
 /// Makes each send's client token unique within this process.
@@ -280,14 +277,22 @@ pub struct TextMessage {
     pub sent_at: u64,
     /// Outgoing only: a relay has acknowledged it.
     pub acknowledged: bool,
+    /// The sender changed its text since sending it (#122). `text` is the latest.
+    pub edited: bool,
+    /// The sender deleted it for everyone (#122). MDK has emptied `text`.
+    pub deleted: bool,
+    /// It lost a race between two versions of the chat's state, so it never reached the chat
+    /// (#122).
+    pub withdrawn: bool,
     /// When it disappears, in milliseconds since the Unix epoch (whole seconds), if it was sent
     /// while the chat's messages disappear (#124). MDK pins it to the message: the sender's
     /// clock when it was sent, plus the chat's timer then.
     pub expires_at: Option<u64>,
 }
 
-/// The text message in `record`, unless it is something else: a system row, media, a sticker,
-/// a deleted message, or one withdrawn when the chat's state was settled.
+/// The text message in `record`, unless it is something else: a system row, media or a
+/// sticker. A deleted chat message is one too, without its text: MDK no longer tells what it
+/// was.
 fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
     let outgoing = match record.direction.as_str() {
         "sent" => true,
@@ -298,17 +303,10 @@ fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
         .tags
         .iter()
         .any(|tag| tag.first().is_some_and(|name| name == "sticker"));
-    // A message no relay would take stays: MDK keeps it, and it shows as not sent yet.
-    let withdrawn = record
-        .invalidation_status
-        .as_deref()
-        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED);
     if record.kind != CHAT_KIND
-        || record.deleted
         || record.media.is_some()
         || record.agent_text_stream.is_some()
         || sticker
-        || withdrawn
     {
         return None;
     }
@@ -321,10 +319,23 @@ fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
         sent_at: record.timeline_at.saturating_mul(1000),
         acknowledged: outgoing
             && (record.source_message_id_hex.is_some() || record.recipient_confirmed),
+        edited: !record.deleted && record.edit.is_some(),
+        deleted: record.deleted,
+        withdrawn: is_withdrawn(record),
         expires_at: record
             .retention_expires_at
             .map(|seconds| seconds.saturating_mul(1000)),
     })
+}
+
+/// Whether MDK withdrew `record` when the chat's state was settled: it was on the losing side
+/// of two versions of the chat's state. A message no relay would take isn't: MDK keeps it, and
+/// it shows as not sent yet.
+fn is_withdrawn(record: &TimelineMessageRecord) -> bool {
+    record
+        .invalidation_status
+        .as_deref()
+        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED)
 }
 
 /// An invitation's token that the other person sent in a chat (#95).
@@ -368,10 +379,51 @@ pub enum ChatItem {
     Text(TextMessage),
     InviteToken(InviteToken),
     RadioAddress(RadioAddressItem),
+    /// MDK took a message out of the chat's timeline, other than for its time being up (#122).
+    Removed(RemovedMessage),
     /// MDK deleted the message `message_id` because its time was up (#124).
     Expired {
         message_id: String,
     },
+}
+
+/// A message MDK took out of a chat's timeline, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedMessage {
+    pub chat_id: String,
+    pub id: String,
+    pub removal: Removal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// It lost a race between two versions of the chat's state: it never reached the chat.
+    Withdrawn,
+    /// It is gone from this device: the user discarded an own message that reached no one.
+    Gone,
+}
+
+/// The removal in `change`, unless it is something else. `NoLongerMatchesQuery` is about the
+/// subscription's query, which asks for every message, not about the message. `Pruned` is an
+/// expired message, which [`ChatItem::Expired`] takes (#124).
+fn removed_message(chat_id: &str, change: &TimelineMessageChange) -> Option<RemovedMessage> {
+    let TimelineMessageChange::Remove {
+        message_id_hex,
+        reason,
+    } = change
+    else {
+        return None;
+    };
+    let removal = match reason {
+        TimelineRemoveReason::Invalidated => Removal::Withdrawn,
+        TimelineRemoveReason::Cleared => Removal::Gone,
+        TimelineRemoveReason::Pruned | TimelineRemoveReason::NoLongerMatchesQuery => return None,
+    };
+    Some(RemovedMessage {
+        chat_id: chat_id.to_owned(),
+        id: message_id_hex.clone(),
+        removal,
+    })
 }
 
 fn chat_item(record: &TimelineMessageRecord) -> Option<ChatItem> {
@@ -402,19 +454,25 @@ impl ChatItems {
                         .extend(page.messages.iter().filter_map(chat_item));
                 }
                 RuntimeTimelineMessageUpdate::Projection(projection) => {
+                    let chat_id = &projection.update.group_id_hex;
                     for change in &projection.update.timeline_changes {
                         match change {
                             TimelineMessageChange::Upsert { message, .. } => {
                                 self.ready.extend(chat_item(message));
                             }
-                            // The retention sweep deleted it (#124). Deletions are #122's.
+                            // The retention sweep deleted it (#124).
                             TimelineMessageChange::Remove {
                                 message_id_hex,
                                 reason: TimelineRemoveReason::Pruned,
                             } => self.ready.push_back(ChatItem::Expired {
                                 message_id: message_id_hex.clone(),
                             }),
-                            TimelineMessageChange::Remove { .. } => {}
+                            // Withdrawn, or gone from this device otherwise (#122).
+                            TimelineMessageChange::Remove { .. } => {
+                                self.ready.extend(
+                                    removed_message(chat_id, change).map(ChatItem::Removed),
+                                );
+                            }
                         }
                     }
                 }
@@ -462,6 +520,39 @@ fn direct_chat(account_hex: &str, record: &AppGroupRecord) -> DirectChat {
         // Marmot: 0 means off (message-retention-v1).
         disappear_after: Some(record.message_retention.disappearing_message_secs)
             .filter(|secs| *secs > 0),
+    }
+}
+
+/// The chats that move to new MLS epochs, from when following began.
+pub struct EpochChanges {
+    events: tokio::sync::broadcast::Receiver<MarmotAppEvent>,
+}
+
+/// What [`EpochChanges::next`] saw.
+#[derive(Debug, PartialEq, Eq)]
+pub enum EpochChange {
+    /// The chat with this id is in a new epoch.
+    Chat(String),
+    /// Some changes were missed: any chat may be in a new epoch.
+    Missed,
+}
+
+impl EpochChanges {
+    /// The next change. `None` once messaging has stopped.
+    pub async fn next(&mut self) -> Option<EpochChange> {
+        use tokio::sync::broadcast::error::RecvError;
+        loop {
+            match self.events.recv().await {
+                Ok(MarmotAppEvent::GroupEvent(group)) => {
+                    if let GroupEvent::EpochChanged { group_id, .. } = &group.event {
+                        return Some(EpochChange::Chat(group_id.to_string()));
+                    }
+                }
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => return Some(EpochChange::Missed),
+                Err(RecvError::Closed) => return None,
+            }
+        }
     }
 }
 
@@ -543,21 +634,13 @@ pub enum MessagingError {
     PhotoDownload(String),
 }
 
-/// A secret that both members of a chat hold in one MLS epoch, and that epoch (#37).
-pub struct ChatSecret {
+/// Who is in a chat in one MLS epoch (#128).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatMembership {
     pub epoch: u64,
-    /// `MLS-Exporter("marmot", "group-event", 32)`. MDK derives the key for the chat's events on
-    /// the relays from it, so it never leaves the core.
-    pub secret: Zeroizing<Vec<u8>>,
-}
-
-impl std::fmt::Debug for ChatSecret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ChatSecret")
-            .field("epoch", &self.epoch)
-            .field("secret", &"<redacted>")
-            .finish()
-    }
+    /// Each member account's public key, in hex, and how many of its devices are in the chat.
+    /// Sorted by key.
+    pub members: Vec<(String, u32)>,
 }
 
 impl MessagingError {
@@ -1055,25 +1138,6 @@ impl Messaging {
         Ok(page.messages.iter().filter_map(radio_address).collect())
     }
 
-    /// Sends this phone's radio address record in the chat `chat_id` (#34).
-    pub async fn send_radio_address(
-        &self,
-        account_hex: &str,
-        chat_id: &str,
-        record: &str,
-    ) -> Result<(), MessagingError> {
-        self.runtime
-            .send_custom_event(
-                account_hex,
-                &group_id(chat_id)?,
-                RADIO_ADDRESS_KIND,
-                Vec::new(),
-                record.to_owned(),
-            )
-            .await?;
-        Ok(())
-    }
-
     /// Sends an invitation's token in the chat `chat_id`, so that the inviter's app opens the
     /// chat without a request (#95).
     pub async fn send_invite_token(
@@ -1203,38 +1267,38 @@ impl Messaging {
         }
     }
 
-    /// The secret both members of the chat `chat_id` hold in its current MLS epoch (#37).
+    /// Who is in the chat `chat_id` in its current MLS epoch (#128).
     ///
-    /// MDK lets the app read three exporter secrets of a chat, all of the current epoch; this is
-    /// the one for group events. While the account has a change to the chat that the relays
-    /// haven't confirmed yet, MDK gives the secret of the epoch that change starts but reports
-    /// the epoch before it, so this reads only while the chat is settled, and fails if it doesn't
-    /// settle within half a second. `docs/spikes/37-radio-keys.md` explains the choice.
-    pub async fn chat_secret(
+    /// This reads only while the chat is settled: while the account has a change to the chat that
+    /// the relays haven't confirmed yet, the change isn't the chat's yet. It fails if the chat
+    /// doesn't settle within half a second.
+    pub async fn chat_membership(
         &self,
         account_hex: &str,
         chat_id: &str,
-    ) -> Result<ChatSecret, MessagingError> {
+    ) -> Result<ChatMembership, MessagingError> {
         let group_id = group_id(chat_id)?;
-        let accounts = self.runtime.accounts();
         let settled =
             |state: &AppGroupMlsState| state.lifecycle_state == AppGroupLifecycleState::Stable;
-        for attempt in 0..SECRET_ATTEMPTS {
+        for attempt in 0..MEMBERSHIP_ATTEMPTS {
             if attempt > 0 {
-                tokio::time::sleep(SECRET_RETRY).await;
+                tokio::time::sleep(MEMBERSHIP_RETRY).await;
             }
             let before = self.runtime.group_mls_state(account_hex, &group_id).await?;
             if !settled(&before) {
                 continue;
             }
-            let secret = accounts
-                .exporter_secret(account_hex, &group_id, GROUP_EVENT_EXPORTER, EXPORTER_BYTES)
-                .await?;
+            let members = self.runtime.group_members(account_hex, &group_id).await?;
             let after = self.runtime.group_mls_state(account_hex, &group_id).await?;
             if settled(&after) && before.epoch == after.epoch {
-                return Ok(ChatSecret {
+                let mut members: Vec<(String, u32)> = members
+                    .into_iter()
+                    .map(|member| (member.member_id_hex, member.device_count))
+                    .collect();
+                members.sort();
+                return Ok(ChatMembership {
                     epoch: after.epoch,
-                    secret,
+                    members,
                 });
             }
         }
@@ -1280,6 +1344,45 @@ impl Messaging {
             )?),
             None => self.runtime.reveal_nsec(account_hex, EXPORT_CALLER)?,
         })
+    }
+
+    /// The app component `component` in the state of the chat `chat_id`, as this device's copy
+    /// has it now (#128). `None` when absent. A change of this account's that waits for the
+    /// relays isn't in it yet.
+    pub async fn app_component(
+        &self,
+        account_hex: &str,
+        chat_id: &str,
+        component: u16,
+    ) -> Result<Option<Vec<u8>>, MessagingError> {
+        Ok(self
+            .runtime
+            .group_app_component(account_hex, &group_id(chat_id)?, component)
+            .await?)
+    }
+
+    /// Replaces the app component `component` in the state of the chat `chat_id` with `data`, by
+    /// an MLS commit: nothing shows in the chat (#128). Only an admin of the chat can. Without a
+    /// relay, MDK keeps the change and publishes it later by itself.
+    pub async fn set_app_component(
+        &self,
+        account_hex: &str,
+        chat_id: &str,
+        component: u16,
+        data: Vec<u8>,
+    ) -> Result<(), MessagingError> {
+        self.runtime
+            .update_app_component(account_hex, &group_id(chat_id)?, component, data)
+            .await?;
+        Ok(())
+    }
+
+    /// Follows the chats' moves to new MLS epochs from now on: the sign that a chat's state, or
+    /// its membership, may have changed (#128).
+    pub fn follow_epochs(&self) -> EpochChanges {
+        EpochChanges {
+            events: self.runtime.subscribe(),
+        }
     }
 
     /// Updates the account's own key in the chat `chat_id`, which starts a new MLS epoch once
@@ -1404,8 +1507,10 @@ fn profile_name(profile: &UserProfileMetadata) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ChatForm, DEFAULT_RELAYS, PROJECT_RELAYS, WHITE_NOISE_RELAYS, canonical_relay,
+        ChatForm, DEFAULT_RELAYS, PROJECT_RELAYS, Removal, RemovedMessage, TimelineMessageChange,
+        TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS, canonical_relay,
         chat_media_servers, direct_chat, directory_relays, lookup_relays, profile_copy_relays,
+        removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -1493,6 +1598,120 @@ mod tests {
             .filter(|relay| PROJECT_RELAYS.contains(relay))
             .count();
         assert_eq!(own, 1);
+    }
+
+    /// A chat message as MDK records it, with `change` made to its JSON.
+    fn record(change: impl FnOnce(&mut serde_json::Value)) -> TimelineMessageRecord {
+        let mut json = serde_json::json!({
+            "message_id_hex": "aa".repeat(32),
+            "source_message_id_hex": "bb".repeat(32),
+            "source_epoch": 3,
+            "retention_seconds": null,
+            "retention_expires_at": null,
+            "direction": "received",
+            "group_id_hex": "cc".repeat(16),
+            "sender": "dd".repeat(32),
+            "plaintext": "Meet at the old mill",
+            "kind": 9,
+            "tags": [],
+            "timeline_at": 1_795_300_000,
+            "received_at": 1_795_300_001,
+            "reply_to_message_id_hex": null,
+            "reply_preview": null,
+            "media": null,
+            "agent_text_stream": null,
+            "reactions": { "by_emoji": {}, "user_reactions": [] },
+            "deleted": false,
+            "deleted_by_message_id_hex": null,
+            "invalidation_status": null,
+        });
+        change(&mut json);
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn issue_122_edits_deletions_and_withdrawals_are_read_from_mdk() {
+        let plain = text_message(&record(|_| {})).unwrap();
+        assert!(!plain.edited && !plain.deleted && !plain.withdrawn);
+        assert_eq!(plain.text, "Meet at the old mill");
+
+        // An edit: MDK puts the new text in the record and sums the edits up.
+        let edited = text_message(&record(|json| {
+            json["plaintext"] = "Meet at the new mill".into();
+            json["edit"] = serde_json::json!({
+                "edit_count": 1,
+                "latest_edit_message_id_hex": "ee".repeat(32),
+                "edited_at": 1_795_300_060,
+            });
+        }))
+        .unwrap();
+        assert!(edited.edited && !edited.deleted);
+        assert_eq!(edited.text, "Meet at the new mill");
+
+        // A deletion: MDK empties the text. The message stays, as deleted.
+        let deleted = text_message(&record(|json| {
+            json["plaintext"] = "".into();
+            json["deleted"] = true.into();
+            json["deleted_by_message_id_hex"] = "ff".repeat(32).into();
+        }))
+        .unwrap();
+        assert!(deleted.deleted && !deleted.edited);
+        assert_eq!(deleted.text, "");
+
+        // Withdrawn when the chat's state was settled: the engine's reason.
+        for reason in [
+            "LosingBranch",
+            "BeyondAnchor",
+            "SupersededByBranchSelection",
+        ] {
+            let withdrawn = text_message(&record(|json| {
+                json["direction"] = "sent".into();
+                json["invalidation_status"] = reason.into();
+            }))
+            .unwrap();
+            assert!(withdrawn.withdrawn, "{reason}");
+            assert!(withdrawn.outgoing);
+        }
+        // A message no relay would take is not withdrawn: it waits to go again.
+        let failed = text_message(&record(|json| {
+            json["direction"] = "sent".into();
+            json["invalidation_status"] = "local_publish_failed".into();
+        }))
+        .unwrap();
+        assert!(!failed.withdrawn);
+    }
+
+    #[test]
+    fn issue_122_removals_say_whether_the_message_was_withdrawn_or_is_gone() {
+        let chat = "cc".repeat(16);
+        let remove = |reason| TimelineMessageChange::Remove {
+            message_id_hex: "aa".repeat(32),
+            reason,
+        };
+        let removed = |removal| {
+            Some(RemovedMessage {
+                chat_id: chat.clone(),
+                id: "aa".repeat(32),
+                removal,
+            })
+        };
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Invalidated)),
+            removed(Removal::Withdrawn)
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Cleared)),
+            removed(Removal::Gone)
+        );
+        // An expired message is #124's: `ChatItem::Expired` takes it.
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Pruned)),
+            None
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::NoLongerMatchesQuery)),
+            None
+        );
     }
 
     #[test]
