@@ -21,11 +21,11 @@ use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_app::{
     AccountSetupReadiness, AccountSetupRequest, AppError, AppGroupLifecycleState, AppGroupMlsState,
     AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MarmotDeployment,
-    RelayLiveness, RelayLivenessStatus, RetentionSweepStatus, RuntimeChatsSubscription,
-    RuntimeRelayLivenessSubscription, RuntimeTimelineMessageUpdate,
-    RuntimeTimelineMessagesSubscription, SelfMembership, TimelineMessageChange,
-    TimelineMessageQuery, TimelineMessageRecord, TimelinePagination, TimelineRemoveReason,
-    UserProfileMetadata,
+    PendingWelcomeDelivery, RelayLiveness, RelayLivenessStatus, RetentionSweepStatus,
+    RuntimeChatsSubscription, RuntimeEventsSubscription, RuntimeRelayLivenessSubscription,
+    RuntimeTimelineMessageUpdate, RuntimeTimelineMessagesSubscription, SelfMembership,
+    TimelineMessageChange, TimelineMessageQuery, TimelineMessageRecord, TimelinePagination,
+    TimelineRemoveReason, UserProfileMetadata,
 };
 use nostr::types::RelayUrl;
 
@@ -67,10 +67,11 @@ static SENDS: AtomicU64 = AtomicU64::new(0);
 /// Relays for new accounts unless the app is built with others (#18). New accounts publish their
 /// relay lists, profile and KeyPackage here.
 ///
-/// These are public, general-purpose relays. Who runs the project's own relays is decided later
-/// (#11). They don't make accounts made here findable from White Noise: it looks a contact's
-/// relay lists up only on its own relays (#22), and that stays to be decided (#76).
+/// The project's own relay (#90, `relay/`), then three public, general-purpose relays. No two
+/// share an operator. They don't make accounts made here findable from White Noise: it looks a
+/// contact's relay lists up only on its own relays (#22), and that stays to be decided (#76).
 pub const DEFAULT_RELAYS: &[&str] = &[
+    PEOPLES_CHAT_RELAY,
     "wss://relay.damus.io",
     "wss://nos.lol",
     "wss://relay.primal.net",
@@ -138,9 +139,11 @@ pub fn lookup_relays(relays: &[String]) -> Vec<String> {
     only_on_defaults(relays, WHITE_NOISE_RELAYS)
 }
 
-/// Relays the project runs, which the interface shows as run by peoples.chat (#88). None yet:
-/// who runs the project's relays is decided later (#11).
-pub const PROJECT_RELAYS: &[&str] = &[];
+/// The relay the project runs and pays for (#90). Its configuration is in `relay/`.
+pub const PEOPLES_CHAT_RELAY: &str = "wss://relay.peoples.chat";
+
+/// Relays the project runs, which the interface shows as run by peoples.chat (#88).
+pub const PROJECT_RELAYS: &[&str] = &[PEOPLES_CHAT_RELAY];
 
 /// Where the core keeps its messaging data and which relays it starts with.
 #[derive(Clone, Debug)]
@@ -274,14 +277,22 @@ pub struct TextMessage {
     pub sent_at: u64,
     /// Outgoing only: a relay has acknowledged it.
     pub acknowledged: bool,
+    /// The sender changed its text since sending it (#122). `text` is the latest.
+    pub edited: bool,
+    /// The sender deleted it for everyone (#122). MDK has emptied `text`.
+    pub deleted: bool,
+    /// It lost a race between two versions of the chat's state, so it never reached the chat
+    /// (#122).
+    pub withdrawn: bool,
     /// When it disappears, in milliseconds since the Unix epoch (whole seconds), if it was sent
     /// while the chat's messages disappear (#124). MDK pins it to the message: the sender's
     /// clock when it was sent, plus the chat's timer then.
     pub expires_at: Option<u64>,
 }
 
-/// The text message in `record`, unless it is something else: a system row, media, a sticker,
-/// a deleted message, or one withdrawn when the chat's state was settled.
+/// The text message in `record`, unless it is something else: a system row, media or a
+/// sticker. A deleted chat message is one too, without its text: MDK no longer tells what it
+/// was.
 fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
     let outgoing = match record.direction.as_str() {
         "sent" => true,
@@ -292,17 +303,10 @@ fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
         .tags
         .iter()
         .any(|tag| tag.first().is_some_and(|name| name == "sticker"));
-    // A message no relay would take stays: MDK keeps it, and it shows as not sent yet.
-    let withdrawn = record
-        .invalidation_status
-        .as_deref()
-        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED);
     if record.kind != CHAT_KIND
-        || record.deleted
         || record.media.is_some()
         || record.agent_text_stream.is_some()
         || sticker
-        || withdrawn
     {
         return None;
     }
@@ -315,10 +319,23 @@ fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
         sent_at: record.timeline_at.saturating_mul(1000),
         acknowledged: outgoing
             && (record.source_message_id_hex.is_some() || record.recipient_confirmed),
+        edited: !record.deleted && record.edit.is_some(),
+        deleted: record.deleted,
+        withdrawn: is_withdrawn(record),
         expires_at: record
             .retention_expires_at
             .map(|seconds| seconds.saturating_mul(1000)),
     })
+}
+
+/// Whether MDK withdrew `record` when the chat's state was settled: it was on the losing side
+/// of two versions of the chat's state. A message no relay would take isn't: MDK keeps it, and
+/// it shows as not sent yet.
+fn is_withdrawn(record: &TimelineMessageRecord) -> bool {
+    record
+        .invalidation_status
+        .as_deref()
+        .is_some_and(|status| status != LOCAL_PUBLISH_FAILED)
 }
 
 /// An invitation's token that the other person sent in a chat (#95).
@@ -362,10 +379,51 @@ pub enum ChatItem {
     Text(TextMessage),
     InviteToken(InviteToken),
     RadioAddress(RadioAddressItem),
+    /// MDK took a message out of the chat's timeline, other than for its time being up (#122).
+    Removed(RemovedMessage),
     /// MDK deleted the message `message_id` because its time was up (#124).
     Expired {
         message_id: String,
     },
+}
+
+/// A message MDK took out of a chat's timeline, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedMessage {
+    pub chat_id: String,
+    pub id: String,
+    pub removal: Removal,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    /// It lost a race between two versions of the chat's state: it never reached the chat.
+    Withdrawn,
+    /// It is gone from this device: the user discarded an own message that reached no one.
+    Gone,
+}
+
+/// The removal in `change`, unless it is something else. `NoLongerMatchesQuery` is about the
+/// subscription's query, which asks for every message, not about the message. `Pruned` is an
+/// expired message, which [`ChatItem::Expired`] takes (#124).
+fn removed_message(chat_id: &str, change: &TimelineMessageChange) -> Option<RemovedMessage> {
+    let TimelineMessageChange::Remove {
+        message_id_hex,
+        reason,
+    } = change
+    else {
+        return None;
+    };
+    let removal = match reason {
+        TimelineRemoveReason::Invalidated => Removal::Withdrawn,
+        TimelineRemoveReason::Cleared => Removal::Gone,
+        TimelineRemoveReason::Pruned | TimelineRemoveReason::NoLongerMatchesQuery => return None,
+    };
+    Some(RemovedMessage {
+        chat_id: chat_id.to_owned(),
+        id: message_id_hex.clone(),
+        removal,
+    })
 }
 
 fn chat_item(record: &TimelineMessageRecord) -> Option<ChatItem> {
@@ -396,19 +454,25 @@ impl ChatItems {
                         .extend(page.messages.iter().filter_map(chat_item));
                 }
                 RuntimeTimelineMessageUpdate::Projection(projection) => {
+                    let chat_id = &projection.update.group_id_hex;
                     for change in &projection.update.timeline_changes {
                         match change {
                             TimelineMessageChange::Upsert { message, .. } => {
                                 self.ready.extend(chat_item(message));
                             }
-                            // The retention sweep deleted it (#124). Deletions are #122's.
+                            // The retention sweep deleted it (#124).
                             TimelineMessageChange::Remove {
                                 message_id_hex,
                                 reason: TimelineRemoveReason::Pruned,
                             } => self.ready.push_back(ChatItem::Expired {
                                 message_id: message_id_hex.clone(),
                             }),
-                            TimelineMessageChange::Remove { .. } => {}
+                            // Withdrawn, or gone from this device otherwise (#122).
+                            TimelineMessageChange::Remove { .. } => {
+                                self.ready.extend(
+                                    removed_message(chat_id, change).map(ChatItem::Removed),
+                                );
+                            }
                         }
                     }
                 }
@@ -456,6 +520,57 @@ fn direct_chat(account_hex: &str, record: &AppGroupRecord) -> DirectChat {
         // Marmot: 0 means off (message-retention-v1).
         disappear_after: Some(record.message_retention.disappearing_message_secs)
             .filter(|secs| *secs > 0),
+    }
+}
+
+/// An invitation to a chat, an MLS Welcome, that MDK could not deliver to the other person's
+/// inbox relays yet (#126). MDK keeps it and can send it again; it lists it until a relay has
+/// taken it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UndeliveredInvitation {
+    /// The chat it invites to.
+    pub chat_id: String,
+    /// MDK's handle for sending it again.
+    pub message_id: String,
+    /// When MDK recorded that it couldn't deliver it, in milliseconds since the Unix epoch.
+    pub since: u64,
+    /// A relay refused it as too large. MDK says nothing more specific about a failure.
+    pub too_large: bool,
+}
+
+fn undelivered_invitation(pending: PendingWelcomeDelivery) -> UndeliveredInvitation {
+    UndeliveredInvitation {
+        chat_id: pending.group_id_hex,
+        message_id: pending.message_id_hex,
+        // MDK records seconds.
+        since: pending.recorded_at.saturating_mul(1000),
+        too_large: pending.size_class.is_some(),
+    }
+}
+
+/// MDK's notices that an invitation the account sent could not be delivered (#126). MDK sends
+/// each notice once per run of the app, and drops notices a slow listener missed, so they say
+/// when to read [`Messaging::undelivered_invitations`] again rather than standing on their own.
+pub struct InvitationFailures {
+    account_hex: String,
+    subscription: RuntimeEventsSubscription,
+}
+
+impl InvitationFailures {
+    /// The chat of the next invitation that could not be delivered. `None` once messaging has
+    /// stopped.
+    pub async fn next(&mut self) -> Option<String> {
+        loop {
+            if let MarmotAppEvent::WelcomeDeliveryPending {
+                account_id_hex,
+                group_id,
+                ..
+            } = self.subscription.recv().await?
+                && account_id_hex == self.account_hex
+            {
+                return Some(group_id.to_string());
+            }
+        }
     }
 }
 
@@ -1188,6 +1303,43 @@ impl Messaging {
         })
     }
 
+    /// The invitations the account sent that haven't reached the other person's inbox relays yet,
+    /// oldest first (#126). Right after a chat starts, this waits for the invitation's first
+    /// attempt.
+    pub async fn undelivered_invitations(
+        &self,
+        account_hex: &str,
+    ) -> Result<Vec<UndeliveredInvitation>, MessagingError> {
+        Ok(self
+            .runtime
+            .pending_welcome_deliveries(account_hex)
+            .await?
+            .into_iter()
+            .map(undelivered_invitation)
+            .collect())
+    }
+
+    /// Sends an invitation that couldn't be delivered again, the same one: nothing in the chat
+    /// changes (#126). Fails if no relay takes it this time either; MDK then keeps it listed.
+    pub async fn redeliver_invitation(
+        &self,
+        account_hex: &str,
+        message_id: &str,
+    ) -> Result<(), MessagingError> {
+        self.runtime
+            .redeliver_welcome(account_hex, message_id)
+            .await?;
+        Ok(())
+    }
+
+    /// Follows MDK's notices about the account's invitations that couldn't be delivered (#126).
+    pub fn follow_invitation_failures(&self, account_hex: &str) -> InvitationFailures {
+        InvitationFailures {
+            account_hex: account_hex.to_owned(),
+            subscription: self.runtime.subscribe_events(),
+        }
+    }
+
     /// Follows the account's connections to its relays: the relays its relay lists name and the
     /// ones it was set up with. Relays that only a chat names aren't among them.
     pub async fn follow_relays(&self, account_hex: &str) -> Result<RelayLinks, MessagingError> {
@@ -1443,8 +1595,10 @@ fn profile_name(profile: &UserProfileMetadata) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ChatForm, DEFAULT_RELAYS, WHITE_NOISE_RELAYS, canonical_relay, chat_media_servers,
-        direct_chat, directory_relays, lookup_relays, profile_copy_relays,
+        ChatForm, DEFAULT_RELAYS, PROJECT_RELAYS, Removal, RemovedMessage, TimelineMessageChange,
+        TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS, canonical_relay,
+        chat_media_servers, direct_chat, directory_relays, lookup_relays, profile_copy_relays,
+        removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -1507,6 +1661,147 @@ mod tests {
         assert!(!chat.active);
     }
 
+    /// #90: new accounts use the project's relay, and the interface shows it as run by
+    /// peoples.chat. The other defaults stay, each with an operator of its own.
+    #[test]
+    fn issue_90_the_projects_relay_is_a_default_and_run_by_peoples_chat() {
+        assert_eq!(PROJECT_RELAYS, ["wss://relay.peoples.chat"]);
+        assert_eq!(
+            DEFAULT_RELAYS,
+            [
+                "wss://relay.peoples.chat",
+                "wss://relay.damus.io",
+                "wss://nos.lol",
+                "wss://relay.primal.net",
+            ]
+        );
+        // Every project relay is a default, spelled as the core compares relays.
+        for relay in PROJECT_RELAYS {
+            assert_eq!(canonical_relay(relay), *relay);
+            assert!(DEFAULT_RELAYS.contains(relay), "{relay}");
+        }
+        // Only one default is the project's: the others belong to independent operators.
+        let own = DEFAULT_RELAYS
+            .iter()
+            .filter(|relay| PROJECT_RELAYS.contains(relay))
+            .count();
+        assert_eq!(own, 1);
+    }
+
+    /// A chat message as MDK records it, with `change` made to its JSON.
+    fn record(change: impl FnOnce(&mut serde_json::Value)) -> TimelineMessageRecord {
+        let mut json = serde_json::json!({
+            "message_id_hex": "aa".repeat(32),
+            "source_message_id_hex": "bb".repeat(32),
+            "source_epoch": 3,
+            "retention_seconds": null,
+            "retention_expires_at": null,
+            "direction": "received",
+            "group_id_hex": "cc".repeat(16),
+            "sender": "dd".repeat(32),
+            "plaintext": "Meet at the old mill",
+            "kind": 9,
+            "tags": [],
+            "timeline_at": 1_795_300_000,
+            "received_at": 1_795_300_001,
+            "reply_to_message_id_hex": null,
+            "reply_preview": null,
+            "media": null,
+            "agent_text_stream": null,
+            "reactions": { "by_emoji": {}, "user_reactions": [] },
+            "deleted": false,
+            "deleted_by_message_id_hex": null,
+            "invalidation_status": null,
+        });
+        change(&mut json);
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn issue_122_edits_deletions_and_withdrawals_are_read_from_mdk() {
+        let plain = text_message(&record(|_| {})).unwrap();
+        assert!(!plain.edited && !plain.deleted && !plain.withdrawn);
+        assert_eq!(plain.text, "Meet at the old mill");
+
+        // An edit: MDK puts the new text in the record and sums the edits up.
+        let edited = text_message(&record(|json| {
+            json["plaintext"] = "Meet at the new mill".into();
+            json["edit"] = serde_json::json!({
+                "edit_count": 1,
+                "latest_edit_message_id_hex": "ee".repeat(32),
+                "edited_at": 1_795_300_060,
+            });
+        }))
+        .unwrap();
+        assert!(edited.edited && !edited.deleted);
+        assert_eq!(edited.text, "Meet at the new mill");
+
+        // A deletion: MDK empties the text. The message stays, as deleted.
+        let deleted = text_message(&record(|json| {
+            json["plaintext"] = "".into();
+            json["deleted"] = true.into();
+            json["deleted_by_message_id_hex"] = "ff".repeat(32).into();
+        }))
+        .unwrap();
+        assert!(deleted.deleted && !deleted.edited);
+        assert_eq!(deleted.text, "");
+
+        // Withdrawn when the chat's state was settled: the engine's reason.
+        for reason in [
+            "LosingBranch",
+            "BeyondAnchor",
+            "SupersededByBranchSelection",
+        ] {
+            let withdrawn = text_message(&record(|json| {
+                json["direction"] = "sent".into();
+                json["invalidation_status"] = reason.into();
+            }))
+            .unwrap();
+            assert!(withdrawn.withdrawn, "{reason}");
+            assert!(withdrawn.outgoing);
+        }
+        // A message no relay would take is not withdrawn: it waits to go again.
+        let failed = text_message(&record(|json| {
+            json["direction"] = "sent".into();
+            json["invalidation_status"] = "local_publish_failed".into();
+        }))
+        .unwrap();
+        assert!(!failed.withdrawn);
+    }
+
+    #[test]
+    fn issue_122_removals_say_whether_the_message_was_withdrawn_or_is_gone() {
+        let chat = "cc".repeat(16);
+        let remove = |reason| TimelineMessageChange::Remove {
+            message_id_hex: "aa".repeat(32),
+            reason,
+        };
+        let removed = |removal| {
+            Some(RemovedMessage {
+                chat_id: chat.clone(),
+                id: "aa".repeat(32),
+                removal,
+            })
+        };
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Invalidated)),
+            removed(Removal::Withdrawn)
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Cleared)),
+            removed(Removal::Gone)
+        );
+        // An expired message is #124's: `ChatItem::Expired` takes it.
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::Pruned)),
+            None
+        );
+        assert_eq!(
+            removed_message(&chat, &remove(TimelineRemoveReason::NoLongerMatchesQuery)),
+            None
+        );
+    }
+
     #[test]
     fn profiles_are_copied_to_white_noise_only_from_the_default_relays() {
         let owned = |relays: &[&str]| relays.iter().map(|r| (*r).to_owned()).collect::<Vec<_>>();
@@ -1517,6 +1812,7 @@ mod tests {
             profile_copy_relays(&owned(&[
                 "wss://relay.primal.net/",
                 "WSS://nos.lol",
+                "wss://Relay.Peoples.Chat",
                 "wss://relay.damus.io"
             ])),
             white_noise
@@ -1528,10 +1824,10 @@ mod tests {
             &["wss://relay.peoples.chat"],
             &["wss://nos.lol", "wss://relay.primal.net"],
             &[
-                "wss://relay.damus.io",
+                "wss://relay.peoples.chat",
                 "wss://nos.lol",
                 "wss://relay.primal.net",
-                "wss://relay.peoples.chat",
+                "ws://127.0.0.1:7777",
             ],
             &[],
         ] {
