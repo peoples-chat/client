@@ -588,7 +588,8 @@ impl RadioStore {
             let Some(plain) = &message.plain else {
                 continue;
             };
-            if !message.outgoing {
+            // One that expired (#124) was left with an empty text.
+            if !message.outgoing && !message.expired {
                 message.sealed = Some(seal(plain, &message.id)?);
             }
             message.plain = None;
@@ -1023,7 +1024,8 @@ mod tests {
             &path,
             br#"{"messages":[
                 {"chat_id":"c","id":"in","outgoing":false,"text":"Received secret","sent_at":1},
-                {"chat_id":"c","id":"out","outgoing":true,"text":"Sent secret","sent_at":2}
+                {"chat_id":"c","id":"out","outgoing":true,"text":"Sent secret","sent_at":2},
+                {"chat_id":"c","id":"gone","outgoing":false,"text":"","sent_at":3,"expired":true}
             ]}"#,
         )
         .unwrap();
@@ -1040,6 +1042,7 @@ mod tests {
             Some("Received secret")
         );
         assert!(!store.message("out").unwrap().holds_text());
+        assert!(!store.message("gone").unwrap().holds_text());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
