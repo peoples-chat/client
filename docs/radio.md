@@ -106,9 +106,9 @@ interface shows.
 - **The preset.** The interface shows the radio's frequency, bandwidth, spreading factor and coding rate, and warns
   when they aren't MeshCore's EU/UK (Narrow) preset: 869.618 MHz, 62.5 kHz, spreading factor 8, coding rate 4/8
   (`EXPECTED_PRESET`). It compares the same four numbers as reach does (#44).
-- **Read only.** Pairing and opening the radio again send the companion protocol's greeting, the device query and
-  the contact list request, and nothing that changes a setting. Changing the radio's frequency or region is left to
-  the MeshCore app.
+- **No settings change.** Pairing and opening the radio again send the companion protocol's greeting, the device
+  query and the contact list request, then add the contacts' radios ([below](#contacts-on-the-radio)). Nothing
+  changes a setting: changing the radio's frequency or region is left to the MeshCore app.
 - **Opening it again.** The core opens the paired radio at start, and when its link drops, because the radio restarted
   or its cable was pulled. It looks on the radio's own port, or on another port with its USB serial number, so it is
   found when it is plugged in elsewhere. It waits a second before the first look after a drop, then twice as long each
@@ -122,6 +122,57 @@ isn't a radio, a port that went, the preset and its warning, remembering the rad
 after it restarts or moves to another port, not taking another radio for it, and forgetting it, also with the
 account. Trying it on a real radio waits for hardware day (#12).
 
+## Contacts on the radio
+
+A MeshCore radio sends text only to its contacts, and reads text only from them. So the core puts each contact's radio
+into the paired radio's contacts (#35, `core/src/app/radio_contacts.rs`). Nobody uses the stock MeshCore app for it,
+and neither radio has to hear the other announce itself.
+
+- **What is added.** The MeshCore radio that the record of each contact in a direct chat names, as a person's radio,
+  under the record's name (cut to the 31 bytes a radio keeps), with no route. `ADD_UPDATE_CONTACT` (command 9) writes
+  it. A version 0 record names none, so its entry is named after the start of the key.
+- **No advert time.** The entry's time of the last advert is 0. A radio ignores an advert that isn't stamped later
+  than the last one it took from that contact, and a contact's clock may be anywhere.
+- **When.** When the radio is attached, when a chat or a record changes, every minute while there is a radio (which
+  puts back one that was removed elsewhere), and before the first message to a contact. Only the radio's own list is
+  read and written: nothing goes on the air.
+- **Replacing.** When a record names another radio, the old entry is removed (`REMOVE_CONTACT`, command 15) and the new
+  one added. When the same radio gets a new name, its entry is renamed and keeps its route. meshcore-rs reads a route
+  only up to its first zero byte, so a route it can't read whole is forgotten, not written back cut.
+- **Only the app's own entries** are renamed or removed. An entry the radio held already, from an advert or another
+  app, is left as it is, also when the contact gets another radio. The core keeps which entries it added in
+  `radio.json`.
+- **A contact isn't reachable by this alone.** A chat is reachable by radio only once the contact's radio is heard
+  (#44): an advert or a message of theirs.
+- **Not covered.** A radio holds a limited number of contacts, and nothing swaps them in and out. A full radio refuses
+  a new one, which the core tries again later. Forgetting the radio or deleting the account leaves the entries on the
+  radio.
+
+### The path for the first message
+
+An entry the app adds has no route (path length `0xFF`, MeshCore's "unknown"). MeshCore finds one with the first
+message; the app does nothing for it.
+
+1. The first text to the contact **floods**: every repeater in range passes it on, and `SENT` says it went as a flood.
+2. The receiving radio decrypts it, because it holds the sender as a contact, and **floods its confirmation back with
+   the route** the text took.
+3. The sending radio keeps that route (it tells its app with `PATH_UPDATED`) and reports the confirmation. Later
+   messages go **direct** along the route, which with no repeater is zero hop.
+
+So both radios need the other as a contact before the first message, which is why each app adds the other. The steps
+come from the firmware at `companion-v1.18.0` ([radio-paths.md](radio-paths.md#what-the-firmware-source-says)). The
+lab's capture shows the sender's side after a route reset: `SENT` as a flood, then `PATH_UPDATED` and the confirmation
+(`fake-radio/tests/fixtures/lab-path-spike-R1.frames`). In the lab, floods and zero hop took about as long, with no
+repeater ([radio-paths.md](radio-paths.md#measured-in-the-lab)).
+
+**A route can go stale,** when a radio moves or a repeater goes. The firmware doesn't fall back to a flood by itself,
+and the app doesn't reset routes yet: its one retry (#41) goes the same way. The message then times out, and goes by
+internet once a relay is back.
+
+`core/tests/issue_35_radio_contacts.rs` checks this against fake radios that never announce themselves: each lists the
+other and a message passes each way, another radio replaces the entry, a new name keeps the route, and entries the app
+didn't add stay. Real radios are checked by `pnpm verify:radio` ([radio-lab.md](radio-lab.md#the-over-the-air-tests)).
+
 ## The interface
 
 `Radio` in `core/src/radio/mod.rs`:
@@ -131,6 +182,8 @@ account. Trying it on a real radio waits for hardware day (#12).
 | `mesh()` | Which mesh the radio runs |
 | `info()` | Public key, name, LoRa settings (frequency, bandwidth, spreading factor, coding rate, power), firmware and model |
 | `contacts()` | The contacts the radio holds: public key, name, kind (person, repeater, room, sensor), when last heard, whether a route is known |
+| `set_contact(key, name)` | Adds a person's radio to the radio's contacts, without a route, or renames one it holds |
+| `remove_contact(key)` | Takes a contact off the radio, if it holds it |
 | `send_text(to, text)` | Sends text to a contact. Returns the code that the delivery confirmation will carry, and how long it may take |
 | `events()` | Text received, delivered, contact heard, disconnected |
 | `disconnect()` | Ends the link |
@@ -154,8 +207,8 @@ account. Trying it on a real radio waits for hardware day (#12).
     checks in a row without any answer count as a lost link: `Disconnected` follows, and the core looks for the paired
     radio again as after any lost link ([Pairing](#pairing)). `connect_tcp` checks every 10 seconds, so such a drop is
     noticed within about 30. A connection that closes is noticed at once.
-  - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting. Only the radio
-    lab uses it.
+  - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting. The app doesn't
+    call it: it adds contacts itself ([Contacts on the radio](#contacts-on-the-radio)).
 - **`MockMesh` and `MockRadio`** (`core/src/radio/mock.rs`): radios on a mesh in memory. They hear each other, confirm
   delivery, and can be taken out of range. They're for tests and for interface work without hardware. `MockPorts`
   plugs them into mock USB ports, for pairing (#24).
@@ -226,7 +279,12 @@ Any command can still be sent as hand-built bytes through meshcore-rs's `send`.
 **Problems found, and what the adapter does about them:**
 
 - **The radio's errors arrive as timeouts.** Only two commands look for the radio's ERR frame. The adapter checks the
-  contact and the text first, so the common errors get a real message.
+  contact and the text first, so the common errors get a real message. A full radio's refusal of a new contact still
+  arrives as a timeout.
+- **A contact's route is read only up to its first zero byte** (`parse_contact`). The adapter doesn't write back a
+  route it can't read whole ([Contacts on the radio](#contacts-on-the-radio)).
+- **A contact's name** is copied into 32 bytes as it is, which can cut a character in two and leave no NUL. The adapter
+  cuts it to 31 bytes first.
 - **`ADVERT` and `PATH_UPDATED` are parsed in an old layout.** Only the key's first six bytes are right. The adapter
   finds the contact by that prefix, reading the contacts again for one the radio has just added.
 - **Unknown frames.** A queued channel-data frame (27) is an unknown frame to meshcore-rs. Collecting messages then
@@ -288,7 +346,8 @@ let radio = MeshCoreRadio::over(link.commands().clone(), link.dispatcher()).awai
 ```
 
 - **Ports.** Each fake listens on 127.0.0.1, on a free port unless `Config::port` names one, so tests run in parallel.
-- **Commands.** App start, device query, contacts, sending a direct message and collecting received ones, with the
+- **Commands.** App start, device query, reading, writing and removing contacts, sending a direct message and
+  collecting received ones, with the
   message-waiting and send-confirmed pushes, reading and setting the clock (never backwards), sending an advert (#134)
   and the battery level (#135). An advert is stamped with the sender's clock. A radio that holds the sender as a contact
   reports it only if it is later than the last one it took; one that doesn't adds the sender, if it has room. Any other
@@ -296,7 +355,7 @@ let radio = MeshCoreRadio::over(link.commands().clone(), link.dispatcher()).awai
   messages.
 - **Pairs.** `pair` starts two radios that hear each other and hold each other as contacts; `link` does so for two that
   are already running. `add_contact` adds more. `put_in_range` makes two radios hear each other without making them
-  contacts: each adds the other when it hears it announce itself.
+  contacts: each adds the other when it hears it announce itself. `contacts` and `route` read back what a radio holds.
 - **A lost link.** `go_quiet` makes the link to the app go quiet without closing it, as a lost Bluetooth link looks to
   meshcore-rs. An app that connects again is served as usual.
 - **Knobs** (`Config`, per radio):
@@ -315,7 +374,7 @@ let radio = MeshCoreRadio::over(link.commands().clone(), link.dispatcher()).awai
   file with one frame per line, in order: `app` or `radio`, a space, then the payload in hex without the stream
   framing. `#` starts a comment line. The app's commands are compared by their first byte only; `replay_mismatches` and
   `replay_remaining` tell whether the app followed the capture.
-- **What it isn't.** One hop, no routes, channels or airtime, and no push for a new contact. The signal strength is always 7.25 dB. Its
+- **What it isn't.** One hop, no routing (it keeps the routes an app writes, and uses none), no channels or airtime, and no push for a new contact. The signal strength is always 7.25 dB. Its
   frames follow the layouts above, not a comparison with a real radio, and the fixture in `fake-radio/tests/fixtures`
   is built by hand until real captures exist (#133).
 
@@ -328,6 +387,8 @@ replay. `core/tests/issue_132_radio_over_tcp.rs` runs `MeshCoreRadio` over a pai
 is reported, the core opens the paired radio again without a restart, and radios that announce themselves become
 contacts. `core/tests/issue_135_ble_bridge.rs` runs the Bluetooth bridge with a fake radio behind it (Macs only).
 The same over real Bluetooth is the radio lab's run ([radio-lab.md](radio-lab.md#the-bluetooth-bridge)).
+
+`core/tests/issue_35_radio_contacts.rs` covers the radio's contacts ([Contacts on the radio](#contacts-on-the-radio)).
 
 `core/tests/radio.rs`:
 

@@ -475,6 +475,8 @@ The snapshot's `radio` says which radio the core uses, and `radioChanged` carrie
 - `forgetRadio()` closes the link and forgets the radio. Deleting the account forgets it too; `radioChanged` then
   follows `accountDeleted`, with `canPair` still set.
 - **The core never changes the radio's settings,** such as its frequency or region. It only reads them.
+- **It does write the radio's contacts** (#35): each contact's radio goes into them, with nothing to call and no event
+  ([radio.md](radio.md#contacts-on-the-radio)).
 
 **Choosing the path** (#45). `sendMessage` follows the spec's three rules:
 
