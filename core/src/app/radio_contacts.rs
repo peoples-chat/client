@@ -177,6 +177,11 @@ impl Core {
             } else {
                 false
             };
+            // The radio was forgotten or the account deleted meanwhile: nothing more is kept
+            // or added.
+            if self.attached().is_none() {
+                break;
+            }
             let entry = LoadedContact {
                 key: key.clone(),
                 name: name.clone(),

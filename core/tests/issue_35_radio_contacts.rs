@@ -105,7 +105,7 @@ impl Radio for Renamed {
 
 /// Two contacts, their phones and their chat. No radio yet.
 struct Two {
-    _relay: TestRelay,
+    relay: TestRelay,
     ada_phone: Phone,
     _bea_phone: Phone,
     ada: Core,
@@ -132,7 +132,7 @@ impl Two {
         })
         .await;
         Self {
-            _relay: relay,
+            relay,
             ada_phone,
             _bea_phone: bea_phone,
             ada,
@@ -205,7 +205,9 @@ async fn issue_35_each_radio_lists_the_other_as_a_contact() {
         assert_eq!(radio.route(&other.public_key()).unwrap().path_len, 0xff);
     }
 
-    // A fake radio, as a real one, takes messages only from its contacts.
+    // A fake radio, as a real one, takes messages only from its contacts. From here on the
+    // relay passes no messages, so what arrives came by radio.
+    two.relay.block_messages();
     by_radio(&two.ada, &two.bea, &two.chat_id, "Storm tonight").await;
     by_radio(&two.bea, &two.ada, &two.chat_id, "Stay in").await;
     two.close().await;
