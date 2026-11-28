@@ -6,6 +6,9 @@
 //! follows. Both cores pair their radio as the app does, through ports that open it with the
 //! harness's own link: the radio is checked at every open, and every frame is logged.
 //!
+//! Before the apps start, each radio is taken off the other's contacts, and the apps must put
+//! them back from the records (#35). The adverts that follow are only for reachability (#44).
+//!
 //! These tests put on the air: adverts from each radio (zero hop, so no repeater passes them
 //! on) and a few short messages, plus the retries. The Bluetooth run (`ble.rs`) sends its own.
 
@@ -137,6 +140,14 @@ impl Radio for LabRadio {
 
     async fn contacts(&self) -> Result<Vec<RadioContact>, RadioError> {
         self.radio.contacts().await
+    }
+
+    async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
+        self.radio.set_contact(public_key, name).await
+    }
+
+    async fn remove_contact(&self, public_key: &str) -> Result<(), RadioError> {
+        self.radio.remove_contact(public_key).await
     }
 
     async fn send_text(&self, to: &str, text: &str) -> Result<Sent, RadioError> {
@@ -338,6 +349,8 @@ pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), Stri
     };
     let _ = writeln!(out, "Over the air: {} and {}", first.label, second.label);
 
+    forget_each_other(bench, [first, second], out).await?;
+
     let relay = TestRelay::start().await;
     let ada = Side::start(bench, first, "Lab Ada", &relay.url()).await;
     let bea = Side::start(bench, second, "Lab Bea", &relay.url()).await;
@@ -424,6 +437,16 @@ async fn scenario(
         );
     }
 
+    // Each radio lists the other, put there by its app (#35).
+    for (side, other) in [(ada, bea), (bea, ada)] {
+        listed(waits.app, side, other).await?;
+        let _ = writeln!(
+            out,
+            "ok {}: its app added {}'s radio to its contacts",
+            side.label, other.label
+        );
+    }
+
     // Only the radios from here on.
     relay.block_messages();
 
@@ -471,6 +494,84 @@ async fn scenario(
     );
     exchange(waits.delivery, ada, bea, &chat_id, "Lab message 2", out).await?;
     Ok(())
+}
+
+/// Takes each radio off the other's contacts, so that the run shows the apps putting them back
+/// (#35). Radios keep their contacts between runs.
+async fn forget_each_other(
+    bench: &Bench,
+    entries: [&RadioEntry; 2],
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
+    let lab = Lab {
+        config: &bench.config,
+        usb: bench.usb.clone(),
+        power: &NoPower,
+        log: bench.log.clone(),
+        timing: bench.timing,
+        bluetooth: false,
+    };
+    let connect = async |entry: &RadioEntry| {
+        lab.connect(entry)
+            .await
+            .map_err(|trouble| trouble.message().to_owned())
+    };
+    let stations = [connect(entries[0]).await?, connect(entries[1]).await?];
+    for (station, other) in [(&stations[0], &stations[1]), (&stations[1], &stations[0])] {
+        let label = &station.entry.label;
+        station
+            .radio
+            .remove_contact(&other.info.public_key)
+            .await
+            .map_err(|error| format!("{label}'s contacts: {error}"))?;
+        let _ = writeln!(
+            out,
+            "ok {label}: {} isn't in its contacts before the apps start",
+            other.entry.label
+        );
+    }
+    for station in stations {
+        drop(station.radio);
+        // Lets go of the port before the app opens it.
+        station.link.close().await;
+    }
+    Ok(())
+}
+
+/// Waits until `side`'s radio holds `other`'s radio as a contact, which only its app can have
+/// done: neither radio has announced itself (#35).
+async fn listed(wait: Duration, side: &Side, other: &Side) -> Result<(), String> {
+    let key = other
+        .core
+        .snapshot()
+        .radio
+        .paired
+        .map(|paired| paired.public_key)
+        .ok_or_else(|| format!("{}: no radio paired", other.label))?;
+    let deadline = Instant::now() + wait;
+    loop {
+        let held = side
+            .ports
+            .radio()?
+            .contacts()
+            .await
+            .map_err(|error| format!("{}'s contacts: {error}", side.label))?;
+        if held
+            .iter()
+            .any(|contact| contact.public_key.eq_ignore_ascii_case(&key))
+        {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "{}: the app didn't add {}'s radio to its contacts within {} s",
+                side.label,
+                other.label,
+                wait.as_secs()
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 /// Waits until both phones have the chat settled in the same epoch.

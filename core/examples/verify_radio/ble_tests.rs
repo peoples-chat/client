@@ -62,7 +62,6 @@ fn timing() -> Timing {
         watch: std::time::Duration::from_millis(200),
         lost: std::time::Duration::from_secs(5),
         message: std::time::Duration::from_secs(5),
-        contacts: std::time::Duration::from_secs(5),
         ..Timing::default()
     }
 }
@@ -142,7 +141,7 @@ impl Bench {
         (result, String::from_utf8(out).unwrap())
     }
 
-    /// How many contacts R1 holds: none until someone announced itself to it.
+    /// How many contacts R1 holds: none until the run adds one.
     async fn r1_contacts(&self) -> usize {
         let radio = MeshCoreRadio::connect_tcp("127.0.0.1", self.r1.addr().port())
             .await
@@ -196,7 +195,7 @@ async fn issue_135_a_radio_off_the_lab_preset_is_refused_before_anything_is_tran
         !out.contains("arrived") && !out.contains("announce"),
         "{out}"
     );
-    // Neither radio announced itself, so neither came to hold the other.
+    // Nothing was added, and neither radio announced itself.
     assert_eq!(bench.r1_contacts().await, 0);
 }
 

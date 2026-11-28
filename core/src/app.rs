@@ -38,6 +38,7 @@ mod copies;
 mod expiry;
 mod pairing;
 mod radio;
+mod radio_contacts;
 mod undelivered;
 mod waiting;
 
