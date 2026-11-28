@@ -32,7 +32,9 @@ use crate::photo::{self, AVATAR_SIDE, Avatars, UPLOAD_SIDE};
 use crate::radio_store::{RadioMessage, RadioStore};
 use crate::reach::{Reachability, radio_reach};
 use crate::transport::{Route, route};
+use crate::vault::Vault;
 
+mod copies;
 mod expiry;
 mod pairing;
 mod radio;
@@ -86,6 +88,8 @@ struct Inner {
     outbox: Outbox,
     /// Chats whose waiting messages are being sent.
     flushing: Mutex<std::collections::HashSet<String>>,
+    /// Encrypts the message text the core keeps itself (#127).
+    vault: Arc<Vault>,
     /// Invitations the user sent that haven't reached the contact yet, as MDK last listed them
     /// (#126). Whoever holds both locks takes `state` first.
     undelivered: Mutex<Vec<UndeliveredInvitation>>,
@@ -107,8 +111,10 @@ impl Core {
             log::warn!("could not check the radio confirmations: {error}");
             Vec::new()
         });
-        let outbox = Outbox::open(&options.data_dir);
+        let data_dir = options.data_dir.clone();
         let messaging = Messaging::open(options).await?;
+        let vault = Arc::new(Vault::new(messaging.secret_store()));
+        let outbox = Outbox::open(&data_dir, vault.clone());
         // The proof of concept has one account per device.
         let account = match messaging.accounts()?.into_iter().next() {
             Some(existing) => Some(account_view(
@@ -148,10 +154,14 @@ impl Core {
                 radio: radio::RadioParts::default(),
                 outbox,
                 flushing: Mutex::new(std::collections::HashSet::new()),
+                vault,
                 undelivered: Mutex::new(Vec::new()),
                 invitation_wake: Arc::new(tokio::sync::Notify::new()),
             }),
         };
+        if let Some(account) = &account {
+            core.use_data_key(&account.public_key);
+        }
         // The switch, and the paired radio until the shell gives the core its ports (#24).
         core.radio_changed();
         if let Some(account) = account {
@@ -205,6 +215,7 @@ impl Core {
         .map_err(|error| failed("create the account", error))?;
 
         log::info!("account created");
+        self.use_data_key(&account.public_key);
         self.state().account = Some(account.clone());
         self.emit(CoreEvent::AccountCreated {
             account: account.clone(),
@@ -468,6 +479,9 @@ impl Core {
         self.clear_radio();
         if let Err(error) = self.inner.outbox.clear() {
             log::warn!("could not remove the waiting messages: {error}");
+        }
+        if let Err(error) = self.inner.vault.forget() {
+            log::warn!("could not remove the data key: {error}");
         }
         self.emit(CoreEvent::AccountDeleted);
         // The paired radio went with the account, but the device can still pair one (#24).
@@ -896,6 +910,8 @@ impl Core {
                 None
             }
         };
+        // Radio messages whose relay copies came while the app was closed (#127).
+        self.settle_radio_copies(account_hex);
         // The invitations that haven't reached their contacts, before the chats, so that the
         // chats start out showing them (#126). Notices from here on reach the watcher.
         let invitation_failures = self.inner.messaging.follow_invitation_failures(account_hex);
@@ -944,10 +960,18 @@ impl Core {
             while let Some(item) = messages.next().await {
                 let Some(core) = upgrade(&core) else { return };
                 match item {
-                    ChatItem::Text(message) => core.apply_message(&message),
+                    ChatItem::Text(message) => {
+                        // MDK has it, so the core's own copy of its text goes (#127).
+                        core.drop_radio_text(&message.id);
+                        core.apply_message(&message);
+                    }
+                    ChatItem::Unshown { message_id } => core.drop_radio_text(&message_id),
                     ChatItem::InviteToken(token) => core.redeem_token(&token),
                     ChatItem::RadioAddress(address) => core.radio_address_received(&address),
-                    ChatItem::Removed(removed) => core.apply_removal(&removed),
+                    ChatItem::Removed(removed) => {
+                        core.drop_radio_text(&removed.id);
+                        core.apply_removal(&removed);
+                    }
                     ChatItem::Expired { message_id } => core.message_expired(&message_id),
                 }
             }
@@ -1445,9 +1469,12 @@ impl Core {
                 Ok(messages) => messages
                     .iter()
                     .map(|message| {
-                        // Deleted while the app was closed (#122).
+                        // MDK has it, so the core's own copy of its text goes (#127). One
+                        // deleted while the app was closed is marked so too (#122).
                         if message.deleted {
                             self.forget_radio_text(&message.id);
+                        } else {
+                            self.drop_radio_text(&message.id);
                         }
                         Message {
                             sender: self.sender_in(chat_state, message),
@@ -1466,7 +1493,7 @@ impl Core {
             .filter(|radio| {
                 !radio.expired && !messages.iter().any(|message| message.id == radio.id)
             })
-            .map(radio_view)
+            .filter_map(|radio| self.radio_only_message(account_hex, radio))
             .collect();
         // Messages that wait for a path (#46).
         more.extend(self.queued_messages(chat_id));
@@ -1779,7 +1806,7 @@ fn message_view(message: &TextMessage, radio: Option<&RadioMessage>) -> Message 
 }
 
 /// A message that came by radio, before its relay copy has.
-fn radio_view(radio: &RadioMessage) -> Message {
+fn radio_view(radio: &RadioMessage, text: String) -> Message {
     Message {
         id: radio.id.clone(),
         direction: if radio.outgoing {
@@ -1787,7 +1814,7 @@ fn radio_view(radio: &RadioMessage) -> Message {
         } else {
             Direction::In
         },
-        text: radio.text.clone(),
+        text,
         sent_at: radio.sent_at,
         transport: Transport::Radio,
         delivery: radio.outgoing.then_some(if radio.confirmed {

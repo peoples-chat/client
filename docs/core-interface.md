@@ -471,7 +471,8 @@ combination in its tests.
 
 - It is `waiting` and `cancellable`, under a provisional id. `cancelMessage` takes it away with `messageRemoved`; a
   message MDK has gives "This message is on its way already."
-- It stays across a restart, in the order it was written.
+- It stays across a restart, in the order it was written. Its text is encrypted in the file (#127). It is not a Marmot
+  message yet, so a chat's disappearing messages timer starts only once it goes.
 - **When a path returns,** the chat's waiting messages go in that order, by the rules above: over the internet once a
   relay is connected, else by radio. One too long for radio keeps waiting for the internet, while shorter ones after it
   go by radio. Each comes back under the core's id with `messageAdded`, and `messageRemoved` takes the waiting one away.

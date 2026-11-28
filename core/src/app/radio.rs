@@ -818,7 +818,9 @@ impl Core {
                     chat_id: chat_id.to_owned(),
                     id: message_id.clone(),
                     outgoing: true,
-                    text: text.to_owned(),
+                    // MDK has the message already, so the radio store never needs its text.
+                    sealed: None,
+                    plain: None,
                     sent_at: message.sent_at,
                     ack: Some(sent.ack.clone()),
                     retry_acks: Vec::new(),
@@ -1060,11 +1062,26 @@ impl Core {
             // A packet doesn't say; the chat's timer now does, from the sender's clock (#124).
             expires_at: self.expiry_for(&received.chat_id, u64::from(received.sent_at) * 1000),
         };
+        // Its time may be up already (#124): then its text isn't kept at all.
+        let gone = message.expires_at.is_some_and(|at| at <= now_ms());
+        // Kept until MDK has the message, encrypted (#127).
+        let sealed = if gone {
+            None
+        } else {
+            self.inner
+                .vault
+                .seal(&message.text, &message.id)
+                .inspect_err(|error| {
+                    log::warn!("could not encrypt a message received by radio: {error}");
+                })
+                .ok()
+        };
         let kept = self.inner.radio_store.add_message(RadioMessage {
             chat_id: message.chat_id.clone(),
             id: message.id.clone(),
             outgoing: false,
-            text: message.text.clone(),
+            sealed,
+            plain: None,
             sent_at: message.sent_at,
             ack: None,
             retry_acks: Vec::new(),
@@ -1074,13 +1091,22 @@ impl Core {
             kept_at: now_ms(),
             deleted: false,
             expires_at: message.expires_at,
-            expired: false,
+            expired: gone,
         });
         if let Err(error) = kept {
             // Shown anyway; after a restart it is gone until its relay copy arrives.
             log::warn!("could not keep a message received by radio: {error}");
         }
+        // Shows nothing for one whose time is up.
         self.apply_message(&message);
+        // The relay copy may have come while this one was being taken.
+        if self
+            .inner
+            .messaging
+            .has_message(&account.public_key, &message.chat_id, &message.id)
+        {
+            self.drop_radio_text(&message.id);
+        }
     }
 
     fn open_packet(
@@ -1094,11 +1120,11 @@ impl Core {
                 .radio_store
                 .message(id)
                 .is_some_and(|message| message.chat_id == chat_id)
+                // Also one MDK has as deleted: its packet must not bring the text back.
                 || self
                     .inner
                     .messaging
-                    .chat_message(&account.public_key, chat_id, id)
-                    .is_some()
+                    .has_message(&account.public_key, chat_id, id)
         };
         // Without a radio there is no mesh to pick keys for, and nothing to have received on.
         let Some(mesh) = self

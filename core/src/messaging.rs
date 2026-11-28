@@ -13,11 +13,13 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::engine::GroupEvent;
 use cgka_traits::{GroupId, TransportEndpoint};
+use marmot_account::AccountSecretStore;
 use marmot_app::{
     AccountSetupReadiness, AccountSetupRequest, AppError, AppGroupLifecycleState, AppGroupMlsState,
     AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MarmotDeployment,
@@ -381,6 +383,11 @@ pub enum ChatItem {
     RadioAddress(RadioAddressItem),
     /// MDK took a message out of the chat's timeline, other than for its time being up (#122).
     Removed(RemovedMessage),
+    /// A chat message MDK has that isn't a text message, such as media or a sticker. The core
+    /// drops any copy of its own (#127).
+    Unshown {
+        message_id: String,
+    },
     /// MDK deleted the message `message_id` because its time was up (#124).
     Expired {
         message_id: String,
@@ -431,6 +438,11 @@ fn chat_item(record: &TimelineMessageRecord) -> Option<ChatItem> {
         .map(ChatItem::Text)
         .or_else(|| invite_token(record).map(ChatItem::InviteToken))
         .or_else(|| radio_address(record).map(ChatItem::RadioAddress))
+        .or_else(|| {
+            (record.kind == CHAT_KIND).then(|| ChatItem::Unshown {
+                message_id: record.message_id_hex.clone(),
+            })
+        })
 }
 
 /// What comes in the account's chats as it is added or changes: text messages, for example
@@ -717,13 +729,15 @@ pub struct Messaging {
     media_server: String,
     allow_loopback: bool,
     profile_copies: Vec<String>,
+    /// Where account keys are, and the core's data key (#127).
+    secrets: Arc<dyn AccountSecretStore>,
 }
 
 impl Messaging {
     /// Opens the stores in the data folder and starts the runtime. Account keys live in the
     /// platform's key store. Must run inside a Tokio runtime, which MDK's relay tasks use.
     pub async fn open(options: MessagingOptions) -> Result<Self, MessagingError> {
-        let home = crate::keys::open_account_home(
+        let (home, secrets) = crate::keys::open_account_home(
             &options.data_dir,
             &options.keychain_service,
             options.keys_in_file,
@@ -755,7 +769,22 @@ impl Messaging {
                 .unwrap_or_else(|| DEFAULT_MEDIA_SERVER.to_owned()),
             allow_loopback: options.allow_loopback,
             profile_copies: options.profile_copies,
+            secrets,
         })
+    }
+
+    /// The store account keys are in.
+    pub(crate) fn secret_store(&self) -> Arc<dyn AccountSecretStore> {
+        self.secrets.clone()
+    }
+
+    /// Whether MDK has the message `message_id`, in any state: also deleted or withdrawn.
+    pub(crate) fn has_message(&self, account_hex: &str, chat_id: &str, message_id: &str) -> bool {
+        matches!(
+            self.runtime
+                .timeline_message(account_hex, chat_id, message_id),
+            Ok(Some(_))
+        )
     }
 
     /// The relays new accounts publish to. Invite links name them as hints.

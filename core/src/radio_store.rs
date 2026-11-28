@@ -8,15 +8,16 @@
 //!   with their counters: this phone then makes new keys.
 //! - **The contacts' records,** as the chats' state has them, and the keys they have held; and
 //!   the address book that version 0 records fill (#34).
-//! - **Every message that travelled by radio,** sent or received, with its id. A received one is
-//!   in no other store until its relay copy arrives, and the ids catch a replayed packet after a
-//!   restart (#42). A sent one keeps the codes its confirmation may carry, and whether one came
-//!   in time (#41).
+//! - **Every message that travelled by radio,** sent or received, with its id and chat. The ids
+//!   catch a replayed packet after a restart (#42). A sent one keeps the codes its confirmation
+//!   may carry, and whether one came in time (#41). A received one is in no other store until its
+//!   relay copy arrives, so until then it keeps its text, encrypted (#127). A sent one never
+//!   does: MDK has it from the start.
 //! - **Every transmission the app caused** in the last two days, with its airtime and reason: the
 //!   hourly airtime cap counts them (#51), and they show that the app sends nothing by itself
 //!   (#52).
 //!
-//! The file is small, and written whole on every change.
+//! The file is small, written whole on every change, and readable by its owner only.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,9 +27,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroize;
 
+use crate::private_file;
 use crate::radio::{
     InboxKey, Mesh, RadioAddress, RadioInfo, RadioKey, RadioRecord, encode_component, new_radio_key,
 };
+use crate::vault::Sealed;
 
 /// How long a contact's key still opens packets once a newer one has come: long enough for a
 /// packet, and its retry (#41), already on the way.
@@ -86,12 +89,17 @@ impl Drop for ContactKey {
 
 /// A message that travelled by radio.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RadioMessage {
+pub(crate) struct RadioMessage {
     pub chat_id: String,
     /// MDK's id for the message, which its relay copy has too.
     pub id: String,
     pub outgoing: bool,
-    pub text: String,
+    /// Incoming, while MDK doesn't have the message: its text, encrypted (#127).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sealed: Option<Sealed>,
+    /// The text of a message kept before #127, until it is sealed or dropped.
+    #[serde(default, rename = "text", skip_serializing_if = "Option::is_none")]
+    pub plain: Option<String>,
     /// When the sender sent it, in milliseconds since the Unix epoch (whole seconds).
     pub sent_at: u64,
     /// Outgoing: the code that the other radio's confirmation carries.
@@ -126,6 +134,13 @@ pub struct RadioMessage {
     /// Its time was up, and its text is gone (#124).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub expired: bool,
+}
+
+impl RadioMessage {
+    /// Whether the store still keeps the message's text.
+    pub fn holds_text(&self) -> bool {
+        self.sealed.is_some() || self.plain.is_some()
+    }
 }
 
 /// The radio paired over a cable (#24).
@@ -194,10 +209,24 @@ pub struct RadioStore {
 }
 
 impl RadioStore {
-    /// The store in `data_dir`. A damaged file is kept aside as `radio.json.damaged`, and what it
-    /// held is lost.
+    /// The store in `data_dir`. A damaged file is kept aside as `radio.json.damaged`, unless it
+    /// holds message text from before it was encrypted (#127): then it is removed. What it held
+    /// is lost.
     pub fn open(data_dir: &Path) -> Self {
         let path = data_dir.join("radio.json");
+        let aside = path.with_extension("json.damaged");
+        // Left over from a crash.
+        if let Err(error) = private_file::remove(&path.with_extension("json.tmp")) {
+            log::warn!("could not remove a leftover of the radio store: {error}");
+        }
+        private_file::restrict(&path);
+        if std::fs::read(&aside).is_ok_and(|bytes| has_plain_text(&bytes)) {
+            if let Err(error) = private_file::remove(&aside) {
+                log::warn!("could not remove an old damaged radio store: {error}");
+            }
+        } else {
+            private_file::restrict(&aside);
+        }
         let data = match std::fs::read(&path) {
             Ok(json) => serde_json::from_slice(&json).unwrap_or_else(|error| {
                 // Only where it went wrong: the message could quote a key.
@@ -206,8 +235,13 @@ impl RadioStore {
                     error.line(),
                     error.column()
                 );
-                if let Err(error) = std::fs::rename(&path, path.with_extension("json.damaged")) {
-                    log::warn!("could not keep the damaged radio store aside: {error}");
+                let put_away = if has_plain_text(&json) {
+                    private_file::remove(&path)
+                } else {
+                    std::fs::rename(&path, &aside)
+                };
+                if let Err(error) = put_away {
+                    log::warn!("could not put the damaged radio store away: {error}");
                 }
                 Data::default()
             }),
@@ -517,9 +551,36 @@ impl RadioStore {
             .cloned()
     }
 
+    /// The messages whose text is still kept.
+    pub fn messages_with_text(&self) -> Vec<RadioMessage> {
+        self.lock()
+            .messages
+            .iter()
+            .filter(|message| message.holds_text())
+            .cloned()
+            .collect()
+    }
+
+    /// Drops the text of the message `id`, and keeps what replay checks and confirmations need
+    /// (#127). Returns whether it had any.
+    pub fn drop_text(&self, id: &str) -> std::io::Result<bool> {
+        let mut data = self.lock();
+        let Some(message) = data
+            .messages
+            .iter_mut()
+            .find(|message| message.id == id && message.holds_text())
+        else {
+            return Ok(false);
+        };
+        message.sealed = None;
+        message.plain = None;
+        self.save(&data)?;
+        Ok(true)
+    }
+
     /// Removes the text of the message `id`, which its sender deleted for everyone (#122), and
     /// marks it deleted. What the radio needs to match a confirmation stays. Returns whether
-    /// there was text to remove.
+    /// it wasn't marked yet.
     pub fn forget_text(&self, id: &str) -> std::io::Result<bool> {
         let mut data = self.lock();
         let Some(message) = data
@@ -529,10 +590,37 @@ impl RadioStore {
         else {
             return Ok(false);
         };
-        message.text = String::new();
+        message.sealed = None;
+        message.plain = None;
         message.deleted = true;
         self.save(&data)?;
         Ok(true)
+    }
+
+    /// Takes the plain text kept before #127 out of the file: a sent message's is dropped, and a
+    /// received one's is encrypted by `seal`, given the text and the message's id. What `seal`
+    /// can't do now stays, for the next start.
+    pub fn seal_plain(
+        &self,
+        seal: impl Fn(&str, &str) -> std::io::Result<Sealed>,
+    ) -> std::io::Result<()> {
+        let mut data = self.lock();
+        let mut changed = false;
+        for message in &mut data.messages {
+            let Some(plain) = &message.plain else {
+                continue;
+            };
+            // One that expired (#124) or was deleted (#122) was left with an empty text.
+            if !message.outgoing && !message.expired && !message.deleted {
+                message.sealed = Some(seal(plain, &message.id)?);
+            }
+            message.plain = None;
+            changed = true;
+        }
+        if changed {
+            self.save(&data)?;
+        }
+        Ok(())
     }
 
     /// The chat's messages that travelled by radio, oldest first.
@@ -670,7 +758,8 @@ impl RadioStore {
                 message.expires_at.is_some_and(|at| at <= now_ms) || ids.contains(&message.id);
             if due && !message.expired {
                 message.expired = true;
-                message.text.clear();
+                message.sealed = None;
+                message.plain = None;
                 changed.push(message.clone());
             }
         }
@@ -693,29 +782,17 @@ impl RadioStore {
     /// Forgets everything, as when the account is deleted.
     pub fn clear(&self) -> std::io::Result<()> {
         *self.lock() = Data::default();
-        match std::fs::remove_file(&self.path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        private_file::remove(&self.path.with_extension("json.tmp"))?;
+        private_file::remove(&self.path.with_extension("json.damaged"))?;
+        private_file::remove(&self.path)
     }
 
     fn save(&self, data: &Data) -> std::io::Result<()> {
-        if let Some(folder) = self.path.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
         let json = serde_json::to_vec(data).map_err(std::io::Error::other)?;
         // Written whole and synced, then moved into place, so that a crash leaves the old file
-        // or the new one: a counter that went out is never forgotten.
-        let temporary = self.path.with_extension("json.tmp");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        // It holds the radio keys: for this user only.
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&temporary)?;
-        std::io::Write::write_all(&mut file, &json)?;
-        file.sync_all()?;
-        std::fs::rename(&temporary, &self.path)
+        // or the new one: a counter that went out is never forgotten. It holds the radio keys:
+        // for this user only.
+        private_file::replace(&self.path, &json)
     }
 
     fn lock(&self) -> MutexGuard<'_, Data> {
@@ -771,6 +848,11 @@ fn contact_radios(data: &Data, contact: &str) -> Vec<RadioAddress> {
     radios.into_values().collect()
 }
 
+/// Whether a store that can't be parsed holds message text from before #127.
+fn has_plain_text(json: &[u8]) -> bool {
+    json.windows(7).any(|window| window == b"\"text\":")
+}
+
 /// Whether `message` is one this phone sent by radio whose confirmation is still awaited.
 fn awaits_confirmation(message: &RadioMessage) -> bool {
     message.outgoing && !message.confirmed && !message.timed_out
@@ -786,7 +868,8 @@ mod tests {
             chat_id: "chat".to_owned(),
             id: id.to_owned(),
             outgoing: true,
-            text: "Hello".to_owned(),
+            sealed: None,
+            plain: None,
             sent_at: 1_795_300_000_000,
             ack: Some(ack.to_owned()),
             retry_acks: Vec::new(),
@@ -805,19 +888,25 @@ mod tests {
     #[test]
     fn issue_124_radio_messages_lose_their_text_when_they_expire() {
         let data = tempfile::tempdir().unwrap();
+        let vault = crate::vault::test_vault(data.path());
         let store = RadioStore::open(data.path());
+        // With text kept, as for a message received by radio (#127).
+        let holding = |id: &str, ack: &str| RadioMessage {
+            sealed: Some(vault.seal("Hello", id).unwrap()),
+            ..sent(id, ack)
+        };
         store
             .add_message(RadioMessage {
                 expires_at: Some(2_000),
-                ..sent("timed", "0001")
+                ..holding("timed", "0001")
             })
             .unwrap();
-        store.add_message(sent("pruned", "0002")).unwrap();
-        store.add_message(sent("kept", "0003")).unwrap();
+        store.add_message(holding("pruned", "0002")).unwrap();
+        store.add_message(holding("kept", "0003")).unwrap();
 
         // Not yet.
         assert!(store.expire(1_999, &[]).unwrap().is_empty());
-        assert_eq!(store.message("timed").unwrap().text, "Hello");
+        assert!(store.message("timed").unwrap().holds_text());
 
         let expired = store.expire(2_000, &["pruned".to_owned()]).unwrap();
         let ids: Vec<&str> = expired.iter().map(|m| m.id.as_str()).collect();
@@ -833,13 +922,13 @@ mod tests {
         let reopened = RadioStore::open(data.path());
         for id in ["timed", "pruned"] {
             let message = reopened.message(id).unwrap();
-            assert!(message.expired && message.text.is_empty(), "{id}");
+            assert!(message.expired && !message.holds_text(), "{id}");
             assert!(message.ack.is_some(), "{id}");
         }
-        assert_eq!(reopened.message("kept").unwrap().text, "Hello");
+        assert!(reopened.message("kept").unwrap().holds_text());
         // The text is gone from the file too.
         let json = std::fs::read_to_string(data.path().join("radio.json")).unwrap();
-        assert_eq!(json.matches("Hello").count(), 1);
+        assert_eq!(json.matches("\"sealed\"").count(), 1);
         // The id still catches a replay.
         assert!(!reopened.add_message(sent("timed", "0009")).unwrap());
     }
@@ -847,25 +936,32 @@ mod tests {
     #[test]
     fn issue_122_a_deleted_message_leaves_no_text_on_disk() {
         let data = tempfile::tempdir().unwrap();
+        let vault = crate::vault::test_vault(data.path());
         let store = RadioStore::open(data.path());
+        // With text kept: in plain as by an earlier version, and encrypted (#127).
         store
             .add_message(RadioMessage {
-                text: "Meet at the old mill".to_owned(),
+                plain: Some("Meet at the old mill".to_owned()),
                 ..sent("m1", "0001")
             })
             .unwrap();
-        store.add_message(sent("m2", "0002")).unwrap();
+        store
+            .add_message(RadioMessage {
+                sealed: Some(vault.seal("Hello", "m2").unwrap()),
+                ..sent("m2", "0002")
+            })
+            .unwrap();
 
         assert!(store.forget_text("m1").unwrap());
         let forgotten = store.message("m1").unwrap();
         assert!(forgotten.deleted);
-        assert_eq!(forgotten.text, "");
+        assert!(!forgotten.holds_text());
         // The confirmation still finds it.
         assert_eq!(forgotten.ack.as_deref(), Some("0001"));
         // Once is enough, and other messages and unknown ids are left alone.
         assert!(!store.forget_text("m1").unwrap());
         assert!(!store.forget_text("m9").unwrap());
-        assert_eq!(store.message("m2").unwrap().text, "Hello");
+        assert!(store.message("m2").unwrap().holds_text());
 
         let file = std::fs::read_to_string(data.path().join("radio.json")).unwrap();
         assert!(!file.contains("old mill"), "{file}");
@@ -946,6 +1042,79 @@ mod tests {
         let timed_out = |id: &str| reopened.message(id).unwrap().timed_out;
         assert!(timed_out("overdue") && timed_out("older"));
         assert!(!timed_out("awaited") && !timed_out("confirmed") && !timed_out("received"));
+    }
+
+    #[test]
+    fn issue_127_dropped_text_leaves_what_replays_and_confirmations_need() {
+        let data = tempfile::tempdir().unwrap();
+        let vault = crate::vault::test_vault(data.path());
+        let store = RadioStore::open(data.path());
+        store
+            .add_message(RadioMessage {
+                outgoing: false,
+                sealed: Some(vault.seal("Hello", "in").unwrap()),
+                expires_at: Some(5_000),
+                ..sent("in", "")
+            })
+            .unwrap();
+        store.add_message(sent("out", "0001")).unwrap();
+        assert_eq!(store.messages_with_text().len(), 1);
+
+        assert!(store.drop_text("in").unwrap());
+        assert!(!store.drop_text("in").unwrap());
+        assert!(!store.drop_text("out").unwrap());
+        let reopened = RadioStore::open(data.path());
+        assert!(reopened.messages_with_text().is_empty());
+        let kept = reopened.message("in").unwrap();
+        // When it disappears stays too (#124).
+        assert_eq!(
+            (kept.chat_id.as_str(), kept.sealed, kept.expires_at),
+            ("chat", None, Some(5_000))
+        );
+        assert!(reopened.confirm("0001").unwrap().is_some());
+    }
+
+    #[test]
+    fn issue_127_text_kept_by_an_earlier_version_leaves_the_file() {
+        let data = tempfile::tempdir().unwrap();
+        let path = data.path().join("radio.json");
+        let aside = data.path().join("radio.json.damaged");
+        std::fs::write(
+            &path,
+            br#"{"messages":[
+                {"chat_id":"c","id":"in","outgoing":false,"text":"Received secret","sent_at":1},
+                {"chat_id":"c","id":"out","outgoing":true,"text":"Sent secret","sent_at":2},
+                {"chat_id":"c","id":"gone","outgoing":false,"text":"","sent_at":3,"expired":true},
+                {"chat_id":"c","id":"deleted","outgoing":false,"text":"","sent_at":4,"deleted":true}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::write(&aside, br#"{"messages":[{"text":"Old secret""#).unwrap();
+        let vault = crate::vault::test_vault(data.path());
+        let store = RadioStore::open(data.path());
+        assert!(!aside.exists());
+        store.seal_plain(|text, id| vault.seal(text, id)).unwrap();
+        let file = std::fs::read_to_string(&path).unwrap();
+        assert!(!file.contains("secret"), "{file}");
+        let received = store.message("in").unwrap().sealed.unwrap();
+        assert_eq!(
+            vault.open(&received, "in").as_deref(),
+            Some("Received secret")
+        );
+        assert!(!store.message("out").unwrap().holds_text());
+        assert!(!store.message("gone").unwrap().holds_text());
+        assert!(!store.message("deleted").unwrap().holds_text());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+
+        // A damaged file with text from before is removed rather than kept aside.
+        std::fs::write(&path, br#"{"messages":[{"text":"Torn secret""#).unwrap();
+        RadioStore::open(data.path());
+        assert!(!aside.exists() && !path.exists());
     }
 
     fn members(contact_devices: u32) -> Vec<(String, u32)> {
