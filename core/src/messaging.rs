@@ -305,11 +305,9 @@ fn text_message(record: &TimelineMessageRecord) -> Option<TextMessage> {
         .tags
         .iter()
         .any(|tag| tag.first().is_some_and(|name| name == "sticker"));
-    if record.kind != CHAT_KIND
-        || record.media.is_some()
-        || record.agent_text_stream.is_some()
-        || sticker
-    {
+    // Since MDK 0.19 an agent's reply is an ordinary chat message: its live preview, which was
+    // another kind, is gone (#121).
+    if record.kind != CHAT_KIND || record.media.is_some() || sticker {
         return None;
     }
     Some(TextMessage {
@@ -1220,6 +1218,9 @@ impl Messaging {
 
     /// Sends an invitation's token in the chat `chat_id`, so that the inviter's app opens the
     /// chat without a request (#95).
+    ///
+    /// Like [`Self::send_text`], MDK stores it before this returns and publishes it in the
+    /// background (#121).
     pub async fn send_invite_token(
         &self,
         account_hex: &str,
@@ -1227,12 +1228,13 @@ impl Messaging {
         token: &str,
     ) -> Result<(), MessagingError> {
         self.runtime
-            .send_custom_event(
+            .submit_custom_event(
                 account_hex,
                 &group_id(chat_id)?,
                 INVITE_TOKEN_KIND,
                 Vec::new(),
                 token.to_owned(),
+                client_token(),
             )
             .await?;
         Ok(())
