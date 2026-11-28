@@ -56,7 +56,7 @@ export function MessageRequest({ invitationId }: { invitationId: string }) {
         onLeading={navigation.back}
         actions={<IconButton label="About this request" icon="info" disabled />}
       />
-      <MessageList messages={invitation.messages} />
+      <MessageList messages={invitation.messages} contactName={name} />
       <footer className={styles.footer}>
         <p className={styles.note} data-testid="request-note">
           {requestNote(name)}

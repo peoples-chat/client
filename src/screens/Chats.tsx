@@ -6,7 +6,8 @@ import { Button, IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Chip, ChipRow } from "../ui/Chip";
 import { SearchField } from "../ui/fields";
-import { formatListTime, shownText } from "../ui/format";
+import { formatListTime } from "../ui/format";
+import { messageSummary } from "../ui/messageContent";
 import { tintFor } from "../ui/people";
 import { ChatRow } from "../ui/rows";
 import { TabHeader } from "../ui/ScreenHeader";
@@ -84,7 +85,7 @@ export function Chats() {
                     time={item.time ? formatListTime(item.time, now) : ""}
                     preview={
                       item.chat.messages.length > 0
-                        ? shownText(item.chat.messages[item.chat.messages.length - 1])
+                        ? messageSummary(item.chat.messages[item.chat.messages.length - 1])
                         : joinedChats.has(item.chat.id)
                           ? "Joined from your invite. Say hi."
                           : "No messages yet"

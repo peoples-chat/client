@@ -151,7 +151,11 @@ describe("the JSON shared with the Rust core", () => {
     expect(state.chats[0].messages[2].delivery).toBe("timedOut");
     expect(state.chats[0].messages[2].expiresAt).toBe(1795904890000);
     expect([state.chats[0].messages[3].deleted, state.chats[0].messages[3].text]).toEqual([true, ""]);
-    expect([state.chats[0].messages[4].withdrawn, state.chats[0].messages[4].delivery]).toEqual([true, "sent"]);
+    expect([state.chats[0].messages[4].placeholder, state.chats[0].messages[4].replyTo?.messageId]).toEqual([
+      "photo",
+      "msg-2",
+    ]);
+    expect([state.chats[0].messages[5].withdrawn, state.chats[0].messages[5].delivery]).toEqual([true, "sent"]);
     expect(state.invitations[0].from.name).toBe("Karen Winther");
     expect(state.account?.about).toBe("Aarhus. Usually reachable by radio.");
     expect(state.invites.map((i) => [i.name, i.joinedChatId])).toEqual([["Sofie", undefined]]);
@@ -173,7 +177,7 @@ describe("the JSON shared with the Rust core", () => {
     });
 
     const deliveries = [{ since: 1795300170000, reason: "tooLarge" }, undefined];
-    const checks: Record<CoreEvent["type"], (next: AppState) => void> = {
+    const checks: Record<CoreEvent["type"], (next: AppState, event: CoreEvent) => void> = {
       chatAdded: (next) => expect(next.chats.map((c) => c.id)).toEqual(["chat-1", "chat-2"]),
       chatChanged: (next) =>
         expect([next.chats.map((c) => c.id), next.chats[1].state, next.chats[1].messages[1].sender?.name]).toEqual([
@@ -187,11 +191,17 @@ describe("the JSON shared with the Rust core", () => {
       },
       messageRemoved: (next) => expect(next.chats[1].messages.map((m) => m.cancellable)).toEqual([undefined]),
       deliveryChanged: (next) => expect(next.chats[1].messages[0].delivery).toBe("sent"),
-      messageChanged: (next) =>
-        expect([next.chats[0].messages[0].text, next.chats[0].messages[0].edited]).toEqual([
-          "Are you coming to the meeting at four?",
-          true,
-        ]),
+      // Two examples: a reaction and a quote (#123), and an edit (#122).
+      messageChanged: (next, event) =>
+        event.type === "messageChanged" && event.chatId === "chat-2"
+          ? expect([next.chats[1].messages[0].reactions, next.chats[1].messages[0].replyTo]).toEqual([
+              [{ emoji: "❤️", count: 2, mine: true }],
+              { messageId: "msg-gone", text: "" },
+            ])
+          : expect([next.chats[0].messages[0].text, next.chats[0].messages[0].edited]).toEqual([
+              "Are you coming to the meeting at four?",
+              true,
+            ]),
       reachChanged: (next) =>
         expect(next.chats.map((c) => [c.reach, c.radioIssue])).toEqual([
           ["radio", undefined],
@@ -226,7 +236,7 @@ describe("the JSON shared with the Rust core", () => {
     for (const event of shared.events) {
       const next = applyEvent(state, event);
       expect(next, event.type).not.toBe(state);
-      checks[event.type](next);
+      checks[event.type](next, event);
       state = next;
     }
     expect(new Set(shared.events.map((e) => e.type))).toEqual(new Set(Object.keys(checks)));

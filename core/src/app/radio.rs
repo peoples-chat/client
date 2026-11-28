@@ -1149,12 +1149,9 @@ impl Core {
             sender_hex: String::new(),
             text: received.text.clone(),
             sent_at: u64::from(received.sent_at) * 1000,
-            acknowledged: false,
-            edited: false,
-            deleted: false,
-            withdrawn: false,
             // A packet doesn't say; the chat's timer now does, from the sender's clock (#124).
             expires_at: self.expiry_for(&received.chat_id, u64::from(received.sent_at) * 1000),
+            ..TextMessage::default()
         };
         // Its time may be up already (#124): then its text isn't kept at all.
         let gone = message.expires_at.is_some_and(|at| at <= now_ms());

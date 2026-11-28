@@ -195,7 +195,12 @@ function sameMessage(a: Message, b: Message): boolean {
     (a.deleted ?? false) === (b.deleted ?? false) &&
     (a.withdrawn ?? false) === (b.withdrawn ?? false) &&
     a.sender?.publicKey === b.sender?.publicKey &&
-    a.sender?.name === b.sender?.name
+    a.sender?.name === b.sender?.name &&
+    a.expiresAt === b.expiresAt &&
+    a.placeholder === b.placeholder &&
+    // Reactions and the quote are small; comparing them as JSON keeps their order significant (#123).
+    JSON.stringify(a.replyTo ?? null) === JSON.stringify(b.replyTo ?? null) &&
+    JSON.stringify(a.reactions ?? []) === JSON.stringify(b.reactions ?? [])
   );
 }
 

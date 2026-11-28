@@ -483,6 +483,8 @@ function demoRelays(): Relay[] {
 }
 
 function demoChat(now: number): Chat {
+  const answer = "Yes, around three. I will bring the spare radio.";
+  const answerId = randomHex(8);
   // Astrid turned disappearing messages on, as a White Noise user can (#124).
   const disappearAfter = 7 * 24 * 60 * 60;
   const expires = (sentAt: number) => sentAt + disappearAfter * 1000;
@@ -499,13 +501,33 @@ function demoChat(now: number): Chat {
         expiresAt: expires(now - 26 * MINUTE),
       },
       {
-        id: randomHex(8),
+        id: answerId,
         direction: "out",
-        text: "Yes, around three. I will bring the spare radio.",
+        text: answer,
         sentAt: now - 25 * MINUTE,
         transport: "internet",
         delivery: "sent",
         expiresAt: expires(now - 25 * MINUTE),
+        // From White Noise, which can send what the app can't show yet (#123).
+        reactions: [{ emoji: "❤️", count: 1, mine: false }],
+      },
+      {
+        id: randomHex(8),
+        direction: "in",
+        text: "Perfect, the kettle will be on.",
+        sentAt: now - 24 * MINUTE,
+        transport: "internet",
+        replyTo: { messageId: answerId, direction: "out", text: answer },
+        expiresAt: expires(now - 24 * MINUTE),
+      },
+      {
+        id: randomHex(8),
+        direction: "in",
+        text: "The sky right now",
+        sentAt: now - 23 * MINUTE,
+        transport: "internet",
+        placeholder: "photo",
+        expiresAt: expires(now - 23 * MINUTE),
       },
     ],
     reach: "internet",

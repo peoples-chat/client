@@ -74,7 +74,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `invitationRemoved` | `invitationId` | The invitation was accepted, or withdrawn by its sender | Done (#19) |
 | `messageAdded` | `chatId`, `message` | A message arrived, or the user sent one. `chatId` can be an invitation's id | Done (#20) |
 | `deliveryChanged` | `chatId`, `messageId`, `delivery` | An outgoing message's delivery changed | Done (#20; `timedOut` #41) |
-| `messageChanged` | `chatId`, `message` | A message the snapshot has was edited, deleted or withdrawn. The whole message replaces the one with its id. `chatId` can be an invitation's id | Done (#122) |
+| `messageChanged` | `chatId`, `message` | A message the snapshot has was edited, deleted or withdrawn, someone reacted to it, or the message it quotes arrived. The whole message replaces the one with its id. `chatId` can be an invitation's id | Done (#122, #123) |
 | `messageRemoved` | `chatId`, `messageId` | A waiting message was cancelled, or went and came back under the core's id, or a message disappeared, or MDK removed it from this device. `chatId` can be an invitation's id | Done (#46, #124, #122) |
 | `disappearingChanged` | `chatId`, `disappearAfter` (optional) | Someone in the chat turned disappearing messages on or off, or changed the timer | Done (#124) |
 | `reachChanged` | `chatId`, `reach`, `radioIssue` (optional) | A chat's relays went away or came back, or the contact's radio was heard or not any more | Done (#43, #44) |
@@ -95,7 +95,9 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34) |
 | `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `undelivered` (optional, #126), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
 | `UndeliveredInvitation` | `since`, `reason` (optional: `tooLarge`); see [When the invitation doesn't arrive](#contacts-and-invitations) |
-| `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `edited`, `deleted`, `withdrawn` (each optional, #122), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125) |
+| `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `edited`, `deleted`, `withdrawn` (each optional, #122), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125), `placeholder` (optional, #123), `replyTo` (optional `Quote`, #123), `reactions` (optional, #123) |
+| `Quote` | `messageId`, `direction` (absent when the quoted message isn't available), `text`, `placeholder` (optional) |
+| `Reaction` | `emoji`, `count`, `mine` |
 | `Invitation` | `id`, `from`, `receivedAt`, `messages` |
 | `SentInvite` | `id`, `name`, `link`, `createdAt`, `expiresAt`, `joinedChatId` (once used) |
 | `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`) |
@@ -329,6 +331,23 @@ that comes before the user accepts an invitation is added to the invitation: `me
 - `sentAt` is the sender's clock, in whole seconds. After a restart, messages sent within the same second can come back
   in another order.
 
+**What other apps send** (#123). Every message in a chat shows something, so that nothing arrives unnoticed:
+
+- Text shows as text, and so do thread messages (NIP-22, kind 1111, which White Noise for Linux sends).
+- A reply, and a thread message with a parent, has `replyTo`: the quoted message from MDK's `reply_preview`, its
+  `direction` (who sent it) and its `text` or `placeholder`. Without `direction`, the quoted message is deleted or
+  never reached this device, and the interface says "Message not available".
+- A reaction isn't a message: it is counted in `reactions` on the message it reacts to, one entry per emoji, most
+  frequent first. NIP-25's `+` and `-` are 👍 and 👎. `mine` says the user is among those who reacted.
+- What the app can't show yet has a `placeholder` naming it: `photo`, `video`, `audio` or `file` (from the attachments'
+  types; one MDK can't read is a `file`), `sticker`, `poll`, `chatEvent` (a change to the chat, such as someone
+  leaving) or `unsupported` (any other kind). `text` is then the caption, the poll's question, or what happened in the
+  chat, and is empty for a sticker or an unknown kind.
+- The app's own events stay hidden: an invitation's token (9910) and a radio address record (9911, until #119).
+  Deleted and withdrawn messages show as such, below (#122).
+- In a `group` chat (#125), a quote of someone else's message doesn't say who wrote it: MDK's `reply_preview` is read
+  for its text and whether it was the user's.
+
 **Edits, deletions and withdrawn messages** (#122). Another app, such as White Noise, can edit or delete its user's
 messages. The core follows MDK's changes to messages the snapshot has, and `messageChanged` carries the message as it
 is now:
@@ -363,7 +382,8 @@ both people are admins in a chat MDK starts, and White Noise for Android offers 
 
 - turning disappearing messages on from peoples.chat;
 - a failed state: a message that every relay refuses stays `waiting` (#48 shows delivery);
-- editing and deleting the user's own messages, and reactions. Media and stickers aren't shown.
+- sending reactions, replies and media; showing photos, files, stickers and polls themselves; editing and deleting
+  the user's own messages.
 
 ## Reach
 

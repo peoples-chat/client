@@ -16,14 +16,14 @@ use zeroize::Zeroizing;
 
 use crate::interface::{
     Account, Chat, ChatState, CommandError, Contact, CoreEvent, DeliveryState, Direction,
-    Invitation, Message, RadioIssue, Reach, Relay, RelayOperator, RelayStatus, Sender, SentInvite,
-    Snapshot, Transport,
+    Invitation, Message, Placeholder, Quote, RadioIssue, Reach, Reaction, Relay, RelayOperator,
+    RelayStatus, Sender, SentInvite, Snapshot, Transport,
 };
 use crate::invite;
 use crate::invites::{InviteRecord, Invites};
 use crate::known_chats::KnownChats;
 use crate::messaging::{
-    ChatForm, ChatItem, DirectChat, EpochChange, InviteToken, Messaging, MessagingError,
+    self, ChatForm, ChatItem, DirectChat, EpochChange, InviteToken, Messaging, MessagingError,
     MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, Removal, RemovedMessage,
     TextMessage, UndeliveredInvitation, canonical_relay,
 };
@@ -783,11 +783,8 @@ impl Core {
                 sender_hex: account.public_key.clone(),
                 text: text.to_owned(),
                 sent_at: now_ms() / 1000 * 1000,
-                acknowledged: false,
-                edited: false,
-                deleted: false,
-                withdrawn: false,
                 expires_at: self.expiry_for(chat_id, now_ms() / 1000 * 1000),
+                ..TextMessage::default()
             });
         self.apply_message(&sent);
         self.chat(chat_id)
@@ -1213,8 +1210,8 @@ impl Core {
 
     /// Records a message that was added or changed, and emits what changed: a new message, an
     /// outgoing one that a relay has now acknowledged, or one the sender edited or deleted, or
-    /// that was withdrawn (#122). A message for a chat the snapshot doesn't have yet is in that
-    /// chat's history when it arrives.
+    /// that was withdrawn (#122), or one with new reactions or a quote that has arrived (#123). A
+    /// message for a chat the snapshot doesn't have yet is in that chat's history when it arrives.
     fn apply_message(&self, message: &TextMessage) {
         if message.deleted {
             // The radio store keeps its own copy of radio messages' text (#40).
@@ -1277,27 +1274,48 @@ impl Core {
                 // message doesn't take it back.
                 let deleted = known.deleted || view.deleted;
                 late_radio_copy = deleted && !message.deleted;
-                let content = (
-                    if deleted { String::new() } else { view.text },
-                    !deleted && view.edited,
-                    deleted,
-                    known.withdrawn || view.withdrawn,
-                );
-                let content_changed = content
-                    != (
-                        known.text.clone(),
-                        known.edited,
-                        known.deleted,
-                        known.withdrawn,
-                    );
+                // A deleted message keeps nothing of what it was: no placeholder, quote or
+                // reactions (#123).
+                let content = if deleted {
+                    (String::new(), false, true, None, None, Vec::new())
+                } else {
+                    (
+                        view.text,
+                        view.edited,
+                        false,
+                        view.placeholder,
+                        view.reply_to,
+                        view.reactions,
+                    )
+                };
+                let withdrawn = known.withdrawn || view.withdrawn;
+                let content_changed = withdrawn != known.withdrawn
+                    || content
+                        != (
+                            known.text.clone(),
+                            known.edited,
+                            known.deleted,
+                            known.placeholder,
+                            known.reply_to.clone(),
+                            known.reactions.clone(),
+                        );
                 // Delivery only moves forward: waiting, timed out, sent, confirmed.
                 let delivery_moved = delivery_rank(view.delivery) > delivery_rank(known.delivery);
                 if delivery_moved {
                     known.delivery = view.delivery;
                 }
                 if content_changed {
-                    (known.text, known.edited, known.deleted, known.withdrawn) = content;
-                    // Edited, deleted or withdrawn (#122).
+                    (
+                        known.text,
+                        known.edited,
+                        known.deleted,
+                        known.placeholder,
+                        known.reply_to,
+                        known.reactions,
+                    ) = content;
+                    known.withdrawn = withdrawn;
+                    // Edited, deleted or withdrawn (#122), or someone reacted, or the message a
+                    // reply quotes arrived (#123).
                     Some(CoreEvent::MessageChanged {
                         chat_id: message.chat_id.clone(),
                         message: known.clone(),
@@ -1805,6 +1823,41 @@ fn message_view(message: &TextMessage, radio: Option<&RadioMessage>) -> Message 
         expires_at: message
             .expires_at
             .or_else(|| radio.and_then(|radio| radio.expires_at)),
+        placeholder: message.placeholder.map(placeholder_view),
+        reply_to: message.reply_to.as_ref().map(|quote| Quote {
+            message_id: quote.message_id.clone(),
+            direction: quote.outgoing.map(|outgoing| {
+                if outgoing {
+                    Direction::Out
+                } else {
+                    Direction::In
+                }
+            }),
+            text: quote.text.clone(),
+            placeholder: quote.placeholder.map(placeholder_view),
+        }),
+        reactions: message
+            .reactions
+            .iter()
+            .map(|reaction| Reaction {
+                emoji: reaction.emoji.clone(),
+                count: reaction.count,
+                mine: reaction.mine,
+            })
+            .collect(),
+    }
+}
+
+fn placeholder_view(placeholder: messaging::Placeholder) -> Placeholder {
+    match placeholder {
+        messaging::Placeholder::Photo => Placeholder::Photo,
+        messaging::Placeholder::Video => Placeholder::Video,
+        messaging::Placeholder::Audio => Placeholder::Audio,
+        messaging::Placeholder::File => Placeholder::File,
+        messaging::Placeholder::Sticker => Placeholder::Sticker,
+        messaging::Placeholder::Poll => Placeholder::Poll,
+        messaging::Placeholder::ChatEvent => Placeholder::ChatEvent,
+        messaging::Placeholder::Unsupported => Placeholder::Unsupported,
     }
 }
 
@@ -1831,6 +1884,9 @@ fn radio_view(radio: &RadioMessage, text: String) -> Message {
         edited: false,
         deleted: radio.deleted,
         withdrawn: false,
+        placeholder: None,
+        reply_to: None,
+        reactions: Vec::new(),
         sender: None,
         expires_at: radio.expires_at,
     }
@@ -1895,10 +1951,7 @@ mod tests {
             text: text.to_owned(),
             sent_at: 1_795_300_000_000,
             acknowledged: true,
-            edited: false,
-            deleted: false,
-            withdrawn: false,
-            expires_at: None,
+            ..TextMessage::default()
         }
     }
 
@@ -2079,10 +2132,7 @@ mod tests {
             text: "Hello".to_owned(),
             sent_at: 0,
             acknowledged: outgoing,
-            edited: false,
-            deleted: false,
-            withdrawn: false,
-            expires_at: None,
+            ..TextMessage::default()
         }
     }
 

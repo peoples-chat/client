@@ -126,6 +126,56 @@ pub struct Message {
     /// the contact (#125).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender: Option<Sender>,
+    /// What the message is, when the app can't show it as text yet (#123). `text` is then its
+    /// caption, a poll's question, or what happened in the chat, and can be empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<Placeholder>,
+    /// The message this one answers: a reply's quote, or a thread message's parent (#123).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<Quote>,
+    /// Reactions to the message, one per emoji, most frequent first (#123).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<Reaction>,
+}
+
+/// What a message is, when the app can't show it as text yet (#123).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Placeholder {
+    Photo,
+    Video,
+    Audio,
+    /// Any other attachment, or attachments of different sorts.
+    File,
+    Sticker,
+    Poll,
+    /// A change to the chat itself, such as someone leaving it. Shown as a line, not a bubble.
+    ChatEvent,
+    /// A kind of message the app doesn't know.
+    Unsupported,
+}
+
+/// The message a reply answers (#123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quote {
+    pub message_id: String,
+    /// Who sent the quoted message. Absent when it isn't available: deleted, or never received.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Direction>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<Placeholder>,
+}
+
+/// An emoji people reacted to a message with (#123).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reaction {
+    pub emoji: String,
+    pub count: u32,
+    /// The user is among them.
+    pub mine: bool,
 }
 
 /// Who sent a message (#125).
@@ -427,8 +477,9 @@ pub enum CoreEvent {
         message_id: String,
         delivery: DeliveryState,
     },
-    /// A message the snapshot has changed (#122): the sender edited or deleted it, or it was
-    /// withdrawn. Carries the whole message, which replaces the one with its id.
+    /// A message the snapshot has changed: the sender edited or deleted it, or it was withdrawn
+    /// (#122); someone reacted to it, or the message it quotes arrived (#123). Carries the whole
+    /// message, which replaces the one with its id.
     MessageChanged {
         chat_id: String,
         message: Message,
