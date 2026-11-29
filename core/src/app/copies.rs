@@ -15,6 +15,8 @@ impl Core {
     pub(super) fn use_data_key(&self, account_hex: &str) {
         let vault = &self.inner.vault;
         vault.use_account(account_hex);
+        // The saved contacts open with this key (#176).
+        self.inner.saved_contacts.reread();
         let sealed = self
             .inner
             .radio_store

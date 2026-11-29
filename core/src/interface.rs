@@ -434,6 +434,10 @@ pub struct Snapshot {
     /// The invitations the user sent, oldest first (#95).
     #[serde(default)]
     pub invites: Vec<SentInvite>,
+    /// The contacts the user saved, with or without a chat, in the order they were saved (#176).
+    /// Kept on this device only.
+    #[serde(default)]
+    pub contacts: Vec<Contact>,
     #[serde(default)]
     pub radio: RadioStatus,
 }
@@ -522,10 +526,19 @@ pub enum CoreEvent {
     AccountChanged {
         account: Account,
     },
-    /// A contact's profile changed, for example their name. Applies to their chats and
-    /// invitations alike (#93).
+    /// A contact's profile changed, for example their name. Applies to their chats, invitations
+    /// and saved contact alike (#93, #176).
     ContactChanged {
         contact: Contact,
+    },
+    /// The user saved a contact, or saved them again (#176). Carries the contact, which
+    /// replaces the saved one with their key.
+    ContactSaved {
+        contact: Contact,
+    },
+    /// The user removed a saved contact (#176). Their chats stay.
+    ContactRemoved {
+        public_key: String,
     },
     /// The user sent an invitation, or the person used it (#95).
     InviteChanged {

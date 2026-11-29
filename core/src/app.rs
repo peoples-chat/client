@@ -31,6 +31,7 @@ use crate::outbox::Outbox;
 use crate::photo::{self, AVATAR_SIDE, Avatars, UPLOAD_SIDE};
 use crate::radio_store::{RadioMessage, RadioStore};
 use crate::reach::{Reachability, radio_reach};
+use crate::saved_contacts::SavedContacts;
 use crate::transport::{Route, route};
 use crate::vault::Vault;
 
@@ -39,6 +40,7 @@ mod expiry;
 mod pairing;
 mod radio;
 mod radio_contacts;
+mod saved;
 mod undelivered;
 mod waiting;
 
@@ -87,6 +89,8 @@ struct Inner {
     radio: radio::RadioParts,
     /// Messages waiting for a path (#46).
     outbox: Outbox,
+    /// The contacts the user saved, with or without a chat (#176).
+    saved_contacts: SavedContacts,
     /// Chats whose waiting messages are being sent.
     flushing: Mutex<std::collections::HashSet<String>>,
     /// Encrypts the message text the core keeps itself (#127).
@@ -116,6 +120,7 @@ impl Core {
         let messaging = Messaging::open(options).await?;
         let vault = Arc::new(Vault::new(messaging.secret_store()));
         let outbox = Outbox::open(&data_dir, vault.clone());
+        let saved_contacts = SavedContacts::open(&data_dir, vault.clone());
         // The proof of concept has one account per device.
         let account = match messaging.accounts()?.into_iter().next() {
             Some(existing) => Some(account_view(
@@ -154,6 +159,7 @@ impl Core {
                 radio_store,
                 radio: radio::RadioParts::default(),
                 outbox,
+                saved_contacts,
                 flushing: Mutex::new(std::collections::HashSet::new()),
                 vault,
                 undelivered: Mutex::new(Vec::new()),
@@ -162,6 +168,7 @@ impl Core {
         };
         if let Some(account) = &account {
             core.use_data_key(&account.public_key);
+            core.load_saved_contacts();
         }
         // The switch, and the paired radio until the shell gives the core its ports (#24).
         core.radio_changed();
@@ -349,12 +356,31 @@ impl Core {
                         .iter()
                         .map(|invitation| invitation.from.public_key.clone()),
                 )
+                .chain(state.contacts.iter().map(|saved| saved.public_key.clone()))
                 .collect()
         };
         for public_key in contacts {
-            let Some(profile) = self.inner.messaging.fetch_profile(&public_key, &[]).await else {
+            let hints = self
+                .inner
+                .saved_contacts
+                .get(&public_key)
+                .map(|saved| saved.relays)
+                .unwrap_or_default();
+            let Some(profile) = self
+                .inner
+                .messaging
+                .fetch_profile(&public_key, &hints)
+                .await
+            else {
                 continue;
             };
+            // A saved contact keeps their name and photo for when the relays can't be reached
+            // (#176).
+            self.inner.saved_contacts.update_profile(
+                &public_key,
+                profile.name.as_deref(),
+                profile.picture.as_deref(),
+            );
             let photo = match &profile.picture {
                 Some(url) => self.avatar_for(url).await,
                 None => None,
@@ -417,19 +443,24 @@ impl Core {
             .any(|(_, status)| *status == RelayStatus::Connected)
     }
 
-    /// Gives the contact with `public_key` their current name and photo in their chats and
-    /// invitations, and emits [`CoreEvent::ContactChanged`] if that changed anything. Without a
-    /// `name`, the contact keeps the one they have.
+    /// Gives the contact with `public_key` their current name and photo in their chats,
+    /// invitations and saved contact, and emits [`CoreEvent::ContactChanged`] if that changed
+    /// anything. Without a `name`, the contact keeps the one they have.
     fn update_contact(&self, public_key: &str, name: Option<String>, photo: Option<String>) {
         let mut state = self.state();
         let state = &mut *state;
         let mut changed = None;
-        let contacts = state.chats.iter_mut().map(|chat| &mut chat.contact).chain(
-            state
-                .invitations
-                .iter_mut()
-                .map(|invitation| &mut invitation.from),
-        );
+        let contacts = state
+            .chats
+            .iter_mut()
+            .map(|chat| &mut chat.contact)
+            .chain(
+                state
+                    .invitations
+                    .iter_mut()
+                    .map(|invitation| &mut invitation.from),
+            )
+            .chain(state.contacts.iter_mut());
         for contact in contacts.filter(|contact| contact.public_key == public_key) {
             let name = name.clone().unwrap_or_else(|| contact.name.clone());
             if contact.name != name || contact.photo != photo {
@@ -481,6 +512,9 @@ impl Core {
         if let Err(error) = self.inner.outbox.clear() {
             log::warn!("could not remove the waiting messages: {error}");
         }
+        if let Err(error) = self.inner.saved_contacts.clear() {
+            log::warn!("could not remove the saved contacts: {error}");
+        }
         if let Err(error) = self.inner.vault.forget() {
             log::warn!("could not remove the data key: {error}");
         }
@@ -503,6 +537,16 @@ impl Core {
         if invite.public_key_hex == account.public_key {
             return Err(CommandError::new("That is your own invite link."));
         }
+        self.open_chat(&account, &invite).await
+    }
+
+    /// Opens the direct chat with the person `invite` names: the one there is, the one their
+    /// invitation opens, or a new one.
+    async fn open_chat(
+        &self,
+        account: &Account,
+        invite: &invite::Invite,
+    ) -> Result<Chat, CommandError> {
         if let Some(chat) = self.chat_with(&invite.public_key_hex) {
             return Ok(chat);
         }

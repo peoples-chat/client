@@ -569,7 +569,7 @@ impl Core {
             .unwrap_or_default()
     }
 
-    /// Gives the contact's chats and invitations their meshes, and emits
+    /// Gives the contact's chats, invitations and saved contact (#176) their meshes, and emits
     /// [`CoreEvent::ContactChanged`] if that changed anything.
     fn contact_meshes_changed(&self, contact: &str) {
         let meshes = self.contact_meshes(contact);
@@ -577,12 +577,17 @@ impl Core {
             let mut state = self.state();
             let state = &mut *state;
             let mut changed = None;
-            let contacts = state.chats.iter_mut().map(|chat| &mut chat.contact).chain(
-                state
-                    .invitations
-                    .iter_mut()
-                    .map(|invitation| &mut invitation.from),
-            );
+            let contacts = state
+                .chats
+                .iter_mut()
+                .map(|chat| &mut chat.contact)
+                .chain(
+                    state
+                        .invitations
+                        .iter_mut()
+                        .map(|invitation| &mut invitation.from),
+                )
+                .chain(state.contacts.iter_mut());
             for known in contacts.filter(|known| known.public_key == contact) {
                 if known.meshes != meshes {
                     known.meshes = meshes.clone();
