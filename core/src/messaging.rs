@@ -983,6 +983,11 @@ impl Messaging {
         })
     }
 
+    /// Whether servers on the loopback interface are allowed ([`MessagingOptions::allow_loopback`]).
+    pub(crate) fn allows_loopback(&self) -> bool {
+        self.allow_loopback
+    }
+
     /// The store account keys are in.
     pub(crate) fn secret_store(&self) -> Arc<dyn AccountSecretStore> {
         self.secrets.clone()
