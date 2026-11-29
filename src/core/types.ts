@@ -28,8 +28,8 @@ export interface Account {
    */
   inviteLink: string;
   /**
-   * The same as a web link, `https://peoples.chat/i#nprofile1…`, for sharing: tapped on a phone,
-   * it opens the app (#72). Opaque to the interface.
+   * The same key as a web link, `https://on.peoples.chat/npub1…`, for sharing (#174): tapped on a
+   * phone, it opens the app (#72). Opaque to the interface.
    */
   shareLink: string;
 }
