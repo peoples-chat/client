@@ -3,9 +3,10 @@
 The core uses [MDK](https://github.com/marmot-protocol/mdk), the Marmot Development Kit, for Marmot messaging over Nostr
 relays. It depends on MDK's multi-account app runtime, the `marmot-app` crate, directly from Rust.
 
-MDK documents two host surfaces: the MarmotKit bindings (Swift and Kotlin) and the C ABI. A Rust host using `marmot-app`
-directly is not among them, but it works, so we use it. If it breaks, the fallbacks are MDK's C ABI (`marmot-c`) or the
-lower `marmot-session` crate.
+MDK's host surfaces are the MarmotKit bindings (Swift and Kotlin), the C ABI and, since 0.19.0, Rust hosts using
+`marmot-app` directly: its [release notes](https://github.com/marmot-protocol/mdk/blob/v0.19.0/docs/release/0.19.0.md)
+and [integration guide](https://github.com/marmot-protocol/mdk/blob/v0.19.0/docs/integration/0.19.0.md) have a section
+for them. If it breaks, the fallbacks are MDK's C ABI (`marmot-c`) or the lower `marmot-session` crate.
 
 ## What the core uses
 
@@ -25,7 +26,7 @@ lower `marmot-session` crate.
 | `known_name`, `contact_name`, `fetch_name` | `display_name_for_account_id`, `fetch_current_user_profile_for_account_id`, `default_profile_pseudonym` |
 | `own_about`, `known_picture`, `update_profile`, `set_picture` | `MarmotApp::directory().directory_entry_for_account_id` (the cached profile), `publish_user_profile_using_account_relays` |
 | `upload_photo`, `download_photo` | `upload_profile_image`, `download_profile_image` |
-| `send_invite_token`, `invite_tokens`, `follow_messages` (tokens) | `send_custom_event`, `timeline_messages_with_query`, `subscribe_timeline_messages` |
+| `send_invite_token`, `invite_tokens`, `follow_messages` (tokens) | `submit_custom_event`, `timeline_messages_with_query`, `subscribe_timeline_messages` |
 | `chat_started_at` | `chat_list_row` |
 | `mark_chat_read`, `has_unread` (#124) | `mark_timeline_message_read` on the newest timeline message, `chat_list_row` |
 | `sweep_expired` (#124) | `sweep_expired_retention`; its deletions come as `TimelineMessageChange::Remove` with `TimelineRemoveReason::Pruned` |
@@ -190,7 +191,7 @@ When we checked them on 22 November 2026:
 1. Build it from the pinned tag. `ODIN` must point at the compiler from `scripts/install-odin.sh`:
 
    ```sh
-   ODIN=$PWD/.tools/odin/odin cargo install --git https://github.com/marmot-protocol/mdk --tag v0.18.0 wn-cli \
+   ODIN=$PWD/.tools/odin/odin cargo install --git https://github.com/marmot-protocol/mdk --tag v0.19.0 wn-cli \
      --bin wn --locked --debug --root /tmp/wn
    ```
 
@@ -529,12 +530,16 @@ The core builds and runs on iOS and Android. Sizes, build times and caveats are 
 
 | What | Where |
 | --- | --- |
-| MDK release tag (`v0.18.0`) | `core/Cargo.toml` |
-| MDK commit (`34646a577807f2b112ee031f3c164ec58aa18b64`) | `Cargo.lock`, entry `marmot-app` |
+| MDK release tag (`v0.19.0`) | `core/Cargo.toml` |
+| MDK commit (`3fce95465cdea1edc8456dbd1c6691d1c8dc1f2e`) | `Cargo.lock`, entry `marmot-app` |
 | Patches MDK's workspace applies | `[patch.crates-io]` in `Cargo.toml` |
 | Odin compiler version | MDK's `scripts/install-odin.sh` at the locked commit |
 
 Always pin a release tag: MDK deletes nightly builds after 30 days, and the `mdk-core` crate on crates.io is stale.
+
+MDK upgrades can migrate account data one way. MDK 0.19.0 moves each account's database from schema 216 to 218 on first
+open, and an 0.18.0 build can't open it after that. To go back, a test phone needs a fresh install or a copy of its data
+from before the upgrade.
 
 ## Build requirements
 
