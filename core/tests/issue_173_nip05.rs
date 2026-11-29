@@ -22,7 +22,7 @@ async fn issue_173_adds_a_contact_by_name_at_domain() {
     bea.wait_until_published(support::WAIT).await.unwrap();
 
     let domain = TestNip05::start().await;
-    domain.add("bea", &bea_account.public_key, &[url.clone()]);
+    domain.add("bea", &bea_account.public_key, std::slice::from_ref(&url));
     let address = format!("Bea@{}", domain.domain());
 
     // Who it is, before starting a chat.
