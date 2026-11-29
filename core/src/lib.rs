@@ -12,6 +12,7 @@ mod invites;
 mod keys;
 mod known_chats;
 mod messaging;
+mod nip05;
 mod outbox;
 mod photo;
 mod private_file;

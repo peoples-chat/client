@@ -12,8 +12,8 @@ import { errorText } from "./shared";
 import styles from "./NewChat.module.css";
 
 /**
- * Start a chat: paste an invite link, scan a QR code, or pick a contact. Groups and finding
- * people by name are in the design but not built yet, so they are disabled.
+ * Start a chat: paste an invite link or type a Nostr address (`name@domain`, #173), scan a QR
+ * code, or pick a contact. Groups are in the design but not built yet, so they are disabled.
  */
 export function NewChat({ link: opened }: { link?: string }) {
   const { chats } = useAppState();
@@ -44,7 +44,7 @@ export function NewChat({ link: opened }: { link?: string }) {
       <form onSubmit={startFromLink}>
         <SearchField
           label="Invite link"
-          placeholder="Paste an invite link"
+          placeholder="Invite link or name@domain"
           value={link}
           onChange={(event) => {
             setLink(event.target.value);

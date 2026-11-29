@@ -67,7 +67,11 @@ pub enum InviteError {
     Empty,
     #[error("That is your secret key. Never share it.")]
     SecretKey,
-    #[error("Finding people by name is not possible yet. Paste an invite link instead.")]
+    /// A name alone. A name with a domain, `name@domain`, is a Nostr address (#173): see
+    /// [`crate::nip05`].
+    #[error(
+        "To find someone by name, enter their address as name@domain, or paste an invite link."
+    )]
     Name,
     #[error("That is not an invite link.")]
     NotALink,

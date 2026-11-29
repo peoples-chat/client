@@ -34,6 +34,14 @@ const MINUTE = 60_000;
 const INVITE_PREFIX = "peopleschat:demo-invite/";
 /** The mock takes anything with a URI scheme as an invite link. */
 const LINK_PATTERN = /^[a-z][a-z0-9+.-]*:\S+$/i;
+/** A Nostr address, `name@domain`, which the real core looks up through NIP-05 (#173). */
+const ADDRESS_PATTERN = /^[a-z0-9._-]*@[a-z0-9-]+(\.[a-z0-9-]+)*(:\d+)?$/i;
+const NAME_MESSAGE = "To find someone by name, enter their address as name@domain, or paste an invite link.";
+
+/** Whether the mock takes `text` as someone to add: a link, or a Nostr address. */
+function isInvite(text: string): boolean {
+  return LINK_PATTERN.test(text) || ADDRESS_PATTERN.test(text);
+}
 
 const DEMO_CONTACTS = ["Jonas Kjær", "Sofie Lund", "Lars Bak", "Mikkel Østergaard"];
 const DEMO_REPLIES = ["Got it.", "Sounds good.", "Thanks, see you then.", "Noted. Talk later."];
@@ -273,9 +281,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
     async addContact(inviteLink) {
       const account = requireAccount();
       const link = inviteLink.trim();
-      if (!LINK_PATTERN.test(link)) {
-        throw new CoreError("Finding people by name is not possible yet. Paste an invite link instead.");
-      }
+      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
       if (link === account.inviteLink) throw new CoreError("That is your own invite link.");
 
       const known = state.chats.find((c) => c.id === state.links[link]);
@@ -330,7 +336,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
 
     async previewInvite(inviteLink) {
       const link = inviteLink.trim();
-      if (!LINK_PATTERN.test(link)) throw new CoreError("That is not an invite link.");
+      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
       const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
       previewed.set(link, contact);
       return structuredClone(contact);

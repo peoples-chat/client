@@ -135,9 +135,9 @@ async fn issue_134_two_apps_pass_every_check_over_two_radios() {
         // The apps add each other's radio from them, before any advert (#35).
         "ok R1: its app added R2's radio to its contacts",
         "ok R2: its app added R1's radio to its contacts",
-        // Reachable only after the radio has been heard.
-        "ok R1: contact not reachable, their radio not heard yet",
-        "ok R2: contact not reachable, their radio not heard yet",
+        // Reachable by radio before anything was heard (#44).
+        "ok R1: contact reachable by radio, their radio not heard yet",
+        "ok R2: contact reachable by radio, their radio not heard yet",
         "ok R1: heard R2's advert",
         "ok R2: heard R1's advert",
         // Sent, arrived and acknowledged, with the one retry.

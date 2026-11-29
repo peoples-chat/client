@@ -40,7 +40,7 @@ use crate::radio::{
     radio_component_id,
 };
 use crate::radio_store::{RadioMessage, RadioStore, Transmission};
-use crate::reach::{Heard, radio_reach};
+use crate::reach::radio_reach;
 
 /// How often the core looks at each chat's membership and radio records while it has a radio,
 /// and writes its own where the chat's state doesn't have them yet.
@@ -94,8 +94,6 @@ pub(super) struct RadioParts {
     /// Chats with a radio send in flight. A new outgoing message of theirs waits for the send to
     /// finish, so that the one it sends shows as radio from the start.
     pub(super) sending: std::sync::Mutex<HashSet<String>>,
-    /// When each radio was last heard (#44). Taken after `state` and `reach`.
-    pub(super) heard: std::sync::Mutex<Heard>,
     /// The airtime the app may use in an hour, when a test sets it (#51).
     pub(super) airtime_cap: std::sync::Mutex<Option<Duration>>,
     /// How long to wait for the other radio's confirmation, when a test sets it (#41).
@@ -169,13 +167,6 @@ impl Core {
         }
     }
 
-    /// How long a radio counts as heard after the last sign of it, in place of
-    /// [`crate::reach::HEARD_WINDOW`]: for tests, and for tuning on hardware day (#44).
-    pub fn set_radio_heard_window(&self, window: Duration) {
-        self.heard().set_window(window);
-        self.reach_changed();
-    }
-
     /// The radio the core sends with, for comparing presets, while its link is open. Only
     /// MeshCore radios send.
     pub(super) fn own_radio_record(&self) -> Option<RadioAddress> {
@@ -215,7 +206,7 @@ impl Core {
         };
         match self.inner.radio_store.set_contact_radio(&contact, record) {
             Ok(true) => {
-                self.contact_meshes_changed(&contact);
+                self.contact_radio_changed(&contact);
                 self.reach_changed();
                 let core = self.clone();
                 tokio::spawn(async move { core.load_radio_contacts().await });
@@ -376,7 +367,7 @@ impl Core {
         };
         if retired {
             log::info!("a chat's radio keys could be read by someone else, and are retired");
-            self.contact_meshes_changed(contact);
+            self.contact_radio_changed(contact);
             self.reach_changed();
             // The new keys go into the contact's direct chats now.
             for other in &others {
@@ -416,7 +407,7 @@ impl Core {
         );
         match kept {
             Ok(true) => {
-                self.contact_meshes_changed(&contact);
+                self.contact_radio_changed(&contact);
                 self.reach_changed();
             }
             Ok(false) => {}
@@ -569,10 +560,21 @@ impl Core {
             .unwrap_or_default()
     }
 
-    /// Gives the contact's chats and invitations their meshes, and emits
+    /// When the contact's MeshCore radio was last heard (#44).
+    pub(super) fn contact_last_heard(&self, contact: &str) -> Option<u64> {
+        let radio = self
+            .inner
+            .radio_store
+            .contact_radio(contact)
+            .filter(|radio| radio.mesh == RadioMesh::MeshCore.name())?;
+        self.inner.radio_store.last_heard(&radio.key)
+    }
+
+    /// Gives the contact's chats and invitations what is known of their radio, and emits
     /// [`CoreEvent::ContactChanged`] if that changed anything.
-    fn contact_meshes_changed(&self, contact: &str) {
+    fn contact_radio_changed(&self, contact: &str) {
         let meshes = self.contact_meshes(contact);
+        let last_heard = self.contact_last_heard(contact);
         let changed = {
             let mut state = self.state();
             let state = &mut *state;
@@ -584,8 +586,9 @@ impl Core {
                     .map(|invitation| &mut invitation.from),
             );
             for known in contacts.filter(|known| known.public_key == contact) {
-                if known.meshes != meshes {
+                if known.meshes != meshes || known.last_heard != last_heard {
                     known.meshes = meshes.clone();
+                    known.last_heard = last_heard;
                     changed = Some(known.clone());
                 }
             }
@@ -839,13 +842,7 @@ impl Core {
         let own = self.own_radio_record();
         let contact = self.inner.radio_store.contact_radio(contact);
         let (airtime_left, _) = self.airtime_left();
-        radio_reach(
-            own.as_ref(),
-            contact.as_ref(),
-            &self.heard(),
-            airtime_left,
-            tokio::time::Instant::now(),
-        )
+        radio_reach(own.as_ref(), contact.as_ref(), airtime_left)
     }
 
     /// Hands `text` to MDK, then to the radio. Returns the message as MDK keeps it.
@@ -1087,10 +1084,11 @@ impl Core {
     async fn on_radio_event(&self, event: RadioEvent) {
         match event {
             RadioEvent::TextReceived { from, text, .. } => {
+                self.receive_by_radio(from.as_deref(), &text).await;
+                // After taking it: that may have read the record that names this radio.
                 if let Some(radio) = &from {
                     self.hear(radio);
                 }
-                self.receive_by_radio(from.as_deref(), &text).await;
             }
             RadioEvent::Delivered { ack } => self.radio_confirmed(&ack),
             RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
@@ -1110,9 +1108,18 @@ impl Core {
         }
     }
 
-    /// The radio `radio` was heard just now (#44).
+    /// The radio `radio` was heard just now (#44): kept if it is a contact's. Nothing is sent
+    /// to find out more.
     fn hear(&self, radio: &str) {
-        self.heard().hear(radio, tokio::time::Instant::now());
+        let radio = radio.to_ascii_lowercase();
+        let Some(contact) = self.inner.radio_store.contact_with_radio(&radio) else {
+            return;
+        };
+        if let Err(error) = self.inner.radio_store.set_last_heard(&radio, now_ms()) {
+            log::warn!("could not keep when a radio was heard: {error}");
+        }
+        self.contact_radio_changed(&contact);
+        // Messages that wait for a path (#46) get another try.
         self.reach_changed();
     }
 
@@ -1300,7 +1307,6 @@ impl Core {
         self.stop_radio();
         self.inbox().clear();
         self.contact_devices().clear();
-        self.heard().clear();
         self.early_confirmations().clear();
         if let Err(error) = self.inner.radio_store.clear() {
             log::warn!("could not remove the radio store: {error}");
@@ -1327,14 +1333,6 @@ impl Core {
         self.inner
             .radio
             .contact_devices
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn heard(&self) -> MutexGuard<'_, Heard> {
-        self.inner
-            .radio
-            .heard
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }

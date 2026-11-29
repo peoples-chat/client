@@ -8,9 +8,9 @@ publish.workspace = true
 [dependencies]
 # MDK, the Marmot Development Kit, through its multi-account app runtime. All three come from
 # one release tag; Cargo.lock records the commit. Upgrade routine: docs/mdk.md.
-marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.18.0" }
-marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.18.0" }
-cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.18.0" }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # The radio transport interface (src/radio) is a trait object, so its async methods are boxed.
 async-trait = "0.1"
 # Chat ids are MLS group ids in hex.

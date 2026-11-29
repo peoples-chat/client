@@ -1,5 +1,5 @@
-//! Messages with no path (#46): with the relay blocked and Bea's radio not heard, what Ada writes
-//! waits, in order and across a restart, and can be cancelled. When Bea's radio is heard, the
+//! Messages with no path (#46): with the relay blocked and no radio on Ada's computer, what Ada
+//! writes waits, in order and across a restart, and can be cancelled. When her radio is back, the
 //! waiting messages go by radio, except one too long for radio; that one goes when the relay is
 //! back.
 
@@ -99,7 +99,8 @@ async fn messages_wait_for_a_path_and_go_when_one_returns() {
     let online = ada.send_message(&chat_id, "Before").await.unwrap();
     assert!(!online.cancellable);
 
-    // No relay, and Bea's radio hasn't been heard: what Ada writes waits.
+    // No relay, and no radio on Ada's computer: what Ada writes waits.
+    ada.detach_radio();
     relay.block();
     reach_becomes(&ada, &chat_id, Reach::Unreachable).await;
     let long = "This is longer than a radio packet carries, so it waits for the internet whatever the radio does.";
@@ -144,10 +145,9 @@ async fn messages_wait_for_a_path_and_go_when_one_returns() {
         .map(|m| m.text)
         .collect();
     assert_eq!(waiting, vec!["First", long, "Third"]);
-    ada.attach_radio(ada_radio.clone()).await.unwrap();
 
-    // Bea's radio is heard: the short ones go by radio, in order; the long one waits.
-    bea_radio.advertise();
+    // Ada's radio is back: the short ones go by radio, in order; the long one waits.
+    ada.attach_radio(ada_radio.clone()).await.unwrap();
     reach_becomes(&ada, &chat_id, Reach::Radio).await;
     for text in ["First", "Third"] {
         let sent = until(&format!("{text:?} to go"), || {
