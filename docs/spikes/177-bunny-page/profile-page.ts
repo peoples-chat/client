@@ -1,5 +1,6 @@
 // Proof for spike #177: the profile page on on.peoples.chat as one standalone Bunny edge script.
-// Not production code, and not deployed. It belongs in the website repository (ops/edge/) once
+// Not production code, and not yet deployed: the spike had no Bunny account (see
+// docs/spikes/177-bunny-page.md, "The test on Bunny"). It belongs in the website repository (ops/edge/) once
 // task 3 of docs/spikes/155-invite-links.md builds the real page.
 //
 // GET /npub1…, /nprofile1…   asks relays for the kind-0 profile and answers HTML with Open Graph tags
@@ -202,6 +203,12 @@ function env(name: string): string | undefined {
 function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
+
+// On Bunny: serve. `BunnySDK.net.http.serve` does exactly this on Bunny
+// (edge-script-sdk libs/bunny-sdk/src/net/serve.ts); calling the global directly keeps this one
+// file runnable under Node. The real page imports the SDK, as ops/edge/signup.ts does.
+const bunny = (globalThis as { Bunny?: { v1: { serve(handler: (req: Request) => Promise<Response>): void } } }).Bunny;
+if (bunny) bunny.v1.serve(handle);
 
 // --- NIP-19: npub and nprofile, in bech32 (BIP-173) ---
 
