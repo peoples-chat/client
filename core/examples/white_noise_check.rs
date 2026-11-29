@@ -3,7 +3,7 @@
 //! core uses. Build it once into this repository's `target/`:
 //!
 //! ```sh
-//! cargo install --locked --git https://github.com/marmot-protocol/mdk --tag v0.18.0 wn-cli --root target/wn
+//! cargo install --locked --git https://github.com/marmot-protocol/mdk --tag v0.19.0 wn-cli --root target/wn
 //! ```
 //!
 //! Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.

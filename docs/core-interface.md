@@ -77,7 +77,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `messageChanged` | `chatId`, `message` | A message the snapshot has was edited, deleted or withdrawn, someone reacted to it, or the message it quotes arrived. The whole message replaces the one with its id. `chatId` can be an invitation's id | Done (#122, #123) |
 | `messageRemoved` | `chatId`, `messageId` | A waiting message was cancelled, or went and came back under the core's id, or a message disappeared, or MDK removed it from this device. `chatId` can be an invitation's id | Done (#46, #124, #122) |
 | `disappearingChanged` | `chatId`, `disappearAfter` (optional) | Someone in the chat turned disappearing messages on or off, or changed the timer | Done (#124) |
-| `reachChanged` | `chatId`, `reach`, `radioIssue` (optional) | A chat's relays went away or came back, or the contact's radio was heard or not any more | Done (#43, #44) |
+| `reachChanged` | `chatId`, `reach`, `radioIssue` (optional) | A chat's relays went away or came back, the user's radio or the contact's radio records changed, or the hour's airtime ran out or came back | Done (#43, #44) |
 | `invitationDeliveryChanged` | `chatId`, `undelivered` (optional) | The invitation to a chat the user started couldn't be delivered, or now has been: without `undelivered` | Done (#126) |
 | `relaysChanged` | `relays` | The account's relays changed, or their connections did. Carries all of them | Done (#88) |
 | `accountChanged` | `account` | The user changed their profile | Done (#93) |
@@ -92,7 +92,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | --- | --- |
 | `Snapshot` | `account` (or `null`), `chats`, `invitations`, `relays`, `invites`, `radio` |
 | `Account` | `name`, `about`, `photo` (optional), `publicKey` (hex), `npub`, `inviteLink`, `shareLink` |
-| `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34) |
+| `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34), `lastHeard` (optional: when their radio was last heard, #44) |
 | `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `undelivered` (optional, #126), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
 | `UndeliveredInvitation` | `since`, `reason` (optional: `tooLarge`); see [When the invitation doesn't arrive](#contacts-and-invitations) |
 | `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `edited`, `deleted`, `withdrawn` (each optional, #122), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125), `placeholder` (optional, #123), `replyTo` (optional `Quote`, #123), `reactions` (optional, #123) |
@@ -132,7 +132,19 @@ the app ([Links that open the app](#links-that-open-the-app)).
 **`addContact` reads** the forms Marmot apps hand out:
 
 - our links, both forms, and `nprofile`, `npub` or hex keys, with or without `nostr:`;
-- White Noise's `marmot://profile/<key>` (also `whitenoise://`), with anything after `?` or `#` ignored.
+- White Noise's `marmot://profile/<key>` (also `whitenoise://`), with anything after `?` or `#` ignored;
+- a Nostr address, `name@domain`, of any domain (#173). `previewInvite` takes the same.
+
+**A Nostr address** is looked up through [NIP-05](https://github.com/nostr-protocol/nips/blob/master/05.md): the core
+asks `https://domain/.well-known/nostr.json?name=name` and uses the key in `names`, with up to five relays from
+`relays` as hints. The key is what the chat is with; the address only found it.
+
+- The name may use `a-z`, `0-9`, `-`, `_` and `.`, and is matched without regard to case. `@domain` alone means
+  `_@domain`.
+- The domain is any host name, with an optional port. Only HTTPS is asked, except on the loopback interface in tests.
+- No redirect is followed, since NIP-05 forbids them. The answer is read up to 256 KiB, and the lookup waits up to
+  10 seconds.
+- The core logs that a lookup failed and why, never the address.
 
 It refuses the following with a message to show. The text is never logged, since it may be a secret key pasted by
 mistake.
@@ -140,9 +152,15 @@ mistake.
 | Input | Message |
 | --- | --- |
 | A secret key (`nsec…`) | "That is your secret key. Never share it." |
-| A name or `name@domain` | "Finding people by name is not possible yet. Paste an invite link instead." |
+| A name without a domain | "To find someone by name, enter their address as name@domain, or paste an invite link." |
+| An address the domain doesn't have (or a 404) | "Nobody is called name@domain. Check the address." |
+| An address whose domain doesn't answer in 10 seconds | "domain did not answer in time. Try again later." |
+| An address whose domain can't be reached | "Could not reach domain. Check the address, or try again later." |
+| A redirect | "domain sent the request elsewhere, which a Nostr address may not do." |
+| An answer over 256 KiB | "The answer from domain is too large to be a Nostr address." |
+| Any other answer: not JSON, no `names`, not a key, an error status | "The answer from domain is not a Nostr address." |
 | Anything else | "That is not an invite link." |
-| The user's own link | "That is your own invite link." |
+| The user's own link or address | "That is your own invite link." |
 
 **Adding a contact:**
 
@@ -390,23 +408,18 @@ both people are admins in a chat MDK starts, and White Noise for Android offers 
 Each chat says how its messages can travel now (#43):
 
 - `internet`: at least one of the chat's relays is connected.
-- `radio`: no relay is, but the contact's radio has been heard lately, on the mesh and preset of the user's radio (#44).
+- `radio`: no relay is, but the user's radio is connected and the contact's radio is on the same mesh and preset (#44).
 - `unreachable`: neither. Messages wait, and go out when a relay is back. `radioIssue` says why radio can't help:
   - `noRadio`: the user has no radio, or its link is down;
   - `noContactRadio`: the contact hasn't shared a radio;
   - `otherMesh` or `otherPreset`: the contact's radio runs another mesh, or another region or preset;
-  - `notHeard`: the contact's radio hasn't been heard lately;
   - `airtimeUsed`: the user's radio has used the airtime the app allows it for this hour (#51; see
     [radio.md](radio.md)).
 
-**Hearing a radio** (#44). The app sends nothing to find out who can be reached. A contact's radio counts as heard for
-an hour (`HEARD_WINDOW` in `core/src/reach.rs`, provisional until hardware day) after:
-
-- an advert it sends anyway;
-- a message from it;
-- its confirmation of one of the user's messages.
-
-Heard times live in memory, so after a restart a contact counts as reachable by radio once their radio is heard again.
+**Hearing a radio** (#44). The app sends nothing to find out who can be reached, and `reach` doesn't depend on having
+heard anything. It only records when the contact's radio was last heard: an advert, a message from it, or its
+confirmation of one of the user's messages. `Contact.lastHeard` carries it, in milliseconds since the Unix epoch, and
+`contactChanged` brings each change. It stays across a restart. [radio.md](radio.md#last-heard) says what it means.
 
 **When it changes** (`reachChanged`):
 
@@ -440,7 +453,7 @@ Wi-Fi and mobile data works too. Airplane mode may also turn off Bluetooth, whic
   with "Not confirmed by radio. It goes by internet once a relay is back." under it (#41). The labels for screen
   readers say which.
 
-The core marks a chat `radio` when the contact's radio has been heard (#44), and sends there by radio by itself (#45).
+The core marks a chat `radio` when the two radios match (#44), and sends there by radio by itself (#45).
 The mock's demo has a chat reached by radio.
 
 ## Radio
@@ -481,8 +494,8 @@ The snapshot's `radio` says which radio the core uses, and `radioChanged` carrie
 **Choosing the path** (#45). `sendMessage` follows the spec's three rules:
 
 1. the internet while one of the chat's relays is reachable;
-2. otherwise radio, when the contact's radio has been heard on the mesh and preset of the user's radio (the chat's
-   `reach` is `radio`);
+2. otherwise radio, when the contact's radio is on the mesh and preset of the user's radio (the chat's `reach` is
+   `radio`);
 3. otherwise the message waits (#46).
 
 The switch sends by radio before any rule, for testing. `core/src/transport.rs` holds the rules, with a table of every
@@ -535,8 +548,10 @@ copies are really in MDK. The other phone can take minutes to get what went over
 
 - the paired radio, or "No radio paired": its name, "Connected by USB", "Looking for it. Check that it's plugged in."
   or "Not connected", its preset ("EU/UK (Narrow)", or the settings themselves) and its port;
-- a warning for a radio on another preset: it reaches only radios with its own settings, and the app never changes
-  them;
+- a warning for a radio on another preset: it reaches only radios with its own settings, which can be changed in the
+  MeshCore app;
+- what the app changes on a radio, also on Pair a radio: never its settings (frequency, preset, power or firmware),
+  but it does add the contacts' radios to the radio's contact list;
 - "Pair a radio" ("Pair another radio" once one is), which opens Pair a radio: the USB ports, "Look again", and the
   core's error under them. Without `canPair` it is greyed out with "Over USB on a computer, for now";
 - "Forget this radio", which asks once more;

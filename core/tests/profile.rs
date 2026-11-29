@@ -121,6 +121,7 @@ async fn a_new_name_reaches_a_contact_and_the_profile_stays() {
                 name: "Ada L.".to_owned(),
                 photo: None,
                 meshes: Vec::new(),
+                last_heard: None,
             }
         }
     );

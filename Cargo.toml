@@ -8,7 +8,7 @@ edition = "2024"
 publish = false
 
 # MDK's workspace patches these crates. Patches do not reach dependents, so we repeat them to
-# build the same graph MDK tests. Copied from MDK v0.18.0's Cargo.toml; check them on every MDK
+# build the same graph MDK tests. Copied from MDK v0.19.0's Cargo.toml; check them on every MDK
 # upgrade (docs/mdk.md).
 [patch.crates-io]
 # Drops the unmaintained proc-macro-error2 dependency of hax-lib-macros 0.3.7.

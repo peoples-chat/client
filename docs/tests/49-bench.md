@@ -11,7 +11,7 @@ arrive; and with two phones and two radios on a desk, on hardware day, before th
 | Step | On the bench | In the mock test |
 | --- | --- | --- |
 | 1 | Both phones online: a message each way over the relays | The same, through the test relay |
-| 2 | Cut the internet on both. The chat flips to radio by itself | The relay is blocked. Each core hears the other's radio advertise, and the chat goes to radio |
+| 2 | Cut the internet on both. The chat flips to radio by itself | The relay is blocked, and the chat goes to radio on both |
 | 3 | Ten messages each way over radio, with the receiving phone locked | Ten each way, each confirmed by the other radio. No phone to lock |
 | 4 | Switch one radio off, write a message, and see it wait | Ada's radio disconnects. Her message is waiting, and can be cancelled |
 | 5 | Restore the internet. The waiting message sends and the radio messages are republished | The relay is unblocked, with the same result |
@@ -41,7 +41,7 @@ show there.
 What the bench adds to the mock:
 
 - real radios: pairing (#24), loading the contact (#35) and the MeshCore path (#36);
-- real adverts deciding when the chat goes to radio (#44), and the hour that a radio counts as heard;
+- real radios' adverts and messages being recorded as last heard (#44);
 - the receiving phone locked (#25 to #28);
 - the airtime of twenty messages, against the cap of #51;
 - #78 on real relays.
