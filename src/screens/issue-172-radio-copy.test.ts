@@ -13,7 +13,7 @@ vi.mock("../core", () => ({ core: {}, CoreError: class extends Error {} }));
 vi.mock("../navigation/Navigator", () => ({ useNavigation: () => ({ back() {}, push() {} }) }));
 vi.mock("../state", () => ({ useAppState: () => ({ radio: state.radio, chats: [] }) }));
 
-const NO_RADIO: RadioStatus = { paired: null, canPair: true, forced: false };
+const NO_RADIO: RadioStatus = { canPair: true, forced: false };
 const OTHER_PRESET: RadioStatus = {
   ...NO_RADIO,
   paired: {
@@ -30,7 +30,7 @@ function text(screen: ComponentType, radio: RadioStatus): string {
   state.radio = radio;
   return renderToStaticMarkup(createElement(screen))
     .replace(/<[^>]*>/g, " ")
-    .replaceAll("&#x27;", "'")
+    .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ");
 }
 
