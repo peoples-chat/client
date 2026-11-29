@@ -29,7 +29,7 @@ pub use messaging::{
     INVITE_TOKEN_KIND, InviteToken, Messaging, MessagingError, MessagingOptions, NewAccount,
     PREVIOUS_DEFAULT_RELAYS, PROJECT_RELAYS, RADIO_ADDRESS_KIND, RadioAddressItem, RelayLink,
     RelayLinks, RelayLists, TextMessage, WHITE_NOISE_RELAYS, chat_media_servers, inbox_relays,
-    lookup_relays, profile_copy_relays,
+    lookup_relays, previous_relays, profile_copy_relays,
 };
 pub use radio_store::Transmission;
 pub use reach::DOWN_AFTER;

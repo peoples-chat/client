@@ -97,6 +97,7 @@ fn options(data_dir: &Path, relays: Vec<String>, keychain_service: &str) -> Mess
         chat_media_servers: Vec::new(),
         lookup_relays: Vec::new(),
         inbox_relays: Vec::new(),
+        previous_relays: Vec::new(),
     }
 }
 

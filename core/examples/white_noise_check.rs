@@ -87,6 +87,7 @@ async fn run() -> ExitCode {
         profile_copies: profile_copy_relays(&relays),
         chat_media_servers: chat_media_servers(&relays),
         lookup_relays: lookup_relays(&relays),
+        previous_relays: Vec::new(),
         relays,
     })
     .await

@@ -151,6 +151,12 @@ pub fn inbox_relays(relays: &[String]) -> Vec<String> {
     }
 }
 
+/// The lists accounts on `relays` had before #175: [`PREVIOUS_DEFAULT_RELAYS`] on the public
+/// [`DEFAULT_RELAYS`], else none, so a build with relays of its own renews no account.
+pub fn previous_relays(relays: &[String]) -> Vec<String> {
+    only_on_defaults(relays, PREVIOUS_DEFAULT_RELAYS)
+}
+
 /// `values` when the app is on the public [`DEFAULT_RELAYS`], else nothing: a build with relays
 /// of its own, such as a test relay, stays off public servers.
 fn only_on_defaults(relays: &[String], values: &[&str]) -> Vec<String> {
@@ -222,6 +228,10 @@ pub struct MessagingOptions {
     /// Relays people are looked up on besides [`Self::relays`], usually [`lookup_relays`]
     /// (#120): their relay lists, and their KeyPackages when their lists name no relays.
     pub lookup_relays: Vec<String>,
+    /// The lists accounts made before #175 have, usually [`previous_relays`]. An account that
+    /// still has them as either list gets [`Self::relays`] and [`Self::inbox_relays`] once, when
+    /// the core starts. Empty renews no account.
+    pub previous_relays: Vec<String>,
 }
 
 /// What another account's profile says about it, as the relays have it now.
@@ -992,6 +1002,8 @@ pub struct Messaging {
     media_server: String,
     allow_loopback: bool,
     profile_copies: Vec<String>,
+    /// [`MessagingOptions::previous_relays`] (#175).
+    previous_relays: Vec<String>,
     /// Where account keys are, and the core's data key (#127).
     secrets: Arc<dyn AccountSecretStore>,
 }
@@ -1038,6 +1050,7 @@ impl Messaging {
                 .unwrap_or_else(|| DEFAULT_MEDIA_SERVER.to_owned()),
             allow_loopback: options.allow_loopback,
             profile_copies: options.profile_copies,
+            previous_relays: options.previous_relays,
             secrets,
         })
     }
@@ -1069,6 +1082,11 @@ impl Messaging {
     /// The inbox relays new accounts name (#175).
     pub fn inbox_relays(&self) -> &[String] {
         &self.inbox_relays
+    }
+
+    /// The lists accounts made before #175 have ([`MessagingOptions::previous_relays`]).
+    pub fn previous_relays(&self) -> &[String] {
+        &self.previous_relays
     }
 
     /// Creates an account with a new key and `name` as its profile name.
@@ -1109,13 +1127,17 @@ impl Messaging {
     }
 
     /// Publishes the lists new accounts get, [`Self::relays`] and [`Self::inbox_relays`], for an
-    /// account that still has `previous` as either list (#175). Returns whether it published. An
-    /// account with other lists keeps them, so this happens once.
+    /// account that still has `previous` as either list, its account relays or its inbox relays
+    /// (#175). Returns whether it published. An account with other lists keeps them, so this
+    /// happens once. With `previous` empty it publishes nothing.
     pub async fn renew_relay_lists(
         &self,
         account_hex: &str,
         previous: &[String],
     ) -> Result<bool, MessagingError> {
+        if previous.is_empty() {
+            return Ok(false);
+        }
         let previous: Vec<&str> = previous.iter().map(String::as_str).collect();
         let lists = self.relay_lists(account_hex)?;
         if !same_relays(&lists.account, &previous) && !same_relays(&lists.inbox, &previous) {
@@ -1950,7 +1972,7 @@ mod tests {
         Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage, TextMessage, TimelineMessageChange,
         TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS, canonical_relay,
         chat_media_servers, direct_chat, directory_relays, inbox_relays, lookup_relays,
-        profile_copy_relays, removed_message, text_message,
+        previous_relays, profile_copy_relays, removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -2080,6 +2102,12 @@ mod tests {
         ] {
             assert_eq!(inbox_relays(&owned(relays)), owned(relays), "{relays:?}");
         }
+        // Accounts are renewed from the old defaults only on the public defaults.
+        assert_eq!(
+            previous_relays(&owned(DEFAULT_RELAYS)),
+            owned(PREVIOUS_DEFAULT_RELAYS)
+        );
+        assert!(previous_relays(&owned(&["ws://127.0.0.1:7777"])).is_empty());
     }
 
     /// A chat message as MDK records it, with `change` made to its JSON.

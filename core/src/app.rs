@@ -24,8 +24,8 @@ use crate::invites::{InviteRecord, Invites};
 use crate::known_chats::KnownChats;
 use crate::messaging::{
     self, ChatForm, ChatItem, DirectChat, EpochChange, InviteToken, Messaging, MessagingError,
-    MessagingOptions, NewAccount, PREVIOUS_DEFAULT_RELAYS, PROJECT_RELAYS, RelayLink, RelayLinks,
-    Removal, RemovedMessage, TextMessage, UndeliveredInvitation, canonical_relay,
+    MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, Removal, RemovedMessage,
+    TextMessage, UndeliveredInvitation, canonical_relay,
 };
 use crate::nip05;
 use crate::outbox::Outbox;
@@ -1025,16 +1025,11 @@ impl Core {
         let core = Arc::downgrade(&self.inner);
         let account = account_hex.to_owned();
         let relay_list_watcher = tokio::spawn(async move {
-            let previous: Vec<String> = PREVIOUS_DEFAULT_RELAYS
-                .iter()
-                .map(|relay| (*relay).to_owned())
-                .collect();
             loop {
                 let Some(core) = upgrade(&core) else { return };
-                match core
-                    .inner
-                    .messaging
-                    .renew_relay_lists(&account, &previous)
+                let messaging = &core.inner.messaging;
+                match messaging
+                    .renew_relay_lists(&account, messaging.previous_relays())
                     .await
                 {
                     Ok(_) => return,
@@ -1971,6 +1966,7 @@ mod tests {
             chat_media_servers: Vec::new(),
             lookup_relays: Vec::new(),
             inbox_relays: Vec::new(),
+            previous_relays: Vec::new(),
         })
         .await
         .unwrap()

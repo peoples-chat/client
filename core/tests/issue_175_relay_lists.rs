@@ -163,6 +163,149 @@ async fn issue_175_an_existing_account_publishes_the_new_lists_once() {
     again.close().await.unwrap();
 }
 
+/// An account whose account relays are the old defaults but whose inbox relays are not is also
+/// renewed: either list on the old defaults is enough (#175, review of #184).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_an_account_with_only_one_list_on_the_old_defaults_gets_the_new_lists() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let old = [ours.url()];
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let keychain = "chat.peoples.client.test-175-one-list";
+
+    // Account relays on the old defaults, inbox relays elsewhere.
+    let before = Messaging::open(options_on(data.path(), keychain, &old, &inbox))
+        .await
+        .unwrap();
+    let account = before.create_account("Pia Strand").await.unwrap();
+    before
+        .wait_until_published(&account, support::WAIT)
+        .await
+        .unwrap();
+    let hex = account.public_key_hex.clone();
+    let lists = before.relay_lists(&hex).unwrap();
+    assert_eq!(set(&lists.account), set(&old));
+    assert_eq!(set(&lists.inbox), set(&inbox));
+    before.close().await.unwrap();
+
+    let after = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
+        .await
+        .unwrap();
+    assert!(after.renew_relay_lists(&hex, &old).await.unwrap());
+    let lists = after.relay_lists(&hex).unwrap();
+    assert_eq!(set(&lists.account), set(&relays));
+    assert_eq!(set(&lists.inbox), set(&inbox));
+    // Neither list is on the old defaults now, so not again.
+    assert!(!after.renew_relay_lists(&hex, &old).await.unwrap());
+    // And no previous lists renew nothing.
+    assert!(!after.renew_relay_lists(&hex, &[]).await.unwrap());
+    after.close().await.unwrap();
+}
+
+/// The real start-up path: an account made on the previous lists gets the new ones when the core
+/// starts with [`MessagingOptions::previous_relays`], as the app does with
+/// [`peoples_chat_core::previous_relays`] (#175, review of #184).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_the_core_renews_an_existing_account_when_it_starts() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let old = [ours.url()];
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let keychain = "chat.peoples.client.test-175-core-start";
+
+    // The build before #175: one list for both kinds.
+    let before = Core::start(options_on(data.path(), keychain, &old, &[]))
+        .await
+        .unwrap();
+    let hex = before.create_account("Rut Ek").await.unwrap().public_key;
+    before.wait_until_published(support::WAIT).await.unwrap();
+    assert_eq!(
+        listed(&newest(&ours.url(), &hex, Kind::InboxRelays).await),
+        set(&old)
+    );
+    before.close().await.unwrap();
+
+    // The new build, which knows the previous lists.
+    let after = Core::start(MessagingOptions {
+        previous_relays: old.to_vec(),
+        ..options_on(data.path(), keychain, &relays, &inbox)
+    })
+    .await
+    .unwrap();
+    let deadline = tokio::time::Instant::now() + support::WAIT;
+    loop {
+        let mut renewed = true;
+        for relay in &relays {
+            let client = Client::builder().build();
+            client.add_relay(relay.as_str()).await.unwrap();
+            client.connect().await;
+            let filter = Filter::new()
+                .author(PublicKey::from_hex(&hex).unwrap())
+                .kinds([Kind::RelayList, Kind::InboxRelays]);
+            let events = client
+                .fetch_events(ReqTarget::single(relay.as_str(), [filter]))
+                .timeout(Duration::from_secs(5))
+                .await
+                .unwrap();
+            client.disconnect().await;
+            let newest_of = |kind: Kind| {
+                events
+                    .iter()
+                    .filter(|event| event.kind == kind)
+                    .max_by_key(|event| event.created_at)
+                    .map(listed)
+            };
+            renewed &= newest_of(Kind::RelayList) == Some(set(&relays))
+                && newest_of(Kind::InboxRelays) == Some(set(&inbox));
+        }
+        if renewed {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the core did not publish the new lists after it started"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    after.close().await.unwrap();
+
+    // A core without previous lists leaves an account alone.
+    let other = tempfile::tempdir().unwrap();
+    let plain = Core::start(options_on(
+        other.path(),
+        "chat.peoples.client.test-175-core-plain",
+        &old,
+        &[],
+    ))
+    .await
+    .unwrap();
+    let kept = plain.create_account("Siv Ås").await.unwrap().public_key;
+    plain.wait_until_published(support::WAIT).await.unwrap();
+    plain.close().await.unwrap();
+    let plain = Core::start(options_on(
+        other.path(),
+        "chat.peoples.client.test-175-core-plain",
+        &relays,
+        &inbox,
+    ))
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(
+        listed(&newest(&ours.url(), &kept, Kind::InboxRelays).await),
+        set(&old)
+    );
+    plain.close().await.unwrap();
+}
+
 /// White Noise looks a contact up only on its own relays (#22). With them on both lists, a
 /// White Noise user can start a chat with an account made here; "ours" isn't needed for it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

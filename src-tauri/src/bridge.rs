@@ -7,7 +7,7 @@ use peoples_chat_core::interface::{
 };
 use peoples_chat_core::{
     Core, DEFAULT_RELAYS, MessagingOptions, chat_media_servers, inbox_relays, lookup_relays,
-    profile_copy_relays,
+    previous_relays, profile_copy_relays,
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_biometric::{AuthOptions, BiometricExt};
@@ -133,6 +133,8 @@ fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
     if !lookup_relays.is_empty() {
         log::info!("people are also looked up on: {}", lookup_relays.join(", "));
     }
+    // On the public defaults, accounts made before #175 get the new lists once.
+    let renewed = previous_relays(&relays);
     let keys_in_file = keys_in_file();
     if keys_in_file {
         log::info!("account keys are kept in a file in the data folder, not in the keychain");
@@ -154,6 +156,7 @@ fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
         profile_copies,
         chat_media_servers,
         lookup_relays,
+        previous_relays: renewed,
     })
 }
 

@@ -35,6 +35,7 @@ fn options(data_dir: &Path, relay: &str, keychain_service: &str) -> MessagingOpt
         profile_copies: Vec::new(),
         chat_media_servers: Vec::new(),
         lookup_relays: Vec::new(),
+        previous_relays: Vec::new(),
     }
 }
 

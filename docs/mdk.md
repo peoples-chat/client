@@ -175,10 +175,12 @@ on the screen that shows it.
 - **New chats** get the account relays, all six, in their state. MDK writes the app's relays into a chat when it
   founds it. The inbox relays only receive invitations (gift wraps).
 - `relay.damus.io` is no longer a default.
-- **Existing accounts** whose lists are still the defaults before #175 (`relay.peoples.chat`, `relay.damus.io`,
-  `nos.lol`, `relay.primal.net`, for both kinds; `PREVIOUS_DEFAULT_RELAYS`) publish the new lists once, when the core
-  next starts. It tries again every minute until a relay takes them. Lists that are anything else are left alone.
-  Chats started before keep the relays they were founded with.
+- **Existing accounts** publish the new lists, both kinds, once, when the core next starts, if either list is still
+  the defaults before #175: `relay.peoples.chat`, `relay.damus.io`, `nos.lol`, `relay.primal.net`
+  (`PREVIOUS_DEFAULT_RELAYS`; before #175 one list served both kinds). Either list is enough: the account relays on
+  the old defaults with other inbox relays still get both new lists. The core tries again every minute until a relay
+  takes them. An account where neither list is the old defaults is left alone. A build with relays of its own renews
+  no account (`previous_relays`). Chats started before keep the relays they were founded with.
 - Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replaces both lists with those relays; see
   [core-interface.md](core-interface.md#running-the-app-with-the-real-core).
 
