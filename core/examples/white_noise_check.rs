@@ -9,8 +9,8 @@
 //! Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
 //!
 //! With `defaults` in place of the relay, the core uses the app's public relays and relay lists,
-//! and `wn` its own defaults, as a White Noise user's app would (#175). That publishes two
-//! throwaway accounts to public relays.
+//! and `wn` White Noise's two relays only, the only ones White Noise looks contacts up on (#22,
+//! #175). Only check 2 below runs then. That publishes two throwaway accounts to public relays.
 //!
 //! Both directions, each in a chat of its own:
 //!
@@ -32,7 +32,7 @@ use peoples_chat_core::{
 };
 use serde_json::Value;
 
-/// In place of a relay: the core on the app's public relays, `wn` on its own defaults (#175).
+/// In place of a relay: the core on the app's public relays, `wn` on White Noise's (#175).
 const DEFAULTS: &str = "defaults";
 /// How long one side waits for the other.
 const WAIT: Duration = Duration::from_secs(90);
@@ -93,17 +93,20 @@ async fn run() -> ExitCode {
     let passed = match setup(&core, wn, &relay).await {
         Err(detail) => report("both accounts set up", Err(detail)),
         Ok(wn) => {
-            let results = [
-                report("both accounts set up", Ok(String::new())),
-                report(
+            let mut results = vec![report("both accounts set up", Ok(String::new()))];
+            // On the defaults only check 2, so that White Noise knows nothing of the new account
+            // but what its own relays have (#175). Check 1 would come after it in vain: a second
+            // chat between the same two people is the first one again.
+            if relay != DEFAULTS {
+                results.push(report(
                     "peoples.chat starts a chat with White Noise",
                     from_peoples_chat(&core, &wn).await,
-                ),
-                report(
-                    "White Noise starts a chat with peoples.chat",
-                    from_white_noise(&core, &wn).await,
-                ),
-            ];
+                ));
+            }
+            results.push(report(
+                "White Noise starts a chat with peoples.chat",
+                from_white_noise(&core, &wn).await,
+            ));
             wn.cleanup();
             results.iter().all(|passed| *passed)
         }
@@ -136,7 +139,17 @@ fn report(name: &str, result: Check) -> bool {
 
 async fn setup(core: &Core, mut wn: Wn, relay: &str) -> Result<Wn, String> {
     if relay == DEFAULTS {
-        wn.run(&["daemon", "start"])?;
+        // `wn` has no relays of its own. White Noise looks contacts up only on its two (#22), and
+        // its accounts' lists are there too.
+        let white_noise = "wss://relay.us.whitenoise.chat,wss://relay.eu.whitenoise.chat";
+        wn.run(&[
+            "daemon",
+            "start",
+            "--discovery-relays",
+            white_noise,
+            "--default-account-relays",
+            white_noise,
+        ])?;
     } else {
         wn.run(&[
             "daemon",
