@@ -263,7 +263,6 @@ fn timing() -> Timing {
         watch: Duration::from_millis(100),
         lost: Duration::from_secs(5),
         message: Duration::from_secs(3),
-        contacts: Duration::from_secs(2),
     }
 }
 

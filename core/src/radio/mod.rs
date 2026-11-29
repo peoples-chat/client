@@ -193,6 +193,16 @@ pub trait Radio: Send + Sync {
     /// The contacts the radio holds.
     async fn contacts(&self) -> Result<Vec<RadioContact>, RadioError>;
 
+    /// Puts the person's radio with the public key `public_key` (hex) into the radio's contacts
+    /// under `name` ([`contact_name`] of it), so that the radio can send to it and read what it
+    /// sends, without having heard it announce itself (#35). A new contact has no route yet. One
+    /// the radio holds already is renamed, and keeps its route. Nothing goes on the air.
+    async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError>;
+
+    /// Takes the contact with the public key `public_key` (hex) off the radio. Nothing happens
+    /// for one the radio doesn't hold.
+    async fn remove_contact(&self, public_key: &str) -> Result<(), RadioError>;
+
     /// Sends `text` to the contact `to` (a public key in hex). Returns once the radio has sent
     /// it; [`RadioEvent::Delivered`] follows if the other radio confirms it.
     async fn send_text(&self, to: &str, text: &str) -> Result<Sent, RadioError>;
@@ -203,6 +213,23 @@ pub trait Radio: Send + Sync {
 
     /// Ends the link to the radio. Emits [`RadioEvent::Disconnected`].
     async fn disconnect(&self) -> Result<(), RadioError>;
+}
+
+/// The longest name a radio's contact holds, in bytes of UTF-8: MeshCore keeps 32, the last of
+/// them the NUL that ends the name.
+const MAX_CONTACT_NAME_BYTES: usize = 31;
+
+/// `name` as a radio holds it for a contact: without control characters, and cut to fit between
+/// two characters.
+pub fn contact_name(name: &str) -> String {
+    let mut held = String::new();
+    for character in name.chars().filter(|character| !character.is_control()) {
+        if held.len() + character.len_utf8() > MAX_CONTACT_NAME_BYTES {
+            break;
+        }
+        held.push(character);
+    }
+    held
 }
 
 /// The first six bytes of a public key, in hex: how MeshCore names a message's sender.

@@ -4,7 +4,8 @@
 //!
 //! The core remembers the radio, and opens it again by itself: at start, and after the radio
 //! restarts or is plugged in again, on the same port or on another one with the same USB serial
-//! number. It only reads the radio's identity and settings, and never changes any of them.
+//! number. It only reads the radio's identity and settings, and never changes any of them. What
+//! it writes is the radio's contacts (`radio_contacts.rs`, #35).
 
 use std::sync::{Arc, MutexGuard, PoisonError, Weak};
 use std::time::Duration;

@@ -87,6 +87,8 @@ pub(super) struct RadioParts {
     pub(super) inbox: std::sync::Mutex<RadioInbox>,
     /// This phone's records are made and written one at a time (#128).
     pub(super) records: tokio::sync::Mutex<()>,
+    /// The paired radio's contacts are changed by one task at a time (#35).
+    pub(super) loading: tokio::sync::Mutex<()>,
     /// Chat → how many devices a test says the contact has in it (#128).
     pub(super) contact_devices: std::sync::Mutex<HashMap<String, u32>>,
     /// Chats with a radio send in flight. A new outgoing message of theirs waits for the send to
@@ -215,6 +217,8 @@ impl Core {
             Ok(true) => {
                 self.contact_meshes_changed(&contact);
                 self.reach_changed();
+                let core = self.clone();
+                tokio::spawn(async move { core.load_radio_contacts().await });
             }
             Ok(false) => {}
             Err(error) => log::warn!("could not keep a contact's radio: {error}"),
@@ -262,14 +266,17 @@ impl Core {
         if self.chat(chat_id).is_some() {
             let core = self.clone();
             let chat_id = chat_id.to_owned();
-            tokio::spawn(async move { core.sync_radio_records(&chat_id).await });
+            tokio::spawn(async move {
+                core.sync_radio_records(&chat_id).await;
+                core.load_radio_contacts().await;
+            });
         }
     }
 
     /// Looks at each chat's radio records and membership: takes the contacts' records, and makes
-    /// and writes this phone's where they are due (#128). The core does this itself when a radio
-    /// is attached, when a chat changes and every minute while it has a radio; tests call it so
-    /// as not to wait.
+    /// and writes this phone's where they are due (#128). Then brings the radio's contacts up to
+    /// date with those records (#35). The core does this itself when a radio is attached, when a
+    /// chat changes and every minute while it has a radio; tests call it so as not to wait.
     pub async fn refresh_radio_records(&self) {
         let chats: Vec<String> = self
             .state()
@@ -280,6 +287,7 @@ impl Core {
         for chat_id in chats {
             self.sync_radio_records(&chat_id).await;
         }
+        self.load_radio_contacts().await;
     }
 
     async fn sync_radio_records(&self, chat_id: &str) {
@@ -750,6 +758,9 @@ impl Core {
                 "Your radio has used its airtime for this hour.",
             ));
         }
+        // The radio sends only to its contacts (#35).
+        self.load_radio_contact(&chat.contact.public_key, &contact_radio.key)
+            .await;
         Ok(RadioReady {
             radio,
             contact_radio,

@@ -5,7 +5,7 @@ use std::io;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use crate::Contact;
+use crate::{Contact, Route};
 
 // Commands, app to radio.
 pub const CMD_APP_START: u8 = 1;
@@ -14,13 +14,16 @@ pub const CMD_GET_CONTACTS: u8 = 4;
 pub const CMD_GET_DEVICE_TIME: u8 = 5;
 pub const CMD_SET_DEVICE_TIME: u8 = 6;
 pub const CMD_SEND_SELF_ADVERT: u8 = 7;
+pub const CMD_ADD_UPDATE_CONTACT: u8 = 9;
 pub const CMD_SYNC_NEXT_MESSAGE: u8 = 10;
+pub const CMD_REMOVE_CONTACT: u8 = 15;
 pub const CMD_GET_BATT_AND_STORAGE: u8 = 20;
 pub const CMD_DEVICE_QUERY: u8 = 22;
 
 // Error codes.
 pub const ERR_UNSUPPORTED: u8 = 1;
 pub const ERR_NOT_FOUND: u8 = 2;
+pub const ERR_TABLE_FULL: u8 = 3;
 pub const ERR_ILLEGAL_ARG: u8 = 6;
 
 /// The most a frame from the app may hold. Real frames stay under 200 bytes.
@@ -73,12 +76,11 @@ pub fn contacts_end(last_modified: u32) -> Vec<u8> {
     [&[4u8][..], &last_modified.to_le_bytes()].concat()
 }
 
-pub fn contact(contact: &Contact, last_modified: u32) -> Vec<u8> {
+pub fn contact(contact: &Contact, route: &Route, last_modified: u32) -> Vec<u8> {
     let mut frame = vec![3];
     frame.extend_from_slice(&contact.public_key);
-    // Type, flags, and a route of length 0: the contact is in direct range.
-    frame.extend_from_slice(&[contact.kind, 0, 0]);
-    frame.extend_from_slice(&[0; 64]);
+    frame.extend_from_slice(&[contact.kind, route.flags, route.path_len]);
+    frame.extend_from_slice(&route.path);
     frame.extend_from_slice(&padded(contact.name.as_bytes(), 32));
     frame.extend_from_slice(&contact.last_advert.to_le_bytes());
     frame.extend_from_slice(&[0; 8]); // latitude, longitude

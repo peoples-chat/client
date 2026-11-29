@@ -173,6 +173,18 @@ pub struct Transmission {
     pub reason: String,
 }
 
+/// A contact's radio as the core last saw to it in a paired radio's contacts (#35).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoadedContact {
+    /// The contact's radio's public key, in hex.
+    pub key: String,
+    /// The name their record gave it.
+    pub name: String,
+    /// The app put the entry there. Only such an entry is renamed or taken off: one the radio
+    /// held already, from an advert or another app, is left as it is.
+    pub added: bool,
+}
+
 /// How long the transmission log keeps an entry: long enough for a 24-hour idle run (#52).
 const KEEP_TRANSMISSIONS_MS: u64 = 48 * 60 * 60 * 1000;
 /// The window the airtime cap counts over (#51).
@@ -206,6 +218,10 @@ struct Data {
     /// Such a key opens and seals nothing any more.
     #[serde(default)]
     exposed: BTreeSet<String>,
+    /// Paired radio's public key → contact's account key → the entry in that radio's contacts
+    /// (#35).
+    #[serde(default)]
+    loaded: BTreeMap<String, BTreeMap<String, LoadedContact>>,
 }
 
 pub struct RadioStore {
@@ -547,6 +563,42 @@ impl RadioStore {
         let mut radios = contact_radios(&self.lock(), contact);
         radios.sort_by_key(|radio| radio.mesh != Mesh::MeshCore.name());
         radios.into_iter().next()
+    }
+
+    /// The name the records of the contact `contact` give their radio with the public key `key`:
+    /// the newest record's. A version 0 record names none.
+    pub fn contact_radio_name(&self, contact: &str, key: &str) -> Option<String> {
+        self.lock()
+            .contact_records
+            .values()
+            .filter(|known| known.contact == contact)
+            .flat_map(|known| &known.records)
+            .filter_map(RadioRecord::from_value)
+            .filter(|record| record.addr.key() == key)
+            .max_by_key(|record| record.at)
+            .map(|record| record.name.clone())
+    }
+
+    /// The entries the core saw to in the contacts of the radio with the public key `radio`, by
+    /// contact (#35).
+    pub fn loaded_contacts(&self, radio: &str) -> BTreeMap<String, LoadedContact> {
+        self.lock().loaded.get(radio).cloned().unwrap_or_default()
+    }
+
+    /// Keeps `entry` as what the radio with the public key `radio` holds for `contact` (#35).
+    pub fn set_loaded_contact(
+        &self,
+        radio: &str,
+        contact: &str,
+        entry: LoadedContact,
+    ) -> std::io::Result<()> {
+        let mut data = self.lock();
+        let loaded = data.loaded.entry(radio.to_owned()).or_default();
+        if loaded.get(contact) == Some(&entry) {
+            return Ok(());
+        }
+        loaded.insert(contact.to_owned(), entry);
+        self.save(&data)
     }
 
     /// The contact whose radio has the public key `radio`.

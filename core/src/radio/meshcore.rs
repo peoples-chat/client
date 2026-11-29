@@ -23,7 +23,7 @@ use tokio::task::JoinHandle;
 
 use super::{
     ContactKind, EVENT_BUFFER, Mesh, Radio, RadioContact, RadioError, RadioEvent, RadioInfo,
-    RadioSettings, Sent, check_text, key_prefix,
+    RadioSettings, Sent, check_text, contact_name, key_prefix,
 };
 
 /// The most text one MeshCore message holds, in bytes of UTF-8 (firmware v1.18.0).
@@ -45,6 +45,11 @@ const MISSED_CHECKS: u32 = 2;
 /// MeshCore's command for the battery level and storage: what a link check asks for. It changes
 /// nothing on the radio and puts nothing on the air.
 const CMD_GET_BATT_AND_STORAGE: u8 = 20;
+/// MeshCore's contact type for a person's radio.
+const CONTACT_CHAT: u8 = 1;
+/// The route length of a contact whose route the radio doesn't know (0xFF on the wire): text to
+/// it floods the mesh.
+const PATH_UNKNOWN: i8 = -1;
 
 /// A MeshCore companion radio.
 pub struct MeshCoreRadio {
@@ -185,7 +190,8 @@ impl MeshCoreRadio {
     }
 
     /// Has the radio announce itself to the radios in direct range, which is how MeshCore radios
-    /// come to hold each other as contacts. It changes none of the radio's settings.
+    /// that add contacts by themselves come to hold each other. It changes none of the radio's
+    /// settings.
     pub async fn advertise(&self) -> Result<(), RadioError> {
         self.ensure_connected()?;
         let commands = self.commands.lock().await;
@@ -256,15 +262,76 @@ impl Radio for MeshCoreRadio {
         Ok(contacts.iter().map(contact_view).collect())
     }
 
+    async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
+        self.ensure_connected()?;
+        let key = full_key(public_key)?;
+        // The whole entry is written, so one the radio holds is read first, to keep the rest.
+        let held = refresh_contacts(&self.commands, &self.state)
+            .await?
+            .into_iter()
+            .find(|contact| contact.public_key == key);
+        let mut contact = held.unwrap_or(Contact {
+            public_key: key,
+            contact_type: CONTACT_CHAT,
+            flags: 0,
+            path_len: PATH_UNKNOWN,
+            out_path: Vec::new(),
+            adv_name: String::new(),
+            // A radio ignores an advert that isn't stamped later than this. The contact's clock
+            // may be anywhere, so any advert of theirs counts as later.
+            last_advert: 0,
+            adv_lat: 0,
+            adv_lon: 0,
+            last_modification_timestamp: 0,
+        });
+        contact.adv_name = contact_name(name);
+        // meshcore-rs reads a route only up to its first zero byte. Writing a cut route back
+        // would send messages astray, so it is forgotten, and the next message floods.
+        if !route_is_whole(&contact) {
+            contact.path_len = PATH_UNKNOWN;
+            contact.out_path.clear();
+        }
+        self.commands
+            .lock()
+            .await
+            .add_contact(&contact)
+            .await
+            .map_err(command_error)?;
+        let public_key = contact.public_key_hex();
+        self.state
+            .contacts()
+            .insert(key_prefix(&public_key), public_key);
+        Ok(())
+    }
+
+    async fn remove_contact(&self, public_key: &str) -> Result<(), RadioError> {
+        self.ensure_connected()?;
+        let key = full_key(public_key)?;
+        // The radio answers a contact it doesn't hold with an error that meshcore-rs reports
+        // only as a timeout, so check first.
+        let held = refresh_contacts(&self.commands, &self.state)
+            .await?
+            .iter()
+            .any(|contact| contact.public_key == key);
+        if !held {
+            return Ok(());
+        }
+        self.commands
+            .lock()
+            .await
+            .remove_contact(Destination::Bytes(key.to_vec()))
+            .await
+            .map_err(command_error)?;
+        self.state.contacts().remove(&key_prefix(&hex::encode(key)));
+        Ok(())
+    }
+
     async fn send_text(&self, to: &str, text: &str) -> Result<Sent, RadioError> {
         self.ensure_connected()?;
         // The radio answers both of these with an error that meshcore-rs reports only as a
         // timeout, so check first: the text must fit, and the radio must hold the contact.
         check_text(text)?;
-        let key = hex::decode(to)
-            .ok()
-            .filter(|key| key.len() == 32)
-            .ok_or_else(|| RadioError::UnknownContact(to.to_owned()))?;
+        let key = full_key(to)?.to_vec();
         let known = |state: &Shared| state.contacts().values().any(|known| known == to);
         if !known(&self.state) {
             refresh_contacts(&self.commands, &self.state).await?;
@@ -453,6 +520,25 @@ async fn collect_waiting(commands: Arc<tokio::sync::Mutex<CommandHandler>>, stat
             }
         }
     }
+}
+
+/// A contact's whole public key, from hex.
+fn full_key(public_key: &str) -> Result<[u8; 32], RadioError> {
+    let mut key = [0; 32];
+    hex::decode_to_slice(public_key, &mut key)
+        .map_err(|_| RadioError::UnknownContact(public_key.to_owned()))?;
+    Ok(key)
+}
+
+/// Whether the contact's route is all there. The route's length byte holds the size of each
+/// hop's hash, less one, in its top two bits, and the number of hops in the rest.
+fn route_is_whole(contact: &Contact) -> bool {
+    if contact.path_len == PATH_UNKNOWN {
+        return true;
+    }
+    let length = contact.path_len as u8;
+    let bytes = (usize::from(length >> 6) + 1) * usize::from(length & 0x3f);
+    contact.out_path.len() >= bytes
 }
 
 fn contact_view(contact: &Contact) -> RadioContact {
