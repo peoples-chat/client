@@ -86,6 +86,27 @@ pub struct Contact {
     pub last_advert: u32,
 }
 
+/// What a radio keeps of a contact besides [`Contact`]: its flags and its route, as the app
+/// wrote them. The fake sends nothing along a route.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Route {
+    pub flags: u8,
+    /// The route's length byte: 0 for a contact in direct range, 0xFF for an unknown route.
+    pub path_len: u8,
+    pub path: [u8; 64],
+}
+
+impl Default for Route {
+    /// A contact in direct range, as one the radio heard here.
+    fn default() -> Self {
+        Self {
+            flags: 0,
+            path_len: 0,
+            path: [0; 64],
+        }
+    }
+}
+
 /// The contact table has no room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TableFull;
@@ -118,6 +139,8 @@ struct State {
     /// nor writes it any more, and doesn't close it either.
     link: u64,
     contacts: Vec<(Contact, u32)>,
+    /// The routes the app wrote, by contact. Other contacts have the default one.
+    routes: HashMap<[u8; 32], Route>,
     /// Message frames waiting for the app to collect them.
     waiting: VecDeque<Waiting>,
     /// Confirmations still due, by their code, with when the message went.
@@ -228,6 +251,7 @@ impl FakeRadio {
             app: None,
             link: 0,
             contacts: Vec::new(),
+            routes: HashMap::new(),
             waiting: VecDeque::new(),
             unconfirmed: HashMap::new(),
             peers: Vec::new(),
@@ -262,6 +286,26 @@ impl FakeRadio {
     /// Adds a contact, or updates the one with its key.
     pub fn add_contact(&self, contact: Contact) -> Result<(), TableFull> {
         self.shared.add_contact(contact)
+    }
+
+    /// The contacts the radio holds, in the order they came.
+    pub fn contacts(&self) -> Vec<Contact> {
+        let state = self.shared.state();
+        state
+            .contacts
+            .iter()
+            .map(|(contact, _)| contact.clone())
+            .collect()
+    }
+
+    /// The route of the contact with `public_key`, if the radio holds it.
+    pub fn route(&self, public_key: &[u8; 32]) -> Option<Route> {
+        let state = self.shared.state();
+        state
+            .contacts
+            .iter()
+            .any(|(contact, _)| contact.public_key == *public_key)
+            .then(|| state.routes.get(public_key).cloned().unwrap_or_default())
     }
 
     /// The link to the app goes quiet, the way a Bluetooth link is lost: nothing comes from the
@@ -488,9 +532,67 @@ impl Shared {
                     frames::message(&m.from, m.sent_at, &m.text)
                 }),
             frames::CMD_GET_BATT_AND_STORAGE => frames::battery(),
+            frames::CMD_ADD_UPDATE_CONTACT => self.add_update_contact(body),
+            frames::CMD_REMOVE_CONTACT => self.remove_contact(body),
             _ => frames::error(frames::ERR_UNSUPPORTED),
         };
         (vec![answer], None)
+    }
+
+    /// ADD_UPDATE_CONTACT: key, type, flags, route length, 64 bytes of route, 32 of name, and
+    /// the time of the last advert. A position may follow.
+    fn add_update_contact(&self, body: &[u8]) -> Vec<u8> {
+        let refuse = || frames::error(frames::ERR_ILLEGAL_ARG);
+        let Some((public_key, rest)) = body.split_first_chunk::<32>() else {
+            return refuse();
+        };
+        let Some((&[kind, flags, path_len], rest)) = rest.split_first_chunk::<3>() else {
+            return refuse();
+        };
+        let Some((path, rest)) = rest.split_first_chunk::<64>() else {
+            return refuse();
+        };
+        let Some((name, rest)) = rest.split_first_chunk::<32>() else {
+            return refuse();
+        };
+        let Some(last_advert) = rest.first_chunk::<4>() else {
+            return refuse();
+        };
+        let name = name.split(|&byte| byte == 0).next().unwrap_or_default();
+        let contact = Contact {
+            public_key: *public_key,
+            name: String::from_utf8_lossy(name).into_owned(),
+            kind,
+            last_advert: u32::from_le_bytes(*last_advert),
+        };
+        if self.add_contact(contact).is_err() {
+            return frames::error(frames::ERR_TABLE_FULL);
+        }
+        let route = Route {
+            flags,
+            path_len,
+            path: *path,
+        };
+        self.state().routes.insert(*public_key, route);
+        frames::ok()
+    }
+
+    /// REMOVE_CONTACT: the contact's key.
+    fn remove_contact(&self, body: &[u8]) -> Vec<u8> {
+        let Some(public_key) = body.first_chunk::<32>() else {
+            return frames::error(frames::ERR_ILLEGAL_ARG);
+        };
+        let mut state = self.state();
+        let Some(index) = state
+            .contacts
+            .iter()
+            .position(|(held, _)| held.public_key == *public_key)
+        else {
+            return frames::error(frames::ERR_NOT_FOUND);
+        };
+        state.contacts.remove(index);
+        state.routes.remove(public_key);
+        frames::ok()
     }
 
     /// SET_DEVICE_TIME. As the firmware, it refuses to move the clock back.
@@ -527,7 +629,10 @@ impl Shared {
         let state = self.state();
         let mut answer = vec![frames::contacts_start(state.contacts.len())];
         let changed = state.contacts.iter().filter(|(_, at)| *at > since);
-        answer.extend(changed.map(|(contact, at)| frames::contact(contact, *at)));
+        answer.extend(changed.map(|(contact, at)| {
+            let route = state.routes.get(&contact.public_key).cloned();
+            frames::contact(contact, &route.unwrap_or_default(), *at)
+        }));
         let latest = state.contacts.iter().map(|(_, at)| *at).max();
         answer.push(frames::contacts_end(latest.unwrap_or(0)));
         answer

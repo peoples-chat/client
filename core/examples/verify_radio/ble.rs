@@ -172,7 +172,7 @@ async fn pass_messages(
     let usb_label = &usb.entry.label;
     let timing = lab.timing;
     let Linked { radio, info } = linked;
-    make_contacts(lab, &radio, label, usb, &info.public_key, out).await?;
+    make_contacts(&radio, &info, label, usb, out).await?;
 
     // A message each way. Listening starts before anything is sent.
     let run_id = std::process::id();
@@ -300,65 +300,47 @@ async fn wait_for(
     }
 }
 
-/// Makes sure each radio holds the other as a contact: without that a radio refuses to send. A
-/// radio adds another when it hears it announce itself, so both announce themselves. That
+/// Makes sure each radio holds the other as a contact: without that a radio refuses to send.
+/// A missing one is added as the app adds a contact's radio (#35), with nothing on the air. That
 /// changes no firmware, frequency, preset or power.
 async fn make_contacts(
-    lab: &Lab<'_>,
     ble: &MeshCoreRadio,
+    ble_info: &RadioInfo,
     label: &str,
     usb: &Station,
-    ble_key: &str,
     out: &mut (dyn Write + Send),
 ) -> Result<(), String> {
     let usb_label = &usb.entry.label;
-    let timing = lab.timing;
-    let mut announced = false;
-    let deadline = Instant::now() + timing.contacts;
-    loop {
-        let holds = |contacts: Vec<peoples_chat_core::radio::RadioContact>, key: &str| {
-            contacts
-                .iter()
-                .any(|contact| contact.public_key.eq_ignore_ascii_case(key))
-        };
-        let usb_holds = holds(
-            usb.radio
-                .contacts()
-                .await
-                .map_err(|error| format!("{usb_label}'s contacts: {error}"))?,
-            ble_key,
-        );
-        let ble_holds = holds(
-            ble.contacts()
-                .await
-                .map_err(|error| format!("{label}'s contacts: {error}"))?,
-            &usb.info.public_key,
-        );
-        if usb_holds && ble_holds {
-            return Ok(());
-        }
-        let missing = match (usb_holds, ble_holds) {
-            (false, false) => format!("{usb_label} and {label} don't hold each other"),
-            (false, true) => format!("{usb_label} doesn't hold {label}"),
-            _ => format!("{label} doesn't hold {usb_label}"),
-        };
-        if !announced {
-            let _ = writeln!(out, "{missing} as a contact: both announce themselves");
-            usb.radio
-                .advertise()
-                .await
-                .map_err(|error| format!("{usb_label} could not announce itself: {error}"))?;
-            ble.advertise()
-                .await
-                .map_err(|error| format!("{label} could not announce itself: {error}"))?;
-            announced = true;
-        } else if Instant::now() >= deadline {
-            return Err(format!(
-                "{missing} as a contact {} s after both announced themselves. Does the radio \
-                 add contacts by itself?",
-                timing.contacts.as_secs()
-            ));
-        }
-        tokio::time::sleep(timing.poll).await;
+    let holds = async |radio: &MeshCoreRadio, key: &str, of: &str| {
+        radio
+            .contacts()
+            .await
+            .map(|contacts| {
+                contacts
+                    .iter()
+                    .any(|contact| contact.public_key.eq_ignore_ascii_case(key))
+            })
+            .map_err(|error| format!("{of}'s contacts: {error}"))
+    };
+    let usb_holds = holds(&usb.radio, &ble_info.public_key, usb_label).await?;
+    let ble_holds = holds(ble, &usb.info.public_key, label).await?;
+    let missing = match (usb_holds, ble_holds) {
+        (true, true) => return Ok(()),
+        (false, false) => format!("{usb_label} and {label} don't hold each other"),
+        (false, true) => format!("{usb_label} doesn't hold {label}"),
+        (true, false) => format!("{label} doesn't hold {usb_label}"),
+    };
+    let _ = writeln!(out, "{missing} as a contact: adding, as the app does");
+    if !usb_holds {
+        usb.radio
+            .set_contact(&ble_info.public_key, &ble_info.name)
+            .await
+            .map_err(|error| format!("{usb_label} could not add {label}: {error}"))?;
     }
+    if !ble_holds {
+        ble.set_contact(&usb.info.public_key, &usb.info.name)
+            .await
+            .map_err(|error| format!("{label} could not add {usb_label}: {error}"))?;
+    }
+    Ok(())
 }

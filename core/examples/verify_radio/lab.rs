@@ -61,8 +61,6 @@ pub struct Timing {
     pub lost: Duration,
     /// How long a message may take from one radio to the other.
     pub message: Duration,
-    /// How long radios may take to add each other after they announced themselves.
-    pub contacts: Duration,
 }
 
 impl Default for Timing {
@@ -75,7 +73,6 @@ impl Default for Timing {
             watch: Duration::from_secs(10),
             lost: Duration::from_secs(45),
             message: Duration::from_secs(45),
-            contacts: Duration::from_secs(30),
         }
     }
 }

@@ -57,6 +57,14 @@ impl Radio for Watched {
         self.radio.contacts().await
     }
 
+    async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
+        self.radio.set_contact(public_key, name).await
+    }
+
+    async fn remove_contact(&self, public_key: &str) -> Result<(), RadioError> {
+        self.radio.remove_contact(public_key).await
+    }
+
     async fn send_text(&self, to: &str, text: &str) -> Result<Sent, RadioError> {
         self.radio.send_text(to, text).await
     }

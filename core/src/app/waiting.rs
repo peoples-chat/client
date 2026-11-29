@@ -191,6 +191,9 @@ fn queued_view(queued: &Queued) -> Message {
         edited: false,
         deleted: false,
         withdrawn: false,
+        placeholder: None,
+        reply_to: None,
+        reactions: Vec::new(),
         sender: None,
         // Its time starts when it goes (#124).
         expires_at: None,

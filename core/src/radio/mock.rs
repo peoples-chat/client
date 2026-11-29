@@ -215,6 +215,16 @@ impl Radio for MockRadio {
             .collect())
     }
 
+    /// A mock radio holds every other radio on its mesh already, so there is nothing to add or
+    /// take off. Tests of the contact list use fake radios (`peoples-chat-fake-radio`).
+    async fn set_contact(&self, _public_key: &str, _name: &str) -> Result<(), RadioError> {
+        self.connected(&self.mesh.state())
+    }
+
+    async fn remove_contact(&self, _public_key: &str) -> Result<(), RadioError> {
+        self.connected(&self.mesh.state())
+    }
+
     async fn send_text(&self, to: &str, text: &str) -> Result<Sent, RadioError> {
         check_text(text)?;
         let mut state = self.mesh.state();

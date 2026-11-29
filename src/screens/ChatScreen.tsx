@@ -109,6 +109,7 @@ export function ChatScreen({ chatId, invited = false }: { chatId: string; invite
       )}
       <MessageList
         messages={chat.messages}
+        contactName={chat.state === "group" ? undefined : name}
         onCancel={cancel}
         byRadio={byRadio}
         empty={

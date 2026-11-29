@@ -45,10 +45,14 @@ its own core and an empty data folder, become contacts through a relay inside th
 over USB as the app does, and writes its radio record, with its radio key (#128), into the chat's state, which the
 relay carries. The relay is then shut, so only the radios can carry what follows.
 
+Before the apps start, each radio is taken off the other's contacts (radios keep them between runs), so that only the
+apps can put them back.
+
 | Check | Passes when |
 | --- | --- |
 | Pairing (#24) | Each app pairs its radio, and warns about the preset unless it is EU/UK (Narrow) |
 | Address records (#34, #128) | Each app has the other's current record: its radio and its radio key |
+| Contacts (#35) | Each radio lists the other as a contact, added by its app before any advert |
 | Reachability (#44) | Neither contact is reachable by radio until their radio's advert is heard |
 | Messages (#40, #41) | A message each way arrives and is acknowledged within 60 s, with at most one retry |
 | Reconnecting (#24) | The second radio's serial port is closed for 5 s; the app opens it again by itself, and the next message arrives |
@@ -59,8 +63,8 @@ The times to arrive and to be acknowledged are printed, with the radio's own est
 messages, any retry, and the radios' own acknowledgements.
 
 **When an advert isn't reported** after three tries, the run fails, and says what the sender's clock reads, the advert
-time the other radio holds for it, and the computer's time. No message is sent instead. If the held time is in the
-future, setting the clocks can't help: that contact's stored time has to go first.
+time the other radio holds for it, and the computer's time. No message is sent instead. A held time in the future,
+which setting the clocks can't help with, goes with the contact before the apps start.
 
 The app itself doesn't set a radio's clock; only the harness does.
 
@@ -183,8 +187,8 @@ For the Bluetooth radio (R3) and the first USB radio (R1), a run:
 2. Waits up to 45 seconds for the bridge to have its link, connects, and checks R3's firmware, key and settings against
    the lab file, exactly as for a USB radio. On any difference the run fails before anything is sent to R3 or through
    it.
-3. Makes sure R1 and R3 hold each other as contacts. If they don't, both announce themselves once (command 7), and a
-   radio that hears an announcement adds its sender.
+3. Makes sure R1 and R3 hold each other as contacts. A missing one is added as the app adds a contact's radio
+   (command 9, #35), with nothing on the air.
 4. Sends a message from R1, which must arrive on R3, and one from R3, which must arrive on R1.
 5. Has the bridge drop the Bluetooth link. The core must notice. The same process then connects again, checks R3 again,
    and a message from R1 must arrive over the new link.
@@ -196,11 +200,14 @@ A bridge that runs but can't reach the radio fails the run; it isn't skipped.
 It never changes a radio's firmware, frequency, preset or power. Every frame to a USB radio goes through the
 harness's own serial link (`link.rs`), which lets only these companion commands through: app start (1), send text (2),
 contacts (4), time (5), set time (6), advert (7), add or update a contact (9), next message (10), reset path (13),
-battery (20) and device query (22). Anything else is refused and logged as `blocked`.
+remove a contact (15), battery (20) and device query (22). Anything else is refused and logged as `blocked`.
 
 Frames to the Bluetooth radio go through meshcore-rs's TCP link and the bridge, so they are **not in the frame log and
 no list of commands filters them**. The harness reaches that radio only through `MeshCoreRadio`, which sends app start
-(1), send text (2), contacts (4), advert (7), next message (10), battery (20) and device query (22).
+(1), send text (2), contacts (4), add or update a contact (9), next message (10), battery (20) and device query (22).
+
+The over-the-air tests remove the two USB radios' entries for each other, and the apps add them again. No other contact
+is touched.
 
 The path spike's links also let through raw data (25), reading and setting a channel slot (31, 32) and channel data
 (62). It puts its test channel in a free slot and empties it at the end, and leaves each radio holding the other as a

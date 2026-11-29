@@ -1,6 +1,10 @@
 # Spike #155: invite links and QR codes on a short peoples.chat address
 
-**Result: a recommendation, no code.** Researched 27 November 2026.
+**Result: a recommendation, no code.** Researched 27 November 2026. Decided 28 November 2026.
+
+**Read [Decisions](#decisions) first.** The research below was written before them. It describes a service with short
+links and handles, which was not chosen. [Recommendation](#recommendation) and [Follow-up tasks](#follow-up-tasks) are
+up to date with the decisions; where another section differs, the decisions win.
 
 A short link such as `https://on.peoples.chat/@emil` can open the app, show a profile page to people without it, and
 hand White Noise users something their app understands. It needs one small service that the project runs. Messaging
@@ -39,6 +43,68 @@ The recommendation is in [Recommendation](#recommendation). The work is split in
     Check a quote against its page before reusing it elsewhere.
   - **Unverified** marks what no primary source confirmed. Nothing in the recommendation depends on an unverified
     claim without saying so.
+
+## Decisions
+
+Brian answered the ten [questions](#decisions-for-brian) on 28 November 2026 in
+[#162](https://github.com/peoples-chat/client/issues/162). Some points stayed open, and Brian then asked for
+[suggestions](https://github.com/peoples-chat/client/issues/162#issuecomment-7244630920).
+
+- **Brian** marks what Brian answered.
+- **Recommendation** marks a point Brian left unanswered, which the issue says means "take the recommendation".
+- **Suggested** marks a proposal made while writing this section. Brian has not said it. Merging this document accepts
+  it; to change one, say so on the pull request.
+
+| Question | Decision | Comment (28 November 2026) |
+| --- | --- | --- |
+| **1. Domain** | **Brian:** `on.peoples.chat` | [answer 1](https://github.com/peoples-chat/client/issues/162#issuecomment-7238983481) |
+| **2. A service that holds identities** | **Brian:** no. "We should not rely on persistent servers beyond relays", and interoperate with White Noise and other Marmot apps as closely as possible. So there is no links service and no registry, and "who runs it" falls away | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292) |
+| **3. QR code** | **Brian:** one code, the web link `https://on.peoples.chat/npub1…`, and no second code for White Noise. With the app, the link opens the person's profile with "Add to contacts" and "Message". Without it, the browser shows the profile page with a button to get peoples.chat, "Open in White Noise" and an easy copy of the identifier | [answer 3](https://github.com/peoples-chat/client/issues/162#issuecomment-7236811512) |
+| **4. Short links** | **Brian:** "Short keys are probably a bad idea". None are made | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292) |
+| **5. Handles** | **Brian:** no handles that the project issues. A profile has its name and public key, and may have a verified Nostr address and a free-form short name of at least 4 characters. The short name is not validated, unless it is an email address: then it is validated by a link sent to it. These are meant for looking people up. Brian doubted that a 90-day wait or taking a name back can be enforced: **Suggested:** drop both, since short names are not unique | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292), [answer 5](https://github.com/peoples-chat/client/issues/162#issuecomment-7239025896) |
+| **6. The page** | **Brian:** a page nice enough to want to identify with, ideally customisable, with no persistent servers besides relays. It has the photo, name, npub, "Open in Nostr" with room for more apps, and a button to get peoples.chat. **Recommendation:** also the about text, and search engines don't index it | [answer 6](https://github.com/peoples-chat/client/issues/162#issuecomment-7239143589) |
+| **7. Group links** | **Brian:** the page shows nothing that isn't public, so not a group's name or picture. **Recommendation:** the admin's app adds the person by itself | [answer 7](https://github.com/peoples-chat/client/issues/162#issuecomment-7239150858) |
+| **8. White Noise** | **Brian:** the same relays as White Noise, and the same account relays and inbox relays, so that White Noise finds our users. Said for [#90](https://github.com/peoples-chat/client/issues/90#issuecomment-7211680932) on 27 November too: with our own relay added to the lists, and the interface explaining the difference. This settles the choice in #76. **Recommendation:** ask White Noise to read profile links on our host | [answer 8](https://github.com/peoples-chat/client/issues/162#issuecomment-7239168211) |
+| **9. Where the code lives** | **Brian:** ideally Bunny scripting, in the website repository. Otherwise a repository of its own, TypeScript and React, on a Hetzner VPS | [answer 9](https://github.com/peoples-chat/client/issues/162#issuecomment-7239202985) |
+| **10. Legal review** | **Brian:** Brian reviews | [answer 10](https://github.com/peoples-chat/client/issues/162#issuecomment-7239206911) |
+
+### Suggestions for the open points
+
+- **Where the page runs.** A Bunny script, if [task 22](#follow-up-tasks) shows that it can read relays. Otherwise
+  Brian's second choice, the Hetzner VPS. Either way it renders pages, keeps them in memory for some minutes and stores
+  nothing, so it is not a server that anyone's data depends on. Key links and QR codes keep working in the app when it
+  is down.
+- **Email short names.** One more Bunny script with a mail provider, and no database. The link in the email carries
+  what it needs, signed by the script. On the click, the script signs a statement that this key controls this address,
+  and publishes it to relays. The app and the page show an email short name only with that statement. The app says
+  before sending that the address becomes public. The script and the mail provider see the address in passing. This is
+  untested, and other apps won't read the statement: task 23 settles the format.
+- **Finding people by name or short name.** First by link, QR code, npub and verified Nostr address
+  (`name@domain`). Then a spike on searching relays (NIP-50), which no source read here confirms for our relays
+  (task 24).
+- **Customising the page.** The user's choices as a signed event on relays and the images on a Blossom server, which
+  the page reads. No server of ours stores them. Untested, and after the first page (task 26).
+- **"Add to contacts" and "Message".** "Add to contacts" saves the person on the device without starting a chat, and
+  publishes no list. "Message" opens the chat, or starts it. The app has no contact without a chat today (task 27).
+- **Group links.** `https://on.peoples.chat/npub1…#<token>` with the admin's key, so that no record is needed. The page
+  shows the admin's public profile, and the token never reaches it (task 19).
+
+### The relays (question 8)
+
+White Noise for Android sets these for a new account
+([`MarmotClient.kt:59-89`](https://github.com/marmot-protocol/whitenoise-android/blob/fc08eebe912765e3dee50561910e276011017e23/app/src/main/java/dev/ipf/whitenoise/android/core/MarmotClient.kt#L59-L89),
+read 28 November 2026). With ours added:
+
+| List | Relays |
+| --- | --- |
+| Account relays (kind 10002) | `relay.us.whitenoise.chat`, `relay.eu.whitenoise.chat`, `nos.lol`, `relay.primal.net`, `whitenoise.nostrdev.com`, **`relay.peoples.chat`** |
+| Inbox relays (kind 10050) | `relay.us.whitenoise.chat`, `relay.eu.whitenoise.chat`, **`relay.peoples.chat`** |
+
+- `relay.damus.io`, a default today, is on neither list, so it goes.
+- White Noise runs its relays and could limit them later. The 24 November proposal in
+  [#76](https://github.com/peoples-chat/client/issues/76#issuecomment-7131043033) was to ask them first; Brian's later
+  decision does not make that a condition. **Suggested:** tell them, in the same message as the question about profile
+  links (task 18).
 
 ## The brief, point by point
 
@@ -788,64 +854,75 @@ joins that list. The recommendation is the same operator as the relay, on the re
 
 ## Recommendation
 
-**One sentence:** put every link on `https://on.peoples.chat/`, served by one small service next to the relay, built
-in four steps so that the first step stores nothing.
+Updated on 28 November 2026 to match the [decisions](#decisions).
+
+**One sentence:** put key links on `https://on.peoples.chat/`, with a profile page that stores nothing, and keep
+everything else about a person in their own profile on the relays.
 
 | Topic | Recommendation |
 | --- | --- |
 | **Domain** | `on.peoples.chat` |
-| **URL scheme** | `/@handle`, `/<shortkey>`, `/npub1…`, `/nprofile1…`; an invitation's token after `#`; no prefix for groups |
-| **Identifiers** | All three. The key works from the first step and needs nothing stored. The shortkey is what people share before they pick a handle. The handle is also `handle@peoples.chat` |
-| **QR code** | `https://on.peoples.chat/npub1…`, readable without the service, with a second code `marmot://profile/<npub>` for White Noise |
-| **Opening the app** | Universal links and App Links on `on.peoples.chat`; the page's button uses the scheme `peopleschat://` and, on Android, an `intent://` link. A link opens a profile sheet with Start chat. iPhones wait for the developer account (#61, #99) |
-| **Web page** | Rendered by the service from the Nostr profile, with Open Graph tags, not indexed. Three ways on: open peoples.chat, get peoples.chat, open in White Noise or copy the key |
-| **Handles** | NIP-05 on `peoples.chat`. `a-z`, `0-9`, `_`, 4 to 24 characters, first come, first served, claimed with a signature, reserved list, 90 days before a released name returns. The app also resolves `name@domain` of any domain |
-| **Shortkeys** | 8 characters of Crockford base32, no expiry, resettable, made at first share |
-| **White Noise** | The page's `marmot://` button, the key, the handle as a NIP-05 address, the second QR code; and ask White Noise to read profile links on more hosts |
-| **Groups** | A link to an admin's app, which adds the person: the personal invitation's mechanism, for a group. After group chats exist. Propose a shared join request to Marmot later |
-| **Server** | One program with SQLite behind Caddy, on the relay's server, with no logs. Never in a message's path |
-| **What exists** | Keep reading every old form. Personal invitations keep their token and rules, on the short link |
+| **URL scheme** | `/npub1…`, `/nprofile1…`; an invitation's token after `#`. No `/@handle` and no shortkeys |
+| **Identifiers** | The public key. A profile may also carry a verified Nostr address (NIP-05, on any domain) and a free-form short name of at least 4 characters, not unique. A short name that is an email address is shown only once validated |
+| **QR code** | One: `https://on.peoples.chat/npub1…`. No second code for White Noise |
+| **Opening the app** | Universal links and App Links on `on.peoples.chat`; the page's button uses the scheme `peopleschat://` and, on Android, an `intent://` link. A link opens the person's profile with "Add to contacts" and "Message". iPhones wait for the developer account (#61, #99) |
+| **Web page** | Photo, name, about text and npub with an easy copy, from the Nostr profile, with Open Graph tags, not indexed. "Open in peoples.chat", "Get peoples.chat", "Open in White Noise", "Open in Nostr" with room for more apps. Customisation later |
+| **Handles** | None issued by the project. The app resolves `name@domain` of any domain |
+| **Shortkeys** | None |
+| **White Noise** | Its account relays and inbox relays with `relay.peoples.chat` added, explained in the interface ([the relays](#the-relays-question-8)); the page's `marmot://` button and the key; ask White Noise to read profile links on more hosts |
+| **Groups** | A link to an admin's app, which adds the person. The page shows only what is public. After group chats exist. Propose a shared join request to Marmot later |
+| **Server** | None that stores identities. A Bunny script in the website repository if it can read relays, else a TypeScript and React repository of its own on a Hetzner VPS. Never in a message's path |
+| **What exists** | Keep reading every old form. Personal invitations keep their token and rules, on the new link |
+| **Legal** | Brian reviews the privacy note and terms |
 
 **The steps:**
 
-1. **Key links and the page.** `on.peoples.chat/npub1…` opens the app or shows the page. Nothing is stored. This
-   alone fixes what is broken today: shared links that reach a 404.
-2. **Shortkeys.** The first table. Links get short.
-3. **Handles.** The second table, and NIP-05 on the main domain.
-4. **Group links,** once the app has group chats.
-
-Resolving `name@domain` in the app is independent of all four and can go first.
+1. **White Noise's relays and Nostr addresses** (tasks 21, 28 and 1). They need no page.
+2. **Key links and the page** (tasks 22, 2 to 8, 14 to 18 and 27). This alone fixes what is broken today: shared links
+   that reach a 404.
+3. **Names on the profile** (tasks 13, 23 to 25).
+4. **Later:** page customisation (task 26), links that survive an install (task 20), and group links once the app has
+   group chats (task 19).
 
 ## Follow-up tasks
 
-Each is S or M. "Decision" refers to the numbered questions below.
+Updated on 28 November 2026 to match the [decisions](#decisions). Each is S or M. "Decision" refers to the numbered
+questions. Numbers are kept; new tasks are 21 to 28. The order to build in is in [Recommendation](#recommendation).
 
 | # | Task | Size | Depends on |
 | --- | --- | --- | --- |
 | 1 | **Core: resolve `name@domain` in `addContact` and `previewInvite`** through NIP-05, for any domain. No redirects, a size limit and a timeout. Replaces "Finding people by name is not possible yet" | S | None |
-| 2 | **Infra: `on.peoples.chat`.** A DNS record to the server, a Caddy site without an access log, a folder for the service beside `relay/` with its setup script | S | Decisions 1, 2, 9 |
-| 3 | **Links service, first version.** Pages for `/npub1…` and `/nprofile1…`: the profile from relays, the photo served by the service, Open Graph tags, `noindex`, the three directions, plain-text profile fields. `assetlinks.json` with the Android certificate. Stores nothing | M | 2; decision 6 |
+| 2 | **Infra: `on.peoples.chat`.** The DNS record and hosting for the page, with no access log: a Bunny script in the website repository, or a new TypeScript and React repository with a Hetzner VPS | S | 22; decisions 1, 9 |
+| 3 | **The profile page.** `/npub1…` and `/nprofile1…`: photo, name, about text and npub with Copy, from relays; the photo served from the same host; Open Graph tags; `noindex`; "Open in peoples.chat", "Get peoples.chat", "Open in White Noise", "Open in Nostr" with room for more apps; plain-text profile fields. `assetlinks.json` with the Android certificate. Stores nothing | M | 2; decision 6 |
 | 4 | **Core: links on the new host.** `shareLink` becomes `https://on.peoples.chat/npub1…`. The parser reads the new forms, with a token after `#`, and keeps every old form. Update `docs/core-interface.md` | S | Decision 1 |
 | 5 | **Shell: open the new links.** The deep-link entry for `on.peoples.chat`, the scheme `peopleschat` on phones and desktop, checked on the Android emulator with the app closed and running | S | 4 |
-| 6 | **Interface: a link opens a profile sheet,** with name, photo and Start chat, in place of New chat with the link filled in | M | 4, 5 |
-| 7 | **QR codes.** Profile's code carries `https://on.peoples.chat/npub1…`; a second code "For White Noise" carries `marmot://profile/<npub>`. The scanner reads both, and the old form | S | 4; decision 3 |
+| 6 | **Interface: a link or scanned code opens the person's profile,** with "Add to contacts" and "Message", in place of New chat with the link filled in | M | 4, 5, 27 |
+| 7 | **QR code.** Profile's one code carries `https://on.peoples.chat/npub1…`. No second code. The scanner reads it, the old form and White Noise's | S | 3, 4; decision 3 |
 | 8 | **Personal invitations on the new links:** `<link>#<token>`, with the token and rules unchanged | S | 4 |
-| 9 | **Links service: shortkeys.** The table, signed requests (NIP-98) to make and reset, JSON for the app, limits per address in memory, "This link was reset" | M | 3 |
-| 10 | **Core and interface: short links.** Make one at first share, reset it in Settings, resolve shortkeys in `addContact` and `previewInvite`, share the key link when the service can't be reached | M | 9; decision 4 |
-| 11 | **Links service: handles.** The table, the rules and reserved list, claim, change and release, `/@handle` pages, NIP-05 with the CORS header | M | 9; decisions 2, 5 |
-| 12 | **Website: pass `/.well-known/nostr.json` on `peoples.chat` to the service** without a redirect, and check it with White Noise's two phone apps | S | 11 |
-| 13 | **Core and interface: handles.** Claim, change and release on Profile; write `nip05` into the profile; read `@name` and `/@name` links | M | 11, 1 |
+| 9 | ~~Links service: shortkeys.~~ **Not needed** | | Decisions 2, 4 |
+| 10 | ~~Core and interface: short links.~~ **Not needed** | | Decision 4 |
+| 11 | ~~Links service: handles.~~ **Not needed** | | Decisions 2, 5 |
+| 12 | ~~Website: pass `/.well-known/nostr.json` to the service.~~ **Not needed** | | Decision 5 |
+| 13 | **Core and interface: names on the profile.** An optional Nostr address (`nip05`) with a verified mark, and an optional short name of at least 4 characters, shown on contacts' profiles and on the page. An email-shaped short name is refused until task 25. Choose the profile field for the short name, after checking that MDK can write it. Update "Usernames are left out for now" in `docs/core-interface.md` | M | 1, 3; decision 5 |
 | 14 | **iPhones: `apple-app-site-association` on `on.peoples.chat`,** the team in the build, and a check on an iPhone that a link opens the app and that the part after `#` arrives. Extends #99 | S | 3, 5; #61 |
 | 15 | **Spike: links that open the desktop app on macOS:** the scheme `peopleschat`, and whether universal links work in a Tauri build | S | 5 |
-| 16 | **Privacy and terms page for the service,** with the relay's (#90), and a contact address for reports | S | Decision 10 |
-| 17 | **Docs: the spec's "Services the project operates"** gains the links service, and loses "None of these holds identities" | S | Decision 2 |
-| 18 | **Write to White Noise:** propose that Marmot apps read `https://<host>/<npub>` profile links, with the code references from this document | S | Decision 8 |
-| 19 | **Spike: group links.** The join request's event, the admin's side, several admins behind one link, the page. Ends in a proposal for Marmot | M | Group chats in the core; 9; decision 7 |
+| 16 | **Privacy and terms page for the profile page,** with the relay's (#90), and a contact address for reports. Brian reviews | S | 3; decision 10 |
+| 17 | **Docs: the spec's "Services the project operates"** gains the profile page. It holds no identities, so that sentence stays | S | 3 |
+| 18 | **Write to White Noise:** propose that Marmot apps read `https://<host>/<npub>` profile links, with the code references from this document, and say that our accounts will use their relays | S | Decision 8 |
+| 19 | **Spike: group links** without a stored record: the link's form, the join request's event, the admin's side, several admins, the page. Ends in a proposal for Marmot | M | Group chats in the core; 3; decision 7 |
 | 20 | **Android: keep the link through an install** with the Play Install Referrer | S | The app on Google Play; 5 |
-
-Tasks 1 to 8 need no stored data and no decision about handles. Task 1 needs nothing at all.
+| 21 | **Core: account relays and inbox relays as White Noise has them,** with `relay.peoples.chat` added ([the relays](#the-relays-question-8)); `relay.damus.io` goes. Existing accounts publish their lists again. Report which relays new chats get. Done when a White Noise user can start a chat with a new account (#76) | M | Decision 8 |
+| 22 | **Spike: can a Bunny script render the page?** Relay WebSockets, the time it takes, Open Graph tags, and how it sits in the website repository | S | Decision 9 |
+| 23 | **Spike: validating an email short name** with no database: the script, the mail provider, the signed statement, how it is withdrawn, and limits on sending | S | 22; decision 5 |
+| 24 | **Spike: finding people by name or short name** through relay search (NIP-50): which relays offer it, and how to tell apart people with the same name | S | 13 |
+| 25 | **Email short names:** build what task 23 settles, and add it to the privacy note | M | 13, 16, 23 |
+| 26 | **Spike: customising the profile page** with a signed event on relays and images on a Blossom server | S | 3; decision 6 |
+| 27 | **Core: contacts without a chat,** kept on the device and not published | M | None |
+| 28 | **Interface: Settings shows account relays and inbox relays** and explains the difference, as White Noise does | S | 21 |
 
 ## Decisions for Brian
+
+The questions as asked on 27 November 2026. The answers are in [Decisions](#decisions).
 
 1. **Domain.** Is `on.peoples.chat` the address for links, or do you want another subdomain (`to.`, `go.`, `join.`,
    `p.`), links on `peoples.chat` itself, or a separate short domain that you would buy?

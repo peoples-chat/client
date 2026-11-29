@@ -126,9 +126,15 @@ async fn issue_134_two_apps_pass_every_check_over_two_radios() {
     result.unwrap_or_else(|error| panic!("{error}\n{out}"));
     let mut rest = out.as_str();
     for expected in [
+        // Neither holds the other when the apps start (#35).
+        "ok R1: R2 isn't in its contacts",
+        "ok R2: R1 isn't in its contacts",
         // The address records, on both sides.
         "ok R1: stored R2's radio address record",
         "ok R2: stored R1's radio address record",
+        // The apps add each other's radio from them, before any advert (#35).
+        "ok R1: its app added R2's radio to its contacts",
+        "ok R2: its app added R1's radio to its contacts",
         // Reachable only after the radio has been heard.
         "ok R1: contact not reachable, their radio not heard yet",
         "ok R2: contact not reachable, their radio not heard yet",
@@ -221,10 +227,10 @@ async fn issue_134_a_clock_that_is_ahead_is_left_alone() {
     assert!(radios.0.clock() >= ahead);
 }
 
-/// R1 holds an advert time for R2 that is later than any time R2 can be set to now, so it
-/// reports none of R2's adverts. The run fails, and doesn't try a message instead.
+/// An advert time that the lab's R1 held for R2, later than any time R2 can be set to now, would
+/// keep R1 from reporting R2's adverts. The run takes the contacts off first (#35), so it goes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn issue_134_a_missing_advert_fails_the_run() {
+async fn issue_35_a_stale_contact_is_replaced_by_the_apps_own() {
     let _turn = support::take_turn().await;
     let radios = radios().await;
     radios
@@ -236,6 +242,24 @@ async fn issue_134_a_missing_advert_fails_the_run() {
             last_advert: unix_now() + 3_600,
         })
         .unwrap();
+    let (result, out, _folder, _) = run(&radios).await;
+    result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+}
+
+/// R1 reports none of R2's adverts. The run fails, and doesn't try a message instead.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_134_a_missing_advert_fails_the_run() {
+    let _turn = support::take_turn().await;
+    // Everything R2 puts on the air is lost.
+    let radios = pair(
+        Fake::default(),
+        Fake {
+            loss: 1.0,
+            ..Fake::default()
+        },
+    )
+    .await
+    .unwrap();
     let (result, out, _folder, log) = run(&radios).await;
     let error = result.unwrap_err();
     assert!(
