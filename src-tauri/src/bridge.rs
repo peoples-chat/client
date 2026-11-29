@@ -264,6 +264,33 @@ pub async fn preview_invite<R: Runtime>(
 }
 
 #[tauri::command]
+pub async fn save_contact<R: Runtime>(
+    app: AppHandle<R>,
+    slot: State<'_, CoreSlot>,
+    invite_link: String,
+) -> Result<Contact, CommandError> {
+    slot.get(&app).await?.save_contact(&invite_link).await
+}
+
+#[tauri::command]
+pub async fn remove_contact<R: Runtime>(
+    app: AppHandle<R>,
+    slot: State<'_, CoreSlot>,
+    public_key: String,
+) -> Result<(), CommandError> {
+    slot.get(&app).await?.remove_contact(&public_key).await
+}
+
+#[tauri::command]
+pub async fn message_contact<R: Runtime>(
+    app: AppHandle<R>,
+    slot: State<'_, CoreSlot>,
+    public_key: String,
+) -> Result<Chat, CommandError> {
+    slot.get(&app).await?.message_contact(&public_key).await
+}
+
+#[tauri::command]
 pub async fn delete_account<R: Runtime>(
     app: AppHandle<R>,
     slot: State<'_, CoreSlot>,

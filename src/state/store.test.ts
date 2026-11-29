@@ -20,7 +20,7 @@ const chat = (id: string, messages: Message[] = []): Chat => ({
 });
 
 const ready = (chats: Chat[] = []) =>
-  fromSnapshot({ account: null, chats, invitations: [], relays: [], invites: [], radio: { forced: false } });
+  fromSnapshot({ account: null, chats, invitations: [], relays: [], invites: [], contacts: [], radio: { forced: false } });
 
 const relay = (url: string, status: Relay["status"]): Relay => ({ url, operator: "independent", status });
 
@@ -365,6 +365,7 @@ describe("createStore", () => {
       invitations: [],
       relays: [],
       invites: [],
+      contacts: [],
       radio: { forced: false },
     });
     const store = createStore(core);

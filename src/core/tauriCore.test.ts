@@ -75,6 +75,9 @@ describe("Tauri core", () => {
       remove_profile_photo: account,
       add_contact: chat,
       accept_invitation: chat,
+      save_contact: chat.contact,
+      remove_contact: null,
+      message_contact: chat,
       send_message: message,
       set_force_radio: { forced: true },
       cancel_message: null,
@@ -93,6 +96,9 @@ describe("Tauri core", () => {
     expect(await core.removeProfilePhoto()).toEqual(account);
     expect(await core.addContact("nostr:nprofile1abc")).toEqual(chat);
     expect(await core.acceptInvitation("inv-1")).toEqual(chat);
+    expect(await core.saveContact("https://peoples.chat/i#nprofile1abc")).toEqual(chat.contact);
+    expect(await core.messageContact("ab")).toEqual(chat);
+    await core.removeContact("ab");
     expect(await core.sendMessage("chat-1", "Yes, around three.")).toEqual(message);
     expect(await core.setForceRadio(true)).toEqual({ forced: true });
     await core.cancelMessage("chat-1", "queued-1");
@@ -110,6 +116,9 @@ describe("Tauri core", () => {
       "remove_profile_photo",
       'add_contact {"inviteLink":"nostr:nprofile1abc"}',
       'accept_invitation {"invitationId":"inv-1"}',
+      'save_contact {"inviteLink":"https://peoples.chat/i#nprofile1abc"}',
+      'message_contact {"publicKey":"ab"}',
+      'remove_contact {"publicKey":"ab"}',
       'send_message {"chatId":"chat-1","text":"Yes, around three."}',
       'set_force_radio {"forced":true}',
       'cancel_message {"chatId":"chat-1","messageId":"queued-1"}',
@@ -160,6 +169,7 @@ describe("the JSON shared with the Rust core", () => {
     expect(state.account?.about).toBe("Aarhus. Usually reachable by radio.");
     expect(state.invites.map((i) => [i.name, i.joinedChatId])).toEqual([["Sofie", undefined]]);
     expect(state.relays.map((r) => r.operator)).toEqual(["peoplesChat", "independent"]);
+    expect(state.contacts.map((c) => c.name)).toEqual(["Frida Nygaard"]);
     const paired = state.radio.paired;
     expect([paired?.name, paired?.connection, paired?.port, state.radio.forced, state.radio.canPair]).toEqual([
       "Emil's radio",
@@ -226,10 +236,28 @@ describe("the JSON shared with the Rust core", () => {
           "Karen W.",
           "data:image/jpeg;base64,",
         ]),
+      // A saved contact without a chat, then removed again (#176).
+      contactSaved: (next) =>
+        expect(next.contacts.map((c) => [c.name, c.meshes])).toEqual([
+          ["Frida Nygaard", undefined],
+          ["Jonas Kjær", ["meshCore"]],
+        ]),
+      contactRemoved: (next) =>
+        expect([next.contacts.map((c) => c.name), next.chats.map((c) => c.id)]).toEqual([
+          ["Frida Nygaard"],
+          ["chat-1", "chat-2"],
+        ]),
       invitationReceived: (next) => expect(next.invitations.map((i) => i.id)).toEqual(["inv-1", "inv-2"]),
       invitationRemoved: (next) => expect(next.invitations.map((i) => i.id)).toEqual(["inv-1"]),
       accountDeleted: (next) =>
-        expect(next).toMatchObject({ account: null, chats: [], invitations: [], relays: [], radio: { forced: false } }),
+        expect(next).toMatchObject({
+          account: null,
+          chats: [],
+          invitations: [],
+          relays: [],
+          contacts: [],
+          radio: { forced: false },
+        }),
       accountCreated: (next) => expect(next.account?.publicKey).toBe(shared.snapshot.account?.publicKey),
     };
 

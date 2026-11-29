@@ -53,6 +53,9 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `acceptInvitation(invitationId)` | `accept_invitation` | `Chat` | `invitationRemoved`, `chatAdded` | Done (#19) |
 | `createInvite(name)` | `create_invite` | `SentInvite` | `inviteChanged` | Done (#95) |
 | `previewInvite(inviteLink)` | `preview_invite` | `Contact` | | Done (#95) |
+| `saveContact(inviteLink)` | `save_contact` | `Contact` | `contactSaved` | Done (#176) |
+| `removeContact(publicKey)` | `remove_contact` | | `contactRemoved` | Done (#176) |
+| `messageContact(publicKey)` | `message_contact` | `Chat` | `chatAdded` (for a new chat) | Done (#176) |
 | `sendMessage(chatId, text)` | `send_message` | `Message` | `messageAdded`, then `deliveryChanged` | Done (#20; by radio #40, #45) |
 | `cancelMessage(chatId, messageId)` | `cancel_message` | | `messageRemoved` | Done (#46) |
 | `markRead(chatId)` | `mark_read` | | | Done (#124) |
@@ -81,7 +84,9 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `invitationDeliveryChanged` | `chatId`, `undelivered` (optional) | The invitation to a chat the user started couldn't be delivered, or now has been: without `undelivered` | Done (#126) |
 | `relaysChanged` | `relays` | The account's relays changed, or their connections did. Carries all of them | Done (#88) |
 | `accountChanged` | `account` | The user changed their profile | Done (#93) |
-| `contactChanged` | `contact` | A contact's name, photo or radio changed | Done (#93, #94, #34) |
+| `contactChanged` | `contact` | A contact's name, photo or radio changed. Applies to their chats, invitations and saved contact | Done (#93, #94, #34, #176) |
+| `contactSaved` | `contact` | The user saved a contact, or saved them again. Replaces the saved one with their key | Done (#176) |
+| `contactRemoved` | `publicKey` | The user removed a saved contact. Their chats stay | Done (#176) |
 | `inviteChanged` | `invite` | The user sent an invitation, or the person used it | Done (#95) |
 | `radioChanged` | `radio` | The radio was paired or forgotten, its link opened or dropped, or the switch that forces it changed | Done (#40, #24) |
 | `transportChanged` | | Whether the internet or the radio can carry messages now | Planned (#48) |
@@ -90,7 +95,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 
 | Type | Fields |
 | --- | --- |
-| `Snapshot` | `account` (or `null`), `chats`, `invitations`, `relays`, `invites`, `radio` |
+| `Snapshot` | `account` (or `null`), `chats`, `invitations`, `relays`, `invites`, `contacts` (saved, in the order saved, #176), `radio` |
 | `Account` | `name`, `about`, `photo` (optional), `publicKey` (hex), `npub`, `inviteLink`, `shareLink` |
 | `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34) |
 | `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `undelivered` (optional, #126), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
@@ -172,6 +177,27 @@ messages in it still show "Sent" once a relay has them.
 - "Delivered" means a relay took it, not that the other person's app has read it: MDK can't tell more.
 - **The interface:** an amber notice above the composer, "Bea hasn't received your invitation yet, so they can't see this
   chat. The app keeps trying.", with the reason when there is one.
+
+**Saved contacts** (#176). A link or scanned code opens the person's profile with "Add to contacts" and "Message"
+([the invite-link plan](spikes/155-invite-links.md), decision 3).
+
+- **`saveContact(link)` is "Add to contacts".** It reads the same forms as `addContact` and refuses the same, and
+  starts no chat: the other person learns nothing. It fetches their profile for the name and photo, like
+  `previewInvite`, and keeps the link's relays as hints. Saving someone again updates them in their place.
+  `contactSaved` follows.
+- **Kept on this device only, never published.** No follow list or other event names them. The core keeps them in
+  `contacts.json` in the data folder, encrypted whole with the account's data key as kept message text is (#127), and
+  readable by its owner only. A file that can't be opened stays as it is: saving then fails with "Could not save the
+  contact. Try again.", and removing with "Could not remove the contact. Try again." Deleting the account removes it.
+- **Their names and photos stay current** with the refresh of contacts' profiles every 5 minutes, through
+  `contactChanged`, and stay for when the relays can't be reached.
+- **`messageContact(publicKey)` is "Message".** It opens the direct chat with them, accepts their invitation, or starts
+  the chat with the saved relay hints, as `addContact` does. It also works for anyone the user has a chat or an
+  invitation with; anyone else gets "This person is not in your contacts."
+- **`removeContact(publicKey)`** takes them out of `contacts` with `contactRemoved`. Their chats stay. Removing
+  someone who isn't saved changes nothing.
+- A personal invitation's token (#95) isn't saved with the contact: "Message" later starts an ordinary chat, which the
+  other person sees as a request.
 
 **Receiving and accepting:**
 

@@ -23,6 +23,8 @@ export interface AppState {
   invitations: Invitation[];
   relays: Relay[];
   invites: SentInvite[];
+  /** The contacts the user saved, in the order they were saved (#176). */
+  contacts: Contact[];
   radio: RadioStatus;
   /** Why loading failed. */
   error?: string;
@@ -37,6 +39,7 @@ export const initialState: AppState = {
   invitations: [],
   relays: [],
   invites: [],
+  contacts: [],
   radio: NO_RADIO,
 };
 
@@ -48,6 +51,7 @@ export function fromSnapshot(snapshot: Snapshot): AppState {
     invitations: snapshot.invitations,
     relays: snapshot.relays,
     invites: snapshot.invites,
+    contacts: snapshot.contacts,
     // Snapshots from before #40 have no radio.
     radio: snapshot.radio ?? NO_RADIO,
   };
@@ -65,7 +69,16 @@ export function applyEvent(state: AppState, event: CoreEvent): AppState {
     case "accountDeleted":
       // The core forgets the radio with the account. Whether the device can pair one follows
       // as `radioChanged` (#24).
-      return { ...state, account: null, chats: [], invitations: [], relays: [], invites: [], radio: NO_RADIO };
+      return {
+        ...state,
+        account: null,
+        chats: [],
+        invitations: [],
+        relays: [],
+        invites: [],
+        contacts: [],
+        radio: NO_RADIO,
+      };
 
     case "chatAdded":
       if (state.chats.some((c) => c.id === event.chat.id)) return state;
@@ -165,6 +178,19 @@ export function applyEvent(state: AppState, event: CoreEvent): AppState {
     case "contactChanged":
       return updateContact(state, event.contact);
 
+    case "contactSaved": {
+      const known = state.contacts.find((c) => c.publicKey === event.contact.publicKey);
+      if (known && sameContact(known, event.contact)) return state;
+      return known
+        ? { ...state, contacts: state.contacts.map((c) => (c === known ? event.contact : c)) }
+        : { ...state, contacts: [...state.contacts, event.contact] };
+    }
+
+    case "contactRemoved":
+      // The contact's chats stay (#176).
+      if (!state.contacts.some((c) => c.publicKey === event.publicKey)) return state;
+      return { ...state, contacts: state.contacts.filter((c) => c.publicKey !== event.publicKey) };
+
     case "radioChanged":
       return sameRadio(state.radio, event.radio) ? state : { ...state, radio: event.radio };
 
@@ -243,18 +269,30 @@ function sameAccount(a: Account, b: Account): boolean {
   );
 }
 
-/** Gives the contact their new name, photo and meshes in their chats and invitations. */
+function sameContact(a: Contact, b: Contact): boolean {
+  return (
+    a.publicKey === b.publicKey &&
+    a.name === b.name &&
+    a.photo === b.photo &&
+    (a.meshes ?? []).join() === (b.meshes ?? []).join()
+  );
+}
+
+/** Gives the contact their new name, photo and meshes in their chats, invitations and saved contact (#176). */
 function updateContact(state: AppState, contact: Contact): AppState {
-  const outdated = (current: Contact) =>
-    current.publicKey === contact.publicKey &&
-    (current.name !== contact.name ||
-      current.photo !== contact.photo ||
-      (current.meshes ?? []).join() !== (contact.meshes ?? []).join());
-  if (!state.chats.some((c) => outdated(c.contact)) && !state.invitations.some((i) => outdated(i.from))) return state;
+  const outdated = (current: Contact) => current.publicKey === contact.publicKey && !sameContact(current, contact);
+  if (
+    !state.chats.some((c) => outdated(c.contact)) &&
+    !state.invitations.some((i) => outdated(i.from)) &&
+    !state.contacts.some(outdated)
+  ) {
+    return state;
+  }
   return {
     ...state,
     chats: state.chats.map((c) => (outdated(c.contact) ? { ...c, contact } : c)),
     invitations: state.invitations.map((i) => (outdated(i.from) ? { ...i, from: contact } : i)),
+    contacts: state.contacts.map((c) => (outdated(c) ? contact : c)),
   };
 }
 

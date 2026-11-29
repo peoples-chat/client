@@ -14,7 +14,7 @@ const chat = (extra: Partial<Chat> = {}): Chat => ({
 });
 
 const ready = (chats: Chat[]) =>
-  fromSnapshot({ account: null, chats, invitations: [], relays: [], invites: [], radio: { forced: false } });
+  fromSnapshot({ account: null, chats, invitations: [], relays: [], invites: [], contacts: [], radio: { forced: false } });
 
 describe("issue #125: a chat that stops being direct", () => {
   it("replaces the chat with its id when it changes, and keeps it in the list", () => {
