@@ -131,12 +131,8 @@ async fn one_chat_survives_an_outage() {
         assert_eq!(received.transport, Transport::Internet);
     }
 
-    // 2. The internet is cut. Once each hears the other's radio, the chat goes to radio.
+    // 2. The internet is cut: the chat goes to radio, with nothing heard first (#44).
     relay.block_messages();
-    reach_becomes(&ada, &chat_id, Reach::Unreachable).await;
-    reach_becomes(&bea, &chat_id, Reach::Unreachable).await;
-    ada_radio.advertise();
-    bea_radio.advertise();
     reach_becomes(&ada, &chat_id, Reach::Radio).await;
     reach_becomes(&bea, &chat_id, Reach::Radio).await;
 

@@ -45,8 +45,8 @@ export function RadioNotice() {
       <ScreenHeader title="Radio and privacy" bordered onLeading={navigation.back} />
       <main className={layout.scroll}>
         <p className={styles.intro}>
-          When the internet is down, messages go by radio if your contact's radio can be heard. Radio protects less than
-          the internet:
+          When the internet is down, messages go by radio if your radio and your contact's use the same preset. Radio
+          protects less than the internet:
         </p>
         <ul className={styles.points}>
           {POINTS.map((point) => (

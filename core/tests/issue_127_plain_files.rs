@@ -215,7 +215,7 @@ async fn text_stays_encrypted_until_the_relay_copy_arrives(keys_in_file: bool) {
         }
     };
     until("Bea has it", || has(&bea, &chat_id, &sent.id).then_some(())).await;
-    // The relay counts as gone, and Bea's radio was heard: it confirmed.
+    // The relay counts as gone, and the chat goes by radio.
     reach_becomes(&ada, &chat_id, Reach::Radio).await;
     ada.set_force_radio(false).unwrap();
     let waiting = ada.send_message(&chat_id, WAITING).await.unwrap();

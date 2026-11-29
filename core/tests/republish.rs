@@ -111,12 +111,8 @@ async fn after_an_outage_both_phones_have_the_same_history() {
         .await
         .unwrap();
 
-    // The outage. Both radios announce themselves, so each chat goes by radio.
+    // The outage: each chat goes by radio.
     relay.block_messages();
-    reach_becomes(&ada, &chat_id, Reach::Unreachable).await;
-    reach_becomes(&bea, &chat_id, Reach::Unreachable).await;
-    ada_radio.advertise();
-    bea_radio.advertise();
     reach_becomes(&ada, &chat_id, Reach::Radio).await;
     reach_becomes(&bea, &chat_id, Reach::Radio).await;
 

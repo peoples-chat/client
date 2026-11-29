@@ -5,7 +5,8 @@ different meshes can't talk to each other, and a radio runs one mesh at a time. 
 [meshcore-rs](https://github.com/andrewdavidmackenzie/meshcore-rs). Meshtastic follows after the MVP.
 
 The core sends and receives chat text through the radio the user paired (#40). It sends by radio when no relay is
-reachable and the contact's radio has been heard (#44, #45), or while the switch that forces radio is on. Computers pair
+reachable and the contact's radio is on the same mesh and preset ([Reach](#reach-and-last-heard), #44, #45), or while
+the switch that forces radio is on. Computers pair
 a radio over USB ([Pairing](#pairing), #24); phones will over Bluetooth (#23). The path for the packets comes with #36.
 [radio-format-v0.md](radio-format-v0.md#in-the-core) describes how the core sends and receives.
 
@@ -60,6 +61,35 @@ its time, size, airtime and reason (`message`: one the user sent, or one that wa
 of a confirmation). `Core::radio_transmissions` returns it. The cap counts it, and the tests compare it with what the
 user sent. The firmware's own adverts and acknowledgements aren't the app's, and aren't in it.
 
+## Reach and last heard
+
+**Reach** (#44, `core/src/reach.rs`). Without a reachable relay, a direct chat is reachable by radio while the user's
+radio is connected and the contact has a radio record on the same mesh and preset, and the hour's airtime isn't used
+up. Nothing has to have been heard from the contact's radio: MeshCore companion radios at their default settings send
+no adverts by themselves ([radio-paths.md](radio-paths.md)), so silence doesn't mean a contact is out of reach. A
+message to a radio that is off or out of range is retried and then times out ([Confirmation](#confirmation)).
+
+### Last heard
+
+**Last heard** is the last time this app learned that the contact's radio was on the air and in reach of the user's
+radio, from:
+
+- an advert it sent anyway;
+- a text message from it, whether or not it was one of the app's;
+- its confirmation of one of the user's messages.
+
+It is the computer's clock when the radio told the app, not the sender's. It is kept in `radio.json` by the radio's
+public key, so it survives a restart, and a contact who changes radios starts without one. The interface has it as
+`Contact.lastHeard`, in milliseconds since the Unix epoch, absent while the radio was never heard, and `contactChanged`
+carries each change ([core-interface.md](core-interface.md#reach)). No screen shows it yet.
+
+It doesn't say that the contact can be reached now, or that they can't, and it decides nothing. The app sends nothing
+to bring it up to date: no probes, pings or adverts of its own. What it misses:
+
+- what the radio hears while the app is closed, and anything before the app has the contact's radio record;
+- when something arrived, if the radio held it for the app: a message the radio queued while the app was away counts
+  from when the app collects it.
+
 ## Confirmation
 
 The other radio confirms a text message on receipt (#41). That means it reached the radio, not that anyone read it,
@@ -73,7 +103,7 @@ and it is all the app claims: a message is `confirmed`, or `timedOut` when no co
   ([radio-paths.md](radio-paths.md#measured-in-the-lab)). `Core::set_radio_confirm_wait` replaces the estimate, for
   tests and tuning.
 - **One retry** (`RADIO_RETRIES`), because each try costs shared airtime. It goes only while the chat is still
-  reachable by radio (the contact's radio heard, the same preset, airtime left), the hour's airtime has room for it,
+  reachable by radio (the user's radio connected, the same preset, airtime left), the hour's airtime has room for it,
   and no relay carries the message instead, unless radio is forced. It is logged with the reason `retry`.
 - **The retry sends the same packet again.** meshcore-rs gives it a new timestamp, so the mesh doesn't drop it as a
   repeat, and the firmware gives it its own confirmation code; either code confirms the message. If the first try got
@@ -86,7 +116,7 @@ and it is all the app claims: a message is `confirmed`, or `timedOut` when no co
   confirmation until the message it belongs to is kept.
 
 `core/tests/radio_confirmation.rs` checks a confirmed message, a retry that gets through, a message to a radio that is
-switched off, a restart, and the relays' return; and that no retry goes once the contact's radio isn't heard anymore,
+switched off, a restart, and the relays' return; and that no retry goes once the app has lost its link to its radio,
 or the hour's airtime has no room for it.
 
 ## Pairing
@@ -142,8 +172,8 @@ and neither radio has to hear the other announce itself.
 - **Only the app's own entries** are renamed or removed. An entry the radio held already, from an advert or another
   app, is left as it is, also when the contact gets another radio. The core keeps which entries it added in
   `radio.json`.
-- **A contact isn't reachable by this alone.** A chat is reachable by radio only once the contact's radio is heard
-  (#44): an advert or a message of theirs.
+- **Reach doesn't wait for this.** A chat is reachable by radio from the records alone
+  ([Reach](#reach-and-last-heard), #44). Adding an entry says nothing about whether the contact's radio is on.
 - **Not covered.** A radio holds a limited number of contacts, and nothing swaps them in and out. A full radio refuses
   a new one, which the core tries again later. Forgetting the radio or deleting the account leaves the entries on the
   radio.
