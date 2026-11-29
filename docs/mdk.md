@@ -189,11 +189,16 @@ on the screen that shows it.
 
 White Noise looks a contact up on its own two relays only, `wss://relay.us.whitenoise.chat` and
 `wss://relay.eu.whitenoise.chat` (#22, #76). Since #175 our accounts publish both relay lists there, so White Noise
-users can find them. Checked on 29 November 2026 with White Noise's library, MDK 0.19.0:
-`cargo test -p peoples-chat-core --test issue_175_relay_lists -- --ignored`. A new account on the defaults was
-published, then an MDK app that knew only `wss://relay.us.whitenoise.chat` started a direct chat with it. The core got
-the invitation and accepted it, all in 43 s. `wn` itself (`white_noise_check defaults`) wasn't run: building `wn-cli`
-at v0.18.0 or v0.19.0 needs the Odin compiler (`crates/marmot-markdown/build.rs`), which the build machine doesn't have.
+users can find them. Checked on 29 November 2026 in two ways, both on the real relays:
+
+- With White Noise's own command-line app, `wn` from MDK v0.19.0:
+  `cargo run -p peoples-chat-core --example white_noise_check -- defaults target/wn/bin/wn`.
+  - A new account was on the defaults, and `wn` knew only White Noise's two relays.
+  - `wn` started a chat with the account, peoples.chat accepted the request, and a message went each way in 5.1 s.
+- With White Noise's library, MDK 0.19.0: `cargo test -p peoples-chat-core --test issue_175_relay_lists -- --ignored`.
+  - An MDK app that knew only `wss://relay.us.whitenoise.chat` started a direct chat with a new account on the
+    defaults.
+  - The core accepted the invitation, 43 s from the start.
 
 `purplepag.es`, `relay.vertexlab.io`, `nos.lol`, `relay.ditto.pub` and `relay.primal.net` are where White Noise looks
 for its own user's lists at sign-in, not for contacts. Other clients may look contacts up on relays like these.

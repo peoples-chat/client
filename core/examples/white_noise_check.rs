@@ -6,7 +6,9 @@
 //! cargo install --locked --git https://github.com/marmot-protocol/mdk --tag v0.19.0 wn-cli --root target/wn
 //! ```
 //!
-//! That needs the Odin compiler (`dev-2026-10`, or `ODIN` set to it) for `marmot-markdown`. Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
+//! That needs the Odin compiler for `marmot-markdown`. `cargo install` ignores this repository's
+//! `[env]`, so point it at the one `pnpm verify` installs: add
+//! `--config 'env.ODIN.value="<repo>/.tools/odin/odin"' --config 'env.ODIN.relative=false'`. Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
 //!
 //! With `defaults` in place of the relay, the core uses the app's public relays and relay lists,
 //! and `wn` White Noise's two relays only, the only ones White Noise looks contacts up on (#22,
