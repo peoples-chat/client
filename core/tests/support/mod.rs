@@ -5,6 +5,7 @@
 #![allow(dead_code)]
 
 mod blossom;
+mod nip05;
 mod other_app;
 mod relay;
 
@@ -19,6 +20,9 @@ use tokio::sync::broadcast;
 // Only the photo tests use it.
 #[allow(unused_imports)]
 pub use blossom::TestBlossom;
+// Only the name@domain tests use it.
+#[allow(unused_imports)]
+pub use nip05::TestNip05;
 // Only the tests with another MDK app use it.
 #[allow(unused_imports)]
 pub use other_app::OtherApp;

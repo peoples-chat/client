@@ -27,6 +27,7 @@ use crate::messaging::{
     MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, Removal, RemovedMessage,
     TextMessage, UndeliveredInvitation, canonical_relay,
 };
+use crate::nip05;
 use crate::outbox::Outbox;
 use crate::photo::{self, AVATAR_SIDE, Avatars, UPLOAD_SIDE};
 use crate::radio_store::{RadioMessage, RadioStore};
@@ -498,8 +499,7 @@ impl Core {
     /// If they have invited the user already, this accepts that invitation instead.
     pub async fn add_contact(&self, invite_link: &str) -> Result<Chat, CommandError> {
         let account = self.account()?;
-        let invite =
-            invite::parse(invite_link).map_err(|error| CommandError::new(error.to_string()))?;
+        let invite = self.read_invite(invite_link).await?;
         if invite.public_key_hex == account.public_key {
             return Err(CommandError::new("That is your own invite link."));
         }
@@ -556,6 +556,22 @@ impl Core {
             .ok_or_else(|| failed("start the chat", "the chat is missing after starting it"))
     }
 
+    /// Reads an invite link, a QR code, a key, or a Nostr address `name@domain`, which the domain
+    /// turns into a key (NIP-05, #173). The text may be a secret key, so it is never logged.
+    ///
+    /// An address has no `:` or `/` before its `@`, so no link or key is read as one.
+    async fn read_invite(&self, text: &str) -> Result<invite::Invite, CommandError> {
+        let Some(address) = nip05::parse_address(text) else {
+            return invite::parse(text).map_err(|error| CommandError::new(error.to_string()));
+        };
+        let resolved = nip05::resolve(&address, self.inner.messaging.allows_loopback()).await;
+        if let Err(error) = &resolved {
+            // Not the address: whom the user looks for stays out of the logs.
+            log::info!("could not look up a Nostr address: {}", error.kind());
+        }
+        resolved.map_err(|error| CommandError::new(error.to_string()))
+    }
+
     /// Makes a personal invitation for `name`, whom only the user sees (#95). Emits
     /// [`CoreEvent::InviteChanged`]. Its link works once and for 7 days: the person who uses it
     /// lands in a chat with the user, and the user's app opens it without a request.
@@ -587,8 +603,7 @@ impl Core {
     /// Who an invite link is from: the name and photo in their profile, for the screen an
     /// invited person sees before they have an account (#95). Needs no account.
     pub async fn preview_invite(&self, invite_link: &str) -> Result<Contact, CommandError> {
-        let invite =
-            invite::parse(invite_link).map_err(|error| CommandError::new(error.to_string()))?;
+        let invite = self.read_invite(invite_link).await?;
         if self
             .state()
             .account

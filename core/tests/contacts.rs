@@ -124,8 +124,8 @@ async fn adding_a_contact_says_what_is_wrong() {
             "That is your own invite link.",
         ),
         (
-            "bea@example.org",
-            "Finding people by name is not possible yet. Paste an invite link instead.",
+            "Bea Holm",
+            "To find someone by name, enter their address as name@domain, or paste an invite link.",
         ),
         (secret.as_str(), "That is your secret key. Never share it."),
         ("https://example.org", "That is not an invite link."),

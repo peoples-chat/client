@@ -132,7 +132,19 @@ the app ([Links that open the app](#links-that-open-the-app)).
 **`addContact` reads** the forms Marmot apps hand out:
 
 - our links, both forms, and `nprofile`, `npub` or hex keys, with or without `nostr:`;
-- White Noise's `marmot://profile/<key>` (also `whitenoise://`), with anything after `?` or `#` ignored.
+- White Noise's `marmot://profile/<key>` (also `whitenoise://`), with anything after `?` or `#` ignored;
+- a Nostr address, `name@domain`, of any domain (#173). `previewInvite` takes the same.
+
+**A Nostr address** is looked up through [NIP-05](https://github.com/nostr-protocol/nips/blob/master/05.md): the core
+asks `https://domain/.well-known/nostr.json?name=name` and uses the key in `names`, with up to five relays from
+`relays` as hints. The key is what the chat is with; the address only found it.
+
+- The name may use `a-z`, `0-9`, `-`, `_` and `.`, and is matched without regard to case. `@domain` alone means
+  `_@domain`.
+- The domain is any host name, with an optional port. Only HTTPS is asked, except on the loopback interface in tests.
+- No redirect is followed, since NIP-05 forbids them. The answer is read up to 256 KiB, and the lookup waits up to
+  10 seconds.
+- The core logs that a lookup failed and why, never the address.
 
 It refuses the following with a message to show. The text is never logged, since it may be a secret key pasted by
 mistake.
@@ -140,9 +152,15 @@ mistake.
 | Input | Message |
 | --- | --- |
 | A secret key (`nsec…`) | "That is your secret key. Never share it." |
-| A name or `name@domain` | "Finding people by name is not possible yet. Paste an invite link instead." |
+| A name without a domain | "To find someone by name, enter their address as name@domain, or paste an invite link." |
+| An address the domain doesn't have (or a 404) | "Nobody is called name@domain. Check the address." |
+| An address whose domain doesn't answer in 10 seconds | "domain did not answer in time. Try again later." |
+| An address whose domain can't be reached | "Could not reach domain. Check the address, or try again later." |
+| A redirect | "domain sent the request elsewhere, which a Nostr address may not do." |
+| An answer over 256 KiB | "The answer from domain is too large to be a Nostr address." |
+| Any other answer: not JSON, no `names`, not a key, an error status | "The answer from domain is not a Nostr address." |
 | Anything else | "That is not an invite link." |
-| The user's own link | "That is your own invite link." |
+| The user's own link or address | "That is your own invite link." |
 
 **Adding a contact:**
 
