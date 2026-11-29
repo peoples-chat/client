@@ -249,7 +249,8 @@ function updateContact(state: AppState, contact: Contact): AppState {
     current.publicKey === contact.publicKey &&
     (current.name !== contact.name ||
       current.photo !== contact.photo ||
-      (current.meshes ?? []).join() !== (contact.meshes ?? []).join());
+      (current.meshes ?? []).join() !== (contact.meshes ?? []).join() ||
+      current.lastHeard !== contact.lastHeard);
   if (!state.chats.some((c) => outdated(c.contact)) && !state.invitations.some((i) => outdated(i.from))) return state;
   return {
     ...state,

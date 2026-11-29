@@ -80,6 +80,7 @@ struct Bench {
     ada: Core,
     bea: Core,
     mesh: MockMesh,
+    ada_radio: Arc<MockRadio>,
     bea_radio: Arc<MockRadio>,
     chat_id: String,
 }
@@ -99,7 +100,7 @@ async fn bench(name: &str) -> Bench {
     let mesh = MockMesh::new();
     let ada_radio = Arc::new(mesh.radio("Ada's radio"));
     let bea_radio = Arc::new(mesh.radio("Bea's radio"));
-    ada.attach_radio(ada_radio).await.unwrap();
+    ada.attach_radio(ada_radio.clone()).await.unwrap();
     bea.attach_radio(bea_radio.clone()).await.unwrap();
     until("Bea's radio", || {
         ada.snapshot()
@@ -112,12 +113,6 @@ async fn bench(name: &str) -> Bench {
     ada.set_radio_confirm_wait(CONFIRM_WAIT);
 
     relay.block();
-    until("Ada's chat cut off", || {
-        (chat_state(&ada, &chat_id).map(|(reach, _)| reach) == Some(Reach::Unreachable))
-            .then_some(())
-    })
-    .await;
-    bea_radio.advertise();
     until("Ada's chat by radio", || {
         (chat_state(&ada, &chat_id) == Some((Reach::Radio, None))).then_some(())
     })
@@ -129,6 +124,7 @@ async fn bench(name: &str) -> Bench {
         ada,
         bea,
         mesh,
+        ada_radio,
         bea_radio,
         chat_id,
     }
@@ -159,6 +155,7 @@ async fn a_message_is_confirmed_or_times_out_after_one_retry() {
         ada,
         bea,
         mesh,
+        ada_radio: _,
         bea_radio,
         chat_id,
     } = bench("confirm").await;
@@ -185,8 +182,8 @@ async fn a_message_is_confirmed_or_times_out_after_one_retry() {
     .await;
     assert_eq!(reasons(&ada), ["message", "message", "retry"]);
 
-    // 3. Bea switches her radio off. Her radio was heard just now, so the chat still goes by
-    //    radio: the message goes, goes once more, and times out. That is said once, and nothing
+    // 3. Bea switches her radio off. Nothing tells Ada's app, so the chat still goes by radio
+    //    (#44): the message goes, goes once more, and times out. That is said once, and nothing
     //    more goes out.
     bea_radio.disconnect().await.unwrap();
     let mut events = ada.subscribe();
@@ -255,43 +252,35 @@ async fn no_retry_once_radio_cannot_reach_the_chat() {
         ada,
         bea,
         mesh,
+        ada_radio,
         bea_radio,
         chat_id,
     } = bench("no-retry").await;
-
-    // Bea's radio was heard just now, and then not again: by the time a retry would go, it
-    // counts as gone. The message times out after one try.
-    ada.set_radio_heard_window(Duration::from_secs(3));
-    ada.set_radio_confirm_wait(Duration::from_secs(6));
-    bea_radio.advertise();
     mesh.set_in_range(bea_radio.public_key(), false);
-    let unheard = ada.send_message(&chat_id, "Short 1").await.unwrap();
-    assert_eq!(unheard.transport, Transport::Radio);
-    until_delivery(&ada, &chat_id, &unheard.id, DeliveryState::TimedOut).await;
-    assert_eq!(
-        chat_state(&ada, &chat_id),
-        Some((Reach::Unreachable, Some(RadioIssue::NotHeard)))
-    );
-    assert_eq!(reasons(&ada), ["message"]);
 
-    // The hour's airtime has room for one more message, but not for its retry.
+    // The hour's airtime has room for one message, but not for its retry.
     let each = time_on_air(
         &MOCK_SETTINGS,
-        meshcore_text_bytes((4 * (OVERHEAD_BYTES + "Short 2".len())).div_ceil(3)),
+        meshcore_text_bytes((4 * (OVERHEAD_BYTES + "Short 1".len())).div_ceil(3)),
     );
-    ada.set_radio_hourly_airtime(each * 2 + Duration::from_millis(10));
-    ada.set_radio_heard_window(Duration::from_secs(60 * 60));
-    ada.set_radio_confirm_wait(CONFIRM_WAIT);
-    mesh.set_in_range(bea_radio.public_key(), true);
-    bea_radio.advertise();
-    until("Ada's chat by radio again", || {
-        (chat_state(&ada, &chat_id) == Some((Reach::Radio, None))).then_some(())
-    })
-    .await;
-    mesh.set_in_range(bea_radio.public_key(), false);
-    let capped = ada.send_message(&chat_id, "Short 2").await.unwrap();
+    ada.set_radio_hourly_airtime(each + Duration::from_millis(10));
+    let capped = ada.send_message(&chat_id, "Short 1").await.unwrap();
     assert_eq!(capped.transport, Transport::Radio);
     until_delivery(&ada, &chat_id, &capped.id, DeliveryState::TimedOut).await;
+    assert_eq!(reasons(&ada), ["message"]);
+
+    // Ada's app loses its link to its own radio before the retry is due. The message times out
+    // after one try.
+    ada.set_radio_hourly_airtime(Duration::from_secs(60));
+    ada.set_radio_confirm_wait(Duration::from_secs(3));
+    let unlinked = ada.send_message(&chat_id, "Short 2").await.unwrap();
+    assert_eq!(unlinked.transport, Transport::Radio);
+    ada_radio.disconnect().await.unwrap();
+    until_delivery(&ada, &chat_id, &unlinked.id, DeliveryState::TimedOut).await;
+    assert_eq!(
+        chat_state(&ada, &chat_id),
+        Some((Reach::Unreachable, Some(RadioIssue::NoRadio)))
+    );
     assert_eq!(reasons(&ada), ["message", "message"]);
 
     ada.close().await.unwrap();

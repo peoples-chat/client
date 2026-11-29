@@ -88,12 +88,6 @@ async fn messages_past_the_hours_airtime_wait() {
     ada.set_radio_hourly_airtime(each * 2 + Duration::from_millis(10));
 
     relay.block();
-    until("Ada's chat cut off", || {
-        (chat_state(&ada, &chat_id).map(|(reach, _)| reach) == Some(Reach::Unreachable))
-            .then_some(())
-    })
-    .await;
-    bea_radio.advertise();
     until("Ada's chat by radio", || {
         (chat_state(&ada, &chat_id) == Some((Reach::Radio, None))).then_some(())
     })

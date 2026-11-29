@@ -246,7 +246,7 @@
       "type": "reachChanged",
       "chatId": "chat-2",
       "reach": "unreachable",
-      "radioIssue": "notHeard"
+      "radioIssue": "otherPreset"
     },
     {
       "type": "chatChanged",
@@ -318,7 +318,9 @@
       "contact": {
         "publicKey": "4a577124f4d699f2455a80e12b58d41a26465d4c01a65faae29b37189cd08375",
         "name": "Karen W.",
-        "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+        "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        "meshes": ["meshCore"],
+        "lastHeard": 1795300000000
       }
     },
     {

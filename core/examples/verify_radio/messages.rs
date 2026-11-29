@@ -20,7 +20,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use peoples_chat_core::Core;
 use peoples_chat_core::interface::{
-    Chat, DeliveryState, Direction, Mesh, RadioConnection, RadioIssue, Reach, Transport,
+    Chat, DeliveryState, Direction, Mesh, RadioConnection, Reach, Transport,
 };
 use peoples_chat_core::radio::{
     EXPECTED_PRESET, Mesh as RadioMesh, MeshCoreRadio, Port, Radio, RadioContact, RadioError,
@@ -450,18 +450,17 @@ async fn scenario(
     // Only the radios from here on.
     relay.block_messages();
 
-    // Reachable only after the contact's radio has been heard (#44).
+    // Reachable by radio without having heard the contact's radio (#44).
     for side in [ada, bea] {
-        not_heard(waits.app, side, &chat_id).await?;
+        reachable_unheard(waits.app, side, &chat_id).await?;
         let _ = writeln!(
             out,
-            "ok {}: contact not reachable, their radio not heard yet",
+            "ok {}: contact reachable by radio, their radio not heard yet",
             side.label
         );
     }
+    // Each app records when it hears the other radio.
     heard_after_advert(bench, bea, ada, &chat_id, out).await?;
-    // The first radio hasn't announced itself, so the second still can't reach it.
-    not_heard(waits.app, bea, &chat_id).await?;
     heard_after_advert(bench, ada, bea, &chat_id, out).await?;
 
     // A message each way (#40, #41).
@@ -592,26 +591,26 @@ async fn settled(wait: Duration, ada: &Core, bea: &Core, chat_id: &str) -> Resul
     }
 }
 
-/// Waits until the relay counts as gone, and checks that the contact then isn't reachable
-/// because their radio hasn't been heard.
-async fn not_heard(wait: Duration, side: &Side, chat_id: &str) -> Result<(), String> {
+/// Waits until the relay counts as gone, and checks that the contact is then reachable by radio
+/// although their radio hasn't been heard.
+async fn reachable_unheard(wait: Duration, side: &Side, chat_id: &str) -> Result<(), String> {
     let chat = within(wait, "the relay counts as gone", || {
         side.chat(chat_id)
             .filter(|chat| chat.reach != Reach::Internet)
     })
     .await?;
-    if chat.reach == Reach::Unreachable && chat.radio_issue == Some(RadioIssue::NotHeard) {
+    if chat.reach == Reach::Radio && chat.contact.last_heard.is_none() {
         Ok(())
     } else {
         Err(format!(
-            "{}: before the contact's radio was heard, the chat is {:?} ({:?})",
-            side.label, chat.reach, chat.radio_issue
+            "{}: before the contact's radio was heard, the chat is {:?} ({:?}), last heard {:?}",
+            side.label, chat.reach, chat.radio_issue, chat.contact.last_heard
         ))
     }
 }
 
-/// `from`'s radio announces itself, and `to`'s app then counts the contact as reachable. Fails,
-/// saying what the clocks show, when `to`'s radio never reports it.
+/// `from`'s radio announces itself, and `to`'s app then records when it heard it. Fails, saying
+/// what the clocks show, when `to`'s radio never reports it.
 async fn heard_after_advert(
     bench: &Bench,
     from: &Side,
@@ -622,15 +621,13 @@ async fn heard_after_advert(
     for attempt in 1..=ADVERT_TRIES {
         from.ports.radio()?.advertise().await?;
         let heard = within(bench.waits.advert, "the advert", || {
-            to.chat(chat_id)
-                .filter(|chat| chat.reach == Reach::Radio)
-                .map(|_| ())
+            to.chat(chat_id).and_then(|chat| chat.contact.last_heard)
         })
         .await;
         if heard.is_ok() {
             let _ = writeln!(
                 out,
-                "ok {}: heard {}'s advert (try {attempt}), contact reachable by radio",
+                "ok {}: heard {}'s advert (try {attempt}), recorded as last heard",
                 to.label, from.label
             );
             return Ok(());

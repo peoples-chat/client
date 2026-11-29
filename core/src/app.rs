@@ -70,7 +70,7 @@ struct Inner {
     /// Which chats can reach their relays (#43). Whoever holds both locks takes `state` first.
     reach: Mutex<Reachability>,
     /// Wakes the relays' watcher to look again at when a chat's reach changes next, as when a
-    /// radio was heard (#44).
+    /// radio changes (#44).
     reach_wake: Arc<tokio::sync::Notify>,
     /// Wakes the watcher of disappearing messages (#124).
     expiry: Arc<expiry::ExpiryWake>,
@@ -614,6 +614,7 @@ impl Core {
             public_key: invite.public_key_hex,
             photo,
             meshes: Vec::new(),
+            last_heard: None,
         })
     }
 
@@ -720,8 +721,8 @@ impl Core {
     /// The message is stored before this returns. While no relay can be reached, MDK keeps it
     /// and tries again, also after a restart; until then it is `waiting`.
     ///
-    /// Without a reachable relay, but with the contact's radio heard on the same preset, or with
-    /// the switch that forces radio on, the radio carries it too (#40, #45). It is then `radio`,
+    /// Without a reachable relay, but with the contact's radio on the same preset, or with the
+    /// switch that forces radio on, the radio carries it too (#40, #45). It is then `radio`,
     /// and `confirmed` once the other radio confirms it.
     pub async fn send_message(&self, chat_id: &str, text: &str) -> Result<Message, CommandError> {
         let account = self.account()?;
@@ -1121,6 +1122,7 @@ impl Core {
             name: contact_name.clone(),
             photo: self.known_photo(contact_hex),
             meshes: self.contact_meshes(contact_hex),
+            last_heard: self.contact_last_heard(contact_hex),
         };
 
         let mut events = Vec::new();
@@ -1407,7 +1409,6 @@ impl Core {
         let now_epoch_ms = now_ms();
         let mut state = self.state();
         let reachability = self.reach();
-        let heard = self.heard();
         let relays = relay_views(reachability.relays(now), PROJECT_RELAYS);
         if state.account.is_some() && state.relays != relays {
             state.relays = relays.clone();
@@ -1423,13 +1424,7 @@ impl Core {
                         .inner
                         .radio_store
                         .contact_radio(&chat.contact.public_key);
-                    match radio_reach(
-                        own_radio.as_ref(),
-                        contact.as_ref(),
-                        &heard,
-                        airtime_left,
-                        now,
-                    ) {
+                    match radio_reach(own_radio.as_ref(), contact.as_ref(), airtime_left) {
                         Ok(()) => (Reach::Radio, None),
                         Err(issue) => (Reach::Unreachable, Some(issue)),
                     }
@@ -1450,14 +1445,10 @@ impl Core {
         let airtime_back = airtime_frees
             .filter(|_| !airtime_left)
             .map(|at| now + Duration::from_millis(at.saturating_sub(now_epoch_ms)));
-        let next = [
-            reachability.next_change(now),
-            heard.next_change(now),
-            airtime_back,
-        ]
-        .into_iter()
-        .flatten()
-        .min();
+        let next = [reachability.next_change(now), airtime_back]
+            .into_iter()
+            .flatten()
+            .min();
         // Waiting messages go where a path is (#46).
         let with_path: Vec<String> = state
             .chats
@@ -1465,7 +1456,6 @@ impl Core {
             .filter(|chat| chat.reach != Reach::Unreachable)
             .map(|chat| chat.id.clone())
             .collect();
-        drop(heard);
         drop(reachability);
         drop(state);
         for chat_id in with_path {
@@ -1656,7 +1646,8 @@ async fn watch_relays(core: Weak<Inner>, relays: RelayLinks, wake: Arc<tokio::sy
                 None => return,
             },
             () = time_is_up => None,
-            // A radio was heard, or the radio changed: when the reach changes next may be sooner.
+            // The radio changed, or one was heard: when the reach changes next may be sooner, and
+            // waiting messages get another try.
             () = wake.notified() => None,
         };
         let Some(core) = upgrade(&core) else { return };
@@ -1979,6 +1970,7 @@ mod tests {
                 name: "Bea Holm".to_owned(),
                 photo: None,
                 meshes: Vec::new(),
+                last_heard: None,
             },
             messages: Vec::new(),
             reach: Reach::Internet,
