@@ -1,0 +1,254 @@
+//! #175: account relays (kind 10002) and inbox relays (kind 10050) as White Noise has them, plus
+//! the project's own relay. Here two test relays stand for them: "ours", on the account relays
+//! only, and "White Noise's", on both lists.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Duration;
+
+use nostr_sdk::prelude::{Client, Event, Filter, Kind, PublicKey, ReqTarget};
+use peoples_chat_core::{Core, Messaging, MessagingOptions, RelayLists};
+use support::{OtherApp, TestRelay, next_invitation, options};
+
+fn options_on(
+    data_dir: &Path,
+    keychain_service: &str,
+    relays: &[String],
+    inbox: &[String],
+) -> MessagingOptions {
+    MessagingOptions {
+        relays: relays.to_vec(),
+        inbox_relays: inbox.to_vec(),
+        ..options(data_dir, &relays[0], keychain_service)
+    }
+}
+
+fn set(relays: &[String]) -> BTreeSet<String> {
+    relays
+        .iter()
+        .map(|relay| relay.trim_end_matches('/').to_owned())
+        .collect()
+}
+
+/// The newest event of `kind` by `author` on `relay`, read by a client that is not MDK.
+async fn newest(relay: &str, author: &str, kind: Kind) -> Event {
+    let client = Client::builder().build();
+    client.add_relay(relay).await.unwrap();
+    client.connect().await;
+    let filter = Filter::new()
+        .author(PublicKey::from_hex(author).unwrap())
+        .kind(kind);
+    let events = client
+        .fetch_events(ReqTarget::single(relay, [filter]))
+        .timeout(Duration::from_secs(5))
+        .await
+        .unwrap();
+    client.disconnect().await;
+    events
+        .into_iter()
+        .max_by_key(|event| event.created_at)
+        .unwrap_or_else(|| panic!("no kind {kind} on {relay}"))
+}
+
+/// The relays a relay-list event names.
+fn listed(event: &Event) -> BTreeSet<String> {
+    event
+        .tags
+        .iter()
+        .filter_map(|tag| tag.as_slice().get(1))
+        .map(|relay| relay.trim_end_matches('/').to_owned())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_a_new_account_publishes_account_and_inbox_relays_of_their_own() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let messaging = Messaging::open(options_on(
+        data.path(),
+        "chat.peoples.client.test-175-new",
+        &relays,
+        &inbox,
+    ))
+    .await
+    .unwrap();
+
+    let account = messaging.create_account("Nora Berg").await.unwrap();
+    messaging
+        .wait_until_published(&account, support::WAIT)
+        .await
+        .unwrap();
+
+    let lists = messaging.relay_lists(&account.public_key_hex).unwrap();
+    assert_eq!(set(&lists.account), set(&relays));
+    assert_eq!(set(&lists.inbox), set(&inbox));
+    // Both lists are on every account relay, where others look them up.
+    for relay in &relays {
+        let account_list = newest(relay, &account.public_key_hex, Kind::RelayList).await;
+        assert_eq!(listed(&account_list), set(&relays), "on {relay}");
+        let inbox_list = newest(relay, &account.public_key_hex, Kind::InboxRelays).await;
+        assert_eq!(listed(&inbox_list), set(&inbox), "on {relay}");
+    }
+    messaging.close().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_an_existing_account_publishes_the_new_lists_once() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let old = [ours.url()];
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let keychain = "chat.peoples.client.test-175-existing";
+
+    // An account made with the old defaults: one list for both kinds.
+    let before = Messaging::open(options_on(data.path(), keychain, &old, &[]))
+        .await
+        .unwrap();
+    let account = before.create_account("Olle Sand").await.unwrap();
+    before
+        .wait_until_published(&account, support::WAIT)
+        .await
+        .unwrap();
+    let hex = account.public_key_hex.clone();
+    let RelayLists {
+        account: listed_account,
+        inbox: listed_inbox,
+    } = before.relay_lists(&hex).unwrap();
+    assert_eq!(set(&listed_account), set(&old));
+    assert_eq!(set(&listed_inbox), set(&old));
+    before.close().await.unwrap();
+
+    // The new build: it publishes the new lists.
+    let after = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
+        .await
+        .unwrap();
+    assert!(after.renew_relay_lists(&hex, &old).await.unwrap());
+    let lists = after.relay_lists(&hex).unwrap();
+    assert_eq!(set(&lists.account), set(&relays));
+    assert_eq!(set(&lists.inbox), set(&inbox));
+    // On the old relay, which others still look on, and on the new one.
+    for relay in &relays {
+        let account_list = newest(relay, &hex, Kind::RelayList).await;
+        assert_eq!(listed(&account_list), set(&relays), "on {relay}");
+        let inbox_list = newest(relay, &hex, Kind::InboxRelays).await;
+        assert_eq!(listed(&inbox_list), set(&inbox), "on {relay}");
+    }
+    // Once: not again, also after a restart.
+    let published = newest(&ours.url(), &hex, Kind::RelayList).await.id;
+    assert!(!after.renew_relay_lists(&hex, &old).await.unwrap());
+    after.close().await.unwrap();
+    let again = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
+        .await
+        .unwrap();
+    assert!(!again.renew_relay_lists(&hex, &old).await.unwrap());
+    assert_eq!(set(&again.relay_lists(&hex).unwrap().inbox), set(&inbox));
+    assert_eq!(
+        newest(&ours.url(), &hex, Kind::RelayList).await.id,
+        published
+    );
+    again.close().await.unwrap();
+}
+
+/// White Noise looks a contact up only on its own relays (#22). With them on both lists, a
+/// White Noise user can start a chat with an account made here; "ours" isn't needed for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_a_white_noise_user_starts_a_chat_with_a_new_account() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let core = Core::start(options_on(
+        data.path(),
+        "chat.peoples.client.test-175-ada",
+        &relays,
+        &inbox,
+    ))
+    .await
+    .unwrap();
+    let ada = core.create_account("Ada Lund").await.unwrap().public_key;
+    core.wait_until_published(support::WAIT).await.unwrap();
+
+    // Bea is on an MDK app that knows only White Noise's relay, as White Noise does.
+    let bea = OtherApp::start(
+        &white_noise.url(),
+        "chat.peoples.client.test-175-bea",
+        "Bea Holm",
+    )
+    .await;
+    let mut events = core.subscribe();
+    let group = bea
+        .runtime
+        .start_direct_conversation(&bea.account_hex, &ada)
+        .await
+        .unwrap();
+    let invitation = next_invitation(&mut events).await;
+    assert_eq!(invitation.id, group.to_string());
+    core.accept_invitation(&invitation.id).await.unwrap();
+
+    bea.close().await;
+    core.close().await.unwrap();
+}
+
+/// What relays new chats get: the account relays, the app's [`Messaging::relays`]. MDK writes
+/// them into the chat's state when it founds the chat; the inbox relays only carry invitations.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_new_chats_get_the_account_relays() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let messaging = Messaging::open(options_on(
+        data.path(),
+        "chat.peoples.client.test-175-chats",
+        &relays,
+        &inbox,
+    ))
+    .await
+    .unwrap();
+    let account = messaging.create_account("Cleo Dahl").await.unwrap();
+    messaging
+        .wait_until_published(&account, support::WAIT)
+        .await
+        .unwrap();
+    let bea = OtherApp::start(
+        &white_noise.url(),
+        "chat.peoples.client.test-175-chats-bea",
+        "Bea Holm",
+    )
+    .await;
+
+    let chat_id = messaging
+        .start_direct_chat(&account.public_key_hex, &bea.account_hex, &[])
+        .await
+        .unwrap();
+    let chats = messaging
+        .follow_direct_chats(&account.public_key_hex)
+        .await
+        .unwrap();
+    let chat = chats
+        .current()
+        .into_iter()
+        .find(|chat| chat.id == chat_id)
+        .unwrap();
+    assert_eq!(set(&chat.relays), set(&relays));
+
+    bea.close().await;
+    messaging.close().await.unwrap();
+}

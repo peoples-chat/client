@@ -603,8 +603,8 @@ The app uses the real core since it covers the whole flow (#20): creating the ac
 
 **Relays**
 
-- New accounts publish to three public relays ([mdk.md](mdk.md#relays)), so a test account's name and public key end
-  up on them.
+- New accounts publish to the project's relay and five public ones, White Noise's among them
+  ([mdk.md](mdk.md#relays)), so a test account's name and public key end up on them.
 - To use other relays, set `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) when you build. The name starts with `TAURI`
   because the Tauri CLI passes only such variables on to the iOS and Android builds.
 - To see what gets published, or to take the relay away, use the relay on the Mac:

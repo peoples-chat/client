@@ -21,13 +21,14 @@ use cgka_traits::engine::GroupEvent;
 use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_account::AccountSecretStore;
 use marmot_app::{
-    AccountSetupReadiness, AccountSetupRequest, AppError, AppGroupLifecycleState, AppGroupMlsState,
-    AppGroupRecord, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MarmotDeployment,
-    PendingWelcomeDelivery, RelayLiveness, RelayLivenessStatus, RetentionSweepStatus,
-    RuntimeChatsSubscription, RuntimeEventsSubscription, RuntimeRelayLivenessSubscription,
-    RuntimeTimelineMessageUpdate, RuntimeTimelineMessagesSubscription, SelfMembership,
-    TimelineMessageChange, TimelineMessageQuery, TimelineMessageRecord, TimelinePagination,
-    TimelineRemoveReason, UserProfileMetadata,
+    AccountRelayListBootstrap, AccountSetupReadiness, AccountSetupRequest, AppError,
+    AppGroupLifecycleState, AppGroupMlsState, AppGroupRecord, MarmotApp, MarmotAppConfig,
+    MarmotAppEvent, MarmotAppRuntime, MarmotDeployment, PendingWelcomeDelivery, RelayLiveness,
+    RelayLivenessStatus, RetentionSweepStatus, RuntimeChatsSubscription, RuntimeEventsSubscription,
+    RuntimeRelayLivenessSubscription, RuntimeTimelineMessageUpdate,
+    RuntimeTimelineMessagesSubscription, SelfMembership, TimelineMessageChange,
+    TimelineMessageQuery, TimelineMessageRecord, TimelinePagination, TimelineRemoveReason,
+    UserProfileMetadata,
 };
 use nostr::types::RelayUrl;
 
@@ -66,13 +67,34 @@ const LOCAL_PUBLISH_FAILED: &str = "local_publish_failed";
 /// Makes each send's client token unique within this process.
 static SENDS: AtomicU64 = AtomicU64::new(0);
 
-/// Relays for new accounts unless the app is built with others (#18). New accounts publish their
-/// relay lists, profile and KeyPackage here.
+/// Relays for new accounts unless the app is built with others (#18): their account relays
+/// (kind 10002). New accounts publish their relay lists, profile and KeyPackage here, and the
+/// chats this app starts go through them.
 ///
-/// The project's own relay (#90, `relay/`), then three public, general-purpose relays. No two
-/// share an operator. They don't make accounts made here findable from White Noise: it looks a
-/// contact's relay lists up only on its own relays (#22), and that stays to be decided (#76).
+/// The project's own relay (#90, `relay/`), then the five White Noise for Android gives a new
+/// account (#175). White Noise looks a contact's relay lists up only on its own relays (#22), so
+/// it finds accounts made here because these include them.
 pub const DEFAULT_RELAYS: &[&str] = &[
+    PEOPLES_CHAT_RELAY,
+    "wss://relay.us.whitenoise.chat",
+    "wss://relay.eu.whitenoise.chat",
+    "wss://nos.lol",
+    "wss://relay.primal.net",
+    "wss://whitenoise.nostrdev.com",
+];
+
+/// The inbox relays (kind 10050) of accounts on the [`DEFAULT_RELAYS`] (#175): White Noise's two
+/// and the project's own, as White Noise for Android has them with ours added. Invitations to
+/// chats arrive here.
+pub const DEFAULT_INBOX_RELAYS: &[&str] = &[
+    PEOPLES_CHAT_RELAY,
+    "wss://relay.us.whitenoise.chat",
+    "wss://relay.eu.whitenoise.chat",
+];
+
+/// The defaults before #175, for both relay lists. Accounts made with them get the new lists once
+/// (see [`Messaging::renew_relay_lists`]).
+pub const PREVIOUS_DEFAULT_RELAYS: &[&str] = &[
     PEOPLES_CHAT_RELAY,
     "wss://relay.damus.io",
     "wss://nos.lol",
@@ -104,10 +126,29 @@ pub const CLIENT_NAME: &str = "peoples.chat";
 
 /// Whether `relays` are the public [`DEFAULT_RELAYS`], in any order and however spelled.
 fn on_default_relays(relays: &[String]) -> bool {
-    relays.len() == DEFAULT_RELAYS.len()
-        && relays
+    same_relays(relays, DEFAULT_RELAYS)
+}
+
+/// Whether `relays` are `set`, in any order and however spelled.
+fn same_relays(relays: &[String], set: &[&str]) -> bool {
+    let relays: std::collections::BTreeSet<String> =
+        relays.iter().map(|relay| canonical_relay(relay)).collect();
+    let set: std::collections::BTreeSet<String> =
+        set.iter().map(|relay| canonical_relay(relay)).collect();
+    relays == set
+}
+
+/// The inbox relays (kind 10050) for accounts on `relays` (#175): [`DEFAULT_INBOX_RELAYS`] on the
+/// public [`DEFAULT_RELAYS`], else `relays` themselves.
+pub fn inbox_relays(relays: &[String]) -> Vec<String> {
+    if on_default_relays(relays) {
+        DEFAULT_INBOX_RELAYS
             .iter()
-            .all(|relay| DEFAULT_RELAYS.contains(&canonical_relay(relay).as_str()))
+            .map(|relay| (*relay).to_owned())
+            .collect()
+    } else {
+        relays.to_vec()
+    }
 }
 
 /// `values` when the app is on the public [`DEFAULT_RELAYS`], else nothing: a build with relays
@@ -153,8 +194,12 @@ pub struct MessagingOptions {
     /// Folder for MDK's encrypted databases. One installation of the app uses one folder, and
     /// only one runtime at a time may open it.
     pub data_dir: PathBuf,
-    /// Relays for new accounts: their relay lists, profile and KeyPackage are published here.
+    /// Relays for new accounts: their account relays (kind 10002). Their relay lists, profile
+    /// and KeyPackage are published here, and the chats this core starts go through them.
     pub relays: Vec<String>,
+    /// The inbox relays (kind 10050) new accounts name, where invitations to them go: usually
+    /// [`inbox_relays`] (#175). Empty names [`Self::relays`].
+    pub inbox_relays: Vec<String>,
     /// Keychain service under which account keys are stored, one entry per account.
     pub keychain_service: String,
     /// Keeps account keys in a file in the data folder instead of the platform's key store. This
@@ -185,6 +230,15 @@ pub struct ContactProfile {
     pub name: Option<String>,
     /// The address of the account's photo.
     pub picture: Option<String>,
+}
+
+/// An account's two relay lists, each as relay addresses.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RelayLists {
+    /// Account relays (kind 10002, NIP-65): where its KeyPackage and profile are.
+    pub account: Vec<String>,
+    /// Inbox relays (kind 10050): where invitations to it go.
+    pub inbox: Vec<String>,
 }
 
 /// An account created on this device.
@@ -936,6 +990,8 @@ pub struct Messaging {
     app: MarmotApp,
     runtime: MarmotAppRuntime,
     relays: Vec<String>,
+    /// The inbox relays new accounts name (#175); never empty when [`Self::relays`] isn't.
+    inbox_relays: Vec<String>,
     media_server: String,
     allow_loopback: bool,
     profile_copies: Vec<String>,
@@ -970,10 +1026,16 @@ impl Messaging {
         )?;
         let runtime = app.runtime();
         runtime.start().await?;
+        let inbox_relays = if options.inbox_relays.is_empty() {
+            options.relays.clone()
+        } else {
+            options.inbox_relays
+        };
         Ok(Self {
             app,
             runtime,
             relays: options.relays,
+            inbox_relays,
             media_server: options
                 .media_server
                 .unwrap_or_else(|| DEFAULT_MEDIA_SERVER.to_owned()),
@@ -1002,6 +1064,11 @@ impl Messaging {
         &self.relays
     }
 
+    /// The inbox relays new accounts name (#175).
+    pub fn inbox_relays(&self) -> &[String] {
+        &self.inbox_relays
+    }
+
     /// Creates an account with a new key and `name` as its profile name.
     ///
     /// Returns once the account exists on this device. Publishing its relay lists, profile and
@@ -1011,6 +1078,7 @@ impl Messaging {
         let request = AccountSetupRequest {
             default_relays: relays.clone(),
             bootstrap_relays: relays,
+            inbox_relays: endpoints(&self.inbox_relays),
             publish_missing_relay_lists: true,
             publish_initial_key_package: true,
             ..Default::default()
@@ -1027,6 +1095,38 @@ impl Messaging {
         Ok(NewAccount {
             public_key_hex: created.account.account_id_hex,
         })
+    }
+
+    /// The account's relay lists as this device last published or found them: its account
+    /// relays (kind 10002) and its inbox relays (kind 10050).
+    pub fn relay_lists(&self, account_hex: &str) -> Result<RelayLists, MessagingError> {
+        Ok(RelayLists {
+            account: self.app.account_nip65_relays(account_hex)?,
+            inbox: self.app.account_inbox_relays(account_hex)?,
+        })
+    }
+
+    /// Publishes the lists new accounts get, [`Self::relays`] and [`Self::inbox_relays`], for an
+    /// account that still has `previous` as either list (#175). Returns whether it published. An
+    /// account with other lists keeps them, so this happens once.
+    pub async fn renew_relay_lists(
+        &self,
+        account_hex: &str,
+        previous: &[String],
+    ) -> Result<bool, MessagingError> {
+        let previous: Vec<&str> = previous.iter().map(String::as_str).collect();
+        let lists = self.relay_lists(account_hex)?;
+        if !same_relays(&lists.account, &previous) && !same_relays(&lists.inbox, &previous) {
+            return Ok(false);
+        }
+        let relays = endpoints(&self.relays);
+        let bootstrap = AccountRelayListBootstrap::new(relays.clone(), relays)
+            .with_inbox_relays(endpoints(&self.inbox_relays));
+        self.app
+            .publish_account_relay_lists(account_hex, bootstrap)
+            .await?;
+        log::info!("the account's relay lists are the new defaults (#175)");
+        Ok(true)
     }
 
     /// The accounts on this device that can sign, with their profile names when known.
@@ -1839,11 +1939,12 @@ fn profile_name(profile: &UserProfileMetadata) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ChatForm, DEFAULT_RELAYS, GROUP_SYSTEM_KIND, INVITE_TOKEN_KIND, LOCAL_PUBLISH_FAILED,
-        POLL_KIND, PROJECT_RELAYS, Placeholder, Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage,
-        TextMessage, TimelineMessageChange, TimelineMessageRecord, TimelineRemoveReason,
-        WHITE_NOISE_RELAYS, canonical_relay, chat_media_servers, direct_chat, directory_relays,
-        lookup_relays, profile_copy_relays, removed_message, text_message,
+        ChatForm, DEFAULT_INBOX_RELAYS, DEFAULT_RELAYS, GROUP_SYSTEM_KIND, INVITE_TOKEN_KIND,
+        LOCAL_PUBLISH_FAILED, POLL_KIND, PREVIOUS_DEFAULT_RELAYS, PROJECT_RELAYS, Placeholder,
+        Quote, RADIO_ADDRESS_KIND, Removal, RemovedMessage, TextMessage, TimelineMessageChange,
+        TimelineMessageRecord, TimelineRemoveReason, WHITE_NOISE_RELAYS, canonical_relay,
+        chat_media_servers, direct_chat, directory_relays, inbox_relays, lookup_relays,
+        profile_copy_relays, removed_message, text_message,
     };
     use marmot_app::{AppGroupRecord, SelfMembership};
 
@@ -1911,15 +2012,7 @@ mod tests {
     #[test]
     fn issue_90_the_projects_relay_is_a_default_and_run_by_peoples_chat() {
         assert_eq!(PROJECT_RELAYS, ["wss://relay.peoples.chat"]);
-        assert_eq!(
-            DEFAULT_RELAYS,
-            [
-                "wss://relay.peoples.chat",
-                "wss://relay.damus.io",
-                "wss://nos.lol",
-                "wss://relay.primal.net",
-            ]
-        );
+        assert_eq!(DEFAULT_RELAYS[0], "wss://relay.peoples.chat");
         // Every project relay is a default, spelled as the core compares relays.
         for relay in PROJECT_RELAYS {
             assert_eq!(canonical_relay(relay), *relay);
@@ -1931,6 +2024,56 @@ mod tests {
             .filter(|relay| PROJECT_RELAYS.contains(relay))
             .count();
         assert_eq!(own, 1);
+    }
+
+    /// #175: White Noise for Android's lists for a new account, with the project's relay added,
+    /// and no relay.damus.io.
+    #[test]
+    fn issue_175_new_accounts_get_white_noise_relays_and_ours() {
+        let owned = |relays: &[&str]| relays.iter().map(|r| (*r).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            DEFAULT_RELAYS,
+            [
+                "wss://relay.peoples.chat",
+                "wss://relay.us.whitenoise.chat",
+                "wss://relay.eu.whitenoise.chat",
+                "wss://nos.lol",
+                "wss://relay.primal.net",
+                "wss://whitenoise.nostrdev.com",
+            ]
+        );
+        assert_eq!(
+            DEFAULT_INBOX_RELAYS,
+            [
+                "wss://relay.peoples.chat",
+                "wss://relay.us.whitenoise.chat",
+                "wss://relay.eu.whitenoise.chat",
+            ]
+        );
+        assert!(!DEFAULT_RELAYS.contains(&"wss://relay.damus.io"));
+        for relay in DEFAULT_RELAYS.iter().chain(DEFAULT_INBOX_RELAYS) {
+            assert_eq!(canonical_relay(relay), *relay);
+        }
+        // Every inbox relay is also an account relay.
+        assert!(
+            DEFAULT_INBOX_RELAYS
+                .iter()
+                .all(|relay| DEFAULT_RELAYS.contains(relay))
+        );
+        // The defaults' inbox relays, in any order and however spelled.
+        let mut shuffled = owned(DEFAULT_RELAYS);
+        shuffled.reverse();
+        shuffled[0] = shuffled[0].to_uppercase() + "/";
+        assert_eq!(inbox_relays(&shuffled), owned(DEFAULT_INBOX_RELAYS));
+        // A build with relays of its own uses them for both lists, and the old defaults are no
+        // longer the defaults.
+        for relays in [
+            &["ws://127.0.0.1:7777"][..],
+            PREVIOUS_DEFAULT_RELAYS,
+            &DEFAULT_RELAYS[..5],
+        ] {
+            assert_eq!(inbox_relays(&owned(relays)), owned(relays), "{relays:?}");
+        }
     }
 
     /// A chat message as MDK records it, with `change` made to its JSON.
@@ -2070,7 +2213,9 @@ mod tests {
                 "wss://relay.primal.net/",
                 "WSS://nos.lol",
                 "wss://Relay.Peoples.Chat",
-                "wss://relay.damus.io"
+                "wss://whitenoise.nostrdev.com",
+                "wss://relay.eu.whitenoise.chat/",
+                "wss://relay.us.whitenoise.chat",
             ])),
             white_noise
         );

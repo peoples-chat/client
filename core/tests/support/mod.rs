@@ -45,6 +45,7 @@ pub fn options(data_dir: &Path, relay: &str, keychain_service: &str) -> Messagin
     MessagingOptions {
         data_dir: data_dir.to_path_buf(),
         relays: vec![relay.to_owned()],
+        inbox_relays: Vec::new(),
         keychain_service: keychain_service.to_owned(),
         keys_in_file: false,
         allow_loopback: true,

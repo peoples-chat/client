@@ -10,7 +10,14 @@ const testId = (id: string) => `[data-testid="${id}"]`;
 const PROJECT_RELAY = testId("relay-relay.peoples.chat");
 const PROJECT_RELAY_LABEL = testId("relay-relay.peoples.chat-label");
 const PROJECT_RELAY_DESCRIPTION = testId("relay-relay.peoples.chat-description");
-const OTHER_DEFAULTS = ["relay.damus.io", "nos.lol", "relay.primal.net"];
+// White Noise's relays and lists since #175.
+const OTHER_DEFAULTS = [
+  "relay.us.whitenoise.chat",
+  "relay.eu.whitenoise.chat",
+  "nos.lol",
+  "relay.primal.net",
+  "whitenoise.nostrdev.com",
+];
 
 /** One step back, as the browser's back button: the navigator follows history (Navigator.tsx). */
 async function back() {
@@ -38,7 +45,7 @@ describe("issue 90: the project's relay", () => {
       { timeout: 30_000, timeoutMsg: "relay.peoples.chat did not show as run by peoples.chat and connected" },
     );
 
-    // The three other defaults are there too, each run independently.
+    // The other defaults are there too, each run independently.
     for (const other of OTHER_DEFAULTS) {
       await $(`[data-testid="relay-${other}"]`).waitForDisplayed({ timeout: 30_000 });
       await expect($(`[data-testid="relay-${other}-description"]`)).toHaveText(

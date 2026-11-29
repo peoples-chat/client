@@ -24,8 +24,8 @@ use crate::invites::{InviteRecord, Invites};
 use crate::known_chats::KnownChats;
 use crate::messaging::{
     self, ChatForm, ChatItem, DirectChat, EpochChange, InviteToken, Messaging, MessagingError,
-    MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, Removal, RemovedMessage,
-    TextMessage, UndeliveredInvitation, canonical_relay,
+    MessagingOptions, NewAccount, PREVIOUS_DEFAULT_RELAYS, PROJECT_RELAYS, RelayLink, RelayLinks,
+    Removal, RemovedMessage, TextMessage, UndeliveredInvitation, canonical_relay,
 };
 use crate::outbox::Outbox;
 use crate::photo::{self, AVATAR_SIDE, Avatars, UPLOAD_SIDE};
@@ -52,6 +52,8 @@ pub const MAX_NAME_CHARS: usize = 64;
 pub const MAX_ABOUT_CHARS: usize = 280;
 /// How often the core fetches its contacts' profiles again, for their new names (#93).
 const CONTACT_REFRESH: Duration = Duration::from_secs(5 * 60);
+/// How long the core waits before it tries the account's new relay lists again (#175).
+const RELAY_LIST_RETRY: Duration = Duration::from_secs(60);
 
 /// The protocol core. Clones share one core.
 #[derive(Clone)]
@@ -1003,7 +1005,31 @@ impl Core {
             Arc::downgrade(&self.inner),
             Arc::clone(&self.inner.expiry),
         ));
+        // Accounts made before #175 get the new relay lists, once relays take them.
+        let core = Arc::downgrade(&self.inner);
+        let account = account_hex.to_owned();
+        let relay_list_watcher = tokio::spawn(async move {
+            let previous: Vec<String> = PREVIOUS_DEFAULT_RELAYS
+                .iter()
+                .map(|relay| (*relay).to_owned())
+                .collect();
+            loop {
+                let Some(core) = upgrade(&core) else { return };
+                match core
+                    .inner
+                    .messaging
+                    .renew_relay_lists(&account, &previous)
+                    .await
+                {
+                    Ok(_) => return,
+                    Err(error) => log::warn!("could not publish the new relay lists: {error}"),
+                }
+                drop(core);
+                tokio::time::sleep(RELAY_LIST_RETRY).await;
+            }
+        });
         let mut watchers = vec![
+            relay_list_watcher,
             chat_watcher,
             message_watcher,
             contact_watcher,
@@ -1938,6 +1964,7 @@ mod tests {
             profile_copies: Vec::new(),
             chat_media_servers: Vec::new(),
             lookup_relays: Vec::new(),
+            inbox_relays: Vec::new(),
         })
         .await
         .unwrap()
@@ -2115,7 +2142,7 @@ mod tests {
             shown[0],
             ("wss://relay.peoples.chat", RelayOperator::PeoplesChat)
         );
-        assert_eq!(shown.len(), 4);
+        assert_eq!(shown.len(), DEFAULT_RELAYS.len());
         assert!(
             shown[1..]
                 .iter()

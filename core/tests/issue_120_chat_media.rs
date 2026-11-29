@@ -238,6 +238,7 @@ async fn people_are_also_looked_up_on_the_lookup_relays() {
     let (ada, ada_hex) = open_with_account(
         MessagingOptions {
             lookup_relays: vec![theirs.url()],
+            inbox_relays: Vec::new(),
             ..options(
                 ada_data.path(),
                 &ours.url(),

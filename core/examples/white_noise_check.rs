@@ -8,6 +8,10 @@
 //!
 //! Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
 //!
+//! With `defaults` in place of the relay, the core uses the app's public relays and relay lists,
+//! and `wn` its own defaults, as a White Noise user's app would (#175). That publishes two
+//! throwaway accounts to public relays.
+//!
 //! Both directions, each in a chat of its own:
 //!
 //! 1. peoples.chat adds the White Noise account; White Noise accepts, and each side sends once.
@@ -22,9 +26,14 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use peoples_chat_core::interface::{CoreEvent, Direction};
-use peoples_chat_core::{Core, MessagingOptions};
+use peoples_chat_core::{
+    Core, DEFAULT_RELAYS, MessagingOptions, chat_media_servers, inbox_relays, lookup_relays,
+    profile_copy_relays,
+};
 use serde_json::Value;
 
+/// In place of a relay: the core on the app's public relays, `wn` on its own defaults (#175).
+const DEFAULTS: &str = "defaults";
 /// How long one side waits for the other.
 const WAIT: Duration = Duration::from_secs(90);
 /// How often `wn` is asked again while waiting.
@@ -57,16 +66,26 @@ async fn run() -> ExitCode {
     };
     keyring_core::set_default_store(keyring_core::mock::Store::new().expect("a mock keychain"));
     let core_data = tempfile::tempdir().expect("a temporary folder for the core");
+    // `defaults`: the app's public relays and lists, and `wn` with its own (#175).
+    let relays = if relay == DEFAULTS {
+        DEFAULT_RELAYS
+            .iter()
+            .map(|relay| (*relay).to_owned())
+            .collect()
+    } else {
+        vec![relay.clone()]
+    };
     let core = Core::start(MessagingOptions {
         data_dir: core_data.path().to_path_buf(),
-        relays: vec![relay.clone()],
+        inbox_relays: inbox_relays(&relays),
         keychain_service: "chat.peoples.client.white-noise-check".to_owned(),
         keys_in_file: false,
         allow_loopback: true,
         media_server: None,
-        profile_copies: Vec::new(),
-        chat_media_servers: Vec::new(),
-        lookup_relays: Vec::new(),
+        profile_copies: profile_copy_relays(&relays),
+        chat_media_servers: chat_media_servers(&relays),
+        lookup_relays: lookup_relays(&relays),
+        relays,
     })
     .await
     .expect("the core starts");
@@ -116,14 +135,18 @@ fn report(name: &str, result: Check) -> bool {
 }
 
 async fn setup(core: &Core, mut wn: Wn, relay: &str) -> Result<Wn, String> {
-    wn.run(&[
-        "daemon",
-        "start",
-        "--discovery-relays",
-        relay,
-        "--default-account-relays",
-        relay,
-    ])?;
+    if relay == DEFAULTS {
+        wn.run(&["daemon", "start"])?;
+    } else {
+        wn.run(&[
+            "daemon",
+            "start",
+            "--discovery-relays",
+            relay,
+            "--default-account-relays",
+            relay,
+        ])?;
+    }
     let identity = wn.run(&["create-identity"])?;
     wn.account = find_str(&identity, &["account_id", "account_id_hex", "pubkey"])
         .ok_or_else(|| format!("no account in {identity}"))?;

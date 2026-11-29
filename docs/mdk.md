@@ -160,11 +160,26 @@ on the screen that shows it.
 
 ## Relays
 
-**Defaults.** New accounts use the project's relay, `wss://relay.peoples.chat` (#90, `relay/`), and three public,
-general-purpose relays: `wss://relay.damus.io`, `wss://nos.lol` and `wss://relay.primal.net` (`DEFAULT_RELAYS` in
-`core/src/messaging.rs`). No two share an operator. Accounts created before 27 November 2026 keep the three they were
-set up with. Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replaces them; see
-[core-interface.md](core-interface.md#running-the-app-with-the-real-core).
+**Defaults.** New accounts get White Noise's relay lists with the project's relay, `wss://relay.peoples.chat` (#90,
+`relay/`), added (#175, decided in #162 and #90). They are what White Noise for Android gives a new account
+([`MarmotClient.kt:59-89`](https://github.com/marmot-protocol/whitenoise-android/blob/fc08eebe912765e3dee50561910e276011017e23/app/src/main/java/dev/ipf/whitenoise/android/core/MarmotClient.kt#L59-L89)):
+
+| List | Relays | In `core/src/messaging.rs` |
+| --- | --- | --- |
+| Account relays (kind 10002) | `relay.peoples.chat`, `relay.us.whitenoise.chat`, `relay.eu.whitenoise.chat`, `nos.lol`, `relay.primal.net`, `whitenoise.nostrdev.com` | `DEFAULT_RELAYS` |
+| Inbox relays (kind 10050) | `relay.peoples.chat`, `relay.us.whitenoise.chat`, `relay.eu.whitenoise.chat` | `DEFAULT_INBOX_RELAYS` |
+
+- The account relays also carry the account's profile and KeyPackage: MDK has no KeyPackage relay list (kind 10051)
+  and publishes KeyPackages to the account relays.
+- **New chats** get the account relays, all six, in their state. MDK writes the app's relays into a chat when it
+  founds it. The inbox relays only receive invitations (gift wraps).
+- `relay.damus.io` is no longer a default.
+- **Existing accounts** whose lists are still the defaults before #175 (`relay.peoples.chat`, `relay.damus.io`,
+  `nos.lol`, `relay.primal.net`, for both kinds; `PREVIOUS_DEFAULT_RELAYS`) publish the new lists once, when the core
+  next starts. It tries again every minute until a relay takes them. Lists that are anything else are left alone.
+  Chats started before keep the relays they were founded with.
+- Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replaces both lists with those relays; see
+  [core-interface.md](core-interface.md#running-the-app-with-the-real-core).
 
 **How other clients find an account.**
 
@@ -172,8 +187,8 @@ set up with. Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replace
 2. They fetch its KeyPackage (kind 30443) from the relays the list names.
 
 White Noise looks a contact up on its own two relays only, `wss://relay.us.whitenoise.chat` and
-`wss://relay.eu.whitenoise.chat` (#22, #76). Our accounts don't publish their relay lists there, so White Noise users
-can't find them yet; what to do about it is #76.
+`wss://relay.eu.whitenoise.chat` (#22, #76). Since #175 our accounts publish both relay lists there, so White Noise
+users can find them.
 
 `purplepag.es`, `relay.vertexlab.io`, `nos.lol`, `relay.ditto.pub` and `relay.primal.net` are where White Noise looks
 for its own user's lists at sign-in, not for contacts. Other clients may look contacts up on relays like these.
@@ -227,15 +242,15 @@ We read White Noise's links in turn.
 The check with White Noise itself (#22, [record](tests/22-white-noise.md)) passed with one gap:
 
 - Starting a chat with White Noise works, and so does text both ways.
-- White Noise 2026.11.17 can't start a chat with our accounts. It looks for relay lists only on its own two relays,
-  where our accounts don't publish them. Whether they should is #76.
+- White Noise 2026.11.17 couldn't start a chat with our accounts. It looks for relay lists only on its own two relays,
+  where our accounts didn't publish them then. They do since #175.
 
 **Starting a chat.** `start_direct_conversation` does the work:
 
 - It looks up the other person's relay lists and KeyPackage on our relays, then on the relays their list names.
   Relay lists that the invite link's hints lead to are fetched first and stored, and the lookup uses them too. The
   lookup gives up after 50 seconds.
-- It creates an unnamed group of the two accounts, both admins, on our relays.
+- It creates an unnamed group of the two accounts, both admins, on our relays: the account relays (#175).
 - It sends the MLS Welcome as a gift wrap (kind 1059) to the person's inbox relays (kind 10050), in the background
   after it returns.
 - It returns the existing direct chat with that person instead, if there is one, including an invitation not yet

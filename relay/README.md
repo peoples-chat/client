@@ -86,6 +86,10 @@ Done on 27 November 2026, in `core/src/messaging.rs`:
 
 Accounts created before then keep the relays they were set up with.
 
+Since #175 the defaults are White Noise's relay lists with this relay added, and `relay.damus.io` is gone: see
+[docs/mdk.md](../docs/mdk.md#relays). This relay is on both lists, account relays (kind 10002) and inbox relays
+(kind 10050).
+
 ## Checks on 27 November 2026
 
 `relay_check` against `wss://relay.peoples.chat`, after the reboot of 22 November and before it became a default:
