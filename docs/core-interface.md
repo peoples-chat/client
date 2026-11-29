@@ -535,8 +535,10 @@ copies are really in MDK. The other phone can take minutes to get what went over
 
 - the paired radio, or "No radio paired": its name, "Connected by USB", "Looking for it. Check that it's plugged in."
   or "Not connected", its preset ("EU/UK (Narrow)", or the settings themselves) and its port;
-- a warning for a radio on another preset: it reaches only radios with its own settings, and the app never changes
-  them;
+- a warning for a radio on another preset: it reaches only radios with its own settings, which can be changed in the
+  MeshCore app;
+- what the app changes on a radio, also on Pair a radio: never its settings (frequency, preset, power or firmware),
+  but it does add the contacts' radios to the radio's contact list;
 - "Pair a radio" ("Pair another radio" once one is), which opens Pair a radio: the USB ports, "Look again", and the
   core's error under them. Without `canPair` it is greyed out with "Over USB on a computer, for now";
 - "Forget this radio", which asks once more;

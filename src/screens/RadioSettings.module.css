@@ -40,6 +40,13 @@
   color: var(--color-amber-fg);
 }
 
+/* What the app changes on a radio (#172), under the card. */
+.changes {
+  margin: 10px 20px 4px;
+  font-size: 14px;
+  color: var(--color-muted);
+}
+
 /* Forget asks once more, as Delete account does. */
 .confirm {
   display: flex;
