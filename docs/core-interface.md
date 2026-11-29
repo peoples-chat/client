@@ -117,6 +117,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 - `reach` says how the chat's messages can travel now; see [Reach](#reach).
 - `relays` are the account's relays; see [Relays](#relays).
 - `inviteLink` is a `nostr:nprofile1…` URI; see [Contacts and invitations](#contacts-and-invitations).
+- `shareLink` is `https://on.peoples.chat/npub1…` (#174); see [Links that open the app](#links-that-open-the-app).
 - `npub` is the same key as a NIP-19 `npub1…`. Profile shows it with Copy, for people who add the user from White
   Noise: both its phone apps take an npub, and its Android app refuses an nprofile and doesn't open peoples.chat links
   (#129).
@@ -131,7 +132,12 @@ the app ([Links that open the app](#links-that-open-the-app)).
 
 **`addContact` reads** the forms Marmot apps hand out:
 
-- our links, both forms, and `nprofile`, `npub` or hex keys, with or without `nostr:`;
+- our links: the invite link; the shared link `https://on.peoples.chat/npub1…` or `/nprofile1…`, with an
+  invitation's token after the `#` (#174); and the older web link `https://peoples.chat/i#nprofile1…`, with a
+  personal invitation's token after a `/` (#72, #95). Either web link may come with `http://` or without a scheme, in
+  any case, and with a `/` after the key; the new one also with a query (`?…`) before the `#`. Something after the
+  key that doesn't look like a token (8 to 64 letters and digits) is ignored, and the link still works;
+- `nprofile`, `npub` or hex keys, with or without `nostr:`;
 - White Noise's `marmot://profile/<key>` (also `whitenoise://`), with anything after `?` or `#` ignored.
 
 It refuses the following with a message to show. The text is never logged, since it may be a secret key pasted by
@@ -254,9 +260,16 @@ link and QR code instead. The name stays free text: not unique, and changeable.
 
 ## Links that open the app
 
-**The shared link** is a web link, `shareLink`: `https://peoples.chat/i#nprofile1…`, the same key and hints as
-`inviteLink` (#72). Profile's Share and Copy use it. The QR code keeps `inviteLink`, the `nostr:` form, which White
-Noise's scanners read.
+**The shared link** is a web link, `shareLink`: `https://on.peoples.chat/npub1…`, the account's key as an npub and
+no relay hints (#174; decisions 1 and 3 of [the #155 spike](spikes/155-invite-links.md#decisions)). The npub is the
+form White Noise takes, so pasting the link into White Noise for Android gives the key. Profile's Share and Copy use
+it. The QR code still encodes `inviteLink` until it moves to the shared link (task 7 of the spike).
+
+- **The older shared link,** `https://peoples.chat/i#nprofile1…` (#72), is still read, as links already handed out
+  keep working. Personal invitations still make it ([Personal invitations](#personal-invitations)) until they move to
+  the new host (task 8 of the spike).
+- **Opening the app from the new host** waits for the deep-link entry for `on.peoples.chat` (task 5 of the spike).
+  What follows describes the older link, on `peoples.chat`.
 
 - **With the app,** tapping the link opens the app: Android App Links and iOS universal links, through Tauri's
   deep-link plugin. The app opens New chat with the link filled in, so the user confirms before a chat starts. This
@@ -271,7 +284,8 @@ Noise's scanners read.
     set-app-links-user-selection --user cur --package chat.peoples.client true peoples.chat`.
   - `adb shell am start -a android.intent.action.VIEW -d 'https://peoples.chat/i#…'` then opens a link as a tap would.
 - **After the `#`, the key may be followed by `/` and a token:** a personal invitation's
-  ([Personal invitations](#personal-invitations)).
+  ([Personal invitations](#personal-invitations)). On the new host, the token is the whole `#` part:
+  `https://on.peoples.chat/npub1…#<token>`.
 
 ## Personal invitations
 
