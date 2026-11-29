@@ -9,7 +9,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use nostr_sdk::prelude::{Client, Event, Filter, Kind, PublicKey, ReqTarget};
-use peoples_chat_core::{Core, Messaging, MessagingOptions, RelayLists};
+use peoples_chat_core::{
+    Core, DEFAULT_RELAYS, Messaging, MessagingOptions, RelayLists, inbox_relays, lookup_relays,
+    profile_copy_relays,
+};
 use support::{OtherApp, TestRelay, next_invitation, options};
 
 fn options_on(
@@ -200,6 +203,69 @@ async fn issue_175_a_white_noise_user_starts_a_chat_with_a_new_account() {
     core.accept_invitation(&invitation.id).await.unwrap();
 
     bea.close().await;
+    core.close().await.unwrap();
+}
+
+/// The same on the live relays: the core on the app's defaults, and someone on White Noise's
+/// library (MDK) who knows only White Noise's relay. Publishes two throwaway accounts to public
+/// relays, so it runs only when asked: `cargo test --test issue_175_relay_lists -- --ignored`.
+/// Every step has two minutes at most.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "talks to public relays"]
+async fn issue_175_live_a_white_noise_user_starts_a_chat_with_a_new_account() {
+    const STEP: Duration = Duration::from_secs(120);
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let relays: Vec<String> = DEFAULT_RELAYS.iter().map(|r| (*r).to_owned()).collect();
+    let data = tempfile::tempdir().unwrap();
+    let core = Core::start(MessagingOptions {
+        inbox_relays: inbox_relays(&relays),
+        profile_copies: profile_copy_relays(&relays),
+        lookup_relays: lookup_relays(&relays),
+        ..options_on(
+            data.path(),
+            "chat.peoples.client.test-175-live",
+            &relays,
+            &[],
+        )
+    })
+    .await
+    .unwrap();
+    let ada = core.create_account("peoples.chat 175 check").await.unwrap();
+    tokio::time::timeout(STEP, core.wait_until_published(STEP))
+        .await
+        .expect("publishing the account timed out")
+        .unwrap();
+    println!("peoples.chat account {} published", ada.public_key);
+
+    let bea = tokio::time::timeout(
+        STEP,
+        OtherApp::start(
+            "wss://relay.us.whitenoise.chat",
+            "chat.peoples.client.test-175-live-bea",
+            "White Noise 175 check",
+        ),
+    )
+    .await
+    .expect("the White Noise side timed out setting up");
+    let mut events = core.subscribe();
+    let group = tokio::time::timeout(
+        STEP,
+        bea.runtime
+            .start_direct_conversation(&bea.account_hex, &ada.public_key),
+    )
+    .await
+    .expect("the White Noise side timed out starting the chat")
+    .expect("the White Noise side found the account and started a chat");
+    let invitation = tokio::time::timeout(STEP, next_invitation(&mut events))
+        .await
+        .expect("the invitation did not arrive in time");
+    assert_eq!(invitation.id, group.to_string());
+    core.accept_invitation(&invitation.id).await.unwrap();
+    println!("chat {group} started by White Noise's library and accepted");
+
+    bea.close().await;
+    let _ = core.delete_account().await;
     core.close().await.unwrap();
 }
 

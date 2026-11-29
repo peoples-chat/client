@@ -6,7 +6,7 @@
 //! cargo install --locked --git https://github.com/marmot-protocol/mdk --tag v0.19.0 wn-cli --root target/wn
 //! ```
 //!
-//! Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
+//! That needs the Odin compiler (`dev-2026-10`, or `ODIN` set to it) for `marmot-markdown`. Then: `cargo run -p peoples-chat-core --example white_noise_check -- <relay> target/wn/bin/wn`.
 //!
 //! With `defaults` in place of the relay, the core uses the app's public relays and relay lists,
 //! and `wn` White Noise's two relays only, the only ones White Noise looks contacts up on (#22,
