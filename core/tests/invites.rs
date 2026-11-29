@@ -26,10 +26,14 @@ async fn an_invitation_opens_the_chat_once() {
     let mut ada_events = ada.subscribe();
     let invite = ada.create_invite(" Bea ").await.unwrap();
     assert_eq!(invite.name, "Bea");
+    // Personal invitations keep the older web link until they move to the new host (#174).
     assert!(
-        invite
-            .link
-            .starts_with(&format!("{}/", ada_account.share_link)),
+        invite.link.starts_with(&format!(
+            "{}/",
+            ada_account
+                .invite_link
+                .replace("nostr:", "https://peoples.chat/i#")
+        )),
         "{}",
         invite.link
     );
