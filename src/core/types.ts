@@ -431,7 +431,8 @@ export interface Core {
   radioPorts(): Promise<RadioPort[]>;
   /**
    * Pairs the radio on the USB port `port` (#24): the core reads its key, name and settings, uses
-   * it from then on, and opens it again by itself after a restart. It never changes the radio.
+   * it from then on, and opens it again by itself after a restart. It never changes the radio's
+   * settings, but adds the contacts' radios to its contact list (#35).
    */
   pairRadio(port: string): Promise<RadioStatus>;
   /** Stops using the paired radio and forgets it (#24). Nothing on the radio changes. */
