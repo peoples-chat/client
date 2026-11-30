@@ -14,11 +14,20 @@
 //! [`TestRelay::block_messages`], it still answers NIP-11 requests: then MDK has the relay's
 //! limits when it reconnects, and doesn't hold back what it fetches then (#78).
 //!
+//! The front door is the only listener (#194). `LocalRelay::run` and `MockRelay` would open one of
+//! their own, on a random port they try, let go and bind again: when something else took the port
+//! in between, the test stopped with "Address already in use". Here the system picks the port at
+//! bind time, and the relay gets its connections from the front door, already upgraded.
+//!
 //! `examples/local_relay.rs` runs the same relay on the Mac for the apps on phones.
 
+use std::net::SocketAddr;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use nostr_relay_builder::{LocalRelay, RelayBuilder};
+use sha1::{Digest, Sha1};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -31,7 +40,6 @@ const MAX_HEADER: usize = 8192;
 
 /// A relay in the test process, reached through a front door that answers NIP-11 requests.
 pub struct TestRelay {
-    _relay: LocalRelay,
     door: JoinHandle<()>,
     url: String,
     blocked: watch::Sender<Shut>,
@@ -62,22 +70,11 @@ impl TestRelay {
     /// A relay built from `builder`, with its front door at `address`.
     pub async fn start_with(builder: RelayBuilder, address: &str) -> Self {
         let relay = LocalRelay::new(builder.max_filter_limit(MAX_LIMIT));
-        relay.run().await.unwrap();
-        let inside = relay.url().await.to_string();
-        let inside = inside
-            .trim_start_matches("ws://")
-            .trim_end_matches('/')
-            .to_owned();
         let listener = TcpListener::bind(address).await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
         let (blocked, shut) = watch::channel(Shut::Open);
-        let door = tokio::spawn(front_door(listener, inside, shut));
-        Self {
-            _relay: relay,
-            door,
-            url,
-            blocked,
-        }
+        let door = tokio::spawn(front_door(listener, relay, shut));
+        Self { door, url, blocked }
     }
 
     /// The relay's URL, as the cores use it.
@@ -104,28 +101,55 @@ impl TestRelay {
 
 /// Answers NIP-11 requests itself, and passes every other connection to the relay, unless it is
 /// shut.
-async fn front_door(listener: TcpListener, inside: String, shut: watch::Receiver<Shut>) {
+async fn front_door(listener: TcpListener, relay: LocalRelay, shut: watch::Receiver<Shut>) {
     let information =
         format!(r#"{{"supported_nips":[],"limitation":{{"max_limit":{MAX_LIMIT}}}}}"#);
     let mut connections = JoinSet::new();
     loop {
         tokio::select! {
             accepted = listener.accept() => {
-                let Ok((client, _)) = accepted else { continue };
+                let Ok((client, from)) = accepted else { continue };
                 // Shut: the connection closes at once.
                 if *shut.borrow() == Shut::All {
                     continue;
                 }
-                connections.spawn(serve(client, inside.clone(), information.clone(), shut.clone()));
+                connections.spawn(serve(
+                    client,
+                    from,
+                    relay.clone(),
+                    information.clone(),
+                    shut.clone(),
+                ));
             }
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
     }
 }
 
+/// The value of one header in a request.
+fn header_value<'a>(request: &'a str, wanted: &str) -> Option<&'a str> {
+    request.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case(wanted).then(|| value.trim())
+    })
+}
+
+/// The reply that turns a request with this `Sec-WebSocket-Key` into a WebSocket (RFC 6455, 4.2.2).
+fn upgrade(key: &str) -> String {
+    let accept = Sha1::new()
+        .chain_update(key)
+        .chain_update("258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+        .finalize();
+    format!(
+        "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+        STANDARD.encode(accept)
+    )
+}
+
 async fn serve(
     mut client: TcpStream,
-    inside: String,
+    from: SocketAddr,
+    relay: LocalRelay,
     information: String,
     mut shut: watch::Receiver<Shut>,
 ) {
@@ -144,11 +168,9 @@ async fn serve(
     if tokio::time::timeout(Duration::from_secs(5), read_header).await != Ok(Some(())) {
         return;
     }
-    let asks_for_information = String::from_utf8_lossy(&header).lines().any(|line| {
-        line.split_once(':').is_some_and(|(name, value)| {
-            name.eq_ignore_ascii_case("accept") && value.contains("application/nostr+json")
-        })
-    });
+    let request = String::from_utf8_lossy(&header);
+    let asks_for_information = header_value(&request, "accept")
+        .is_some_and(|value| value.contains("application/nostr+json"));
     if asks_for_information {
         let reply = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/nostr+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{information}",
@@ -157,12 +179,13 @@ async fn serve(
         let _ = client.write_all(reply.as_bytes()).await;
     } else if *shut.borrow() != Shut::Open {
         // Shut for messages: only the information gets through.
-    } else if let Ok(mut relay) = TcpStream::connect(&inside).await
-        && relay.write_all(&header).await.is_ok()
+    } else if let Some(key) = header_value(&request, "sec-websocket-key")
+        && client.write_all(upgrade(key).as_bytes()).await.is_ok()
     {
+        // A client sends nothing more until it has the reply, so all it sends is the relay's.
         // Shutting the door closes the connection.
         tokio::select! {
-            _ = tokio::io::copy_bidirectional(&mut client, &mut relay) => {}
+            _ = relay.take_connection(client, from) => {}
             _ = shut.wait_for(|shut| *shut != Shut::Open) => {}
         }
     }

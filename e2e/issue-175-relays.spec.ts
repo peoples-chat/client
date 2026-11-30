@@ -3,6 +3,7 @@
 // throwaway: the spec deletes it at the end, so it doesn't stay on public relays.
 import { mkdirSync } from "node:fs";
 import { $, $$, browser, expect } from "@wdio/globals";
+import { back } from "./back.ts";
 
 mkdirSync("evidence/175", { recursive: true });
 
@@ -14,11 +15,6 @@ const ACCOUNT_RELAYS = [
   "relay.primal.net",
   "whitenoise.nostrdev.com",
 ];
-
-/** One step back, as the browser's back button: the navigator follows history (Navigator.tsx). */
-async function back() {
-  await browser.execute(() => history.back());
-}
 
 describe("issue 175: White Noise's relays, plus relay.peoples.chat", () => {
   it("are a new account's relays, without relay.damus.io", async () => {

@@ -3,6 +3,7 @@
 // the end, so it doesn't stay on public relays.
 import { mkdirSync } from "node:fs";
 import { $, $$, browser, expect } from "@wdio/globals";
+import { back } from "./back.ts";
 
 const EVIDENCE = "evidence/186";
 mkdirSync(EVIDENCE, { recursive: true });
@@ -16,11 +17,6 @@ const ACCOUNT = [
   "whitenoise.nostrdev.com",
 ];
 const INBOX = ["relay.peoples.chat", "relay.us.whitenoise.chat", "relay.eu.whitenoise.chat"];
-
-/** One step back, as the browser's back button: the navigator follows history (Navigator.tsx). */
-async function back() {
-  await browser.execute(() => history.back());
-}
 
 /** The relays whose rows have a test id starting with `prefix`, in order. */
 async function rows(prefix: string): Promise<string[]> {

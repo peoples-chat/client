@@ -1,13 +1,18 @@
 //! The core as an interface sees it (#16): the JSON both sides agree on, and the account
 //! commands with their events, through MDK. The account key stays in the key store (#17).
 
+// Other tests use the rest of it.
+#[allow(dead_code)]
+#[path = "support/relay.rs"]
+mod relay;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nostr_relay_builder::MockRelay;
 use nostr_sdk::prelude::{FromBech32, Keys, PublicKey, ToBech32};
 use peoples_chat_core::interface::{CommandError, CoreEvent, Snapshot};
 use peoples_chat_core::{Core, MessagingOptions};
+use relay::TestRelay;
 use serde_json::Value;
 use tokio::sync::broadcast;
 
@@ -106,8 +111,8 @@ fn options(data_dir: &Path, relays: Vec<String>, keychain_service: &str) -> Mess
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_account_is_created_kept_across_a_restart_and_deleted() {
     use_mock_keychain();
-    let relay = MockRelay::run().await.unwrap();
-    let relays = vec![relay.url().await.to_string()];
+    let relay = TestRelay::start().await;
+    let relays = vec![relay.url()];
     let data = tempfile::tempdir().unwrap();
     let service = "chat.peoples.client.test-account";
     let same_options = || options(data.path(), relays.clone(), service);
@@ -166,8 +171,8 @@ async fn an_account_is_created_kept_across_a_restart_and_deleted() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_account_key_stays_in_the_key_store() {
     use_mock_keychain();
-    let relay = MockRelay::run().await.unwrap();
-    let relays = vec![relay.url().await.to_string()];
+    let relay = TestRelay::start().await;
+    let relays = vec![relay.url()];
     let data = tempfile::tempdir().unwrap();
     let service = "chat.peoples.client.test-key";
     let same_options = || options(data.path(), relays.clone(), service);

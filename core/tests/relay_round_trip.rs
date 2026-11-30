@@ -2,6 +2,11 @@
 //! bootstrap events to a relay, and an independent client reads them back from that relay.
 //! Another Marmot client finds the account through the relay alone (#18).
 
+// Other tests use the rest of it.
+#[allow(dead_code)]
+#[path = "support/relay.rs"]
+mod relay;
+
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -9,9 +14,9 @@ use std::time::Duration;
 use cgka_traits::TransportEndpoint;
 use marmot_account::AccountHome;
 use marmot_app::{MarmotApp, MarmotAppConfig};
-use nostr_relay_builder::MockRelay;
 use nostr_sdk::prelude::{Client, Filter, Kind, Metadata, PublicKey, ReqTarget};
 use peoples_chat_core::{Messaging, MessagingOptions};
+use relay::TestRelay;
 
 /// MDK's addressable KeyPackage kind. The pinned nostr-sdk has no name for it.
 const KEY_PACKAGE_KIND: u16 = 30443;
@@ -46,8 +51,8 @@ fn same_relay(a: &str, b: &str) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_new_account_publishes_its_profile_relay_lists_and_key_package() {
     use_mock_keychain();
-    let relay = MockRelay::run().await.unwrap();
-    let url = relay.url().await.to_string();
+    let relay = TestRelay::start().await;
+    let url = relay.url();
     let data = tempfile::tempdir().unwrap();
 
     let messaging = Messaging::open(options(data.path(), &url, "chat.peoples.client.test"))
@@ -109,8 +114,8 @@ async fn a_new_account_publishes_its_profile_relay_lists_and_key_package() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_marmot_client_fetches_the_relay_lists_and_key_package() {
     use_mock_keychain();
-    let relay = MockRelay::run().await.unwrap();
-    let url = relay.url().await.to_string();
+    let relay = TestRelay::start().await;
+    let url = relay.url();
     let data = tempfile::tempdir().unwrap();
 
     let messaging = Messaging::open(options(
