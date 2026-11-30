@@ -169,6 +169,7 @@ describe("the JSON shared with the Rust core", () => {
     expect(state.account?.about).toBe("Aarhus. Usually reachable by radio.");
     expect(state.invites.map((i) => [i.name, i.joinedChatId])).toEqual([["Sofie", undefined]]);
     expect(state.relays.map((r) => r.operator)).toEqual(["peoplesChat", "independent"]);
+    expect(state.relays.map((r) => r.lists)).toEqual([["account", "inbox"], ["account"]]);
     expect(state.contacts.map((c) => c.name)).toEqual(["Frida Nygaard"]);
     const paired = state.radio.paired;
     expect([paired?.name, paired?.connection, paired?.port, state.radio.forced, state.radio.canPair]).toEqual([

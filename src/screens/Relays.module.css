@@ -5,6 +5,13 @@
   color: var(--color-muted);
 }
 
+/* What a list is for, under its title. */
+.purpose {
+  margin: 0 20px 6px;
+  font-size: 14.5px;
+  color: var(--color-muted);
+}
+
 /* A relay that can't be reached says so in red, as in the design. */
 .unreachable {
   color: var(--color-danger);

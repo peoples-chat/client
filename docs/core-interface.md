@@ -105,7 +105,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `Reaction` | `emoji`, `count`, `mine` |
 | `Invitation` | `id`, `from`, `receivedAt`, `messages` |
 | `SentInvite` | `id`, `name`, `link`, `createdAt`, `expiresAt`, `joinedChatId` (once used) |
-| `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`) |
+| `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`), `lists` (of `account`, `inbox`; #186) |
 | `RadioStatus` | `paired` (optional: `name`, `publicKey`, `connection`, `port` (optional), `preset`), `forced`, `canPair` (optional) |
 | `RadioPreset` | `frequencyKhz`, `bandwidthHz`, `spreadingFactor`, `codingRate`, `expected` |
 | `RadioPort` | `path`, `description` (optional) |
@@ -613,11 +613,14 @@ The snapshot lists the account's relays, and `relaysChanged` carries all of them
   - `connected`;
   - `connecting` while the connection opens, or during a drop shorter than 10 seconds;
   - `unreachable` once it has stayed closed for 10 seconds, the same wait as a chat's [reach](#reach).
+- `lists`: which of the account's relay lists name it (#186): `account` (kind 10002), `inbox` (kind 10050), both, or
+  none. MDK still reports a relay that was on the lists before, such as an old default; that one has none.
 
 The project's relays come first, then the others, each by address. Without an account the list is empty.
 
-**What the interface shows.** Settings → Privacy → Relays and servers lists each relay's address without `wss://`, who
-runs it and its status, with "Not reachable" in red. Blocking the relay on the Mac (below) shows it. Adding a relay, and
+**What the interface shows.** Settings → Privacy → Relays and servers shows the account relays and the inbox relays as
+two lists, each with a sentence or two on what it is for (#186). A relay on both is in both; one on neither isn't
+shown. Each row has the relay's address without `wss://`, who runs it and its status, with "Not reachable" in red. Blocking the relay on the Mac (below) shows it. Adding a relay, and
 the media and notification servers, aren't built yet; the mock shows the design's three relays.
 
 ## Key export

@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::interface::{RadioIssue, Reach, RelayStatus};
-use crate::messaging::RelayLink;
+use crate::messaging::{RelayLink, RelayLists, canonical_relay};
 use crate::radio::RadioAddress;
 
 /// How long a relay's connection must stay closed before the relay counts as gone.
@@ -54,6 +54,7 @@ pub fn radio_reach(
 pub struct Reachability {
     relays: HashMap<String, Link>,
     chats: HashMap<String, Vec<String>>,
+    lists: RelayLists,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -108,6 +109,20 @@ impl Reachability {
         }
         self.relays = relays;
         back
+    }
+
+    /// Records the account's relay lists (#186), spelled as [`RelayLink::url`] is.
+    pub fn set_lists(&mut self, lists: &RelayLists) {
+        let spelled = |relays: &[String]| relays.iter().map(|r| canonical_relay(r)).collect();
+        self.lists = RelayLists {
+            account: spelled(&lists.account),
+            inbox: spelled(&lists.inbox),
+        };
+    }
+
+    /// The account's relay lists, as last recorded.
+    pub fn lists(&self) -> &RelayLists {
+        &self.lists
     }
 
     /// Records the relays a chat goes through. Nothing changes when `relays` is empty.

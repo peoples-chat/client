@@ -22,7 +22,7 @@ const chat = (id: string, messages: Message[] = []): Chat => ({
 const ready = (chats: Chat[] = []) =>
   fromSnapshot({ account: null, chats, invitations: [], relays: [], invites: [], contacts: [], radio: { forced: false } });
 
-const relay = (url: string, status: Relay["status"]): Relay => ({ url, operator: "independent", status });
+const relay = (url: string, status: Relay["status"]): Relay => ({ url, operator: "independent", status, lists: ["account"] });
 
 describe("applyEvent", () => {
   it("adds a message once, even when the event arrives twice", () => {
@@ -155,6 +155,9 @@ describe("applyEvent", () => {
 
     expect(next.relays).toEqual(relays);
     expect(applyEvent(next, { type: "relaysChanged", relays: structuredClone(relays) })).toBe(next);
+    // A relay moving between the account's lists is a change (#186).
+    const moved = relays.map((r): Relay => ({ ...r, lists: ["inbox"] }));
+    expect(applyEvent(next, { type: "relaysChanged", relays: moved }).relays).toEqual(moved);
   });
 
   it("takes the account's new profile, once", () => {
