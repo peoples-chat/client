@@ -84,11 +84,10 @@ Done on 27 November 2026, in `core/src/messaging.rs`:
 - `PROJECT_RELAYS` has it, so that Settings → Privacy → Relays and servers shows it first, as run by peoples.chat (#88).
   `e2e/issue-90-project-relay.spec.ts` checks that in the app.
 
-Accounts created before then keep the relays they were set up with.
-
 Since #175 the defaults are White Noise's relay lists with this relay added, and `relay.damus.io` is gone: see
 [docs/mdk.md](../docs/mdk.md#relays). This relay is on both lists, account relays (kind 10002) and inbox relays
-(kind 10050).
+(kind 10050). Accounts still on either set of earlier defaults, the four above or the three without this relay,
+publish the new lists once.
 
 ## Checks on 27 November 2026
 

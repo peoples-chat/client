@@ -176,11 +176,14 @@ on the screen that shows it.
   founds it. The inbox relays only receive invitations (gift wraps).
 - `relay.damus.io` is no longer a default.
 - **Existing accounts** publish the new lists, both kinds, once, when the core next starts, if either list is still
-  the defaults before #175: `relay.peoples.chat`, `relay.damus.io`, `nos.lol`, `relay.primal.net`
-  (`PREVIOUS_DEFAULT_RELAYS`; before #175 one list served both kinds). Either list is enough: the account relays on
-  the old defaults with other inbox relays still get both new lists. The core tries again every minute until a relay
-  takes them. An account where neither list is the old defaults is left alone. A build with relays of its own renews
-  no account (`previous_relays`). Chats started before keep the relays they were founded with.
+  one of the two sets of defaults before #175 (`PREVIOUS_DEFAULT_RELAYS`; one list served both kinds then):
+  - since #154 (28 November 2026): `relay.peoples.chat`, `relay.damus.io`, `nos.lol`, `relay.primal.net`;
+  - before #154, from 22 November 2026: `relay.damus.io`, `nos.lol`, `relay.primal.net`.
+
+  Either list is enough: an account with account relays on old defaults and other inbox relays still gets both new
+  lists. The core tries again every minute until a relay takes them; one relay's acknowledgement per list is enough
+  for MDK. An account where neither list is one of these sets is left alone. A build with relays of its own renews no
+  account (`previous_relays`). Chats started before keep the relays they were founded with.
 - Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replaces both lists with those relays; see
   [core-interface.md](core-interface.md#running-the-app-with-the-real-core).
 

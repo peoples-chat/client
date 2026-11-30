@@ -92,13 +92,21 @@ pub const DEFAULT_INBOX_RELAYS: &[&str] = &[
     "wss://relay.eu.whitenoise.chat",
 ];
 
-/// The defaults before #175, for both relay lists. Accounts made with them get the new lists once
+/// Every set of defaults before #175, each for both relay lists: the one with the project's relay
+/// (#90), and the three relays before it. Accounts made with any of them get the new lists once
 /// (see [`Messaging::renew_relay_lists`]).
-pub const PREVIOUS_DEFAULT_RELAYS: &[&str] = &[
-    PEOPLES_CHAT_RELAY,
-    "wss://relay.damus.io",
-    "wss://nos.lol",
-    "wss://relay.primal.net",
+pub const PREVIOUS_DEFAULT_RELAYS: &[&[&str]] = &[
+    &[
+        PEOPLES_CHAT_RELAY,
+        "wss://relay.damus.io",
+        "wss://nos.lol",
+        "wss://relay.primal.net",
+    ],
+    &[
+        "wss://relay.damus.io",
+        "wss://nos.lol",
+        "wss://relay.primal.net",
+    ],
 ];
 
 /// Where profile photos are uploaded (#94): White Noise's server for profile photos, the proof of
@@ -151,10 +159,15 @@ pub fn inbox_relays(relays: &[String]) -> Vec<String> {
     }
 }
 
-/// The lists accounts on `relays` had before #175: [`PREVIOUS_DEFAULT_RELAYS`] on the public
-/// [`DEFAULT_RELAYS`], else none, so a build with relays of its own renews no account.
-pub fn previous_relays(relays: &[String]) -> Vec<String> {
-    only_on_defaults(relays, PREVIOUS_DEFAULT_RELAYS)
+/// The sets of relays accounts on `relays` may have from before #175: [`PREVIOUS_DEFAULT_RELAYS`]
+/// on the public [`DEFAULT_RELAYS`], else none, so a build with relays of its own renews no
+/// account.
+pub fn previous_relays(relays: &[String]) -> Vec<Vec<String>> {
+    PREVIOUS_DEFAULT_RELAYS
+        .iter()
+        .map(|set| only_on_defaults(relays, set))
+        .filter(|set| !set.is_empty())
+        .collect()
 }
 
 /// `values` when the app is on the public [`DEFAULT_RELAYS`], else nothing: a build with relays
@@ -228,10 +241,10 @@ pub struct MessagingOptions {
     /// Relays people are looked up on besides [`Self::relays`], usually [`lookup_relays`]
     /// (#120): their relay lists, and their KeyPackages when their lists name no relays.
     pub lookup_relays: Vec<String>,
-    /// The lists accounts made before #175 have, usually [`previous_relays`]. An account that
-    /// still has them as either list gets [`Self::relays`] and [`Self::inbox_relays`] once, when
-    /// the core starts. Empty renews no account.
-    pub previous_relays: Vec<String>,
+    /// The sets of relays accounts made before #175 have, usually [`previous_relays`]. An account
+    /// that still has any of them as either list gets [`Self::relays`] and
+    /// [`Self::inbox_relays`] once, when the core starts. Empty renews no account.
+    pub previous_relays: Vec<Vec<String>>,
 }
 
 /// What another account's profile says about it, as the relays have it now.
@@ -1003,7 +1016,7 @@ pub struct Messaging {
     allow_loopback: bool,
     profile_copies: Vec<String>,
     /// [`MessagingOptions::previous_relays`] (#175).
-    previous_relays: Vec<String>,
+    previous_relays: Vec<Vec<String>>,
     /// Where account keys are, and the core's data key (#127).
     secrets: Arc<dyn AccountSecretStore>,
 }
@@ -1084,8 +1097,8 @@ impl Messaging {
         &self.inbox_relays
     }
 
-    /// The lists accounts made before #175 have ([`MessagingOptions::previous_relays`]).
-    pub fn previous_relays(&self) -> &[String] {
+    /// The sets of relays accounts made before #175 have ([`MessagingOptions::previous_relays`]).
+    pub fn previous_relays(&self) -> &[Vec<String>] {
         &self.previous_relays
     }
 
@@ -1127,20 +1140,20 @@ impl Messaging {
     }
 
     /// Publishes the lists new accounts get, [`Self::relays`] and [`Self::inbox_relays`], for an
-    /// account that still has `previous` as either list, its account relays or its inbox relays
-    /// (#175). Returns whether it published. An account with other lists keeps them, so this
-    /// happens once. With `previous` empty it publishes nothing.
+    /// account that still has any set in `previous` as either list, its account relays or its
+    /// inbox relays (#175). Returns whether it published. An account with other lists keeps them,
+    /// so this happens once. With `previous` empty it publishes nothing.
     pub async fn renew_relay_lists(
         &self,
         account_hex: &str,
-        previous: &[String],
+        previous: &[Vec<String>],
     ) -> Result<bool, MessagingError> {
-        if previous.is_empty() {
-            return Ok(false);
-        }
-        let previous: Vec<&str> = previous.iter().map(String::as_str).collect();
         let lists = self.relay_lists(account_hex)?;
-        if !same_relays(&lists.account, &previous) && !same_relays(&lists.inbox, &previous) {
+        let outdated = previous.iter().any(|set| {
+            let set: Vec<&str> = set.iter().map(String::as_str).collect();
+            same_relays(&lists.account, &set) || same_relays(&lists.inbox, &set)
+        });
+        if !outdated {
             return Ok(false);
         }
         let relays = endpoints(&self.relays);
@@ -2097,15 +2110,28 @@ mod tests {
         // longer the defaults.
         for relays in [
             &["ws://127.0.0.1:7777"][..],
-            PREVIOUS_DEFAULT_RELAYS,
+            PREVIOUS_DEFAULT_RELAYS[0],
+            PREVIOUS_DEFAULT_RELAYS[1],
             &DEFAULT_RELAYS[..5],
         ] {
             assert_eq!(inbox_relays(&owned(relays)), owned(relays), "{relays:?}");
         }
-        // Accounts are renewed from the old defaults only on the public defaults.
+        // Accounts are renewed from both sets of old defaults, and only on the public defaults.
         assert_eq!(
             previous_relays(&owned(DEFAULT_RELAYS)),
-            owned(PREVIOUS_DEFAULT_RELAYS)
+            [
+                owned(&[
+                    "wss://relay.peoples.chat",
+                    "wss://relay.damus.io",
+                    "wss://nos.lol",
+                    "wss://relay.primal.net",
+                ]),
+                owned(&[
+                    "wss://relay.damus.io",
+                    "wss://nos.lol",
+                    "wss://relay.primal.net",
+                ]),
+            ]
         );
         assert!(previous_relays(&owned(&["ws://127.0.0.1:7777"])).is_empty());
     }

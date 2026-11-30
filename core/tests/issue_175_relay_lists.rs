@@ -111,6 +111,7 @@ async fn issue_175_an_existing_account_publishes_the_new_lists_once() {
     let old = [ours.url()];
     let relays = [ours.url(), white_noise.url()];
     let inbox = [white_noise.url()];
+    let previous = [old.to_vec()];
     let data = tempfile::tempdir().unwrap();
     let keychain = "chat.peoples.client.test-175-existing";
 
@@ -136,7 +137,7 @@ async fn issue_175_an_existing_account_publishes_the_new_lists_once() {
     let after = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
         .await
         .unwrap();
-    assert!(after.renew_relay_lists(&hex, &old).await.unwrap());
+    assert!(after.renew_relay_lists(&hex, &previous).await.unwrap());
     let lists = after.relay_lists(&hex).unwrap();
     assert_eq!(set(&lists.account), set(&relays));
     assert_eq!(set(&lists.inbox), set(&inbox));
@@ -149,12 +150,12 @@ async fn issue_175_an_existing_account_publishes_the_new_lists_once() {
     }
     // Once: not again, also after a restart.
     let published = newest(&ours.url(), &hex, Kind::RelayList).await.id;
-    assert!(!after.renew_relay_lists(&hex, &old).await.unwrap());
+    assert!(!after.renew_relay_lists(&hex, &previous).await.unwrap());
     after.close().await.unwrap();
     let again = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
         .await
         .unwrap();
-    assert!(!again.renew_relay_lists(&hex, &old).await.unwrap());
+    assert!(!again.renew_relay_lists(&hex, &previous).await.unwrap());
     assert_eq!(set(&again.relay_lists(&hex).unwrap().inbox), set(&inbox));
     assert_eq!(
         newest(&ours.url(), &hex, Kind::RelayList).await.id,
@@ -174,6 +175,7 @@ async fn issue_175_an_account_with_only_one_list_on_the_old_defaults_gets_the_ne
     let old = [ours.url()];
     let relays = [ours.url(), white_noise.url()];
     let inbox = [white_noise.url()];
+    let previous = [old.to_vec()];
     let data = tempfile::tempdir().unwrap();
     let keychain = "chat.peoples.client.test-175-one-list";
 
@@ -195,15 +197,94 @@ async fn issue_175_an_account_with_only_one_list_on_the_old_defaults_gets_the_ne
     let after = Messaging::open(options_on(data.path(), keychain, &relays, &inbox))
         .await
         .unwrap();
-    assert!(after.renew_relay_lists(&hex, &old).await.unwrap());
+    assert!(after.renew_relay_lists(&hex, &previous).await.unwrap());
     let lists = after.relay_lists(&hex).unwrap();
     assert_eq!(set(&lists.account), set(&relays));
     assert_eq!(set(&lists.inbox), set(&inbox));
     // Neither list is on the old defaults now, so not again.
-    assert!(!after.renew_relay_lists(&hex, &old).await.unwrap());
+    assert!(!after.renew_relay_lists(&hex, &previous).await.unwrap());
     // And no previous lists renew nothing.
     assert!(!after.renew_relay_lists(&hex, &[]).await.unwrap());
     after.close().await.unwrap();
+}
+
+/// With two sets of previous defaults, as the app has, an account on either one is renewed once,
+/// and an account on relays that are neither set keeps its lists (#175, review of #184).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_accounts_on_either_previous_defaults_are_renewed_and_others_kept() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let ours = TestRelay::start().await;
+    let public = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    let relays = [ours.url(), white_noise.url()];
+    let inbox = [white_noise.url()];
+    // As the app's two: the older set is the newer one without our relay.
+    let newer = vec![ours.url(), public.url()];
+    let older = vec![public.url()];
+    let previous = [newer.clone(), older.clone()];
+    // Shares a relay with both sets and is neither.
+    let own = vec![public.url(), white_noise.url()];
+
+    for (name, before_relays, renewed) in [
+        ("newer", &newer, true),
+        ("older", &older, true),
+        ("own", &own, false),
+    ] {
+        let data = tempfile::tempdir().unwrap();
+        let keychain = format!("chat.peoples.client.test-175-sets-{name}");
+        let before = Messaging::open(options_on(data.path(), &keychain, before_relays, &[]))
+            .await
+            .unwrap();
+        let account = before.create_account("Tova Lind").await.unwrap();
+        before
+            .wait_until_published(&account, support::WAIT)
+            .await
+            .unwrap();
+        let hex = account.public_key_hex.clone();
+        let lists = before.relay_lists(&hex).unwrap();
+        assert_eq!(set(&lists.account), set(before_relays), "{name}");
+        assert_eq!(set(&lists.inbox), set(before_relays), "{name}");
+        before.close().await.unwrap();
+        let made = newest(&public.url(), &hex, Kind::RelayList).await.id;
+
+        let after = Messaging::open(options_on(data.path(), &keychain, &relays, &inbox))
+            .await
+            .unwrap();
+        assert_eq!(
+            after.renew_relay_lists(&hex, &previous).await.unwrap(),
+            renewed,
+            "{name}"
+        );
+        let lists = after.relay_lists(&hex).unwrap();
+        let (account_relays, inbox_relays) = if renewed {
+            (set(&relays), set(&inbox))
+        } else {
+            (set(before_relays), set(before_relays))
+        };
+        assert_eq!(set(&lists.account), account_relays, "{name}");
+        assert_eq!(set(&lists.inbox), inbox_relays, "{name}");
+        // On the relays too: on the account's earlier relay, and for a renewed account on ours.
+        let published = newest(&public.url(), &hex, Kind::RelayList).await;
+        assert_eq!(listed(&published), account_relays, "{name}");
+        assert_eq!(published.id != made, renewed, "{name}");
+        if renewed {
+            for relay in &relays {
+                let account_list = newest(relay, &hex, Kind::RelayList).await;
+                assert_eq!(listed(&account_list), account_relays, "{name} on {relay}");
+                let inbox_list = newest(relay, &hex, Kind::InboxRelays).await;
+                assert_eq!(listed(&inbox_list), inbox_relays, "{name} on {relay}");
+            }
+        }
+        // Once: a second time publishes nothing more.
+        assert!(!after.renew_relay_lists(&hex, &previous).await.unwrap());
+        assert_eq!(
+            newest(&public.url(), &hex, Kind::RelayList).await.id,
+            published.id,
+            "{name}"
+        );
+        after.close().await.unwrap();
+    }
 }
 
 /// The real start-up path: an account made on the previous lists gets the new ones when the core
@@ -235,7 +316,7 @@ async fn issue_175_the_core_renews_an_existing_account_when_it_starts() {
 
     // The new build, which knows the previous lists.
     let after = Core::start(MessagingOptions {
-        previous_relays: old.to_vec(),
+        previous_relays: vec![old.to_vec()],
         ..options_on(data.path(), keychain, &relays, &inbox)
     })
     .await
