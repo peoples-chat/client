@@ -45,8 +45,30 @@
             "/i"
           ],
           "appLink": true
+        },
+        {
+          "scheme": [
+            "https"
+          ],
+          "host": "on.peoples.chat",
+          "pathPrefix": [
+            "/npub1",
+            "/nprofile1"
+          ],
+          "appLink": true
+        },
+        {
+          "scheme": [
+            "peopleschat"
+          ],
+          "appLink": false
         }
-      ]
+      ],
+      "desktop": {
+        "schemes": [
+          "peopleschat"
+        ]
+      }
     }
   }
 }

@@ -56,7 +56,7 @@ export function InvitedStart({ link }: { link: string }) {
   if (unusable) {
     return (
       <div className={layout.screen}>
-        <div className={layout.centered} role="alert">
+        <div className={layout.centered} role="alert" data-testid="invited-start-unusable">
           <p>This link can't be opened.</p>
           <p>{unusable}</p>
         </div>
@@ -68,10 +68,10 @@ export function InvitedStart({ link }: { link: string }) {
   }
 
   return (
-    <form className={layout.screen} onSubmit={start}>
+    <form className={layout.screen} onSubmit={start} data-testid="invited-start">
       <div className={styles.top}>
         <Avatar name={from?.name ?? ""} size={84} tint={tintFor(from?.name ?? "")} photo={from?.photo} />
-        <h1 className={styles.title}>{from ? `${from.name} invited you` : "You are invited"}</h1>
+        <h1 className={styles.title} data-testid="invited-start-title">{from ? `${from.name} invited you` : "You are invited"}</h1>
         <p className={styles.lead}>
           Pick a name and you are in a chat with {first ?? "them"}. No phone number or email needed.
         </p>
@@ -101,7 +101,7 @@ export function InvitedStart({ link }: { link: string }) {
         <Button type="submit" disabled={busy || !from || (!account && !name.trim())}>
           {first ? `Start chatting with ${first}` : "Start chatting"}
         </Button>
-        <Button variant="quiet" disabled={busy} onClick={() => navigation.reset([{ name: account ? "chats" : "welcome" }])}>
+        <Button variant="quiet" disabled={busy} data-testid="invited-start-decline" onClick={() => navigation.reset([{ name: account ? "chats" : "welcome" }])}>
           This invitation is not for me
         </Button>
       </footer>
