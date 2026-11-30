@@ -10,7 +10,6 @@ const EVIDENCE = "evidence/189";
 mkdirSync(EVIDENCE, { recursive: true });
 
 const NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
-const KEY_HEX = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
 const LINK = `https://on.peoples.chat/${NPUB}`;
 const TOKEN = "3f9a0c2e7b5d1a8c4e6f";
 
@@ -70,7 +69,7 @@ describe("issue 189: a link or scanned code opens the person's profile", () => {
     await open(`${LINK}#${TOKEN}`);
     await $('[data-testid="person-name"]').waitForDisplayed({ timeout: 60_000 });
     await expect($('[data-testid="person-name"]')).toHaveText(/\S/);
-    await expect($('[data-testid="person-key"]')).toHaveText(KEY_HEX);
+    await expect($('[data-testid="person-key"]')).toHaveText(NPUB);
     await expect($('[data-testid="person-message"]')).toBeEnabled();
     await expect($('[data-testid="person-add"]')).toBeEnabled();
     await expect($('[data-testid="person-note"]')).toHaveText(/^Message sends .+ an invitation\. Adding them/);
@@ -95,7 +94,7 @@ describe("issue 189: a link or scanned code opens the person's profile", () => {
     await $('[data-testid="new-chat-scan"]').click();
     await scan(`marmot://profile/${NPUB}`);
     await $('[data-testid="person-saved"]').waitForDisplayed({ timeout: 60_000 });
-    await expect($('[data-testid="person-key"]')).toHaveText(KEY_HEX);
+    await expect($('[data-testid="person-key"]')).toHaveText(NPUB);
     await expect($('[data-testid="person-add"]')).not.toBeExisting();
     await headerBack();
     await expect($('[data-testid="new-chat-scan"]')).toBeDisplayed();

@@ -91,6 +91,12 @@ pub fn npub(public_key_hex: &str) -> Option<String> {
     key.to_bech32().ok()
 }
 
+/// A contact's key as an interface shows it (#195): the `npub1…`. Contacts' keys come from links
+/// that were read as keys and from MDK; one that isn't a key stays as it is.
+pub fn contact_npub(public_key_hex: &str) -> String {
+    npub(public_key_hex).unwrap_or_else(|| public_key_hex.to_owned())
+}
+
 /// The web link for sharing (#174): `https://on.peoples.chat/` and the account's `npub1…`.
 /// `None` if `public_key_hex` is not a public key.
 pub fn share_link(public_key_hex: &str) -> Option<String> {

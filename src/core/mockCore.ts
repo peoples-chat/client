@@ -305,7 +305,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       if (!contact) {
         const round = Math.floor(state.demoContactsAdded / DEMO_CONTACTS.length);
         const baseName = DEMO_CONTACTS[state.demoContactsAdded % DEMO_CONTACTS.length];
-        contact = { publicKey: randomHex(32), name: round === 0 ? baseName : `${baseName} ${round + 1}` };
+        contact = { publicKey: randomHex(32), npub: demoNpub(), name:round === 0 ? baseName : `${baseName} ${round + 1}` };
         state.demoContactsAdded += 1;
       }
       const chat: Chat = { id: randomHex(8), contact, messages: [], reach: "internet" };
@@ -350,7 +350,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
 
     async previewInvite(inviteLink) {
       const link = othersInvite(inviteLink);
-      const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
+      const contact = previewed.get(link) ?? { publicKey: randomHex(32), npub: demoNpub(), name:"Emil Dahl" };
       previewed.set(link, contact);
       return structuredClone(contact);
     },
@@ -359,7 +359,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
     async saveContact(inviteLink) {
       requireAccount();
       const link = othersInvite(inviteLink);
-      const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
+      const contact = previewed.get(link) ?? { publicKey: randomHex(32), npub: demoNpub(), name:"Emil Dahl" };
       previewed.set(link, contact);
       const known = state.contacts.findIndex((c) => c.publicKey === contact.publicKey);
       if (known >= 0) state.contacts[known] = contact;
@@ -543,7 +543,7 @@ function demoChat(now: number): Chat {
   const expires = (sentAt: number) => sentAt + disappearAfter * 1000;
   return {
     id: randomHex(8),
-    contact: { publicKey: randomHex(32), name: "Astrid Holm" },
+    contact: { publicKey: randomHex(32), npub: demoNpub(), name:"Astrid Holm" },
     messages: [
       {
         id: randomHex(8),
@@ -592,7 +592,7 @@ function demoChat(now: number): Chat {
 function demoRadioChat(now: number): Chat {
   return {
     id: randomHex(8),
-    contact: { publicKey: randomHex(32), name: "Hanne Vang", meshes: ["meshCore"] },
+    contact: { publicKey: randomHex(32), npub: demoNpub(), name:"Hanne Vang", meshes: ["meshCore"] },
     messages: [
       {
         id: randomHex(8),
@@ -618,7 +618,7 @@ function demoInvitation(now: number, firstName: string): Invitation {
   const receivedAt = now - 4 * MINUTE;
   return {
     id: randomHex(8),
-    from: { publicKey: randomHex(32), name: "Karen Winther" },
+    from: { publicKey: randomHex(32), npub: demoNpub(), name:"Karen Winther" },
     receivedAt,
     messages: [
       {
@@ -677,6 +677,13 @@ function restore(storage: StorageLike | null): MockState | null {
     if (restored.account && typeof restored.account.about !== "string") restored.account.about = "";
     // Saved before accounts showed their npub (#129).
     if (restored.account && typeof restored.account.npub !== "string") restored.account.npub = demoNpub();
+    // Saved before contacts had one (#195). Someone can be in more than one place, with one key.
+    const npubs = new Map<string, string>();
+    const people = [...restored.contacts, ...restored.chats.map((c) => c.contact), ...restored.invitations.map((i) => i.from)];
+    for (const contact of people) {
+      if (typeof contact.npub !== "string") contact.npub = npubs.get(contact.publicKey) ?? demoNpub();
+      npubs.set(contact.publicKey, contact.npub);
+    }
     // Saved before accounts had a web link (#72), or with the older one (#174). The real core
     // makes the link anew each time it starts.
     if (restored.account) restored.account.shareLink = shareLink(restored.account.npub);

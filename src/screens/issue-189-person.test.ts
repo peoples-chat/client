@@ -20,7 +20,7 @@ const LINK = `https://on.peoples.chat/${NPUB}`;
 const TOKEN = "3f9a0c2e7b5d1a8c4e6f";
 
 const PHOTO = "data:image/jpeg;base64,/9j/4AAQ";
-const emil: Contact = { publicKey: "e".repeat(64), name: "Emil Dahl", photo: PHOTO };
+const emil: Contact = { publicKey: "e".repeat(64), npub: "npub1emil", name: "Emil Dahl", photo: PHOTO };
 const chatWithEmil: Chat = { id: "chat-1", contact: emil, messages: [], reach: "internet" };
 const requestFromEmil: Invitation = { id: "request-1", from: emil, receivedAt: 1, messages: [] };
 const nobody = { chats: [], invitations: [], contacts: [] };
@@ -63,7 +63,7 @@ describe("issue 189: what a link or code opens", () => {
     const html = renderToStaticMarkup(createElement(Person, { link: LINK, contact: emil }));
     expect(html).toContain(PHOTO);
     expect(html).toMatch(/data-testid="person-name"[^>]*>Emil Dahl</);
-    expect(html).toMatch(new RegExp(`data-testid="person-key"[^>]*>${emil.publicKey}<`));
+    expect(html).toMatch(new RegExp(`data-testid="person-key"[^>]*>${emil.npub}<`));
     expect(html).toContain('data-testid="person-add"');
     expect(html).toContain('data-testid="person-message"');
   });
@@ -133,7 +133,7 @@ describe("issue 189: Add to contacts and Message", () => {
   });
 
   it("lists a saved contact without a chat under New chat's contacts", () => {
-    const bea: Contact = { publicKey: "b".repeat(64), name: "Bea Holm" };
+    const bea: Contact = { publicKey: "b".repeat(64), npub: "npub1bea", name: "Bea Holm" };
     expect(contactRows([chatWithEmil], [emil, bea])).toEqual([
       { contact: bea },
       { contact: emil, chatId: "chat-1" },
@@ -179,7 +179,7 @@ describe("issue 189: someone the user knows, and the user", () => {
   });
 
   it("uses the name the device knows when the relays gave none", () => {
-    const pseudonym = { publicKey: emil.publicKey, name: "Brave Otter" };
+    const pseudonym = { publicKey: emil.publicKey, npub: emil.npub, name: "Brave Otter" };
     expect(personFrom({ ...nobody, chats: [chatWithEmil] }, pseudonym).contact).toEqual(emil);
     expect(personFrom({ ...nobody, invitations: [requestFromEmil] }, pseudonym).contact).toEqual(emil);
     expect(personFrom(nobody, pseudonym).contact).toEqual(pseudonym);

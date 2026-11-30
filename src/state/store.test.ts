@@ -14,7 +14,7 @@ const message = (id: string, sentAt: number, extra: Partial<Message> = {}): Mess
 
 const chat = (id: string, messages: Message[] = []): Chat => ({
   id,
-  contact: { publicKey: `key-${id}`, name: `Contact ${id}` },
+  contact: { publicKey: `key-${id}`, npub: `npub1${id}`, name: `Contact ${id}` },
   messages,
   reach: "internet",
 });
@@ -89,7 +89,7 @@ describe("applyEvent", () => {
     expect(applyEvent(next, { type: "messageChanged", chatId: "a", message: message("m3", 3) })).toBe(next);
 
     const incoming = message("m4", 6, { direction: "in", delivery: undefined });
-    const invitation = { id: "i1", from: { publicKey: "k", name: "Karen" }, receivedAt: 5, messages: [incoming] };
+    const invitation = { id: "i1", from: { publicKey: "k", npub: "npub1k", name: "Karen" }, receivedAt: 5, messages: [incoming] };
     const quoted = { ...incoming, replyTo: { messageId: "m0", direction: "out" as const, text: "Hi" } };
     const withInvitation = applyEvent(
       { ...state, invitations: [invitation] },
@@ -108,7 +108,7 @@ describe("applyEvent", () => {
   });
 
   it("adds a message to the invitation with that id, before it is accepted", () => {
-    const invitation = { id: "i1", from: { publicKey: "k", name: "Karen" }, receivedAt: 5, messages: [] };
+    const invitation = { id: "i1", from: { publicKey: "k", npub: "npub1k", name: "Karen" }, receivedAt: 5, messages: [] };
     const state = { ...ready([chat("a")]), invitations: [invitation] };
     const incoming = message("m1", 6, { direction: "in", delivery: undefined });
     const once = applyEvent(state, { type: "messageAdded", chatId: "i1", message: incoming });
@@ -173,25 +173,25 @@ describe("applyEvent", () => {
   });
 
   it("renames a contact in their chats and invitations", () => {
-    const invitation = { id: "i1", from: { publicKey: "key-b", name: "Contact b" }, receivedAt: 5, messages: [] };
+    const invitation = { id: "i1", from: { publicKey: "key-b", npub: "npub1b", name: "Contact b" }, receivedAt: 5, messages: [] };
     const state = { ...ready([chat("a"), chat("b")]), invitations: [invitation] };
-    const next = applyEvent(state, { type: "contactChanged", contact: { publicKey: "key-b", name: "Bea" } });
+    const next = applyEvent(state, { type: "contactChanged", contact: { publicKey: "key-b", npub: "npub1b", name: "Bea" } });
 
     expect(next.chats.map((c) => c.contact.name)).toEqual(["Contact a", "Bea"]);
     expect(next.chats[0]).toBe(state.chats[0]);
     expect(next.invitations[0].from.name).toBe("Bea");
-    expect(applyEvent(next, { type: "contactChanged", contact: { publicKey: "key-b", name: "Bea" } })).toBe(next);
-    expect(applyEvent(state, { type: "contactChanged", contact: { publicKey: "x", name: "Nobody" } })).toBe(state);
+    expect(applyEvent(next, { type: "contactChanged", contact: { publicKey: "key-b", npub: "npub1b", name: "Bea" } })).toBe(next);
+    expect(applyEvent(state, { type: "contactChanged", contact: { publicKey: "x", npub: "npub1x", name: "Nobody" } })).toBe(state);
   });
 
   it("takes a contact's new photo, and drops it again", () => {
     const state = ready([chat("b")]);
-    const withPhoto = { publicKey: "key-b", name: "Contact b", photo: "data:image/jpeg;base64,AA==" };
+    const withPhoto = { publicKey: "key-b", npub: "npub1b", name: "Contact b", photo: "data:image/jpeg;base64,AA==" };
     const next = applyEvent(state, { type: "contactChanged", contact: withPhoto });
 
     expect(next.chats[0].contact.photo).toBe(withPhoto.photo);
     expect(applyEvent(next, { type: "contactChanged", contact: { ...withPhoto } })).toBe(next);
-    const without = applyEvent(next, { type: "contactChanged", contact: { publicKey: "key-b", name: "Contact b" } });
+    const without = applyEvent(next, { type: "contactChanged", contact: { publicKey: "key-b", npub: "npub1b", name: "Contact b" } });
     expect(without.chats[0].contact.photo).toBeUndefined();
   });
 
@@ -244,7 +244,7 @@ describe("applyEvent", () => {
       type: "invitationReceived",
       invitation: {
         id: "inv",
-        from: { publicKey: "key-c", name: "Contact c" },
+        from: { publicKey: "key-c", npub: "npub1c", name: "Contact c" },
         receivedAt: 1,
         messages: [message("m1", 1, { direction: "in", delivery: undefined })],
       },
@@ -268,7 +268,7 @@ describe("applyEvent", () => {
     const withRequest = {
       ...on,
       invitations: [
-        { id: "inv", from: { publicKey: "key-x", name: "X" }, receivedAt: 1, messages: [message("r1", 1, { expiresAt: 5_000 })] },
+        { id: "inv", from: { publicKey: "key-x", npub: "npub1x", name: "X" }, receivedAt: 1, messages: [message("r1", 1, { expiresAt: 5_000 })] },
       ],
     };
     const gone = applyEvent(withRequest, { type: "messageRemoved", chatId: "inv", messageId: "r1" });
@@ -278,7 +278,7 @@ describe("applyEvent", () => {
 
   it("takes the mesh of a contact's radio", () => {
     const state = ready([chat("b")]);
-    const withRadio = { publicKey: "key-b", name: "Contact b", meshes: ["meshCore" as const] };
+    const withRadio = { publicKey: "key-b", npub: "npub1b", name: "Contact b", meshes: ["meshCore" as const] };
     const next = applyEvent(state, { type: "contactChanged", contact: withRadio });
 
     expect(next.chats[0].contact.meshes).toEqual(["meshCore"]);
@@ -287,7 +287,7 @@ describe("applyEvent", () => {
 
   it("takes when a contact's radio was last heard (issue 44)", () => {
     const state = ready([chat("b")]);
-    const heard = { publicKey: "key-b", name: "Contact b", lastHeard: 1795300000000 };
+    const heard = { publicKey: "key-b", npub: "npub1b", name: "Contact b", lastHeard: 1795300000000 };
     const next = applyEvent(state, { type: "contactChanged", contact: heard });
 
     expect(next.chats[0].contact.lastHeard).toBe(1795300000000);
@@ -319,7 +319,7 @@ describe("applyEvent", () => {
     const state = {
       ...ready([chat("a")]),
       account: { name: "Emil", about: "", publicKey: "k", npub: "npub1k", inviteLink: "peopleschat:x", shareLink: "https://peoples.chat/i#x" },
-      invitations: [{ id: "i1", from: { publicKey: "k2", name: "Karen" }, receivedAt: 5, messages: [] }],
+      invitations: [{ id: "i1", from: { publicKey: "k2", npub: "npub1k2", name: "Karen" }, receivedAt: 5, messages: [] }],
       relays: [relay("wss://a.example", "connected")],
     };
     expect(applyEvent(state, { type: "accountDeleted" })).toEqual({
@@ -332,7 +332,7 @@ describe("applyEvent", () => {
   });
 
   it("adds a chat and an invitation once, and removes the invitation", () => {
-    const invitation = { id: "i1", from: { publicKey: "k", name: "Karen" }, receivedAt: 5, messages: [] };
+    const invitation = { id: "i1", from: { publicKey: "k", npub: "npub1k", name: "Karen" }, receivedAt: 5, messages: [] };
     let state = applyEvent(ready(), { type: "chatAdded", chat: chat("a") });
     state = applyEvent(state, { type: "chatAdded", chat: chat("a") });
     state = applyEvent(state, { type: "invitationReceived", invitation });
@@ -348,7 +348,7 @@ describe("chatListItems", () => {
   it("lists requests and chats, newest first", () => {
     const state = {
       ...ready([chat("old", [message("m1", 10)]), chat("new", [message("m2", 30)])]),
-      invitations: [{ id: "i1", from: { publicKey: "k", name: "Karen" }, receivedAt: 20, messages: [] }],
+      invitations: [{ id: "i1", from: { publicKey: "k", npub: "npub1k", name: "Karen" }, receivedAt: 20, messages: [] }],
     };
     expect(chatListItems(state).map((item) => (item.kind === "chat" ? item.chat.id : item.invitation.id))).toEqual([
       "new",

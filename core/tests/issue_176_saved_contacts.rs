@@ -69,6 +69,7 @@ async fn issue_176_a_saved_contact_stays_on_the_device_and_opens_a_chat() {
         bea_contact,
         Contact {
             public_key: bea_account.public_key.clone(),
+            npub: bea_account.npub.clone(),
             name: "Bea Holm".to_owned(),
             photo: None,
             meshes: Vec::new(),

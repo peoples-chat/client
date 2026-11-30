@@ -48,6 +48,10 @@
   user-select: text;
 }
 
+.keyCopy {
+  padding-top: 8px;
+}
+
 .footer {
   display: flex;
   flex-direction: column;
