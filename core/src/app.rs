@@ -55,6 +55,8 @@ pub const MAX_NAME_CHARS: usize = 64;
 pub const MAX_ABOUT_CHARS: usize = 280;
 /// How often the core fetches its contacts' profiles again, for their new names (#93).
 const CONTACT_REFRESH: Duration = Duration::from_secs(5 * 60);
+/// How long the core waits before it tries the account's new relay lists again (#175).
+const RELAY_LIST_RETRY: Duration = Duration::from_secs(60);
 
 /// The protocol core. Clones share one core.
 #[derive(Clone)]
@@ -1063,7 +1065,37 @@ impl Core {
             Arc::downgrade(&self.inner),
             Arc::clone(&self.inner.expiry),
         ));
+        // Accounts made before #175 get the new relay lists, once relays take them.
+        let core = Arc::downgrade(&self.inner);
+        let account = account_hex.to_owned();
+        let relay_list_watcher = tokio::spawn(async move {
+            // The lists publish once; until the account uses them too, only that is tried again.
+            let mut renewed = false;
+            loop {
+                let Some(core) = upgrade(&core) else { return };
+                let messaging = &core.inner.messaging;
+                if !renewed {
+                    match messaging
+                        .renew_relay_lists(&account, messaging.previous_relays())
+                        .await
+                    {
+                        Ok(true) => renewed = true,
+                        Ok(false) => return,
+                        Err(error) => log::warn!("could not publish the new relay lists: {error}"),
+                    }
+                }
+                if renewed {
+                    match messaging.use_renewed_relay_lists(&account).await {
+                        Ok(()) => return,
+                        Err(error) => log::warn!("could not use the new relay lists yet: {error}"),
+                    }
+                }
+                drop(core);
+                tokio::time::sleep(RELAY_LIST_RETRY).await;
+            }
+        });
         let mut watchers = vec![
+            relay_list_watcher,
             chat_watcher,
             message_watcher,
             contact_watcher,
@@ -1989,6 +2021,8 @@ mod tests {
             profile_copies: Vec::new(),
             chat_media_servers: Vec::new(),
             lookup_relays: Vec::new(),
+            inbox_relays: Vec::new(),
+            previous_relays: Vec::new(),
         })
         .await
         .unwrap()
@@ -2167,7 +2201,7 @@ mod tests {
             shown[0],
             ("wss://relay.peoples.chat", RelayOperator::PeoplesChat)
         );
-        assert_eq!(shown.len(), 4);
+        assert_eq!(shown.len(), DEFAULT_RELAYS.len());
         assert!(
             shown[1..]
                 .iter()

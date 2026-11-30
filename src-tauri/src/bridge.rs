@@ -6,7 +6,8 @@ use peoples_chat_core::interface::{
     Account, Chat, CommandError, Contact, CoreEvent, Message, RadioStatus, SentInvite, Snapshot,
 };
 use peoples_chat_core::{
-    Core, DEFAULT_RELAYS, MessagingOptions, chat_media_servers, lookup_relays, profile_copy_relays,
+    Core, DEFAULT_RELAYS, MessagingOptions, chat_media_servers, inbox_relays, lookup_relays,
+    previous_relays, profile_copy_relays,
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_biometric::{AuthOptions, BiometricExt};
@@ -104,6 +105,9 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
     let relays = relays();
     log::info!("relays for new accounts: {}", relays.join(", "));
+    // On the public defaults, White Noise's inbox relays and ours (#175); else the same relays.
+    let inbox_relays = inbox_relays(&relays);
+    log::info!("inbox relays for new accounts: {}", inbox_relays.join(", "));
     if let Some(server) = MEDIA_SERVER {
         log::info!("media server for profile photos: {server}");
     }
@@ -129,6 +133,8 @@ fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
     if !lookup_relays.is_empty() {
         log::info!("people are also looked up on: {}", lookup_relays.join(", "));
     }
+    // On the public defaults, accounts made before #175 get the new lists once.
+    let renewed = previous_relays(&relays);
     let keys_in_file = keys_in_file();
     if keys_in_file {
         log::info!("account keys are kept in a file in the data folder, not in the keychain");
@@ -139,6 +145,7 @@ fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
             None => app.path().app_data_dir()?.join("core"),
         },
         relays,
+        inbox_relays,
         keychain_service: KEYCHAIN_SERVICE.to_owned(),
         keys_in_file,
         allow_loopback: cfg!(debug_assertions),
@@ -149,6 +156,7 @@ fn options<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MessagingOptions> {
         profile_copies,
         chat_media_servers,
         lookup_relays,
+        previous_relays: renewed,
     })
 }
 

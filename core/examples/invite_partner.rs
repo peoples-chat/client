@@ -46,6 +46,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         profile_copies: Vec::new(),
         chat_media_servers: Vec::new(),
         lookup_relays: Vec::new(),
+        inbox_relays: Vec::new(),
+        previous_relays: Vec::new(),
     })
     .await?;
     let mut events = core.subscribe();

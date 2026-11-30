@@ -25,11 +25,12 @@ mod vault;
 
 pub use app::{Core, MAX_ABOUT_CHARS, MAX_NAME_CHARS, MIN_EXPORT_PASSWORD_CHARS};
 pub use messaging::{
-    CHAT_MEDIA_SERVERS, CLIENT_NAME, ChatForm, ChatItem, ChatItems, ChatMembership, DEFAULT_RELAYS,
-    DirectChat, DirectChats, ExistingAccount, INVITE_TOKEN_KIND, InviteToken, Messaging,
-    MessagingError, MessagingOptions, NewAccount, PROJECT_RELAYS, RADIO_ADDRESS_KIND,
-    RadioAddressItem, RelayLink, RelayLinks, TextMessage, WHITE_NOISE_RELAYS, chat_media_servers,
-    lookup_relays, profile_copy_relays,
+    CHAT_MEDIA_SERVERS, CLIENT_NAME, ChatForm, ChatItem, ChatItems, ChatMembership,
+    DEFAULT_INBOX_RELAYS, DEFAULT_RELAYS, DirectChat, DirectChats, ExistingAccount,
+    INVITE_TOKEN_KIND, InviteToken, Messaging, MessagingError, MessagingOptions, NewAccount,
+    PREVIOUS_DEFAULT_RELAYS, PROJECT_RELAYS, RADIO_ADDRESS_KIND, RadioAddressItem, RelayLink,
+    RelayLinks, RelayLists, TextMessage, WHITE_NOISE_RELAYS, chat_media_servers, inbox_relays,
+    lookup_relays, previous_relays, profile_copy_relays,
 };
 pub use radio_store::Transmission;
 pub use reach::DOWN_AFTER;
