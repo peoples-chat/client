@@ -86,12 +86,37 @@ export function jpegDataUrl(jpeg: Uint8Array): string {
 }
 
 /**
+ * A link on the app's own scheme as the web link it stands for (#187): `peopleschat://npub1…` is
+ * `https://on.peoples.chat/npub1…`, the form the core reads. Null when nothing follows the
+ * scheme: then the link only opens the app. Any other link is itself.
+ */
+export function openedLink(url: string): string | null {
+  const own = /^peopleschat:\/*(.*)$/i.exec(url);
+  if (!own) return url;
+  return own[1] ? `https://on.peoples.chat/${own[1]}` : null;
+}
+
+/**
  * Calls `onLink` with each link that opened the app (#72): the one it started with, and each one
- * tapped while it runs. Only the phone apps open links.
+ * tapped while it runs. Phones open our web links, and phones and desktop the scheme
+ * `peopleschat` (#187). The browser preview opens none.
  */
 export async function followOpenedLinks(onLink: (url: string) => void): Promise<() => void> {
-  if (!inPhoneApp) return () => {};
+  if (!isTauri()) return () => {};
+  let heard = false;
+  function open(urls: string[]) {
+    for (const url of urls) {
+      const link = openedLink(url);
+      if (link !== null) onLink(link);
+    }
+  }
+  // Listening comes first, so that a link that arrives while the app starts is not missed. If one
+  // did, it is also what getCurrent gives, and it is not opened again.
+  const stop = await onOpenUrl((urls) => {
+    heard = true;
+    open(urls);
+  });
   const started = await getCurrent().catch(() => null);
-  for (const url of started ?? []) onLink(url);
-  return onOpenUrl((urls) => urls.forEach(onLink));
+  if (!heard) open(started ?? []);
+  return stop;
 }
