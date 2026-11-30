@@ -323,6 +323,11 @@ export interface Snapshot {
   relays: Relay[];
   /** The invitations the user sent, oldest first (#95). */
   invites: SentInvite[];
+  /**
+   * The contacts the user saved, with or without a chat, in the order they were saved (#176). Kept
+   * on this device only.
+   */
+  contacts: Contact[];
   radio: RadioStatus;
 }
 
@@ -369,8 +374,15 @@ export type CoreEvent =
   | { type: "relaysChanged"; relays: Relay[] }
   /** The user changed their profile (#93). */
   | { type: "accountChanged"; account: Account }
-  /** A contact's profile changed, for example their name. Applies to their chats and invitations (#93). */
+  /**
+   * A contact's profile changed, for example their name. Applies to their chats, invitations and
+   * saved contact (#93, #176).
+   */
   | { type: "contactChanged"; contact: Contact }
+  /** The user saved a contact, or saved them again (#176). Replaces the saved one with their key. */
+  | { type: "contactSaved"; contact: Contact }
+  /** The user removed a saved contact (#176). Their chats stay. */
+  | { type: "contactRemoved"; publicKey: string }
   /** The user sent an invitation, or the person used it (#95). */
   | { type: "inviteChanged"; invite: SentInvite }
   /** The radio was paired, connected or disconnected, or the switch that forces it changed (#40). */
@@ -415,6 +427,18 @@ export interface Core {
   createInvite(name: string): Promise<SentInvite>;
   /** Who an invite link is from, for someone who has no account yet (#95). */
   previewInvite(inviteLink: string): Promise<Contact>;
+  /**
+   * "Add to contacts" (#176): saves the person whose link, code or key this is, without starting a
+   * chat. Kept on this device only; nothing is published. Saving someone again updates them.
+   */
+  saveContact(inviteLink: string): Promise<Contact>;
+  /** Removes a saved contact (#176). Their chats stay. */
+  removeContact(publicKey: string): Promise<void>;
+  /**
+   * "Message" (#176): opens the direct chat with a saved contact, or with anyone the user has a
+   * chat or an invitation with, or starts it.
+   */
+  messageContact(publicKey: string): Promise<Chat>;
   /** Accepts an invitation. The chat it opens has the invitation's id. */
   acceptInvitation(invitationId: string): Promise<Chat>;
   /**

@@ -35,6 +35,7 @@ describe("mock core", () => {
       invitations: [],
       relays: [],
       invites: [],
+      contacts: [],
       radio: { forced: false, canPair: true },
     });
   });
@@ -373,6 +374,7 @@ describe("mock core", () => {
       invitations: [],
       relays: [],
       invites: [],
+      contacts: [],
       radio: { forced: false, canPair: true },
     });
 

@@ -92,6 +92,8 @@ interface MockState {
   chats: Chat[];
   invitations: Invitation[];
   invites: SentInvite[];
+  /** Contacts saved without a chat (#176). */
+  contacts: Contact[];
   /** Every message goes by radio: the switch for testing (#40). */
   forceRadio: boolean;
   /** The radio paired on one of the demo's ports (#24). */
@@ -195,6 +197,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
         invitations: state.invitations,
         relays: state.account ? demoRelays() : [],
         invites: state.invites,
+        contacts: state.contacts,
         radio: radioStatus(),
       });
     },
@@ -340,6 +343,40 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
       previewed.set(link, contact);
       return structuredClone(contact);
+    },
+
+    // As the core does (#176): kept on this device, and no chat starts.
+    async saveContact(inviteLink) {
+      const account = requireAccount();
+      const link = inviteLink.trim();
+      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
+      if (link === account.inviteLink) throw new CoreError("That is your own invite link.");
+      const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
+      previewed.set(link, contact);
+      const known = state.contacts.findIndex((c) => c.publicKey === contact.publicKey);
+      if (known >= 0) state.contacts[known] = contact;
+      else state.contacts.push(contact);
+      emit({ type: "contactSaved", contact });
+      return structuredClone(contact);
+    },
+
+    async removeContact(publicKey) {
+      requireAccount();
+      if (!state.contacts.some((c) => c.publicKey === publicKey)) return;
+      state.contacts = state.contacts.filter((c) => c.publicKey !== publicKey);
+      emit({ type: "contactRemoved", publicKey });
+    },
+
+    async messageContact(publicKey) {
+      requireAccount();
+      const known = state.chats.find((c) => c.contact.publicKey === publicKey && (c.state ?? "direct") === "direct");
+      if (known) return structuredClone(known);
+      const contact = state.contacts.find((c) => c.publicKey === publicKey);
+      if (!contact) throw new CoreError("This person is not in your contacts.");
+      const chat: Chat = { id: randomHex(8), contact, messages: [], reach: "internet" };
+      state.chats.push(chat);
+      emit({ type: "chatAdded", chat });
+      return structuredClone(chat);
     },
 
     async acceptInvitation(invitationId) {
@@ -593,6 +630,7 @@ function emptyState(): MockState {
     chats: [],
     invitations: [],
     invites: [],
+    contacts: [],
     forceRadio: false,
     pairedRadio: null,
     links: {},

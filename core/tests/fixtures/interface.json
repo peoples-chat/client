@@ -125,6 +125,13 @@
         "expiresAt": 1795904800000
       }
     ],
+    "contacts": [
+      {
+        "publicKey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+        "name": "Frida Nygaard",
+        "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+      }
+    ],
     "radio": {
       "paired": {
         "name": "Emil's radio",
@@ -322,6 +329,18 @@
         "meshes": ["meshCore"],
         "lastHeard": 1795300000000
       }
+    },
+    {
+      "type": "contactSaved",
+      "contact": {
+        "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299",
+        "name": "Jonas Kjær",
+        "meshes": ["meshCore"]
+      }
+    },
+    {
+      "type": "contactRemoved",
+      "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299"
     },
     {
       "type": "inviteChanged",

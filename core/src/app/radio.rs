@@ -570,8 +570,8 @@ impl Core {
         self.inner.radio_store.last_heard(&radio.key)
     }
 
-    /// Gives the contact's chats and invitations what is known of their radio, and emits
-    /// [`CoreEvent::ContactChanged`] if that changed anything.
+    /// Gives the contact's chats, invitations and saved contact (#176) what is known of their
+    /// radio, and emits [`CoreEvent::ContactChanged`] if that changed anything.
     fn contact_radio_changed(&self, contact: &str) {
         let meshes = self.contact_meshes(contact);
         let last_heard = self.contact_last_heard(contact);
@@ -579,12 +579,17 @@ impl Core {
             let mut state = self.state();
             let state = &mut *state;
             let mut changed = None;
-            let contacts = state.chats.iter_mut().map(|chat| &mut chat.contact).chain(
-                state
-                    .invitations
-                    .iter_mut()
-                    .map(|invitation| &mut invitation.from),
-            );
+            let contacts = state
+                .chats
+                .iter_mut()
+                .map(|chat| &mut chat.contact)
+                .chain(
+                    state
+                        .invitations
+                        .iter_mut()
+                        .map(|invitation| &mut invitation.from),
+                )
+                .chain(state.contacts.iter_mut());
             for known in contacts.filter(|known| known.public_key == contact) {
                 if known.meshes != meshes || known.last_heard != last_heard {
                     known.meshes = meshes.clone();

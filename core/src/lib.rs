@@ -19,6 +19,7 @@ mod private_file;
 pub mod radio;
 mod radio_store;
 mod reach;
+mod saved_contacts;
 mod transport;
 mod vault;
 

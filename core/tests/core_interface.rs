@@ -33,7 +33,7 @@ fn the_shared_json_matches_the_core_types() {
     }
     assert_eq!(
         kinds.len(),
-        18,
+        20,
         "the fixture needs one example of every event"
     );
 
@@ -63,6 +63,8 @@ fn kind(event: &CoreEvent) -> &'static str {
         CoreEvent::RelaysChanged { .. } => "relaysChanged",
         CoreEvent::AccountChanged { .. } => "accountChanged",
         CoreEvent::ContactChanged { .. } => "contactChanged",
+        CoreEvent::ContactSaved { .. } => "contactSaved",
+        CoreEvent::ContactRemoved { .. } => "contactRemoved",
         CoreEvent::InviteChanged { .. } => "inviteChanged",
         CoreEvent::RadioChanged { .. } => "radioChanged",
     }
