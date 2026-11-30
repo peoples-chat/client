@@ -4,7 +4,6 @@
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { SevereServiceError } from "webdriverio";
 import { freePort, notOurApp } from "./app-port.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -55,9 +54,12 @@ export const config: WebdriverIO.Config = {
   // back can't be explained (#194).
   afterTest: (_test, _context, result) => showFailure(result),
   afterHook: (_test, _context, result) => showFailure(result),
-  // Before each spec file: stops the run if the app to be driven isn't the one it started.
-  onWorkerStart: () => {
-    const problem = notOurApp(Number(process.env.TAURI_WEBDRIVER_PORT), process.pid);
-    if (problem) throw new SevereServiceError(problem);
+  // In each spec file's worker, which the run started, before it talks to the app: fails if the app
+  // isn't the one the run started. An error thrown here is only logged, so the worker exits.
+  beforeSession: () => {
+    const problem = notOurApp(Number(process.env.TAURI_WEBDRIVER_PORT), process.ppid);
+    if (!problem) return;
+    console.error(problem);
+    process.exit(1);
   },
 };

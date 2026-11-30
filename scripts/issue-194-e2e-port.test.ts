@@ -47,6 +47,8 @@ describe("issue #194: the e2e app's port", () => {
     const config = readFileSync("e2e/wdio.conf.ts", "utf8");
     expect(config).toMatch(/if \(!process\.env\.WDIO_WORKER_ID\) \{[^}]*TAURI_WEBDRIVER_PORT = String\(await freePort\(\)\)/);
     expect(config).not.toContain("4445");
+    // Checked in the worker, whose parent is the run, before it opens a session.
+    expect(config).toMatch(/beforeSession: \(\) => \{\s*const problem = notOurApp\([^;]*process\.ppid\);/);
   });
 
   it.runIf(hasLsof)("belongs to the app the run started", async () => {
