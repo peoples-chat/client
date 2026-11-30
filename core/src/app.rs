@@ -672,6 +672,7 @@ impl Core {
             name: profile
                 .name
                 .unwrap_or_else(|| marmot_app::default_profile_pseudonym(&invite.public_key_hex)),
+            npub: invite::contact_npub(&invite.public_key_hex),
             public_key: invite.public_key_hex,
             photo,
             meshes: Vec::new(),
@@ -1216,6 +1217,7 @@ impl Core {
         // Only a new contact looks for a photo; the refresh keeps it current after that.
         let contact = || Contact {
             public_key: contact_hex.to_owned(),
+            npub: invite::contact_npub(contact_hex),
             name: contact_name.clone(),
             photo: self.known_photo(contact_hex),
             meshes: self.contact_meshes(contact_hex),
@@ -2107,6 +2109,7 @@ mod tests {
             id: "chat".to_owned(),
             contact: Contact {
                 public_key: "dd".repeat(32),
+                npub: invite::contact_npub(&"dd".repeat(32)),
                 name: "Bea Holm".to_owned(),
                 photo: None,
                 meshes: Vec::new(),
