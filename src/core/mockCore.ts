@@ -4,6 +4,7 @@ import {
   MAX_ABOUT,
   MAX_NAME,
   MIN_EXPORT_PASSWORD,
+  OWN_LINK,
   RADIO_TEXT_LIMIT,
   type Account,
   type Chat,
@@ -141,6 +142,15 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
   function requireAccount(): Account {
     if (!state.account) throw new CoreError("Create an account first.");
     return state.account;
+  }
+
+  /** `text` as someone else's invite link, or the core's reason it isn't one. */
+  function othersInvite(text: string): string {
+    const link = text.trim();
+    if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
+    const own = state.account;
+    if (own && (link === own.inviteLink || link.split("#")[0] === own.shareLink)) throw new CoreError(OWN_LINK);
+    return link;
   }
 
   function chatById(chatId: string): Chat {
@@ -282,12 +292,13 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
     },
 
     async addContact(inviteLink) {
-      const account = requireAccount();
-      const link = inviteLink.trim();
-      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
-      if (link === account.inviteLink) throw new CoreError("That is your own invite link.");
+      requireAccount();
+      const link = othersInvite(inviteLink);
 
-      const known = state.chats.find((c) => c.id === state.links[link]);
+      const person = previewed.get(link)?.publicKey;
+      const known =
+        state.chats.find((c) => c.id === state.links[link]) ??
+        state.chats.find((c) => c.contact.publicKey === person && (c.state ?? "direct") === "direct");
       if (known) return structuredClone(known);
 
       let contact = previewed.get(link);
@@ -338,8 +349,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
     },
 
     async previewInvite(inviteLink) {
-      const link = inviteLink.trim();
-      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
+      const link = othersInvite(inviteLink);
       const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
       previewed.set(link, contact);
       return structuredClone(contact);
@@ -347,10 +357,8 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
 
     // As the core does (#176): kept on this device, and no chat starts.
     async saveContact(inviteLink) {
-      const account = requireAccount();
-      const link = inviteLink.trim();
-      if (!isInvite(link)) throw new CoreError(NAME_MESSAGE);
-      if (link === account.inviteLink) throw new CoreError("That is your own invite link.");
+      requireAccount();
+      const link = othersInvite(inviteLink);
       const contact = previewed.get(link) ?? { publicKey: randomHex(32), name: "Emil Dahl" };
       previewed.set(link, contact);
       const known = state.contacts.findIndex((c) => c.publicKey === contact.publicKey);

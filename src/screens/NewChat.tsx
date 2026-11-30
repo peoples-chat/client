@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { core } from "../core";
+import { core, type Chat, type Contact } from "../core";
 import { useNavigation } from "../navigation/Navigator";
 import { canScanQrCodes } from "../platform";
 import { useAppState } from "../state";
@@ -12,25 +12,42 @@ import { errorText } from "./shared";
 import styles from "./NewChat.module.css";
 
 /**
+ * The people to pick from, by name: everyone with a chat, and the contacts saved without a direct
+ * one (#189).
+ */
+export function contactRows(chats: Chat[], saved: Contact[]): { contact: Contact; chatId?: string }[] {
+  const direct = chats.filter((chat) => (chat.state ?? "direct") === "direct");
+  const withChat = new Set(direct.map((chat) => chat.contact.publicKey));
+  return [
+    ...chats.map((chat) => ({ contact: chat.contact, chatId: chat.id })),
+    ...saved.filter((contact) => !withChat.has(contact.publicKey)).map((contact) => ({ contact })),
+  ].sort((a, b) => a.contact.name.localeCompare(b.contact.name));
+}
+
+/**
  * Start a chat: paste an invite link or type a Nostr address (`name@domain`, #173), scan a QR
  * code, or pick a contact. Groups are in the design but not built yet, so they are disabled.
  */
-export function NewChat({ link: opened }: { link?: string }) {
-  const { chats } = useAppState();
+export function NewChat() {
+  const { chats, contacts: saved } = useAppState();
   const navigation = useNavigation();
-  const [link, setLink] = useState(opened ?? "");
+  const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasLink = link.trim().length > 0;
-  const contacts = [...chats].sort((a, b) => a.contact.name.localeCompare(b.contact.name));
+  const contacts = contactRows(chats, saved);
 
-  async function startFromLink(event?: FormEvent) {
+  function startFromLink(event?: FormEvent) {
     event?.preventDefault();
-    if (!hasLink || busy) return;
+    if (hasLink) void start(() => core.addContact(link));
+  }
+
+  async function start(open: () => Promise<Chat>) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const chat = await core.addContact(link);
+      const chat = await open();
       navigation.replace({ name: "chat", chatId: chat.id });
     } catch (e) {
       setError(errorText(e));
@@ -79,13 +96,17 @@ export function NewChat({ link: opened }: { link?: string }) {
           <>
             <SectionTitle>Contacts</SectionTitle>
             <ul className={styles.contacts} data-testid="new-chat-contacts">
-              {contacts.map((chat) => (
-                <li key={chat.id}>
+              {contacts.map(({ contact, chatId }) => (
+                <li key={chatId ?? contact.publicKey}>
                   <ContactRow
-                    name={chat.contact.name}
-                    tint={tintFor(chat.contact.name)}
-                    photo={chat.contact.photo}
-                    onClick={() => navigation.replace({ name: "chat", chatId: chat.id })}
+                    name={contact.name}
+                    tint={tintFor(contact.name)}
+                    photo={contact.photo}
+                    onClick={() =>
+                      chatId
+                        ? navigation.replace({ name: "chat", chatId })
+                        : void start(() => core.messageContact(contact.publicKey))
+                    }
                   />
                 </li>
               ))}
