@@ -5,6 +5,7 @@ import { useNavigation } from "../navigation/Navigator";
 import { canShare, photoBytes, share, UnreadablePhoto } from "../platform";
 import { useAppState } from "../state";
 import { Button } from "../ui/Button";
+import { CopyKey } from "../ui/CopyKey";
 import { TextField } from "../ui/fields";
 import { ProfilePhoto } from "../ui/ProfilePhoto";
 import { QrCode } from "../ui/QrCode";
@@ -85,16 +86,6 @@ export function Profile() {
  * app neither reads an nprofile nor opens peoples.chat links.
  */
 function PublicKeySection({ npub }: { npub: string }) {
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
-  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
-
-  async function copyNpub() {
-    setCopy(await copyPublicKey(npub, navigator.clipboard));
-    clearTimeout(resetTimer.current);
-    resetTimer.current = setTimeout(() => setCopy("idle"), 2000);
-  }
-
   return (
     <section className={styles.key} aria-labelledby="key-title" data-testid="profile-npub-section">
       <h2 id="key-title" className={styles.codeTitle}>
@@ -105,31 +96,10 @@ function PublicKeySection({ npub }: { npub: string }) {
         {npub}
       </p>
       <div className={styles.buttons}>
-        <Button
-          size="small"
-          variant="secondary"
-          onClick={copyNpub}
-          aria-live="polite"
-          data-testid="profile-npub-copy"
-        >
-          {copy === "copied" ? "Copied" : copy === "failed" ? "Could not copy" : "Copy"}
-        </Button>
+        <CopyKey npub={npub} testId="profile-npub-copy" />
       </div>
     </section>
   );
-}
-
-/** Hands the plain npub, and nothing else, to the clipboard (#129). */
-export async function copyPublicKey(
-  npub: string,
-  clipboard: Pick<Clipboard, "writeText">,
-): Promise<"copied" | "failed"> {
-  try {
-    await clipboard.writeText(npub);
-    return "copied";
-  } catch {
-    return "failed";
-  }
 }
 
 type PhotoState = { kind: "idle" } | { kind: "uploading" } | { kind: "removing" } | { kind: "failed"; message: string };

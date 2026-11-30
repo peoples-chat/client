@@ -4,6 +4,7 @@ import { useNavigation, type Navigation } from "../navigation/Navigator";
 import { useAppState } from "../state";
 import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
+import { CopyKey } from "../ui/CopyKey";
 import { Icon } from "../ui/Icon";
 import { firstName, tintFor } from "../ui/people";
 import { ScreenHeader } from "../ui/ScreenHeader";
@@ -148,8 +149,11 @@ export function PersonView({ person, busy, error, onAdd, onMessage }: PersonView
             Public key
           </h3>
           <p className={styles.keyText} data-testid="person-key">
-            {contact.publicKey}
+            {contact.npub}
           </p>
+          <div className={styles.keyCopy}>
+            <CopyKey npub={contact.npub} testId="person-key-copy" />
+          </div>
         </section>
       </main>
       <footer className={styles.footer}>

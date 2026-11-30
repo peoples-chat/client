@@ -5,8 +5,8 @@ import { createMockCore } from "../core/mockCore";
 import type { Chat, Contact } from "../core/types";
 import { applyEvent, createStore, fromSnapshot } from "./store";
 
-const bea: Contact = { publicKey: "b".repeat(64), name: "Bea Holm" };
-const emil: Contact = { publicKey: "e".repeat(64), name: "Emil Dahl" };
+const bea: Contact = { publicKey: "b".repeat(64), npub: "npub1bea", name: "Bea Holm" };
+const emil: Contact = { publicKey: "e".repeat(64), npub: "npub1emil", name: "Emil Dahl" };
 const chatWithBea: Chat = { id: "chat-1", contact: bea, messages: [], reach: "internet" };
 
 const ready = (contacts: Contact[], chats: Chat[] = []) =>

@@ -272,6 +272,7 @@ function sameAccount(a: Account, b: Account): boolean {
 function sameContact(a: Contact, b: Contact): boolean {
   return (
     a.publicKey === b.publicKey &&
+    a.npub === b.npub &&
     a.name === b.name &&
     a.photo === b.photo &&
     (a.meshes ?? []).join() === (b.meshes ?? []).join() &&

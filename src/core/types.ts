@@ -36,6 +36,8 @@ export interface Account {
 
 export interface Contact {
   publicKey: PublicKey;
+  /** The same key as an `npub1…`, as their own Profile shows it (#195). Opaque to the interface. */
+  npub: string;
   name: string;
   /** Their profile photo, small and square, as a `data:image/jpeg` URL (#94). */
   photo?: string;
