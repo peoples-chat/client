@@ -53,11 +53,12 @@ describe("issue 174: share links on on.peoples.chat", () => {
     expect(restored?.shareLink).toBe(`https://on.peoples.chat/${account.npub}`);
   });
 
-  it("keeps personal invitations on the older web link", async () => {
+  it("issue 188: makes personal invitations on the share link, with the token after the #", async () => {
     const core = createMockCore({ storage: null });
-    await core.createAccount("Emil Dahl");
+    const account = await core.createAccount("Emil Dahl");
     const invite = await core.createInvite("Sofie");
-    expect(invite.link).toMatch(/^https:\/\/peoples\.chat\/i#.+\/[0-9a-f]{20}$/);
+    expect(invite.link).toBe(`${account.shareLink}#${invite.id}`);
+    expect(invite.link).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[02-9ac-hj-np-z]{58}#[0-9a-f]{20}$/);
   });
 
   it("previews and starts a chat from every form in the demo", async () => {

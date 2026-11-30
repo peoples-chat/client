@@ -310,8 +310,8 @@ form White Noise takes, so pasting the link into White Noise for Android gives t
 it. The QR code still encodes `inviteLink` until it moves to the shared link (task 7 of the spike).
 
 - **The older shared link,** `https://peoples.chat/i#nprofile1…` (#72), is still read, as links already handed out
-  keep working. Personal invitations still make it ([Personal invitations](#personal-invitations)) until they move to
-  the new host (task 8 of the spike).
+  keep working. So are older personal invitations, `https://peoples.chat/i#nprofile1…/<token>`. The core no longer
+  makes either (#188).
 - **Opening the app from the new host** waits for the deep-link entry for `on.peoples.chat` (task 5 of the spike).
   What follows describes the older link, on `peoples.chat`.
 
@@ -327,17 +327,19 @@ it. The QR code still encodes `inviteLink` until it moves to the shared link (ta
   - Until the site serves the Android file, an emulator can approve the domain by hand: `adb shell pm
     set-app-links-user-selection --user cur --package chat.peoples.client true peoples.chat`.
   - `adb shell am start -a android.intent.action.VIEW -d 'https://peoples.chat/i#…'` then opens a link as a tap would.
-- **After the `#`, the key may be followed by `/` and a token:** a personal invitation's
-  ([Personal invitations](#personal-invitations)). On the new host, the token is the whole `#` part:
-  `https://on.peoples.chat/npub1…#<token>`.
+- **A personal invitation's token** ([Personal invitations](#personal-invitations)) is the whole `#` part on the new
+  host: `https://on.peoples.chat/npub1…#<token>`. On the older link it follows the key, after a `/`.
 
 ## Personal invitations
 
 **How they work** (#95). A personal invitation lands the person in a chat with the user, without a request, and needs
 no server.
 
-1. `createInvite(name)` makes one: `https://peoples.chat/i#nprofile1…/<token>`, with a random token. `name` is whom it
-   is for, and only the user sees it. The core keeps it in `invites.json` in the data folder; nothing else knows of it.
+1. `createInvite(name)` makes one: the shared link followed by `#` and a random token,
+   `https://on.peoples.chat/npub1…#<token>` (#188). Browsers don't send what follows the `#`, so the website never sees
+   the token. `name` is whom it is for, and only the user sees it. The core keeps the invitation in `invites.json` in
+   the data folder; nothing else knows of it. The link isn't kept, only the token, so an invitation made before #188 is
+   shared again, with Remind, as the new link. Its older link, `https://peoples.chat/i#nprofile1…/<token>`, still opens.
 2. Someone without an account opens the link. `previewInvite(link)` gives the inviter's name and photo from their
    profile; it needs no account.
 3. They create an account, and `addContact(link)` starts the chat. Their core then sends the token in the chat, as an

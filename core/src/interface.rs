@@ -341,7 +341,7 @@ pub struct SentInvite {
     pub id: String,
     /// Whom it is for. Only the user sees it.
     pub name: String,
-    /// The link to share: `https://peoples.chat/i#nprofile1…/<token>`.
+    /// The link to share: `https://on.peoples.chat/npub1…#<token>` (#188).
     pub link: String,
     /// Milliseconds since the Unix epoch.
     pub created_at: u64,

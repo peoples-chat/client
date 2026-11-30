@@ -11,13 +11,13 @@
 //! The link people share is a web link on `on.peoples.chat`, `https://on.peoples.chat/npub1…`
 //! (#174, decisions 1 and 3 of the #155 spike). Tapped on a phone with the app, it opens the app;
 //! without the app, it opens the person's page. It carries the `npub`, the form White Noise takes
-//! (#129), and no relay hints. A link may also be `https://on.peoples.chat/nprofile1…`, and an
-//! invitation's token goes after the `#`, which browsers don't send, so the website never sees
-//! it.
+//! (#129), and no relay hints. A link may also be `https://on.peoples.chat/nprofile1…`.
+//!
+//! A personal invitation's link (#95, #188) is the share link, a `#` and the token. Browsers
+//! don't send what follows the `#`, so the website never sees the token.
 //!
 //! The older web link, `https://peoples.chat/i#nprofile1…` (#72), with a personal invitation's
-//! token after a `/` (#95), is still read, and personal invitations still use it until they
-//! move to the new host.
+//! token after a `/` (#95), is no longer made, but still read.
 
 use marmot_app::AppError;
 use nostr::nips::nip19::{FromBech32, Nip19Profile};
@@ -36,9 +36,8 @@ const SHARE_LINK_PREFIXES: &[&str] = &[
     "http://on.peoples.chat/",
     "on.peoples.chat/",
 ];
-/// Our older web links (#72). The key follows the `#`. A personal invitation (#95) adds `/` and
-/// its token.
-const OLD_WEB_LINK: &str = "https://peoples.chat/i#";
+/// Our older web links (#72), only read. The key follows the `#`. An older personal invitation
+/// (#95) adds `/` and its token.
 const OLD_WEB_LINK_PREFIXES: &[&str] = &[
     "https://peoples.chat/i#",
     "https://peoples.chat/i/#",
@@ -98,11 +97,9 @@ pub fn share_link(public_key_hex: &str) -> Option<String> {
     npub(public_key_hex).map(|npub| format!("{SHARE_LINK}{npub}"))
 }
 
-/// A personal invitation's link (#95), still on the older web link:
-/// `https://peoples.chat/i#nprofile1…/<token>`, the invite link's key and hints and the token.
-pub fn personal_link(invite_link: &str, token: &str) -> String {
-    let reference = strip_prefix_ignoring_case(invite_link, "nostr:").unwrap_or(invite_link);
-    format!("{OLD_WEB_LINK}{reference}/{token}")
+/// A personal invitation's link (#95, #188): the inviter's [`share_link`], a `#` and the token.
+pub fn personal_link(share_link: &str, token: &str) -> String {
+    format!("{share_link}#{token}")
 }
 
 /// Reads an invite link, a scanned QR code or a pasted key.
@@ -405,10 +402,8 @@ mod tests {
             assert_eq!(invite.token, None, "{form}");
         }
 
-        // A personal invitation (#95) still makes and reads the older link with its token.
-        let personal = personal_link(&link, "3f9a0c2e7b5d1a8c4e6f");
-        assert_eq!(personal, format!("{old}/3f9a0c2e7b5d1a8c4e6f"));
-        let invite = parse(&personal).unwrap();
+        // A personal invitation (#95) made before #188 has its token after a `/`.
+        let invite = parse(&format!("{old}/3f9a0c2e7b5d1a8c4e6f")).unwrap();
         assert_eq!(invite.public_key_hex, key.hex);
         assert_eq!(invite.token.as_deref(), Some("3f9a0c2e7b5d1a8c4e6f"));
         assert_eq!(
@@ -428,6 +423,27 @@ mod tests {
             Err(InviteError::SecretKey)
         );
         assert_eq!(parse("https://peoples.chat/i#"), Err(InviteError::NotALink));
+    }
+
+    /// Issue #188: a personal invitation's link is the share link, `#` and the token, and reads
+    /// back.
+    #[test]
+    fn issue_188_personal_link_is_the_share_link_and_the_token() {
+        let key = new_key();
+        let token = "3f9a0c2e7b5d1a8c4e6f";
+        let link = personal_link(&share_link(&key.hex).unwrap(), token);
+        assert_eq!(
+            link,
+            format!("https://on.peoples.chat/{}#{token}", key.npub)
+        );
+        assert_eq!(
+            parse(&link).unwrap(),
+            Invite {
+                public_key_hex: key.hex,
+                relays: Vec::new(),
+                token: Some(token.to_owned()),
+            }
+        );
     }
 
     #[test]

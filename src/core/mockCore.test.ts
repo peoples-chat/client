@@ -267,7 +267,7 @@ describe("mock core", () => {
 
     const invite = await core.createInvite(" Sofie ");
     expect(invite.name).toBe("Sofie");
-    expect(invite.link).toMatch(/^https:\/\/peoples\.chat\/i#.+\/[0-9a-f]{20}$/);
+    expect(invite.link).toMatch(/^https:\/\/on\.peoples\.chat\/npub1.+#[0-9a-f]{20}$/);
     expect(events).toEqual([{ type: "inviteChanged", invite }]);
     expect((await core.load()).invites).toEqual([invite]);
     await expect(core.createInvite(" ")).rejects.toThrow("Enter a name.");
