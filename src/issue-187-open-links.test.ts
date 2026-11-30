@@ -18,24 +18,22 @@ const shell = vi.hoisted(() => ({
   inApp: true,
   started: null as string[] | null,
   startFails: false,
-  listener: null as ((event: { payload: string[] }) => void) | null,
+  listener: null as ((urls: string[]) => void) | null,
   whileAsking: null as (() => void) | null,
   calls: [] as string[],
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({
-  isTauri: () => shell.inApp,
-  invoke: async (command: string) => {
-    shell.calls.push(command);
+vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => shell.inApp, invoke: async () => undefined }));
+
+vi.mock("@tauri-apps/plugin-deep-link", () => ({
+  getCurrent: async () => {
+    shell.calls.push("getCurrent");
     shell.whileAsking?.();
     if (shell.startFails) throw new Error("not allowed");
     return shell.started;
   },
-}));
-
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: async (event: string, handler: (event: { payload: string[] }) => void) => {
-    shell.calls.push(`listen ${event}`);
+  onOpenUrl: async (handler: (urls: string[]) => void) => {
+    shell.calls.push("onOpenUrl");
     shell.listener = handler;
     return () => {
       shell.listener = null;
@@ -120,8 +118,8 @@ describe("issue 187: from the shell to the interface", () => {
     const { opened, stop } = await follow();
     expect(opened).toEqual([]);
 
-    shell.listener?.({ payload: [WEB_LINK] });
-    shell.listener?.({ payload: [`peopleschat://${NPUB}`] });
+    shell.listener?.([WEB_LINK]);
+    shell.listener?.([`peopleschat://${NPUB}`]);
     expect(opened).toEqual([WEB_LINK, WEB_LINK]);
 
     stop();
@@ -130,16 +128,16 @@ describe("issue 187: from the shell to the interface", () => {
 
   it("listens before it asks, so a link that arrives in between opens once", async () => {
     shell.started = [WEB_LINK];
-    shell.whileAsking = () => shell.listener?.({ payload: [WEB_LINK] });
+    shell.whileAsking = () => shell.listener?.([WEB_LINK]);
     const { opened } = await follow();
-    expect(shell.calls).toEqual(["listen deep-link://new-url", "plugin:deep-link|get_current"]);
+    expect(shell.calls).toEqual(["onOpenUrl", "getCurrent"]);
     expect(opened).toEqual([WEB_LINK]);
   });
 
   it("follows links even if the starting link can't be read", async () => {
     shell.startFails = true;
     const { opened } = await follow();
-    shell.listener?.({ payload: [WEB_LINK] });
+    shell.listener?.([WEB_LINK]);
     expect(opened).toEqual([WEB_LINK]);
   });
 
@@ -154,7 +152,7 @@ describe("issue 187: from the shell to the interface", () => {
   ])("opens %s as %s, from a closed and a running app", async (url, link) => {
     shell.started = [url];
     const { opened } = await follow();
-    shell.listener?.({ payload: [url] });
+    shell.listener?.([url]);
     expect(opened).toEqual([link, link]);
   });
 
