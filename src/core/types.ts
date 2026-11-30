@@ -231,7 +231,16 @@ export interface Relay {
   url: string;
   operator: RelayOperator;
   status: RelayStatus;
+  /** Which of the account's relay lists name it (#186): one, both, or neither, for one that was on them before. */
+  lists: RelayListKind[];
 }
+
+/**
+ * One of an account's two relay lists (#186).
+ * - `account`: account relays (kind 10002).
+ * - `inbox`: inbox relays (kind 10050).
+ */
+export type RelayListKind = "account" | "inbox";
 
 /** An invitation to a direct chat from someone who is not a contact yet. */
 export interface Invitation {

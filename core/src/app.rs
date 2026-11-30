@@ -16,16 +16,16 @@ use zeroize::Zeroizing;
 
 use crate::interface::{
     Account, Chat, ChatState, CommandError, Contact, CoreEvent, DeliveryState, Direction,
-    Invitation, Message, Placeholder, Quote, RadioIssue, Reach, Reaction, Relay, RelayOperator,
-    RelayStatus, Sender, SentInvite, Snapshot, Transport,
+    Invitation, Message, Placeholder, Quote, RadioIssue, Reach, Reaction, Relay, RelayListKind,
+    RelayOperator, RelayStatus, Sender, SentInvite, Snapshot, Transport,
 };
 use crate::invite;
 use crate::invites::{InviteRecord, Invites};
 use crate::known_chats::KnownChats;
 use crate::messaging::{
     self, ChatForm, ChatItem, DirectChat, EpochChange, InviteToken, Messaging, MessagingError,
-    MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, Removal, RemovedMessage,
-    TextMessage, UndeliveredInvitation, canonical_relay,
+    MessagingOptions, NewAccount, PROJECT_RELAYS, RelayLink, RelayLinks, RelayLists, Removal,
+    RemovedMessage, TextMessage, UndeliveredInvitation, canonical_relay,
 };
 use crate::nip05;
 use crate::outbox::Outbox;
@@ -963,6 +963,7 @@ impl Core {
         let relays = match self.inner.messaging.follow_relays(account_hex).await {
             Ok(relays) => {
                 *self.reach() = Reachability::new(&relays.current(), Instant::now());
+                self.read_relay_lists(account_hex);
                 Some(relays)
             }
             Err(error) => {
@@ -1041,6 +1042,8 @@ impl Core {
             loop {
                 let Some(core) = upgrade(&core) else { return };
                 core.refresh_contacts().await;
+                // The account's lists may have changed in another app (#186).
+                core.refresh_relay_lists();
                 drop(core);
                 tokio::time::sleep(CONTACT_REFRESH).await;
             }
@@ -1079,7 +1082,10 @@ impl Core {
                         .renew_relay_lists(&account, messaging.previous_relays())
                         .await
                     {
-                        Ok(true) => renewed = true,
+                        Ok(true) => {
+                            renewed = true;
+                            core.refresh_relay_lists();
+                        }
                         Ok(false) => return,
                         Err(error) => log::warn!("could not publish the new relay lists: {error}"),
                     }
@@ -1476,6 +1482,11 @@ impl Core {
     /// Takes the relays' connections as they are now, and updates each chat's reach with them.
     /// Returns when to look again.
     fn relays_changed(&self, links: &[RelayLink]) -> Option<Instant> {
+        // MDK reports the relays again when the lists change, too.
+        let account = self.state().account.clone();
+        if let Some(account) = account {
+            self.read_relay_lists(&account.public_key);
+        }
         let now = Instant::now();
         if self.reach().update(links, now) {
             log::info!("relays are back after an outage");
@@ -1489,6 +1500,24 @@ impl Core {
         self.refresh_reach(now)
     }
 
+    /// Takes the account's relay lists as MDK has them now, for [`Self::refresh_reach`] (#186).
+    /// They are local to this device; on an error the core keeps what it had.
+    fn read_relay_lists(&self, account_hex: &str) {
+        match self.inner.messaging.relay_lists(account_hex) {
+            Ok(lists) => self.reach().set_lists(&lists),
+            Err(error) => log::warn!("could not read the account's relay lists: {error}"),
+        }
+    }
+
+    /// Reads the account's relay lists, and tells the interface if they changed (#186).
+    fn refresh_relay_lists(&self) {
+        let account = self.state().account.clone();
+        if let Some(account) = account {
+            self.read_relay_lists(&account.public_key);
+            self.refresh_reach(Instant::now());
+        }
+    }
+
     /// Sets each chat's reach and each relay's status as they are at `now`, and emits
     /// [`CoreEvent::ReachChanged`] and [`CoreEvent::RelaysChanged`] for what changed. Returns
     /// when a closed connection next makes its relay count as gone.
@@ -1500,7 +1529,11 @@ impl Core {
         let now_epoch_ms = now_ms();
         let mut state = self.state();
         let reachability = self.reach();
-        let relays = relay_views(reachability.relays(now), PROJECT_RELAYS);
+        let relays = relay_views(
+            reachability.relays(now),
+            PROJECT_RELAYS,
+            reachability.lists(),
+        );
         if state.account.is_some() && state.relays != relays {
             state.relays = relays.clone();
             self.emit(CoreEvent::RelaysChanged { relays });
@@ -1749,12 +1782,25 @@ async fn watch_relays(core: Weak<Inner>, relays: RelayLinks, wake: Arc<tokio::sy
     }
 }
 
-/// The relays as an interface shows them, with who runs each: the `project`'s first, then the
-/// others. The sort keeps each group in the order it came, which is by address.
-fn relay_views(relays: Vec<(String, RelayStatus)>, project: &[&str]) -> Vec<Relay> {
+/// The relays as an interface shows them, with who runs each and which of `lists` name it: the
+/// `project`'s first, then the others. The sort keeps each group in the order it came, which is by
+/// address.
+fn relay_views(
+    relays: Vec<(String, RelayStatus)>,
+    project: &[&str],
+    lists: &RelayLists,
+) -> Vec<Relay> {
     let mut relays: Vec<Relay> = relays
         .into_iter()
         .map(|(url, status)| Relay {
+            lists: [
+                (RelayListKind::Account, &lists.account),
+                (RelayListKind::Inbox, &lists.inbox),
+            ]
+            .into_iter()
+            .filter(|(_, list)| list.contains(&url))
+            .map(|(kind, _)| kind)
+            .collect(),
             operator: if project.iter().any(|relay| canonical_relay(relay) == url) {
                 RelayOperator::PeoplesChat
             } else {
@@ -2156,7 +2202,11 @@ mod tests {
             ("wss://z.example".to_owned(), RelayStatus::Connecting),
         ];
         // However the project's list spells an address.
-        let views = relay_views(relays, &["wss://Relay.Peoples.Chat/"]);
+        let views = relay_views(
+            relays,
+            &["wss://Relay.Peoples.Chat/"],
+            &RelayLists::default(),
+        );
         let shown: Vec<_> = views
             .iter()
             .map(|relay| (relay.url.as_str(), relay.operator, relay.status))
@@ -2183,6 +2233,39 @@ mod tests {
         );
     }
 
+    /// #186: each relay says which of the account's lists name it, however they spell it. One that
+    /// neither names, such as an old default, says so.
+    #[test]
+    fn issue_186_each_relay_says_which_lists_name_it() {
+        let mut reach = Reachability::default();
+        reach.set_lists(&RelayLists {
+            account: vec![
+                "wss://A.example/".to_owned(),
+                "wss://both.example".to_owned(),
+            ],
+            inbox: vec![
+                "wss://both.example/".to_owned(),
+                "wss://in.example".to_owned(),
+            ],
+        });
+        let relays = ["a", "both", "in", "old"]
+            .map(|name| (format!("wss://{name}.example"), RelayStatus::Connected))
+            .to_vec();
+        let lists: Vec<_> = relay_views(relays, PROJECT_RELAYS, reach.lists())
+            .into_iter()
+            .map(|relay| relay.lists)
+            .collect();
+        assert_eq!(
+            lists,
+            [
+                vec![RelayListKind::Account],
+                vec![RelayListKind::Account, RelayListKind::Inbox],
+                vec![RelayListKind::Inbox],
+                vec![],
+            ]
+        );
+    }
+
     /// #90: on the default relays, Settings → Privacy → Relays and servers shows the project's
     /// relay first, as run by peoples.chat, and the three others as independent.
     #[test]
@@ -2192,7 +2275,7 @@ mod tests {
             .rev()
             .map(|relay| ((*relay).to_owned(), RelayStatus::Connected))
             .collect();
-        let views = relay_views(relays, PROJECT_RELAYS);
+        let views = relay_views(relays, PROJECT_RELAYS, &RelayLists::default());
         let shown: Vec<_> = views
             .iter()
             .map(|relay| (relay.url.as_str(), relay.operator))

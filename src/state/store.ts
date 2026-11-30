@@ -322,7 +322,13 @@ function samePreset(a?: RadioPreset, b?: RadioPreset): boolean {
 function sameRelays(a: Relay[], b: Relay[]): boolean {
   return (
     a.length === b.length &&
-    a.every((relay, i) => relay.url === b[i].url && relay.operator === b[i].operator && relay.status === b[i].status)
+    a.every(
+      (relay, i) =>
+        relay.url === b[i].url &&
+        relay.operator === b[i].operator &&
+        relay.status === b[i].status &&
+        relay.lists.join() === b[i].lists.join(),
+    )
   );
 }
 
