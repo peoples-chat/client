@@ -211,13 +211,14 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       if (state.account) throw new CoreError("This device already has an account.");
 
       const invite = randomHex(6);
+      const npub = demoNpub();
       const account: Account = {
         name: trimmed,
         about: "",
         publicKey: randomHex(32),
-        npub: demoNpub(),
+        npub,
         inviteLink: INVITE_PREFIX + invite,
-        shareLink: `https://peoples.chat/i#demo-invite-${invite}`,
+        shareLink: shareLink(npub),
       };
       const chat = demoChat(now());
       const radioChat = demoRadioChat(now());
@@ -314,7 +315,8 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       return structuredClone(chat);
     },
 
-    // The demo's links open nothing; the real core's are https://peoples.chat/i links (#95).
+    // The demo's links open nothing. As the real core's, they stay on the older web link,
+    // https://peoples.chat/i#…/<token> (#95), until personal invitations move to the new host.
     async createInvite(name) {
       const account = requireAccount();
       const trimmed = name.trim();
@@ -323,7 +325,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       const invite = {
         id,
         name: trimmed,
-        link: `${account.shareLink}/${id}`,
+        link: `https://peoples.chat/i#${account.inviteLink.replace(INVITE_PREFIX, "demo-invite-")}/${id}`,
         createdAt: now(),
         expiresAt: now() + 7 * 24 * 60 * MINUTE,
       };
@@ -625,13 +627,13 @@ function restore(storage: StorageLike | null): MockState | null {
       return null;
     }
     const restored = { ...emptyState(), ...state } as MockState;
-    // Saved before profiles had an about (#93) and accounts a web link (#72).
+    // Saved before profiles had an about (#93).
     if (restored.account && typeof restored.account.about !== "string") restored.account.about = "";
-    if (restored.account && typeof restored.account.shareLink !== "string") {
-      restored.account.shareLink = `https://peoples.chat/i#${restored.account.inviteLink.replace(INVITE_PREFIX, "demo-invite-")}`;
-    }
     // Saved before accounts showed their npub (#129).
     if (restored.account && typeof restored.account.npub !== "string") restored.account.npub = demoNpub();
+    // Saved before accounts had a web link (#72), or with the older one (#174). The real core
+    // makes the link anew each time it starts.
+    if (restored.account) restored.account.shareLink = shareLink(restored.account.npub);
     // Acknowledgement timers do not survive a reload, so settle anything still waiting, except
     // in a chat that can't be reached.
     for (const chat of restored.chats) {
@@ -655,6 +657,11 @@ function toBase64(bytes: Uint8Array): string {
 function randomBech32(length: number): string {
   const alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
   return Array.from(crypto.getRandomValues(new Uint8Array(length)), (b) => alphabet[b % 32]).join("");
+}
+
+/** The link to share, as the real core makes it (#174). */
+function shareLink(npub: string): string {
+  return `https://on.peoples.chat/${npub}`;
 }
 
 /** Looks like an npub, but is no key: the demo has none (#129). */

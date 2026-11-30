@@ -128,6 +128,11 @@ async fn an_account_is_created_kept_across_a_restart_and_deleted() {
         "{}",
         account.invite_link
     );
+    // Issue #174: the shared link is the same npub on on.peoples.chat.
+    assert_eq!(
+        account.share_link,
+        format!("https://on.peoples.chat/{}", account.npub)
+    );
     assert_eq!(
         next_event(&mut events).await,
         CoreEvent::AccountCreated {
