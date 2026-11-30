@@ -2,6 +2,7 @@
 // the real core. The link is NIP-19's example key, as in the #189 spec; Message is never tapped.
 import { mkdirSync } from "node:fs";
 import { $, browser, expect } from "@wdio/globals";
+import { headerBack } from "./back.ts";
 
 const EVIDENCE = "evidence/195";
 mkdirSync(EVIDENCE, { recursive: true });
@@ -68,7 +69,7 @@ describe("issue 195: a person's key as an npub on their profile", () => {
     await $('[data-testid="person-add"]').click();
     await $('[data-testid="person-saved"]').waitForDisplayed({ timeout: 60_000 });
     await expect($('[data-testid="person-key"]')).toHaveText(NPUB);
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
 
     await $('[data-testid="chats-new-chat"]').click();
     await $('[data-testid="new-chat-scan"]').click();
@@ -79,8 +80,8 @@ describe("issue 195: a person's key as an npub on their profile", () => {
     await $('[data-testid="person-saved"]').waitForDisplayed({ timeout: 60_000 });
     await expect($('[data-testid="person-key"]')).toHaveText(NPUB);
     await screenshots("contact");
-    await $('[data-testid="header-leading"]').click();
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
+    await headerBack();
   });
 
   // The data folder is shared by every spec in a run: leave it without an account, as found.
