@@ -28,8 +28,8 @@ export interface Account {
    */
   inviteLink: string;
   /**
-   * The same as a web link, `https://peoples.chat/i#nprofile1…`, for sharing: tapped on a phone,
-   * it opens the app (#72). Opaque to the interface.
+   * The same key as a web link, `https://on.peoples.chat/npub1…`, for sharing (#174): tapped on a
+   * phone, it opens the app (#72). Opaque to the interface.
    */
   shareLink: string;
 }
@@ -41,6 +41,11 @@ export interface Contact {
   photo?: string;
   /** The meshes their radios run, from their radio address records (#34). */
   meshes?: Mesh[];
+  /**
+   * When their MeshCore radio was last heard, in milliseconds since the Unix epoch (#44). Absent while it never was.
+   * It doesn't decide whether they can be reached.
+   */
+  lastHeard?: number;
 }
 
 /** A mesh network that radios run. */
@@ -157,7 +162,8 @@ export type ChatState = "direct" | "contactLeft" | "group" | "removed";
 /**
  * How a chat's messages can travel now (#43).
  * - `internet`: at least one of the chat's relays is connected.
- * - `radio`: no relay is reachable, but the contact's radio has been heard (#44).
+ * - `radio`: no relay is reachable, but the user's radio is connected and the contact's radio is on the same mesh and
+ *   preset (#44).
  * - `unreachable`: neither. Messages wait.
  */
 export type Reach = "internet" | "radio" | "unreachable";
@@ -199,10 +205,9 @@ export interface UndeliveredInvitation {
  * - `noContactRadio`: the contact hasn't shared a radio.
  * - `otherMesh`: the contact's radio runs another mesh.
  * - `otherPreset`: the contact's radio uses another region or preset.
- * - `notHeard`: the contact's radio hasn't been heard lately.
  * - `airtimeUsed`: the user's radio has used the airtime the app allows it for this hour (#51).
  */
-export type RadioIssue = "noRadio" | "noContactRadio" | "otherMesh" | "otherPreset" | "notHeard" | "airtimeUsed";
+export type RadioIssue = "noRadio" | "noContactRadio" | "otherMesh" | "otherPreset" | "airtimeUsed";
 
 /**
  * Who runs a relay (#88).
@@ -455,7 +460,8 @@ export interface Core {
   radioPorts(): Promise<RadioPort[]>;
   /**
    * Pairs the radio on the USB port `port` (#24): the core reads its key, name and settings, uses
-   * it from then on, and opens it again by itself after a restart. It never changes the radio.
+   * it from then on, and opens it again by itself after a restart. It never changes the radio's
+   * settings, but adds the contacts' radios to its contact list (#35).
    */
   pairRadio(port: string): Promise<RadioStatus>;
   /** Stops using the paired radio and forgets it (#24). Nothing on the radio changes. */

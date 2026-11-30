@@ -6,7 +6,7 @@ import { useAppState } from "../state";
 import { ActionRow, InfoRow, SectionTitle } from "../ui/rows";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import layout from "../ui/layout.module.css";
-import { errorText } from "./shared";
+import { errorText, RADIO_CHANGES } from "./shared";
 import styles from "./PairRadio.module.css";
 
 /**
@@ -53,7 +53,10 @@ export function PairRadio() {
       <main className={layout.scroll}>
         <p className={styles.intro}>
           Plug your MeshCore radio into this computer with a USB cable, then choose its port. It needs MeshCore's
-          companion firmware for USB. The app only reads the radio's settings, and never changes them.
+          companion firmware for USB.
+        </p>
+        <p className={styles.intro} data-testid="pair-radio-changes">
+          {RADIO_CHANGES}
         </p>
         {radio.paired && <p className={styles.intro}>The radio you choose takes the place of {radio.paired.name}.</p>}
         <SectionTitle>USB ports</SectionTitle>

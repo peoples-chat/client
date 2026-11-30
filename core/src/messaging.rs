@@ -378,7 +378,6 @@ fn text_message(account_hex: &str, record: &TimelineMessageRecord) -> Option<Tex
         &record.tags,
         record.media.as_ref(),
         record.source_epoch,
-        record.agent_text_stream.is_some(),
     );
     let text = match (&record.poll, &record.group_system) {
         (Some(poll), _) => poll.question.clone(),
@@ -421,13 +420,12 @@ fn placeholder(
     tags: &[Vec<String>],
     media: Option<&serde_json::Value>,
     source_epoch: Option<u64>,
-    agent_stream: bool,
 ) -> Option<Placeholder> {
     match kind {
+        // Since MDK 0.19 an agent's reply is an ordinary chat message: its live preview, which
+        // was another kind, is gone (#121).
         CHAT_KIND | THREAD_KIND => {
-            if agent_stream {
-                Some(Placeholder::Unsupported)
-            } else if tags
+            if tags
                 .iter()
                 .any(|tag| tag.first().is_some_and(|name| name == "sticker"))
             {
@@ -489,7 +487,6 @@ fn quote(account_hex: &str, record: &TimelineMessageRecord) -> Option<Quote> {
         &preview.tags,
         preview.media.as_ref(),
         preview.source_epoch,
-        preview.agent_text_stream.is_some(),
     );
     let text = match placeholder {
         Some(Placeholder::Unsupported) => String::new(),
@@ -983,6 +980,11 @@ impl Messaging {
         })
     }
 
+    /// Whether servers on the loopback interface are allowed ([`MessagingOptions::allow_loopback`]).
+    pub(crate) fn allows_loopback(&self) -> bool {
+        self.allow_loopback
+    }
+
     /// The store account keys are in.
     pub(crate) fn secret_store(&self) -> Arc<dyn AccountSecretStore> {
         self.secrets.clone()
@@ -1434,6 +1436,9 @@ impl Messaging {
 
     /// Sends an invitation's token in the chat `chat_id`, so that the inviter's app opens the
     /// chat without a request (#95).
+    ///
+    /// Like [`Self::send_text`], MDK stores it before this returns and publishes it in the
+    /// background (#121).
     pub async fn send_invite_token(
         &self,
         account_hex: &str,
@@ -1441,12 +1446,13 @@ impl Messaging {
         token: &str,
     ) -> Result<(), MessagingError> {
         self.runtime
-            .send_custom_event(
+            .submit_custom_event(
                 account_hex,
                 &group_id(chat_id)?,
                 INVITE_TOKEN_KIND,
                 Vec::new(),
                 token.to_owned(),
+                client_token(),
             )
             .await?;
         Ok(())
@@ -2228,11 +2234,10 @@ mod tests {
         assert_eq!(unread.placeholder, Some(Placeholder::ChatEvent));
         assert_eq!(unread.text, "");
 
-        // A kind nobody here knows, and an agent's stream: something came, its content unshown.
+        // A kind nobody here knows: something came, its content unshown.
         for with in [
             serde_json::json!({ "kind": 4_242, "plaintext": "{\"x\":1}" }),
             serde_json::json!({ "kind": 1_200, "plaintext": "" }),
-            serde_json::json!({ "agent_text_stream": { "status": "finalized" } }),
         ] {
             let message = shown(with).unwrap();
             assert_eq!(message.placeholder, Some(Placeholder::Unsupported));

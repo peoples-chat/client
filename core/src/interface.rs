@@ -29,8 +29,8 @@ pub struct Account {
     /// Link that other people open or scan to start a chat. The user's QR code encodes it. A
     /// NIP-21 `nostr:nprofile1…` URI: the public key and relay hints (#19).
     pub invite_link: String,
-    /// The same as a web link, `https://peoples.chat/i#nprofile1…`, for sharing: tapped on a
-    /// phone, it opens the app (#72).
+    /// The same key as a web link, `https://on.peoples.chat/npub1…`, for sharing (#174): tapped
+    /// on a phone, it opens the app (#72). It carries no relay hints.
     pub share_link: String,
 }
 
@@ -46,6 +46,10 @@ pub struct Contact {
     /// The meshes their radios run, from their radio address records (#34).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meshes: Vec<Mesh>,
+    /// When their MeshCore radio was last heard, in milliseconds since the Unix epoch (#44).
+    /// Absent while it never was. It doesn't decide whether they can be reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_heard: Option<u64>,
 }
 
 /// A mesh network that radios run (#34).
@@ -216,7 +220,8 @@ pub enum Reach {
     /// At least one of the chat's relays is connected.
     #[default]
     Internet,
-    /// No relay is reachable, but the contact's radio has been heard (#44).
+    /// No relay is reachable, but the user's radio is connected and the contact's radio is on
+    /// the same mesh and preset (#44).
     Radio,
     /// Neither path is available. Messages wait.
     Unreachable,
@@ -234,8 +239,6 @@ pub enum RadioIssue {
     OtherMesh,
     /// The contact's radio uses another region or preset.
     OtherPreset,
-    /// The contact's radio hasn't been heard lately.
-    NotHeard,
     /// The user's radio has used the airtime the app allows it for this hour (#51).
     AirtimeUsed,
 }
@@ -496,7 +499,8 @@ pub enum CoreEvent {
         message_id: String,
     },
     /// How a chat's messages can travel changed: its relays went away or came back, or the
-    /// contact's radio was heard or not any more (#44).
+    /// user's radio or the contact's radio records changed, or the hour's airtime ran out or came
+    /// back (#44, #51).
     ReachChanged {
         chat_id: String,
         reach: Reach,

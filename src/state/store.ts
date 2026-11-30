@@ -274,11 +274,12 @@ function sameContact(a: Contact, b: Contact): boolean {
     a.publicKey === b.publicKey &&
     a.name === b.name &&
     a.photo === b.photo &&
-    (a.meshes ?? []).join() === (b.meshes ?? []).join()
+    (a.meshes ?? []).join() === (b.meshes ?? []).join() &&
+    a.lastHeard === b.lastHeard
   );
 }
 
-/** Gives the contact their new name, photo and meshes in their chats, invitations and saved contact (#176). */
+/** Gives the contact their new name, photo, meshes and last heard in their chats, invitations and saved contact (#176). */
 function updateContact(state: AppState, contact: Contact): AppState {
   const outdated = (current: Contact) => current.publicKey === contact.publicKey && !sameContact(current, contact);
   if (

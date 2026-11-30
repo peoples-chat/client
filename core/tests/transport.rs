@@ -1,5 +1,5 @@
 //! Choosing the transport (#45): with no one touching a switch, Ada's messages go over the relay
-//! while it is reachable, by radio while it isn't and Bea's radio has been heard, and wait when
+//! while it is reachable, by radio while it isn't and the two radios match (#44), and wait when
 //! neither is the case. Bea's app keeps one copy of each, marked with how it came.
 
 mod support;
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use peoples_chat_core::Core;
 use peoples_chat_core::interface::{DeliveryState, Mesh, Message, RadioIssue, Reach, Transport};
-use peoples_chat_core::radio::MockMesh;
+use peoples_chat_core::radio::{MockMesh, Radio};
 use support::{Phone, TestRelay, WAIT, make_contacts, until};
 use tokio::time::Instant;
 
@@ -95,10 +95,8 @@ async fn each_message_takes_the_path_there_is() {
     bea.attach_radio(bea_radio.clone()).await.unwrap();
     knows_radio(&ada, &chat_id).await;
     knows_radio(&bea, &chat_id).await;
-    // Bea's radio announces itself, as radios do now and then.
-    bea_radio.advertise();
 
-    // The relay is there: the internet, although Bea's radio has been heard.
+    // The relay is there: the internet, although Bea could be reached by radio too.
     let online = ada.send_message(&chat_id, "Over the relay").await.unwrap();
     assert_eq!(online.transport, Transport::Internet);
     let received = message(&bea, &chat_id, &online.id).await;
@@ -119,14 +117,14 @@ async fn each_message_takes_the_path_there_is() {
     })
     .await;
 
-    // Bea's app heard Ada's radio in that message, so Bea's reply goes by radio too.
+    // Bea's reply goes by radio too.
     reach_becomes(&bea, &chat_id, Reach::Radio).await;
     let reply = bea.send_message(&chat_id, "Got it by radio").await.unwrap();
     assert_eq!(reply.transport, Transport::Radio);
     message(&ada, &chat_id, &reply.id).await;
 
-    // Once Bea's radio hasn't been heard for the window, Ada's message waits.
-    ada.set_radio_heard_window(Duration::from_millis(500));
+    // Once Ada's app has lost its link to its radio, Ada's message waits.
+    ada_radio.disconnect().await.unwrap();
     until("Ada's chat to be unreachable", || {
         ada.snapshot()
             .chats
@@ -134,7 +132,7 @@ async fn each_message_takes_the_path_there_is() {
             .any(|chat| {
                 chat.id == chat_id
                     && chat.reach == Reach::Unreachable
-                    && chat.radio_issue == Some(RadioIssue::NotHeard)
+                    && chat.radio_issue == Some(RadioIssue::NoRadio)
             })
             .then_some(())
     })

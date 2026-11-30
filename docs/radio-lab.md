@@ -53,7 +53,7 @@ apps can put them back.
 | Pairing (#24) | Each app pairs its radio, and warns about the preset unless it is EU/UK (Narrow) |
 | Address records (#34, #128) | Each app has the other's current record: its radio and its radio key |
 | Contacts (#35) | Each radio lists the other as a contact, added by its app before any advert |
-| Reachability (#44) | Neither contact is reachable by radio until their radio's advert is heard |
+| Reachability (#44) | Each contact is reachable by radio before anything was heard from their radio, and each app records when it hears the other radio's advert |
 | Messages (#40, #41) | A message each way arrives and is acknowledged within 60 s, with at most one retry |
 | Reconnecting (#24) | The second radio's serial port is closed for 5 s; the app opens it again by itself, and the next message arrives |
 

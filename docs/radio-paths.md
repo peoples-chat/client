@@ -258,8 +258,8 @@ settings, don't advertise by themselves within an hour.
 
 The prompted adverts at the end show that both radios were listening the whole time.
 
-**For #44:** a contact counts as reachable by radio only if their radio was heard within the window. Without adverts,
-that happens only when messages flow, so #44 must not count on an unprompted advert within its hour.
+**For #44:** without adverts, a radio is heard only when messages flow. So reach doesn't depend on having heard the
+contact's radio; the app only records when it last did ([radio.md](radio.md#last-heard)).
 
 **Supporting data: 22 minutes of frame logs.** The frame logs of the two path-spike runs above, which were back to
 back from 09:12:52 to 09:35:12 on 27 November 2026, hold no advert either. Both radios' links were open the whole

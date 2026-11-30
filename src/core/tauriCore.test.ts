@@ -215,7 +215,7 @@ describe("the JSON shared with the Rust core", () => {
       reachChanged: (next) =>
         expect(next.chats.map((c) => [c.reach, c.radioIssue])).toEqual([
           ["radio", undefined],
-          ["unreachable", "notHeard"],
+          ["unreachable", "otherPreset"],
         ]),
       // The fixture's chat-2 starts with its invitation undelivered, then learns why, then has it
       // delivered (#126).
@@ -232,10 +232,11 @@ describe("the JSON shared with the Rust core", () => {
       inviteChanged: (next) => expect(next.invites[0].joinedChatId).toBe("chat-1"),
       radioChanged: (next) => expect([next.radio.paired, next.radio.forced]).toEqual([undefined, true]),
       contactChanged: (next) =>
-        expect([next.invitations[0].from.name, next.invitations[0].from.photo?.slice(0, 23)]).toEqual([
-          "Karen W.",
-          "data:image/jpeg;base64,",
-        ]),
+        expect([
+          next.invitations[0].from.name,
+          next.invitations[0].from.photo?.slice(0, 23),
+          next.invitations[0].from.lastHeard,
+        ]).toEqual(["Karen W.", "data:image/jpeg;base64,", 1795300000000]),
       // A saved contact without a chat, then removed again (#176).
       contactSaved: (next) =>
         expect(next.contacts.map((c) => [c.name, c.meshes])).toEqual([

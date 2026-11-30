@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use nostr_sdk::prelude::{Client, Filter, Kind, PublicKey, ReqTarget};
 use peoples_chat_core::interface::{Contact, CoreEvent};
-use support::{Phone, TestRelay, WAIT, next_event, next_invitation};
+use support::{Phone, TestNip05, TestRelay, WAIT, next_event, next_invitation};
 
 /// What `author` published on the relay at `url` that names anyone: events that tag `named`, and
 /// the people in `author`'s follow, mute and follow-set lists. Read with a client that isn't MDK.
@@ -70,6 +70,7 @@ async fn issue_176_a_saved_contact_stays_on_the_device_and_opens_a_chat() {
             name: "Bea Holm".to_owned(),
             photo: None,
             meshes: Vec::new(),
+            last_heard: None,
         }
     );
     assert_eq!(
@@ -80,11 +81,16 @@ async fn issue_176_a_saved_contact_stays_on_the_device_and_opens_a_chat() {
     );
     let emil_contact = ada.save_contact(&emil_account.npub).await.unwrap();
     assert_eq!(emil_contact.name, "Emil Dahl");
-    // Saving someone again changes nothing about them, and adds nobody.
-    assert_eq!(
-        ada.save_contact(&bea_account.invite_link).await.unwrap(),
-        bea_contact
-    );
+    // Saving someone again, also by their address (#173), changes nothing about them, and adds
+    // nobody.
+    let domain = TestNip05::start().await;
+    domain.add("bea", &bea_account.public_key, std::slice::from_ref(&url));
+    for form in [
+        bea_account.invite_link.clone(),
+        format!("bea@{}", domain.domain()),
+    ] {
+        assert_eq!(ada.save_contact(&form).await.unwrap(), bea_contact);
+    }
     // Not one's own link.
     assert_eq!(
         ada.save_contact(&ada_account.invite_link)

@@ -282,6 +282,17 @@ describe("applyEvent", () => {
     expect(applyEvent(next, { type: "contactChanged", contact: { ...withRadio, meshes: ["meshCore"] } })).toBe(next);
   });
 
+  it("takes when a contact's radio was last heard (issue 44)", () => {
+    const state = ready([chat("b")]);
+    const heard = { publicKey: "key-b", name: "Contact b", lastHeard: 1795300000000 };
+    const next = applyEvent(state, { type: "contactChanged", contact: heard });
+
+    expect(next.chats[0].contact.lastHeard).toBe(1795300000000);
+    expect(applyEvent(next, { type: "contactChanged", contact: { ...heard } })).toBe(next);
+    const again = applyEvent(next, { type: "contactChanged", contact: { ...heard, lastHeard: 1795300060000 } });
+    expect(again.chats[0].contact.lastHeard).toBe(1795300060000);
+  });
+
   it("adds a sent invitation, and marks it used once, when the person joins", () => {
     const invite = { id: "t1", name: "Sofie", link: "https://peoples.chat/i#x/t1", createdAt: 1, expiresAt: 2 };
     const added = applyEvent(ready(), { type: "inviteChanged", invite });

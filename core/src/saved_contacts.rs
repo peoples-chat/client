@@ -129,21 +129,30 @@ impl SavedContacts {
         name: Option<&str>,
         picture: Option<&str>,
     ) -> bool {
-        let Some(known) = self.get(public_key) else {
+        // One lock throughout, so that a contact removed meanwhile doesn't come back.
+        let mut kept = self.read();
+        let Kept::Read(list) = &mut *kept else {
             return false;
         };
-        let updated = SavedContact {
-            name: name
-                .map(str::to_owned)
-                .unwrap_or_else(|| known.name.clone()),
-            picture: picture.map(str::to_owned),
-            ..known.clone()
+        let mut updated = list.clone();
+        let Some(known) = updated
+            .iter_mut()
+            .find(|contact| contact.public_key == public_key)
+        else {
+            return false;
         };
-        if updated == known {
+        if let Some(name) = name {
+            known.name = name.to_owned();
+        }
+        known.picture = picture.map(str::to_owned);
+        if updated == *list {
             return false;
         }
-        match self.save(updated) {
-            Ok(_) => true,
+        match self.write(&updated) {
+            Ok(()) => {
+                *list = updated;
+                true
+            }
             Err(error) => {
                 log::warn!("could not keep a contact's new profile: {error}");
                 false

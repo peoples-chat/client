@@ -8,10 +8,16 @@
 //! We also read the links other Marmot apps hand out: White Noise's `marmot://profile/<npub>`,
 //! and plain `npub`, `nprofile` or hex keys, with or without `nostr:`.
 //!
-//! The link people share is a web link, `https://peoples.chat/i#nprofile1…` (#72). Tapped on a
-//! phone with the app, it opens the app; without the app, it opens a page on peoples.chat. The
-//! key is in the fragment, which browsers don't send, so the website never sees it. The QR code
-//! keeps the `nostr:` form, which White Noise's scanners read.
+//! The link people share is a web link on `on.peoples.chat`, `https://on.peoples.chat/npub1…`
+//! (#174, decisions 1 and 3 of the #155 spike). Tapped on a phone with the app, it opens the app;
+//! without the app, it opens the person's page. It carries the `npub`, the form White Noise takes
+//! (#129), and no relay hints. A link may also be `https://on.peoples.chat/nprofile1…`, and an
+//! invitation's token goes after the `#`, which browsers don't send, so the website never sees
+//! it.
+//!
+//! The older web link, `https://peoples.chat/i#nprofile1…` (#72), with a personal invitation's
+//! token after a `/` (#95), is still read, and personal invitations still use it until they
+//! move to the new host.
 
 use marmot_app::AppError;
 use nostr::nips::nip19::{FromBech32, Nip19Profile};
@@ -23,9 +29,17 @@ const MAX_RELAY_HINTS_READ: usize = 5;
 /// Profile links of White Noise and other Marmot apps, matched without regard to case. The
 /// key follows the prefix; a query (`?from=qr`) or fragment after it is ignored.
 const PROFILE_LINK_PREFIXES: &[&str] = &["marmot://profile/", "whitenoise://profile/"];
-/// Our web links. The key follows the `#`. A personal invitation (#95) adds `/` and its token.
-const WEB_LINK: &str = "https://peoples.chat/i#";
-const WEB_LINK_PREFIXES: &[&str] = &[
+/// Our web links (#174). The key is the path; an invitation's token follows the `#`.
+const SHARE_LINK: &str = "https://on.peoples.chat/";
+const SHARE_LINK_PREFIXES: &[&str] = &[
+    "https://on.peoples.chat/",
+    "http://on.peoples.chat/",
+    "on.peoples.chat/",
+];
+/// Our older web links (#72). The key follows the `#`. A personal invitation (#95) adds `/` and
+/// its token.
+const OLD_WEB_LINK: &str = "https://peoples.chat/i#";
+const OLD_WEB_LINK_PREFIXES: &[&str] = &[
     "https://peoples.chat/i#",
     "https://peoples.chat/i/#",
     "http://peoples.chat/i#",
@@ -53,7 +67,11 @@ pub enum InviteError {
     Empty,
     #[error("That is your secret key. Never share it.")]
     SecretKey,
-    #[error("Finding people by name is not possible yet. Paste an invite link instead.")]
+    /// A name alone. A name with a domain, `name@domain`, is a Nostr address (#173): see
+    /// [`crate::nip05`].
+    #[error(
+        "To find someone by name, enter their address as name@domain, or paste an invite link."
+    )]
     Name,
     #[error("That is not an invite link.")]
     NotALink,
@@ -74,15 +92,17 @@ pub fn npub(public_key_hex: &str) -> Option<String> {
     key.to_bech32().ok()
 }
 
-/// The web link for sharing: the invite link's key and hints after `https://peoples.chat/i#`.
-pub fn web_link(invite_link: &str) -> String {
-    let reference = strip_prefix_ignoring_case(invite_link, "nostr:").unwrap_or(invite_link);
-    format!("{WEB_LINK}{reference}")
+/// The web link for sharing (#174): `https://on.peoples.chat/` and the account's `npub1…`.
+/// `None` if `public_key_hex` is not a public key.
+pub fn share_link(public_key_hex: &str) -> Option<String> {
+    npub(public_key_hex).map(|npub| format!("{SHARE_LINK}{npub}"))
 }
 
-/// A personal invitation's link (#95): the web link with the invitation's token after a `/`.
+/// A personal invitation's link (#95), still on the older web link:
+/// `https://peoples.chat/i#nprofile1…/<token>`, the invite link's key and hints and the token.
 pub fn personal_link(invite_link: &str, token: &str) -> String {
-    format!("{}/{token}", web_link(invite_link))
+    let reference = strip_prefix_ignoring_case(invite_link, "nostr:").unwrap_or(invite_link);
+    format!("{OLD_WEB_LINK}{reference}/{token}")
 }
 
 /// Reads an invite link, a scanned QR code or a pasted key.
@@ -133,18 +153,27 @@ fn without_profile_link(text: &str) -> (&str, Option<String>) {
             return (rest[..end].trim_end_matches('/'), None);
         }
     }
-    for prefix in WEB_LINK_PREFIXES {
+    for prefix in SHARE_LINK_PREFIXES {
+        if let Some(rest) = strip_prefix_ignoring_case(text, prefix) {
+            let (path, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+            let end = path.find(['/', '?']).unwrap_or(path.len());
+            return (&path[..end], token(fragment));
+        }
+    }
+    for prefix in OLD_WEB_LINK_PREFIXES {
         if let Some(rest) = strip_prefix_ignoring_case(text, prefix) {
             let end = rest.find(['/', '?', '&']).unwrap_or(rest.len());
-            let token = rest[end..]
-                .strip_prefix('/')
-                .map(|after| after.split(['/', '?', '&']).next().unwrap_or_default())
-                .filter(|token| is_token(token))
-                .map(str::to_ascii_lowercase);
+            let token = rest[end..].strip_prefix('/').and_then(token);
             return (&rest[..end], token);
         }
     }
     (text, None)
+}
+
+/// The token at the start of `text`, up to a `/`, `?` or `&`, if it looks like one.
+fn token(text: &str) -> Option<String> {
+    let token = text.split(['/', '?', '&']).next().unwrap_or_default();
+    is_token(token).then(|| token.to_ascii_lowercase())
 }
 
 /// What a token can look like: a few letters and digits. Anything else after the key is not a
@@ -218,36 +247,181 @@ mod tests {
         );
     }
 
+    /// Issue #174: the shared link is `https://on.peoples.chat/npub1…`, and reads back.
     #[test]
-    fn our_web_link_carries_the_same_key_and_relays() {
+    fn issue_174_share_link_is_the_npub_on_on_peoples_chat() {
+        // The npub example from NIP-19.
+        let hex = "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d";
+        let link = share_link(hex).unwrap();
+        assert_eq!(
+            link,
+            "https://on.peoples.chat/npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        );
+        assert_eq!(
+            parse(&link).unwrap(),
+            Invite {
+                public_key_hex: hex.to_owned(),
+                relays: Vec::new(),
+                token: None,
+            }
+        );
+        let key = new_key();
+        assert_eq!(
+            share_link(&key.hex).unwrap(),
+            format!("https://on.peoples.chat/{}", key.npub)
+        );
+        assert_eq!(share_link("not a key"), None);
+    }
+
+    /// Issue #174: the new links with an `npub` or an `nprofile`, with an invitation's token
+    /// after the `#`, as messengers and people pass them on.
+    #[test]
+    fn issue_174_reads_the_new_links_with_and_without_a_token() {
+        let key = new_key();
+        let nprofile = invite_link(
+            &key.hex,
+            &relays(&["wss://one.example", "wss://two.example"]),
+        )
+        .unwrap()
+        .trim_start_matches("nostr:")
+        .to_owned();
+        let hints = relays(&["wss://one.example", "wss://two.example"]);
+        let token = "3f9a0c2e7b5d1a8c4e6f";
+        let cases: Vec<(String, Vec<String>, Option<&str>)> = vec![
+            (
+                format!("https://on.peoples.chat/{}", key.npub),
+                vec![],
+                None,
+            ),
+            (
+                format!("https://on.peoples.chat/{nprofile}"),
+                hints.clone(),
+                None,
+            ),
+            (
+                format!("https://on.peoples.chat/{}#{token}", key.npub),
+                vec![],
+                Some(token),
+            ),
+            (
+                format!("https://on.peoples.chat/{nprofile}#{token}"),
+                hints.clone(),
+                Some(token),
+            ),
+            (
+                format!(
+                    " HTTPS://ON.PEOPLES.CHAT/{}#3F9A0C2E7B5D1A8C4E6F \n",
+                    key.npub
+                ),
+                vec![],
+                Some(token),
+            ),
+            (format!("http://on.peoples.chat/{}", key.npub), vec![], None),
+            (
+                format!("on.peoples.chat/{}#{token}", key.npub),
+                vec![],
+                Some(token),
+            ),
+            (
+                format!("https://on.peoples.chat/{}/", key.npub),
+                vec![],
+                None,
+            ),
+            (
+                format!("https://on.peoples.chat/{}?utm_source=x#{token}", key.npub),
+                vec![],
+                Some(token),
+            ),
+            (
+                format!("https://on.peoples.chat/{}/#{token}", key.npub),
+                vec![],
+                Some(token),
+            ),
+            // Something after the `#` that is not a token: the link still works without it.
+            (
+                format!("https://on.peoples.chat/{}#share", key.npub),
+                vec![],
+                None,
+            ),
+            (
+                format!("https://on.peoples.chat/{}#", key.npub),
+                vec![],
+                None,
+            ),
+        ];
+        for (form, relays, token) in cases {
+            let invite = parse(&form).unwrap_or_else(|error| panic!("{form}: {error}"));
+            assert_eq!(
+                invite,
+                Invite {
+                    public_key_hex: key.hex.clone(),
+                    relays,
+                    token: token.map(str::to_owned),
+                },
+                "{form}"
+            );
+        }
+
+        // A secret key in a new link is still recognised as one, and nothing else is a key.
+        let secret = Keys::generate().secret_key().to_bech32().unwrap();
+        assert_eq!(
+            parse(&format!("https://on.peoples.chat/{secret}")),
+            Err(InviteError::SecretKey)
+        );
+        for text in [
+            "https://on.peoples.chat/",
+            "https://on.peoples.chat/#3f9a0c2e7b5d1a8c4e6f",
+            "https://on.peoples.chat/npub1notakey",
+        ] {
+            assert_eq!(parse(text), Err(InviteError::NotALink), "{text}");
+        }
+    }
+
+    /// Issue #174: every older form of our web link still reads (#72, #95).
+    #[test]
+    fn issue_174_still_reads_the_older_web_links() {
         let key = new_key();
         let link = invite_link(
             &key.hex,
             &relays(&["wss://one.example", "wss://two.example"]),
         )
         .unwrap();
-        let web = web_link(&link);
-        assert_eq!(
-            web,
-            link.replace("nostr:", "https://peoples.chat/i#"),
-            "{web}"
-        );
-        assert_eq!(parse(&web).unwrap(), parse(&link).unwrap());
-
-        // As messengers and people pass it on, and with what #95 may add after the key.
         let nprofile = link.trim_start_matches("nostr:");
+        let old = format!("https://peoples.chat/i#{nprofile}");
+        assert_eq!(parse(&old).unwrap(), parse(&link).unwrap());
+
         for form in [
             format!("http://peoples.chat/i#{nprofile}"),
             format!("https://peoples.chat/i/#{nprofile}"),
             format!("HTTPS://PEOPLES.CHAT/i#{nprofile}"),
             format!("peoples.chat/i#{nprofile}"),
+            format!("peoples.chat/i/#{nprofile}"),
+            format!("http://peoples.chat/i/#{nprofile}"),
             format!(" https://peoples.chat/i#{nprofile}/7QK2M9 "),
             format!("https://peoples.chat/i#{}", key.npub),
         ] {
             let invite = parse(&form).unwrap_or_else(|error| panic!("{form}: {error}"));
             assert_eq!(invite.public_key_hex, key.hex, "{form}");
+            assert_eq!(invite.token, None, "{form}");
         }
-        // A secret key in a web link is still recognised as one.
+
+        // A personal invitation (#95) still makes and reads the older link with its token.
+        let personal = personal_link(&link, "3f9a0c2e7b5d1a8c4e6f");
+        assert_eq!(personal, format!("{old}/3f9a0c2e7b5d1a8c4e6f"));
+        let invite = parse(&personal).unwrap();
+        assert_eq!(invite.public_key_hex, key.hex);
+        assert_eq!(invite.token.as_deref(), Some("3f9a0c2e7b5d1a8c4e6f"));
+        assert_eq!(
+            parse(&format!(
+                "https://peoples.chat/i#{nprofile}/3F9A0C2E7B5D1A8C4E6F?x"
+            ))
+            .unwrap()
+            .token
+            .as_deref(),
+            Some("3f9a0c2e7b5d1a8c4e6f")
+        );
+
+        // A secret key in an older link is still recognised as one.
         let secret = Keys::generate().secret_key().to_bech32().unwrap();
         assert_eq!(
             parse(&format!("https://peoples.chat/i#{secret}")),

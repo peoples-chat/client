@@ -208,6 +208,10 @@ struct Data {
     /// Contact's account key → their radio, from their newest version 0 record.
     #[serde(default)]
     contacts: BTreeMap<String, RadioAddress>,
+    /// A contact's radio's public key, in lowercase hex → when it was last heard, in
+    /// milliseconds since the Unix epoch (#44).
+    #[serde(default)]
+    last_heard: BTreeMap<String, u64>,
     /// Oldest first.
     #[serde(default)]
     messages: Vec<RadioMessage>,
@@ -613,6 +617,22 @@ impl RadioStore {
                     .any(|known| known.key == radio)
             })
             .cloned()
+    }
+
+    /// When the radio with the public key `radio` was last heard, in milliseconds since the
+    /// Unix epoch (#44).
+    pub fn last_heard(&self, radio: &str) -> Option<u64> {
+        self.lock()
+            .last_heard
+            .get(&radio.to_ascii_lowercase())
+            .copied()
+    }
+
+    /// Keeps that the radio with the public key `radio` was heard at `at_ms`.
+    pub fn set_last_heard(&self, radio: &str, at_ms: u64) -> std::io::Result<()> {
+        let mut data = self.lock();
+        data.last_heard.insert(radio.to_ascii_lowercase(), at_ms);
+        self.save(&data)
     }
 
     /// Keeps `record`, a version 0 record, as the radio of the contact `contact`, unless the

@@ -9,7 +9,7 @@ import { Icon } from "../ui/Icon";
 import { ActionRow, SectionTitle, SwitchRow } from "../ui/rows";
 import { ScreenHeader } from "../ui/ScreenHeader";
 import layout from "../ui/layout.module.css";
-import { errorText } from "./shared";
+import { errorText, RADIO_CHANGES } from "./shared";
 import styles from "./RadioSettings.module.css";
 
 /**
@@ -83,14 +83,18 @@ export function RadioSettings() {
               {!paired.preset.expected && (
                 <p className={styles.warning} role="note">
                   This isn't the EU/UK (Narrow) preset that the app expects: 869.618 MHz, 62.5 kHz, spreading factor 8.
-                  The radio reaches only radios with its own settings. The app never changes them; the MeshCore app can.
+                  The radio reaches only radios with its own settings. You can change them in the MeshCore app.
                 </p>
               )}
             </>
           )}
         </section>
+        <p className={styles.changes} data-testid="radio-changes">
+          {RADIO_CHANGES}
+        </p>
         <ActionRow
           icon="plus"
+          testId="radio-pair"
           label={paired ? "Pair another radio" : "Pair a radio"}
           description={radio.canPair ? undefined : "Over USB on a computer, for now"}
           accent

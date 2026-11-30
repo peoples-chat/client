@@ -278,7 +278,7 @@ describe("mock core", () => {
     const link = "https://peoples.chat/i#nprofile1demo/0123456789abcdef0123";
     const from = await core.previewInvite(link);
     expect(from.name).toBe("Emil Dahl");
-    await expect(core.previewInvite("Emil Dahl")).rejects.toThrow("not an invite link");
+    await expect(core.previewInvite("Emil Dahl")).rejects.toThrow("enter their address as name@domain");
 
     await core.createAccount("Sofie");
     const chat = await core.addContact(link);
@@ -325,8 +325,17 @@ describe("mock core", () => {
   it("explains why a name or its own link cannot be added", async () => {
     const { core } = setup();
     const account = await core.createAccount("Emil");
-    await expect(core.addContact("Astrid Holm")).rejects.toThrow("Paste an invite link");
+    await expect(core.addContact("Astrid Holm")).rejects.toThrow("enter their address as name@domain");
+    await expect(core.addContact("Astrid Holm")).rejects.not.toThrow("not possible yet");
     await expect(core.addContact(account.inviteLink)).rejects.toThrow("your own invite link");
+  });
+
+  it("issue 173: adds a contact by name@domain, as the core does through NIP-05", async () => {
+    const { core } = setup();
+    await core.createAccount("Emil");
+    const from = await core.previewInvite("astrid@example.org");
+    const chat = await core.addContact(" astrid@example.org ");
+    expect(chat.contact).toEqual(from);
   });
 
   it("turns an accepted invitation into a chat with its messages", async () => {

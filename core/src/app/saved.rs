@@ -11,13 +11,12 @@ use crate::photo;
 use crate::saved_contacts::SavedContact;
 
 impl Core {
-    /// Saves the person whose link, QR code or key this is as a contact, without starting a
-    /// chat (#176). Their name and photo come from their profile, fetched now. Saving someone
-    /// again updates them. Emits [`CoreEvent::ContactSaved`].
+    /// Saves the person whose link, QR code, key or address this is as a contact, without
+    /// starting a chat (#176). Their name and photo come from their profile, fetched now. Saving
+    /// someone again updates them. Emits [`CoreEvent::ContactSaved`].
     pub async fn save_contact(&self, invite_link: &str) -> Result<Contact, CommandError> {
         let account = self.account()?;
-        let invite =
-            invite::parse(invite_link).map_err(|error| CommandError::new(error.to_string()))?;
+        let invite = self.read_invite(invite_link).await?;
         if invite.public_key_hex == account.public_key {
             return Err(CommandError::new("That is your own invite link."));
         }
@@ -45,6 +44,8 @@ impl Core {
         if let Some(url) = &picture {
             self.avatar_for(url).await;
         }
+        // The account may have been deleted meanwhile: then nothing is kept.
+        self.account()?;
         let saved = self
             .inner
             .saved_contacts
@@ -143,6 +144,7 @@ impl Core {
                 .and_then(|url| self.inner.avatars.get(url))
                 .map(|avatar| photo::data_url(&avatar)),
             meshes: self.contact_meshes(&saved.public_key),
+            last_heard: self.contact_last_heard(&saved.public_key),
         }
     }
 }
