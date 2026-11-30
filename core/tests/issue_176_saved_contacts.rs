@@ -6,9 +6,11 @@ mod support;
 
 use std::time::Duration;
 
+use image::codecs::jpeg::JpegEncoder;
+use image::{Rgb, RgbImage};
 use nostr_sdk::prelude::{Client, Filter, Kind, PublicKey, ReqTarget};
 use peoples_chat_core::interface::{Contact, CoreEvent};
-use support::{Phone, TestNip05, TestRelay, WAIT, next_event, next_invitation};
+use support::{Phone, TestBlossom, TestNip05, TestRelay, WAIT, next_event, next_invitation};
 
 /// What `author` published on the relay at `url` that names anyone: events that tag `named`, and
 /// the people in `author`'s follow, mute and follow-set lists. Read with a client that isn't MDK.
@@ -193,4 +195,46 @@ async fn issue_176_a_saved_contact_stays_on_the_device_and_opens_a_chat() {
     ada.delete_account().await.unwrap();
     assert!(ada.snapshot().contacts.is_empty());
     assert!(!ada_phone.data_dir().join("contacts.json").exists());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_176_a_saved_contact_keeps_their_photo() {
+    let _turn = support::take_turn().await;
+    let relay = TestRelay::start().await;
+    let media = TestBlossom::start().await;
+    let url = relay.url();
+    let ada_phone = Phone::new("ada-176-photo", &url);
+    let bea_phone = Phone::new("bea-176-photo", &url).with_media_server(&media.url());
+    let ada = ada_phone.start().await;
+    let bea = bea_phone.start().await;
+    ada.create_account("Ada Lund").await.unwrap();
+    let bea_account = bea.create_account("Bea Holm").await.unwrap();
+    ada.wait_until_published(WAIT).await.unwrap();
+    bea.wait_until_published(WAIT).await.unwrap();
+
+    let mut photo = Vec::new();
+    JpegEncoder::new(&mut photo)
+        .encode_image(&RgbImage::from_pixel(600, 600, Rgb([40, 90, 160])))
+        .unwrap();
+    bea.set_profile_photo(&photo).await.unwrap();
+
+    // The photo comes with the contact, without a chat.
+    let saved = ada.save_contact(&bea_account.npub).await.unwrap();
+    assert!(
+        saved
+            .photo
+            .as_deref()
+            .is_some_and(|photo| photo.starts_with("data:image/jpeg;base64,"))
+    );
+    assert!(ada.snapshot().chats.is_empty());
+
+    // It is there after a restart, also when neither the relay nor the photo's server answers.
+    ada.close().await.unwrap();
+    drop(ada);
+    drop(media);
+    drop(relay);
+    let ada = ada_phone.start().await;
+    assert_eq!(ada.snapshot().contacts, vec![saved]);
+    ada.close().await.unwrap();
+    bea.close().await.unwrap();
 }
