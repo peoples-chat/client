@@ -495,6 +495,9 @@ export const MAX_ABOUT = 280;
 /** The shortest password for a protected copy of the account key. */
 export const MIN_EXPORT_PASSWORD = 12;
 
+/** The core's message for the user's own link or address (docs/core-interface.md, Contacts and invitations). */
+export const OWN_LINK = "That is your own invite link.";
+
 /** A command failed for a reason the user can act on. The message is shown as it is. */
 export class CoreError extends Error {
   constructor(message: string) {

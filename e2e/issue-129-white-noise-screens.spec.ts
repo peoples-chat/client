@@ -83,9 +83,10 @@ describe("issue #129: screens White Noise users expect", () => {
     const code = `marmot://profile/${npub(OTHER_KEY_HEX)}`;
     await browser.execute((text) => (window as unknown as E2eWindow).peoplesChatE2eScan?.(text), code);
 
-    await expect($('[data-testid="scan-found"]')).toBeDisplayed({ wait: 30_000 });
-    await expect($('[data-testid="scan-found-name"]')).toHaveText(/\S/);
-    await expect($('[data-testid="scan-start-chat"]')).toBeEnabled();
+    // The person's profile (#189).
+    await expect($('[data-testid="person-name"]')).toBeDisplayed({ wait: 30_000 });
+    await expect($('[data-testid="person-name"]')).toHaveText(/\S/);
+    await expect($('[data-testid="person-message"]')).toBeEnabled();
     await browser.saveScreenshot(`${EVIDENCE}/scan-found.png`);
 
     // Nothing started: closing leaves New chat without contacts.

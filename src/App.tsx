@@ -11,6 +11,7 @@ import { InviteOne } from "./screens/InviteOne";
 import { MessageRequest } from "./screens/MessageRequest";
 import { NewChat } from "./screens/NewChat";
 import { PairRadio } from "./screens/PairRadio";
+import { Person } from "./screens/Person";
 import { Privacy } from "./screens/Privacy";
 import { Profile } from "./screens/Profile";
 import { RadioNotice } from "./screens/RadioNotice";
@@ -54,9 +55,11 @@ function ScreenView({ screen }: { screen: Screen }) {
     case "chat":
       return <ChatScreen chatId={screen.chatId} invited={screen.invited} />;
     case "newChat":
-      return <NewChat link={screen.link} />;
+      return <NewChat />;
     case "scan":
       return <Scan />;
+    case "person":
+      return <Person link={screen.link} contact={screen.contact} />;
     case "request":
       return <MessageRequest invitationId={screen.invitationId} />;
     case "settings":

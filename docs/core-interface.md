@@ -175,8 +175,9 @@ mistake.
 
 **Adding a contact:**
 
-- **A scanned code asks first** (#129). Scan shows who it is, with `previewInvite`, and calls `addContact` only when the
-  user taps Start, as a tapped link does and as White Noise opens the person's profile first.
+- **A scanned code or opened link asks first** (#129, #189). It opens the person's profile, with `previewInvite`. "Add to
+  contacts" there calls `saveContact`, and "Message" calls `addContact` with the link, so that a personal invitation's
+  token (#95) reaches the inviter. For the user's own link, the screen says so and offers the user's Profile.
 
 - **The chat opens at once**, with `chatAdded`. The other person gets an invitation in the background.
 - **With a contact the user already has**, it returns their chat.
@@ -215,7 +216,7 @@ messages in it still show "Sent" once a relay has them.
   contact. Try again.", and removing with "Could not remove the contact. Try again." Deleting the account removes it.
 - **Their names and photos stay current** with the refresh of contacts' profiles every 5 minutes, through
   `contactChanged`, and stay for when the relays can't be reached.
-- **`messageContact(publicKey)` is "Message".** It opens the direct chat with them, accepts their invitation, or starts
+- **`messageContact(publicKey)` is "Message"** without a link: New chat lists the saved contacts (#189). It opens the direct chat with them, accepts their invitation, or starts
   the chat with the saved relay hints, as `addContact` does. It also works for anyone the user has a chat or an
   invitation with; anyone else gets "This person is not in your contacts."
 - **`removeContact(publicKey)`** takes them out of `contacts` with `contactRemoved`. Their chats stay. Removing
@@ -314,8 +315,8 @@ it. The QR code still encodes `inviteLink` until it moves to the shared link (ta
   the new host (task 8 of the spike).
 - **With the app,** tapping a link opens the app: Android App Links and iOS universal links, through Tauri's
   deep-link plugin. That holds for `https://on.peoples.chat/npub1…` and `/nprofile1…` (#187), and for the older link.
-  The app opens New chat with the link filled in, so the user confirms before a chat starts. This works whether the
-  app was closed or running.
+  The app opens the person's profile, where the user adds or messages them (#189). This works whether the app was
+  closed or running.
 - **The app's own scheme,** `peopleschat://npub1…` (#187), opens the app on phones and on desktop, without a domain.
   It stands for the web link with the same key and token: the interface hands the core `https://on.peoples.chat/npub1…`
   instead. `peopleschat://` alone only opens the app. On macOS the scheme works for the bundled app. On Windows and
