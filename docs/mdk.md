@@ -184,6 +184,12 @@ on the screen that shows it.
   lists. The core tries again every minute until a relay takes them; one relay's acknowledgement per list is enough
   for MDK. An account where neither list is one of these sets is left alone. A build with relays of its own renews no
   account (`previous_relays`). Chats started before keep the relays they were founded with.
+
+  A renewed account listens on its new inbox relays straight away, without a restart. MDK's
+  `publish_account_relay_lists` doesn't tell the account's worker, which subscribed on the old lists at start, so the
+  core then calls `publish_key_package` (`use_renewed_relay_lists`): the worker reads the lists again, subscribes on
+  the new inbox relays, and sends the KeyPackage to the new account relays. If that fails, the core logs it and tries
+  again every minute; a restart also makes the account listen on them.
 - Building with `TAURI_PEOPLES_CHAT_RELAYS` (comma-separated) replaces both lists with those relays; see
   [core-interface.md](core-interface.md#running-the-app-with-the-real-core).
 

@@ -1143,6 +1143,10 @@ impl Messaging {
     /// account that still has any set in `previous` as either list, its account relays or its
     /// inbox relays (#175). Returns whether it published. An account with other lists keeps them,
     /// so this happens once. With `previous` empty it publishes nothing.
+    ///
+    /// MDK's worker for the account doesn't hear of the new lists from this: after `true`, call
+    /// [`Self::use_renewed_relay_lists`], so that the account listens on its new inbox relays
+    /// straight away and not only after a restart.
     pub async fn renew_relay_lists(
         &self,
         account_hex: &str,
@@ -1164,6 +1168,18 @@ impl Messaging {
             .await?;
         log::info!("the account's relay lists are the new defaults (#175)");
         Ok(true)
+    }
+
+    /// Makes the running account use the lists [`Self::renew_relay_lists`] published: it listens
+    /// on its new inbox relays, and its KeyPackage goes to its new account relays. Can be called
+    /// again after an error.
+    ///
+    /// MDK has no call that only does the first. Before it publishes a KeyPackage it reads the
+    /// account's lists again and subscribes on the inbox relays, so a publish that fails leaves
+    /// the account listening. Usually it sends the KeyPackage the account already has.
+    pub async fn use_renewed_relay_lists(&self, account_hex: &str) -> Result<(), MessagingError> {
+        self.runtime.publish_key_package(account_hex).await?;
+        Ok(())
     }
 
     /// The accounts on this device that can sign, with their profile names when known.

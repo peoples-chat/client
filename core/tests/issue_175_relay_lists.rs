@@ -37,6 +37,13 @@ fn set(relays: &[String]) -> BTreeSet<String> {
 
 /// The newest event of `kind` by `author` on `relay`, read by a client that is not MDK.
 async fn newest(relay: &str, author: &str, kind: Kind) -> Event {
+    find_newest(relay, author, kind)
+        .await
+        .unwrap_or_else(|| panic!("no kind {kind} on {relay}"))
+}
+
+/// As [`newest`], or `None` while there is no such event.
+async fn find_newest(relay: &str, author: &str, kind: Kind) -> Option<Event> {
     let client = Client::builder().build();
     client.add_relay(relay).await.unwrap();
     client.connect().await;
@@ -49,10 +56,19 @@ async fn newest(relay: &str, author: &str, kind: Kind) -> Event {
         .await
         .unwrap();
     client.disconnect().await;
-    events
-        .into_iter()
-        .max_by_key(|event| event.created_at)
-        .unwrap_or_else(|| panic!("no kind {kind} on {relay}"))
+    events.into_iter().max_by_key(|event| event.created_at)
+}
+
+/// Waits until an event of `kind` by `author` is on `relay`.
+async fn wait_for(relay: &str, author: &str, kind: Kind) {
+    let deadline = tokio::time::Instant::now() + support::WAIT;
+    while find_newest(relay, author, kind).await.is_none() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no kind {kind} on {relay} in time"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 /// The relays a relay-list event names.
@@ -385,6 +401,65 @@ async fn issue_175_the_core_renews_an_existing_account_when_it_starts() {
         set(&old)
     );
     plain.close().await.unwrap();
+}
+
+/// A renewed account listens on its new inbox relays straight away: without a restart, someone
+/// who knows only "White Noise's" relay, which the account did not use before, starts a chat with
+/// it. Its KeyPackage goes to the new account relays (#175, review of #184).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_175_a_renewed_account_receives_invitations_on_its_new_relays_without_a_restart() {
+    let _turn = support::take_turn().await;
+    support::use_mock_keychain();
+    let public = TestRelay::start().await;
+    let ours = TestRelay::start().await;
+    let white_noise = TestRelay::start().await;
+    // As the three relays before #154: none of them is on the new inbox list, and some are still
+    // account relays, so the KeyPackage can be found.
+    let old = [public.url()];
+    let relays = [ours.url(), white_noise.url(), public.url()];
+    let inbox = [white_noise.url()];
+    let data = tempfile::tempdir().unwrap();
+    let keychain = "chat.peoples.client.test-175-renewed";
+
+    let before = Core::start(options_on(data.path(), keychain, &old, &[]))
+        .await
+        .unwrap();
+    let hex = before.create_account("Vera Dal").await.unwrap().public_key;
+    before.wait_until_published(support::WAIT).await.unwrap();
+    before.close().await.unwrap();
+
+    let after = Core::start(MessagingOptions {
+        previous_relays: vec![old.to_vec()],
+        ..options_on(data.path(), keychain, &relays, &inbox)
+    })
+    .await
+    .unwrap();
+    wait_for(&white_noise.url(), &hex, Kind::RelayList).await;
+    wait_for(&white_noise.url(), &hex, Kind::InboxRelays).await;
+
+    let bea = OtherApp::start(
+        &white_noise.url(),
+        "chat.peoples.client.test-175-renewed-bea",
+        "Bea Holm",
+    )
+    .await;
+    let mut events = after.subscribe();
+    let group = bea
+        .runtime
+        .start_direct_conversation(&bea.account_hex, &hex)
+        .await
+        .unwrap();
+    let invitation = next_invitation(&mut events).await;
+    assert_eq!(invitation.id, group.to_string());
+    after.accept_invitation(&invitation.id).await.unwrap();
+
+    // The KeyPackage is on the new account relays too, not only on the one kept from before.
+    for relay in [ours.url(), white_noise.url()] {
+        wait_for(&relay, &hex, Kind::Custom(30443)).await;
+    }
+
+    bea.close().await;
+    after.close().await.unwrap();
 }
 
 /// White Noise looks a contact up only on its own relays (#22). With them on both lists, a

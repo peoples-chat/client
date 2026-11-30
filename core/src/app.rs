@@ -1025,15 +1025,26 @@ impl Core {
         let core = Arc::downgrade(&self.inner);
         let account = account_hex.to_owned();
         let relay_list_watcher = tokio::spawn(async move {
+            // The lists publish once; until the account uses them too, only that is tried again.
+            let mut renewed = false;
             loop {
                 let Some(core) = upgrade(&core) else { return };
                 let messaging = &core.inner.messaging;
-                match messaging
-                    .renew_relay_lists(&account, messaging.previous_relays())
-                    .await
-                {
-                    Ok(_) => return,
-                    Err(error) => log::warn!("could not publish the new relay lists: {error}"),
+                if !renewed {
+                    match messaging
+                        .renew_relay_lists(&account, messaging.previous_relays())
+                        .await
+                    {
+                        Ok(true) => renewed = true,
+                        Ok(false) => return,
+                        Err(error) => log::warn!("could not publish the new relay lists: {error}"),
+                    }
+                }
+                if renewed {
+                    match messaging.use_renewed_relay_lists(&account).await {
+                        Ok(()) => return,
+                        Err(error) => log::warn!("could not use the new relay lists yet: {error}"),
+                    }
                 }
                 drop(core);
                 tokio::time::sleep(RELAY_LIST_RETRY).await;
