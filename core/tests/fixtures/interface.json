@@ -108,12 +108,14 @@
       {
         "url": "wss://relay.peoples.chat",
         "operator": "peoplesChat",
-        "status": "connected"
+        "status": "connected",
+        "lists": ["account", "inbox"]
       },
       {
         "url": "wss://relay.example",
         "operator": "independent",
-        "status": "connecting"
+        "status": "connecting",
+        "lists": ["account"]
       }
     ],
     "invites": [
@@ -299,12 +301,14 @@
         {
           "url": "wss://relay.peoples.chat",
           "operator": "peoplesChat",
-          "status": "connected"
+          "status": "connected",
+          "lists": ["account", "inbox"]
         },
         {
           "url": "wss://relay.example",
           "operator": "independent",
-          "status": "unreachable"
+          "status": "unreachable",
+          "lists": []
         }
       ]
     },

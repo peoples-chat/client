@@ -7,7 +7,7 @@ mod support;
 use std::time::Duration;
 
 use peoples_chat_core::interface::{
-    CoreEvent, DeliveryState, Reach, Relay, RelayOperator, RelayStatus,
+    CoreEvent, DeliveryState, Reach, Relay, RelayListKind, RelayOperator, RelayStatus,
 };
 use peoples_chat_core::{Core, DOWN_AFTER};
 use support::{Phone, TestRelay, make_contacts, until};
@@ -46,6 +46,8 @@ fn only_relay(url: &str, status: RelayStatus) -> Vec<Relay> {
         url: url.to_owned(),
         operator: RelayOperator::Independent,
         status,
+        // Without inbox relays of their own, accounts have the same relay on both lists.
+        lists: vec![RelayListKind::Account, RelayListKind::Inbox],
     }]
 }
 

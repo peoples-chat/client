@@ -521,9 +521,9 @@ function checkedName(name: string): string {
  */
 function demoRelays(): Relay[] {
   return [
-    { url: "wss://relay.peoples.chat", operator: "peoplesChat", status: "connected" },
-    { url: "wss://relay.aarhus.example", operator: "independent", status: "connected" },
-    { url: "wss://relay.nordmesh.example", operator: "independent", status: "unreachable" },
+    { url: "wss://relay.peoples.chat", operator: "peoplesChat", status: "connected", lists: ["account", "inbox"] },
+    { url: "wss://relay.aarhus.example", operator: "independent", status: "connected", lists: ["account", "inbox"] },
+    { url: "wss://relay.nordmesh.example", operator: "independent", status: "unreachable", lists: ["account"] },
   ];
 }
 

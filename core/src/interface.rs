@@ -296,6 +296,19 @@ pub struct Relay {
     pub url: String,
     pub operator: RelayOperator,
     pub status: RelayStatus,
+    /// Which of the account's relay lists name it (#186): one, both, or neither, for a relay that
+    /// was on them before.
+    pub lists: Vec<RelayListKind>,
+}
+
+/// One of an account's two relay lists (#186).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RelayListKind {
+    /// Account relays (kind 10002).
+    Account,
+    /// Inbox relays (kind 10050).
+    Inbox,
 }
 
 /// Who runs a relay.

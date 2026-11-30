@@ -31,22 +31,22 @@ pub fn run() {
         .expect("failed to build the async runtime");
     tauri::async_runtime::set(Box::leak(Box::new(runtime)).handle().clone());
 
-    // The device unlock before a key export (#86): Android, iOS and macOS.
+    // The device unlock before a key export (#86): Android, iOS and macOS. Links that open the
+    // app: web links on phones (#72), the scheme peopleschat:// there and on desktop (#187).
     let builder = tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .build(),
         )
-        .plugin(tauri_plugin_biometric::init());
+        .plugin(tauri_plugin_biometric::init())
+        .plugin(tauri_plugin_deep_link::init());
 
-    // Scanning QR codes with the camera, the system share sheet, and opening
-    // https://peoples.chat/i links in the app (#72). All three are for iOS and Android only.
+    // Scanning QR codes with the camera, and the system share sheet: iOS and Android only.
     #[cfg(mobile)]
     let builder = builder
         .plugin(tauri_plugin_barcode_scanner::init())
-        .plugin(tauri_plugin_share_sheet::init())
-        .plugin(tauri_plugin_deep_link::init());
+        .plugin(tauri_plugin_share_sheet::init());
 
     // Desktop end-to-end tests (pnpm e2e): WebdriverIO drives the app through these.
     #[cfg(feature = "e2e")]

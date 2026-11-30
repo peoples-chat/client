@@ -105,7 +105,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | `Reaction` | `emoji`, `count`, `mine` |
 | `Invitation` | `id`, `from`, `receivedAt`, `messages` |
 | `SentInvite` | `id`, `name`, `link`, `createdAt`, `expiresAt`, `joinedChatId` (once used) |
-| `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`) |
+| `Relay` | `url`, `operator` (`peoplesChat`, `independent`), `status` (`connected`, `connecting`, `unreachable`), `lists` (of `account`, `inbox`; #186) |
 | `RadioStatus` | `paired` (optional: `name`, `publicKey`, `connection`, `port` (optional), `preset`), `forced`, `canPair` (optional) |
 | `RadioPreset` | `frequencyKhz`, `bandwidthHz`, `spreadingFactor`, `codingRate`, `expected` |
 | `RadioPort` | `path`, `description` (optional) |
@@ -312,21 +312,26 @@ it. The QR code still encodes `inviteLink` until it moves to the shared link (ta
 - **The older shared link,** `https://peoples.chat/i#nprofile1…` (#72), is still read, as links already handed out
   keep working. So are older personal invitations, `https://peoples.chat/i#nprofile1…/<token>`. The core no longer
   makes either (#188).
-- **Opening the app from the new host** waits for the deep-link entry for `on.peoples.chat` (task 5 of the spike).
-  What follows describes the older link, on `peoples.chat`.
-
-- **With the app,** tapping the link opens the app: Android App Links and iOS universal links, through Tauri's
-  deep-link plugin. The app opens New chat with the link filled in, so the user confirms before a chat starts. This
-  works whether the app was closed or running.
-- **Before there is an account,** the link waits, and New chat opens with it once the account exists.
-- **Without the app,** the link opens the page `peoples.chat/i` (the `peoples-chat/www` repository). It says how to
-  get the app and shows the key to paste. The key comes after the `#`, which browsers don't send.
-- **A phone opens the app only for a domain that vouches for it:**
-  - Android: `peoples.chat/.well-known/assetlinks.json`, with the certificate the app is signed with.
+- **With the app,** tapping a link opens the app: Android App Links and iOS universal links, through Tauri's
+  deep-link plugin. That holds for `https://on.peoples.chat/npub1…` and `/nprofile1…` (#187), and for the older link.
+  The app opens New chat with the link filled in, so the user confirms before a chat starts. This works whether the
+  app was closed or running.
+- **The app's own scheme,** `peopleschat://npub1…` (#187), opens the app on phones and on desktop, without a domain.
+  It stands for the web link with the same key and token: the interface hands the core `https://on.peoples.chat/npub1…`
+  instead. `peopleschat://` alone only opens the app. On macOS the scheme works for the bundled app. On Windows and
+  Linux it starts a second copy of a running app.
+- **Before there is an account,** a link opens the screen for someone who was invited (#95).
+- **Without the app,** the older link opens the page `peoples.chat/i` (the `peoples-chat/www` repository). It says how
+  to get the app and shows the key to paste. The key comes after the `#`, which browsers don't send. The page for the
+  new host is task 2 of the spike.
+- **A phone opens the app for a web link only if the domain vouches for it:**
+  - Android: `/.well-known/assetlinks.json` on `peoples.chat` and on `on.peoples.chat`, with the certificate the app is
+    signed with. The one on `on.peoples.chat` waits for its hosting.
   - iOS: `apple-app-site-association`, which names the app by its Apple team ID, so it waits for #61.
-  - Until the site serves the Android file, an emulator can approve the domain by hand: `adb shell pm
-    set-app-links-user-selection --user cur --package chat.peoples.client true peoples.chat`.
-  - `adb shell am start -a android.intent.action.VIEW -d 'https://peoples.chat/i#…'` then opens a link as a tap would.
+  - Until the sites serve the Android file, an emulator can approve the domains by hand: `adb shell pm
+    set-app-links-user-selection --user cur --package chat.peoples.client true peoples.chat on.peoples.chat`.
+  - `adb shell am start -a android.intent.action.VIEW -d 'https://on.peoples.chat/npub1…'` then opens a link as a tap
+    would.
 - **A personal invitation's token** ([Personal invitations](#personal-invitations)) is the whole `#` part on the new
   host: `https://on.peoples.chat/npub1…#<token>`. On the older link it follows the key, after a `/`.
 
@@ -615,11 +620,14 @@ The snapshot lists the account's relays, and `relaysChanged` carries all of them
   - `connected`;
   - `connecting` while the connection opens, or during a drop shorter than 10 seconds;
   - `unreachable` once it has stayed closed for 10 seconds, the same wait as a chat's [reach](#reach).
+- `lists`: which of the account's relay lists name it (#186): `account` (kind 10002), `inbox` (kind 10050), both, or
+  none. MDK still reports a relay that was on the lists before, such as an old default; that one has none.
 
 The project's relays come first, then the others, each by address. Without an account the list is empty.
 
-**What the interface shows.** Settings → Privacy → Relays and servers lists each relay's address without `wss://`, who
-runs it and its status, with "Not reachable" in red. Blocking the relay on the Mac (below) shows it. Adding a relay, and
+**What the interface shows.** Settings → Privacy → Relays and servers shows the account relays and the inbox relays as
+two lists, each with a sentence or two on what it is for (#186). A relay on both is in both; one on neither isn't
+shown. Each row has the relay's address without `wss://`, who runs it and its status, with "Not reachable" in red. Blocking the relay on the Mac (below) shows it. Adding a relay, and
 the media and notification servers, aren't built yet; the mock shows the design's three relays.
 
 ## Key export
