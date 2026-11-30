@@ -26,14 +26,15 @@ async fn an_invitation_opens_the_chat_once() {
     let mut ada_events = ada.subscribe();
     let invite = ada.create_invite(" Bea ").await.unwrap();
     assert_eq!(invite.name, "Bea");
-    // Personal invitations keep the older web link until they move to the new host (#174).
+    // The link is the share link, a `#` and the token (#188).
+    assert_eq!(
+        invite.link,
+        format!("{}#{}", ada_account.share_link, invite.id)
+    );
     assert!(
-        invite.link.starts_with(&format!(
-            "{}/",
-            ada_account
-                .invite_link
-                .replace("nostr:", "https://peoples.chat/i#")
-        )),
+        invite
+            .link
+            .starts_with(&format!("https://on.peoples.chat/{}#", ada_account.npub)),
         "{}",
         invite.link
     );
@@ -112,4 +113,53 @@ async fn an_invitation_opens_the_chat_once() {
     ada.close().await.unwrap();
     bea.close().await.unwrap();
     cid.close().await.unwrap();
+}
+
+/// Issue #188: an invitation's link handed out before the links moved to on.peoples.chat,
+/// `https://peoples.chat/i#nprofile1…/<token>`, still previews and opens the chat.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn issue_188_an_older_invitation_link_still_opens_the_chat() {
+    let _turn = support::take_turn().await;
+    let relay = TestRelay::start().await;
+    let url = relay.url();
+    let ada_phone = Phone::new("old-invites-ada", &url);
+    let bea_phone = Phone::new("old-invites-bea", &url);
+    let ada = ada_phone.start().await;
+    let bea = bea_phone.start().await;
+    let ada_account = ada.create_account("Ada Lund").await.unwrap();
+    ada.wait_until_published(support::WAIT).await.unwrap();
+
+    // The token is the same as ever; only the link around it is the older one.
+    let invite = ada.create_invite("Bea").await.unwrap();
+    let nprofile = ada_account.invite_link.strip_prefix("nostr:").unwrap();
+    let older_link = format!("https://peoples.chat/i#{nprofile}/{}", invite.id);
+
+    let from = bea.preview_invite(&older_link).await.unwrap();
+    assert_eq!(from.name, "Ada Lund");
+    assert_eq!(from.public_key, ada_account.public_key);
+
+    bea.create_account("Bea Holm").await.unwrap();
+    bea.wait_until_published(support::WAIT).await.unwrap();
+    let chat = bea.add_contact(&older_link).await.unwrap();
+
+    until("Ada's chat with Bea", || {
+        ada.snapshot()
+            .chats
+            .iter()
+            .any(|known| known.id == chat.id)
+            .then_some(())
+    })
+    .await;
+    let snapshot = ada.snapshot();
+    assert!(
+        snapshot.invitations.is_empty(),
+        "{:?}",
+        snapshot.invitations
+    );
+    assert_eq!(
+        snapshot.invites[0].joined_chat_id.as_deref(),
+        Some(&*chat.id)
+    );
+    ada.close().await.unwrap();
+    bea.close().await.unwrap();
 }

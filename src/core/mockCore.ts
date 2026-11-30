@@ -318,8 +318,8 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       return structuredClone(chat);
     },
 
-    // The demo's links open nothing. As the real core's, they stay on the older web link,
-    // https://peoples.chat/i#…/<token> (#95), until personal invitations move to the new host.
+    // The demo's links open nothing. As the real core's, they are the share link, a # and the
+    // token (#95, #188).
     async createInvite(name) {
       const account = requireAccount();
       const trimmed = name.trim();
@@ -328,7 +328,7 @@ export function createMockCore(options: MockCoreOptions = {}): Core {
       const invite = {
         id,
         name: trimmed,
-        link: `https://peoples.chat/i#${account.inviteLink.replace(INVITE_PREFIX, "demo-invite-")}/${id}`,
+        link: `${account.shareLink}#${id}`,
         createdAt: now(),
         expiresAt: now() + 7 * 24 * 60 * MINUTE,
       };

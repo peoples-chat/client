@@ -1819,7 +1819,7 @@ fn invite_view(account: &Account, record: &InviteRecord) -> SentInvite {
     SentInvite {
         id: record.token.clone(),
         name: record.name.clone(),
-        link: invite::personal_link(&account.invite_link, &record.token),
+        link: invite::personal_link(&account.share_link, &record.token),
         created_at: record.created_at,
         expires_at: record.expires_at,
         joined_chat_id: record.joined.as_ref().map(|joined| joined.chat_id.clone()),
