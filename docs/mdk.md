@@ -467,7 +467,7 @@ seconds, and in one after 7.6 minutes.
 ## Tests
 
 `core/tests/relay_round_trip.rs` creates an account against a relay running inside the test
-(`nostr_relay_builder::MockRelay`, as MDK's own tests use) and reads the published events back with a separate
+(`TestRelay`, `core/tests/support/relay.rs`, built on the `nostr_relay_builder` MDK's own tests use) and reads the published events back with a separate
 `nostr-sdk` client. Keys go to `keyring-core`'s in-memory store, so the test never touches the machine's keychain and
 runs on CI without a Secret Service. In a second test, another MDK instance that knows only the relay finds the
 account's relay lists and fetches its KeyPackage, which is what it needs to invite the account.
