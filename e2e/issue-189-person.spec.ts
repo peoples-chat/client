@@ -4,6 +4,7 @@
 // Message has Vitest tests (src/screens/issue-189-person.test.ts).
 import { mkdirSync } from "node:fs";
 import { $, browser, expect } from "@wdio/globals";
+import { headerBack } from "./back.ts";
 
 const EVIDENCE = "evidence/189";
 mkdirSync(EVIDENCE, { recursive: true });
@@ -82,7 +83,7 @@ describe("issue 189: a link or scanned code opens the person's profile", () => {
     await expect($('[data-testid="person-add"]')).not.toBeExisting();
     await expect($('[data-testid="person-message"]')).toBeEnabled();
     await screenshots("in-contacts");
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
 
     // New chat lists them.
     await $('[data-testid="chats-new-chat"]').click();
@@ -96,23 +97,23 @@ describe("issue 189: a link or scanned code opens the person's profile", () => {
     await $('[data-testid="person-saved"]').waitForDisplayed({ timeout: 60_000 });
     await expect($('[data-testid="person-key"]')).toHaveText(KEY_HEX);
     await expect($('[data-testid="person-add"]')).not.toBeExisting();
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
     await expect($('[data-testid="new-chat-scan"]')).toBeDisplayed();
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
   });
 
   it("leads from the user's own link to their profile", async () => {
     await $('[data-testid="tab-settings"]').click();
     await $('[data-testid="settings-profile"]').click();
     shareLink = `https://on.peoples.chat/${await $('[data-testid="profile-npub"]').getText()}`;
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
 
     await open(shareLink);
     await $('[data-testid="person-own"]').waitForDisplayed({ timeout: 30_000 });
     await screenshots("own-link");
     await $('[data-testid="person-own-profile"]').click();
     await expect($('[data-testid="profile-npub"]')).toBeDisplayed();
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
   });
 
   // The data folder is shared by every spec in a run: leave it without an account, as found.

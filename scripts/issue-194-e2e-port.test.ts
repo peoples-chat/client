@@ -1,7 +1,7 @@
 // Issue #194: every desktop e2e run has a port of its own, and notices when the app behind it isn't
 // the one it started. Runs only where the e2e does, on a Mac (and wherever lsof is).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { freePort, listener, notOurApp } from "../e2e/app-port";
@@ -64,6 +64,15 @@ describe("issue #194: the e2e app's port", () => {
 
   it.runIf(hasLsof)("with no server yet is left to the service to report", async () => {
     expect(notOurApp(await freePort(), process.pid)).toBeNull();
+  });
+});
+
+describe("issue #194: going back", () => {
+  it("is always waited for in the specs", () => {
+    for (const file of readdirSync("e2e").filter((name) => name.endsWith(".spec.ts"))) {
+      const spec = readFileSync(`e2e/${file}`, "utf8");
+      expect(spec, file).not.toMatch(/history\.back\(|"header-leading"\]'\)\.click/);
+    }
   });
 });
 

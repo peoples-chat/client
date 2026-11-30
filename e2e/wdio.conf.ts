@@ -20,6 +20,26 @@ if (!process.env.WDIO_WORKER_ID) {
 }
 mkdirSync(join(root, "evidence"), { recursive: true });
 
+async function showFailure(result: { passed: boolean }) {
+  if (result.passed) return;
+  try {
+    const state = await browser.execute(() => ({
+      visibility: document.visibilityState,
+      focus: document.hasFocus(),
+      history: JSON.stringify(history.state),
+      focused: document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName,
+      slots: [...document.querySelectorAll<HTMLElement>(".screen-slot")].map((slot) => ({
+        hidden: slot.hidden,
+        testids: [...slot.querySelectorAll("[data-testid]")].slice(0, 12).map((el) => el.getAttribute("data-testid")),
+      })),
+    }));
+    console.log("when it failed, the app showed:", JSON.stringify(state));
+    await browser.saveScreenshot(join(root, "evidence", "e2e-failure.png"));
+  } catch (error) {
+    console.log("when it failed, the app didn't answer:", String(error));
+  }
+}
+
 export const config: WebdriverIO.Config = {
   runner: "local",
   specs: [join(root, "e2e", "**", "*.spec.ts")],
@@ -31,6 +51,10 @@ export const config: WebdriverIO.Config = {
   logLevel: "warn",
   waitforTimeout: 15_000,
   mochaOpts: { ui: "bdd", timeout: 120_000 },
+  // What the app showed when a test or a setup step failed: without it, a failure that doesn't come
+  // back can't be explained (#194).
+  afterTest: (_test, _context, result) => showFailure(result),
+  afterHook: (_test, _context, result) => showFailure(result),
   // Before each spec file: stops the run if the app to be driven isn't the one it started.
   onWorkerStart: () => {
     const problem = notOurApp(Number(process.env.TAURI_WEBDRIVER_PORT), process.pid);

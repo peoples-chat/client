@@ -1,6 +1,7 @@
 // Issue #129: screens that match what White Noise users expect. Runs against the real core.
 import { mkdirSync } from "node:fs";
 import { $, browser, expect } from "@wdio/globals";
+import { headerBack } from "./back.ts";
 
 const EVIDENCE = "evidence/129";
 
@@ -34,7 +35,7 @@ describe("issue #129: screens White Noise users expect", () => {
     // WebKit's driver refuses to read the system clipboard; the copied text has a Vitest test
     // (src/screens/issue-129-profile-npub.test.ts), so here the app's confirmation is enough.
     await expect($('[data-testid="profile-npub-copy"]')).toHaveText("Copied");
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
   });
 
   it("drops Read receipts and Typing indicators from Privacy", async () => {
@@ -46,7 +47,7 @@ describe("issue #129: screens White Noise users expect", () => {
     expect(text).not.toContain("Typing indicators");
     expect(text).toContain("Relays and servers");
     await browser.saveScreenshot(`${EVIDENCE}/privacy.png`);
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
   });
 
   it("says what deleting the account deletes, and what stays on the relays", async () => {
@@ -67,7 +68,7 @@ describe("issue #129: screens White Noise users expect", () => {
     await expect($('[data-testid="export-kind-protected"]')).not.toHaveText(expect.stringContaining("Opens in other Nostr apps"));
     await expect($('[data-testid="export-kind-plain"]')).toHaveText(expect.stringContaining("White Noise signs in with this"));
     await browser.saveScreenshot(`${EVIDENCE}/export-key.png`);
-    for (let i = 0; i < 3; i++) await $('[data-testid="header-leading"]').click();
+    for (let i = 0; i < 3; i++) await headerBack();
   });
 
   it("shows who a scanned code is before starting a chat", async () => {
@@ -90,10 +91,10 @@ describe("issue #129: screens White Noise users expect", () => {
     await browser.saveScreenshot(`${EVIDENCE}/scan-found.png`);
 
     // Nothing started: closing leaves New chat without contacts.
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
     await expect($('[data-testid="new-chat-scan"]')).toBeDisplayed();
     await expect($('[data-testid="new-chat-contacts"]')).not.toBeExisting();
-    await $('[data-testid="header-leading"]').click();
+    await headerBack();
   });
 
   // The data folder is shared by every spec in a run: leave it without an account, as found.

@@ -2,6 +2,7 @@
 // the real core, and pairs nothing.
 import { mkdirSync } from "node:fs";
 import { $, browser, expect } from "@wdio/globals";
+import { headerBack } from "./back.ts";
 
 const EVIDENCE = "evidence/172";
 
@@ -27,7 +28,7 @@ describe("issue #172: what the app changes on a radio", () => {
     await expect(pairing).toHaveText(expect.stringContaining("never changes your radio's settings"));
     await expect(pairing).toHaveText(expect.stringContaining("add your contacts' radios"));
     await browser.saveScreenshot(`${EVIDENCE}/pair-radio.png`);
-    for (let i = 0; i < 3; i++) await $('[data-testid="header-leading"]').click();
+    for (let i = 0; i < 3; i++) await headerBack();
   });
 
   // The data folder is shared by every spec in a run: leave it without an account, as found.
