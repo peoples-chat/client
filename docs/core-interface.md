@@ -97,7 +97,7 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 | --- | --- |
 | `Snapshot` | `account` (or `null`), `chats`, `invitations`, `relays`, `invites`, `contacts` (saved, in the order saved, #176), `radio` |
 | `Account` | `name`, `about`, `photo` (optional), `publicKey` (hex), `npub`, `inviteLink`, `shareLink` |
-| `Contact` | `publicKey`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34), `lastHeard` (optional: when their radio was last heard, #44) |
+| `Contact` | `publicKey` (hex), `npub`, `name`, `photo` (optional), `meshes` (optional: `meshCore`, from their radio address records, #34), `lastHeard` (optional: when their radio was last heard, #44) |
 | `Chat` | `id`, `contact`, `messages` (oldest first), `reach` (`internet`, `radio`, `unreachable`), `radioIssue` (optional), `undelivered` (optional, #126), `disappearAfter` (optional, seconds, #124), `state` (optional: `contactLeft`, `group`, `removed`; left out while `direct`, #125) |
 | `UndeliveredInvitation` | `since`, `reason` (optional: `tooLarge`); see [When the invitation doesn't arrive](#contacts-and-invitations) |
 | `Message` | `id`, `direction` (`in`, `out`), `text`, `sentAt`, `transport` (`internet`, `radio`), `delivery`, `cancellable` (optional), `expiresAt` (optional, #124), `edited`, `deleted`, `withdrawn` (each optional, #122), `sender` (optional: `publicKey`, `name`; incoming messages in a `group` chat, #125), `placeholder` (optional, #123), `replyTo` (optional `Quote`, #123), `reactions` (optional, #123) |
@@ -126,6 +126,8 @@ interface's tests both read it, so the two sides cannot drift apart unnoticed.
 - `npub` is the same key as a NIP-19 `npub1…`. Profile shows it with Copy, for people who add the user from White
   Noise: both its phone apps take an npub, and its Android app refuses an nprofile and doesn't open peoples.chat links
   (#129).
+- A contact's `npub` is their key in the same form (#195). Their profile shows it with Copy, so that it can be compared
+  with the one on their own Profile.
 - An invitation's `id` is the id of the chat that accepting it opens.
 
 ## Contacts and invitations

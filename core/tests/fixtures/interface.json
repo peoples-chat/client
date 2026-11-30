@@ -13,6 +13,7 @@
         "id": "chat-1",
         "contact": {
           "publicKey": "3e22bf168fae1e1be96fb407cde13c487568c9bcc716236ee4842dc734ff9df8",
+          "npub": "npub18c3t79504c0ph6t0ksrumcfufp6k3jducutzxmhysskuwd8lnhuqcxfar8",
           "name": "Astrid Holm",
           "meshes": [
             "meshCore"
@@ -90,6 +91,7 @@
         "id": "inv-1",
         "from": {
           "publicKey": "4a577124f4d699f2455a80e12b58d41a26465d4c01a65faae29b37189cd08375",
+          "npub": "npub1ffthzf8566vly326srsjkkx5rgnyvh2vqxn9l2hznvm338xssd6s95xlzl",
           "name": "Karen Winther"
         },
         "receivedAt": 1795300120000,
@@ -130,6 +132,7 @@
     "contacts": [
       {
         "publicKey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+        "npub": "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd",
         "name": "Frida Nygaard",
         "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
       }
@@ -159,6 +162,7 @@
         "id": "chat-2",
         "contact": {
           "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299",
+          "npub": "npub14z0vkcse8ysdu2ypy04r6hjl24s333x3sr9ll3njsp8ne4rgj2vsprw8f5",
           "name": "Jonas Kjær"
         },
         "messages": [],
@@ -263,6 +267,7 @@
         "id": "chat-2",
         "contact": {
           "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299",
+          "npub": "npub14z0vkcse8ysdu2ypy04r6hjl24s333x3sr9ll3njsp8ne4rgj2vsprw8f5",
           "name": "Jonas Kjær"
         },
         "state": "group",
@@ -328,6 +333,7 @@
       "type": "contactChanged",
       "contact": {
         "publicKey": "4a577124f4d699f2455a80e12b58d41a26465d4c01a65faae29b37189cd08375",
+        "npub": "npub1ffthzf8566vly326srsjkkx5rgnyvh2vqxn9l2hznvm338xssd6s95xlzl",
         "name": "Karen W.",
         "photo": "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
         "meshes": ["meshCore"],
@@ -338,6 +344,7 @@
       "type": "contactSaved",
       "contact": {
         "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299",
+        "npub": "npub14z0vkcse8ysdu2ypy04r6hjl24s333x3sr9ll3njsp8ne4rgj2vsprw8f5",
         "name": "Jonas Kjær",
         "meshes": ["meshCore"]
       }
@@ -363,6 +370,7 @@
         "id": "inv-2",
         "from": {
           "publicKey": "a89ecb62193920de288123ea3d5e5f556118c4d180cbffc672804f3cd4689299",
+          "npub": "npub14z0vkcse8ysdu2ypy04r6hjl24s333x3sr9ll3njsp8ne4rgj2vsprw8f5",
           "name": "Jonas Kjær"
         },
         "receivedAt": 1795300240000,

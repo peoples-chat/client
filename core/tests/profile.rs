@@ -118,6 +118,7 @@ async fn a_new_name_reaches_a_contact_and_the_profile_stays() {
         CoreEvent::ContactChanged {
             contact: Contact {
                 public_key: account.public_key.clone(),
+                npub: account.npub.clone(),
                 name: "Ada L.".to_owned(),
                 photo: None,
                 meshes: Vec::new(),

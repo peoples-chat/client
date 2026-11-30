@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Chat } from "../core/types";
 import { applyEvent, canSend, chatEndedText, fromSnapshot } from "./store";
 
-const bea = { publicKey: "b".repeat(64), name: "Bea Holm" };
+const bea = { publicKey: "b".repeat(64), npub: "npub1bea", name: "Bea Holm" };
 
 const chat = (extra: Partial<Chat> = {}): Chat => ({
   id: "chat-1",

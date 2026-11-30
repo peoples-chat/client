@@ -1,6 +1,6 @@
 // Issue #129: Copy on Profile hands over the plain npub that White Noise takes.
 import { describe, expect, it } from "vitest";
-import { copyPublicKey } from "./Profile";
+import { copyPublicKey } from "../ui/CopyKey";
 
 const NPUB = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6";
 

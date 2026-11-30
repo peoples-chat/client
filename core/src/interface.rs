@@ -38,7 +38,10 @@ pub struct Account {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Contact {
+    /// Their account's public key, in hex.
     pub public_key: String,
+    /// The same key as a NIP-19 `npub1…`, as their own Profile shows it (#195).
+    pub npub: String,
     pub name: String,
     /// Their profile photo, small and square, as a `data:image/jpeg` URL (#94).
     #[serde(default, skip_serializing_if = "Option::is_none")]

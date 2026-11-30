@@ -137,6 +137,7 @@ impl Core {
     fn saved_view(&self, saved: &SavedContact) -> Contact {
         Contact {
             public_key: saved.public_key.clone(),
+            npub: invite::contact_npub(&saved.public_key),
             name: saved.name.clone(),
             photo: saved
                 .picture
