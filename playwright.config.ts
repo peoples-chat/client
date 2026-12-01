@@ -17,6 +17,8 @@ export default defineConfig({
   outputDir: ".factory/playwright",
   forbidOnly: true,
   workers: process.env.PC_TEST_WORKERS ? Number(process.env.PC_TEST_WORKERS) : undefined,
+  // The local factory sets 1: several agents share one Mac, and a test that fails once under load would cost a whole run.
+  retries: Number(process.env.PC_TEST_RETRIES ?? 0),
   reporter: "list",
   // Several agents build and test on one Mac: the defaults (30, 5 and 60 seconds) are not always enough. A check still
   // ends as soon as it holds, so this only makes a real failure slower.
