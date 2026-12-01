@@ -4754,6 +4754,7 @@ dependencies = [
  "hex",
  "marmot-account",
  "marmot-app",
+ "marmot-markdown",
  "nostr 0.45.5",
  "nostr-relay-builder",
  "nostr-sdk",

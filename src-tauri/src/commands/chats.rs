@@ -370,7 +370,7 @@ async fn local_with<T: Send + 'static>(
 }
 
 /// Opening a window waits for MDK to prepare its rows, which nobody needs once the account was switched.
-async fn until_scope_closes<T>(
+pub(super) async fn until_scope_closes<T>(
     scope: &Arc<AccountScope>,
     work: impl Future<Output = T>,
 ) -> Result<T, OpenError> {
@@ -412,4 +412,4 @@ where
 // Not in this folder: every file here is an area.
 #[cfg(test)]
 #[path = "../chats/command_tests.rs"]
-mod command_tests;
+pub(super) mod command_tests;

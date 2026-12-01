@@ -74,6 +74,22 @@ export const commands = {
 	initializeChatReadState: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("initialize_chat_read_state", { scopeId, groupIdHex }, options)),
 	/**  Archives a chat, which also unpins it, or brings it back. */
 	setGroupArchived: (scopeId: U64Text, groupIdHex: string, archived: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_group_archived", { scopeId, groupIdHex, archived }, options)),
+	/**
+	 *  Opens a live window over a conversation: 1 to 200 messages, or null for 50. It marks nothing as read. Its first state
+	 *  is the local one, without the group's live state.
+	 */
+	openConversationWindow: (scopeId: U64Text, groupIdHex: string, target: ConversationOpenTarget, initialRows: number | null, timeoutMs: number, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ConversationWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_conversation_window", { scopeId, groupIdHex, target, initialRows, timeoutMs, channel }, options)),
+	/**
+	 *  Adds 1 to 200 messages on one side of the window, which keeps 200 at most. They come over the channel; the answer is
+	 *  the revision they come with. A full window can stay as it is: say first which message is visible.
+	 */
+	pageConversationWindow: (subId: U64Text, revision: ConversationWindowRevision, direction: ConversationPageDirection, count: number, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("page_conversation_window", { subId, revision, direction, count, timeoutMs }, options)),
+	/**  Says which message the user is looking at. It has to be in the window. It marks nothing as read. */
+	setConversationWindowAnchor: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("set_conversation_window_anchor", { subId, revision, messageIdHex, timeoutMs }, options)),
+	/**  Follows new messages again. The window keeps its size. */
+	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
+	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
+	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
 	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
@@ -384,6 +400,14 @@ export type AvatarAsset_Serialize = {
 };
 
 export type AvatarAvailability = "missing" | "ready" | "stale" | "invalidated";
+
+/**  Which backup a message came from. It does not prove who wrote the message. */
+export type BackupHistorySource = {
+	recoveryPublicKeyHex: string,
+	backupIdHex: string,
+	headSha256Hex: string,
+	writtenAt: number,
+};
 
 /**  An account whose private key was entered. */
 export type BegunOnboarding = BegunOnboarding_Serialize | BegunOnboarding_Deserialize;
@@ -872,6 +896,181 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
 
+export type ConversationAnchorKind = "empty" | 
+/**  The window follows the latest message. */
+"latest" | "firstUnread" | "message" | "retained" | 
+/**  The message left; this is the next one that stayed. */
+"recoveredNext" | 
+/**  The message left and so did all after it; this is the one before. */
+"recoveredPrevious";
+
+/**  The message the window is around. `index` is its place in `order`. */
+export type ConversationAnchorOutcome = ConversationAnchorOutcome_Serialize | ConversationAnchorOutcome_Deserialize;
+
+/**  The message the window is around. `index` is its place in `order`. */
+export type ConversationAnchorOutcome_Deserialize = {
+	kind: ConversationAnchorKind,
+	/**  Absent when the conversation is empty. */
+	index?: number | null,
+};
+
+/**  The message the window is around. `index` is its place in `order`. */
+export type ConversationAnchorOutcome_Serialize = {
+	kind: ConversationAnchorKind,
+	/**  Absent when the conversation is empty. */
+	index: number | null,
+};
+
+export type ConversationCapabilities = {
+	participation: ConversationParticipation,
+	isSelfAdmin: boolean,
+	isLastAdmin: boolean,
+	canSend: boolean,
+	canInvite: boolean,
+	canEditGroup: boolean,
+	canLeave: boolean,
+	requiresSelfDemoteBeforeLeave: boolean,
+	canCancelLeave: boolean,
+	canEnableDisbanding: boolean,
+	canDisband: boolean,
+};
+
+export type ConversationHeader = ConversationHeader_Serialize | ConversationHeader_Deserialize;
+
+export type ConversationHeader_Deserialize = {
+	selected: ConversationPresentation_Deserialize,
+	memberCount?: number | null,
+	archived: boolean,
+	/**
+	 *  Absent until MDK has the group's live state. Until then nothing can be done in the conversation and `lifecycle`
+	 *  says nothing: show the messages and no warning.
+	 */
+	epoch?: U64Text | null,
+	lifecycle: GroupLifecycleState,
+	disbanding: boolean,
+	unrecoverable: boolean,
+	capabilities: ConversationCapabilities,
+	avatarAsset?: AvatarAsset_Deserialize | null,
+};
+
+export type ConversationHeader_Serialize = {
+	selected: ConversationPresentation_Serialize,
+	memberCount: number | null,
+	archived: boolean,
+	/**
+	 *  Absent until MDK has the group's live state. Until then nothing can be done in the conversation and `lifecycle`
+	 *  says nothing: show the messages and no warning.
+	 */
+	epoch: U64Text | null,
+	lifecycle: GroupLifecycleState,
+	disbanding: boolean,
+	unrecoverable: boolean,
+	capabilities: ConversationCapabilities,
+	avatarAsset: AvatarAsset_Serialize | null,
+};
+
+/**  A person the window's messages refer to. Not a list of members. */
+export type ConversationIdentity = ConversationIdentity_Serialize | ConversationIdentity_Deserialize;
+
+/**  A person the window's messages refer to. Not a list of members. */
+export type ConversationIdentity_Deserialize = {
+	accountIdHex: string,
+	displayName: string,
+	avatar: SelectedAvatar_Deserialize,
+	hasCachedProfile: boolean,
+	avatarAsset?: AvatarAsset_Deserialize | null,
+};
+
+/**  A person the window's messages refer to. Not a list of members. */
+export type ConversationIdentity_Serialize = {
+	accountIdHex: string,
+	displayName: string,
+	avatar: SelectedAvatar_Serialize,
+	hasCachedProfile: boolean,
+	avatarAsset: AvatarAsset_Serialize | null,
+};
+
+/**  The message with what it refers to. */
+export type ConversationMessage = ConversationMessage_Serialize | ConversationMessage_Deserialize;
+
+/**  Who a message refers to. Each id here has an identity in the window; an absent one is unknown and not to be looked up. */
+export type ConversationMessageReferences = ConversationMessageReferences_Serialize | ConversationMessageReferences_Deserialize;
+
+/**  Who a message refers to. Each id here has an identity in the window; an absent one is unknown and not to be looked up. */
+export type ConversationMessageReferences_Deserialize = {
+	messageIdHex: string,
+	sender?: string | null,
+	replyAuthor?: string | null,
+	mentions: string[],
+	/**  There may be more mentions. Not a count. */
+	mentionsTruncated: boolean,
+	replyMentions: string[],
+	replyMentionsTruncated: boolean,
+	system?: ConversationSystemReferences_Deserialize | null,
+	reactions: ConversationReactions_Deserialize,
+};
+
+/**  Who a message refers to. Each id here has an identity in the window; an absent one is unknown and not to be looked up. */
+export type ConversationMessageReferences_Serialize = {
+	messageIdHex: string,
+	sender: string | null,
+	replyAuthor: string | null,
+	mentions: string[],
+	/**  There may be more mentions. Not a count. */
+	mentionsTruncated: boolean,
+	replyMentions: string[],
+	replyMentionsTruncated: boolean,
+	system: ConversationSystemReferences_Serialize | null,
+	reactions: ConversationReactions_Serialize,
+};
+
+/**  The message with what it refers to. */
+export type ConversationMessage_Deserialize = {
+	timeline: TimelineMessageRecord_Deserialize,
+	references: ConversationMessageReferences_Deserialize,
+};
+
+/**  The message with what it refers to. */
+export type ConversationMessage_Serialize = {
+	timeline: TimelineMessageRecord_Serialize,
+	references: ConversationMessageReferences_Serialize,
+};
+
+export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;
+
+export type ConversationOpenReadState_Deserialize = {
+	initialized: boolean,
+	lastReadMessageIdHex?: string | null,
+	lastReadTimelineAt?: number | null,
+	manuallyMarkedUnread: boolean,
+	unreadCount: number,
+	unreadMentionCount: number,
+	firstUnreadMessageIdHex?: string | null,
+};
+
+export type ConversationOpenReadState_Serialize = {
+	initialized: boolean,
+	lastReadMessageIdHex: string | null,
+	lastReadTimelineAt: number | null,
+	manuallyMarkedUnread: boolean,
+	unreadCount: number,
+	unreadMentionCount: number,
+	firstUnreadMessageIdHex: string | null,
+};
+
+/**  Where a window opens. No way of opening marks anything as read. */
+export type ConversationOpenTarget = 
+/**  The first unread message of an accepted conversation, or the latest message. */
+{ type: "automatic" } | 
+/**  Follows the latest message. */
+{ type: "latest" } | { type: "message"; messageIdHex: string };
+
+export type ConversationPageDirection = "older" | "newer";
+
+export type ConversationParticipation = "pendingInvitation" | "active" | "leaving" | "left" | "removed" | "disbanded" | "unavailable" | 
+/**  This device was removed while another one of the account stays. Not shown as "removed from the group". */
+"deviceRemoved";
+
 /**  The title and picture MDK selected for a chat. */
 export type ConversationPresentation = ConversationPresentation_Serialize | ConversationPresentation_Deserialize;
 
@@ -895,6 +1094,113 @@ export type ConversationPresentation_Serialize = {
 	/**  The other person of a direct chat. */
 	peerId: string | null,
 	resolution: PresentationResolution,
+};
+
+export type ConversationReaction = ConversationReaction_Serialize | ConversationReaction_Deserialize;
+
+export type ConversationReaction_Deserialize = {
+	emoji: string,
+	count: number,
+	/**  Some of those who reacted. `count` counts all. */
+	reactors: string[],
+	viewerReacted: boolean,
+	/**  The first reaction with this emoji, which has the picture of a custom one. */
+	reactionMessageIdHex?: string | null,
+};
+
+export type ConversationReaction_Serialize = {
+	emoji: string,
+	count: number,
+	/**  Some of those who reacted. `count` counts all. */
+	reactors: string[],
+	viewerReacted: boolean,
+	/**  The first reaction with this emoji, which has the picture of a custom one. */
+	reactionMessageIdHex: string | null,
+};
+
+export type ConversationReactions = ConversationReactions_Serialize | ConversationReactions_Deserialize;
+
+export type ConversationReactions_Deserialize = {
+	totalCount: number,
+	totalKinds: number,
+	items: ConversationReaction_Deserialize[],
+	omittedKinds: number,
+};
+
+export type ConversationReactions_Serialize = {
+	totalCount: number,
+	totalKinds: number,
+	items: ConversationReaction_Serialize[],
+	omittedKinds: number,
+};
+
+export type ConversationSystemReferences = ConversationSystemReferences_Serialize | ConversationSystemReferences_Deserialize;
+
+export type ConversationSystemReferences_Deserialize = {
+	systemType: string,
+	actor?: string | null,
+	subject?: string | null,
+};
+
+export type ConversationSystemReferences_Serialize = {
+	systemType: string,
+	actor: string | null,
+	subject: string | null,
+};
+
+/**  Which state of which window. A window that was opened again has another generation. */
+export type ConversationWindowRevision = {
+	generation: string,
+	sequence: U64Text,
+};
+
+/**  A window's new state, as what is different from the one before. The first has every message and identity. */
+export type ConversationWindowUpdate = ConversationWindowUpdate_Serialize | ConversationWindowUpdate_Deserialize;
+
+/**  A window's new state, as what is different from the one before. The first has every message and identity. */
+export type ConversationWindowUpdate_Deserialize = {
+	/**  What the window's commands take. */
+	revision: ConversationWindowRevision,
+	header: ConversationHeader_Deserialize,
+	/**  The ids of all messages, oldest first. */
+	order: string[],
+	/**  The messages that are new or changed, in the window's order. */
+	upserts: ConversationMessage_Deserialize[],
+	/**  The messages that are no longer in the window. */
+	removed: string[],
+	/**  The identities that are new or changed. */
+	identityUpserts: ConversationIdentity_Deserialize[],
+	/**  The account ids that nothing in the window refers to any more. */
+	identitiesRemoved: string[],
+	readState: ConversationOpenReadState_Deserialize,
+	draft: SelectedMessageDraft_Deserialize,
+	pendingConfirmation: boolean,
+	anchor: ConversationAnchorOutcome_Deserialize,
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
+};
+
+/**  A window's new state, as what is different from the one before. The first has every message and identity. */
+export type ConversationWindowUpdate_Serialize = {
+	/**  What the window's commands take. */
+	revision: ConversationWindowRevision,
+	header: ConversationHeader_Serialize,
+	/**  The ids of all messages, oldest first. */
+	order: string[],
+	/**  The messages that are new or changed, in the window's order. */
+	upserts: ConversationMessage_Serialize[],
+	/**  The messages that are no longer in the window. */
+	removed: string[],
+	/**  The identities that are new or changed. */
+	identityUpserts: ConversationIdentity_Serialize[],
+	/**  The account ids that nothing in the window refers to any more. */
+	identitiesRemoved: string[],
+	readState: ConversationOpenReadState_Serialize,
+	draft: SelectedMessageDraft_Serialize,
+	pendingConfirmation: boolean,
+	anchor: ConversationAnchorOutcome_Serialize,
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
 };
 
 export type CreatedIdentity = CreatedIdentity_Serialize | CreatedIdentity_Deserialize;
@@ -922,6 +1228,8 @@ export type DisbandFailureReason = "noLongerAdmin" | "noLongerMember";
 
 /**  What became of this account's request to end the group. */
 export type DisbandRequest = { type: "pending"; requestedAtMs: number } | { type: "failed"; requestedAtMs: number; reason: DisbandFailureReason };
+
+export type EncryptedMediaVersion = "v1" | "v2";
 
 /**  Unix milliseconds. JavaScript counts them exactly. */
 export type EpochMs = number;
@@ -977,6 +1285,16 @@ export type GroupSystemEvent_Serialize = {
 	newRetentionSeconds: number | null,
 };
 
+/**  Where an imported message came from. A backup has no device. */
+export type HistoryImportProvenance = { type: "device"; deviceSlotIdHex: string } | { type: "backup"; source: BackupHistorySource };
+
+/**  The device a message was imported from. */
+export type HistoryImportSource = {
+	deviceSlotIdHex: string,
+	/**  Empty when it has no name, is no longer linked or is not known yet: "another device". */
+	deviceLabel: string,
+};
+
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
 
 export type LocalCleanupReport_Deserialize = {
@@ -991,6 +1309,147 @@ export type LocalCleanupReport_Serialize = {
 	reason: string | null,
 };
 
+export type MarkdownAlignment = "none" | "left" | "center" | "right";
+
+export type MarkdownAutolinkKind = "uri" | "email" | 
+/**  Text that starts with `www.`: opens as `https://`. */
+"www";
+
+export type MarkdownBlock = MarkdownBlock_Serialize | MarkdownBlock_Deserialize;
+
+export type MarkdownBlock_Deserialize = { type: "paragraph"; inlines: MarkdownInline_Deserialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Deserialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Deserialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Deserialize[]; rows: MarkdownTableCell_Deserialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Deserialize[]; open: boolean; body: MarkdownBlock_Deserialize[]; blankLinesBefore: number[] };
+
+export type MarkdownBlock_Serialize = { type: "paragraph"; inlines: MarkdownInline_Serialize[] } | { type: "heading"; level: number; inlines: MarkdownInline_Serialize[] } | { type: "thematicBreak" } | { type: "codeBlock"; kind: MarkdownCodeBlockKind; info: string; content: string } | { type: "blockQuote"; blocks: MarkdownBlock_Serialize[]; blankLinesBefore: number[] } | { type: "listBlock"; kind: MarkdownListKind; tight: boolean; items: MarkdownListItem_Serialize[] } | { type: "table"; alignments: MarkdownAlignment[]; header: MarkdownTableCell_Serialize[]; rows: MarkdownTableCell_Serialize[][] } | { type: "mathBlock"; content: string } | { type: "details"; summary: MarkdownInline_Serialize[]; open: boolean; body: MarkdownBlock_Serialize[]; blankLinesBefore: number[] };
+
+export type MarkdownCodeBlockKind = "indented" | "fenced";
+
+export type MarkdownDocument = MarkdownDocument_Serialize | MarkdownDocument_Deserialize;
+
+export type MarkdownDocument_Deserialize = {
+	blocks: MarkdownBlock_Deserialize[],
+	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
+	truncated: boolean,
+	/**  Blank lines in the source before each block. */
+	blankLinesBefore: number[],
+};
+
+export type MarkdownDocument_Serialize = {
+	blocks: MarkdownBlock_Serialize[],
+	/**  The text was longer than the cap, and `blocks` are those of its beginning. */
+	truncated: boolean,
+	/**  Blank lines in the source before each block. */
+	blankLinesBefore: number[],
+};
+
+export type MarkdownInline = MarkdownInline_Serialize | MarkdownInline_Deserialize;
+
+export type MarkdownInline_Deserialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Deserialize[] } | { type: "strong"; children: MarkdownInline_Deserialize[] } | { type: "strikethrough"; children: MarkdownInline_Deserialize[] } | { type: "link"; dest: string; title?: string | null; children: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title?: string | null; alt: MarkdownInline_Deserialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
+/**  The screens write it in the user's language and time zone. */
+{ type: "timestamp"; 
+/**  Text: it can be any 64-bit number. */
+unixSeconds: string; style: MarkdownTimestampStyle };
+
+export type MarkdownInline_Serialize = { type: "text"; content: string } | { type: "softBreak" } | { type: "hardBreak" } | { type: "code"; content: string } | { type: "emph"; children: MarkdownInline_Serialize[] } | { type: "strong"; children: MarkdownInline_Serialize[] } | { type: "strikethrough"; children: MarkdownInline_Serialize[] } | { type: "link"; dest: string; title: string | null; children: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "image"; dest: string; title: string | null; alt: MarkdownInline_Serialize[]; classification: MarkdownLinkDestinationKind } | { type: "autolink"; url: string; kind: MarkdownAutolinkKind; classification: MarkdownLinkDestinationKind } | { type: "math"; content: string } | { type: "nostrMention"; entity: MarkdownNostrEntity } | { type: "nostrUri"; entity: MarkdownNostrEntity } | 
+/**  The screens write it in the user's language and time zone. */
+{ type: "timestamp"; 
+/**  Text: it can be any 64-bit number. */
+unixSeconds: string; style: MarkdownTimestampStyle };
+
+export type MarkdownLinkDestinationKind = "web" | "contact" | "app" | "nostr" | "relative" | "unknown" | "dangerous" | "sensitive";
+
+export type MarkdownListItem = MarkdownListItem_Serialize | MarkdownListItem_Deserialize;
+
+export type MarkdownListItem_Deserialize = {
+	blocks: MarkdownBlock_Deserialize[],
+	/**  Absent for an item that is no task. */
+	checked?: boolean | null,
+	blankLinesBefore: number[],
+};
+
+export type MarkdownListItem_Serialize = {
+	blocks: MarkdownBlock_Serialize[],
+	/**  Absent for an item that is no task. */
+	checked: boolean | null,
+	blankLinesBefore: number[],
+};
+
+export type MarkdownListKind = 
+/**  `marker` is "-", "*" or "+". */
+{ type: "bullet"; marker: string } | 
+/**  `delimiter` is "." or ")". */
+{ type: "ordered"; start: number; delimiter: string };
+
+export type MarkdownNostrEntity = {
+	hrp: MarkdownNostrHrp,
+	bech32: string,
+};
+
+export type MarkdownNostrHrp = "npub" | "note" | "nevent" | "nprofile" | "naddr" | "nrelay";
+
+export type MarkdownTableCell = MarkdownTableCell_Serialize | MarkdownTableCell_Deserialize;
+
+export type MarkdownTableCell_Deserialize = {
+	inlines: MarkdownInline_Deserialize[],
+};
+
+export type MarkdownTableCell_Serialize = {
+	inlines: MarkdownInline_Serialize[],
+};
+
+export type MarkdownTimestampStyle = "shortTime" | "longTime" | "shortDate" | "longDate" | 
+/**  The style of a timestamp that names none. */
+"shortDateTime" | "longDateTime" | "compactDateTime" | "compactDateTimeSeconds" | 
+/**  Relative to now: refresh it while it is visible. */
+"relative";
+
+/**  One attachment, at its place among all of the message's, rejected ones included. */
+export type MediaAttachmentOutcome = MediaAttachmentOutcome_Serialize | MediaAttachmentOutcome_Deserialize;
+
+/**  One attachment, at its place among all of the message's, rejected ones included. */
+export type MediaAttachmentOutcome_Deserialize = { type: "accepted"; attachmentIndex: number; reference: MediaAttachmentReference_Deserialize } | { type: "rejected"; attachmentIndex: number; rejection: MediaAttachmentRejection };
+
+/**  One attachment, at its place among all of the message's, rejected ones included. */
+export type MediaAttachmentOutcome_Serialize = { type: "accepted"; attachmentIndex: number; reference: MediaAttachmentReference_Serialize } | { type: "rejected"; attachmentIndex: number; rejection: MediaAttachmentRejection };
+
+export type MediaAttachmentReference = MediaAttachmentReference_Serialize | MediaAttachmentReference_Deserialize;
+
+export type MediaAttachmentReference_Deserialize = {
+	locators: MediaLocator[],
+	ciphertextSha256: string,
+	plaintextSha256: string,
+	nonceHex: string,
+	fileName: string,
+	mediaType: string,
+	version: EncryptedMediaVersion,
+	sourceEpoch: U64Text,
+	/**  Only of an attachment uploaded here. Give it back unchanged when sending the reference. */
+	sourceEpochIdentity?: string | null,
+	dim?: string | null,
+	thumbhash?: string | null,
+};
+
+export type MediaAttachmentReference_Serialize = {
+	locators: MediaLocator[],
+	ciphertextSha256: string,
+	plaintextSha256: string,
+	nonceHex: string,
+	fileName: string,
+	mediaType: string,
+	version: EncryptedMediaVersion,
+	sourceEpoch: U64Text,
+	/**  Only of an attachment uploaded here. Give it back unchanged when sending the reference. */
+	sourceEpochIdentity: string | null,
+	dim: string | null,
+	thumbhash: string | null,
+};
+
+/**  Why an attachment was rejected. Choose the placeholder by `kind`. */
+export type MediaAttachmentRejection = {
+	kind: MediaAttachmentRejectionKind,
+	/**  For developers. It quotes nothing of the message. */
+	detail: string,
+};
+
 /**  The category of an attachment's rejection. */
 export type MediaAttachmentRejectionKind = 
 /**  Not a decodable encrypted-media tag. */
@@ -1003,6 +1462,12 @@ export type MediaAttachmentRejectionKind =
 "duplicateField" | 
 /**  A field has an invalid value. */
 "malformedField";
+
+/**  Where the encrypted bytes are. Never loaded by the web view. */
+export type MediaLocator = {
+	kind: string,
+	value: string,
+};
 
 /**  A person, however they were written down. */
 export type MemberRef = {
@@ -1317,6 +1782,40 @@ export type OversizedArtifact =
 /**  Any other transport event. */
 "other";
 
+export type PollOptionResult = {
+	id: string,
+	label: string,
+	votes: number,
+};
+
+export type PollProjection = PollProjection_Serialize | PollProjection_Deserialize;
+
+export type PollProjection_Deserialize = {
+	question: string,
+	options: PollOptionResult[],
+	pollType: PollType,
+	participants: number,
+	/**  What this account voted for. */
+	localSelection: string[],
+	creator: string,
+	endsAt?: number | null,
+	open: boolean,
+};
+
+export type PollProjection_Serialize = {
+	question: string,
+	options: PollOptionResult[],
+	pollType: PollType,
+	participants: number,
+	/**  What this account voted for. */
+	localSelection: string[],
+	creator: string,
+	endsAt: number | null,
+	open: boolean,
+};
+
+export type PollType = "singleChoice" | "multipleChoice";
+
 export type PresentationResolution = "cached" | "lastKnown" | "fallback";
 
 export type PresentationSource = "group" | "peerProfile" | "peerFallback" | "groupFallback" | "unknownFallback";
@@ -1493,6 +1992,68 @@ export type SelectedChatPreview_Deserialize = { type: "draft"; draft: ChatListDr
 /**  Which preview the row shows. `message` is the row's own `lastMessage`. */
 export type SelectedChatPreview_Serialize = { type: "draft"; draft: ChatListDraftPreview_Serialize } | { type: "message" } | { type: "invitation" } | { type: "empty" };
 
+export type SelectedMessageDraft = SelectedMessageDraft_Serialize | SelectedMessageDraft_Deserialize;
+
+export type SelectedMessageDraftAttachment = SelectedMessageDraftAttachment_Serialize | SelectedMessageDraftAttachment_Deserialize;
+
+export type SelectedMessageDraftAttachment_Deserialize = {
+	id: string,
+	fileName: string,
+	mediaType: string,
+	plaintextSize: number,
+	dim?: string | null,
+	thumbhash?: string | null,
+	durationSeconds?: number | null,
+	waveformSamples: (number | null)[],
+	/**  Its bytes are a file in MDK's media store. */
+	fileBacked: boolean,
+};
+
+export type SelectedMessageDraftAttachment_Serialize = {
+	id: string,
+	fileName: string,
+	mediaType: string,
+	plaintextSize: number,
+	dim: string | null,
+	thumbhash: string | null,
+	durationSeconds: number | null,
+	waveformSamples: (number | null)[],
+	/**  Its bytes are a file in MDK's media store. */
+	fileBacked: boolean,
+};
+
+export type SelectedMessageDraftContent = SelectedMessageDraftContent_Serialize | SelectedMessageDraftContent_Deserialize;
+
+export type SelectedMessageDraftContent_Deserialize = {
+	groupIdHex: string,
+	content: string,
+	replyToMessageIdHex?: string | null,
+	mediaAttachments: SelectedMessageDraftAttachment_Deserialize[],
+	createdAtMs: EpochMs,
+	updatedAtMs: EpochMs,
+};
+
+export type SelectedMessageDraftContent_Serialize = {
+	groupIdHex: string,
+	content: string,
+	replyToMessageIdHex: string | null,
+	mediaAttachments: SelectedMessageDraftAttachment_Serialize[],
+	createdAtMs: EpochMs,
+	updatedAtMs: EpochMs,
+};
+
+export type SelectedMessageDraft_Deserialize = {
+	/**  Names MDK's revision, which stays in Rust, as long as the window shows it. Another one means the draft changed. */
+	revision: U64Text,
+	draft?: SelectedMessageDraftContent_Deserialize | null,
+};
+
+export type SelectedMessageDraft_Serialize = {
+	/**  Names MDK's revision, which stays in Rust, as long as the window shows it. Another one means the draft changed. */
+	revision: U64Text,
+	draft: SelectedMessageDraftContent_Serialize | null,
+};
+
 /**  The account's own membership in a group. */
 export type SelfMembership = "member" | 
 /**  It left, or declined the invitation. */
@@ -1572,6 +2133,12 @@ export type TimelineAttachmentFilter =
 /**  Any attachment, but at least one. */
 "attachment";
 
+export type TimelineEditSummary = {
+	editCount: number,
+	latestEditMessageIdHex: string,
+	editedAt: number,
+};
+
 /**  A search for messages, or a page of them. Times are Unix seconds. */
 export type TimelineMessageQuery = TimelineMessageQuery_Serialize | TimelineMessageQuery_Deserialize;
 
@@ -1611,6 +2178,152 @@ export type TimelineMessageQuery_Serialize = {
 	after: number | null,
 	afterMessageId: string | null,
 	limit: number | null,
+};
+
+export type TimelineMessageRecord = TimelineMessageRecord_Serialize | TimelineMessageRecord_Deserialize;
+
+export type TimelineMessageRecord_Deserialize = {
+	/**  What this device called the message when it sent it. Absent for others' messages. */
+	clientToken?: string | null,
+	hasReports: boolean,
+	poll?: PollProjection_Deserialize | null,
+	messageIdHex: string,
+	/**
+	 *  Absent for an own message that has not been delivered: it is pending or failed, unless `recipientConfirmed`.
+	 *  To deliver it, retry the group's convergence; do not send the text again.
+	 */
+	sourceMessageIdHex?: string | null,
+	sourceEpoch?: U64Text | null,
+	/**  Unknown when absent; 0 is off. */
+	retentionSeconds?: number | null,
+	/**  Do not work it out from anything else. */
+	retentionExpiresAt?: number | null,
+	/**  `sent`, `received` or `system`. */
+	direction: string,
+	groupIdHex: string,
+	sender: string,
+	/**  The text after the accepted edits, with its Markdown. */
+	plaintext: string,
+	contentTokens: MarkdownDocument_Deserialize,
+	kind: number,
+	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
+	tags: MessageTag[],
+	sticker?: StickerRef | null,
+	timelineAt: number,
+	/**  When this device saw the message. */
+	receivedAt: number,
+	/**  What a screen without threads quotes. */
+	replyToMessageIdHex?: string | null,
+	replyPreview?: TimelineReplyPreview_Deserialize | null,
+	thread?: TimelineThreadRef | null,
+	media: MediaAttachmentOutcome_Deserialize[],
+	/**  Only when MDK itself recorded the change of the group, never what a member says. */
+	groupSystem?: GroupSystemEvent_Deserialize | null,
+	edit?: TimelineEditSummary | null,
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	deletedByMessageIdHex?: string | null,
+	/**  Why the message did not reach the group. It stays as a tombstone. */
+	invalidationStatus?: string | null,
+	/**  A failed message that someone reacted to, so it arrived: show it as delivered. */
+	recipientConfirmed: boolean,
+	importedFrom?: HistoryImportSource | null,
+	/**  The whole source. `importedFrom` is absent for a backup. */
+	historyImportProvenance?: HistoryImportProvenance | null,
+};
+
+export type TimelineMessageRecord_Serialize = {
+	/**  What this device called the message when it sent it. Absent for others' messages. */
+	clientToken: string | null,
+	hasReports: boolean,
+	poll: PollProjection_Serialize | null,
+	messageIdHex: string,
+	/**
+	 *  Absent for an own message that has not been delivered: it is pending or failed, unless `recipientConfirmed`.
+	 *  To deliver it, retry the group's convergence; do not send the text again.
+	 */
+	sourceMessageIdHex: string | null,
+	sourceEpoch: U64Text | null,
+	/**  Unknown when absent; 0 is off. */
+	retentionSeconds: number | null,
+	/**  Do not work it out from anything else. */
+	retentionExpiresAt: number | null,
+	/**  `sent`, `received` or `system`. */
+	direction: string,
+	groupIdHex: string,
+	sender: string,
+	/**  The text after the accepted edits, with its Markdown. */
+	plaintext: string,
+	contentTokens: MarkdownDocument_Serialize,
+	kind: number,
+	/**  Of a custom event all tags, of a chat message the `emoji` tags, else none. */
+	tags: MessageTag[],
+	sticker: StickerRef | null,
+	timelineAt: number,
+	/**  When this device saw the message. */
+	receivedAt: number,
+	/**  What a screen without threads quotes. */
+	replyToMessageIdHex: string | null,
+	replyPreview: TimelineReplyPreview_Serialize | null,
+	thread: TimelineThreadRef | null,
+	media: MediaAttachmentOutcome_Serialize[],
+	/**  Only when MDK itself recorded the change of the group, never what a member says. */
+	groupSystem: GroupSystemEvent_Serialize | null,
+	edit: TimelineEditSummary | null,
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	deletedByMessageIdHex: string | null,
+	/**  Why the message did not reach the group. It stays as a tombstone. */
+	invalidationStatus: string | null,
+	/**  A failed message that someone reacted to, so it arrived: show it as delivered. */
+	recipientConfirmed: boolean,
+	importedFrom: HistoryImportSource | null,
+	/**  The whole source. `importedFrom` is absent for a backup. */
+	historyImportProvenance: HistoryImportProvenance | null,
+};
+
+/**  The message a reply quotes. */
+export type TimelineReplyPreview = TimelineReplyPreview_Serialize | TimelineReplyPreview_Deserialize;
+
+/**  The message a reply quotes. */
+export type TimelineReplyPreview_Deserialize = {
+	messageIdHex: string,
+	replyToMessageIdHex?: string | null,
+	sender: string,
+	plaintext: string,
+	contentTokens: MarkdownDocument_Deserialize,
+	kind: number,
+	sticker?: StickerRef | null,
+	media: MediaAttachmentOutcome_Deserialize[],
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	/**  As for the row itself. The content is kept: the screens decide what they show. */
+	invalidationStatus?: string | null,
+	thread?: TimelineThreadRef | null,
+};
+
+/**  The message a reply quotes. */
+export type TimelineReplyPreview_Serialize = {
+	messageIdHex: string,
+	replyToMessageIdHex: string | null,
+	sender: string,
+	plaintext: string,
+	contentTokens: MarkdownDocument_Serialize,
+	kind: number,
+	sticker: StickerRef | null,
+	media: MediaAttachmentOutcome_Serialize[],
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	/**  As for the row itself. The content is kept: the screens decide what they show. */
+	invalidationStatus: string | null,
+	thread: TimelineThreadRef | null,
+};
+
+/**  A message's place in a thread. A screen without threads ignores it and quotes `replyToMessageIdHex`. */
+export type TimelineThreadRef = {
+	rootMessageIdHex: string,
+	/**  The message this one answers: the root for the first level. */
+	parentMessageIdHex: string,
 };
 
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */

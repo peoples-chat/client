@@ -26,10 +26,10 @@ use crate::{
 };
 
 #[path = "../../tests/support/relay.rs"]
-mod relay;
+pub(in crate::commands) mod relay;
 
 /// Runtimes that start at the same time take many times as long as one after the other.
-static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(in crate::commands) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// An account with local groups, and the app's state around it.
 struct Kit {

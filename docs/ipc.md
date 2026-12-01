@@ -18,6 +18,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `accounts` | `listAccounts()`, `createIdentity(profile)`, `signOut(accountRef)` and more: see [accounts.md](accounts.md) |
 | `app` | `appInfo()` |
 | `chats` | Windows over the chat list, queries, pins, mutes, unread marks, archive: see [chats.md](chats.md) |
+| `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
 | `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |

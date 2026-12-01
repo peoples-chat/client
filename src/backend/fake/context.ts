@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeConversationState } from "./conversations";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSubscriptionState } from "./subscriptions";
@@ -13,6 +14,7 @@ export interface FakeContext {
   accounts: FakeAccountState;
   onboarding: FakeOnboardingState;
   subscriptions: FakeSubscriptionState;
+  conversations: FakeConversationState;
 }
 
 /** An area's commands. Its state is in the function, so every fake back end starts afresh. */
