@@ -90,7 +90,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #236 #237
 - [ ] **#239** Emoji picker, recents, sticker tray, packs, emoji sets, custom emoji rendering
   <br>frontend, M; needs #224 #225 #237
-- [ ] **#240** Polls
+- [x] **#240** Polls
   <br>frontend, S; needs #226
 - [ ] **#241** In-chat and global search, shared media library
   <br>frontend, M; needs #221 #234
