@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! For tests only: the app never uses this.
+//! For tests and the smoke open of a packaged app only: the app never uses this on the user's data.
 
 use std::{
     collections::HashMap,

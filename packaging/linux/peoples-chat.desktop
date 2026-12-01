@@ -1,0 +1,17 @@
+{{! SPDX-License-Identifier: AGPL-3.0-only }}
+{{! Translated from White Noise Linux: assets/whitenoise-linux.desktop }}
+[Desktop Entry]
+Type=Application
+Name={{name}}
+GenericName=Secure Messenger
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}{{exec_arg}}
+Icon={{icon}}
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+{{#if mime_type}}
+MimeType={{mime_type}}
+{{/if}}
+StartupWMClass={{exec}}

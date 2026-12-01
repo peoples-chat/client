@@ -23,6 +23,7 @@ marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # The fork and revision MDK uses: marmot-account's secret store trait names its key type.
 nostr = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
@@ -52,7 +53,6 @@ codegen-units = 1
 [dev-dependencies]
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
 specta-typescript = "=0.0.15"
-serde_json = "1.0.154"
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

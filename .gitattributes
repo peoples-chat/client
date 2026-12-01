@@ -1,2 +1,2 @@
-# Bash on Windows cannot run scripts with CRLF line endings.
-*.sh text eol=lf
+# Windows checks out with the same line endings: Git Bash cannot run a script with CRLF, and tests compare files byte by byte.
+* text=auto eol=lf

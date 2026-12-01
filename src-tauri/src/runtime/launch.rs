@@ -8,12 +8,14 @@ use tauri_specta::Event;
 
 use super::{AppRuntime, MarmotHost, RuntimeConfig, RuntimeOwner, RuntimeStateChanged};
 
+/// The host over the user's own data. It opens nothing yet.
+pub(crate) fn host(app: &AppHandle) -> MarmotHost {
+    MarmotHost::new(app.path().app_data_dir().ok(), RuntimeConfig::production())
+}
+
 /// Puts the runtime in the app's hands, sends its state to the front end, and starts it.
-pub(crate) fn launch(app: &AppHandle) {
-    let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
-        app.path().app_data_dir().ok(),
-        RuntimeConfig::production(),
-    ));
+pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
+    let owner: AppRuntime = RuntimeOwner::new(host);
     app.manage(owner.clone());
     let mut states = owner.subscribe();
     let handle = app.clone();

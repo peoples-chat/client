@@ -9,6 +9,8 @@ pub mod ids;
 pub mod ipc;
 pub mod runtime;
 pub mod scope;
+#[cfg(desktop)]
+mod smoke;
 pub mod subscriptions;
 
 use tauri::Manager;
@@ -24,7 +26,10 @@ pub fn run() {
         .invoke_handler(bindings.invoke_handler())
         .setup(move |app| {
             bindings.mount_events(app);
-            runtime::launch::launch(app.handle());
+            let host = runtime::launch::host(app.handle());
+            #[cfg(desktop)]
+            let host = smoke::start(app.handle()).unwrap_or(host);
+            runtime::launch::launch(app.handle(), host);
             scope::launch(app.handle());
             Ok(())
         })

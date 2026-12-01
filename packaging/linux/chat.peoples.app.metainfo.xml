@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Translated from White Noise Linux: assets/whitenoise-linux.metainfo.xml -->
+<component type="desktop-application">
+  <id>chat.peoples.app</id>
+  <name>peoples.chat</name>
+  <summary>A private messenger compatible with Marmot apps</summary>
+  <developer id="chat.peoples">
+    <name>peoples.chat</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>peoples.chat is a private messenger for phones and computers, compatible with other Marmot apps: MLS group messaging carried over Nostr relays.</p>
+  </description>
+  <launchable type="desktop-id">peoples.chat.desktop</launchable>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <provides>
+    <binary>peoples-chat</binary>
+  </provides>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+</component>

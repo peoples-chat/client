@@ -10,5 +10,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, host: host || false, watch: { ignored: ["**/src-tauri/**"] } },
   build: { target: "es2022" },
-  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
+  test: { environment: "jsdom", include: ["{src,packaging}/**/*.test.{ts,tsx}"] },
 });
