@@ -4771,6 +4771,7 @@ dependencies = [
  "sonar-stickers",
  "specta",
  "specta-typescript",
+ "storage-sqlite",
  "tauri",
  "tauri-build",
  "tauri-plugin-push",

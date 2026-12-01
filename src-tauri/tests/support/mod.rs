@@ -29,6 +29,7 @@ static TURNS: Semaphore = Semaphore::const_new(1);
 
 /// Runs a whole test when it is its turn, with an end to a call that never returns.
 pub async fn scenario(test: impl Future<Output = ()>) {
+    storage_sqlite::relax_storage_for_test_process();
     let _turn = TURNS.acquire().await.expect("a turn");
     timeout(SCENARIO_DEADLINE, test)
         .await
