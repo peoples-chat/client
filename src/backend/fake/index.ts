@@ -146,6 +146,7 @@ export function createFakeBackend(
     setAccounts: accounts.setAccounts,
     unlinkAccount: accounts.unlinkAccount,
     receiveMessage: conversations.receiveMessage,
+    receiveEvent: conversations.receiveEvent,
     removeMessage: conversations.removeMessage,
     setUnread: conversations.setUnread,
     failNextSend: conversations.failNextSend,

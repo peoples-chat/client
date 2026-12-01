@@ -35,6 +35,8 @@ export interface FakeConversations {
    * does not change.
    */
   receiveMessage(groupIdHex: string, text: string): string;
+  /** The same with anything else a row can have, such as another kind or parsed Markdown. The sender is in `timeline`. */
+  receiveEvent(groupIdHex: string, event: FakeEvent): string;
   /** A message is no longer kept, as when it disappears by its timer. */
   removeMessage(groupIdHex: string, messageIdHex: string): void;
   /** The last messages of others in the active account's chat are unread, as many as `count`. */
@@ -48,6 +50,11 @@ export interface FakeConversations {
   holdDiscards(held: boolean): void;
   /** Somebody votes in a poll of the active account's chat, and the open windows follow. */
   receivePollVote(groupIdHex: string, pollEventIdHex: string, voterAccountIdHex: string, optionIds: string[]): void;
+}
+
+export interface FakeEvent {
+  timeline: Partial<ConversationMessage["timeline"]>;
+  references?: Partial<ConversationMessage["references"]>;
 }
 
 export type FakeSendFailure = "refused" | "rejected";
@@ -317,6 +324,20 @@ export function createFakeConversations(
       const incoming = message(id, groupIdHex, sender, accountIdHex, text, at);
       incoming.timeline = { ...incoming.timeline, ...retention(accountIdHex, groupIdHex) };
       conversation.messages = [...conversation.messages, incoming];
+      changed();
+      return id;
+    },
+    receiveEvent(groupIdHex, { timeline, references }) {
+      const { accountIdHex, conversation, changed } = active(groupIdHex);
+      const last = conversation.messages.at(-1);
+      const id = newId(groupIdHex);
+      const sender = timeline.sender ?? conversation.presentation.peerId ?? othersOf(accountIdHex)[0] ?? accountIdHex;
+      const at = (last?.timeline.timelineAt ?? conversation.row.activitySortAt) + 60;
+      const event = message(id, groupIdHex, sender, accountIdHex, timeline.plaintext ?? "", at);
+      conversation.messages = [
+        ...conversation.messages,
+        { timeline: { ...event.timeline, ...timeline }, references: { ...event.references, ...references } },
+      ];
       changed();
       return id;
     },

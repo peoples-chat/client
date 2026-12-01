@@ -51,7 +51,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #205
 - [x] **#221** Timeline engine
   <br>frontend, M; needs #208 #220
-- [ ] **#222** Message bubbles
+- [x] **#222** Message bubbles
   <br>frontend, M; needs #221
 - [x] **#223** Sends, drafts, read state
   <br>rust-core, M; needs #220
