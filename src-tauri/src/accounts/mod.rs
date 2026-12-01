@@ -14,7 +14,7 @@ pub use attention::{
 };
 pub use types::*;
 
-use std::sync::Arc;
+use std::{future::Future, sync::Arc};
 
 use marmot_app::{AccountSetupRequest, SignOutOptions};
 use tauri::{AppHandle, Manager};
@@ -381,8 +381,58 @@ impl Accounts {
         })
     }
 
+    /// For another area's change of accounts: one at a time.
+    pub(crate) async fn change(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.roster.change().await
+    }
+
+    /// Another area changed an account. A list that cannot be read is not told.
+    pub(crate) async fn announce(&self, lease: &RuntimeLease<OpenRuntime>) {
+        if let Ok(list) = self.roster.reload(lease).await {
+            (self.notify)(Notice::Accounts(list));
+        }
+    }
+
+    /// Reads the list, and goes on from it. Call it while a `change` is held.
+    pub(crate) async fn reconsider(
+        &self,
+        lease: &RuntimeLease<OpenRuntime>,
+        session: &SessionState,
+    ) -> Result<AccountNext, OpenError> {
+        let list = self.roster.reload(lease).await?;
+        Ok(self.finish(session, &list).await)
+    }
+
+    /// Leaves an account, then does what signs it out in MDK, and goes on from there. Call it while a `change` is held.
+    pub(crate) async fn exit<T>(
+        &self,
+        lease: &RuntimeLease<OpenRuntime>,
+        session: &SessionState,
+        account: &AccountItem,
+        signing_out: impl Future<Output = Result<T, CommandError>>,
+    ) -> Result<(T, AccountNext), OpenError> {
+        let left = session.leave(&account.account_id_hex).await;
+        match signing_out.await {
+            Ok(done) => {
+                let change = Change::SignedOut(account.account_id_hex.clone());
+                let list = self.roster.settle(lease, change).await;
+                Ok((done, self.finish(session, &list).await))
+            }
+            Err(error) => {
+                // MDK may have signed it out before it failed.
+                match self.roster.reload(lease).await {
+                    Ok(list) if !list.is_signed_in(&account.account_id_hex) => {
+                        self.finish(session, &list).await;
+                    }
+                    _ => self.come_back(session, left, account.scope_account()).await,
+                }
+                Err(error.into())
+            }
+        }
+    }
+
     /// Brings a new account online, and makes it the active one. A start that fails leaves the active account as it was.
-    async fn enter(
+    pub(crate) async fn enter(
         &self,
         lease: &RuntimeLease<OpenRuntime>,
         session: &SessionState,
@@ -477,6 +527,14 @@ fn info(scope: &AccountScope) -> AccountScopeInfo {
     AccountScopeInfo::from(scope)
 }
 
+/// The account with that label, hex id or `npub`, as it is now.
+pub(crate) async fn resolve(
+    open: &OpenRuntime,
+    account_ref: &str,
+) -> Result<AccountItem, CommandError> {
+    find(roster::read(open).await?, account_ref)
+}
+
 /// The account with that label, hex id or `npub`. MDK's own calls know an account by its label only, unless that is its
 /// id.
 fn find(accounts: Vec<AccountItem>, account_ref: &str) -> Result<AccountItem, CommandError> {
@@ -492,7 +550,7 @@ fn find(accounts: Vec<AccountItem>, account_ref: &str) -> Result<AccountItem, Co
 }
 
 /// A private key, and nothing else: MDK would take a public key as an account that cannot send.
-fn private_key(text: Zeroizing<String>) -> Result<Zeroizing<String>, CommandError> {
+pub(crate) fn private_key(text: Zeroizing<String>) -> Result<Zeroizing<String>, CommandError> {
     let trimmed = Zeroizing::new(text.trim().to_owned());
     let is_private = trimmed
         .get(..5)
@@ -507,7 +565,7 @@ fn private_key(text: Zeroizing<String>) -> Result<Zeroizing<String>, CommandErro
 }
 
 /// A new account's relay lists: the NIP-65 list adds general-purpose relays, the inbox list does not.
-fn setup_request(
+pub(crate) fn setup_request(
     open: &OpenRuntime,
     import_nsec: Option<Zeroizing<String>>,
 ) -> AccountSetupRequest {
@@ -566,7 +624,7 @@ pub(crate) async fn export_encrypted_secret_key(
 }
 
 /// MDK's synchronous calls read the database.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
 ) -> Result<T, CommandError> {
     tokio::task::spawn_blocking(work)

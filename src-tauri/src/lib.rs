@@ -9,6 +9,7 @@ pub mod error;
 mod events;
 pub mod ids;
 pub mod ipc;
+pub mod onboarding;
 pub mod runtime;
 pub mod scope;
 #[cfg(desktop)]

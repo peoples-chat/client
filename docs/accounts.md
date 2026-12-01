@@ -21,7 +21,7 @@ another account meanwhile, or the page was replaced.
 | `restoreAccount(preferredAccountIdHex)` | Activates the account the app was left with, or the first that is signed in: `{ list, next }`. Call it when a page starts. The active account stays active |
 | `createIdentity(profile)` | A new identity with that profile, or one MDK makes up: `{ account, scope, profile, readiness }`. MDK publishes it in the background |
 | `accountSetupReadiness(accountRef)` | How far that is. Only `networkReady` can be invited |
-| `login(nsec)` | Signs in without the interactive setup: `{ account, scope }`. Private keys only |
+| `login(nsec)` | Signs in without the interactive setup: `{ account, scope }`. Private keys only. With it: [account-setup.md](account-setup.md) |
 | `loginRecoveringIncompleteSetup(nsec, acknowledge)` | The same after `AccountSetupRecoveryRequired`, with the user's consent |
 | `signInAccount(accountRef)` | Signs a signed-out account in again: `{ account, scope }` |
 | `signOut(accountRef)` | Signs out and keeps the data: `{ outcome, next }` |

@@ -78,6 +78,60 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**  The accounts that cannot be used yet: their setup is not finished, or cannot be read. */
+	listOnboarding: (options?: InvokeOptions) => typedError<AccountOnboarding_Serialize[], OpenError>(__TAURI_INVOKE("list_onboarding", undefined, options)),
+	/**  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. */
+	beginOnboarding: (nsec: string, options?: InvokeOptions) => typedError<BegunOnboarding_Serialize, OpenError>(__TAURI_INVOKE("begin_onboarding", { nsec }, options)),
+	/**  The saved setup, or none when the account needs none. */
+	onboardingSnapshot: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize | null, OpenError>(__TAURI_INVOKE("onboarding_snapshot", { accountRef }, options)),
+	/**  Whether the saved setup cannot be read and has to be reset. */
+	onboardingRecoveryRequired: (accountRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("onboarding_recovery_required", { accountRef }, options)),
+	/**  Follows the active account's setup. `OnboardingActionUnavailable` when it has none. */
+	openOnboarding: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<OnboardingSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_onboarding", { scopeId, channel }, options)),
+	/**  Runs the checks as far as they go without the user. Call it when the setup is shown, and after each other command. */
+	advanceOnboarding: (accountRef: string, acknowledgeSingleDevice: boolean, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("advance_onboarding", { accountRef, acknowledgeSingleDevice }, options)),
+	/**  Runs the pending checks until one needs the user. */
+	runOnboarding: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("run_onboarding", { accountRef }, options)),
+	/**  Checks a step and those after it again, or finishes an approved publication. */
+	retryOnboardingStep: (accountRef: string, step: OnboardingStep, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("retry_onboarding_step", { accountRef, step }, options)),
+	/**  Skips the profile or the follows. */
+	continueOnboardingWithout: (accountRef: string, step: OnboardingStep, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("continue_onboarding_without", { accountRef, step }, options)),
+	/**  Looks for the account's settings on these relays, and nowhere else. Publishes nothing. */
+	setOnboardingDiscoveryRelays: (accountRef: string, discoveryRelays: string[], options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("set_onboarding_discovery_relays", { accountRef, discoveryRelays }, options)),
+	/**  The same with the app's own relays. */
+	searchOnboardingDefaultRelays: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("search_onboarding_default_relays", { accountRef }, options)),
+	/**  Proposes the recommended relays beside those that are there. */
+	proposeOnboardingRecommendedRelays: (accountRef: string, step: OnboardingStep, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("propose_onboarding_recommended_relays", { accountRef, step }, options)),
+	/**  Proposes an edited list. Inbox relays are the read relays, without write relays. */
+	proposeOnboardingRelays: (accountRef: string, step: OnboardingStep, readRelays: string[], writeRelays: string[], options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("propose_onboarding_relays", { accountRef, step, readRelays, writeRelays }, options)),
+	/**  Proposes the smallest change that repairs the list. */
+	proposeOnboardingRelayRepair: (accountRef: string, step: OnboardingStep, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("propose_onboarding_relay_repair", { accountRef, step }, options)),
+	proposeOnboardingProfile: (accountRef: string, profile: UserProfile_Deserialize, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("propose_onboarding_profile", { accountRef, profile }, options)),
+	/**  `follows` are hex account ids. */
+	proposeOnboardingFollows: (accountRef: string, follows: string[], options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("propose_onboarding_follows", { accountRef, follows }, options)),
+	/**
+	 *  Proposes the recommended relays and publishes them. A proposal built on an inconclusive check is left for the user to
+	 *  approve.
+	 */
+	useOnboardingRecommendedRelays: (accountRef: string, step: OnboardingStep, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("use_onboarding_recommended_relays", { accountRef, step }, options)),
+	/**  Proposes the profile and publishes it. One whose publication was interrupted is finished with a retry of the step. */
+	saveOnboardingProfile: (accountRef: string, profile: UserProfile_Deserialize, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("save_onboarding_profile", { accountRef, profile }, options)),
+	/**  Publishes the proposal. `revision` and `recovery_epoch` are those of the snapshot the user saw it in. */
+	approveOnboardingRepair: (accountRef: string, revision: U64Text, recoveryEpoch: string | null, acceptInconclusiveCheck: boolean, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("approve_onboarding_repair", { accountRef, revision, recoveryEpoch, acceptInconclusiveCheck }, options)),
+	/**  Withdraws a proposal that was not approved. */
+	cancelOnboardingRepair: (accountRef: string, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("cancel_onboarding_repair", { accountRef }, options)),
+	/**
+	 *  Continue anyway, for the notice about this device. `revision` and `recovery_epoch` are those of the snapshot the user
+	 *  saw it in.
+	 */
+	acknowledgeOnboardingSingleDevice: (accountRef: string, revision: U64Text, recoveryEpoch: string | null, options?: InvokeOptions) => typedError<OnboardingSnapshot_Serialize, OpenError>(__TAURI_INVOKE("acknowledge_onboarding_single_device", { accountRef, revision, recoveryEpoch }, options)),
+	/**  Cancels the sign-in. The account stays here, signed out. */
+	cancelOnboarding: (accountRef: string, options?: InvokeOptions) => typedError<CancelledOnboarding, OpenError>(__TAURI_INVOKE("cancel_onboarding", { accountRef }, options)),
+	/**
+	 *  Resets a setup that cannot be read, after the user accepted that only the latest recovery is kept. The account is
+	 *  signed out, and needs its private key again.
+	 */
+	recoverOnboarding: (accountRef: string, acknowledgeLatestOnlyEvidence: boolean, options?: InvokeOptions) => typedError<RecoveredOnboarding, OpenError>(__TAURI_INVOKE("recover_onboarding", { accountRef, acknowledgeLatestOnlyEvidence }, options)),
 	/**  The person named by a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link. */
 	normalizeMemberRef: (memberRef: string, options?: InvokeOptions) => typedError<MemberRef, CommandError>(__TAURI_INVOKE("normalize_member_ref", { memberRef }, options)),
 	/**
@@ -223,6 +277,35 @@ export type AccountNext =
 /**  No account is signed in. */
 { type: "onboarding" };
 
+/**  An account that cannot be used yet. */
+export type AccountOnboarding = AccountOnboarding_Serialize | AccountOnboarding_Deserialize;
+
+export type AccountOnboardingState = AccountOnboardingState_Serialize | AccountOnboardingState_Deserialize;
+
+export type AccountOnboardingState_Deserialize = { type: "unfinished"; snapshot: OnboardingSnapshot_Deserialize } | 
+/**  Its saved setup cannot be read. `recoverOnboarding` is the way on. */
+{ type: "recoveryRequired" } | 
+/**  Its saved setup could not be read this time. */
+{ type: "unreadable" };
+
+export type AccountOnboardingState_Serialize = { type: "unfinished"; snapshot: OnboardingSnapshot_Serialize } | 
+/**  Its saved setup cannot be read. `recoverOnboarding` is the way on. */
+{ type: "recoveryRequired" } | 
+/**  Its saved setup could not be read this time. */
+{ type: "unreadable" };
+
+/**  An account that cannot be used yet. */
+export type AccountOnboarding_Deserialize = {
+	accountIdHex: string,
+	state: AccountOnboardingState_Deserialize,
+};
+
+/**  An account that cannot be used yet. */
+export type AccountOnboarding_Serialize = {
+	accountIdHex: string,
+	state: AccountOnboardingState_Serialize,
+};
+
 /**  A command of this area, or an unlink, changed the active account. */
 export type AccountScopeChanged = AccountScopeChanged_Serialize | AccountScopeChanged_Deserialize;
 
@@ -301,6 +384,32 @@ export type AvatarAsset_Serialize = {
 };
 
 export type AvatarAvailability = "missing" | "ready" | "stale" | "invalidated";
+
+/**  An account whose private key was entered. */
+export type BegunOnboarding = BegunOnboarding_Serialize | BegunOnboarding_Deserialize;
+
+/**  An account whose private key was entered. */
+export type BegunOnboarding_Deserialize = {
+	account: AccountItem_Deserialize,
+	/**  None when the user switched to another account meanwhile, or the page was replaced. */
+	scope?: AccountScopeInfo | null,
+	/**  None when the account needs no interactive setup: one begun the old way was finished that way. */
+	snapshot?: OnboardingSnapshot_Deserialize | null,
+};
+
+/**  An account whose private key was entered. */
+export type BegunOnboarding_Serialize = {
+	account: AccountItem_Serialize,
+	/**  None when the user switched to another account meanwhile, or the page was replaced. */
+	scope: AccountScopeInfo | null,
+	/**  None when the account needs no interactive setup: one begun the old way was finished that way. */
+	snapshot: OnboardingSnapshot_Serialize | null,
+};
+
+/**  A sign-in that was cancelled. */
+export type CancelledOnboarding = {
+	next: AccountNext,
+};
 
 /**  Names a channel of the front end: what its `Channel` is on the wire. */
 export type ChannelId = string;
@@ -918,6 +1027,276 @@ export type MissingKeyPackageReason =
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
 
+export type OnboardingAction = "retry" | "continueWithout" | "useRecommendedRelays" | "editRelays" | "editProfile" | "editFollows" | "approveRepair" | "cancelRepair" | "reconnectSigner" | "editDiscoveryRelays" | "continueAnyway" | "cancelOnboarding" | 
+/**  Advice only: readiness never depends on it. */
+"removeUnusableRelays";
+
+export type OnboardingCheckOutcome = "unknown" | "success" | "failure";
+
+export type OnboardingCheckPurpose = "unknown" | "recordLookup" | "declarationValidation" | "directoryQuery" | "sourceFreshness" | "eventPublication";
+
+export type OnboardingDeviceDiscovery = "noneFound" | "otherInstallationPossible" | "unknown";
+
+/**  A KeyPackage of the account that this installation did not publish. */
+export type OnboardingDevicePackage = OnboardingDevicePackage_Serialize | OnboardingDevicePackage_Deserialize;
+
+/**  A KeyPackage of the account that this installation did not publish. */
+export type OnboardingDevicePackage_Deserialize = {
+	slotId: string,
+	keyPackageRefHex?: string | null,
+	eventIdHex: string,
+	/**  Unix seconds. When it was published, not when the device was last active. */
+	publishedAt: number,
+	/**  Unix seconds. */
+	expiresAt?: number | null,
+	usable: boolean,
+	/**  The app name its publisher claims. Show it as plain text and trust it for nothing. */
+	client?: string | null,
+};
+
+/**  A KeyPackage of the account that this installation did not publish. */
+export type OnboardingDevicePackage_Serialize = {
+	slotId: string,
+	keyPackageRefHex: string | null,
+	eventIdHex: string,
+	/**  Unix seconds. When it was published, not when the device was last active. */
+	publishedAt: number,
+	/**  Unix seconds. */
+	expiresAt: number | null,
+	usable: boolean,
+	/**  The app name its publisher claims. Show it as plain text and trust it for nothing. */
+	client: string | null,
+};
+
+export type OnboardingFinding = OnboardingFinding_Serialize | OnboardingFinding_Deserialize;
+
+export type OnboardingFindingContext = "unknown" | "recordDiscovery" | "publishedDeclaration" | "declaredRoute" | "repairApproval" | "repairPublication";
+
+export type OnboardingFinding_Deserialize = {
+	issue: OnboardingIssue,
+	endpoint?: string | null,
+	context: OnboardingFindingContext,
+	purpose: OnboardingCheckPurpose,
+	outcome: OnboardingCheckOutcome,
+	/**  The role the published list gives the relay. Never evidence that it takes what is published. */
+	declaredCapability: OnboardingRelayCapability,
+	actions: OnboardingAction[],
+	/**  The first snapshot that had it, in this recovery epoch. */
+	observedRevision?: U64Text | null,
+};
+
+export type OnboardingFinding_Serialize = {
+	issue: OnboardingIssue,
+	endpoint: string | null,
+	context: OnboardingFindingContext,
+	purpose: OnboardingCheckPurpose,
+	outcome: OnboardingCheckOutcome,
+	/**  The role the published list gives the relay. Never evidence that it takes what is published. */
+	declaredCapability: OnboardingRelayCapability,
+	actions: OnboardingAction[],
+	/**  The first snapshot that had it, in this recovery epoch. */
+	observedRevision: U64Text | null,
+};
+
+export type OnboardingIssue = "missing" | "malformed" | "futureDated" | "invalidRelay" | "retiredRelay" | "unsafeRelay" | "unreachable" | "timedOut" | "authenticationRequired" | "paymentRequired" | "accessRestricted" | "noUsableRoute" | "publicationFailed" | "signerUnavailable" | "signerRejected" | "recordChanged" | "interrupted" | "tooManyRelays" | "multiDeviceUnsupported" | "otherInstallationPossible" | "discoveryIncomplete" | 
+/**  The relay answered. No fault, and no promise that it takes what is published. */
+"inspectionCompleted";
+
+export type OnboardingRelayCapability = "none" | "read" | "write" | "readAndWrite" | "inbox";
+
+/**  Why a relay repair removes an entry. `none` on those it keeps and adds. */
+export type OnboardingRelayRemovalReason = "none" | "retired" | "authenticationRequired" | "paymentRequired";
+
+/**  The published relay list and what would replace it. */
+export type OnboardingRelayRepair = OnboardingRelayRepair_Serialize | OnboardingRelayRepair_Deserialize;
+
+export type OnboardingRelayRepairMode = 
+/**  Cannot be approved. */
+"manualReview" | "removalOnly" | "additive" | "removalAndAdditive";
+
+/**  The published relay list and what would replace it. */
+export type OnboardingRelayRepair_Deserialize = {
+	mode: OnboardingRelayRepairMode,
+	originalEventId?: string | null,
+	originalContent: string,
+	proposedContent: string,
+	beforeTags: OnboardingRelayTag_Deserialize[],
+	afterTags: OnboardingRelayTag_Deserialize[],
+	changes: OnboardingRelayTagChange_Deserialize[],
+};
+
+/**  The published relay list and what would replace it. */
+export type OnboardingRelayRepair_Serialize = {
+	mode: OnboardingRelayRepairMode,
+	originalEventId: string | null,
+	originalContent: string,
+	proposedContent: string,
+	beforeTags: OnboardingRelayTag_Serialize[],
+	afterTags: OnboardingRelayTag_Serialize[],
+	changes: OnboardingRelayTagChange_Serialize[],
+};
+
+/**  A tag of a relay list, as it was published. */
+export type OnboardingRelayTag = OnboardingRelayTag_Serialize | OnboardingRelayTag_Deserialize;
+
+export type OnboardingRelayTagChange = OnboardingRelayTagChange_Serialize | OnboardingRelayTagChange_Deserialize;
+
+export type OnboardingRelayTagChange_Deserialize = {
+	disposition: OnboardingRelayTagDisposition,
+	beforeIndex?: number | null,
+	afterIndex?: number | null,
+	fields: string[],
+	endpoint?: string | null,
+	role: OnboardingRelayTagRole,
+	restores: OnboardingRelayCapability,
+	removalReason: OnboardingRelayRemovalReason,
+};
+
+export type OnboardingRelayTagChange_Serialize = {
+	disposition: OnboardingRelayTagDisposition,
+	beforeIndex: number | null,
+	afterIndex: number | null,
+	fields: string[],
+	endpoint: string | null,
+	role: OnboardingRelayTagRole,
+	restores: OnboardingRelayCapability,
+	removalReason: OnboardingRelayRemovalReason,
+};
+
+export type OnboardingRelayTagDisposition = "retained" | "removed" | "added";
+
+export type OnboardingRelayTagRole = "other" | "unmarked" | "read" | "write" | "inbox";
+
+/**  A tag of a relay list, as it was published. */
+export type OnboardingRelayTag_Deserialize = {
+	fields: string[],
+	endpoint?: string | null,
+	role: OnboardingRelayTagRole,
+};
+
+/**  A tag of a relay list, as it was published. */
+export type OnboardingRelayTag_Serialize = {
+	fields: string[],
+	endpoint: string | null,
+	role: OnboardingRelayTagRole,
+};
+
+/**  What an approval publishes. */
+export type OnboardingRepairProposal = OnboardingRepairProposal_Serialize | OnboardingRepairProposal_Deserialize;
+
+/**  What an approval publishes. */
+export type OnboardingRepairProposal_Deserialize = {
+	step: OnboardingStep,
+	revision: U64Text,
+	previousEventId?: string | null,
+	readRelays: string[],
+	writeRelays: string[],
+	profile?: UserProfile_Deserialize | null,
+	follows?: string[] | null,
+	relayRepair?: OnboardingRelayRepair_Deserialize | null,
+	/**
+	 *  The check it was built on was inconclusive, so a relay that did not answer may hold newer settings. Approve it only
+	 *  when the user accepted that risk.
+	 */
+	inconclusive: boolean,
+};
+
+/**  What an approval publishes. */
+export type OnboardingRepairProposal_Serialize = {
+	step: OnboardingStep,
+	revision: U64Text,
+	previousEventId: string | null,
+	readRelays: string[],
+	writeRelays: string[],
+	profile: UserProfile_Serialize | null,
+	follows: string[] | null,
+	relayRepair: OnboardingRelayRepair_Serialize | null,
+	/**
+	 *  The check it was built on was inconclusive, so a relay that did not answer may hold newer settings. Approve it only
+	 *  when the user accepted that risk.
+	 */
+	inconclusive: boolean,
+};
+
+/**  Signing in alone brings no chats. What was found of other installations. */
+export type OnboardingSingleDeviceNotice = OnboardingSingleDeviceNotice_Serialize | OnboardingSingleDeviceNotice_Deserialize;
+
+/**  Signing in alone brings no chats. What was found of other installations. */
+export type OnboardingSingleDeviceNotice_Deserialize = {
+	discovery: OnboardingDeviceDiscovery,
+	otherPackages: OnboardingDevicePackage_Deserialize[],
+	discoveryComplete: boolean,
+	/**  Unix seconds. */
+	acknowledgedAt?: number | null,
+};
+
+/**  Signing in alone brings no chats. What was found of other installations. */
+export type OnboardingSingleDeviceNotice_Serialize = {
+	discovery: OnboardingDeviceDiscovery,
+	otherPackages: OnboardingDevicePackage_Serialize[],
+	discoveryComplete: boolean,
+	/**  Unix seconds. */
+	acknowledgedAt: number | null,
+};
+
+/**  The saved setup of an account. MDK keeps it over restarts. */
+export type OnboardingSnapshot = OnboardingSnapshot_Serialize | OnboardingSnapshot_Deserialize;
+
+/**  The saved setup of an account. MDK keeps it over restarts. */
+export type OnboardingSnapshot_Deserialize = {
+	accountIdHex: string,
+	/**  Set after a recovery. Revisions are ordered within one epoch only. */
+	recoveryEpoch?: string | null,
+	revision: U64Text,
+	ready: boolean,
+	steps: OnboardingStepState_Deserialize[],
+	proposal?: OnboardingRepairProposal_Deserialize | null,
+	singleDeviceNotice?: OnboardingSingleDeviceNotice_Deserialize | null,
+	/**  The sign-in is being cancelled. All there is to do is to cancel it again. */
+	cancellationPending: boolean,
+};
+
+/**  The saved setup of an account. MDK keeps it over restarts. */
+export type OnboardingSnapshot_Serialize = {
+	accountIdHex: string,
+	/**  Set after a recovery. Revisions are ordered within one epoch only. */
+	recoveryEpoch: string | null,
+	revision: U64Text,
+	ready: boolean,
+	steps: OnboardingStepState_Serialize[],
+	proposal: OnboardingRepairProposal_Serialize | null,
+	singleDeviceNotice: OnboardingSingleDeviceNotice_Serialize | null,
+	/**  The sign-in is being cancelled. All there is to do is to cancel it again. */
+	cancellationPending: boolean,
+};
+
+export type OnboardingStatus = "pending" | "checking" | "passed" | "needsInput" | "retryableFailure" | "waitingForSigner" | "skipped";
+
+/**  In the order they are checked. */
+export type OnboardingStep = "profile" | "follows" | "relays" | "inboxRelays" | "singleDevice" | "keyPackage";
+
+export type OnboardingStepState = OnboardingStepState_Serialize | OnboardingStepState_Deserialize;
+
+export type OnboardingStepState_Deserialize = {
+	step: OnboardingStep,
+	status: OnboardingStatus,
+	findings: OnboardingFinding_Deserialize[],
+	/**  What MDK accepts for this step now. Offer nothing else. */
+	actions: OnboardingAction[],
+	/**  Unix seconds. */
+	checkedAt?: number | null,
+};
+
+export type OnboardingStepState_Serialize = {
+	step: OnboardingStep,
+	status: OnboardingStatus,
+	findings: OnboardingFinding_Serialize[],
+	/**  What MDK accepts for this step now. Offer nothing else. */
+	actions: OnboardingAction[],
+	/**  Unix seconds. */
+	checkedAt: number | null,
+};
+
 /**  Why a scope or a subscription was not opened. `Debug` shows codes only. */
 export type OpenError = ScopeError | RuntimeError | CommandError;
 
@@ -970,6 +1349,13 @@ export type PresentedChatRow_Serialize = {
 	row: ChatListRow_Serialize,
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
+};
+
+/**  A setup that was reset. The account is signed out, and needs its private key again. */
+export type RecoveredOnboarding = {
+	/**  What the next setup's snapshots carry. */
+	recoveryEpoch: string,
+	next: AccountNext,
 };
 
 export type RelayFailure = {

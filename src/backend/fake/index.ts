@@ -18,6 +18,7 @@ import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
 import { type FakeContext, fail } from "./context";
 import { type Gate, openGate } from "./gate";
+import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
@@ -25,8 +26,9 @@ export { fakeAccount } from "./accounts";
 export { fail, ok } from "./context";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
+export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
 
-export interface FakeBackend extends Backend, FakeSubscriptions, FakeAccounts {
+export interface FakeBackend extends Backend, FakeSubscriptions, FakeAccounts, FakeOnboarding {
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -61,6 +63,7 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
   });
   const subscriptions = createFakeSubscriptions(runtime);
   const accounts = createFakeAccounts(emit, subscriptions);
+  const onboarding = createFakeOnboarding(subscriptions);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -80,7 +83,7 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
   }
 
   const commands = Object.fromEntries(
-    Object.entries({ ...allCommands({ emit, runtime, accounts, subscriptions }), ...overrides }).map(([name, command]) => [
+    Object.entries({ ...allCommands({ emit, runtime, accounts, onboarding, subscriptions }), ...overrides }).map(([name, command]) => [
       name,
       wrapped(name as CommandName, command as Call),
     ]),
@@ -112,6 +115,7 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     failNextStart: runtime.failNextStart,
     setAccounts: accounts.setAccounts,
     unlinkAccount: accounts.unlinkAccount,
+    setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,

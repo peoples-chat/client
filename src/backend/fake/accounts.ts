@@ -19,6 +19,8 @@ export interface FakeAccountState extends FakeAccounts {
   add(account: AccountItem): void;
   change(accountIdHex: string, change: Partial<AccountItem>): void;
   remove(accountIdHex: string): void;
+  /** Tells the listeners. */
+  announce(): void;
   /** Makes it the active account and tells the listeners. */
   enter(accountIdHex: string): AccountScopeInfo;
   /** Where the app goes after an account was signed out or removed. Tells the listeners. */
@@ -68,6 +70,7 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
     remove(accountIdHex) {
       install(accounts.filter((account) => account.accountIdHex !== accountIdHex));
     },
+    announce: changed,
     enter(accountIdHex) {
       const scope = subscriptions.activate(accountIdHex);
       changed();

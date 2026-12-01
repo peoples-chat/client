@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSubscriptionState } from "./subscriptions";
 
@@ -10,6 +11,7 @@ export interface FakeContext {
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   runtime: FakeRuntime;
   accounts: FakeAccountState;
+  onboarding: FakeOnboardingState;
   subscriptions: FakeSubscriptionState;
 }
 
