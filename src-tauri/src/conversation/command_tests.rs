@@ -35,6 +35,10 @@ mod messages;
 #[path = "../mutations/command_tests.rs"]
 mod mutations;
 
+/// Those for reading attachments.
+#[path = "../media/read/command_tests.rs"]
+mod attachments;
+
 /// Those for sticker packs and emoji sets.
 #[path = "../stickers/command_tests.rs"]
 mod stickers;
@@ -55,14 +59,19 @@ type Opened = OpenedSubscription<ConversationWindowUpdate>;
 
 impl Kit {
     async fn new(messages: usize) -> Self {
+        Self::with_media_servers(messages, Vec::new()).await
+    }
+
+    /// The same where new groups have servers for attachments.
+    async fn with_media_servers(messages: usize, servers: Vec<String>) -> Self {
         let turn = TURN.lock().await;
         let relay = relay::TestRelay::start().await;
         let url = relay.url().to_owned();
         let app_data = tempfile::tempdir().expect("temporary directory");
-        let owner = RuntimeOwner::new(MarmotHost::new(
-            Some(app_data.path().to_owned()),
-            testing::config(vec![url.clone()], MemorySecretStore::default()),
-        ));
+        let mut config = testing::config(vec![url.clone()], MemorySecretStore::default());
+        config.deployment.new_group_media_endpoints = servers;
+        let host = MarmotHost::new(Some(app_data.path().to_owned()), config);
+        let owner = RuntimeOwner::new(host);
         owner.start().await.expect("start");
         let runtime = owner.lease().expect("lease").runtime.clone();
         let relays = vec![TransportEndpoint(url)];

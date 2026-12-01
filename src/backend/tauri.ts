@@ -15,5 +15,10 @@ export function createTauriBackend(): Backend {
     },
     avatarUrl: (path) => convertFileSrc(path, "avatar"),
     stickerUrl: (scopeId, pictureId) => convertFileSrc(`${scopeId}/${pictureId}`, "sticker"),
+    attachmentUrl: (scopeId, groupIdHex, { messageIdHex, sourceMessageIdHex, attachmentIndex }, reference, mediaType) =>
+      convertFileSrc(
+        [scopeId, groupIdHex, messageIdHex, sourceMessageIdHex, attachmentIndex, reference, mediaType].join("/"),
+        "attachment",
+      ),
   };
 }

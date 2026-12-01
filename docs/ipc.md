@@ -22,6 +22,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
 | `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
+| `media_read` | Attachments: reading, downloads, history, copies: see [attachments.md](attachments.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `mutations`, `polls` | Edits, deletions, reactions, search, disappearing messages; polls: see [mutations.md](mutations.md) |
 | `stickers`, `emoji` | Sticker packs; emoji sets and custom emoji: see [stickers.md](stickers.md) |
@@ -41,6 +42,7 @@ main thread.
 | `accountsChanged` | `{ list }` | The accounts changed: see [accounts.md](accounts.md) |
 | `accountScopeChanged` | `{ scope }` | A change of accounts changed the active one |
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
+| `attachmentPermissionChanged` | `{}` | What may be downloaded automatically changed: see [attachments.md](attachments.md) |
 | `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | Messages disappeared: see [mutations.md](mutations.md) |
 | `pushRegistrationFailed`, `pushStatusChanged` | `{}` | See [push](../plugins/push/README.md) |

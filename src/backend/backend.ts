@@ -2,6 +2,7 @@
 // The interface between the screens and the back end. It is derived from the generated bindings, so a command or event
 // added in Rust is a type error in every implementation that lacks it.
 import {
+  type AttachmentLocalTarget,
   type ChannelId,
   type CommandError,
   type commands,
@@ -25,6 +26,23 @@ export type {
   AccountSetupReadiness,
   AppFocusChanged,
   AppInfo,
+  AttachmentCategory,
+  AttachmentControl,
+  AttachmentDownloadPolicy,
+  AttachmentEntry_Serialize as AttachmentEntry,
+  AttachmentHandoff,
+  AttachmentHandoffOpening,
+  AttachmentHandoffProgress,
+  AttachmentHandoffReleaseOutcome,
+  AttachmentHistoryChange,
+  AttachmentHistoryVersion_Serialize as AttachmentHistoryVersion,
+  AttachmentLocalAsset_Serialize as AttachmentLocalAsset,
+  AttachmentLocalTarget,
+  AttachmentPageRead_Serialize as AttachmentPageRead,
+  AttachmentTransferSnapshot_Serialize as AttachmentTransferSnapshot,
+  AttachmentTransferState,
+  AttachmentTransferStatus_Serialize as AttachmentTransferStatus,
+  AutomaticAttachmentRequest_Serialize as AutomaticAttachmentRequest,
   AvatarAsset_Serialize as AvatarAsset,
   BegunOnboarding_Serialize as BegunOnboarding,
   CachedIdentity_Serialize as CachedIdentity,
@@ -116,6 +134,10 @@ export type {
   MatchedField,
   MatchQuality,
   MediaAttachmentOutcome_Serialize as MediaAttachmentOutcome,
+  MediaAttachmentReference_Serialize as MediaAttachmentReference,
+  MediaAutoDownloadLevel,
+  MediaAutoDownloadLevels,
+  MediaAutoDownloadType,
   MemberKeyPackagePrewarmSummary,
   MemberRef,
   MemberResolutionOutcome,
@@ -251,4 +273,12 @@ export interface Backend {
   avatarUrl(path: string): string;
   /** The address of a sticker's or a custom emoji's picture, by the `pictureId` a command of that scope answered. */
   stickerUrl(scopeId: string, pictureId: string): string;
+  /** The address of an attachment that is kept here. Screens use `keptAttachment` and `acquireAttachment`. */
+  attachmentUrl(
+    scopeId: string,
+    groupIdHex: string,
+    target: AttachmentLocalTarget,
+    reference: string,
+    mediaType: string,
+  ): string;
 }

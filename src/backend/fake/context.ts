@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
 import type { FakeGroupState } from "./groups";
@@ -18,6 +19,7 @@ export interface FakeContext {
   subscriptions: FakeSubscriptionState;
   conversations: FakeConversationState;
   groups: FakeGroupState;
+  attachments: FakeAttachmentState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The chats an account has at first. */

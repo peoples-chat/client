@@ -4,7 +4,7 @@
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
 use crate::{
-    accounts, commands, error::CommandError, events, groups, ipc, mutations, push, runtime,
+    accounts, commands, error::CommandError, events, groups, ipc, media, mutations, push, runtime,
     subscriptions,
 };
 
@@ -32,6 +32,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             accounts::AccountsChanged,
             accounts::AccountScopeChanged,
             events::AppFocusChanged,
+            media::read::AttachmentPermissionChanged,
             groups::lifecycle::events::GroupNoticeRaised,
             groups::lifecycle::events::GroupStateUpdated,
             mutations::sweep::MessagesExpired,

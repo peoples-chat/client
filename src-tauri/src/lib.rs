@@ -13,6 +13,7 @@ pub mod executor;
 pub mod groups;
 pub mod ids;
 pub mod ipc;
+pub mod media;
 pub mod messages;
 pub mod mutations;
 pub mod onboarding;
@@ -45,6 +46,7 @@ pub fn run() {
         .invoke_handler(bindings.invoke_handler())
         .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
         .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
+        .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)
         .setup(move |app| {
             bindings.mount_events(app);
             let host = runtime::launch::host(app.handle());
@@ -55,6 +57,7 @@ pub fn run() {
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());
+            media::read::policy::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());
             #[cfg(not(feature = "push"))]

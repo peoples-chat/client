@@ -245,6 +245,70 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
+	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
+	/**
+	 *  Asks for an attachment that is on the screen. It is downloaded if automatic downloads of its kind are allowed now, and
+	 *  what was cancelled, removed or failed stays so. Asked again, it moves ahead of other automatic downloads.
+	 */
+	requestAutomaticAttachment: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, options?: InvokeOptions) => typedError<AutomaticAttachmentRequest_Serialize, OpenError>(__TAURI_INVOKE("request_automatic_attachment", { scopeId, groupIdHex, target }, options)),
+	/**
+	 *  Downloads an attachment the user tapped. It joins a download that is under way, and does not start again what was
+	 *  cancelled, removed or failed. Null when the attachment cannot be asked for; a reference does not say that it is there.
+	 */
+	requestExplicitAttachment: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, options?: InvokeOptions) => typedError<string | null, OpenError>(__TAURI_INVOKE("request_explicit_attachment", { scopeId, groupIdHex, target }, options)),
+	/**  The same, and starts again what was cancelled, removed or failed. For a deliberate retry. */
+	downloadAttachmentAgain: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, options?: InvokeOptions) => typedError<string | null, OpenError>(__TAURI_INVOKE("download_attachment_again", { scopeId, groupIdHex, target }, options)),
+	/**
+	 *  Cancels or retries a download, or removes what is kept here. False when the reference is out of date or there is
+	 *  nothing to do.
+	 */
+	controlAttachment: (scopeId: U64Text, reference: string, control: AttachmentControl, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("control_attachment", { scopeId, reference, control }, options)),
+	/**  How far the downloads of these attachments, 64 at most, are. */
+	attachmentTransferSnapshot: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentTransferSnapshot_Serialize, OpenError>(__TAURI_INVOKE("attachment_transfer_snapshot", { scopeId, groupIdHex, targets }, options)),
+	/**  Follows the same: a changed state at once, progress four times a second at most. Closing it stops no download. */
+	openAttachmentTransfers: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AttachmentTransferSnapshot_Serialize>, OpenError>(__TAURI_INVOKE("open_attachment_transfers", { scopeId, groupIdHex, targets, channel }, options)),
+	/**
+	 *  A chat's attachments, the newest first, 1 to 100 places at once; rejected ones have a place too. Filter by category
+	 *  within a page: an empty one is not the end while `hasMore`. Nothing is downloaded.
+	 */
+	attachmentHistoryPage: (scopeId: U64Text, groupIdHex: string, limit: number, cursor: U64Text | null, options?: InvokeOptions) => typedError<AttachmentPageRead_Serialize, OpenError>(__TAURI_INVOKE("attachment_history_page", { scopeId, groupIdHex, limit, cursor }, options)),
+	/**  Whether a chat's attachments changed since a version. Compare with the one of the first page that is shown. */
+	attachmentHistoryVersion: (scopeId: U64Text, groupIdHex: string, since: U64Text | null, options?: InvokeOptions) => typedError<AttachmentHistoryVersion_Serialize, OpenError>(__TAURI_INVOKE("attachment_history_version", { scopeId, groupIdHex, since }, options)),
+	/**
+	 *  The picture of a reaction with a custom emoji, by the reaction's id. Null without one: show the shortcode. Nothing is
+	 *  downloaded.
+	 */
+	reactionAttachment: (scopeId: U64Text, groupIdHex: string, reactionMessageIdHex: string, options?: InvokeOptions) => typedError<AttachmentEntry_Serialize | null, OpenError>(__TAURI_INVOKE("reaction_attachment", { scopeId, groupIdHex, reactionMessageIdHex }, options)),
+	/**
+	 *  Makes a plaintext copy of an attachment that is kept here, for something outside the app. `handoffId` is a name of its
+	 *  own, to cancel it. Release the lease when the copy is no longer needed.
+	 */
+	openAttachmentHandoff: (scopeId: U64Text, groupIdHex: string, target: AttachmentLocalTarget, handoffId: string, options?: InvokeOptions) => typedError<AttachmentHandoffOpening, OpenError>(__TAURI_INVOKE("open_attachment_handoff", { scopeId, groupIdHex, target, handoffId }, options)),
+	/**  How much is copied. Null when no such copy is being made. */
+	attachmentHandoffProgress: (scopeId: U64Text, handoffId: string, options?: InvokeOptions) => typedError<AttachmentHandoffProgress | null, OpenError>(__TAURI_INVOKE("attachment_handoff_progress", { scopeId, handoffId }, options)),
+	/**  Cancels a copy that is being made. One that is not is no error. */
+	cancelAttachmentHandoff: (scopeId: U64Text, handoffId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_attachment_handoff", { scopeId, handoffId }, options)),
+	/**
+	 *  Deletes a copy, and tries again for about 90 seconds when that fails. There is no need to wait for it. A lease that is
+	 *  unknown or released already is no error.
+	 */
+	releaseAttachmentHandoff: (lease: string, options?: InvokeOptions) => typedError<AttachmentHandoffReleaseOutcome, OpenError>(__TAURI_INVOKE("release_attachment_handoff", { lease }, options)),
+	/**  The account's limits. */
+	attachmentDownloadPolicy: (scopeId: U64Text, options?: InvokeOptions) => typedError<AttachmentDownloadPolicy, OpenError>(__TAURI_INVOKE("attachment_download_policy", { scopeId }, options)),
+	/**
+	 *  Saves the account's limits. `automatic` stays on. It fails when another change of the network or of a preference came
+	 *  meanwhile, or while the account's setup is not finished: nothing is said to be saved that may not be.
+	 */
+	setAttachmentDownloadPolicy: (scopeId: U64Text, policy: AttachmentDownloadPolicy, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_attachment_download_policy", { scopeId, policy }, options)),
+	/**  What the account's user lets the app download by itself. */
+	mediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("media_auto_download", { scopeId }, options)),
+	/**  Changes that for one kind of attachment. */
+	setMediaAutoDownload: (scopeId: U64Text, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("set_media_auto_download", { scopeId, mediaType, level }, options)),
+	/**  Back to the defaults. */
+	resetMediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("reset_media_auto_download", { scopeId }, options)),
+	/**  The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically. */
+	setMediaConnectivity: (online: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_media_connectivity", { online }, options)),
 	/**
 	 *  Sends text. Answers once the message is stored here; MDK publishes it by itself. `clientToken` has 1 to 128 bytes and is
 	 *  new for each message: the conversation shows the message with it, and the same call with the same token sends nothing
@@ -504,6 +568,7 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
@@ -713,6 +778,234 @@ export type AppInfo = {
 	mdkVersion: string,
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
+};
+
+export type AttachmentCategory = "image" | "video" | "audio" | "file" | "rejected";
+
+export type AttachmentControl = 
+/**  Stops a download, also after a restart. What is kept here already stays. */
+"cancel" | 
+/**  Starts a download again that ended. */
+"retry" | 
+/**  Removes the bytes from this device. */
+"remove";
+
+/**  An account's limits. `automatic` is always on: what the app may download by itself is decided by network and kind. */
+export type AttachmentDownloadPolicy = {
+	automatic: boolean,
+	retainedBytes: number,
+	diskReserve: number,
+	transferLimit: number,
+};
+
+export type AttachmentEntry = AttachmentEntry_Serialize | AttachmentEntry_Deserialize;
+
+export type AttachmentEntry_Deserialize = {
+	messageIdHex: string,
+	sourceMessageIdHex: string,
+	sender: string,
+	timelineAt: number,
+	receivedAt: number,
+	/**  Null for old messages. The reference's epoch is no answer then. */
+	sourceEpoch?: U64Text | null,
+	category: AttachmentCategory,
+	role: AttachmentRole,
+	/**  With its place among all of the message's. */
+	attachment: MediaAttachmentOutcome_Deserialize,
+};
+
+export type AttachmentEntry_Serialize = {
+	messageIdHex: string,
+	sourceMessageIdHex: string,
+	sender: string,
+	timelineAt: number,
+	receivedAt: number,
+	/**  Null for old messages. The reference's epoch is no answer then. */
+	sourceEpoch: U64Text | null,
+	category: AttachmentCategory,
+	role: AttachmentRole,
+	/**  With its place among all of the message's. */
+	attachment: MediaAttachmentOutcome_Serialize,
+};
+
+/**  A copy of an attachment for something outside the app. */
+export type AttachmentHandoff = {
+	/**  For `releaseAttachmentHandoff`. */
+	lease: string,
+	/**  Not to be used after the release. */
+	path: string,
+	byteCount: number,
+	mediaType: string,
+	/**  The attachment's name made safe. */
+	fileName: string,
+};
+
+export type AttachmentHandoffOpening = { type: "opened"; handoff: AttachmentHandoff } | 
+/**  The attachment is not kept here: download it first. */
+{ type: "notHeld" } | { type: "cancelled" };
+
+export type AttachmentHandoffProgress = {
+	copiedBytes: number,
+};
+
+export type AttachmentHandoffReleaseOutcome = "released" | 
+/**  It is no lease, which no retry fixes. */
+"rejected" | 
+/**  The copy could not be deleted in every attempt. MDK deletes it in the next start of the app. */
+"abandoned";
+
+export type AttachmentHistoryChange = "unchanged" | 
+/**  What is loaded is still right, and can be paged on. Keep the version until it is loaded anew. */
+"additions" | 
+/**  Drop what was loaded. */
+"restartRequired";
+
+/**  What a chat's attachments are now. */
+export type AttachmentHistoryVersion = AttachmentHistoryVersion_Serialize | AttachmentHistoryVersion_Deserialize;
+
+/**  What a chat's attachments are now. */
+export type AttachmentHistoryVersion_Deserialize = {
+	version: U64Text,
+	/**  Since the version asked about. */
+	change?: AttachmentHistoryChange | null,
+};
+
+/**  What a chat's attachments are now. */
+export type AttachmentHistoryVersion_Serialize = {
+	version: U64Text,
+	/**  Since the version asked about. */
+	change: AttachmentHistoryChange | null,
+};
+
+/**  Whether an attachment can be read here. */
+export type AttachmentLocalAsset = AttachmentLocalAsset_Serialize | AttachmentLocalAsset_Deserialize;
+
+/**  Whether an attachment can be read here. */
+export type AttachmentLocalAsset_Deserialize = {
+	/**
+	 *  Null when no bytes are kept here, which says nothing about a download. It goes into the attachment's address: do not
+	 *  take it apart or store it.
+	 */
+	reference?: string | null,
+	/**  How long the whole attachment is. 0 also without a reference. */
+	byteCount: number,
+};
+
+/**  Whether an attachment can be read here. */
+export type AttachmentLocalAsset_Serialize = {
+	/**
+	 *  Null when no bytes are kept here, which says nothing about a download. It goes into the attachment's address: do not
+	 *  take it apart or store it.
+	 */
+	reference: string | null,
+	/**  How long the whole attachment is. 0 also without a reference. */
+	byteCount: number,
+};
+
+/**  One attachment of a message, at its place among all of the message's, rejected ones included. */
+export type AttachmentLocalTarget = {
+	messageIdHex: string,
+	/**  Of the message the attachment is in, not of an answer to it. */
+	sourceMessageIdHex: string,
+	attachmentIndex: number,
+};
+
+export type AttachmentPageRead = AttachmentPageRead_Serialize | AttachmentPageRead_Deserialize;
+
+export type AttachmentPageRead_Deserialize = { type: "page"; 
+/**  Can be empty while there is more. */
+entries: AttachmentEntry_Deserialize[]; 
+/**  Keep the first page's, to ask later what changed. */
+version: U64Text; nextCursor?: U64Text | null; hasMore: boolean } | 
+/**  Something is gone or in another place: drop what was loaded, and start from the newest. */
+{ type: "restartRequired" } | 
+/**  The cursor is of another chat or of an earlier run of the runtime, or too old: start from the newest. */
+{ type: "cursorMismatch" } | 
+/**  1 to 100. */
+{ type: "invalidLimit" };
+
+export type AttachmentPageRead_Serialize = { type: "page"; 
+/**  Can be empty while there is more. */
+entries: AttachmentEntry_Serialize[]; 
+/**  Keep the first page's, to ask later what changed. */
+version: U64Text; nextCursor: U64Text | null; hasMore: boolean } | 
+/**  Something is gone or in another place: drop what was loaded, and start from the newest. */
+{ type: "restartRequired" } | 
+/**  The cursor is of another chat or of an earlier run of the runtime, or too old: start from the newest. */
+{ type: "cursorMismatch" } | 
+/**  1 to 100. */
+{ type: "invalidLimit" };
+
+/**  What may be downloaded automatically changed: ask again for what is on the screen. */
+export type AttachmentPermissionChanged = Record<string, never>;
+
+export type AttachmentRole = "shared" | 
+/**  A custom emoji's picture: not for a gallery. */
+"inlineEmoji";
+
+/**  All the attachments asked for, in their order, each time. */
+export type AttachmentTransferSnapshot = AttachmentTransferSnapshot_Serialize | AttachmentTransferSnapshot_Deserialize;
+
+/**  All the attachments asked for, in their order, each time. */
+export type AttachmentTransferSnapshot_Deserialize = {
+	items: AttachmentTransferStatus_Deserialize[],
+};
+
+/**  All the attachments asked for, in their order, each time. */
+export type AttachmentTransferSnapshot_Serialize = {
+	items: AttachmentTransferStatus_Serialize[],
+};
+
+export type AttachmentTransferState = 
+/**  The message is gone, hidden or expired, or the attachment is none. */
+"unavailable" | "notRequested" | "queued" | "downloading" | "verifyingCiphertext" | "decrypting" | "verifyingPlaintext" | 
+/**  It can be read here. */
+"ready" | "retryScheduled" | "failed" | "cancelled" | 
+/**  Automatic downloads are not allowed now. */
+"paused" | "removed" | "policyBlocked" | "previouslyAcquiredUnavailable" | "completedUnretained" | "retryExhausted" | 
+/**  The device has no room. It goes on when there is, or with a retry. */
+"storageBlocked" | 
+/**  The setting "Keep media" removed it. It can be downloaded again. */
+"cleanedBySetting";
+
+export type AttachmentTransferStatus = AttachmentTransferStatus_Serialize | AttachmentTransferStatus_Deserialize;
+
+export type AttachmentTransferStatus_Deserialize = {
+	/**  For `controlAttachment`, also before the bytes are there. */
+	reference?: string | null,
+	state: AttachmentTransferState,
+	/**  Another one starts counting again. */
+	attempt: number,
+	/**  Encrypted bytes, as `total`. */
+	received: number,
+	total?: number | null,
+	/**  Unix seconds. */
+	retryAt?: number | null,
+};
+
+export type AttachmentTransferStatus_Serialize = {
+	/**  For `controlAttachment`, also before the bytes are there. */
+	reference: string | null,
+	state: AttachmentTransferState,
+	/**  Another one starts counting again. */
+	attempt: number,
+	/**  Encrypted bytes, as `total`. */
+	received: number,
+	total: number | null,
+	/**  Unix seconds. */
+	retryAt: number | null,
+};
+
+export type AutomaticAttachmentRequest = AutomaticAttachmentRequest_Serialize | AutomaticAttachmentRequest_Deserialize;
+
+export type AutomaticAttachmentRequest_Deserialize = {
+	status: AttachmentTransferStatus_Deserialize,
+	newlyQueued: boolean,
+};
+
+export type AutomaticAttachmentRequest_Serialize = {
+	status: AttachmentTransferStatus_Serialize,
+	newlyQueued: boolean,
 };
 
 export type AvatarAcquisitionState = "idle" | "queued" | "fetching" | "retryScheduled" | "blocked";
@@ -2937,6 +3230,18 @@ export type MediaAttachmentRejectionKind =
 "duplicateField" | 
 /**  A field has an invalid value. */
 "malformedField";
+
+/**  The choice for one kind of attachment. `wifiOnly` leaves metered connections out. */
+export type MediaAutoDownloadLevel = "never" | "wifiOnly" | "wifiAndCellular";
+
+export type MediaAutoDownloadLevels = {
+	image: MediaAutoDownloadLevel,
+	audio: MediaAutoDownloadLevel,
+	video: MediaAutoDownloadLevel,
+	document: MediaAutoDownloadLevel,
+};
+
+export type MediaAutoDownloadType = "image" | "audio" | "video" | "document";
 
 /**  A server for encrypted media. */
 export type MediaEndpoint = {

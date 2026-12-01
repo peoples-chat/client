@@ -78,7 +78,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #231
 - [ ] **#233** Leave and disband groups, advisories, recovery card, quarantined groups
   <br>frontend, M; needs #230 #232
-- [ ] **#234** Attachment reads: Rust URI scheme, range requests, transfers
+- [x] **#234** Attachment reads: Rust URI scheme, range requests, transfers
   <br>rust-core, M; needs #220
 - [ ] **#235** Attachment uploads: core commands
   <br>rust-core, M; needs #223 #234

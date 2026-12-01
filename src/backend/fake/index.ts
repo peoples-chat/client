@@ -16,6 +16,7 @@ import type {
 } from "../backend";
 import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
+import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl } from "./attachments";
 import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
@@ -36,6 +37,7 @@ export interface FakeBackend
   extends Backend,
     FakeSubscriptions,
     FakeAccounts,
+    FakeAttachments,
     FakeConversations,
     FakeGroups,
     FakeOnboarding {
@@ -80,6 +82,7 @@ export function createFakeBackend(
   const accounts = createFakeAccounts(emit, subscriptions);
   const groups = createFakeGroups((updated) => emit("groupStateUpdated", updated));
   const conversations = createFakeConversations(subscriptions, groups);
+  const attachments = createFakeAttachments(subscriptions, conversations);
   const onboarding = createFakeOnboarding(subscriptions);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
@@ -109,6 +112,7 @@ export function createFakeBackend(
     subscriptions,
     conversations,
     groups,
+    attachments,
     installs,
     seedChats,
   };
@@ -157,12 +161,15 @@ export function createFakeBackend(
       if (!held) for (const release of released) release();
     },
     setMemberStatus: groups.setMemberStatus,
+    setAttachment: attachments.setAttachment,
+    holdDownloads: attachments.holdDownloads,
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,
     stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),
+    attachmentUrl: fakeAttachmentUrl,
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,
     failSubscription: subscriptions.failSubscription,

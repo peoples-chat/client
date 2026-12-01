@@ -32,6 +32,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
 | `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |
+| `src-tauri/src/media/read/`, `src/backend/attachments.ts` | Attachments: reading, downloads, history, copies, see [attachments.md](attachments.md) |
 | `src-tauri/src/messages/` | Sends, drafts and read state, see [messages.md](messages.md) |
 | `src-tauri/src/mutations/`, `src-tauri/src/polls/` | Edits, deletions, reactions, polls, disappearing messages, see [mutations.md](mutations.md) |
 | `src-tauri/src/stickers/`, `src-tauri/src/emoji/` | Sticker packs, emoji sets and their pictures, see [stickers.md](stickers.md) |
