@@ -55,6 +55,7 @@ fn accounts_are_driven_by_commands() {
         .manage(SessionState::new(registry.clone()))
         .manage(registry.clone())
         .manage(Accounts::new(Arc::new(|_| {})))
+        .manage(crate::push::without_device(owner.clone()))
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,
@@ -109,10 +110,25 @@ fn accounts_are_driven_by_commands() {
         Err(json!({ "code": "InvalidIdentity", "details": "not a private key" }))
     );
 
+    // Signing out takes push from the account, which MDK keeps otherwise.
+    let push = |enabled| {
+        let lease = owner.lease().expect("lease");
+        let set = async { lease.runtime.set_native_push_enabled("bob", enabled).await };
+        tauri::async_runtime::block_on(set).expect("set push")
+    };
+    let wants_push = || {
+        let lease = owner.lease().expect("lease");
+        let settings = lease.runtime.notification_settings("bob").expect("settings");
+        settings.native_push_enabled
+    };
+    push(true);
+    assert!(wants_push());
+
     // The badges outlive the switch, and a signed-out account cannot be switched to.
     let left = call("sign_out", account("bob")).expect("sign out");
     assert_eq!(left["next"]["scope"]["accountIdHex"], alice.as_str());
     assert_eq!(registry.count(), 1);
+    assert!(!wants_push());
     assert_eq!(call("activate_account_scope", account(&bob)), unknown(&bob));
     let back = call("sign_in_account", account(&bob)).expect("sign in");
     assert_eq!(back["scope"]["accountIdHex"], bob.as_str());

@@ -1,0 +1,66 @@
+# Push
+
+The device's push token (APNs on iOS, FCM on Android), and registering it for the accounts that want push. A push is
+empty: it only tells the app to fetch from its relays. MDK encrypts the token and shares it with an account's groups.
+
+| Where | What it holds |
+| --- | --- |
+| `plugins/push/src/lib.rs` | `Push`: what the back end calls. On a desktop system everything answers `Unsupported` |
+| `plugins/push/ios`, `plugins/push/android` | Permission, token, rotation; on Android also the wake |
+| `src-tauri/src/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
+| `src-tauri/src/push/mod.rs` | The flow over the plugin and the real runtime, and what starts it |
+| `src-tauri/src/push/config.rs` | The push server of the build |
+| `src-tauri/src/push/restore.rs` | Push that an interrupted sign-out has to give back |
+| `src-tauri/src/commands/notifications.rs` | The commands |
+| `src/features/push/push.ts` | Error texts, and the toast about a failed registration |
+
+The page cannot call the plugin, and never sees a token.
+
+## Turning it on
+
+Builds have no push server, so push is off: nothing is asked, no token is made, and `setNativePushEnabled(…, true)` fails
+with `pushNotConfigured`. To build with one:
+
+| What | Where |
+| --- | --- |
+| `PC_PUSH_SERVER_PUBKEY_HEX` | Environment of the Rust build: the server's public key, 64 hex characters. Anything else is as good as none |
+| `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else the first of them is used |
+| `google-services.json` | Android: in `src-tauri/gen/android/app/`. Not committed |
+| `aps-environment` | iOS: an entitlement in `project.yml`, once the app id has the push capability. Signing fails before that |
+
+## Rules
+
+- Registered are the signed-in accounts whose `nativePushEnabled` is set. It happens when the runtime runs, when the system
+  brings a token, and when the accounts change. A newer sync replaces an older one, after the write it is in.
+- A token is asked for only when an account wants push and the user allows notifications.
+- An account that fails does not stop the others. `pushRegistrationFailed` is sent once until a sync works again.
+- Turning push on is taken back when registering fails. A missing APNs token is no failure: it is registered when it comes.
+  FCM's has to come within ten seconds.
+- Turning push off is taken back when clearing fails.
+- Before an account is signed out or removed its registration is cleared and push turned off: MDK keeps both otherwise. If it
+  stays after all it gets push back, also after a restart, unless the user turned its push on or off meanwhile.
+- An account that was not on this device before gets notifications and push by default, if the user allows them. One that was
+  signed out and signs in again keeps its choices about local notifications, and its push stays off. One that was removed and is
+  added again counts as new.
+- FCM makes and renews tokens by itself only while an account uses push.
+- A wake on Android catches up the accounts if the runtime runs.
+
+## Commands
+
+All fail with a `PushError`: push's own codes, a `RuntimeError` or a `CommandError`. `accountRef` is a label, a hex id or an
+`npub`.
+
+| Command | What it does |
+| --- | --- |
+| `notificationSettings(accountRef)` | The account's choices. Local notifications are on and push is off at first |
+| `setLocalNotificationsEnabled(accountRef, enabled)` | Asks the user first when turning them on, on phones |
+| `pushStatus()` | `{ platform, unavailable, permission, tokenReceived, tokenFailed }` of the device |
+| `setNativePushEnabled(accountRef, enabled)` | Asks the user first when turning it on |
+| `pushRegistration(accountRef)` | The account's registration here, or none |
+| `syncPushRegistration(accountRef)` | Registers it now |
+| `requestPushToken()` | Asks the user, then the system for a token |
+| `refreshPushToken()` | Forgets the token and waits for a new one, ten seconds at most |
+
+Events: `pushStatusChanged` (read the status again) and `pushRegistrationFailed`.
+
+`pushErrorMessage(error, status.platform)` is the text. On `permissionDenied` a screen also offers the system's settings.

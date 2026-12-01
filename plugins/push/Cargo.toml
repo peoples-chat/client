@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-push"
+version = "0.1.0"
+description = "Push tokens of APNs and FCM for peoples.chat"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+links = "tauri-plugin-push"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+thiserror = "2"

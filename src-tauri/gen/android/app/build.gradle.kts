@@ -7,6 +7,11 @@ plugins {
     id("rust")
 }
 
+// Builds without Firebase credentials stay possible. They have no push: see plugins/push/README.md.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
     if (propFile.exists()) {

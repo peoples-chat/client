@@ -12,6 +12,7 @@ use crate::{
         UserProfile,
     },
     error::CommandError,
+    push::AppPush,
     runtime::AppRuntime,
     scope::SessionState,
     subscriptions::{
@@ -123,8 +124,12 @@ pub async fn sign_out(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
+    push: State<'_, AppPush>,
 ) -> Result<SignedOutAccount, OpenError> {
-    accounts.sign_out(&runtime, &session, &account_ref).await
+    let exit = push.begin_exit(&account_ref).await;
+    let left = accounts.sign_out(&runtime, &session, &account_ref).await;
+    exit.finish(left.is_err()).await;
+    left
 }
 
 /// Removes an account and all its data from this device. Can take a minute.
@@ -135,8 +140,13 @@ pub async fn remove_account(
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
+    push: State<'_, AppPush>,
 ) -> Result<RemovedAccount, OpenError> {
-    accounts.remove(&runtime, &session, &account_ref).await
+    let exit = push.begin_exit(&account_ref).await;
+    let left = accounts.remove(&runtime, &session, &account_ref).await;
+    let stayed = left.as_ref().map_or(true, |left| !left.removed);
+    exit.finish(stayed).await;
+    left
 }
 
 /// The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good.

@@ -12,6 +12,7 @@ pub mod ids;
 pub mod ipc;
 pub mod onboarding;
 mod plugins;
+pub mod push;
 pub mod runtime;
 pub mod scope;
 #[cfg(desktop)]
@@ -28,6 +29,7 @@ use crate::events::AppFocusChanged;
 pub fn run() {
     let bindings = bindings::builder();
     tauri::Builder::default()
+        .plugin(tauri_plugin_push::init())
         .invoke_handler(bindings.invoke_handler())
         .setup(move |app| {
             bindings.mount_events(app);
@@ -38,6 +40,7 @@ pub fn run() {
             plugins::lifecycle::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
+            push::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

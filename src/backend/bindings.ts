@@ -94,6 +94,22 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**  An account's choices about notifications. */
+	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
+	/**  Turning them on first asks the user to allow notifications. */
+	setLocalNotificationsEnabled: (accountRef: string, enabled: boolean, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("set_local_notifications_enabled", { accountRef, enabled }, options)),
+	/**  What the device has for push, whatever the account. */
+	pushStatus: (options?: InvokeOptions) => typedError<PushStatus_Serialize, PushError>(__TAURI_INVOKE("push_status", undefined, options)),
+	/**  Turns push on or off for an account. Turning it on first asks the user to allow notifications. */
+	setNativePushEnabled: (accountRef: string, enabled: boolean, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("set_native_push_enabled", { accountRef, enabled }, options)),
+	/**  An account's registration on this device, if it has one. */
+	pushRegistration: (accountRef: string, options?: InvokeOptions) => typedError<PushRegistration_Serialize | null, PushError>(__TAURI_INVOKE("push_registration", { accountRef }, options)),
+	/**  Registers an account now, with the token the device has. */
+	syncPushRegistration: (accountRef: string, options?: InvokeOptions) => typedError<PushRegistration_Serialize, PushError>(__TAURI_INVOKE("sync_push_registration", { accountRef }, options)),
+	/**  Asks the user to allow notifications, and the system for a token. `pushStatusChanged` says when it is there. */
+	requestPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("request_push_token", undefined, options)),
+	/**  Forgets the token and waits for a new one, ten seconds at most. */
+	refreshPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("refresh_push_token", undefined, options)),
 	/**  The accounts that cannot be used yet: their setup is not finished, or cannot be read. */
 	listOnboarding: (options?: InvokeOptions) => typedError<AccountOnboarding_Serialize[], OpenError>(__TAURI_INVOKE("list_onboarding", undefined, options)),
 	/**  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. */
@@ -168,6 +184,8 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
+	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 };
 
@@ -1492,6 +1510,17 @@ export type MissingKeyPackageReason =
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
 
+/**  Whether the user lets the app notify. */
+export type NotificationPermission = "notDetermined" | "denied" | "granted";
+
+/**  An account's choices about notifications. */
+export type NotificationSettings = {
+	accountRef: string,
+	accountIdHex: string,
+	localNotificationsEnabled: boolean,
+	nativePushEnabled: boolean,
+};
+
 export type OnboardingAction = "retry" | "continueWithout" | "useRecommendedRelays" | "editRelays" | "editProfile" | "editFollows" | "approveRepair" | "cancelRepair" | "reconnectSigner" | "editDiscoveryRelays" | "continueAnyway" | "cancelOnboarding" | 
 /**  Advice only: readiness never depends on it. */
 "removeUnusableRelays";
@@ -1849,6 +1878,91 @@ export type PresentedChatRow_Serialize = {
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
 };
+
+/**  Why something about push failed. `Debug` shows codes only. */
+export type PushError = PushFailure | RuntimeError | CommandError;
+
+export type PushErrorCode = "permissionDenied" | 
+/**  The build names no push server. */
+"pushNotConfigured" | 
+/**  The device has no push service. */
+"pushUnavailable" | "missingPushToken" | "pushTokenTimedOut" | "pushTokenFailed";
+
+export type PushFailure = {
+	code: PushErrorCode,
+};
+
+/**  The push service a token is for. */
+export type PushPlatform = "apns" | "fcm";
+
+/**  An account's registration on this device. Times are Unix milliseconds. */
+export type PushRegistration = PushRegistration_Serialize | PushRegistration_Deserialize;
+
+/**  An account could not be registered for push, for the first time since it last worked. It is tried again. */
+export type PushRegistrationFailed = Record<string, never>;
+
+/**  An account's registration on this device. Times are Unix milliseconds. */
+export type PushRegistration_Deserialize = {
+	accountRef: string,
+	accountIdHex: string,
+	platform: PushPlatform,
+	tokenFingerprint: string,
+	serverPubkeyHex: string,
+	relayHint?: string | null,
+	createdAtMs: number,
+	updatedAtMs: number,
+	lastSharedAtMs?: number | null,
+};
+
+/**  An account's registration on this device. Times are Unix milliseconds. */
+export type PushRegistration_Serialize = {
+	accountRef: string,
+	accountIdHex: string,
+	platform: PushPlatform,
+	tokenFingerprint: string,
+	serverPubkeyHex: string,
+	relayHint: string | null,
+	createdAtMs: number,
+	updatedAtMs: number,
+	lastSharedAtMs: number | null,
+};
+
+/**  What the device has for push, whatever the account. */
+export type PushStatus = PushStatus_Serialize | PushStatus_Deserialize;
+
+/**  The push status changed: read it again. */
+export type PushStatusChanged = Record<string, never>;
+
+/**  What the device has for push, whatever the account. */
+export type PushStatus_Deserialize = {
+	platform: PushPlatform,
+	/**  None when push can be used. */
+	unavailable?: PushUnavailable | null,
+	permission: NotificationPermission,
+	/**  The token itself stays in Rust. */
+	tokenReceived: boolean,
+	/**  The system was last asked for a token and gave none. */
+	tokenFailed: boolean,
+};
+
+/**  What the device has for push, whatever the account. */
+export type PushStatus_Serialize = {
+	platform: PushPlatform,
+	/**  None when push can be used. */
+	unavailable: PushUnavailable | null,
+	permission: NotificationPermission,
+	/**  The token itself stays in Rust. */
+	tokenReceived: boolean,
+	/**  The system was last asked for a token and gave none. */
+	tokenFailed: boolean,
+};
+
+/**  Why this build or device cannot use push. The first that is missing. */
+export type PushUnavailable = 
+/**  A desktop system. */
+"unsupported" | 
+/**  The build names no push server. */
+"notConfigured" | "googlePlayServices" | "firebase";
 
 /**  A setup that was reset. The account is signed out, and needs its private key again. */
 export type RecoveredOnboarding = {
