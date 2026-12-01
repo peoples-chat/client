@@ -1,0 +1,46 @@
+# Two-client tests
+
+Tests in which two or more installations of the back end talk over a relay on this machine. No public relay, no platform
+keychain, no account of anybody. `bun run verify` runs them.
+
+| File | What it holds |
+| --- | --- |
+| `src-tauri/tests/support/relay.rs` | `TestRelay`: an in-memory Nostr relay on a free port |
+| `src-tauri/tests/support/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
+| `src-tauri/tests/support/mod.rs` | `scenario`, `wait_until`, `group_of_two` |
+| `src-tauri/tests/two_clients.rs` | The tests |
+
+To run them alone: `bun run cargo test --manifest-path src-tauri/Cargo.toml --test two_clients`.
+
+## Writing one
+
+```rust
+mod support;
+use support::{Client, TestRelay, group_of_two, scenario};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_arrives() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        alice.send(&group, "Hello").await;
+        bob.receive(&alice, &group, "Hello").await;
+    })
+    .await;
+}
+```
+
+- Use `flavor = "multi_thread"`: a `Client` closes its runtime when it is dropped, and that needs it. Create the relay
+  before the clients, so that it is dropped after them.
+- `client.lease()` is the running `marmot-app`, for calls `Client` has no method for. Drop a lease before a suspension or
+  `close_and_reopen()`: closing waits two seconds for it.
+- Put the whole test in `scenario`: it runs one at a time in a test binary, and ends one that hangs after three minutes.
+  Together they take several times longer and come close to the deadlines.
+- A call that returned, or a pause, does not prove that something arrived. Wait for the state with `wait_until`.
+- Start accounts with `with_account`: it waits until the account's key package is on the relay, and nobody can be invited
+  before that.
+- The relay takes 1,000 events a minute and answers with at most 500 events for a filter; it says so in its information
+  document. MDK holds a group's live messages while it cannot read that document.
+- Run cargo through `bun run cargo`: MDK's debug build needs the larger thread stack it sets.

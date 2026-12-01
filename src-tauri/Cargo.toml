@@ -52,7 +52,9 @@ codegen-units = 1
 
 [dev-dependencies]
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
+# The relay of the two-client tests, as in MDK's own tests.
+nostr-relay-builder = "0.44"
 specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"
-tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
