@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The back end of peoples.chat: a thin, typed layer over `marmot-app`. See docs/architecture.md.
+
+mod bindings;
+mod commands;
+mod events;
+pub mod runtime;
+
+use tauri_specta::Event;
+
+use crate::events::AppFocusChanged;
+
+/// Builds the app and runs it until its last window closes.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let bindings = bindings::builder();
+    tauri::Builder::default()
+        .invoke_handler(bindings.invoke_handler())
+        .setup(move |app| {
+            bindings.mount_events(app);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                // The only failure is a window that is closing, which needs no event.
+                let _ = AppFocusChanged { focused: *focused }.emit(window);
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("start peoples.chat");
+}

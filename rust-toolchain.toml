@@ -1,0 +1,6 @@
+# The channel and components of MDK v0.19.0 (its rust-toolchain.toml). llvm-tools-preview: marmot-markdown's build uses
+# its opt, llc and rust-lld on Android and on optimized x86_64 Linux builds.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
+profile = "default"

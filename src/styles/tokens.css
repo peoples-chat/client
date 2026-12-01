@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The design's colours by role, light and dark (read from the screens; the design-tokens task owns the exact values). */
+:root {
+  color-scheme: light dark;
+  --color-bg: #fdfdfb;
+  --color-surface-raised: #ffffff;
+  --color-surface-muted: #f2f5f0;
+  --color-border: #e1e6de;
+  --color-text: #1e2a22;
+  --color-text-muted: #566259;
+  --color-primary: #3a6647;
+  --color-on-primary: #ffffff;
+  --color-primary-soft: #dce8dd;
+  --color-on-primary-soft: #2c5237;
+  --color-link: #2f5a3d;
+  --color-danger-text: #a3271f;
+  --font-family: "Albert Sans", "Helvetica Neue", Arial, sans-serif;
+  --radius-control: 14px;
+  --radius-pill: 999px;
+  --size-touch: 44px;
+  --size-rail: 68px;
+  --size-list: 300px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #121a15;
+    --color-surface-raised: #1a251e;
+    --color-surface-muted: #18221c;
+    --color-border: #28342c;
+    --color-text: #eaefe8;
+    --color-text-muted: #9daaa0;
+    --color-primary: #3b7550;
+    --color-on-primary: #ffffff;
+    --color-primary-soft: #213327;
+    --color-on-primary-soft: #a9d4b5;
+    --color-link: #9ad2ab;
+    --color-danger-text: #f0a59e;
+  }
+}
