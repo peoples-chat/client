@@ -8,6 +8,7 @@ mod commands;
 pub mod conversation;
 pub mod error;
 mod events;
+pub mod groups;
 pub mod ids;
 pub mod ipc;
 pub mod messages;

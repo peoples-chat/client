@@ -14,6 +14,7 @@ import type {
 } from "../backend";
 import { type FakeChat, isLeft, seedChats } from "./chats";
 import { fakePeople } from "./fixtures";
+import { applyChange, type FakeGroupState } from "./groups";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeConversation {
@@ -75,7 +76,10 @@ const names = ["Ana", "Ben", "Carla", "Dan", "Ella"];
 const lengths: Record<string, number> = { "Weekend trip": 260, "Book club": 8, Ana: 6 };
 const earlier = ["Morning!", "Did you see the plan?", "Yes, looks good", "Thanks", "Shall we call later?", "Fine with me"];
 
-export function createFakeConversations(subscriptions: FakeSubscriptionState): FakeConversationState {
+export function createFakeConversations(
+  subscriptions: FakeSubscriptionState,
+  groups: FakeGroupState,
+): FakeConversationState {
   const accounts = new Map<string, Map<string, FakeConversation>>();
   let received = 0;
   /** Whose draft each revision is or was. They are numbered from 1. */
@@ -87,16 +91,16 @@ export function createFakeConversations(subscriptions: FakeSubscriptionState): F
   function of(accountIdHex: string, groupIdHex: string) {
     let known = accounts.get(accountIdHex);
     if (!known) {
-      known = new Map(
-        seedChats(accountIdHex).map((chat) => [
-          chat.row.groupIdHex,
-          { ...seed(chat, accountIdHex), draft: revised(accountIdHex, chat.row.groupIdHex, seedDraft(chat)) },
-        ]),
-      );
+      known = new Map(seedChats(accountIdHex).map((chat) => [chat.row.groupIdHex, opened(chat, accountIdHex)]));
       accounts.set(accountIdHex, known);
     }
     return known.get(groupIdHex);
   }
+
+  const opened = (chat: FakeChat, accountIdHex: string): FakeConversation => ({
+    ...seed(chat, accountIdHex),
+    draft: revised(accountIdHex, chat.row.groupIdHex, seedDraft(chat)),
+  });
 
   function revised(accountIdHex: string, groupIdHex: string, draft: SelectedMessageDraft["draft"]): SelectedMessageDraft {
     revisions.push({ accountIdHex, groupIdHex });
@@ -130,6 +134,13 @@ export function createFakeConversations(subscriptions: FakeSubscriptionState): F
     if (accountIdHex === undefined || !conversation) throw new Error("the active account has no such chat");
     return { accountIdHex, conversation, changed: () => handlers.forEach((handler) => handler(accountIdHex, groupIdHex)) };
   }
+
+  groups.onChange((accountIdHex, change) => {
+    const known = of(accountIdHex, change.groupIdHex);
+    if (change.created) accounts.get(accountIdHex)?.set(change.groupIdHex, opened(change.created, accountIdHex));
+    if (known) applyChange(known, change);
+    for (const handler of handlers) handler(accountIdHex, change.groupIdHex);
+  });
 
   return {
     of,

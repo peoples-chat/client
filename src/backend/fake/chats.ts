@@ -67,7 +67,14 @@ export function seedChats(accountIdHex: string): FakeChat[] {
   return seeds.map((seed, index) => fakeChat(seed, index, accountIdHex, others));
 }
 
-function fakeChat(seed: Seed, index: number, accountIdHex: string, others: string[]): FakeChat {
+/** The `number`th chat made in the fake, each later than the last and than those there were at first. */
+export function newChat(accountIdHex: string, number: number, title: string, groupName: string, peerId: string | null) {
+  const others = fakePeople.map((person) => person.accountIdHex).filter((id) => id !== accountIdHex);
+  const peer = peerId === null ? undefined : others.indexOf(peerId);
+  return fakeChat({ title, peer, agoMinutes: -number, row: { groupName } }, 0xfff + number, accountIdHex, others);
+}
+
+function fakeChat(seed: Seed,index: number, accountIdHex: string, others: string[]): FakeChat {
   const id = groupId(index + 1);
   const peerId = seed.peer === undefined ? null : (others[seed.peer] ?? null);
   const at = start - seed.agoMinutes * 60;

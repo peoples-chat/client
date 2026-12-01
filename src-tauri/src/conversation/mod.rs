@@ -40,7 +40,6 @@ pub use timeline::{
     PollProjection, PollType, TimelineEditSummary, TimelineMessageRecord, TimelineReplyPreview,
     TimelineThreadRef,
 };
-pub(crate) use window::target_message;
 pub use window::{
     ConversationAnchorKind, ConversationAnchorOutcome, ConversationCapabilities,
     ConversationCommands, ConversationDiff, ConversationHeader, ConversationIdentity,
@@ -50,3 +49,4 @@ pub use window::{
     ConversationWindowRevision, ConversationWindowUpdate, SelectedMessageDraft,
     SelectedMessageDraftAttachment, SelectedMessageDraftContent,
 };
+pub(crate) use window::{lifecycle, target_message};

@@ -19,6 +19,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `app` | `appInfo()` |
 | `chats` | Windows over the chat list, queries, pins, mutes, unread marks, archive: see [chats.md](chats.md) |
 | `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
+| `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md) |
@@ -91,7 +92,7 @@ Group ids are not 32 bytes: most are 16, and any length is legal. Bad ids are `I
 | epochs, sequences, revisions (`u64`) | decimal text, with `U64Text`: JavaScript numbers are exact up to 2^53 |
 | times (Unix seconds), limits | a number; mark a `u64` time `#[specta(type = u32)]` |
 | counts that are only shown | a number, with `saturating_u32` |
-| bytes | never: hex for ids, a URL for media. One exception: a cropped profile photo goes up as base64 |
+| bytes | never: hex for ids, a URL for media. One exception: a cropped photo of a profile or a group goes up as base64 |
 
 `ipc.rs` also has the types several areas share: `SelfMembership`, `MessageTag`, and `TimelineMessageQuery` with its checks.
 

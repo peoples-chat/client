@@ -15,6 +15,7 @@ import type {
 } from "../../backend";
 import { type FakeChat, inListOrder, matches, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { applyChange } from "../groups";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
@@ -45,7 +46,7 @@ interface Shown {
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 
-export const chats = (({ subscriptions, runtime, seedChats }: FakeContext) => {
+export const chats = (({ subscriptions, runtime, groups, seedChats }: FakeContext) => {
   const accounts = new Map<string, FakeChat[]>();
   const windows = new Map<string, Window>();
   let generations = 0;
@@ -135,6 +136,17 @@ export const chats = (({ subscriptions, runtime, seedChats }: FakeContext) => {
       else if (window.accountIdHex === accountIdHex) replace(subId, window, window.position, false);
     }
   }
+
+  groups.onChange((accountIdHex, change) => {
+    const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === change.groupIdHex);
+    if (change.created) chatsOf(accountIdHex).push({ ...change.created });
+    if (known) {
+      applyChange(known, change);
+      const answered = known.preview.type === "invitation" && !known.row.pendingConfirmation;
+      if (answered) known.preview = { type: known.row.lastMessage ? "message" : "empty" };
+    }
+    refresh(accountIdHex);
+  });
 
   function command(subId: string, sequence: string, move: (window: Window) => Position | CommandError) {
     const window = windows.get(subId);

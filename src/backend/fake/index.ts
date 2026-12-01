@@ -20,6 +20,7 @@ import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { type Gate, openGate } from "./gate";
+import { createFakeGroups, type FakeGroups } from "./groups";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
 import { createFakeRuntime } from "./runtime";
@@ -31,7 +32,13 @@ export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
 
-export interface FakeBackend extends Backend, FakeSubscriptions, FakeAccounts, FakeConversations, FakeOnboarding {
+export interface FakeBackend
+  extends Backend,
+    FakeSubscriptions,
+    FakeAccounts,
+    FakeConversations,
+    FakeGroups,
+    FakeOnboarding {
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -69,7 +76,8 @@ export function createFakeBackend(
   });
   const subscriptions = createFakeSubscriptions(runtime);
   const accounts = createFakeAccounts(emit, subscriptions);
-  const conversations = createFakeConversations(subscriptions);
+  const groups = createFakeGroups();
+  const conversations = createFakeConversations(subscriptions, groups);
   const onboarding = createFakeOnboarding(subscriptions);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
@@ -89,7 +97,7 @@ export function createFakeBackend(
     };
   }
 
-  const context: FakeContext = { emit, runtime, accounts, onboarding, subscriptions, conversations, seedChats };
+  const context: FakeContext = { emit, runtime, accounts, onboarding, subscriptions, conversations, groups, seedChats };
   const commands = Object.fromEntries(
     Object.entries({ ...allCommands(context), ...overrides }).map(([name, command]) => [
       name,
@@ -127,6 +135,7 @@ export function createFakeBackend(
     removeMessage: conversations.removeMessage,
     failNextSend: conversations.failNextSend,
     holdDiscards: conversations.holdDiscards,
+    setMemberStatus: groups.setMemberStatus,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,

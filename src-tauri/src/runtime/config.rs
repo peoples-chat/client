@@ -26,7 +26,7 @@ pub struct RuntimeConfig {
     /// `Frozen` is for short background passes: they must not move the durable cursor past events they had no time to
     /// receive.
     pub cursor: CursorPersistence,
-    /// Lets tests use a relay on this machine.
+    /// Lets tests use a relay, and a server for media, on this machine.
     pub allow_loopback_relays: bool,
 }
 
@@ -50,7 +50,8 @@ impl RuntimeConfig {
             .with_key_package_client_name(Some(deployment::CLIENT_NAME.to_owned()))
             .with_device_platform(Some(deployment::DEVICE_PLATFORM.to_owned()))
             .with_attachment_acquisition_mode(AttachmentAcquisitionMode::HostManaged)
-            .with_allow_loopback_relay_endpoints(self.allow_loopback_relays);
+            .with_allow_loopback_relay_endpoints(self.allow_loopback_relays)
+            .with_allow_loopback_blob_endpoints(self.allow_loopback_relays);
         config.usage_diagnostics_silent = true;
         config
     }

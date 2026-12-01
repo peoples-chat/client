@@ -174,7 +174,7 @@ impl From<presentation::ConversationHeader> for ConversationHeader {
     }
 }
 
-fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleState {
+pub(crate) fn lifecycle(value: app::AppGroupLifecycleState) -> GroupLifecycleState {
     use app::AppGroupLifecycleState as Native;
     match value {
         Native::Stable => GroupLifecycleState::Stable,

@@ -4,6 +4,7 @@ import type { CommandError, CommandResult, Commands, EventName, EventPayload } f
 import type { FakeAccountState } from "./accounts";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
+import type { FakeGroupState } from "./groups";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSubscriptionState } from "./subscriptions";
@@ -16,6 +17,7 @@ export interface FakeContext {
   onboarding: FakeOnboardingState;
   subscriptions: FakeSubscriptionState;
   conversations: FakeConversationState;
+  groups: FakeGroupState;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

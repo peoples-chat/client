@@ -90,6 +90,59 @@ export const commands = {
 	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
 	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
 	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
+	/**  Looks up the people picked so far, so that creating the group is faster. Reserves nothing: creating looks again. */
+	prewarmGroupMemberKeyPackages: (scopeId: U64Text, memberRefs: string[], options?: InvokeOptions) => typedError<MemberKeyPackagePrewarmSummary, OpenError>(__TAURI_INVOKE("prewarm_group_member_key_packages", { scopeId, memberRefs }, options)),
+	/**
+	 *  The account's direct chat with somebody, if it has one that can be used again. `DirectConversationIndexNotReady` is not
+	 *  a no: ask again.
+	 */
+	existingDirectConversation: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<ExistingDirectConversation | null, OpenError>(__TAURI_INVOKE("existing_direct_conversation", { scopeId, memberRef }, options)),
+	/**
+	 *  The id of the account's direct chat with somebody, which is created when there is none. The disappearing time is only
+	 *  for a new one. Fails when the person cannot be added (`MissingKeyPackage` and others); nothing is created then.
+	 */
+	startDirectConversation: (scopeId: U64Text, memberRef: string, disappearingMessageSecs: number, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("start_direct_conversation", { scopeId, memberRef, disappearingMessageSecs }, options)),
+	/**
+	 *  Creates a group with those of the people who can be added, and says about each what became of them. With people but
+	 *  none who can be added, nothing is created; without people, the group is the account's alone.
+	 */
+	createGroup: (scopeId: U64Text, name: string, memberRefs: string[], options: CreateGroupOptions_Deserialize, _options?: InvokeOptions) => typedError<GroupCreationResult_Serialize, OpenError>(__TAURI_INVOKE("create_group", { scopeId, name, memberRefs, options }, _options)),
+	/**  A group, its members, and what the account can do there, all of one moment. */
+	groupConversationSnapshot: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupConversationSnapshot_Serialize, OpenError>(__TAURI_INVOKE("group_conversation_snapshot", { scopeId, groupIdHex }, options)),
+	/**  Only who is in a group. */
+	groupRoster: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupRoster_Serialize, OpenError>(__TAURI_INVOKE("group_roster", { scopeId, groupIdHex }, options)),
+	/**  The members' ids of at most 100 groups. Fails when one of them is not known. */
+	groupMemberIdsPage: (scopeId: U64Text, groupIdsHex: string[], options?: InvokeOptions) => typedError<GroupMemberIds[], OpenError>(__TAURI_INVOKE("group_member_ids_page", { scopeId, groupIdsHex }, options)),
+	/**
+	 *  Adds those of the people who can be added, and says about each what became of them. Those of them named in
+	 *  `initialAdminRefs` become admins with it.
+	 */
+	inviteMembers: (scopeId: U64Text, groupIdHex: string, memberRefs: string[], initialAdminRefs: string[], options?: InvokeOptions) => typedError<GroupInviteResult_Serialize, OpenError>(__TAURI_INVOKE("invite_members", { scopeId, groupIdHex, memberRefs, initialAdminRefs }, options)),
+	removeMembers: (scopeId: U64Text, groupIdHex: string, memberRefs: string[], options?: InvokeOptions) => typedError<GroupMutationResult_Serialize, OpenError>(__TAURI_INVOKE("remove_members", { scopeId, groupIdHex, memberRefs }, options)),
+	promoteAdmin: (scopeId: U64Text, groupIdHex: string, memberRef: string, options?: InvokeOptions) => typedError<GroupMutationResult_Serialize, OpenError>(__TAURI_INVOKE("promote_admin", { scopeId, groupIdHex, memberRef }, options)),
+	demoteAdmin: (scopeId: U64Text, groupIdHex: string, memberRef: string, options?: InvokeOptions) => typedError<GroupMutationResult_Serialize, OpenError>(__TAURI_INVOKE("demote_admin", { scopeId, groupIdHex, memberRef }, options)),
+	/**  Steps down as an admin. */
+	selfDemoteAdmin: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupMutationResult_Serialize, OpenError>(__TAURI_INVOKE("self_demote_admin", { scopeId, groupIdHex }, options)),
+	/**  Changes the name, the description or both. What is none stays. */
+	updateGroupProfile: (scopeId: U64Text, groupIdHex: string, name: string | null, description: string | null, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("update_group_profile", { scopeId, groupIdHex, name, description }, options)),
+	/**  Encrypts and uploads a picture (base64), and makes it the group's. */
+	updateGroupImage: (scopeId: U64Text, groupIdHex: string, data: string, mediaType: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("update_group_image", { scopeId, groupIdHex, data, mediaType }, options)),
+	/**  Removes the group's encrypted picture. */
+	clearGroupImage: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("clear_group_image", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Sets the address of the group's unencrypted picture, or removes it (none). It has to be HTTPS without a user name and
+	 *  a fragment. Whether a host may be asked is decided when the picture is fetched.
+	 */
+	updateGroupAvatarUrl: (scopeId: U64Text, groupIdHex: string, url: string | null, dim: string | null, thumbhash: string | null, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("update_group_avatar_url", { scopeId, groupIdHex, url, dim, thumbhash }, options)),
+	/**  Accepts an invitation. `GroupInviteNotPending`: it was answered already. */
+	acceptGroupInvite: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupRecord_Serialize, OpenError>(__TAURI_INVOKE("accept_group_invite", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Declines an invitation, which is leaving the group: one that was accepted too, so offer it only for an invitation. An
+	 *  admin may have to step down first (`AdminCannotSelfRemove`). The group is archived at once, and left a moment later.
+	 */
+	declineGroupInvite: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupInviteDeclineResult_Serialize, OpenError>(__TAURI_INVOKE("decline_group_invite", { scopeId, groupIdHex }, options)),
+	/**  The invitations that are still owed to people who were added, the oldest first. */
+	pendingWelcomeDeliveries: (scopeId: U64Text, options?: InvokeOptions) => typedError<PendingWelcomeDelivery_Serialize[], OpenError>(__TAURI_INVOKE("pending_welcome_deliveries", { scopeId }, options)),
 	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
@@ -1376,6 +1429,37 @@ export type ConversationWindowUpdate_Serialize = {
 	hasMoreAfter: boolean,
 };
 
+export type CreateGroupOptions = CreateGroupOptions_Serialize | CreateGroupOptions_Deserialize;
+
+export type CreateGroupOptions_Deserialize = {
+	description?: string | null,
+	initialImage?: InitialGroupImage_Deserialize | null,
+	/**  0: messages stay, and members' apps need not know of disappearing ones. */
+	disappearingMessageSecs?: number,
+};
+
+export type CreateGroupOptions_Serialize = {
+	description: string | null,
+	initialImage: InitialGroupImage_Serialize | null,
+	/**  0: messages stay, and members' apps need not know of disappearing ones. */
+	disappearingMessageSecs: number,
+};
+
+/**  A new group, and its row as the chat list has it. */
+export type CreatedGroup = CreatedGroup_Serialize | CreatedGroup_Deserialize;
+
+/**  A new group, and its row as the chat list has it. */
+export type CreatedGroup_Deserialize = {
+	groupIdHex: string,
+	chatListRow: ChatListRow_Deserialize,
+};
+
+/**  A new group, and its row as the chat list has it. */
+export type CreatedGroup_Serialize = {
+	groupIdHex: string,
+	chatListRow: ChatListRow_Serialize,
+};
+
 export type CreatedIdentity = CreatedIdentity_Serialize | CreatedIdentity_Deserialize;
 
 export type CreatedIdentity_Deserialize = {
@@ -1425,6 +1509,21 @@ export type EpochMs = number;
 
 /**  A coarse size of an event a relay refused as too large. It says nothing about the relay's limit. */
 export type EventSizeClass = "under64Kib" | "from64To128Kib" | "from128To256Kib" | "from256To512Kib" | "from512KibTo1Mib" | "from1To2Mib" | "from2To4Mib" | "over4Mib";
+
+/**  A direct chat that is there already. */
+export type ExistingDirectConversation = {
+	groupIdHex: string,
+	/**  It can be opened instead of creating another one. */
+	reusable: boolean,
+	lifecycleState: GroupLifecycleState,
+	selfMembership: SelfMembership,
+	pendingConfirmation: boolean,
+	leaveRequestPending: boolean,
+	disbanding: boolean,
+	archived: boolean,
+	/**  Unix seconds. */
+	activitySortAt: number,
+};
 
 /**  Times are Unix seconds. */
 export type FollowAvailability = FollowAvailability_Serialize | FollowAvailability_Deserialize;
@@ -1500,6 +1599,110 @@ export type FollowAvailability_Serialize = {
 	source: FollowAvailabilitySource,
 };
 
+/**  A group at one moment: what it is and what the account can do there. */
+export type GroupConversationSnapshot = GroupConversationSnapshot_Serialize | GroupConversationSnapshot_Deserialize;
+
+/**  A group at one moment: what it is and what the account can do there. */
+export type GroupConversationSnapshot_Deserialize = {
+	details: GroupDetails_Deserialize,
+	managementState: GroupManagementState_Deserialize,
+};
+
+/**  A group at one moment: what it is and what the account can do there. */
+export type GroupConversationSnapshot_Serialize = {
+	details: GroupDetails_Serialize,
+	managementState: GroupManagementState_Serialize,
+};
+
+/**  The group without those who could not be added. `created` is none when that is everybody who was asked for. */
+export type GroupCreationResult = GroupCreationResult_Serialize | GroupCreationResult_Deserialize;
+
+/**  The group without those who could not be added. `created` is none when that is everybody who was asked for. */
+export type GroupCreationResult_Deserialize = {
+	created?: CreatedGroup_Deserialize | null,
+	/**  In the order of the request. */
+	memberOutcomes: MemberResolutionOutcome[],
+};
+
+/**  The group without those who could not be added. `created` is none when that is everybody who was asked for. */
+export type GroupCreationResult_Serialize = {
+	created: CreatedGroup_Serialize | null,
+	/**  In the order of the request. */
+	memberOutcomes: MemberResolutionOutcome[],
+};
+
+export type GroupDetails = GroupDetails_Serialize | GroupDetails_Deserialize;
+
+export type GroupDetails_Deserialize = {
+	group: GroupRecord_Deserialize,
+	members: GroupMemberDetails_Deserialize[],
+	mlsState: GroupMlsState_Deserialize,
+};
+
+export type GroupDetails_Serialize = {
+	group: GroupRecord_Serialize,
+	members: GroupMemberDetails_Serialize[],
+	mlsState: GroupMlsState_Serialize,
+};
+
+/**  Whether and where the group keeps encrypted media. */
+export type GroupEncryptedMedia = GroupEncryptedMedia_Serialize | GroupEncryptedMedia_Deserialize;
+
+/**  Whether and where the group keeps encrypted media. */
+export type GroupEncryptedMedia_Deserialize = {
+	componentId: number,
+	component: string,
+	/**  Without it the group is text only. */
+	required: boolean,
+	/**  None: not required, or of a version this app does not know. */
+	version?: EncryptedMediaVersion | null,
+	mediaFormat: string,
+	allowedLocatorKinds: string[],
+	defaultBlobEndpoints: MediaEndpoint[],
+};
+
+/**  Whether and where the group keeps encrypted media. */
+export type GroupEncryptedMedia_Serialize = {
+	componentId: number,
+	component: string,
+	/**  Without it the group is text only. */
+	required: boolean,
+	/**  None: not required, or of a version this app does not know. */
+	version: EncryptedMediaVersion | null,
+	mediaFormat: string,
+	allowedLocatorKinds: string[],
+	defaultBlobEndpoints: MediaEndpoint[],
+};
+
+export type GroupInviteDeclineResult = GroupInviteDeclineResult_Serialize | GroupInviteDeclineResult_Deserialize;
+
+export type GroupInviteDeclineResult_Deserialize = {
+	group: GroupRecord_Deserialize,
+	summary: SendSummary,
+};
+
+export type GroupInviteDeclineResult_Serialize = {
+	group: GroupRecord_Serialize,
+	summary: SendSummary,
+};
+
+/**  An invitation of members, and the group after it. */
+export type GroupInviteResult = GroupInviteResult_Serialize | GroupInviteResult_Deserialize;
+
+/**  An invitation of members, and the group after it. */
+export type GroupInviteResult_Deserialize = {
+	invite: InviteMembersResult_Deserialize,
+	details: GroupDetails_Deserialize,
+	managementState: GroupManagementState_Deserialize,
+};
+
+/**  An invitation of members, and the group after it. */
+export type GroupInviteResult_Serialize = {
+	invite: InviteMembersResult_Serialize,
+	details: GroupDetails_Serialize,
+	managementState: GroupManagementState_Serialize,
+};
+
 export type GroupLeaveFailure = {
 	groupIdHex: string,
 	/**  For diagnostics, never for the screen. */
@@ -1507,6 +1710,288 @@ export type GroupLeaveFailure = {
 };
 
 export type GroupLifecycleState = "stable" | "pendingPublish" | "merging" | "recovering" | "unrecoverable" | "disbanded";
+
+/**  What can be offered to the account. The commands check again. */
+export type GroupManagementState = GroupManagementState_Serialize | GroupManagementState_Deserialize;
+
+/**  What can be offered to the account. The commands check again. */
+export type GroupManagementState_Deserialize = {
+	myAccountIdHex: string,
+	isSelfAdmin: boolean,
+	isLastAdmin: boolean,
+	canInvite: boolean,
+	canLeave: boolean,
+	/**
+	 *  An admin has to step down (`selfDemoteAdmin`) before it leaves or declines the invitation. A last admin first makes
+	 *  somebody else an admin.
+	 */
+	requiresSelfDemoteBeforeLeave: boolean,
+	/**  Show progress, and no Leave. */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs?: number | null,
+	leaveBlocked: boolean,
+	canCancelLeave: boolean,
+	lifecycleState: GroupLifecycleState,
+	disbandingEnabled: boolean,
+	/**  Hide the composer. */
+	disbanding: boolean,
+	canEnableDisbanding: boolean,
+	canDisband: boolean,
+	disbandingBlockers: string[],
+	disbandRequest?: DisbandRequest | null,
+	memberActions: GroupMemberActionState[],
+};
+
+/**  What can be offered to the account. The commands check again. */
+export type GroupManagementState_Serialize = {
+	myAccountIdHex: string,
+	isSelfAdmin: boolean,
+	isLastAdmin: boolean,
+	canInvite: boolean,
+	canLeave: boolean,
+	/**
+	 *  An admin has to step down (`selfDemoteAdmin`) before it leaves or declines the invitation. A last admin first makes
+	 *  somebody else an admin.
+	 */
+	requiresSelfDemoteBeforeLeave: boolean,
+	/**  Show progress, and no Leave. */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs: number | null,
+	leaveBlocked: boolean,
+	canCancelLeave: boolean,
+	lifecycleState: GroupLifecycleState,
+	disbandingEnabled: boolean,
+	/**  Hide the composer. */
+	disbanding: boolean,
+	canEnableDisbanding: boolean,
+	canDisband: boolean,
+	disbandingBlockers: string[],
+	disbandRequest: DisbandRequest | null,
+	memberActions: GroupMemberActionState[],
+};
+
+/**  What can be offered for one member. */
+export type GroupMemberActionState = {
+	memberIdHex: string,
+	isSelf: boolean,
+	isAdmin: boolean,
+	canRemove: boolean,
+	canPromote: boolean,
+	canDemote: boolean,
+};
+
+/**  One member account, however many of its devices are in the group. */
+export type GroupMemberDetails = GroupMemberDetails_Serialize | GroupMemberDetails_Deserialize;
+
+/**  One member account, however many of its devices are in the group. */
+export type GroupMemberDetails_Deserialize = {
+	memberIdHex: string,
+	/**  The label of one of this device's accounts. */
+	account?: string | null,
+	/**  One of this device's accounts. */
+	local: boolean,
+	isAdmin: boolean,
+	isSelf: boolean,
+	npub: string,
+	/**  As the directory has it. */
+	displayName?: string | null,
+	deviceCount: number,
+};
+
+/**  One member account, however many of its devices are in the group. */
+export type GroupMemberDetails_Serialize = {
+	memberIdHex: string,
+	/**  The label of one of this device's accounts. */
+	account: string | null,
+	/**  One of this device's accounts. */
+	local: boolean,
+	isAdmin: boolean,
+	isSelf: boolean,
+	npub: string,
+	/**  As the directory has it. */
+	displayName: string | null,
+	deviceCount: number,
+};
+
+/**  The ids of a group's members and admins, each account once. */
+export type GroupMemberIds = {
+	groupIdHex: string,
+	memberIdsHex: string[],
+	adminIdsHex: string[],
+};
+
+/**  The state of the group's encryption. */
+export type GroupMlsState = GroupMlsState_Serialize | GroupMlsState_Deserialize;
+
+/**  The state of the group's encryption. */
+export type GroupMlsState_Deserialize = {
+	groupIdHex: string,
+	protocolProfile: ProtocolProfile,
+	lifecycleState: GroupLifecycleState,
+	epoch: U64Text,
+	/**  Accounts, not devices. */
+	memberCount: number,
+	unrecoverable: boolean,
+	requiredAppComponents: number[],
+	disbandingEnabled: boolean,
+	disbanding: boolean,
+	/**  The accounts whose app does not support ending the group. */
+	disbandingBlockers: string[],
+	disbandRequest?: DisbandRequest | null,
+	/**  MDK stopped retrying what kept failing: sends wait. Something new of another member, or a retry, resumes it. */
+	convergenceParked: boolean,
+};
+
+/**  The state of the group's encryption. */
+export type GroupMlsState_Serialize = {
+	groupIdHex: string,
+	protocolProfile: ProtocolProfile,
+	lifecycleState: GroupLifecycleState,
+	epoch: U64Text,
+	/**  Accounts, not devices. */
+	memberCount: number,
+	unrecoverable: boolean,
+	requiredAppComponents: number[],
+	disbandingEnabled: boolean,
+	disbanding: boolean,
+	/**  The accounts whose app does not support ending the group. */
+	disbandingBlockers: string[],
+	disbandRequest: DisbandRequest | null,
+	/**  MDK stopped retrying what kept failing: sends wait. Something new of another member, or a retry, resumes it. */
+	convergenceParked: boolean,
+};
+
+/**  A change, and the group after it. */
+export type GroupMutationResult = GroupMutationResult_Serialize | GroupMutationResult_Deserialize;
+
+/**  A change, and the group after it. */
+export type GroupMutationResult_Deserialize = {
+	summary: SendSummary,
+	details: GroupDetails_Deserialize,
+	managementState: GroupManagementState_Deserialize,
+};
+
+/**  A change, and the group after it. */
+export type GroupMutationResult_Serialize = {
+	summary: SendSummary,
+	details: GroupDetails_Serialize,
+	managementState: GroupManagementState_Serialize,
+};
+
+/**  A group. The picture's keys stay in Rust. */
+export type GroupRecord = GroupRecord_Serialize | GroupRecord_Deserialize;
+
+/**  A group. The picture's keys stay in Rust. */
+export type GroupRecord_Deserialize = {
+	groupIdHex: string,
+	protocolProfile: ProtocolProfile,
+	endpoint: string,
+	/**  The group has a profile, which may have no name and no description. */
+	profilePresent: boolean,
+	name: string,
+	description: string,
+	admins: string[],
+	relays: string[],
+	nostrGroupIdHex: string,
+	/**  Where an unencrypted picture is. Never loaded by the web view. */
+	avatarUrl?: string | null,
+	avatarDim?: string | null,
+	avatarThumbhash?: string | null,
+	/**
+	 *  Set when the group has an encrypted picture, which goes before `avatarUrl`. Pictures are shown through
+	 *  `avatarAsset`.
+	 */
+	imageHashHex?: string | null,
+	encryptedMedia: GroupEncryptedMedia_Deserialize,
+	/**  0: messages stay. */
+	disappearingMessageSecs: number,
+	archived: boolean,
+	/**  An invitation that was not answered. */
+	pendingConfirmation: boolean,
+	/**  This device's copy is frozen until it is repaired. */
+	unrecoverable: boolean,
+	selfMembership: SelfMembership,
+	/**  The account asked to leave, and that is not over. Says nothing about `selfMembership`. */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs?: number | null,
+	/**  The leave cannot finish: the account is the last active admin. It can be cancelled. */
+	leaveBlocked: boolean,
+	/**  Hide the composer. Also while another admin's request to end the group settles, when `disbandRequest` is none. */
+	disbanding: boolean,
+	disbandRequest?: DisbandRequest | null,
+	/**  The group has ended. Hide the composer for good. */
+	disbanded: boolean,
+	welcomerAccountIdHex?: string | null,
+	viaWelcomeMessageIdHex?: string | null,
+};
+
+/**  A group. The picture's keys stay in Rust. */
+export type GroupRecord_Serialize = {
+	groupIdHex: string,
+	protocolProfile: ProtocolProfile,
+	endpoint: string,
+	/**  The group has a profile, which may have no name and no description. */
+	profilePresent: boolean,
+	name: string,
+	description: string,
+	admins: string[],
+	relays: string[],
+	nostrGroupIdHex: string,
+	/**  Where an unencrypted picture is. Never loaded by the web view. */
+	avatarUrl: string | null,
+	avatarDim: string | null,
+	avatarThumbhash: string | null,
+	/**
+	 *  Set when the group has an encrypted picture, which goes before `avatarUrl`. Pictures are shown through
+	 *  `avatarAsset`.
+	 */
+	imageHashHex: string | null,
+	encryptedMedia: GroupEncryptedMedia_Serialize,
+	/**  0: messages stay. */
+	disappearingMessageSecs: number,
+	archived: boolean,
+	/**  An invitation that was not answered. */
+	pendingConfirmation: boolean,
+	/**  This device's copy is frozen until it is repaired. */
+	unrecoverable: boolean,
+	selfMembership: SelfMembership,
+	/**  The account asked to leave, and that is not over. Says nothing about `selfMembership`. */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs: number | null,
+	/**  The leave cannot finish: the account is the last active admin. It can be cancelled. */
+	leaveBlocked: boolean,
+	/**  Hide the composer. Also while another admin's request to end the group settles, when `disbandRequest` is none. */
+	disbanding: boolean,
+	disbandRequest: DisbandRequest | null,
+	/**  The group has ended. Hide the composer for good. */
+	disbanded: boolean,
+	welcomerAccountIdHex: string | null,
+	viaWelcomeMessageIdHex: string | null,
+};
+
+export type GroupRoster = GroupRoster_Serialize | GroupRoster_Deserialize;
+
+export type GroupRoster_Deserialize = {
+	groupIdHex: string,
+	members: GroupMemberDetails_Deserialize[],
+	epoch: U64Text,
+	/**  Grows when the members or the account's own membership change. A commit can grow it too; a new name does not. */
+	rosterRevision: U64Text,
+	selfMembership: SelfMembership,
+	memberCount: number,
+	lifecycleState: GroupLifecycleState,
+};
+
+export type GroupRoster_Serialize = {
+	groupIdHex: string,
+	members: GroupMemberDetails_Serialize[],
+	epoch: U64Text,
+	/**  Grows when the members or the account's own membership change. A commit can grow it too; a new name does not. */
+	rosterRevision: U64Text,
+	selfMembership: SelfMembership,
+	memberCount: number,
+	lifecycleState: GroupLifecycleState,
+};
 
 export type GroupSystemEvent = GroupSystemEvent_Serialize | GroupSystemEvent_Deserialize;
 
@@ -1583,6 +2068,55 @@ export type HistoryImportSource = {
 	deviceSlotIdHex: string,
 	/**  Empty when it has no name, is no longer linked or is not known yet: "another device". */
 	deviceLabel: string,
+};
+
+/**
+ *  A picture for a new group. MDK encrypts it, and uses `sourceUrl` only when a member's app knows pictures at an address
+ *  but no encrypted ones.
+ */
+export type InitialGroupImage = InitialGroupImage_Serialize | InitialGroupImage_Deserialize;
+
+/**
+ *  A picture for a new group. MDK encrypts it, and uses `sourceUrl` only when a member's app knows pictures at an address
+ *  but no encrypted ones.
+ */
+export type InitialGroupImage_Deserialize = {
+	/**  Base64. */
+	data: string,
+	mediaType: string,
+	sourceUrl?: string | null,
+	dim?: string | null,
+	thumbhash?: string | null,
+};
+
+/**
+ *  A picture for a new group. MDK encrypts it, and uses `sourceUrl` only when a member's app knows pictures at an address
+ *  but no encrypted ones.
+ */
+export type InitialGroupImage_Serialize = {
+	/**  Base64. */
+	data: string,
+	mediaType: string,
+	sourceUrl: string | null,
+	dim: string | null,
+	thumbhash: string | null,
+};
+
+/**  `summary` is none when nobody could be added: nothing was changed. */
+export type InviteMembersResult = InviteMembersResult_Serialize | InviteMembersResult_Deserialize;
+
+/**  `summary` is none when nobody could be added: nothing was changed. */
+export type InviteMembersResult_Deserialize = {
+	summary?: SendSummary | null,
+	/**  In the order of the request. */
+	memberOutcomes: MemberResolutionOutcome[],
+};
+
+/**  `summary` is none when nobody could be added: nothing was changed. */
+export type InviteMembersResult_Serialize = {
+	summary: SendSummary | null,
+	/**  In the order of the request. */
+	memberOutcomes: MemberResolutionOutcome[],
 };
 
 /**  Somebody the account has a chat with. */
@@ -1808,10 +2342,24 @@ export type MediaAttachmentRejectionKind =
 /**  A field has an invalid value. */
 "malformedField";
 
+/**  A server for encrypted media. */
+export type MediaEndpoint = {
+	locatorKind: string,
+	baseUrl: string,
+};
+
 /**  Where the encrypted bytes are. Never loaded by the web view. */
 export type MediaLocator = {
 	kind: string,
 	value: string,
+};
+
+/**  How many of the people that were picked MDK has what it needs to add. */
+export type MemberKeyPackagePrewarmSummary = {
+	requestedMembers: number,
+	uniqueMembers: number,
+	reusedMembers: number,
+	networkResolvedMembers: number,
 };
 
 /**  A person, however they were written down. */
@@ -1821,6 +2369,21 @@ export type MemberRef = {
 	accountIdHex: string,
 	npub: string,
 };
+
+export type MemberResolutionOutcome = {
+	accountIdHex: string,
+	status: MemberResolutionStatus,
+	selectedDeviceCount: number,
+};
+
+/**  Whether somebody could be added. Not whether the invitation reached them. */
+export type MemberResolutionStatus = "selected" | "missingKeyPackage" | 
+/**  All their key packages are of an outdated app. */
+"obsoleteKeyPackage" | "invalidKeyPackage" | "incompatibleKeyPackage" | 
+/**  No relay to send them an invitation over. */
+"missingInboxRoute" | 
+/**  The relays did not answer. It can be tried again. */
+"incomplete";
 
 /**
  *  What a save does with one attachment the draft has. One it does not name stays. A save makes no new ones: their bytes
@@ -2155,6 +2718,31 @@ export type OversizedArtifact =
 /**  Any other transport event. */
 "other";
 
+/**  An invitation that is still owed to somebody who was added. MDK goes on sending it. */
+export type PendingWelcomeDelivery = PendingWelcomeDelivery_Serialize | PendingWelcomeDelivery_Deserialize;
+
+/**  An invitation that is still owed to somebody who was added. MDK goes on sending it. */
+export type PendingWelcomeDelivery_Deserialize = {
+	groupIdHex: string,
+	messageIdHex: string,
+	recipientHex: string,
+	/**  Unix seconds. */
+	recordedAt: number,
+	/**  Set when a relay refused it for its size, as far as that is known. It may have been delivered all the same. */
+	sizeClass?: EventSizeClass | null,
+};
+
+/**  An invitation that is still owed to somebody who was added. MDK goes on sending it. */
+export type PendingWelcomeDelivery_Serialize = {
+	groupIdHex: string,
+	messageIdHex: string,
+	recipientHex: string,
+	/**  Unix seconds. */
+	recordedAt: number,
+	/**  Set when a relay refused it for its size, as far as that is known. It may have been delivered all the same. */
+	sizeClass: EventSizeClass | null,
+};
+
 /**  What the directory knows of somebody. Reads this device only. */
 export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;
 
@@ -2257,6 +2845,8 @@ export type PresentedChatRow_Serialize = {
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
 };
+
+export type ProtocolProfile = "legacy" | "current";
 
 /**  Why something about push failed. `Debug` shows codes only. */
 export type PushError = PushFailure | RuntimeError | CommandError;
