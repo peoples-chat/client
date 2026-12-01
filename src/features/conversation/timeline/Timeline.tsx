@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (timeline, emptyTimeline,
+// scrollToBottomButton), TimelinePinnedDate.swift and whitenoise-mac/whitenoise-mac/Views/UnreadMessagesDivider.swift
+// The messages of a conversation, in days, with the place the reader is at kept.
+import {
+  Component,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { ConversationIdentity, ConversationMessage } from "../../../backend/backend";
+import { presentError, t as translate, useLanguage, useT, userFacingError } from "../../../i18n";
+import { asRuntimeError } from "../../../runtime/runtimeError";
+import { EmptyState, ErrorState, IconButton, LoadingState, Spinner, toasts } from "../../../ui";
+import { useDensity } from "../../settings/account/density";
+import { type ClusterPosition, clusterPositions } from "./clusters";
+import { pinnedOpacity } from "./datePinning";
+import { dayHeadings, dayLabel, nextDay, startOfDay, type DayHeadings } from "./days";
+import "./timeline.css";
+import type { OpenConversation } from "./useConversationWindow";
+import { createTimelineViewport, type Place, type TimelineViewport } from "./viewport";
+
+export interface TimelineRow {
+  message: ConversationMessage;
+  cluster: ClusterPosition;
+  /** Everybody the messages refer to, by account id. An absent one is unknown. */
+  identities: ReadonlyMap<string, ConversationIdentity>;
+  /** Shows another message, such as the one this one quotes. The down arrow then leads back to this one. */
+  showMessage(messageIdHex: string): void;
+}
+
+export interface TimelineHandle {
+  showMessage(messageIdHex: string): void;
+  /** After sending: the end of the conversation, wherever the reader was. */
+  showLatest(): void;
+}
+
+export interface TimelineProps {
+  open: OpenConversation;
+  renderMessage: (row: TimelineRow) => ReactNode;
+  /** In place of "No messages yet", such as an invitation. */
+  empty?: ReactNode;
+  /** The messages on the screen, once the opening position is reached, and whether the end is among them. */
+  onVisible?: (messageIds: string[], isTail: boolean) => void;
+  ref?: Ref<TimelineHandle>;
+}
+
+/** The start of today, also after midnight. */
+function useToday(): number {
+  const [today, setToday] = useState(() => startOfDay(Date.now()));
+  useEffect(() => {
+    const timer = setTimeout(() => setToday(startOfDay(Date.now())), nextDay(today) - Date.now() + 500);
+    // A device that slept is late.
+    const check = () => setToday(startOfDay(Date.now()));
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [today]);
+  return today;
+}
+
+/** React says only to a class where things were before it changes them. */
+class KeepPlace extends Component<{ viewport: TimelineViewport; days: DayHeadings; children: ReactNode }> {
+  override componentDidMount() {
+    this.props.viewport.committed(null, this.props.days);
+  }
+
+  override getSnapshotBeforeUpdate(): Place | null {
+    return this.props.viewport.capture();
+  }
+
+  override componentDidUpdate(_props: unknown, _state: unknown, before: Place | null) {
+    this.props.viewport.committed(before, this.props.days);
+  }
+
+  override render() {
+    return this.props.children;
+  }
+}
+
+export function Timeline({ open, ...props }: TimelineProps) {
+  const { conversation, state } = open;
+  if (state.window === null || state.window.messages.length === 0) {
+    return <NoMessages open={open} empty={props.empty} />;
+  }
+  // Another conversation starts with nothing of this one's place.
+  return <Messages key={conversation.key} open={open} {...props} />;
+}
+
+/** The runtime is starting again, which is not a failure. */
+const isConnecting = (error: unknown) => asRuntimeError(error)?.code === "runtimeUnavailable";
+
+function NoMessages({ open: { conversation, state }, empty }: { open: OpenConversation; empty?: ReactNode }) {
+  const t = useT();
+  const connecting = isConnecting(state.error);
+  let content: ReactNode;
+  if (state.error && !connecting) {
+    content = (
+      <ErrorState title={t("timeline.load-failed")} message={userFacingError(state.error)} onRetry={conversation.retry} />
+    );
+  } else if (state.window === null) {
+    content = <LoadingState label={connecting ? t("timeline.connecting") : undefined} />;
+  } else {
+    content = empty ?? (
+      <EmptyState icon="message" title={t("timeline.empty")}>
+        {state.window.pendingConfirmation ? undefined : t("timeline.empty-hint")}
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="timeline timeline-without" data-testid="timeline">
+      {content}
+    </div>
+  );
+}
+
+function Messages({ open, renderMessage, onVisible, ref }: Omit<TimelineProps, "empty">) {
+  const t = useT();
+  const { locale } = useLanguage();
+  const { metrics } = useDensity();
+  const today = useToday();
+  const { conversation, state } = open;
+  const messages = state.window?.messages ?? [];
+  const scroller = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+
+  const visible = useRef(onVisible);
+  useLayoutEffect(() => {
+    visible.current = onVisible;
+  });
+  const [viewport] = useState(() =>
+    createTimelineViewport(conversation, {
+      onUnavailable: () => toasts.warning({ title: translate("timeline.original-unavailable") }),
+      onJumpFailed: (error) => toasts.error(presentError(translate("timeline.jump-failed"), error)),
+      onVisible: (ids, isTail) => visible.current?.(ids, isTail),
+    }),
+  );
+  const view = useSyncExternalStore(viewport.view.subscribe, viewport.view.get);
+  useImperativeHandle(
+    ref,
+    () => ({
+      showMessage: (id) => void viewport.showMessage(id),
+      showLatest: () => void viewport.showLatest(),
+    }),
+    [viewport],
+  );
+
+  const days = useMemo(() => dayHeadings(messages, today), [messages, today]);
+  const divider = view.suppressesDivider ? null : state.firstUnread;
+  const clusters = useMemo(() => clusterPositions(messages, divider), [messages, divider]);
+
+  // It is there when KeepPlace was mounted: refs are set from the inside out.
+  const attach = useCallback(
+    (element: HTMLElement | null) => {
+      scroller.current = element;
+      if (element && content.current) return viewport.attach(element, content.current);
+    },
+    [viewport],
+  );
+
+  const scrollDown = () => {
+    // The button goes away, and the focus would with it.
+    scroller.current?.focus({ preventScroll: true });
+    void viewport.scrollDown();
+  };
+
+  const label = (day: number) => dayLabel(day, Date.now(), locale, t);
+  return (
+    <KeepPlace viewport={viewport} days={days}>
+      <div className="timeline" data-testid="timeline">
+        <section
+          ref={attach}
+          className="timeline-scroller"
+          aria-label={t("timeline.messages")}
+          aria-busy={state.loadingOlder || state.loadingNewer || undefined}
+          tabIndex={0}
+          data-testid="timeline-scroller"
+        >
+          <div ref={content} className="timeline-content">
+            {(state.window?.hasMoreBefore || state.loadingOlder) && (
+              <PageEdge loading={state.loadingOlder} label={t("timeline.loading-older")} testId="older-edge" />
+            )}
+            <ol className="timeline-rows">
+              {messages.map((message, index) => {
+                const id = message.timeline.messageIdHex;
+                const heading = days.byMessage.get(id);
+                const cluster = clusters.get(id) ?? { startsCluster: true, endsCluster: true };
+                const gap = cluster.startsCluster ? metrics.timelineClusterGap : metrics.timelineRowGap;
+                return (
+                  <li key={id} style={index === 0 || heading ? undefined : { paddingTop: gap }}>
+                    {heading && (
+                      <h3 className="timeline-date" data-heading-id={heading.id} data-testid="day-heading">
+                        {label(heading.day)}
+                      </h3>
+                    )}
+                    {id === divider && (
+                      <h3 className="timeline-unread" data-testid="unread-divider">
+                        <span>{t("timeline.new-messages")}</span>
+                      </h3>
+                    )}
+                    <div className="timeline-row" data-message-id={id} data-testid="timeline-row">
+                      {renderMessage({
+                        message,
+                        cluster,
+                        identities: state.window?.identities ?? new Map(),
+                        showMessage: (target) => void viewport.showMessage(target, id),
+                      })}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+            {(state.window?.hasMoreAfter || state.loadingNewer) && (
+              <PageEdge loading={state.loadingNewer} label={t("timeline.loading-newer")} testId="newer-edge" />
+            )}
+          </div>
+        </section>
+        <PinnedDateLabel viewport={viewport} days={days} label={label} />
+        <div className="timeline-foot">
+          {Boolean(state.error) && !isConnecting(state.error) && (
+            <p className="timeline-error" role="status" data-testid="timeline-error">
+              {userFacingError(state.error)}
+            </p>
+          )}
+          {view.showsScrollDown && (
+            <IconButton
+              icon="chevron-down"
+              emphasis="secondary"
+              label={t("timeline.scroll-down")}
+              data-testid="scroll-down"
+              onClick={scrollDown}
+            />
+          )}
+        </div>
+      </div>
+    </KeepPlace>
+  );
+}
+
+function PageEdge({ loading, label, testId }: { loading: boolean; label: string; testId: string }) {
+  return (
+    <div className="timeline-edge" role="status" data-testid={testId}>
+      {loading && (
+        <>
+          <Spinner />
+          <span className="ui-visually-hidden">{label}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The headings say the same to a screen reader. */
+function PinnedDateLabel({
+  viewport,
+  days,
+  label,
+}: {
+  viewport: TimelineViewport;
+  days: DayHeadings;
+  label: (day: number) => string;
+}) {
+  const pinned = useSyncExternalStore(viewport.pinned.subscribe, viewport.pinned.get);
+  const heading = pinned && days.byMessage.get(pinned.headingId);
+  return (
+    <div className="timeline-pinned" aria-hidden="true">
+      {pinned && heading && (
+        <span
+          data-testid="pinned-date"
+          style={{ transform: `translateY(${pinned.offset}px)`, opacity: pinnedOpacity(pinned.offset) }}
+        >
+          {label(heading.day)}
+        </span>
+      )}
+    </div>
+  );
+}

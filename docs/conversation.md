@@ -81,6 +81,6 @@ logged. An attachment's `locators` say where its encrypted bytes are; the web vi
 ## The fake
 
 Every chat of the fake's chat list has messages, "Weekend trip" 260 to page through, and "Book club" unread ones, Markdown, a
-reply and reactions. `receiveMessage(groupIdHex, text)` and `removeMessage(groupIdHex, messageIdHex)` change a conversation
-of the active account, and the open windows follow; the chat list does not. The fake does not parse Markdown
-and does not wait, so that its windows never time out unless a test says so with `fail`.
+reply and reactions. `receiveMessage(groupIdHex, text)`, `removeMessage(groupIdHex, messageIdHex)` and
+`setUnread(groupIdHex, count)` change a conversation of the active account, and the open windows follow; the chat list does
+not. The fake does not parse Markdown and does not wait, so that its windows never time out unless a test says so with `fail`.

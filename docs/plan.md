@@ -49,7 +49,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #208 #218
 - [x] **#220** Conversation windows
   <br>rust-core, M; needs #205
-- [ ] **#221** Timeline engine
+- [x] **#221** Timeline engine
   <br>frontend, M; needs #208 #220
 - [ ] **#222** Message bubbles
   <br>frontend, M; needs #221

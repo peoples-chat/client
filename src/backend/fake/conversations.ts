@@ -34,6 +34,8 @@ export interface FakeConversations {
   receiveMessage(groupIdHex: string, text: string): string;
   /** A message is no longer kept, as when it disappears by its timer. */
   removeMessage(groupIdHex: string, messageIdHex: string): void;
+  /** The last messages of others in the active account's chat are unread, as many as `count`. */
+  setUnread(groupIdHex: string, count: number): void;
   /**
    * The next send fails: its message stays, as `local_publish_failed`. `refused`, if not said otherwise: relays refuse it,
    * and its status stays `engineOwned`. `rejected`: it fails before MDK's engine has it.
@@ -208,6 +210,11 @@ export function createFakeConversations(
       const { conversation, changed } = active(groupIdHex);
       conversation.messages = conversation.messages.filter(({ timeline }) => timeline.messageIdHex !== messageIdHex);
       changed();
+    },
+    setUnread(groupIdHex, count) {
+      const { accountIdHex, conversation } = active(groupIdHex);
+      const row = { ...conversation.row, unreadCount: count, hasUnread: count > 0 };
+      change(accountIdHex, groupIdHex, { row });
     },
   };
 }

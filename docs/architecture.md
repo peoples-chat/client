@@ -12,6 +12,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane, details; `layout.ts` says which fit |
 | `src/features/onboarding/` | Welcome and creating a profile, see [onboarding.md](onboarding.md) |
 | `src/features/chats/` | The chat list, see [chats.md](chats.md) |
+| `src/features/conversation/timeline/` | The messages of an open conversation and the reader's place in them, see [timeline.md](timeline.md) |
 | `src/features/settings/account/` | Settings home, account and appearance, see [account-settings.md](account-settings.md) |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`bun run dev`, then `/tests/browser/gallery/index.html`) |

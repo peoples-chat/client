@@ -133,6 +133,7 @@ export function createFakeBackend(
     unlinkAccount: accounts.unlinkAccount,
     receiveMessage: conversations.receiveMessage,
     removeMessage: conversations.removeMessage,
+    setUnread: conversations.setUnread,
     failNextSend: conversations.failNextSend,
     holdDiscards: conversations.holdDiscards,
     setMemberStatus: groups.setMemberStatus,
