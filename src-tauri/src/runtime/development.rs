@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Debug builds only: `PEOPLES_CHAT_RELAY` names a relay on this machine that replaces all of ours, so that the app can be
-//! tried without publishing anything. See docs/development.md.
+//! Debug builds only. `PEOPLES_CHAT_RELAY` names a relay on this machine that replaces all of ours, so that the app can be
+//! tried without publishing anything. On computers, account secrets are in files, unless `PEOPLES_CHAT_KEYCHAIN` is 1. See
+//! docs/development.md.
 
 use std::{
     env,
@@ -11,9 +12,10 @@ use std::{
 use marmot_app::MarmotDeployment;
 use url::{Host, Url};
 
-use super::RuntimeConfig;
+use super::{DevelopmentSecrets, RuntimeConfig, SecretStorage, WriteTo};
 
 const VARIABLE: &str = "PEOPLES_CHAT_RELAY";
+const KEYCHAIN_VARIABLE: &str = "PEOPLES_CHAT_KEYCHAIN";
 
 /// Apart from the usual data: an account made with our relays has them in its lists and would publish there, and one made
 /// with the local relay would publish on ours in the next ordinary start.
@@ -22,7 +24,28 @@ const KEYCHAIN_SERVICE: &str = "chat.peoples.app.development";
 
 /// What the app opens, and where.
 pub(super) fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConfig) {
-    chosen(app_data, env::var_os(VARIABLE))
+    let (app_data, config) = chosen(app_data, env::var_os(VARIABLE));
+    let secrets = secrets(
+        env::consts::OS,
+        cfg!(debug_assertions),
+        env::var_os(KEYCHAIN_VARIABLE),
+    );
+    (app_data, RuntimeConfig { secrets, ..config })
+}
+
+/// Where secrets are kept: in files by a debug build on a computer, elsewhere in the keychain. macOS takes every rebuild
+/// for another app, and asks for the login password before that may read what an earlier one stored.
+fn secrets(os: &str, debug_build: bool, keychain: Option<OsString>) -> SecretStorage {
+    if !debug_build || !matches!(os, "macos" | "windows" | "linux") {
+        return SecretStorage::Keychain;
+    }
+    SecretStorage::Development(DevelopmentSecrets::platform(
+        if keychain.is_some_and(|value| value == "1") {
+            WriteTo::Keychain
+        } else {
+            WriteTo::Files
+        },
+    ))
 }
 
 fn chosen(app_data: Option<PathBuf>, value: Option<OsString>) -> (Option<PathBuf>, RuntimeConfig) {
@@ -161,6 +184,55 @@ mod tests {
         let marmot = config.marmot();
         assert!(marmot.allow_loopback_relay_endpoints);
         assert_eq!(marmot.service_endpoints, deployment::service_endpoints());
+    }
+
+    /// `None` is the platform keychain alone, as in the released app.
+    fn written_to(os: &str, debug_build: bool, keychain: Option<&str>) -> Option<WriteTo> {
+        match secrets(os, debug_build, keychain.map(OsString::from)) {
+            SecretStorage::Keychain => None,
+            SecretStorage::Development(secrets) => Some(secrets.write_to),
+            SecretStorage::Custom(_) => panic!("no platform has a store of its own"),
+        }
+    }
+
+    const VALUES: [Option<&str>; 5] = [None, Some(""), Some("0"), Some("true"), Some("1")];
+
+    #[test]
+    fn a_debug_build_on_a_computer_keeps_secrets_in_files_unless_asked_for_the_keychain() {
+        for os in ["macos", "windows", "linux"] {
+            for value in VALUES {
+                let expected = match value {
+                    Some("1") => WriteTo::Keychain,
+                    _ => WriteTo::Files,
+                };
+                assert_eq!(
+                    written_to(os, true, value),
+                    Some(expected),
+                    "{os} {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_release_build_and_a_phone_use_the_keychain_whatever_the_variable_says() {
+        for value in VALUES {
+            for os in ["macos", "windows", "linux", "ios", "android"] {
+                assert_eq!(written_to(os, false, value), None, "{os} {value:?}");
+            }
+            // A simulator is "ios" too, and an emulator "android".
+            for os in ["ios", "android"] {
+                assert_eq!(written_to(os, true, value), None, "{os} {value:?}");
+            }
+        }
+    }
+
+    /// What the app itself does.
+    #[test]
+    fn the_app_opens_with_the_choice_of_this_build() {
+        let (_, config) = opened(None);
+        let development = matches!(&config.secrets, SecretStorage::Development(_));
+        assert_eq!(development, cfg!(all(desktop, debug_assertions)));
     }
 
     #[test]

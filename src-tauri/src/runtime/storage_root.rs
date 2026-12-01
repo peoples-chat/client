@@ -23,7 +23,7 @@ pub(super) fn resolve(app_data: &Path) -> Result<PathBuf, RuntimeError> {
 }
 
 /// Does nothing to a directory that exists; fails when the path is something else.
-fn create_private(root: &Path) -> std::io::Result<()> {
+pub(super) fn create_private(root: &Path) -> std::io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

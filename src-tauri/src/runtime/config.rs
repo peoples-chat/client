@@ -7,13 +7,15 @@ use std::sync::Arc;
 use marmot_account::AccountSecretStore;
 use marmot_app::{AttachmentAcquisitionMode, CursorPersistence, MarmotAppConfig, MarmotDeployment};
 
-use super::deployment;
+use super::{DevelopmentSecrets, deployment};
 
 /// Where account secrets are kept.
 #[derive(Clone)]
 pub enum SecretStorage {
     /// The platform keychain, under the deployment's service name.
     Keychain,
+    /// Files, for debug builds on computers. `development.rs` chooses it, and nothing else does.
+    Development(DevelopmentSecrets),
     /// A store the host supplies. Tests use `testing::MemorySecretStore`.
     Custom(Arc<dyn AccountSecretStore>),
 }

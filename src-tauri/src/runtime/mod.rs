@@ -4,6 +4,7 @@
 mod config;
 pub mod deployment;
 mod development;
+mod development_secrets;
 mod error;
 mod host;
 pub(crate) mod launch;
@@ -15,6 +16,7 @@ mod storage_root;
 pub mod testing;
 
 pub use config::{RuntimeConfig, SecretStorage};
+pub use development_secrets::{DevelopmentSecrets, OpenKeychain, WriteTo};
 pub use error::{RuntimeError, RuntimeErrorCode};
 pub use host::{MarmotHost, OpenRuntime};
 pub use lease::RuntimeLease;

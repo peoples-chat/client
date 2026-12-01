@@ -2,13 +2,17 @@
 // Translated from mdk/crates/marmot-uniffi/src/lib.rs and whitenoise-mac/whitenoise-mac/Core/MarmotClient.swift
 //! Opens, starts and closes the real `marmot-app` runtime.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use marmot_account::AccountHome;
 use marmot_app::{MarmotApp, MarmotAppRuntime};
 
 use super::{
-    RuntimeConfig, RuntimeError, RuntimeErrorCode, RuntimeHost, SecretStorage, storage_root,
+    RuntimeConfig, RuntimeError, RuntimeErrorCode, RuntimeHost, SecretStorage,
+    development_secrets::DevelopmentSecretStore, storage_root,
 };
 
 /// An open runtime and the app it runs over.
@@ -62,9 +66,21 @@ impl RuntimeHost for MarmotHost {
 fn open(app_data: &Path, config: &RuntimeConfig) -> Result<OpenRuntime, RuntimeError> {
     let root = storage_root::resolve(app_data)?;
     let marmot = config.marmot();
+    let mut development = None;
     let account_home = match &config.secrets {
         SecretStorage::Keychain => {
             AccountHome::open_with_keychain(&root, marmot.deployment.keychain_service.clone())?
+        }
+        SecretStorage::Development(secrets) => {
+            let service = marmot.deployment.keychain_service.clone();
+            let store = Arc::new(DevelopmentSecretStore::open(
+                &root,
+                service,
+                secrets.clone(),
+            ));
+            let home = AccountHome::open_with_secret_store(&root, store.clone());
+            development = Some((store, home.clone()));
+            home
         }
         SecretStorage::Custom(store) => AccountHome::open_with_secret_store(&root, store.clone()),
     };
@@ -75,6 +91,10 @@ fn open(app_data: &Path, config: &RuntimeConfig) -> Result<OpenRuntime, RuntimeE
         marmot,
     )?;
     let runtime = app.runtime();
+    // Now that the root is ours.
+    if let Some((store, home)) = development {
+        store.settle(&home);
+    }
     Ok(OpenRuntime {
         app,
         runtime,

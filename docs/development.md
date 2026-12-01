@@ -116,8 +116,8 @@ SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted c
 - It replaces every relay, the ones profiles are looked up on too, and turns off the media and picture servers.
 - Only `ws://` or `wss://` with `localhost` or a loopback address. With anything else the app ends with a message, rather
   than go on with the public relays. The log names the relay it uses.
-- The data and keys are apart from the usual ones: `development-relay` in the app's data folder and
-  `chat.peoples.app.development` in the keychain. An account from one side is never opened with the other side's relays.
+- The data and keys are apart from the usual ones: `development-relay` in the app's data folder, with the keys in it on a
+  computer, and `chat.peoples.app.development` where the keychain is used. An account from one side is never opened with the other side's relays.
 - The example relay (the tests' one; another port is its argument) keeps everything in memory. After a restart of it, start
   with a new account.
 - The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
@@ -126,6 +126,35 @@ SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted c
 
 `node scripts/plain-launches.ts <simulator>` starts the installed app ten times, as a user does, and says whether it stayed
 up. It passes `PEOPLES_CHAT_RELAY` on, and no other variable. Use an account: without one MDK does much less at launch.
+
+## Where the keys are
+
+| Build | Account keys |
+| --- | --- |
+| Debug, on macOS, Windows and Linux | Files in `Marmot/development-secrets` in the app's data folder (with `PEOPLES_CHAT_RELAY`, in its `development-relay`) |
+| Debug, on a phone, a simulator or an emulator | The platform keychain |
+| Release | The platform keychain |
+
+macOS takes every rebuild for another app and asks for the login password before it may read what an earlier one stored.
+So a debug build on a computer does not use the keychain.
+
+- **The files hold the secrets in the clear.** Use development accounts only. On macOS and Linux only your user can read them
+  (0600 in a 0700 folder).
+- All secrets MDK stores are in them: the account's key, and for an external signer the database key and the session's key.
+  The other databases' keys are derived from the account's key. Removing an account removes its files.
+- **Don't start a debug build where a release build has accounts you need.** Both have the identifier `chat.peoples.app`, so
+  without `PEOPLES_CHAT_RELAY` they share the data and the keychain entries, and a debug start cannot tell whose accounts
+  they are. It moves the release build's keys into files, in the clear, and removes them from the keychain. The release
+  build reads only the keychain, and can then no longer open those accounts. `PEOPLES_CHAT_RELAY` keeps the two apart.
+- `PEOPLES_CHAT_KEYCHAIN=1` asks a debug build for the keychain, to test it. New keys then go there; an account whose key is in
+  a file keeps using the file. Any other value does nothing. A release build does not look at the variable.
+- What an earlier debug build left in the keychain, or a start with the variable, moves into files at the next start without
+  it, with one last prompt for each secret. It leaves the keychain only after the file reads back the same. When the prompt is declined or the
+  file cannot be written, the key stays where it is, a line beginning with `Keys:` says so, and a later start tries again.
+  After the move the keychain is not looked at any more, except for a key that could not be moved.
+- `keychain-move.json` beside the files has the account ids of interrupted moves and no secret.
+
+`src-tauri/src/runtime/development.rs` has the choice, `development_secrets.rs` the files and the move.
 
 ## Running the Rust tests
 

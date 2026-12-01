@@ -11,7 +11,8 @@ Other back-end code gets the runtime from it and never opens its own.
 | `host.rs` | Opens, starts and closes the real runtime |
 | `owner.rs` | The rules: one transition at a time, retries, leases, generations |
 | `state.rs`, `error.rs` | What the front end sees |
-| `development.rs` | Debug builds only: one local relay instead of ours, see [development.md](development.md#without-public-relays) |
+| `development.rs` | Debug builds only: one local relay instead of ours, see [development.md](development.md#without-public-relays), and where the secrets are |
+| `development_secrets.rs` | Debug builds on computers only: secrets in files, and the move out of the keychain, see [development.md](development.md#where-the-keys-are) |
 | `launch.rs` | What the app does at launch and exit. The commands are in `src-tauri/src/commands/lifecycle.rs` |
 | `testing.rs` | `MemorySecretStore` and a configuration for tests and the smoke open. The app never uses it on the user's data |
 
