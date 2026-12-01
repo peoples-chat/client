@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The real back end: the Rust side, through Tauri.
-import { Channel } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc } from "@tauri-apps/api/core";
 import type { Backend, EventName, EventPayload, SubscriptionMessage } from "./backend";
 import { commands, events } from "./bindings";
 
@@ -13,5 +13,6 @@ export function createTauriBackend(): Backend {
     channel<T>(handler: (message: SubscriptionMessage<T>) => void) {
       return new Channel<SubscriptionMessage<T>>(handler).toJSON();
     },
+    avatarUrl: (path) => convertFileSrc(path, "avatar"),
   };
 }

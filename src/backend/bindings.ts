@@ -164,8 +164,68 @@ export const commands = {
 	 *  signed out, and needs its private key again.
 	 */
 	recoverOnboarding: (accountRef: string, acknowledgeLatestOnlyEvidence: boolean, options?: InvokeOptions) => typedError<RecoveredOnboarding, OpenError>(__TAURI_INVOKE("recover_onboarding", { accountRef, acknowledgeLatestOnlyEvidence }, options)),
-	/**  The person named by a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link. */
+	/**  The person named by a hex account id, an `npub` or an `nprofile`, alone or in a `nostr:` or `marmot://profile/` link. */
 	normalizeMemberRef: (memberRef: string, options?: InvokeOptions) => typedError<MemberRef, CommandError>(__TAURI_INVOKE("normalize_member_ref", { memberRef }, options)),
+	/**
+	 *  Who is meant by what was typed into a search for people. Asks the domain of a Nostr address (NIP-05), so call it when
+	 *  the typing stops.
+	 */
+	resolveRecipient: (text: string, options?: InvokeOptions) => typedError<RecipientResolution_Serialize, CommandError>(__TAURI_INVOKE("resolve_recipient", { text }, options)),
+	/**  Whether the Nostr address a profile declares is that person's. Asks the address's domain. */
+	verifyNip05: (declaredAddress: string, memberRef: string, options?: InvokeOptions) => typedError<Nip05Verification, CommandError>(__TAURI_INVOKE("verify_nip05", { declaredAddress, memberRef }, options)),
+	/**  Opens a search for people by name. The search ends by itself; its subscription stays until it is closed. */
+	openUserSearch: (scopeId: U64Text, query: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<UserSearchState_Serialize>, OpenError>(__TAURI_INVOKE("open_user_search", { scopeId, query, channel }, options)),
+	/**  Tells an open search that the user followed or unfollowed somebody, which moves them in the list. */
+	setUserSearchFollowStatus: (subId: U64Text, accountIdHex: string, isFollowing: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_user_search_follow_status", { subId, accountIdHex, isFollowing }, options),
+	/**  The people in this device's caches whose profile matches, without the network. With a limit of 0 there are none. */
+	searchCachedUsers: (scopeId: U64Text, query: string, limit: number, options?: InvokeOptions) => typedError<UserSearchResult_Serialize[], OpenError>(__TAURI_INVOKE("search_cached_users", { scopeId, query, limit }, options)),
+	/**  The people the account has chats with, the latest first. */
+	knownPeople: (scopeId: U64Text, options?: InvokeOptions) => typedError<KnownPerson_Serialize[], OpenError>(__TAURI_INVOKE("known_people", { scopeId }, options)),
+	/**  The account's chats with a person, and the groups it could add them to. */
+	groupsWithPerson: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<GroupsWithPerson_Serialize, OpenError>(__TAURI_INVOKE("groups_with_person", { scopeId, memberRef }, options)),
+	/**  What this device knows of somebody. */
+	personProfile: (memberRef: string, options?: InvokeOptions) => typedError<PersonProfile_Serialize, OpenError>(__TAURI_INVOKE("person_profile", { memberRef }, options)),
+	/**
+	 *  What this device knows of at most 100 people: one row for each id, in their order. A bad id is a row without an
+	 *  account.
+	 */
+	cachedIdentities: (accountIdsHex: string[], options?: InvokeOptions) => typedError<CachedIdentity_Serialize[], OpenError>(__TAURI_INVOKE("cached_identities", { accountIdsHex }, options)),
+	/**  Fetches somebody's profile, also from the active account's relays, and answers with what is known then. */
+	refreshProfile: (memberRef: string, options?: InvokeOptions) => typedError<PersonProfile_Serialize, OpenError>(__TAURI_INVOKE("refresh_profile", { memberRef }, options)),
+	/**  A made-up name for a new profile. */
+	randomProfilePseudonym: (options?: InvokeOptions) => __TAURI_INVOKE<string>("random_profile_pseudonym", undefined, options),
+	/**
+	 *  Publishes an account's profile. Fields that are none are removed from it; those this app does not know are kept.
+	 *  Answers with what was published.
+	 */
+	publishUserProfile: (accountRef: string, profile: UserProfile_Deserialize, options?: InvokeOptions) => typedError<UserProfile_Serialize, OpenError>(__TAURI_INVOKE("publish_user_profile", { accountRef, profile }, options)),
+	/**  Uploads a picture (base64) for a profile, and answers with its address. Anybody can see it. */
+	uploadProfileImage: (accountRef: string, data: string, mediaType: string, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("upload_profile_image", { accountRef, data, mediaType }, options)),
+	/**  The ids of everybody the account follows, as last known here. */
+	accountFollows: (scopeId: U64Text, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("account_follows", { scopeId }, options)),
+	/**  Whether the account follows somebody, as last known here. */
+	isFollowing: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("is_following", { scopeId, memberRef }, options)),
+	/**
+	 *  Follows somebody, and answers with everybody the account follows now. `FollowListUnavailable`: nothing was changed,
+	 *  and it may be tried again.
+	 */
+	followUser: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("follow_user", { scopeId, memberRef }, options)),
+	/**  Unfollows somebody, and answers as `followUser` does. */
+	unfollowUser: (scopeId: U64Text, memberRef: string, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("unfollow_user", { scopeId, memberRef }, options)),
+	/**  Which of the people the account follows can be invited, as last known here: at most 100, from after `after`. */
+	followAvailabilityPage: (scopeId: U64Text, after: string | null, limit: number, options?: InvokeOptions) => typedError<FollowAvailabilityPage_Serialize, OpenError>(__TAURI_INVOKE("follow_availability_page", { scopeId, after, limit }, options)),
+	/**  Asks for at most 100 of them. Callers share one refresh, and there is one a minute at most. */
+	refreshFollowAvailability: (scopeId: U64Text, options?: InvokeOptions) => typedError<FollowAvailabilityRefreshStatus_Serialize, OpenError>(__TAURI_INVOKE("refresh_follow_availability", { scopeId }, options)),
+	followAvailabilityStatus: (scopeId: U64Text, options?: InvokeOptions) => typedError<FollowAvailabilityRefreshStatus_Serialize, OpenError>(__TAURI_INVOKE("follow_availability_status", { scopeId }, options)),
+	/**  Cancels a refresh. False when it was over, or another one had begun. */
+	cancelFollowAvailability: (scopeId: U64Text, operationId: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("cancel_follow_availability", { scopeId, operationId }, options)),
+	/**
+	 *  Asks MDK for the pictures of at most 16 targets that are on screen. Those it fetches come with a later update of the
+	 *  row they belong to.
+	 */
+	requestAvatarAssets: (scopeId: U64Text, targets: string[], options?: InvokeOptions) => typedError<AvatarAsset_Serialize[], OpenError>(__TAURI_INVOKE("request_avatar_assets", { scopeId, targets }, options)),
+	/**  Forgets the pictures MDK keeps for the account, and the profile pictures in memory. */
+	clearAvatarCache: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("clear_avatar_cache", { scopeId }, options)),
 	/**
 	 *  Makes an account on this device the active one, after everything the previous one had open is closed. The account
 	 *  that is active already keeps its scope.
@@ -446,6 +506,39 @@ export type BegunOnboarding_Serialize = {
 	scope: AccountScopeInfo | null,
 	/**  None when the account needs no interactive setup: one begun the old way was finished that way. */
 	snapshot: OnboardingSnapshot_Serialize | null,
+};
+
+/**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
+export type CachedIdentity = CachedIdentity_Serialize | CachedIdentity_Deserialize;
+
+/**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
+export type CachedIdentity_Deserialize = {
+	/**  The id as it was asked for. */
+	requestedId: string,
+	/**  None when that is not a public key. */
+	accountIdHex?: string | null,
+	/**  The only sign that something was published. */
+	profile?: UserProfile_Deserialize | null,
+	localLabel?: string | null,
+	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	resolvedName?: string | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl?: string | null,
+};
+
+/**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
+export type CachedIdentity_Serialize = {
+	/**  The id as it was asked for. */
+	requestedId: string,
+	/**  None when that is not a public key. */
+	accountIdHex: string | null,
+	/**  The only sign that something was published. */
+	profile: UserProfile_Serialize | null,
+	localLabel: string | null,
+	/**  The profile's name, or else the label. A label is nothing somebody published. */
+	resolvedName: string | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl: string | null,
 };
 
 /**  A sign-in that was cancelled. */
@@ -953,6 +1046,31 @@ export type ConversationCapabilities = {
 	canDisband: boolean,
 };
 
+/**  An existing chat of two, also one with a name. */
+export type ConversationChoice = ConversationChoice_Serialize | ConversationChoice_Deserialize;
+
+/**  An existing chat of two, also one with a name. */
+export type ConversationChoice_Deserialize = {
+	groupIdHex: string,
+	name?: string | null,
+	avatarUrl?: string | null,
+	imageHashHex?: string | null,
+	isArchived: boolean,
+	lastActivityAt: number,
+	pendingConfirmation: boolean,
+};
+
+/**  An existing chat of two, also one with a name. */
+export type ConversationChoice_Serialize = {
+	groupIdHex: string,
+	name: string | null,
+	avatarUrl: string | null,
+	imageHashHex: string | null,
+	isArchived: boolean,
+	lastActivityAt: number,
+	pendingConfirmation: boolean,
+};
+
 export type ConversationHeader = ConversationHeader_Serialize | ConversationHeader_Deserialize;
 
 export type ConversationHeader_Deserialize = {
@@ -1255,6 +1373,80 @@ export type EpochMs = number;
 /**  A coarse size of an event a relay refused as too large. It says nothing about the relay's limit. */
 export type EventSizeClass = "under64Kib" | "from64To128Kib" | "from128To256Kib" | "from256To512Kib" | "from512KibTo1Mib" | "from1To2Mib" | "from2To4Mib" | "over4Mib";
 
+/**  Times are Unix seconds. */
+export type FollowAvailability = FollowAvailability_Serialize | FollowAvailability_Deserialize;
+
+export type FollowAvailabilityPage = FollowAvailabilityPage_Serialize | FollowAvailabilityPage_Deserialize;
+
+export type FollowAvailabilityPage_Deserialize = {
+	rows: FollowAvailability_Deserialize[],
+	/**  What to pass as `after` for the next page. None at the end. */
+	nextCursor?: string | null,
+};
+
+export type FollowAvailabilityPage_Serialize = {
+	rows: FollowAvailability_Serialize[],
+	/**  What to pass as `after` for the next page. None at the end. */
+	nextCursor: string | null,
+};
+
+export type FollowAvailabilityRefreshPhase = "idle" | "running" | "complete" | "partial" | "cancelled" | 
+/**  The last refresh was less than a minute ago. */
+"throttled" | "failed";
+
+export type FollowAvailabilityRefreshStatus = FollowAvailabilityRefreshStatus_Serialize | FollowAvailabilityRefreshStatus_Deserialize;
+
+export type FollowAvailabilityRefreshStatus_Deserialize = {
+	operationId?: U64Text | null,
+	phase: FollowAvailabilityRefreshPhase,
+	total: number,
+	completed: number,
+	ready: number,
+	unknown: number,
+	notFound: number,
+	failed: number,
+	/**  The account follows more people than one refresh asks for. */
+	truncated: boolean,
+};
+
+export type FollowAvailabilityRefreshStatus_Serialize = {
+	operationId: U64Text | null,
+	phase: FollowAvailabilityRefreshPhase,
+	total: number,
+	completed: number,
+	ready: number,
+	unknown: number,
+	notFound: number,
+	failed: number,
+	/**  The account follows more people than one refresh asks for. */
+	truncated: boolean,
+};
+
+export type FollowAvailabilitySource = "none" | "network";
+
+/**  Whether somebody could be invited, as far as is known. */
+export type FollowAvailabilityState = "ready" | "unknown" | "notFound";
+
+/**  Times are Unix seconds. */
+export type FollowAvailability_Deserialize = {
+	accountIdHex: string,
+	state: FollowAvailabilityState,
+	checkedAt?: number | null,
+	freshUntil?: number | null,
+	keyPackageEventId?: string | null,
+	source: FollowAvailabilitySource,
+};
+
+/**  Times are Unix seconds. */
+export type FollowAvailability_Serialize = {
+	accountIdHex: string,
+	state: FollowAvailabilityState,
+	checkedAt: number | null,
+	freshUntil: number | null,
+	keyPackageEventId: string | null,
+	source: FollowAvailabilitySource,
+};
+
 export type GroupLeaveFailure = {
 	groupIdHex: string,
 	/**  For diagnostics, never for the screen. */
@@ -1303,6 +1495,33 @@ export type GroupSystemEvent_Serialize = {
 	newRetentionSeconds: number | null,
 };
 
+/**  The account's chats as they concern one person, the latest activity first. */
+export type GroupsWithPerson = GroupsWithPerson_Serialize | GroupsWithPerson_Deserialize;
+
+/**  The account's chats as they concern one person, the latest activity first. */
+export type GroupsWithPerson_Deserialize = {
+	/**  Those both are in. */
+	shared: SharedGroup_Deserialize[],
+	/**  Named groups the account administers that the person is not in. MDK still decides about the invitation. */
+	addable: SharedGroup_Deserialize[],
+	/**  What to offer before a new chat is started. */
+	conversations: ConversationChoice_Deserialize[],
+	/**  The chat a tap on the person may open again. */
+	directChatGroupIdHex?: string | null,
+};
+
+/**  The account's chats as they concern one person, the latest activity first. */
+export type GroupsWithPerson_Serialize = {
+	/**  Those both are in. */
+	shared: SharedGroup_Serialize[],
+	/**  Named groups the account administers that the person is not in. MDK still decides about the invitation. */
+	addable: SharedGroup_Serialize[],
+	/**  What to offer before a new chat is started. */
+	conversations: ConversationChoice_Serialize[],
+	/**  The chat a tap on the person may open again. */
+	directChatGroupIdHex: string | null,
+};
+
 /**  Where an imported message came from. A backup has no device. */
 export type HistoryImportProvenance = { type: "device"; deviceSlotIdHex: string } | { type: "backup"; source: BackupHistorySource };
 
@@ -1311,6 +1530,41 @@ export type HistoryImportSource = {
 	deviceSlotIdHex: string,
 	/**  Empty when it has no name, is no longer linked or is not known yet: "another device". */
 	deviceLabel: string,
+};
+
+/**  Somebody the account has a chat with. */
+export type KnownPerson = KnownPerson_Serialize | KnownPerson_Deserialize;
+
+/**  Somebody the account has a chat with. */
+export type KnownPerson_Deserialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  The latest activity in any chat with them, in Unix seconds. The list is in this order. */
+	lastActivityAt: number,
+	/**  The latest open chat of two without a name. */
+	directChatGroupIdHex?: string | null,
+	sharedChatCount: number,
+	/**  The profile's name, or the label of one of this device's accounts. */
+	displayName?: string | null,
+	profile?: UserProfile_Deserialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl?: string | null,
+};
+
+/**  Somebody the account has a chat with. */
+export type KnownPerson_Serialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  The latest activity in any chat with them, in Unix seconds. The list is in this order. */
+	lastActivityAt: number,
+	/**  The latest open chat of two without a name. */
+	directChatGroupIdHex: string | null,
+	sharedChatCount: number,
+	/**  The profile's name, or the label of one of this device's accounts. */
+	displayName: string | null,
+	profile: UserProfile_Serialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl: string | null,
 };
 
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
@@ -1420,6 +1674,10 @@ export type MarkdownTimestampStyle = "shortTime" | "longTime" | "shortDate" | "l
 /**  Relative to now: refresh it while it is visible. */
 "relative";
 
+export type MatchQuality = "exact" | "prefix" | "contains";
+
+export type MatchedField = "name" | "nip05" | "displayName" | "about" | "npub" | "pubkey";
+
 /**  One attachment, at its place among all of the message's, rejected ones included. */
 export type MediaAttachmentOutcome = MediaAttachmentOutcome_Serialize | MediaAttachmentOutcome_Deserialize;
 
@@ -1506,6 +1764,13 @@ export type MissingKeyPackageReason =
 "notFound" | 
 /**  Only legacy KeyPackages were found: the recipient must update their app. */
 "obsoleteOnly";
+
+/**  Whether the address in a profile is that person's. */
+export type Nip05Verification = "verified" | 
+/**  It is no address, or somebody else's. */
+"mismatch" | 
+/**  Nothing is known; it may be tried again. */
+"lookupFailed";
 
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
@@ -1811,6 +2076,41 @@ export type OversizedArtifact =
 /**  Any other transport event. */
 "other";
 
+/**  What the directory knows of somebody. Reads this device only. */
+export type PersonProfile = PersonProfile_Serialize | PersonProfile_Deserialize;
+
+/**  What the directory knows of somebody. Reads this device only. */
+export type PersonProfile_Deserialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  The profile's name, or the label of one of this device's accounts. */
+	displayName?: string | null,
+	/**  A made-up name, always the same for this key. To show when there is no other. */
+	pseudonym: string,
+	/**  None: no profile is known. The addresses in it are as they were published, so not to be trusted. */
+	profile?: UserProfile_Deserialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl?: string | null,
+	/**  As it was published, so not to be trusted. */
+	website?: string | null,
+};
+
+/**  What the directory knows of somebody. Reads this device only. */
+export type PersonProfile_Serialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  The profile's name, or the label of one of this device's accounts. */
+	displayName: string | null,
+	/**  A made-up name, always the same for this key. To show when there is no other. */
+	pseudonym: string,
+	/**  None: no profile is known. The addresses in it are as they were published, so not to be trusted. */
+	profile: UserProfile_Serialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl: string | null,
+	/**  As it was published, so not to be trusted. */
+	website: string | null,
+};
+
 export type PollOptionResult = {
 	id: string,
 	label: string,
@@ -1963,6 +2263,35 @@ export type PushUnavailable =
 "unsupported" | 
 /**  The build names no push server. */
 "notConfigured" | "googlePlayServices" | "firebase";
+
+/**  Who was meant. */
+export type RecipientResolution = RecipientResolution_Serialize | RecipientResolution_Deserialize;
+
+/**  Who was meant. */
+export type RecipientResolution_Deserialize = 
+/**  Not an identifier: search for it. */
+{ type: "none" } | { type: "resolved"; member: MemberRef; 
+/**  The Nostr address it was resolved through. Show it as verified only when the profile declares the same one. */
+queriedNip05?: string | null } | 
+/**  The address's domain knows nobody of that name. */
+{ type: "noProfile" } | 
+/**  The lookup failed, and may be tried again. */
+{ type: "failed" } | 
+/**  An identifier that cannot be looked up safely. */
+{ type: "invalid" };
+
+/**  Who was meant. */
+export type RecipientResolution_Serialize = 
+/**  Not an identifier: search for it. */
+{ type: "none" } | { type: "resolved"; member: MemberRef; 
+/**  The Nostr address it was resolved through. Show it as verified only when the profile declares the same one. */
+queriedNip05: string | null } | 
+/**  The address's domain knows nobody of that name. */
+{ type: "noProfile" } | 
+/**  The lookup failed, and may be tried again. */
+{ type: "failed" } | 
+/**  An identifier that cannot be looked up safely. */
+{ type: "invalid" };
 
 /**  A setup that was reset. The account is signed out, and needs its private key again. */
 export type RecoveredOnboarding = {
@@ -2176,6 +2505,31 @@ export type SelfMembership = "member" |
 "removed" | 
 /**  This device was removed while another device of the account stays. Not shown as "removed from the group". */
 "deviceRemoved";
+
+/**  A chat with somebody. */
+export type SharedGroup = SharedGroup_Serialize | SharedGroup_Deserialize;
+
+/**  A chat with somebody. */
+export type SharedGroup_Deserialize = {
+	groupIdHex: string,
+	/**  None: there is nothing to call it by but its id. */
+	title?: string | null,
+	avatarUrl?: string | null,
+	imageHashHex?: string | null,
+	memberCount: number,
+	isDirectMessage: boolean,
+};
+
+/**  A chat with somebody. */
+export type SharedGroup_Serialize = {
+	groupIdHex: string,
+	/**  None: there is nothing to call it by but its id. */
+	title: string | null,
+	avatarUrl: string | null,
+	imageHashHex: string | null,
+	memberCount: number,
+	isDirectMessage: boolean,
+};
 
 /**  What signing out did. Failures are final: MDK does not try them again. */
 export type SignOutOutcome = SignOutOutcome_Serialize | SignOutOutcome_Deserialize;
@@ -2466,6 +2820,59 @@ export type UserProfile_Serialize = {
 	banner: string | null,
 	nip05: string | null,
 	lud16: string | null,
+};
+
+/**  Somebody a search found. Not kept anywhere: a stranger who was found is not in the directory. */
+export type UserSearchResult = UserSearchResult_Serialize | UserSearchResult_Deserialize;
+
+/**  Somebody a search found. Not kept anywhere: a stranger who was found is not in the directory. */
+export type UserSearchResult_Deserialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  1: followed, or in a shared group. 255: not known. */
+	radius: number,
+	/**  The radius does not say it. */
+	isFollowedBySearcher: boolean,
+	matchedField: MatchedField,
+	matchQuality: MatchQuality,
+	profile?: UserProfile_Deserialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl?: string | null,
+};
+
+/**  Somebody a search found. Not kept anywhere: a stranger who was found is not in the directory. */
+export type UserSearchResult_Serialize = {
+	accountIdHex: string,
+	npub: string,
+	/**  1: followed, or in a shared group. 255: not known. */
+	radius: number,
+	/**  The radius does not say it. */
+	isFollowedBySearcher: boolean,
+	matchedField: MatchedField,
+	matchQuality: MatchQuality,
+	profile: UserProfile_Serialize | null,
+	/**  The profile's picture, when its address may be fetched from. */
+	pictureUrl: string | null,
+};
+
+export type UserSearchState = UserSearchState_Serialize | UserSearchState_Deserialize;
+
+export type UserSearchState_Deserialize = {
+	/**  Everybody found so far, once each: those followed first, then by distance and match. */
+	results: UserSearchResult_Deserialize[],
+	isSearching: boolean,
+	/**  A part of the search ran out of time or room. What was found is right. */
+	isIncomplete: boolean,
+	didFail: boolean,
+};
+
+export type UserSearchState_Serialize = {
+	/**  Everybody found so far, once each: those followed first, then by distance and match. */
+	results: UserSearchResult_Serialize[],
+	isSearching: boolean,
+	/**  A part of the search ran out of time or room. What was found is right. */
+	isIncomplete: boolean,
+	didFail: boolean,
 };
 
 /**  What each stage of removing an account's data did. */

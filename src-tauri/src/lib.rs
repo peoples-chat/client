@@ -11,6 +11,7 @@ mod events;
 pub mod ids;
 pub mod ipc;
 pub mod onboarding;
+pub mod people;
 mod plugins;
 pub mod push;
 pub mod runtime;
@@ -31,6 +32,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_push::init())
         .invoke_handler(bindings.invoke_handler())
+        .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
         .setup(move |app| {
             bindings.mount_events(app);
             let host = runtime::launch::host(app.handle());
@@ -40,6 +42,7 @@ pub fn run() {
             plugins::lifecycle::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
+            people::launch(app.handle());
             push::launch(app.handle());
             Ok(())
         })

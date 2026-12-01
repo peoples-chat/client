@@ -20,6 +20,7 @@ import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { type Gate, openGate } from "./gate";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
+import { fakeAvatarUrl } from "./people";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
@@ -121,6 +122,7 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     removeMessage: conversations.removeMessage,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
+    avatarUrl: fakeAvatarUrl,
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,
     failSubscription: subscriptions.failSubscription,

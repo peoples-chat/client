@@ -22,7 +22,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md) |
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
-| `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |
+| `people` | `normalizeMemberRef(memberRef)`, search, the directory, profiles, follows, avatars: see [people.md](people.md) |
 | `subscriptions` | `activateAccountScope(accountRef)`, `deactivateAccountScope()`, `closeSubscription(subId)`, `ackSubscription(subId)`: see [subscriptions.md](subscriptions.md) |
 | The others | none yet |
 
@@ -90,7 +90,7 @@ Group ids are not 32 bytes: most are 16, and any length is legal. Bad ids are `I
 | epochs, sequences, revisions (`u64`) | decimal text, with `U64Text`: JavaScript numbers are exact up to 2^53 |
 | times (Unix seconds), limits | a number; mark a `u64` time `#[specta(type = u32)]` |
 | counts that are only shown | a number, with `saturating_u32` |
-| bytes | never: hex for ids, a URL for media |
+| bytes | never: hex for ids, a URL for media. One exception: a cropped profile photo goes up as base64 |
 
 `ipc.rs` also has the types several areas share: `SelfMembership`, `MessageTag`, and `TimelineMessageQuery` with its checks.
 

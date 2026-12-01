@@ -45,7 +45,7 @@ is then acknowledged without a screen. A setup that was under way when the app e
 | --- | --- |
 | `listAccounts`, `removeAccount`, `createIdentity`, `readiness` | #213: `listAccounts`, `removeAccount` (throw when `removed` is false), `createIdentity`, `accountSetupReadiness` |
 | `waitForSetup` | `waitForReadiness(() => readiness(accountRef), { signal })`. With `retry`, MDK's setup may have to be resumed first |
-| `suggestName` | `random_profile_pseudonym` of MDK |
-| `loadProfile`, `uploadPhoto`, `publishProfile` | `user_profile`, `upload_profile_image`, `publish_user_profile_using_account_relays` of MDK |
+| `suggestName` | `randomProfilePseudonym` |
+| `loadProfile`, `uploadPhoto`, `publishProfile` | `personProfile` (its `profile`), `uploadProfileImage`, `publishUserProfile`: see [people.md](people.md) |
 
 Another profile beside those there are: `<Onboarding addingProfile={{ onClose, onDone }} />`.

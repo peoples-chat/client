@@ -4750,6 +4750,7 @@ dependencies = [
 name = "peoples-chat"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "block2",
  "cgka-traits",
  "dispatch2",
@@ -4763,6 +4764,8 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "objc2-ui-kit",
+ "percent-encoding",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "specta",
@@ -4775,6 +4778,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
+ "url",
  "zeroize",
 ]
 
