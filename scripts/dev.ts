@@ -5,7 +5,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 /** A problem the developer can solve. Only its text is shown. */
 export class DevError extends Error {}
@@ -63,18 +64,23 @@ export function parseSimulators(json: string): Simulator[] {
 
 const describeSimulator = ({ name, version }: Simulator) => `${name} (iOS ${version.join(".")})`;
 
-/** The one named; else an iPhone that is running; else an iPhone with the newest iOS. */
-export function chooseSimulator(simulators: Simulator[], wanted?: string): Simulator {
+/** A plain number, or Pro. Not the foldables, Air, Plus, Pro Max, e, mini and SE. */
+const ordinary = ({ name }: Simulator) => /^iPhone \d+( Pro)?$/.test(name);
+
+/** The one named; else the setting's; else an iPhone that is running; else an ordinary one with the newest iOS; else any. */
+export function chooseSimulator(simulators: Simulator[], named?: string, setting?: string): Simulator {
+  const wanted = named || setting;
   if (wanted) {
     const same = (text: string) => text.toLowerCase() === wanted.toLowerCase();
     const matches = simulators.filter(({ name, udid }) => same(name) || same(udid));
     const found = matches.find(({ booted }) => booted) ?? matches[0];
     if (found) return found;
     const known = [...new Set(simulators.map(({ name }) => name))].map((name) => `  ${name}`).join("\n");
-    throw new DevError(`no iOS ${minimumIos} or later simulator is called "${wanted}". ${known ? `There are:\n${known}` : "There is none at all."}`);
+    const origin = named ? "" : " (PC_IOS_SIMULATOR)";
+    throw new DevError(`no iOS ${minimumIos} or later simulator is called "${wanted}"${origin}. ${known ? `There are:\n${known}` : "There is none at all."}`);
   }
   const phones = simulators.filter(({ name }) => name.startsWith("iPhone"));
-  const found = phones.find(({ booted }) => booted) ?? phones[0];
+  const found = phones.find(({ booted }) => booted) ?? phones.find(ordinary) ?? phones[0];
   if (!found) {
     throw new DevError(`no iPhone simulator with iOS ${minimumIos} or later. Install one: Xcode > Settings > Components, or \`xcodebuild -downloadPlatform iOS\`.`);
   }
@@ -152,7 +158,7 @@ function planIos(system: System, device: string | undefined, extra: string[]): P
   checkTarget(system, "aarch64-apple-ios-sim");
   const list = system.run("xcrun", ["simctl", "list", "devices", "available", "--json"]);
   if (list === null) throw new DevError("`xcrun simctl list` failed. Open Xcode once so that it installs its components.");
-  const simulator = chooseSimulator(parseSimulators(list), device);
+  const simulator = chooseSimulator(parseSimulators(list), device, system.env.PC_IOS_SIMULATOR);
   return {
     command: ["ios", "dev", simulator.name, ...extra],
     // Tauri takes a name only, which several simulators or a connected iPhone can match: see simulator-only/xcrun.
@@ -279,19 +285,121 @@ function thisComputer(): System {
   };
 }
 
-async function main() {
-  const [platform = "", ...args] = process.argv.slice(2);
-  const system = thisComputer();
-  const { device, extra } = parseArguments(args);
-  const { command, env, note } = await plan(platform, device, extra, system);
-  console.log(`dev: ${platform} on ${note}`);
-  const child = spawn(process.execPath, [join(system.root, "scripts/with-tools.ts"), process.execPath, join(system.root, "node_modules/@tauri-apps/cli/tauri.js"), ...command], {
-    cwd: system.root,
+// Running, and leaving nothing behind. Tauri does not always stop the Vite server it started (`--no-watch`, a signal), so
+// Tauri has a process group of its own, which is stopped when Tauri or this script ends, however that happens.
+
+const posix = process.platform !== "win32";
+const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/** The processes of a group, from `ps -axo pid=,pgid=,comm=`, without the Android emulator, which stays open. */
+export function groupMembers(ps: string, group: number): number[] {
+  return ps.split("\n").flatMap((line) => {
+    const [, pid, of, program = ""] = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? [];
+    if (Number(of) !== group || /^(emulator|qemu-system|crashpad_handler|netsimd)/.test(basename(program))) return [];
+    return [Number(pid)];
+  });
+}
+
+/** Sends the signal to the group (0 only looks), and says whether anything was there to get it. */
+function signalGroup(group: number, signal: NodeJS.Signals | 0): boolean {
+  // Windows has no groups. What a process that has ended left there is not found.
+  if (!posix) return signal !== 0 && spawnSync("taskkill", ["/pid", String(group), "/T", "/F"], { stdio: "ignore" }).status === 0;
+  const { status, stdout } = spawnSync("ps", ["-axo", "pid=,pgid=,comm="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  let sent = false;
+  for (const pid of status === 0 ? groupMembers(stdout, group) : [-group]) {
+    try {
+      process.kill(pid, signal);
+      sent = true;
+    } catch {
+      // It ended meanwhile.
+    }
+  }
+  return sent;
+}
+
+/** Three seconds to end, then no choice. */
+async function stopGroup(group: number) {
+  if (!signalGroup(group, "SIGTERM")) return;
+  for (let look = 0; look < 15; look += 1) {
+    await wait(200);
+    if (!signalGroup(group, 0)) return;
+  }
+  signalGroup(group, "SIGKILL");
+}
+
+/** `dev.ts --guard`, a process apart. Its input ends when dev.ts does, also when that was killed; then it stops the group. */
+async function guard() {
+  for (const signal of signals) process.on(signal, () => {});
+  let group = "";
+  for await (const chunk of process.stdin) group += chunk;
+  if (Number(group) > 1) await stopGroup(Number(group));
+}
+
+/** Whoever started this: the parent, and the one behind npm, because npm does not notice when its own parent goes away. */
+function starters(): number[] {
+  const found = [process.ppid];
+  if (posix && process.env.npm_lifecycle_event) {
+    found.push(Number(spawnSync("ps", ["-o", "ppid=", "-p", String(process.ppid)], { encoding: "utf8" }).stdout));
+  }
+  return found.filter((pid) => pid > 1);
+}
+
+function exists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Runs Tauri until it, or whoever started this, ends; then stops all that Tauri started. Returns the exit code. */
+export async function launch(root: string, { command, env }: Pick<Plan, "command" | "env">): Promise<number> {
+  const parent = process.ppid;
+  const started = starters();
+  const guarding = spawn(process.execPath, [import.meta.filename, "--guard"], { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  const child = spawn(process.execPath, [join(root, "scripts/with-tools.ts"), process.execPath, join(root, "node_modules/@tauri-apps/cli/tauri.js"), ...command], {
+    cwd: root,
     env: { ...process.env, ...env },
     stdio: "inherit",
+    detached: posix,
   });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
-  process.exit(await new Promise<number>((resolve) => child.on("exit", (code) => resolve(code ?? 1))));
+  const ended = new Promise<number>((resolve, reject) => child.on("error", reject).on("exit", (code) => resolve(code ?? 1)));
+  // Without a guard, only the case that this script is killed is not covered.
+  guarding.on("error", () => {});
+  guarding.stdin.on("error", () => {});
+  const group = child.pid;
+  if (group === undefined) return ended;
+  guarding.stdin.write(String(group));
+
+  let stopping = false;
+  const stop = (signal: NodeJS.Signals) => {
+    // Asked once, it can end in its own way. After five seconds, or when asked again, it is stopped.
+    if (stopping) return void stopGroup(group);
+    stopping = true;
+    signalGroup(group, signal);
+    setTimeout(() => void stopGroup(group), 5000).unref();
+  };
+  for (const signal of signals) process.on(signal, () => stop(signal));
+  const look = setInterval(() => {
+    if (process.ppid === parent && started.every(exists)) return;
+    clearInterval(look);
+    stop("SIGTERM");
+  }, 500);
+  const code = await ended;
+  clearInterval(look);
+  await stopGroup(group);
+  return code;
+}
+
+async function main() {
+  const [platform = "", ...args] = process.argv.slice(2);
+  if (platform === "--guard") return guard();
+  const system = thisComputer();
+  const { device, extra } = parseArguments(args);
+  const result = await plan(platform, device, extra, system);
+  console.log(`dev: ${platform} on ${result.note}`);
+  process.exit(await launch(system.root, result));
 }
 
 if (process.argv[1]?.endsWith("scripts/dev.ts")) {

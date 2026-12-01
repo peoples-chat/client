@@ -21,7 +21,8 @@ file you have not trusted), `mise install` and `mise run setup`. Then
 
 The `dev` ones have live reload: a change in `src/` shows at once. Those that run the app also rebuild and restart it when
 Rust changes. Stop them with Ctrl-C. They are development builds with the real back end, except `dev`. The simulator and
-the emulator stay open.
+the emulator stay open. The Vite server of `dev:desktop`, `dev:ios` and `dev:android` ends with them, however they end: so
+also with `-- --no-watch`, which ends when the app has started, and when the terminal or program that started them goes away.
 
 `dev:desktop`, `dev:ios` and `dev:android` are `scripts/dev.ts`. It checks the tools below, chooses the device, and starts
 Tauri with the environment MDK's build needs (`scripts/with-tools.ts`). A missing tool is one line that says what to
@@ -60,9 +61,26 @@ mise sets the third.
 ### iOS simulator
 
 ```sh
-mise run dev:ios                   # an iPhone that is running, else one with the newest iOS
+mise run dev:ios                   # the default, below
 mise run dev:ios "iPhone 16"       # by name, or by identifier
+PC_IOS_SIMULATOR="iPhone 17 Pro" mise run dev:ios
 xcrun simctl list devices available
+```
+
+The first of these that there is:
+
+1. The one named on the command line.
+2. The one in `PC_IOS_SIMULATOR`, a name or an identifier. A name that fits no simulator is an error that lists those there are.
+3. An iPhone that is running.
+4. An ordinary iPhone, a plain number such as `iPhone 17` or a Pro, with the newest iOS that has one.
+5. Any other, such as `iPhone Duo`, Air, Plus, Pro Max, e or SE.
+
+To keep a choice, set the variable in your shell's profile, or in `mise.local.toml` in the checkout, which is yours and not
+committed (`mise run` reads it, plain `npm run` does not unless mise is active in your shell):
+
+```toml
+[env]
+PC_IOS_SIMULATOR = "iPhone 17 Pro"
 ```
 
 Only simulators with iOS 18 or later count, and never a connected iPhone: Tauri alone would choose that first, so

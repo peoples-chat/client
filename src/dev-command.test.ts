@@ -1,13 +1,16 @@
 // @vitest-environment node
 // SPDX-License-Identifier: AGPL-3.0-only
 // scripts/dev.ts: which device it chooses, what it says, and that nothing else starts a simulator. No test starts one.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   chooseAndroid,
   chooseSimulator,
+  groupMembers,
   parseAdbDevices,
   parseArguments,
   parseAvds,
@@ -84,6 +87,53 @@ describe("the simulator", () => {
   it("is not another one when the name is wrong: the message lists the names", () => {
     expect(() => chooseSimulator(simulators, "iPhone 15")).toThrow('no iOS 18 or later simulator is called "iPhone 15". There are:\n  iPad mini\n  iPhone 18 Pro\n');
     expect(() => chooseSimulator([], "iPhone 15")).toThrow("There is none at all.");
+  });
+
+  describe("on a Mac with an iPhone Duo", () => {
+    const devices = (...running: string[]) => {
+      const phone = (name: string, udid: string): [string, string, string] => [name, udid, running.includes(udid) ? "Booted" : "Shutdown"];
+      return parseSimulators(
+        list(
+          runtime("iOS-27-2", phone("iPhone Duo", "DUO"), phone("iPhone Air", "AIR"), phone("iPhone 17e", "E17"), phone("iPhone 18 Pro Max", "MAX"), phone("iPhone 18 Pro", "PRO"), phone("iPhone 17", "N17")),
+          runtime("iOS-26-4", phone("iPhone 17", "OLD"), phone("iPhone 16 Plus", "PLUS")),
+        ),
+      );
+    };
+
+    it("is the one on the command line, before the setting and a running one", () => {
+      expect(chooseSimulator(devices("OLD"), "iPhone Duo", "iPhone Air").udid).toBe("DUO");
+    });
+
+    it("is then the one of PC_IOS_SIMULATOR, a name or identifier, before a running one", async () => {
+      expect(chooseSimulator(devices("OLD"), undefined, "iphone air").udid).toBe("AIR");
+      expect(chooseSimulator(devices("OLD"), undefined, "n17").udid).toBe("N17");
+      const { command } = await start("ios", undefined, computer({ env: { PC_IOS_SIMULATOR: "C" } }));
+      expect(command).toEqual(["ios", "dev", "iPhone 17 Pro"]);
+    });
+
+    it("is then a running iPhone, of any kind", () => {
+      expect(chooseSimulator(devices("OLD")).udid).toBe("OLD");
+      expect(chooseSimulator(devices("DUO"), undefined, "").udid).toBe("DUO");
+    });
+
+    it("is then an ordinary one with the newest iOS", () => {
+      expect(chooseSimulator(devices()).udid).toBe("PRO");
+      expect(chooseSimulator(devices().filter(({ udid }) => udid !== "PRO")).udid).toBe("N17");
+      expect(chooseSimulator(devices().filter(({ udid }) => !["PRO", "N17"].includes(udid))).udid).toBe("OLD");
+    });
+
+    it("is only then another", () => {
+      expect(chooseSimulator(devices().filter(({ udid }) => !["PRO", "N17", "OLD"].includes(udid))).udid).toBe("DUO");
+      for (const name of ["iPhone 16 Plus", "iPhone 17e", "iPhone Air", "iPhone Duo", "iPhone SE (3rd generation)"]) {
+        expect(chooseSimulator(parseSimulators(list(runtime("iOS-27-2", [name, "X"]), runtime("iOS-18-0", ["iPhone 16", "Y"])))).udid).toBe("Y");
+      }
+    });
+
+    it("is never guessed when the setting is wrong: the error lists those there are", () => {
+      expect(() => chooseSimulator(devices("OLD"), undefined, "iPhone 99")).toThrow(
+        'no iOS 18 or later simulator is called "iPhone 99" (PC_IOS_SIMULATOR). There are:\n  iPhone Duo\n  iPhone Air\n  iPhone 17e\n  iPhone 18 Pro Max\n  iPhone 18 Pro\n  iPhone 17\n  iPhone 16 Plus',
+      );
+    });
   });
 
   it("has to exist", () => {
@@ -213,6 +263,152 @@ describe("what is missing", () => {
   });
 });
 
+// A checkout with a pretend Tauri, which starts a server three processes down, as Tauri does: sh, npm, Vite.
+describe.skipIf(process.platform === "win32")("what Tauri started", () => {
+  let root: string;
+  let processes: ChildProcess[];
+  beforeEach(() => {
+    processes = [];
+    root = mkdtempSync(join(tmpdir(), "peoples-chat-dev-"));
+    cpSync("scripts/dev.ts", join(root, "scripts/dev.ts"));
+    cpSync("scripts/with-tools.ts", join(root, "scripts/with-tools.ts"));
+    mkdirSync(join(root, "node_modules/@tauri-apps/cli"), { recursive: true });
+    const file = (name: string, text: string) => writeFileSync(join(root, name), text);
+    file("package.json", '{ "type": "module" }');
+    file("server.js", `
+      import { createServer } from "node:net";
+      import { renameSync, writeFileSync } from "node:fs";
+      if (process.env.DEAF) for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {});
+      const server = createServer().listen(0, "127.0.0.1", () => {
+        writeFileSync("server.tmp", JSON.stringify({ pid: process.pid, port: server.address().port }));
+        renameSync("server.tmp", "server.json");
+      });`);
+    file("npm.js", `
+      import { spawn } from "node:child_process";
+      spawn(process.execPath, ["server.js"], { stdio: "ignore" });
+      setInterval(() => {}, 1000);`);
+    file("node_modules/@tauri-apps/cli/package.json", '{ "type": "module" }');
+    file("node_modules/@tauri-apps/cli/tauri.js", `
+      import { spawn } from "node:child_process";
+      import { existsSync } from "node:fs";
+      spawn("sh", ["-c", '"$0" npm.js; true', process.execPath], { stdio: "ignore" });
+      if (process.env.DEAF) for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {});
+      setInterval(() => { if (process.argv.includes("--no-watch") && existsSync("server.json")) process.exit(3); }, 50);`);
+    // Not main(): it wants Xcode and port 1420, which another agent may be using.
+    file("run.js", `
+      import { launch } from "./scripts/dev.ts";
+      process.exit(await launch(import.meta.dirname, { command: process.argv.slice(2), env: {} }));`);
+    // The pretend npm: starts run.js as a child and does nothing else, so that it can go away.
+    file("parent.js", `
+      import { spawn } from "node:child_process";
+      import { writeFileSync } from "node:fs";
+      const child = spawn(process.execPath, [process.argv[2] ?? "run.js"], { stdio: "ignore" });
+      writeFileSync("child-" + (process.argv[2] ?? "run.js") + ".pid", String(child.pid));
+      setInterval(() => {}, 1000);`);
+  });
+  afterEach(() => {
+    for (const child of processes) child.kill("SIGKILL");
+    // Only if a test failed is this one still there.
+    try {
+      process.kill(JSON.parse(read(join(root, "server.json"))).pid, "SIGKILL");
+    } catch {
+      // It ended, as it should.
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const begin = (args: string[], env: Record<string, string> = {}) => {
+    const { npm_lifecycle_event: _, ...rest } = process.env;
+    const child = spawn(process.execPath, args, { cwd: root, stdio: "ignore", env: { ...rest, ...env } as NodeJS.ProcessEnv });
+    processes.push(child);
+    const ended = new Promise<[number | null, string | null]>((resolve) => child.on("exit", (code, signal) => resolve([code, signal])));
+    return { child, ended };
+  };
+  const server = async () => {
+    await expect.poll(() => existsSync(join(root, "server.json")), { timeout: 30_000 }).toBe(true);
+    return JSON.parse(read(join(root, "server.json"))) as { pid: number; port: number };
+  };
+  const answers = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => resolve(true)).on("error", () => resolve(false));
+      socket.on("connect", () => socket.destroy());
+    });
+  const alive = (pid: number) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  const gone = async ({ pid, port }: { pid: number; port: number }) => {
+    await expect.poll(async () => [alive(pid), await answers(port)], { timeout: 30_000 }).toEqual([false, false]);
+  };
+
+  it("is gone when Tauri ends by itself (--no-watch), whose exit code is kept", async () => {
+    const { ended } = begin(["run.js", "--no-watch"]);
+    const started = await server();
+    expect(await ended).toEqual([3, null]);
+    expect([alive(started.pid), await answers(started.port)]).toEqual([false, false]);
+  });
+
+  it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("is gone after %s", async (signal) => {
+    const { child, ended } = begin(["run.js"]);
+    const started = await server();
+    expect(await answers(started.port)).toBe(true);
+    child.kill(signal);
+    await ended;
+    expect([alive(started.pid), await answers(started.port)]).toEqual([false, false]);
+  });
+
+  it("is gone although Tauri and the server ignore signals", async () => {
+    const { child, ended } = begin(["run.js"], { DEAF: "1" });
+    const started = await server();
+    child.kill("SIGINT");
+    await ended;
+    await gone(started);
+  });
+
+  it("is gone when dev.ts is killed", async () => {
+    const { child } = begin(["run.js"]);
+    const started = await server();
+    child.kill("SIGKILL");
+    await gone(started);
+  });
+
+  it("is gone when the parent of dev.ts goes away", async () => {
+    const { child } = begin(["parent.js"]);
+    const started = await server();
+    child.kill("SIGKILL");
+    await gone(started);
+    const pid = Number(read(join(root, "child-run.js.pid")));
+    await expect.poll(() => alive(pid), { timeout: 30_000 }).toBe(false);
+  });
+
+  it("is gone when the parent of npm goes away, which npm survives", async () => {
+    // parent.js (the terminal) > parent.js (npm) > run.js
+    const { child } = begin(["parent.js", "parent.js"], { npm_lifecycle_event: "dev:ios" });
+    const started = await server();
+    const npm = Number(read(join(root, "child-parent.js.pid")));
+    child.kill("SIGKILL");
+    await gone(started);
+    expect(alive(npm)).toBe(true);
+    process.kill(npm, "SIGKILL");
+  });
+
+  it("is told apart from other groups, and the emulator stays", () => {
+    const ps = `  10  10 /usr/local/bin/node
+  11  10 /bin/sh
+  12  10 /sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64
+  13  10 /sdk/emulator/emulator
+  14  10 /sdk/emulator/crashpad_handler
+  15  10 /Applications/My App/node
+  16 100 node
+`;
+    expect(groupMembers(ps, 10)).toEqual([10, 11, 15]);
+    expect(groupMembers(ps, 16)).toEqual([]);
+  });
+});
+
 it("is the only thing that starts a simulator or an emulator", () => {
   const files = execFileSync("git", ["ls-files", "--", "scripts", "packaging", "src", "tests", "package.json", "playwright.config.ts"], { encoding: "utf8" });
   const starts = /simctl["', ]+(boot|launch)|(ios|android)["', ]+dev\b|emulator["', ]+-avd/;
@@ -225,9 +421,10 @@ it("is the only thing that starts a simulator or an emulator", () => {
 
 it("docs/development.md names every command and every tool", () => {
   const docs = read("docs/development.md");
-  for (const text of ["npm run dev`", "npm run dev:desktop", "npm run dev:ios", "npm run dev:android", "scripts/setup.sh", "rustup target add aarch64-apple-ios-sim", "rustup target add aarch64-linux-android", "JAVA_HOME", "NDK_HOME", "ANDROID_HOME", "1420"]) {
+  for (const text of ["npm run dev`", "npm run dev:desktop", "npm run dev:ios", "npm run dev:android", "scripts/setup.sh", "rustup target add aarch64-apple-ios-sim", "rustup target add aarch64-linux-android", "JAVA_HOME", "NDK_HOME", "ANDROID_HOME", "1420", "PC_IOS_SIMULATOR=", "mise.local.toml", '[env]\nPC_IOS_SIMULATOR = "']) {
     expect(docs).toContain(text);
   }
+  expect(read(".gitignore").split("\n")).toContain("mise.local.toml");
   expect(read("README.md")).toContain("docs/development.md");
   for (const [, path = ""] of docs.matchAll(/\]\(([^)#]+)\)/g)) if (!path.startsWith("http")) expect(existsSync(join("docs", path))).toBe(true);
 });
