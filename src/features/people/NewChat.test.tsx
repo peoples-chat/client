@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-ios/whitenoise-iosTests/NewChatFlowViewModelTests.swift and DirectChatStarterTests.swift
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../app/App";
+import { useApp } from "../../app/context";
+import { appScreens } from "../../app/screens";
+import type { Session } from "../../app/session";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../backend/fake";
+import type { Commands, KnownPerson, MemberRef, UserSearchState } from "../../backend/backend";
+import { toasts } from "../../ui";
+import { NewChatButton, type NewChatActions } from "./NewChat";
+
+const [self, bo, cleo, dani, eli] = fakePeople as [MemberRef, MemberRef, MemberRef, MemberRef, MemberRef];
+
+let backend: FakeBackend;
+let session: Session;
+
+function show(options: { overrides?: Partial<Commands>; before?: () => void; actions?: NewChatActions } = {}) {
+  backend = createFakeBackend(options.overrides);
+  options.before?.();
+  const chats = {
+    ...appScreens.sections.chats,
+    ListActions: function Actions() {
+      session = useApp().session;
+      return <NewChatButton actions={options.actions} />;
+    },
+  };
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <App
+          screens={{ sections: { ...appScreens.sections, chats } }}
+          accounts={{
+            load: async () =>
+              [self, eli].map(({ accountIdHex }) => ({
+                accountRef: accountIdHex,
+                accountIdHex,
+                displayName: "Emil Dahl",
+                signedOut: false,
+              })),
+          }}
+        />
+      </BackendProvider>
+    </StrictMode>,
+  );
+}
+
+const open = async () => fireEvent.click(await screen.findByTestId("new-chat"));
+const person = ({ accountIdHex }: { accountIdHex: string }) => screen.findByTestId(`person-${accountIdHex}`);
+const choose = async (who: { accountIdHex: string }) => fireEvent.click(await person(who));
+const type = async (text: string) =>
+  fireEvent.change(await screen.findByTestId("people-search"), { target: { value: text } });
+const press = (id: string) => fireEvent.click(screen.getByTestId(id));
+const pressed = async (id: string) => fireEvent.click(await screen.findByTestId(id));
+const closed = () => waitFor(() => expect(screen.queryByTestId("new-chat-sheet")).toBeNull());
+const people = () =>
+  within(screen.getByRole("list", { name: "Contacts" }))
+    .getAllByRole("button")
+    .map((row) => row.dataset.testid);
+
+/** An answer to a search, and no more. */
+const searchAnswer = (state: Partial<UserSearchState>): Partial<Commands> => ({
+  openUserSearch: async (scopeId, _query, channel) =>
+    backend.openSubscription(scopeId, channel, {
+      results: [],
+      isSearching: false,
+      isIncomplete: false,
+      didFail: false,
+      ...state,
+    }) as never,
+});
+
+beforeEach(() => {
+  localStorage.clear();
+  window.innerWidth = 1280;
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => toasts.dismiss());
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("the people", () => {
+  it("are those of the chats, the latest first, without oneself", async () => {
+    show();
+    await open();
+    await person(bo);
+    expect(people()).toEqual([bo, cleo, dani].map(({ accountIdHex }) => `person-${accountIdHex}`));
+    expect(screen.getByRole("heading", { name: "Contacts" })).toBeTruthy();
+    const row = await person(bo);
+    expect(row.textContent).toContain("Bo Marsh");
+    expect(row.textContent).toContain("npub1");
+    expect(row.querySelector("img")).not.toBeNull();
+    expect(backend.calls("openUserSearch")).toEqual([]);
+  });
+
+  it("say that they load, that they could not be loaded, and load again", async () => {
+    let gate = { release: () => {} };
+    show({
+      before: () => {
+        gate = backend.hold("knownPeople");
+        // Strict mode loads twice.
+        backend.fail("knownPeople", { code: "StorageBusy" } as never, 2);
+      },
+    });
+    await open();
+    const sheet = await screen.findByTestId("new-chat-sheet");
+    await within(sheet).findByTestId("loading-state");
+    gate.release();
+    await screen.findByTestId("people-load-failed");
+    press("people-retry");
+    await person(bo);
+  });
+
+  it("say that there is nobody yet, and how to find somebody", async () => {
+    show({ overrides: { knownPeople: async () => ok([]) } });
+    await open();
+    await screen.findByText("No people yet");
+    expect(screen.getByText("Paste an npub or a name@domain address to start chatting.")).toBeTruthy();
+  });
+
+  it("get a missing profile fetched, at most 24 of them", async () => {
+    const many = Array.from(
+      { length: 30 },
+      (_, index): KnownPerson => ({
+        accountIdHex: (index + 1).toString(16).padStart(64, "0"),
+        npub: `npub1${index}`,
+        lastActivityAt: 0,
+        directChatGroupIdHex: null,
+        sharedChatCount: 1,
+        displayName: null,
+        profile: null,
+        pictureUrl: null,
+      }),
+    );
+    show({ overrides: { knownPeople: async () => ok(many) } });
+    await open();
+    await waitFor(() => expect(new Set(backend.calls("refreshProfile").map(([npub]) => npub)).size).toBe(24));
+  });
+});
+
+describe("a search", () => {
+  it("finds by name, with where somebody comes from, and forgets it when the field is empty", async () => {
+    show();
+    await open();
+    await person(bo);
+    const before = backend.openSubscriptions().length;
+    await type("cle");
+    const row = await person(cleo);
+    expect(row.textContent).toContain("Search result");
+    expect(people()).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "Contacts" })).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("people-searching")).toBeNull());
+    expect(new Set(backend.calls("openUserSearch").map(([, query]) => query))).toEqual(new Set(["cle"]));
+    await type("");
+    await waitFor(() => expect(people()).toHaveLength(3));
+    await waitFor(() => expect(backend.openSubscriptions()).toHaveLength(before));
+  });
+
+  it("shows those followed first and as followed", async () => {
+    show();
+    await open();
+    await person(bo);
+    const [scopeId = ""] = backend.calls("knownPeople")[0] ?? [];
+    await backend.commands.followUser(scopeId, dani.npub);
+    await type("example.com");
+    await waitFor(() => expect(people()[0]).toBe(`person-${dani.accountIdHex}`));
+    expect((await person(dani)).textContent).toContain("You follow");
+  });
+
+  it("asks once the typing stopped, for the last text", async () => {
+    show();
+    await open();
+    for (const text of ["d", "da", "dan"]) await type(text);
+    await person(dani);
+    await waitFor(() => expect(backend.calls("openUserSearch").length).toBeGreaterThan(0));
+    expect(backend.calls("openUserSearch").every(([, query]) => query === "dan")).toBe(true);
+  });
+
+  it("says that nobody matches, once the search is over", async () => {
+    show();
+    await open();
+    await type("zzz");
+    await screen.findByTestId("people-searching");
+    expect(screen.queryByText("No Results for “zzz”")).toBeNull();
+    await screen.findByText("No Results for “zzz”");
+  });
+
+  it("says that it failed, and tries again", async () => {
+    show({ before: () => backend.fail("openUserSearch", { code: "AccountSessionBusy" } as never, 1) });
+    await open();
+    await type("dani");
+    await screen.findByTestId("people-search-failed");
+    await person(dani);
+    press("people-retry");
+    await waitFor(() => expect(screen.queryByTestId("people-search-failed")).toBeNull());
+    await waitFor(() => expect(backend.calls("openUserSearch")).toHaveLength(2));
+  });
+
+  it("says that results may be missing", async () => {
+    show({ overrides: searchAnswer({ isIncomplete: true }) });
+    await open();
+    await type("bo");
+    await screen.findByTestId("people-incomplete");
+  });
+});
+
+describe("an identifier", () => {
+  it("names one person, and is not searched for", async () => {
+    show();
+    await open();
+    await type(`nostr:${bo.npub}`);
+    await waitFor(async () => expect((await person(bo)).textContent).toContain("Bo Marsh"));
+    expect(screen.queryByRole("list", { name: "Contacts" })).toBeNull();
+    expect(backend.calls("openUserSearch")).toEqual([]);
+    // The pictures, and not the mark, as it was no address.
+    expect(screen.queryByRole("img", { name: "Verified address" })).toBeNull();
+  });
+
+  it("that is an address is verified when the profile declares it", async () => {
+    show();
+    await open();
+    await type("bo@example.com");
+    await screen.findByTestId("people-resolving");
+    await screen.findByRole("img", { name: "Verified address" });
+  });
+
+  it("that is an address of another profile is not", async () => {
+    show({
+      overrides: { resolveRecipient: async () => ok({ type: "resolved", member: bo, queriedNip05: "else@example.com" }) },
+    });
+    await open();
+    await type("else@example.com");
+    await waitFor(async () => expect((await person(bo)).textContent).toContain("Bo Marsh"));
+    expect(screen.queryByRole("img", { name: "Verified address" })).toBeNull();
+  });
+
+  it("of oneself is refused", async () => {
+    show();
+    await open();
+    await type(self.npub);
+    await screen.findByText("You can't add yourself to a chat.");
+  });
+
+  it("that nobody has, that is invalid, or that could not be checked", async () => {
+    show({ before: () => backend.refuse("resolveRecipient", 1) });
+    await open();
+    await type("nobody@example.com");
+    await screen.findByText("Couldn't check that address.");
+    press("people-retry");
+    await screen.findByText("No profile found for that address.");
+    cleanup();
+    show({ overrides: { resolveRecipient: async () => ok({ type: "invalid" }) } });
+    await open();
+    await type("npub1invalid");
+    await screen.findByText(/^Enter a valid npub/);
+  });
+
+  it("that is none after all is searched for", async () => {
+    show();
+    await open();
+    await type("npub1zzz");
+    await screen.findByText("No Results for “npub1zzz”");
+    expect(backend.calls("openUserSearch").at(-1)?.[1]).toBe("npub1zzz");
+  });
+
+  it("is pasted", async () => {
+    vi.stubGlobal("navigator", { clipboard: { readText: async () => ` ${bo.npub}\n` } });
+    show();
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Paste" }));
+    await waitFor(() => expect((screen.getByTestId("people-search") as HTMLInputElement).value).toBe(bo.npub));
+  });
+});
+
+describe("starting a chat", () => {
+  it("opens the new chat with somebody who has none", async () => {
+    show();
+    await open();
+    await choose(dani);
+    await closed();
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 0]]);
+    expect((await screen.findByTestId("chat-title")).textContent).toBe("Dani Roe");
+  });
+
+  it("is done once, however often it is asked for, and cannot be left meanwhile", async () => {
+    let gate = { release: () => {} };
+    show({
+      before: () => {
+        gate = backend.hold("startDirectConversation");
+      },
+    });
+    await open();
+    await choose(dani);
+    await choose(dani);
+    await choose(bo);
+    expect(within(await person(dani)).getByRole("img", { name: "Starting chat…" })).toBeTruthy();
+    expect(within(await person(bo)).queryByRole("img", { name: "Starting chat…" })).toBeNull();
+    await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("new-chat-sheet")).toBeTruthy();
+    gate.release();
+    await closed();
+    expect(backend.calls("startDirectConversation")).toHaveLength(1);
+    expect(backend.calls("groupsWithPerson")).toHaveLength(1);
+  });
+
+  it("offers the chats there are, and opens one", async () => {
+    show();
+    await open();
+    await choose(bo);
+    const chooser = await screen.findByTestId("conversation-chooser");
+    expect(within(chooser).getByRole("heading", { name: "Conversations with Bo Marsh" })).toBeTruthy();
+    fireEvent.click(within(chooser).getByText("Conversation"));
+    await closed();
+    expect((await screen.findByTestId("chat-title")).textContent).toBe("Ana");
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+    expect(backend.calls("createGroup")).toEqual([]);
+  });
+
+  it("names and marks the chats, and those put away", async () => {
+    const choice = { avatarUrl: null, imageHashHex: null, lastActivityAt: 0, pendingConfirmation: false };
+    show({
+      overrides: {
+        groupsWithPerson: async () =>
+          ok({
+            shared: [],
+            addable: [],
+            directChatGroupIdHex: null,
+            conversations: [
+              { ...choice, groupIdHex: "aa", name: "Boat", isArchived: false, lastActivityAt: 1_600_000_000 },
+              { ...choice, groupIdHex: "bb", name: null, isArchived: true },
+            ],
+          }),
+      },
+    });
+    await open();
+    await choose(bo);
+    expect((await screen.findByTestId("choice-aa")).textContent).toMatch(/Boat.*2020/);
+    expect(screen.getByTestId("choice-bb").textContent).toContain("ConversationArchived");
+  });
+
+  it("starts a separate chat when asked to", async () => {
+    show();
+    await open();
+    await choose(bo);
+    await pressed("start-new");
+    await closed();
+    expect(backend.calls("createGroup").map(([, name, members]) => [name, members])).toEqual([["", [bo.npub]]]);
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+  });
+
+  it("goes back to the people from the choice", async () => {
+    show();
+    await open();
+    const row = await person(bo);
+    row.focus();
+    fireEvent.click(row);
+    await screen.findByTestId("conversation-chooser");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("conversation-chooser")).toBeNull());
+    expect(screen.getByTestId("new-chat-sheet")).toBeTruthy();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("opens a chat that was made although its row could not be read", async () => {
+    const groupIdHex = "0".repeat(31) + "2";
+    show({ before: () => backend.fail("createGroup", { code: "CreatedGroupProjectionUnavailable", groupIdHex }) });
+    await open();
+    await choose(bo);
+    await pressed("start-new");
+    await closed();
+    expect((await screen.findByTestId("chat-title")).textContent).toBe("Ana");
+  });
+
+  it("opens nothing in another account", async () => {
+    let gate = { release: () => {} };
+    show({
+      before: () => {
+        gate = backend.hold("startDirectConversation");
+      },
+    });
+    await open();
+    await choose(dani);
+    await waitFor(() => expect(backend.calls("startDirectConversation")).toHaveLength(1));
+    act(() => session.setActiveAccount(eli.accountIdHex));
+    await closed();
+    await act(async () => gate.release());
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(session.state().activeAccountRef).toBe(eli.accountIdHex);
+    expect(screen.queryByTestId("chat-title")).toBeNull();
+    expect(screen.queryByTestId("new-chat-sheet")).toBeNull();
+  });
+});
+
+describe("a chat that could not be started", () => {
+  it("leads to an invitation when the person cannot be reached, and can be tried again", async () => {
+    show();
+    await open();
+    await type(eli.npub);
+    await choose(eli);
+    const card = await screen.findByTestId("start-prompt-invite");
+    expect(card.textContent).toContain("Invite to peoples.chat");
+    expect(card.textContent).toContain("They aren't on peoples.chat yet.");
+    expect(document.activeElement).toBe(card);
+    backend.setMemberStatus(eli.accountIdHex, "selected");
+    press("retry-start");
+    await closed();
+    // The attempt is the same one: nothing is looked up again.
+    expect(backend.calls("groupsWithPerson")).toHaveLength(1);
+    expect(backend.calls("startDirectConversation")).toHaveLength(2);
+  });
+
+  it("names the person, and shares the invitation", async () => {
+    const share = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { share });
+    show({ before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
+    await open();
+    await choose(dani);
+    await screen.findByText("Dani Roe isn't on peoples.chat yet. Share the app so you can chat securely.");
+    press("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: expect.stringContaining("Let's chat on peoples.chat") }));
+    expect(toasts.active()).toBeNull();
+  });
+
+  it("copies the invitation where nothing can be shared, and says when that fails", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    show({ before: () => backend.setMemberStatus(dani.accountIdHex, "invalidKeyPackage") });
+    await open();
+    await choose(dani);
+    await pressed("share-invite");
+    await waitFor(() => expect(toasts.active()?.title).toBe("Invite copied"));
+    writeText.mockRejectedValueOnce(new Error("no"));
+    press("share-invite");
+    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't share the invite"));
+  });
+
+  it("does not copy what the user decided not to share", async () => {
+    const writeText = vi.fn(async () => {});
+    const share = vi.fn(async () => Promise.reject(new DOMException("", "AbortError")));
+    vi.stubGlobal("navigator", { share, clipboard: { writeText } });
+    show({ before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
+    await open();
+    await choose(dani);
+    await pressed("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalled());
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("says that an app is outdated, and can be dismissed", async () => {
+    show({ before: () => backend.setMemberStatus(dani.accountIdHex, "obsoleteKeyPackage") });
+    await open();
+    await choose(dani);
+    const card = await screen.findByTestId("start-prompt-error");
+    expect(card.textContent).toContain("Couldn't start chat");
+    expect(card.textContent).toContain("Dani Roe needs to update their app before they can be invited.");
+    expect(within(card).queryByTestId("share-invite")).toBeNull();
+    press("dismiss-prompt");
+    expect(screen.queryByTestId("start-prompt-error")).toBeNull();
+  });
+
+  it("tries a separate chat again as a separate chat", async () => {
+    show({ before: () => backend.setMemberStatus(bo.accountIdHex, "missingInboxRoute") });
+    await open();
+    await choose(bo);
+    await pressed("start-new");
+    await screen.findByText("Bo Marsh’s message inbox has no relay peoples.chat can use.");
+    backend.setMemberStatus(bo.accountIdHex, "selected");
+    press("retry-start");
+    await closed();
+    expect(backend.calls("createGroup")).toHaveLength(2);
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+  });
+
+  it("looks for the chats again when that failed", async () => {
+    show({ before: () => backend.fail("groupsWithPerson", { code: "StorageBusy" } as never) });
+    await open();
+    await choose(bo);
+    await screen.findByTestId("start-prompt-error");
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+    press("retry-start");
+    await screen.findByTestId("conversation-chooser");
+  });
+});
+
+describe("the sheet", () => {
+  it("closes with its button and gives the focus back", async () => {
+    show();
+    const button = await screen.findByTestId("new-chat");
+    expect(button.getAttribute("aria-label")).toBe("New chat");
+    button.focus();
+    fireEvent.click(button);
+    const sheet = await screen.findByRole("dialog", { name: "New chat" });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("people-search")));
+    fireEvent.click(within(sheet).getAllByRole("button", { name: "Close" }).at(-1) as HTMLElement);
+    await closed();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("does not bring up the keyboard of a phone", async () => {
+    window.innerWidth = 390;
+    show();
+    await open();
+    await person(bo);
+    expect(document.activeElement).not.toBe(screen.getByTestId("people-search"));
+  });
+
+  it("shows only the actions that lead somewhere, and a phone's or a computer's", async () => {
+    show();
+    await open();
+    await person(bo);
+    for (const id of ["new-group", "scan", "show-code", "share-link"]) {
+      expect(screen.queryByTestId(`new-chat-${id}`)).toBeNull();
+    }
+    cleanup();
+    const actions = { newGroup: vi.fn(), scan: vi.fn(), showCode: vi.fn(), shareLink: vi.fn() };
+    show({ actions });
+    await open();
+    for (const id of ["new-group", "show-code", "share-link"]) await pressed(`new-chat-${id}`);
+    expect(screen.getByText("Copy my invite link")).toBeTruthy();
+    expect(screen.queryByTestId("new-chat-scan")).toBeNull();
+    cleanup();
+    window.innerWidth = 390;
+    show({ actions });
+    await open();
+    await pressed("new-chat-scan");
+    expect(screen.getByText("Share my invite link")).toBeTruthy();
+    for (const action of Object.values(actions)) expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that the account could not be opened", async () => {
+    show({ before: () => backend.fail("activateAccountScope", { code: "StorageBusy" } as never, 99) });
+    await open();
+    const sheet = await screen.findByTestId("new-chat-sheet");
+    await within(sheet).findByTestId("error-state");
+  });
+});

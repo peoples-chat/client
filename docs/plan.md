@@ -66,7 +66,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#227** Directory and profiles
   <br>rust-core, M; needs #213
-- [ ] **#228** New chat and people picker, start direct chat, unreachable/outdated states
+- [x] **#228** New chat and people picker, start direct chat, unreachable/outdated states
   <br>frontend, M; needs #219 #227
 - [x] **#229** Groups: core commands
   <br>rust-core, M; needs #220

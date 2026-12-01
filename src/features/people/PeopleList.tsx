@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Recipients/RecipientRowViews.swift (RecipientRow,
+// RecipientUserSearchStatus, RecipientResolvingRow), RecipientPeopleSection.swift and
+// whitenoise-ios/whitenoise-ios/Chats/NewChatFlowView.swift (RecipientResolutionSection), drawn as the rows of m-new-chat
+// The people of a picker, in every state they can be in.
+import { type ReactNode, useId, useState } from "react";
+import { useBackend } from "../../backend/context";
+import { profilePictureSrc } from "../../backend/people";
+import { useT, userFacingError } from "../../i18n";
+import { Avatar, Button, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
+import { personLines } from "./identity";
+import type { People, Person } from "./usePeople";
+
+interface RowProps {
+  scopeId: string;
+  onSelect: (person: Person) => void;
+  /** After a person's text, such as whether they are chosen. */
+  trailing?: (person: Person) => ReactNode;
+}
+
+function PersonRow({ person, scopeId, onSelect, trailing, verified }: RowProps & { person: Person; verified?: boolean }) {
+  const t = useT();
+  const backend = useBackend();
+  const { title, npub } = personLines(person.name, person.npub);
+  const context = person.context && t(person.context === "youFollow" ? "people.you-follow" : "people.search-result");
+  return (
+    <ListRow
+      label={title}
+      subtitle={
+        (context || npub) && (
+          <>
+            {context && <span className="person-line">{context}</span>}
+            {npub && <span className="person-line ui-mono">{npub}</span>}
+          </>
+        )
+      }
+      avatar={
+        <Avatar
+          name={title}
+          publicKey={person.accountIdHex}
+          src={profilePictureSrc(backend, scopeId, person.pictureUrl)}
+        />
+      }
+      trailing={
+        <>
+          {verified && (
+            <span className="person-verified">
+              <Icon name="shield-check" size={20} label={t("people.verified")} />
+            </span>
+          )}
+          {trailing?.(person)}
+        </>
+      }
+      data-testid={`person-${person.accountIdHex}`}
+      onClick={() => onSelect(person)}
+    />
+  );
+}
+
+/** Marks whose chat is being started. */
+export function StartingMark() {
+  const t = useT();
+  return (
+    <span className="person-busy" role="img" aria-label={t("people.starting")}>
+      <Spinner />
+    </span>
+  );
+}
+
+function Note({ icon, children, onRetry, id }: { icon?: IconName; children: ReactNode; onRetry?: () => void; id: string }) {
+  const t = useT();
+  return (
+    <div className="people-note" data-testid={id}>
+      <p role="status">
+        {icon ? <Icon name={icon} size={20} /> : <Spinner />}
+        <span>{children}</span>
+      </p>
+      {onRetry && (
+        <Button emphasis="secondary" size="compact" data-testid="people-retry" onClick={onRetry}>
+          {t("ui.retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** How many more rows are drawn when the end of those that are comes near. */
+const step = 60;
+
+function Rows({ people, label, ...row }: RowProps & { people: Person[]; label: string }) {
+  const [count, setCount] = useState(step);
+  const drawn = people.slice(0, count);
+  return (
+    <ul className="people-rows" aria-label={label}>
+      {drawn.map((person, index) => (
+        <li
+          key={person.accountIdHex}
+          // The last one draws more when it comes on screen, or is reached with Tab.
+          ref={index === drawn.length - 1 && count < people.length ? watchEnd(() => setCount(count + step)) : undefined}
+        >
+          <PersonRow person={person} {...row} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const watchEnd = (onSeen: () => void) => (element: HTMLElement | null) => {
+  if (!element || typeof IntersectionObserver === "undefined") return;
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some(({ isIntersecting }) => isIntersecting)) onSeen();
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+};
+
+function ResolutionSection({ people: { resolution, retryResolution }, ...row }: RowProps & { people: People }) {
+  const t = useT();
+  switch (resolution?.type) {
+    case undefined:
+      return null;
+    case "resolving":
+      return <Note id="people-resolving">{t("people.resolving")}</Note>;
+    case "resolved":
+      return <PersonRow person={resolution.person} verified={resolution.verified} {...row} />;
+    case "excluded":
+      return <Note id="people-excluded" icon="info">{t("people.self")}</Note>;
+    case "noProfile":
+      return <Note id="people-no-profile" icon="help">{t("people.identifier-no-profile")}</Note>;
+    case "failed":
+      return (
+        <Note id="people-identifier-failed" icon="info" onRetry={retryResolution}>
+          {t("people.identifier-failed")}
+        </Note>
+      );
+    case "invalid":
+      return <Note id="people-invalid" icon="info">{t("people.identifier-invalid")}</Note>;
+  }
+}
+
+function SearchStatus({ search: { state, retry } }: { search: People["search"] }) {
+  const t = useT();
+  if (state.isSearching) return <Note id="people-searching">{t("people.searching")}</Note>;
+  if (state.didFail) return <Note id="people-search-failed" icon="info" onRetry={retry}>{t("people.search-failed")}</Note>;
+  if (state.isIncomplete) return <Note id="people-incomplete" icon="info">{t("people.search-incomplete")}</Note>;
+  return null;
+}
+
+/** `query` is what `people` was made for; `emptyHint` says how to find the first person. */
+export function PeopleList({ people, query, emptyHint, ...row }: RowProps & { people: People; query: string; emptyHint: string }) {
+  const t = useT();
+  const heading = useId();
+  if (people.mode === "resolve") return <ResolutionSection people={people} {...row} />;
+
+  let list: ReactNode = null;
+  switch (people.browseState) {
+    case "people":
+      list = <Rows key={query.trim()} people={people.people} label={t("people.contacts")} {...row} />;
+      break;
+    case "loading":
+      list = <LoadingState />;
+      break;
+    case "failed":
+      list = (
+        <Note id="people-load-failed" icon="info" onRetry={people.reload}>
+          {userFacingError(people.loadError)}
+        </Note>
+      );
+      break;
+    case "noPeople":
+      list = (
+        <EmptyState icon="users" title={t("people.no-people")}>
+          {emptyHint}
+        </EmptyState>
+      );
+      break;
+    case "noMatches":
+      list = (
+        <div role="status" className="people-empty">
+          <EmptyState icon="search" title={t("people.no-results", { query: query.trim() })}>
+            {t("people.no-results-hint")}
+          </EmptyState>
+        </div>
+      );
+  }
+  return (
+    <>
+      {people.mode === "browse" && people.browseState === "people" && (
+        <SectionHeading id={heading}>{t("people.contacts")}</SectionHeading>
+      )}
+      {list}
+      {people.mode === "search" && <SearchStatus search={people.search} />}
+    </>
+  );
+}
