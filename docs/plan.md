@@ -1,0 +1,148 @@
+# Plan
+
+What the new app is made of, task by task, and what is finished. A tick is made by the worker in the same change as the work,
+so a ticked task is merged here: reviewed, and `bun run verify` passed on the result. Numbers are issue numbers; from 900
+they are local tasks without an issue. A task starts when the tasks it needs are ticked.
+
+## Foundations
+
+- [x] **#200** Scaffold: the Tauri app for five platforms, with its checks
+  <br>infra, M; needs nothing
+- [x] **#202** Core runtime owner
+  <br>rust-core, M; needs #200
+- [x] **#203** IPC contract: typed commands, events and errors
+  <br>rust-core, M; needs #200
+- [x] **#204** Build system and release skill, like eddie.chat
+  <br>infra, M; needs #200
+- [x] **#205** Subscription registry and account scope
+  <br>rust-core, M; needs #202 #203
+- [x] **#206** Moss tokens, light/dark theme, fonts, icons, primitives
+  <br>frontend, M; needs #200
+- [x] **#207** Typed IPC wrapper, mock backend with fixtures, i18n plumbing, `userFacingError`
+  <br>frontend, M; needs #203
+- [x] **#208** App shell: responsive phone and desktop layout
+  <br>frontend, M; needs #206 #207
+- [x] **#209** Two-client test harness
+  <br>infra, M; needs #202
+- [x] **#210** iOS project
+  <br>mobile, M; needs #200
+- [x] **#211** Android project
+  <br>mobile, M; needs #200
+- [x] **#212** Windows and Linux builds
+  <br>infra, M; needs #200
+
+## Accounts, chat list and messages
+
+- [x] **#213** Accounts: core commands
+  <br>rust-core, M; needs #205
+- [x] **#214** Welcome and create profile
+  <br>frontend, M; needs #208
+- [x] **#215** Onboarding commands and subscription, epoch-aware approvals
+  <br>rust-core, M; needs #213
+- [x] **#216** Import key and setup check
+  <br>frontend, M; needs #214 #215
+- [ ] **#217** Relay repair, relay editor and checkpoint recovery
+  <br>frontend, M; needs #216
+- [x] **#218** Chat list windows, query windows, pin/mute/archive/manual unread, row DTO and diff
+  <br>rust-core, M; needs #205
+- [ ] **#219** Chat list screen
+  <br>frontend, M; needs #208 #218
+- [x] **#220** Conversation windows
+  <br>rust-core, M; needs #205
+- [ ] **#221** Timeline engine
+  <br>frontend, M; needs #208 #220
+- [ ] **#222** Message bubbles
+  <br>frontend, M; needs #221
+- [ ] **#223** Sends, drafts, read state
+  <br>rust-core, M; needs #220
+- [ ] **#224** Composer, optimistic rows, send queue, size limits, draft binding, read marker
+  <br>frontend, M; needs #221 #223
+- [ ] **#225** Message mutation commands
+  <br>rust-core, M; needs #223
+- [ ] **#226** Message actions menu
+  <br>frontend, M; needs #222 #224 #225
+
+## People, groups, media and search
+
+- [x] **#227** Directory and profiles
+  <br>rust-core, M; needs #213
+- [ ] **#228** New chat and people picker, start direct chat, unreachable/outdated states
+  <br>frontend, M; needs #219 #227
+- [ ] **#229** Groups: core commands
+  <br>rust-core, M; needs #220
+- [ ] **#230** Group lifecycle: core commands
+  <br>rust-core, M; needs #229
+- [ ] **#231** New group flow and requests
+  <br>frontend, M; needs #228 #229
+- [ ] **#232** Group details, members, edit name/image, promote, remove, disappearing timer
+  <br>frontend, M; needs #231
+- [ ] **#233** Leave and disband groups, advisories, recovery card, quarantined groups
+  <br>frontend, M; needs #230 #232
+- [ ] **#234** Attachment reads: Rust URI scheme, range requests, transfers
+  <br>rust-core, M; needs #220
+- [ ] **#235** Attachment uploads: core commands
+  <br>rust-core, M; needs #223 #234
+- [ ] **#236** Attachment menu, tray, paste, drag and drop, file picker, upload states
+  <br>frontend, M; needs #224 #235
+- [ ] **#237** Media bubbles, albums, video, files, GIF tap-to-load, viewer with zoom and save
+  <br>frontend, M; needs #222 #234
+- [ ] **#238** Voice messages: record and play
+  <br>frontend, M; needs #236 #237
+- [ ] **#239** Emoji picker, recents, sticker tray, packs, emoji sets, custom emoji rendering
+  <br>frontend, M; needs #224 #225 #237
+- [ ] **#240** Polls
+  <br>frontend, S; needs #226
+- [ ] **#241** In-chat and global search, shared media library
+  <br>frontend, M; needs #221 #234
+- [ ] **#242** Profile view and edit, avatar crop, nicknames, own QR and share link
+  <br>frontend, M; needs #227
+
+## Safety, devices, settings and desktop
+
+- [ ] **#243** Safety and network commands
+  <br>rust-core, M; needs #213
+- [ ] **#244** Block, report, blocked list, group report queue, history notices, compromise warning
+  <br>frontend, M; needs #226 #243
+- [ ] **#245** Linked device commands and monitors
+  <br>rust-core, M; needs #213
+- [ ] **#246** Linked devices
+  <br>frontend, M; needs #245
+- [x] **#247** Settings home, account switcher, appearance, language, keys export, sign out, wipe, erase
+  <br>frontend, M; needs #208 #213
+- [ ] **#248** Settings: notifications, privacy, network, storage
+  <br>frontend, M; needs #243 #247
+- [ ] **#249** Import 11-language catalogue from `Localizable.xcstrings`, plurals, missing-key check
+  <br>frontend, M; needs 23 other tasks
+- [ ] **#250** Notification projection and policy  and wake collector with a C ABI
+  <br>rust-core, M; needs #213 #218
+- [ ] **#251** Desktop integration
+  <br>infra, M; needs #219 #250
+
+## Phones
+
+- [x] **#252** iOS lifecycle plugin
+  <br>mobile, M; needs #202 #210
+- [ ] **#253** Android background delivery
+  <br>mobile, M; needs #211 #250
+- [ ] **#254** Local notification plugin
+  <br>mobile, M; needs #210 #211 #250
+- [ ] **#255** iOS notification extension linking the wake collector, budget and fallback
+  <br>mobile, M; needs #250 #252
+- [x] **#256** Push token plugin  and registration flow
+  <br>mobile, M; needs #210 #211 #213
+- [ ] **#257** QR scan, mobile deep links, biometric app lock, screen privacy
+  <br>mobile, M; needs #210 #211 #242
+- [ ] **#258** Share out and photo picker plugin
+  <br>mobile, M; needs #211 #236
+
+## Upkeep
+
+- [ ] **#901** Fix tests that fail under load
+  <br>frontend, S; needs #214
+
+## Later, not planned yet
+
+- From White Noise: backups, signing with a remote signer (NIP-46), forwarding and link previews, actions on notifications,
+  threads, chat folders, audit log, updater and release.
+- In the design only: calls, guardians and recovery, invite links, radio, verifying a contact.
+- Needs a person: signing keys and store accounts, a push server and its keys, media servers, GIF service key.
