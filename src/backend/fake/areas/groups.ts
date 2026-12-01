@@ -319,6 +319,9 @@ export const groups = (({ accounts, runtime, subscriptions, groups: state }: Fak
       inGroup(scopeId, groupIdHex, true, (group, accountIdHex) => {
         const { groupIdHex: id, membership } = group;
         if (membership !== "member") return refused({ code: "LeaveAlreadyRequested", groupIdHex: id });
+        if (managementOf(group, accountIdHex).requiresSelfDemoteBeforeLeave) {
+          return refused({ code: "AdminCannotSelfRemove", groupIdHex: id });
+        }
         const answered = state.change(accountIdHex, id, { invited: false, archived: true });
         state.change(accountIdHex, id, { membership: "left", memberIds: group.memberIds.filter((member) => member !== accountIdHex) });
         return ok({ group: recordOf(answered), summary: published });

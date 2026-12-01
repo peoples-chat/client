@@ -161,6 +161,7 @@ export function createFakeBackend(
       if (!held) for (const release of released) release();
     },
     setMemberStatus: groups.setMemberStatus,
+    setGroupAdmins: groups.setGroupAdmins,
     setAttachment: attachments.setAttachment,
     holdDownloads: attachments.holdDownloads,
     setGroupLifecycle: groups.setGroupLifecycle,

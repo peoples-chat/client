@@ -95,6 +95,8 @@ export interface FakeGroupChange {
 export interface FakeGroups {
   /** What becomes of somebody who is to be added. At first all can be but the last of `fakePeople`. */
   setMemberStatus(accountIdHex: string, status: MemberResolutionStatus): void;
+  /** Who the admins of an account's group are, such as of one it was invited to. */
+  setGroupAdmins(accountIdHex: string, groupIdHex: string, adminIds: string[]): void;
   /** Changes where a group of an account stands, and tells the front end. */
   setGroupLifecycle(accountIdHex: string, groupIdHex: string, change: Partial<FakeGroupLifecycle>): void;
   /** The groups of an account that could not be opened, and whether a retry opens one. */
@@ -133,6 +135,10 @@ export function createFakeGroups(
 
   const state: FakeGroupState = {
     of,
+    setGroupAdmins(accountIdHex, groupIdHex, adminIds) {
+      const groups = of(accountIdHex);
+      accounts.set(accountIdHex, groups.map((group) => (group.groupIdHex === groupIdHex ? { ...group, adminIds } : group)));
+    },
     setGroupLifecycle(accountIdHex, groupIdHex, change) {
       const group = of(accountIdHex).find((known) => known.groupIdHex === groupIdHex);
       if (!group) throw new Error("the account has no such group");
@@ -304,7 +310,8 @@ export function managementOf(group: FakeGroup, accountIdHex: string): GroupManag
     isLastAdmin,
     canInvite: usable && isSelfAdmin,
     canLeave: usable && !leaving && !isLastAdmin,
-    requiresSelfDemoteBeforeLeave: false,
+    // Leaving is another area's, which steps down by itself.
+    requiresSelfDemoteBeforeLeave: group.invited && isSelfAdmin,
     leaveRequestPending: leaving,
     leaveRequestedAtMs: lifecycle.leaveRequestedAtMs,
     leaveBlocked: lifecycle.leaveBlocked,

@@ -2,14 +2,15 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift (ChatDestination) and
 // whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (EmptyDetailView)
 // Beside or over the list: an open chat, or that none is open.
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
 import { useT, userFacingError } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { Button, EmptyState, ErrorState, LoadingState } from "../../ui";
+import { Invitation } from "../groups/requests/Invitation";
 import { ChatAvatar } from "./ChatRow";
-import { isDirect, titleOf } from "./preview";
+import { departureOf, isDirect, titleOf } from "./preview";
 import { type ChatScope, useChatRow, useChatScope, useHasChats } from "./useChats";
 
 /** How long a chat that was just created may take to be in the list. */
@@ -34,8 +35,8 @@ export function ChatPane({ id }: { id: string }) {
   );
 }
 
-/** Of a direct chat it opens the person's profile. */
-function ChatHeading({ chat }: { chat: PresentedChatRow }) {
+/** Of a direct chat it opens the person's profile. `heading` can be given the focus. */
+function ChatHeading({ chat, heading }: { chat: PresentedChatRow; heading: RefObject<HTMLHeadingElement | null> }) {
   const t = useT();
   const { navigation } = useApp();
   const { peerId } = chat.presentation;
@@ -45,14 +46,14 @@ function ChatHeading({ chat }: { chat: PresentedChatRow }) {
     return (
       <>
         {avatar}
-        <h2 className="chat-pane-title" data-testid="chat-title">
+        <h2 ref={heading} className="chat-pane-title" tabIndex={-1} data-testid="chat-title">
           {title}
         </h2>
       </>
     );
   }
   return (
-    <h2 className="chat-pane-heading">
+    <h2 ref={heading} className="chat-pane-heading" tabIndex={-1}>
       <button
         type="button"
         className="chat-pane-person"
@@ -73,6 +74,7 @@ function ChatHeading({ chat }: { chat: PresentedChatRow }) {
 function OpenChat({ scope, id }: { scope: ChatScope; id: string }) {
   const t = useT();
   const chat = useChatRow(scope.scopeId, id);
+  const title = useRef<HTMLHeadingElement>(null);
   const [waited, setWaited] = useState(false);
   const missing = chat === undefined;
 
@@ -85,8 +87,16 @@ function OpenChat({ scope, id }: { scope: ChatScope; id: string }) {
   return (
     <>
       <PaneHeader>
-        {chat && <ChatHeading chat={chat} />}
+        {chat && <ChatHeading chat={chat} heading={title} />}
       </PaneHeader>
+      {chat && departureOf(chat) === "pendingInvite" && (
+        <Invitation
+          key={chat.row.groupIdHex}
+          scope={scope}
+          chat={chat}
+          onAccepted={() => title.current?.focus()}
+        />
+      )}
       {/* The conversation goes here. */}
       {missing &&
         (waited ? (

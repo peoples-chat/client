@@ -58,7 +58,8 @@ That is an answer, not an error.
 | `obsoleteKeyPackage` | `needsAppUpdate` |
 | `incomplete` | `incomplete`: the relays did not answer, it can be tried again |
 
-After a group was created without some, show `notAddedNotice`; when nothing happened, the marks and `nothingAddedMessage`.
+After people were added without some, show `notAddedNotice`; when nothing happened, the marks and `nothingAddedMessage`. A
+new group says why for each, see [new-group.md](new-group.md).
 
 A direct chat is all or nothing: it fails with `MissingKeyPackage` (`reason` `notFound` or `obsoleteOnly`),
 `InvalidKeyPackageEvent`, `MissingMemberInboxRoute` or `DirectoryLookupIncomplete`, and nothing was created.
@@ -89,4 +90,5 @@ keys stay in Rust. MDK gets how long two reads took (`record_group_conversation_
 Every account has the groups of its eight chats, and is an admin of all but the one it was invited to ("Choir") and "Book
 club"; of "Weekend trip" it is the only one. Changes show in the open windows of that account; nobody else sees them, and
 `knownPeople` and `groupsWithPerson` stay as they were. Everybody can be added but the last of `fakePeople`:
-`backend.setMemberStatus(accountIdHex, status)` says otherwise.
+`backend.setMemberStatus(accountIdHex, status)` says otherwise. `backend.setGroupAdmins(accountIdHex, groupIdHex, adminIds)`
+makes the account an admin of the group it is invited to, which it then cannot decline before it steps down.

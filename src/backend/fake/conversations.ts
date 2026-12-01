@@ -7,6 +7,7 @@ import type {
   ConversationIdentity,
   ConversationMessage,
   ConversationReactions,
+  GroupManagementState,
   MarkdownBlock,
   MarkdownDocument,
   PollVote,
@@ -550,9 +551,14 @@ export function identitiesOf(messages: ConversationMessage[]): ConversationIdent
     }));
 }
 
-/** The header, before the group's live state is there and after. */
-export function headerOf({ row, presentation }: FakeConversation, live: boolean, isAdmin: boolean): ConversationHeader {
+/** The header, before the group's live state is there and after. Who is an admin is known after. */
+export function headerOf(
+  { row, presentation }: FakeConversation,
+  live: boolean,
+  management: GroupManagementState | null,
+): ConversationHeader {
   const left = isLeft(row);
+  const admin = live && !left ? management : null;
   const usable = live && !left && !row.pendingConfirmation;
   return {
     selected: presentation,
@@ -564,13 +570,13 @@ export function headerOf({ row, presentation }: FakeConversation, live: boolean,
     unrecoverable: false,
     capabilities: {
       participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
-      isSelfAdmin: usable && isAdmin,
-      isLastAdmin: false,
+      isSelfAdmin: admin?.isSelfAdmin ?? false,
+      isLastAdmin: admin?.isLastAdmin ?? false,
       canSend: usable,
       canInvite: false,
       canEditGroup: false,
       canLeave: usable,
-      requiresSelfDemoteBeforeLeave: false,
+      requiresSelfDemoteBeforeLeave: admin?.requiresSelfDemoteBeforeLeave ?? false,
       canCancelLeave: false,
       canEnableDisbanding: false,
       canDisband: false,

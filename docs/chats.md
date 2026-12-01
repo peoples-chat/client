@@ -104,7 +104,7 @@ upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture 
   focus is always drawn.
 - `isBuilt` in `actions.ts` hides an action whose command does not exist: reading messages, leaving, deleting.
 - `<ChatList firstSteps={{ invite, linkDevice }} />`: a first step without a function is not shown.
-- The conversation goes under the header in `ChatPane`, and New chat into `ListActions` (`src/app/screens.tsx`).
+- The conversation goes under the header in `ChatPane`, where an invitation is ([new-group.md](new-group.md)), and New chat into `ListActions` (`src/app/screens.tsx`).
 - `tests/browser/chats/` shows the list on chats of its own: `?chats=none`, `?chats=500`, `?first`.
 
 ## The fake

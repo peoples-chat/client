@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/NewChatFlowView.swift, drawn as m-new-chat and d-new-chat
 // New chat: who to talk to, which of the chats with them, and what to do when there can be none.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useApp } from "../../app/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { useLayout } from "../../shell/layout";
@@ -38,8 +38,19 @@ export interface NewChatActions {
 
 const noActions: NewChatActions = {};
 
-/** The button beside the list's title, and what it opens. */
-export function NewChatButton({ actions = noActions }: { actions?: NewChatActions }) {
+export interface NewChatSheetProps {
+  actions?: NewChatActions;
+  onClose: () => void;
+}
+
+/** The button beside the list's title, and what it opens. `Flow` is the sheet with what it leads to. */
+export function NewChatButton({
+  actions = noActions,
+  Flow = NewChatSheet,
+}: {
+  actions?: NewChatActions;
+  Flow?: ComponentType<NewChatSheetProps>;
+}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
@@ -51,12 +62,12 @@ export function NewChatButton({ actions = noActions }: { actions?: NewChatAction
         data-testid="new-chat"
         onClick={() => setOpen(true)}
       />
-      {open && <NewChatSheet actions={actions} onClose={() => setOpen(false)} />}
+      {open && <Flow actions={actions} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-export function NewChatSheet({ actions = noActions, onClose }: { actions?: NewChatActions; onClose: () => void }) {
+export function NewChatSheet({ actions = noActions, onClose }: NewChatSheetProps) {
   const t = useT();
   const { state, reload } = useChatScope();
   const [busy, setBusy] = useState(false);
@@ -138,9 +149,9 @@ function NewChat({
   );
 }
 
-const canPaste = () => typeof navigator.clipboard?.readText === "function";
+export const canPaste = () => typeof navigator.clipboard?.readText === "function";
 
-async function paste(onText: (text: string) => void) {
+export async function paste(onText: (text: string) => void) {
   try {
     const text = pastedQuery(await navigator.clipboard.readText());
     if (text !== null) onText(text);

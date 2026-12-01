@@ -17,6 +17,7 @@ import type {
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
+import { managementOf } from "../groups";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
@@ -58,9 +59,6 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
   const windows = new Map<string, Window>();
   let generations = 0;
 
-  const isAdmin = ({ accountIdHex, groupIdHex }: Window) =>
-    groups.of(accountIdHex).some((group) => group.groupIdHex === groupIdHex && group.adminIds.includes(accountIdHex));
-
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
 
   /** What changed from `before`, as Rust's `ConversationDiff` says it. */
@@ -71,9 +69,10 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     const people = identitiesOf(messages);
     const knownPeople = new Set(identitiesOf(before).map((person) => person.accountIdHex));
     const { row, draft } = known;
+    const group = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex);
     return {
       revision: { generation: window.generation, sequence: String(window.sequence) },
-      header: headerOf(known, live, isAdmin(window)),
+      header: headerOf(known, live, group ? managementOf(group, window.accountIdHex) : null),
       order,
       upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
       removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),

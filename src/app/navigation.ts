@@ -128,6 +128,12 @@ export function createNavigation() {
       return true;
     },
 
+    /** The account left the chat, so it is not open any more, whatever section the user is in now. */
+    closeChat(groupIdHex: string, accountRef: string | null) {
+      if (state.items.chats !== groupIdHex || state.activeAccountRef !== accountRef) return;
+      set({ items: { ...state.items, chats: null }, details: { ...state.details, chats: false }, messageTarget: null });
+    },
+
     toggleList() {
       set({ listVisible: !state.listVisible });
     },

@@ -21,7 +21,7 @@
   sent into a search; what the text is, Rust says. `none` is searched for after all.
 
 Keep `excludedAccountIds` the same array from one render to the next. `trailing` draws what comes after a person, such as a
-tick. Who a search finds gets no profile fetched; the first 24 known people without a profile do, and who was named by a
+spinner; with `isChosen` the rows are checkboxes. Who a search finds gets no profile fetched; the first 24 known people without a profile do, and who was named by a
 key.
 
 ## Starting a chat
@@ -41,6 +41,7 @@ Retry does the same again: it looks for chats only when looking had failed. An e
 ## Rows that lead elsewhere
 
 `<NewChatButton actions={{ newGroup, scan, showCode, shareLink }} />`: a row without a function is not shown. Pass them in
-`src/app/screens.tsx`. The sheet stays open below what they open.
+`src/app/screens.tsx`. The sheet stays open below what they open. `Flow` takes the sheet's place, for what lives as long as it
+does: `NewChatFlow` adds New group ([new-group.md](new-group.md)).
 
 `tests/browser/people/` shows it all: see the top of `people.tsx` there.

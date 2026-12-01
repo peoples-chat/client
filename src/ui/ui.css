@@ -770,9 +770,18 @@ button.ui-row-selected:active:not(:disabled) {
   gap: 8px;
 }
 
-.ui-modal-header h2 {
+.ui-modal-titles {
   flex: 1;
   min-width: 0;
+}
+
+.ui-modal-titles p {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+
+.ui-modal-header h2 {
   font-size: var(--text-title-dialog);
   font-weight: 700;
   overflow-wrap: anywhere;

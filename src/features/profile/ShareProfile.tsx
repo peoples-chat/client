@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ShareAndConnectView.swift (the Share side) and
 // Components/WNQRCodeCard.swift. Layout: the card of m-profile, and the buttons of m-invite-share
 // The own code and link.
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { useSession } from "../../app/context";
 import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
@@ -11,7 +11,7 @@ import { useT, userFacingError } from "../../i18n";
 import { Button, ConfirmDialog, ErrorState, Icon, LoadingState, Sheet } from "../../ui";
 import { useChatScope } from "../chats/useChats";
 import { profileNpub } from "../conversation/messages/bech32";
-import { NewChatButton } from "../people/NewChat";
+import { NewChatButton, type NewChatSheetProps } from "../people/NewChat";
 import { usableName } from "../people/identity";
 import { nameOf } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
@@ -170,8 +170,8 @@ export function CodeToShow({ npub, name }: { npub: string; name: string }) {
   );
 }
 
-/** New chat with its rows that lead to the own code and link. */
-export function NewChatWithSharing() {
+/** New chat with its rows that lead to the own code and link. `Flow` is as of `NewChatButton`. */
+export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheetProps> }) {
   const { accounts, activeAccountRef } = useSession();
   const [showing, setShowing] = useState(false);
   const own = accounts.find(({ accountRef }) => accountRef === activeAccountRef)?.accountIdHex;
@@ -179,6 +179,7 @@ export function NewChatWithSharing() {
   return (
     <>
       <NewChatButton
+        Flow={Flow}
         actions={npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub) } : undefined}
       />
       {showing && <ShareProfileSheet onClose={() => setShowing(false)} />}

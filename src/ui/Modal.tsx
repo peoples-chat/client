@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
-import { Button, IconButton } from "./Button";
+import { BackButton, Button, IconButton } from "./Button";
 import { classes } from "./classes";
 
 /** Marks an overlay that stays usable while a sheet is open, as toasts do. */
@@ -47,6 +47,10 @@ const dismissDistance = 80;
 
 export interface ModalProps {
   title: string;
+  /** Below the title. */
+  subtitle?: string;
+  /** For a step of several: to the one before. */
+  onBack?: () => void;
   onClose: () => void;
   children?: ReactNode;
   /** False while leaving would strand work the sheet started. */
@@ -56,6 +60,8 @@ export interface ModalProps {
 
 function Modal({
   title,
+  subtitle,
+  onBack,
   onClose,
   children,
   dismissible = true,
@@ -154,7 +160,11 @@ function Modal({
           />
         )}
         <div className="ui-modal-header">
-          <h2 id={titleId}>{title}</h2>
+          {onBack && <BackButton disabled={!dismissible} data-testid="sheet-back" onClick={onBack} />}
+          <div className="ui-modal-titles">
+            <h2 id={titleId}>{title}</h2>
+            {subtitle && <p role="status">{subtitle}</p>}
+          </div>
           {kind !== "alert" && (
             <span className="ui-modal-close">
               <IconButton icon="close" label={t("ui.close")} disabled={!dismissible} onClick={close} />

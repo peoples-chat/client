@@ -24,7 +24,7 @@ export interface Chooser {
 }
 
 /** The scope is another account's now: the user left what they asked for. */
-const wasLeft = (error: unknown) => (answeredError(error) as { code?: unknown } | null)?.code === "scopeClosed";
+export const wasLeft = (error: unknown) => (answeredError(error) as { code?: unknown } | null)?.code === "scopeClosed";
 
 /** Neither when the account was switched meanwhile. */
 interface Started {

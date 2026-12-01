@@ -6,8 +6,8 @@ import { useLoad } from "../backend/hooks";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
 import { Onboarding } from "../features/onboarding/Onboarding";
+import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
-import { NewChatWithSharing } from "../features/profile/ShareProfile";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
@@ -90,7 +90,7 @@ export const appScreens: Screens = {
   Profile: ProfileSheet,
   Overlay:AccountOverlay,
   sections: {
-    chats: { List: ChatList, ListActions: NewChatWithSharing, Pane: ChatPane, EmptyPane: NoChatOpen, collapsible: true },
+    chats: { List: ChatList, ListActions: NewChatActionsButton, Pane: ChatPane, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },

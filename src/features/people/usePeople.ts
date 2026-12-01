@@ -47,7 +47,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const noKeys: string[] = [];
 
 /** Profiles that are missing here, fetched once each. Nothing comes of one that cannot be. */
-function useFetchedProfiles(npubs: string[]): ReadonlyMap<string, PersonProfile> {
+export function useFetchedProfiles(npubs: string[]): ReadonlyMap<string, PersonProfile> {
   const { commands } = useBackend();
   const [fetched, setFetched] = useState<ReadonlyMap<string, PersonProfile>>(new Map());
   const key = npubs.join(" ");

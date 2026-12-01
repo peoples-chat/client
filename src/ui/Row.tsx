@@ -160,12 +160,15 @@ export function CheckboxRow({
   checked,
   disabled,
   square,
+  trailing,
   onChange,
   ...row
 }: RowContent & {
   checked: boolean;
   disabled?: boolean;
   square?: boolean;
+  /** A mark between the text and the box. */
+  trailing?: ReactNode;
   onChange: (checked: boolean) => void;
   "data-testid"?: string;
 }) {
@@ -180,6 +183,7 @@ export function CheckboxRow({
       onClick={() => onChange(!checked)}
     >
       <RowText {...row} />
+      {trailing}
       <span className={classes("ui-checkbox", square && "ui-checkbox-square", checked && "ui-checked")}>
         {checked && <Icon name="tick" size={16} stroke={2.6} />}
       </span>

@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-ios/whitenoise-iosTests/ConversationInvitePresentationTests.swift
+import { describe, expect, it } from "vitest";
+import type { ConversationMessage } from "../../../backend/backend";
+import { declinePlan, hasMessage, inviterId, inviterName } from "./rules";
+
+const row = (kind: number) =>
+  ({ timeline: { kind, thread: null, contentTokens: { blocks: [], truncated: false, blankLinesBefore: [] } } }) as unknown as ConversationMessage;
+
+describe("what there is to read", () => {
+  it("is messages, and not lines about the group", () => {
+    expect(hasMessage([])).toBe(false);
+    expect(hasMessage([row(1210)])).toBe(false);
+    expect(hasMessage([row(1210), row(9)])).toBe(true);
+    expect(hasMessage([row(1068)])).toBe(true);
+  });
+});
+
+describe("who invited", () => {
+  it("is compared without spaces and case", () => {
+    expect(inviterId(" ABCD ")).toBe("abcd");
+    expect(inviterId("  ")).toBeNull();
+    expect(inviterId(null)).toBeNull();
+  });
+
+  it("has a name that is safe to show, or none", () => {
+    expect(inviterName("  Astrid \n Holm ")).toBe("Astrid Holm");
+    expect(inviterName(" ​ ")).toBeNull();
+  });
+});
+
+describe("declining", () => {
+  const admin = { requiresSelfDemoteBeforeLeave: true, isSelfAdmin: true, isLastAdmin: false };
+
+  it("takes a step down first for an admin, and cannot be done by the only one", () => {
+    expect(declinePlan(admin)).toBe("stepDownFirst");
+    expect(declinePlan({ ...admin, isLastAdmin: true })).toBe("blocked");
+    expect(declinePlan({ ...admin, requiresSelfDemoteBeforeLeave: false })).toBe("decline");
+    expect(declinePlan(null)).toBe("decline");
+  });
+});

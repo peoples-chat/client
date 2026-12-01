@@ -3,7 +3,7 @@
 // PhotoSelectionFailureAlert.swift
 import { useEffect, useRef, useState } from "react";
 import { type MessageKey, useT } from "../../i18n";
-import { Avatar, ConfirmDialog, IconButton, Menu, Spinner } from "../../ui";
+import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, Spinner } from "../../ui";
 import { CropEditor } from "./CropEditor";
 import { type CropSource, canRetry, type PhotoFailure, type PhotoTools, photoFailure, photoUrl } from "./photo";
 import type { ProfilePhoto } from "./service";
@@ -17,6 +17,7 @@ const failureText: Record<PhotoFailure, MessageKey> = {
 
 export function ProfilePhotoField({
   name,
+  icon,
   photo,
   published,
   publicKey,
@@ -28,6 +29,8 @@ export function ProfilePhotoField({
   onChange,
 }: {
   name: string;
+  /** In place of the name's initials. */
+  icon?: IconName;
   photo: ProfilePhoto | null;
   /** In place of `photo`: one that is at an address already. `src` is null when it cannot be shown. */
   published?: { src: string | null; exists: boolean };
@@ -105,6 +108,7 @@ export function ProfilePhotoField({
     <div className="profile-photo" ref={controls} style={{ width: size, height: size }}>
       <Avatar
         name={name}
+        icon={icon}
         publicKey={publicKey}
         tone={publicKey === undefined ? "green" : undefined}
         size={size}

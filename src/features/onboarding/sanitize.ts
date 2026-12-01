@@ -27,13 +27,13 @@ export function displayName(raw: string): string | null {
 }
 
 /** Text of several lines, with at most one blank line in a row. `null` when nothing is left. */
-export function multilineText(raw: string): string | null {
+export function multilineText(raw: string, maxLength = maxAboutLength): string | null {
   const clean = raw
     .replace(unsafe, "")
     .replace(/\r\n?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return bounded(clean, maxAboutLength) || null;
+  return bounded(clean, maxLength) || null;
 }
 
 /** An address a picture may be shown from: HTTPS, on a public host, at the usual port. */

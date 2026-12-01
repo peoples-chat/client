@@ -7,7 +7,7 @@ import { type ReactNode, useId, useState } from "react";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Avatar, Button, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
+import { Avatar, Button, CheckboxRow, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
 import { personLines } from "./identity";
 import type { People, Person } from "./usePeople";
 
@@ -16,44 +16,53 @@ interface RowProps {
   onSelect: (person: Person) => void;
   /** After a person's text, such as whether they are chosen. */
   trailing?: (person: Person) => ReactNode;
+  /** In a picker of several: whether a person is chosen. */
+  isChosen?: (person: Person) => boolean;
 }
 
-function PersonRow({ person, scopeId, onSelect, trailing, verified }: RowProps & { person: Person; verified?: boolean }) {
+function PersonRow({
+  person,
+  scopeId,
+  onSelect,
+  trailing,
+  isChosen,
+  verified,
+}: RowProps & { person: Person; verified?: boolean }) {
   const t = useT();
   const backend = useBackend();
   const { title, npub } = personLines(person.name, person.npub);
   const context = person.context && t(person.context === "youFollow" ? "people.you-follow" : "people.search-result");
-  return (
-    <ListRow
-      label={title}
-      subtitle={
-        (context || npub) && (
-          <>
-            {context && <span className="person-line">{context}</span>}
-            {npub && <span className="person-line ui-mono">{npub}</span>}
-          </>
-        )
-      }
-      avatar={
-        <Avatar
-          name={title}
-          publicKey={person.accountIdHex}
-          src={profilePictureSrc(backend, scopeId, person.pictureUrl)}
-        />
-      }
-      trailing={
-        <>
-          {verified && (
-            <span className="person-verified">
-              <Icon name="shield-check" size={20} label={t("people.verified")} />
-            </span>
-          )}
-          {trailing?.(person)}
-        </>
-      }
-      data-testid={`person-${person.accountIdHex}`}
-      onClick={() => onSelect(person)}
-    />
+  const row = {
+    label: title,
+    subtitle: (context || npub) && (
+      <>
+        {context && <span className="person-line">{context}</span>}
+        {npub && <span className="person-line ui-mono">{npub}</span>}
+      </>
+    ),
+    avatar: (
+      <Avatar
+        name={title}
+        publicKey={person.accountIdHex}
+        src={profilePictureSrc(backend, scopeId, person.pictureUrl)}
+      />
+    ),
+    trailing: (
+      <>
+        {verified && (
+          <span className="person-verified">
+            <Icon name="shield-check" size={20} label={t("people.verified")} />
+          </span>
+        )}
+        {trailing?.(person)}
+      </>
+    ),
+    "data-testid": `person-${person.accountIdHex}`,
+  };
+  return isChosen ? (
+    <CheckboxRow {...row} checked={isChosen(person)} onChange={() => onSelect(person)} />
+  ) : (
+    <ListRow {...row} onClick={() => onSelect(person)} />
   );
 }
 
