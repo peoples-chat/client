@@ -1,0 +1,649 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../app/App";
+import { useApp } from "../../app/context";
+import type { Navigation } from "../../app/navigation";
+import { appScreens, type Screens } from "../../app/screens";
+import type { Account } from "../../app/session";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
+import type { FakeChat } from "../../backend/fake/chats";
+import { toasts } from "../../ui";
+import { ChatList } from "./ChatList";
+import type { FirstSteps } from "./FirstRun";
+import { chatId, designChats, fakeChat, manyChats } from "./fixtures";
+
+// Searches wait for a pause in the typing; a busy machine makes the wait longer.
+configure({ asyncUtilTimeout: 4000 });
+
+const account = (index: number): Account => {
+  const accountIdHex = fakePeople[index]?.accountIdHex ?? "";
+  return { accountRef: accountIdHex, accountIdHex, displayName: "Emil Dahl", signedOut: false };
+};
+const self = account(0);
+
+let backend: FakeBackend;
+let navigation: Navigation;
+
+function show(chats: FakeChat[], options: { firstSteps?: FirstSteps; before?: () => void; accounts?: Account[] } = {}) {
+  backend = createFakeBackend({}, { seedChats: () => chats });
+  options.before?.();
+  const screens: Screens = {
+    sections: {
+      ...appScreens.sections,
+      chats: {
+        ...appScreens.sections.chats,
+        List: function List({ collapsed }) {
+          navigation = useApp().navigation;
+          return <ChatList collapsed={collapsed} firstSteps={options.firstSteps} />;
+        },
+      },
+    },
+  };
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <App screens={screens} accounts={{ load: async () => options.accounts ?? [self] }} />
+      </BackendProvider>
+    </StrictMode>,
+  );
+}
+
+const row = (number: number) => screen.findByTestId(`chat-${chatId(number)}`);
+const titles = () => within(screen.getByRole("list", { name: "Chats" })).getAllByRole("listitem").map((item) => item.dataset.id);
+/** A screen or so; not past the end, where jsdom does not stop. */
+async function down(scroller: HTMLElement) {
+  scroller.scrollTop += 38 * 68;
+  await act(async () => void fireEvent.scroll(scroller));
+  await act(() => new Promise((done) => setTimeout(done, 200)));
+}
+const press = (id: string) => fireEvent.click(screen.getByTestId(id));
+
+async function openMenu(number: number) {
+  fireEvent.contextMenu(await row(number));
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  window.innerWidth = 1280;
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => toasts.dismiss());
+  vi.useRealTimers();
+});
+
+describe("the list", () => {
+  it("shows the chats in MDK's order and follows them", async () => {
+    show(designChats());
+    await row(1);
+    expect(titles()).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(chatId));
+    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(8), true)));
+    await waitFor(() => expect(titles()[0]).toBe(chatId(8)));
+  });
+
+  it("says where a row is in the list", async () => {
+    show(designChats());
+    const item = (await row(2)).closest("li");
+    expect(item?.getAttribute("aria-posinset")).toBe("2");
+    expect(item?.getAttribute("aria-setsize")).toBe("8");
+  });
+
+  it("opens a chat", async () => {
+    show(designChats());
+    fireEvent.click(await row(2));
+    expect((await screen.findByTestId("chat-title")).textContent).toBe("Familien");
+    expect((await row(2)).getAttribute("aria-current")).toBe("true");
+    expect(navigation.state().items.chats).toBe(chatId(2));
+  });
+
+  it("draws a part of a long list and pages to the rest", async () => {
+    show(manyChats(120));
+    await row(1);
+    expect(titles().length).toBeLessThan(40);
+    const scroller = screen.getByTestId("chat-scroller");
+    scroller.scrollTop = 45 * 68;
+    fireEvent.scroll(scroller);
+    await row(52);
+    await waitFor(() => expect(backend.calls("pageChatListWindow").map(([, , direction]) => direction)).toEqual(["forward"]));
+    expect(screen.queryByTestId(`chat-${chatId(1)}`)).toBeNull();
+  });
+
+  it("tells the window which row is looked at once the scrolling stops", async () => {
+    show(manyChats(120));
+    await row(1);
+    vi.useFakeTimers();
+    const scroller = screen.getByTestId("chat-scroller");
+    scroller.scrollTop = 10 * 68;
+    fireEvent.scroll(scroller);
+    act(() => void vi.advanceTimersByTime(149));
+    expect(backend.calls("setChatListWindowAnchor")).toEqual([]);
+    await act(async () => void vi.advanceTimersByTime(1));
+    expect(backend.calls("setChatListWindowAnchor").map(([, , id]) => id)).toEqual([chatId(11)]);
+  });
+
+  it("returns to the newest chats, also when scrolling there is heard before the answer", async () => {
+    show(manyChats(500));
+    await row(1);
+    const scroller = screen.getByTestId("chat-scroller");
+    for (let step = 0; step < 20 && !screen.queryByTestId("return-to-newest"); step += 1) await down(scroller);
+    const gate = backend.hold("returnChatListWindowToTop");
+    const pages = backend.calls("pageChatListWindow").length;
+    const anchors = backend.calls("setChatListWindowAnchor").length;
+    press("return-to-newest");
+    fireEvent.scroll(scroller);
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    await act(async () => gate.release());
+    await row(1);
+    expect(scroller.scrollTop).toBe(0);
+    expect(backend.calls("pageChatListWindow").length).toBe(pages);
+    expect(backend.calls("setChatListWindowAnchor").length).toBe(anchors);
+  }, 12_000);
+
+  it("keeps its place on a phone while a chat is open over it", async () => {
+    window.innerWidth = 390;
+    show(manyChats(500));
+    await row(1);
+    const scroller = screen.getByTestId("chat-scroller");
+    for (let step = 0; step < 20 && !screen.queryByTestId("return-to-newest"); step += 1) await down(scroller);
+    await down(scroller);
+    const [, second = ""] = titles();
+    const place = () => Number.parseFloat(screen.getByTestId(`chat-${second}`).closest("li")?.style.top ?? "") - scroller.scrollTop;
+    const was = place();
+    const pages = backend.calls("pageChatListWindow").length;
+    const anchors = backend.calls("setChatListWindowAnchor").length;
+    // A last move, and a tap before it is over.
+    fireEvent.scroll(scroller);
+    fireEvent.click(screen.getByTestId(`chat-${second}`));
+    expect(scroller.closest("[hidden]")).not.toBeNull();
+    // What a browser says of a hidden scroller.
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    const [scopeId = ""] = backend.calls("openChatListWindow")[0] ?? [];
+    await act(async () => void (await backend.commands.setChatPinned(scopeId, chatId(490), true)));
+    await act(async () => void (await backend.commands.setGroupArchived(scopeId, chatId(Number.parseInt(second, 16) - 8), true)));
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(backend.calls("pageChatListWindow").length).toBe(pages);
+    expect(backend.calls("setChatListWindowAnchor").length).toBe(anchors);
+    act(() => navigation.back());
+    expect(place()).toBe(was);
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(place()).toBe(was);
+    expect(backend.calls("pageChatListWindow").slice(pages).map(([, , direction]) => direction)).not.toContain("backward");
+  }, 12_000);
+
+  it("keeps the last bit of scrolling that the browser had not told of when a chat was opened", async () => {
+    window.innerWidth = 390;
+    show(manyChats(40));
+    await row(1);
+    const scroller = screen.getByTestId("chat-scroller");
+    scroller.scrollTop = 680;
+    fireEvent.scroll(scroller);
+    const opened = await row(12);
+    scroller.scrollTop = 690;
+    fireEvent.click(opened);
+    scroller.scrollTop = 0;
+    act(() => navigation.back());
+    expect(scroller.scrollTop).toBe(690);
+  });
+
+  it("says that a page failed, keeps its rows, and does not ask again by itself", async () => {
+    show(manyChats(120), { before: () => backend.refuse("pageChatListWindow", 9) });
+    await row(1);
+    press("load-more");
+    expect((await screen.findByTestId("page-error")).textContent).toBe("Something went wrong. Please try again.");
+    expect(titles().length).toBeGreaterThan(5);
+    expect(backend.calls("pageChatListWindow").length).toBe(1);
+  });
+
+  it("keeps the row with the focus drawn", async () => {
+    show(manyChats(40));
+    (await row(1)).focus();
+    const scroller = screen.getByTestId("chat-scroller");
+    scroller.scrollTop = 30 * 68;
+    fireEvent.scroll(scroller);
+    await row(35);
+    expect(document.activeElement).toBe(await row(1));
+  });
+
+  it("is walked with the arrow keys, Home and End", async () => {
+    show(manyChats(40));
+    (await row(1)).focus();
+    const key = (name: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: name });
+    key("ArrowDown");
+    expect(document.activeElement).toBe(await row(2));
+    key("End");
+    expect(document.activeElement).toBe(await row(40));
+    key("ArrowUp");
+    expect(document.activeElement).toBe(await row(39));
+    key("Home");
+    key("ArrowUp");
+    expect(document.activeElement).toBe(await row(1));
+  });
+
+  it("says that it loads, that it failed, and loads again", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    show(designChats(), { before: () => backend.refuse("activateAccountScope", 99) });
+    const alert = await within(await screen.findByTestId("list")).findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't load chats");
+    cleanup();
+
+    show(designChats(), { before: () => (gate = backend.hold("openChatListWindow")) });
+    expect((await within(await screen.findByTestId("list")).findByRole("status")).textContent).toBe("Loading…");
+    await act(async () => gate?.release());
+    await row(1);
+    cleanup();
+
+    // The list's window and the pane's three; each twice in strict mode.
+    show(designChats(), { before: () => backend.refuse("openChatListWindow", 8) });
+    const failed = within(await screen.findByTestId("list"));
+    expect((await failed.findByRole("alert")).textContent).toContain("Couldn't load chats");
+    fireEvent.click(failed.getByTestId("retry"));
+    await row(1);
+  });
+
+  it("shows what expires until it does", async () => {
+    // Enough time to be drawn first, also on a busy machine.
+    const seconds = Math.floor(Date.now() / 1000) + 4;
+    const message = { plaintext: "Hi", retentionSeconds: 60, retentionExpiresAt: seconds };
+    show([fakeChat({ title: "Astrid", direct: true, message }, 1)]);
+    expect((await row(1)).textContent).toContain("Hi");
+    await waitFor(async () => expect((await row(1)).textContent).toContain("Message expired"), { timeout: 9000 });
+  }, 12_000);
+
+  it("is of the active account", async () => {
+    show(designChats(), { accounts: [self, account(1)] });
+    await row(1);
+    expect(backend.calls("activateAccountScope").map(([ref]) => ref)).toContain(self.accountRef);
+  });
+
+  it("follows its account into a new scope, and leaves another's alone", async () => {
+    show(designChats());
+    await row(1);
+    const before = backend.calls("activateAccountScope").length;
+    await act(async () =>
+      backend.emit("accountScopeChanged", { scope: { scopeId: "x", accountIdHex: account(1).accountIdHex } }),
+    );
+    expect(backend.calls("activateAccountScope").length).toBe(before);
+    await act(async () => backend.emit("accountScopeChanged", { scope: { scopeId: "y", accountIdHex: self.accountIdHex } }));
+    expect(backend.calls("activateAccountScope").length).toBeGreaterThan(before);
+  });
+});
+
+describe("the filters", () => {
+  it("ask MDK for their view", async () => {
+    show(designChats());
+    await row(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await waitFor(() => expect(titles()).toEqual([2, 7, 8].map(chatId)));
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await waitFor(() => expect(titles()).toEqual([2, 8].map(chatId)));
+    press("more-filters");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archived" }));
+    await waitFor(() => expect(titles()).toEqual([chatId(9)]));
+    expect(screen.getByTestId("filter-kept").textContent).toBe("Archived");
+    press("more-filters");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Left" }));
+    await waitFor(() => expect(titles()).toEqual([10, 11].map(chatId)));
+    press("filter-clear");
+    await waitFor(() => expect(titles().length).toBe(8));
+  });
+
+  it.each([
+    ["Unread", "No Unread ChatsYou’re all caught up."],
+    ["Groups", "No Groups"],
+    ["Archived", "No Archived ChatsChats you archive will appear here."],
+    ["Left", "No Left ChatsChats you leave or are removed from will appear here."],
+  ])("say when nothing is %s", async (name, text) => {
+    show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
+    await row(1);
+    if (name === "Archived" || name === "Left") {
+      press("more-filters");
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    const list = within(screen.getByTestId("list"));
+    expect((await list.findByTestId("empty-state")).textContent).toBe(text);
+  });
+});
+
+describe("no chats", () => {
+  it("is said once: in the pane of a desktop, in the list of a phone", async () => {
+    show([]);
+    await screen.findByText("No chats yet");
+    expect(within(screen.getByTestId("main")).getByText("No chats yet")).toBeTruthy();
+    expect(screen.getAllByText("No chats yet").length).toBe(1);
+    cleanup();
+    window.innerWidth = 390;
+    show([]);
+    expect(await within(await screen.findByTestId("list")).findByText("No chats yet")).toBeTruthy();
+  });
+
+  it("is said in the list when some are put away, and the pane asks to select", async () => {
+    show([fakeChat({ title: "Old flat", message: "Bye", row: { archived: true } }, 1)]);
+    expect(await within(await screen.findByTestId("list")).findByText("No chats yet")).toBeTruthy();
+    expect(within(screen.getByTestId("main")).getByText("Select a chat")).toBeTruthy();
+  });
+
+  it("offers the first steps that lead somewhere", async () => {
+    const invite = vi.fn();
+    show([], { firstSteps: { invite } });
+    fireEvent.click(await screen.findByTestId("first-invite-action"));
+    expect(invite).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("first-link")).toBeNull();
+    cleanup();
+    show(designChats(), { firstSteps: { invite } });
+    await row(1);
+    expect(screen.queryByTestId("first-invite")).toBeNull();
+  });
+});
+
+describe("searching", () => {
+  const search = (text: string) => fireEvent.change(screen.getByTestId("chat-search"), { target: { value: text } });
+
+  it("shows what MDK finds in the filter, and the list again without text", async () => {
+    show(designChats());
+    await row(1);
+    search(" lift ");
+    expect(screen.getByRole("status").textContent).toBe("Searching…");
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+    expect(backend.calls("chatListIds").at(-1)?.[1]).toEqual({
+      view: "chats",
+      filter: [
+        { type: "any", children: [1, 2] },
+        { type: "text", text: "lift" },
+        { type: "messageText", text: "lift" },
+      ],
+    });
+    search("nothing like it");
+    expect(await screen.findByText("No Results")).toBeTruthy();
+    search("  ");
+    await waitFor(() => expect(titles().length).toBe(8));
+  });
+
+  it("waits for a pause in the typing", async () => {
+    show(designChats());
+    await row(1);
+    search("l");
+    search("li");
+    search("lift");
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+    expect(backend.calls("chatListIds").length).toBe(1);
+  });
+
+  it("says when it failed, and tries again", async () => {
+    show(designChats(), { before: () => backend.refuse("chatListIds") });
+    await row(1);
+    search("lift");
+    expect((await screen.findByText("Search couldn't be completed.")).closest("[role=alert]")).toBeTruthy();
+    press("retry");
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+  });
+
+  it.each([501, 500])("says at the end of the matches that there are more than it can show: of %s", async (count) => {
+    show(manyChats(count));
+    await row(1);
+    search("group");
+    await waitFor(() => expect(screen.getByTestId(`chat-${chatId(1)}`)).toBeTruthy());
+    const [, query] = backend.calls("openChatListWindow").at(-1) ?? [];
+    const [node] = query?.filter ?? [];
+    expect(node?.type === "groupIds" && node.groupIds.length).toBe(500);
+    const note = () => screen.queryByText("Showing the first 500 matches. Refine your search to see the rest.");
+    const scroller = screen.getByTestId("chat-scroller");
+    for (let step = 0; step < 30 && screen.queryByTestId("load-more"); step += 1) {
+      expect(note()).toBeNull();
+      await down(scroller);
+    }
+    expect(screen.queryByTestId("load-more")).toBeNull();
+    for (let step = 0; step < 8 && !screen.queryByTestId(`chat-${chatId(500)}`); step += 1) await down(scroller);
+    expect(await row(500)).toBeTruthy();
+    expect(note() !== null).toBe(count > 500);
+  }, 20_000);
+
+  it("ends when a chat is opened on a phone, and stays on a desktop", async () => {
+    window.innerWidth = 390;
+    show(designChats());
+    await row(1);
+    search("lift");
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+    fireEvent.click(await row(4));
+    expect((screen.getByTestId("chat-search") as HTMLInputElement).value).toBe("");
+    cleanup();
+    window.innerWidth = 1280;
+    show(designChats());
+    await row(1);
+    search("lift");
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+    fireEvent.click(await row(4));
+    expect((screen.getByTestId("chat-search") as HTMLInputElement).value).toBe("lift");
+  });
+});
+
+describe("the actions", () => {
+  it("pin, unpin, mark, archive and restore", async () => {
+    show(designChats());
+    await openMenu(4);
+    press("action-pin");
+    await waitFor(() => expect(titles()[0]).toBe(chatId(4)));
+    await openMenu(4);
+    press("action-unpin");
+    await waitFor(() => expect(titles()[0]).toBe(chatId(1)));
+    await openMenu(4);
+    press("action-unread");
+    await waitFor(async () => expect(within(await row(4)).getByRole("img", { name: "Unread" })).toBeTruthy());
+    await openMenu(4);
+    press("action-read");
+    await waitFor(async () => expect(within(await row(4)).queryByRole("img", { name: "Unread" })).toBeNull());
+    await openMenu(4);
+    press("action-archive");
+    await waitFor(() => expect(titles()).not.toContain(chatId(4)));
+  });
+
+  it("mute for a time, and unmute", async () => {
+    show(designChats());
+    await openMenu(2);
+    press("action-mute");
+    const picker = within(screen.getByTestId("mute-picker"));
+    expect(picker.getByText("Choose how long to mute Familien.")).toBeTruthy();
+    const before = Date.now();
+    press("mute-oneHour");
+    await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
+    const until = backend.calls("setChatMuted")[0]?.[2] ?? 0;
+    expect(until).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(until).toBeLessThan(before + 3_700_000);
+    await openMenu(2);
+    press("action-unmute");
+    await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: "Muted" })).toBeNull());
+  });
+
+  it.each([
+    ["pin", "setChatPinned", "Couldn't update pin", "Try again."],
+    ["unread", "setChatManuallyUnread", "Couldn't mark as unread", "Try again."],
+    ["unmute", "clearChatMuted", "Couldn't update notifications", "Try again."],
+    ["archive", "setGroupArchived", "Couldn't archive chat", "Something went wrong. Please try again."],
+  ] as const)("say when %s failed", async (action, command, title, message) => {
+    show(designChats(), { before: () => backend.refuse(command) });
+    await openMenu(4);
+    press(`action-${action}`);
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+  });
+
+  it("run one at a time for a chat, which cannot be opened meanwhile", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    show(designChats(), { before: () => (gate = backend.hold("setChatPinned")) });
+    await openMenu(4);
+    press("action-pin");
+    const working = await row(4);
+    expect(await within(working).findByRole("img", { name: "Updating…" })).toBeTruthy();
+    fireEvent.click(working);
+    expect(navigation.state().items.chats).toBeNull();
+    await openMenu(4);
+    expect(screen.queryByTestId("chat-menu")).toBeNull();
+    // Another pin waits too.
+    await openMenu(2);
+    press("action-pin");
+    expect(backend.calls("setChatPinned").length).toBe(1);
+    await act(async () => gate?.release());
+    await waitFor(() => expect(within(working).queryByRole("img", { name: "Updating…" })).toBeNull());
+  });
+
+  it("outlive a change of the filter", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    const before = () => {
+      gate = backend.hold("setChatPinned");
+      backend.refuse("setChatPinned");
+    };
+    show(designChats(), { before });
+    await openMenu(2);
+    press("action-pin");
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    await waitFor(() => expect(titles()).toEqual([2, 8].map(chatId)));
+    expect(within(await row(2)).getByRole("img", { name: "Updating…" })).toBeTruthy();
+    await openMenu(2);
+    expect(screen.queryByTestId("chat-menu")).toBeNull();
+    await openMenu(8);
+    press("action-pin");
+    expect(backend.calls("setChatPinned").length).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    await act(async () => gate?.release());
+    expect(await screen.findByText("Couldn't update pin")).toBeTruthy();
+    expect(within(await row(2)).queryByRole("img", { name: "Updating…" })).toBeNull();
+  });
+
+  it("outlive the start of a search", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    const before = () => {
+      gate = backend.hold("setGroupArchived");
+      backend.refuse("setGroupArchived");
+    };
+    show(designChats(), { before });
+    await openMenu(4);
+    press("action-archive");
+    fireEvent.change(screen.getByTestId("chat-search"), { target: { value: "lift" } });
+    await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
+    expect(within(await row(4)).getByRole("img", { name: "Updating…" })).toBeTruthy();
+    await act(async () => gate?.release());
+    expect(await screen.findByText("Couldn't archive chat")).toBeTruthy();
+  });
+
+  it("are a menu at the pointer, which Escape closes and gives the focus back", async () => {
+    show(designChats());
+    const more = await screen.findByTestId(`more-${chatId(2)}`);
+    expect(more.getAttribute("aria-label")).toBe("Actions for Familien");
+    more.focus();
+    fireEvent.click(more);
+    const menu = screen.getByRole("menu", { name: "Familien" });
+    const items = within(menu).getAllByRole("menuitem");
+    // Two unread messages: reading them is the conversation's, so the chat offers neither mark.
+    expect(items.map((item) => item.textContent)).toEqual(["Pin", "Mute notifications", "Archive"]);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(menu, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[2]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("are a sheet on a phone", async () => {
+    window.innerWidth = 390;
+    show(designChats());
+    await openMenu(1);
+    const sheet = screen.getByRole("dialog", { name: "Astrid Holm" });
+    expect(within(sheet).getByText("Unpin")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("a finger", () => {
+  const pointer = { pointerId: 1, pointerType: "touch", isPrimary: true };
+  // jsdom has no PointerEvent with these fields.
+  const send = (element: Element, type: string, x: number, y = 0) =>
+    fireEvent(element, Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }), pointer));
+
+  beforeEach(() => {
+    window.innerWidth = 390;
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(374);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("holds a row for its menu, and does not open it", async () => {
+    show(designChats());
+    const element = await row(1);
+    vi.useFakeTimers();
+    send(element, "pointerdown", 100);
+    act(() => void vi.advanceTimersByTime(500));
+    expect(screen.getByTestId("chat-actions")).toBeTruthy();
+    send(element, "pointerup", 100);
+    fireEvent.click(element, { detail: 1 });
+    expect(navigation.state().items.chats).toBeNull();
+  });
+
+  it("swipes to the actions; a press brings the row back", async () => {
+    show(designChats());
+    const element = await row(2);
+    send(element, "pointerdown", 300);
+    send(element, "pointermove", 250);
+    send(element, "pointermove", 200);
+    send(element, "pointerup", 200);
+    expect(screen.getByTestId("swipe-mute").getAttribute("aria-label")).toBe("Mute");
+    expect(screen.getByTestId("swipe-archive")).toBeTruthy();
+    fireEvent.click(element);
+    expect(screen.queryByTestId("swipe-mute")).toBeNull();
+    expect(navigation.state().items.chats).toBeNull();
+    fireEvent.click(element);
+    expect(navigation.state().items.chats).toBe(chatId(2));
+  });
+
+  it("swipes one row at a time, and back", async () => {
+    show(designChats());
+    const swipe = (element: Element, by: number) => {
+      send(element, "pointerdown", 200);
+      send(element, "pointermove", 200 + by / 2);
+      send(element, "pointermove", 200 + by);
+      send(element, "pointerup", 200 + by);
+    };
+    swipe(await row(4), 100);
+    expect(screen.getByTestId("swipe-unread")).toBeTruthy();
+    swipe(await row(5), 100);
+    expect(screen.getAllByTestId("swipe-unread").length).toBe(1);
+    fireEvent.click(screen.getByTestId("swipe-pin"));
+    await waitFor(() => expect(titles()[0]).toBe(chatId(5)));
+    expect(screen.queryByTestId("swipe-unread")).toBeNull();
+  });
+
+  it("scrolls without swiping", async () => {
+    show(designChats());
+    const element = await row(2);
+    send(element, "pointerdown", 300, 100);
+    send(element, "pointermove", 295, 140);
+    send(element, "pointermove", 200, 140);
+    send(element, "pointerup", 200, 140);
+    expect(screen.queryByTestId("swipe-mute")).toBeNull();
+  });
+});
+
+describe("an open chat", () => {
+  it("that is not there yet is waited for, then unavailable, and waited for again", async () => {
+    show(designChats());
+    await row(1);
+    vi.useFakeTimers();
+    act(() => navigation.select(chatId(99)));
+    const pane = within(screen.getByTestId("main"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(4999)));
+    expect(pane.getByRole("status")).toBeTruthy();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2)));
+    expect(pane.getByText("Chat unavailable")).toBeTruthy();
+    fireEvent.click(pane.getByTestId("chat-retry"));
+    expect(pane.getByRole("status")).toBeTruthy();
+  });
+});

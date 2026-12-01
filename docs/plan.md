@@ -45,7 +45,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #216
 - [x] **#218** Chat list windows, query windows, pin/mute/archive/manual unread, row DTO and diff
   <br>rust-core, M; needs #205
-- [ ] **#219** Chat list screen
+- [x] **#219** Chat list screen
   <br>frontend, M; needs #208 #218
 - [x] **#220** Conversation windows
   <br>rust-core, M; needs #205

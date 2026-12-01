@@ -86,8 +86,29 @@ MDK answers `ChatPresentationNotReady` rather than with a part of the list. `unt
 Rows hold names and message text: every type has a `Debug` that shows its name only. A group picture's keys, nonce and
 upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture came from; the web view never loads it.
 
+## The screen
+
+`src/features/chats/` is the section "chats" of the shell.
+
+| File | What it holds |
+| --- | --- |
+| `ChatList.tsx` | The list: search, filters, its states, and which row is swiped or has its menu open |
+| `ChatRows.tsx`, `viewport.ts` | A window's rows: those on screen are drawn; paging, anchors, and keeping the row looked at in its place |
+| `ChatRow.tsx`, `preview.ts`, `groupSystem.ts`, `relativeTime.ts`, `text.ts` | What a row says |
+| `SwipeRow.tsx`, `ChatMenu.tsx`, `actions.ts`, `useChatActions.ts` | The actions: which, how they are offered, and doing them |
+| `FirstRun.tsx` | The first steps of a new account |
+| `ChatPane.tsx` | An open chat's header, and the pane with none open |
+| `useChats.ts` | The account's scope, windows and searches as hooks |
+
+- Every row has the same height, so a row's place is known without drawing it. The rows are positioned; the one with the
+  focus is always drawn.
+- `isBuilt` in `actions.ts` hides an action whose command does not exist: reading messages, leaving, deleting.
+- `<ChatList firstSteps={{ invite, linkDevice }} />`: a first step without a function is not shown.
+- The conversation goes under the header in `ChatPane`, and New chat into `ListActions` (`src/app/screens.tsx`).
+- `tests/browser/chats/` shows the list on chats of its own: `?chats=none`, `?chats=500`, `?first`.
+
 ## The fake
 
 Every account of the fake has the same eight chats (`src/backend/fake/chats.ts`): one of each kind the list shows. The
-commands change them, and open windows follow. Of messages it knows each chat's last one, and it only approximates what
+commands change them, and open windows follow. `createFakeBackend({}, { seedChats })` has others. Of messages it knows each chat's last one, and it only approximates what
 MDK decides in `actions`.

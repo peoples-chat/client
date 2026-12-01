@@ -16,6 +16,7 @@ import type {
 } from "../backend";
 import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
+import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { type Gate, openGate } from "./gate";
@@ -49,7 +50,10 @@ export interface FakeBackend extends Backend, FakeSubscriptions, FakeAccounts, F
 
 type Call = (...args: unknown[]) => Promise<unknown>;
 
-export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBackend {
+export function createFakeBackend(
+  overrides: Partial<Commands> = {},
+  { seedChats = usualChats }: { seedChats?: FakeContext["seedChats"] } = {},
+): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const calls = new Map<CommandName, unknown[][]>();
   const gates = new Map<CommandName, Gate>();
@@ -85,8 +89,9 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     };
   }
 
+  const context: FakeContext = { emit, runtime, accounts, onboarding, subscriptions, conversations, seedChats };
   const commands = Object.fromEntries(
-    Object.entries({ ...allCommands({ emit, runtime, accounts, onboarding, subscriptions, conversations }), ...overrides }).map(([name, command]) => [
+    Object.entries({ ...allCommands(context), ...overrides }).map(([name, command]) => [
       name,
       wrapped(name as CommandName, command as Call),
     ]),

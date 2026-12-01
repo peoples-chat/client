@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift and, for a desktop,
+// whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats
+import { type MouseEvent, useEffect, useState } from "react";
+import { useApp, useNavigation } from "../../app/context";
+import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
+import { useLanguage, useT, userFacingError } from "../../i18n";
+import { useLayout } from "../../shell/layout";
+import {
+  classes,
+  EmptyState,
+  ErrorState,
+  FilterChips,
+  Icon,
+  IconButton,
+  LoadingState,
+  Menu,
+  SearchField,
+  type IconName,
+} from "../../ui";
+import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
+import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
+import { ChatRow, CollapsedChatRow } from "./ChatRow";
+import { ChatRows } from "./ChatRows";
+import "./chats.css";
+import { type FirstSteps, FirstRun } from "./FirstRun";
+import { expiryOf, type RowContext, titleOf } from "./preview";
+import { type Side, SwipeRow } from "./SwipeRow";
+import { type ChatActions, useChatActions } from "./useChatActions";
+import {
+  type ChatFilter,
+  type ChatScope,
+  filterQuery,
+  searchRows,
+  useChatScope,
+  useChatSearch,
+  useChatWindow,
+  useHasChats,
+} from "./useChats";
+
+interface ListProps {
+  collapsed: boolean;
+  /** What a new account is led to. */
+  firstSteps?: FirstSteps;
+}
+
+export function ChatList({ collapsed, firstSteps = {} }: ListProps) {
+  const t = useT();
+  const { state, reload } = useChatScope();
+  switch (state.status) {
+    case "loading":
+      return <LoadingState />;
+    case "failed":
+      return <ErrorState title={t("chats.load-failed")} message={userFacingError(state.error)} onRetry={reload} />;
+    case "ready":
+      if (!state.data) return <NoChats hasChats={false} firstSteps={firstSteps} />;
+      return <Chats key={state.data.scopeId} scope={state.data} collapsed={collapsed} firstSteps={firstSteps} />;
+  }
+}
+
+/** Where a chat's menu is: at the pointer on a desktop. */
+interface OpenMenu {
+  id: string;
+  at: { x: number; y: number };
+}
+
+function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: boolean; firstSteps: FirstSteps }) {
+  const t = useT();
+  const phone = useLayout().columns === 1;
+  const [filter, setFilter] = useState<ChatFilter>("all");
+  const [text, setText] = useState("");
+  // Here, and not in a window: what is under way outlives a change of the filter or the search.
+  const actions = useChatActions(scope.scopeId);
+  const shared = { scope, collapsed, filter, firstSteps, actions, onOpened: () => phone && setText("") };
+  const searching = !collapsed && text.trim() !== "";
+
+  return (
+    <div className="chats" data-testid="chats">
+      {!collapsed && (
+        <>
+          <div className="chat-search">
+            <SearchField prompt={t("chats.search")} query={text} onChange={setText} data-testid="chat-search" />
+          </div>
+          <Filters filter={filter} onChange={setFilter} />
+        </>
+      )}
+      {searching ? (
+        <SearchResults {...shared} text={text} />
+      ) : (
+        <WindowOf key={filter} {...shared} query={filterQuery(filter)} />
+      )}
+    </div>
+  );
+}
+
+function Filters({ filter, onChange }: { filter: ChatFilter; onChange: (filter: ChatFilter) => void }) {
+  const t = useT();
+  const kept = filter === "archived" || filter === "left" ? filter : null;
+  return (
+    <>
+      <div className="chat-filters">
+        <FilterChips
+          label={t("chats.filters")}
+          value={filter}
+          options={(["all", "unread", "groups"] as const).map((value) => ({ value, label: t(`chats.filter-${value}`) }))}
+          onChange={(value: ChatFilter) => onChange(value)}
+        />
+        <Menu
+          label={t("chats.filter-more")}
+          data-testid="more-filters"
+          items={[
+            { id: "archived", label: t("chats.filter-archived"), icon: "archive" },
+            { id: "left", label: t("chats.filter-left"), icon: "arrow-up-right" },
+          ]}
+          onSelect={(id: "archived" | "left") => onChange(id)}
+        />
+      </div>
+      {kept && (
+        <div className="chat-filter-kept" role="status" data-testid="filter-kept">
+          <Icon name={kept === "archived" ? "archive" : "arrow-up-right"} size={18} />
+          <span>{t(`chats.filter-${kept}`)}</span>
+          <IconButton icon="close" size={18} label={t("chats.filter-clear")} data-testid="filter-clear" onClick={() => onChange("all")} />
+        </div>
+      )}
+    </>
+  );
+}
+
+interface WindowProps {
+  scope: ChatScope;
+  collapsed: boolean;
+  filter: ChatFilter;
+  firstSteps: FirstSteps;
+  actions: ChatActions;
+  /** The user opened a chat. */
+  onOpened: () => void;
+}
+
+function SearchResults({ text, ...shared }: WindowProps & { text: string }) {
+  const t = useT();
+  const { search, retry } = useChatSearch(shared.scope.scopeId, text, shared.filter);
+  if (search.phase === "searching") return <LoadingState label={t("chats.searching")} />;
+  if (search.phase === "failed") return <ErrorState title={t("chats.search-failed")} onRetry={retry} />;
+  if (!search.query) return <NoResults />;
+  return <WindowOf {...shared} query={search.query} initialRows={searchRows} search truncated={search.truncated} />;
+}
+
+function NoResults() {
+  const t = useT();
+  return (
+    <div className="chat-empty" role="status">
+      <EmptyState icon="search" title={t("chats.no-results")}>
+        {t("chats.no-results-hint")}
+      </EmptyState>
+    </div>
+  );
+}
+
+function WindowOf({
+  scope,
+  collapsed,
+  filter,
+  firstSteps,
+  actions,
+  onOpened,
+  query,
+  initialRows = null,
+  search = false,
+  truncated = false,
+}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; search?: boolean; truncated?: boolean }) {
+  const t = useT();
+  const chats = useChatWindow(scope.scopeId, query, initialRows);
+  const { list, error } = chats;
+  const context = useRowContext(scope, list?.rows ?? []);
+  const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
+
+  if (!list) {
+    if (error === undefined) return <LoadingState />;
+    return <ErrorState title={t("chats.load-failed")} message={userFacingError(error)} onRetry={chats.retry} />;
+  }
+  const empty = list.rows.length === 0 && !list.hasMoreBefore && !list.hasMoreAfter;
+  return (
+    <>
+      {empty ? (
+        search ? (
+          <NoResults />
+        ) : (
+          !collapsed && <EmptyList scope={scope} filter={filter} firstSteps={firstSteps} />
+        )
+      ) : (
+        <ChatRows
+          list={list}
+          window={chats}
+          label={t("chats.title")}
+          renderRow={rowActions.render}
+          onScroll={rowActions.closeSwipe}
+          notice={
+            <>
+              {truncated && !list.hasMoreAfter && <p className="chat-note">{t("chats.search-truncated")}</p>}
+              {error !== undefined && (
+                <p className="chat-note" role="alert" data-testid="page-error">
+                  {userFacingError(error)}
+                </p>
+              )}
+            </>
+          }
+        />
+      )}
+      {rowActions.overlays}
+    </>
+  );
+}
+
+/** The time goes on: rows say how old their message is, and stop showing one that expired. */
+function useRowContext(scope: ChatScope, rows: PresentedChatRow[]): RowContext {
+  const t = useT();
+  const { locale } = useLanguage();
+  const [now, setNow] = useState(() => new Date());
+  const expiries = rows.flatMap((chat) => expiryOf(chat) ?? []).filter((at) => at > now.getTime());
+  const next = Math.min(now.getTime() + 30_000, ...expiries);
+  useEffect(() => {
+    const timer = setTimeout(() => setNow(new Date()), Math.max(0, next - Date.now()));
+    return () => clearTimeout(timer);
+  }, [next]);
+  return { ownAccountIdHex: scope.accountIdHex, now, locale, t };
+}
+
+function useRowActions({
+  actions,
+  collapsed,
+  rows,
+  context,
+  onOpened,
+}: {
+  actions: ChatActions;
+  collapsed: boolean;
+  rows: PresentedChatRow[];
+  context: RowContext;
+  onOpened: () => void;
+}) {
+  const t = useT();
+  const phone = useLayout().columns === 1;
+  const { navigation } = useApp();
+  const { items } = useNavigation();
+  const { busy, perform, mute } = actions;
+  const [swiped, setSwiped] = useState<{ id: string; side: Side } | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [muting, setMuting] = useState<{ id: string; title: string } | null>(null);
+
+  const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
+  const act = (chat: PresentedChatRow, action: ChatAction) => {
+    const id = chat.row.groupIdHex;
+    if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
+    else if (action !== "leave" && action !== "delete") void perform(action, id);
+  };
+
+  const render = (chat: PresentedChatRow) => {
+    const id = chat.row.groupIdHex;
+    const title = titleOf(chat, t);
+    const working = busy.has(id);
+    const built = (actions: ChatAction[]) => actions.filter((action) => isBuilt(action, chat));
+    const selected = items.chats === id;
+    const showMenu = (at: { x: number; y: number }) => {
+      if (working || built(menuActions(chat)).length === 0) return;
+      setSwiped(null);
+      setMenu({ id, at });
+    };
+    const onContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+      // The keyboard's menu key has no place of its own.
+      const box = event.currentTarget.getBoundingClientRect();
+      const byKey = event.clientX === 0 && event.clientY === 0;
+      showMenu(byKey ? { x: box.left + 24, y: box.bottom - 8 } : { x: event.clientX, y: event.clientY });
+    };
+    return (
+      <SwipeRow
+        leading={built(leadingActions(chat))}
+        trailing={built(trailingActions(chat))}
+        open={swiped?.id === id ? swiped.side : null}
+        disabled={working || collapsed || !phone}
+        onOpen={(side) => setSwiped(side && { id, side })}
+        onAction={(action) => act(chat, action)}
+        onHold={() => showMenu({ x: 0, y: 0 })}
+      >
+        <div
+          className={classes("chat-row", selected && "chat-selected", menu?.id === id && "chat-menu-open")}
+          onContextMenu={onContextMenu}
+        >
+          <button
+            type="button"
+            className="chat-open"
+            aria-current={selected || undefined}
+            aria-label={collapsed ? title : undefined}
+            title={collapsed ? title : undefined}
+            data-testid={`chat-${id}`}
+            onClick={() => {
+              if (working) return;
+              setSwiped(null);
+              navigation.select(id);
+              onOpened();
+            }}
+          >
+            {collapsed ? <CollapsedChatRow chat={chat} /> : <ChatRow chat={chat} context={context} busy={working} />}
+          </button>
+          {!collapsed && (
+            <span className="chat-more">
+              <IconButton
+                icon="more"
+                size={20}
+                label={t("chats.actions", { title })}
+                popup={phone ? "dialog" : "menu"}
+                data-testid={`more-${id}`}
+                onClick={() => {
+                  const box = document.querySelector(`[data-testid="more-${id}"]`)?.getBoundingClientRect();
+                  showMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+                }}
+              />
+            </span>
+          )}
+        </div>
+      </SwipeRow>
+    );
+  };
+
+  const target = menu && find(menu.id);
+  const shared = target && {
+    title: titleOf(target, t),
+    actions: menuActions(target).filter((action) => isBuilt(action, target)),
+    onAction: (action: ChatAction) => act(target, action),
+    onClose: () => setMenu(null),
+  };
+  const overlays = (
+    <>
+      {shared && menu && (phone ? <ChatActionSheet {...shared} /> : <ChatContextMenu {...shared} at={menu.at} />)}
+      {muting && (
+        <MutePicker
+          title={muting.title}
+          onChoose={(duration) => void mute(muting.id, duration)}
+          onClose={() => setMuting(null)}
+        />
+      )}
+    </>
+  );
+  return { render, overlays, closeSwipe: () => setSwiped(null) };
+}
+
+const emptyIcons: Record<Exclude<ChatFilter, "all">, IconName> = {
+  unread: "message",
+  groups: "users",
+  archived: "archive",
+  left: "arrow-up-right",
+};
+
+function EmptyList({ scope, filter, firstSteps }: { scope: ChatScope; filter: ChatFilter; firstSteps: FirstSteps }) {
+  const t = useT();
+  const hasChats = useHasChats(scope.scopeId);
+  if (filter === "all") return hasChats === null ? null : <NoChats hasChats={hasChats} firstSteps={firstSteps} />;
+  return (
+    <div className="chat-empty">
+      <EmptyState icon={emptyIcons[filter]} title={t(`chats.empty-${filter}`)}>
+        {filter !== "groups" && t(`chats.empty-${filter}-hint`)}
+      </EmptyState>
+    </div>
+  );
+}
+
+/** On a desktop the pane says that there are no chats, so that the window says it once; not when some are put away. */
+function NoChats({ hasChats, firstSteps }: { hasChats: boolean; firstSteps: FirstSteps }) {
+  const t = useT();
+  const phone = useLayout().columns === 1;
+  return (
+    <>
+      {!hasChats && <FirstRun {...firstSteps} />}
+      {(phone || hasChats) && (
+        <div className="chat-empty">
+          <EmptyState icon="message" title={t("chats.empty")}>
+            {t("chats.empty-hint")}
+          </EmptyState>
+        </div>
+      )}
+    </>
+  );
+}

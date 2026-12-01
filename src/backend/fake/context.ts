@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRuntime } from "./runtime";
@@ -15,6 +16,8 @@ export interface FakeContext {
   onboarding: FakeOnboardingState;
   subscriptions: FakeSubscriptionState;
   conversations: FakeConversationState;
+  /** The chats an account has at first. */
+  seedChats(accountIdHex: string): FakeChat[];
 }
 
 /** An area's commands. Its state is in the function, so every fake back end starts afresh. */

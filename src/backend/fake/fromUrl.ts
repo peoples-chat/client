@@ -7,8 +7,7 @@
 import { type CommandError, type CommandName, errorCodes, type FallibleCommandName } from "../backend";
 import { createFakeBackend, type FakeBackend } from ".";
 
-export function fakeBackendFromUrl(search: string): FakeBackend {
-  const backend = createFakeBackend();
+export function fakeBackendFromUrl(search: string, backend: FakeBackend = createFakeBackend()): FakeBackend {
   const params = new URLSearchParams(search);
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);

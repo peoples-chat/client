@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What each part of the shell shows. A feature puts its components here and the shell does the rest. The empty panes are
-// translated from White Noise: whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (EmptyDetailView)
+// What each part of the shell shows. A feature puts its components here and the shell does the rest.
 import type { ComponentType } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
+import { ChatList } from "../features/chats/ChatList";
+import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
@@ -40,17 +41,7 @@ export interface Screens {
   sections: Record<Section, SectionScreens>;
 }
 
-export function ChatsEmptyPane({ hasChats }: { hasChats: boolean }) {
-  const t = useT();
-  if (hasChats) return <EmptyState icon="message" title={t("chats.select")} />;
-  return (
-    <EmptyState icon="message" title={t("chats.empty")}>
-      {t("chats.empty-hint")}
-    </EmptyState>
-  );
-}
-
-const NoChats = () => <ChatsEmptyPane hasChats={false} />;
+export { ChatsEmptyPane };
 
 function NoCalls() {
   const t = useT();
@@ -96,7 +87,7 @@ export const appScreens: Screens = {
   ProfileSelection,
   Overlay: AccountOverlay,
   sections: {
-    chats: { List: onlyOnPhone(NoChats), EmptyPane: NoChats },
+    chats: { List: ChatList, Pane: ChatPane, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },

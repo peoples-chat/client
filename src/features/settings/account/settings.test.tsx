@@ -136,6 +136,10 @@ describe("the home", () => {
 });
 
 describe("switching", () => {
+  /** Without the first account's: the chat list asks for the scope of the account that is active. */
+  const switches = (backend: Awaited<ReturnType<typeof open>>) =>
+    backend.calls("activateAccountScope").filter(([ref]) => ref !== id(0));
+
   it("activates the account in the back end, and keeps the order while it closes", async () => {
     const backend = await openSettings(3);
     press("switch-profile");
@@ -145,7 +149,7 @@ describe("switching", () => {
     expect(within(screen.getByTestId(`profile-${id(0)}`)).getByRole("img", { name: "Current profile" })).toBeTruthy();
     press(`profile-${id(1)}`);
     await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
-    expect(backend.calls("activateAccountScope")).toEqual([[id(1)]]);
+    expect(switches(backend)).toEqual([[id(1)]]);
     expect(activeRef()).toBe(id(1));
   });
 
@@ -167,7 +171,7 @@ describe("switching", () => {
     expect(screen.getByTestId(`profile-${id(2)}`)).toHaveProperty("disabled", true);
     gate.release();
     await waitFor(() => expect(activeRef()).toBe(id(1)));
-    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+    expect(switches(backend)).toHaveLength(1);
   });
 
   it("leads to adding another", async () => {

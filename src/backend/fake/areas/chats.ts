@@ -13,7 +13,7 @@ import type {
   OpenError,
   PresentedChatRow,
 } from "../../backend";
-import { type FakeChat, inListOrder, matches, presented, queryRefusal, seedChats } from "../chats";
+import { type FakeChat, inListOrder, matches, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
 const FIRST_ROWS = 50;
@@ -45,7 +45,7 @@ interface Shown {
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 
-export const chats = (({ subscriptions, runtime }: FakeContext) => {
+export const chats = (({ subscriptions, runtime, seedChats }: FakeContext) => {
   const accounts = new Map<string, FakeChat[]>();
   const windows = new Map<string, Window>();
   let generations = 0;
