@@ -3,8 +3,8 @@
 # scripts/verify.sh          every layer, then writes HEAD to .factory/verified
 # scripts/verify.sh --quick  without the browser tests and the production build
 # scripts/verify.sh --plan   only says which layers would run
-# VERIFY_BASE=<ref> (set for factory workers only): leaves out the layers that no file changed since <ref> can affect. The
-# merge check and CI never set it: nothing is merged without every layer.
+# VERIFY_BASE=<ref> (set for factory workers and the merge check): leaves out the layers that no file changed since <ref> can
+# affect. CI and the nightly check of the branch never set it: they run every layer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 quick=0; [[ "${1:-}" == "--quick" ]] && quick=1
