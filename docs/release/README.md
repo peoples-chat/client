@@ -1,0 +1,221 @@
+# Build and release
+
+Proposals for the foreman to install. Both follow [eddie.chat](https://github.com/eddiechat/client) (MIT).
+
+| File | Goes to |
+| --- | --- |
+| [build.yml](build.yml) | `.github/workflows/build.yml` |
+| [release-skill.md](release-skill.md) | `.claude/skills/release/SKILL.md` |
+
+`src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
+change it here too, or point the test at the installed file.
+
+## The version
+
+`package.json` has the version. `bun run version X.Y.Z` writes it there and to `src-tauri/tauri.conf.json`,
+`src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`; `bun run version` prints it, and fails when a copy differs;
+`bun run version --check vX.Y.Z` is what CI runs on a tag. Three plain numbers only.
+
+## Jobs
+
+| Job | Runs on | What it does |
+| --- | --- | --- |
+| `config` | every run | Checks the tag; says which secrets exist (true or false) |
+| `build-desktop` | every run | macOS (arm64, x64), Linux, Windows; unsigned |
+| `build-macos-appstore` | tag or by hand, with its secrets | Signed `.pkg`; uploaded when publishing |
+| `build-ios-appstore` | tag or by hand, with its secrets | Signed IPA; to TestFlight when publishing |
+| `build-ios-simulator` | every run | Unsigned simulator app |
+| `build-android` | every run | Branch and by hand: debug APK. Tag: unsigned release APK and AAB. May fail without failing the run, as in the reference |
+| `release-dev` | `noise-migration`, when publishing | GitHub pre-release `dev-<commit>` |
+| `release-stable` | tag, when publishing | GitHub release |
+
+## Secrets and variables
+
+None is set by this proposal. Certificates, profiles and the API key are base64.
+
+| Secret | Jobs | What it is |
+| --- | --- | --- |
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Apple Distribution certificate (.p12) |
+| `KEYCHAIN_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Any password, for the temporary keychain |
+| `MAC_INSTALLER_CERTIFICATE`, `MAC_INSTALLER_CERTIFICATE_PASSWORD` | `build-macos-appstore` | Mac Installer Distribution certificate (.p12) |
+| `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `chat.peoples.app` |
+| `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `chat.peoples.app` |
+| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
+
+`config` also looks at each of them, only for whether it is empty. The release jobs use GitHub's own job token.
+
+| Variable | Jobs | What it is |
+| --- | --- | --- |
+| `PUBLISH_RELEASES` | `config`, and through it `release-dev`, `release-stable` and the upload steps | `true` turns publishing on. Anything else, or unset, is off |
+| `APPLE_TEAM_ID` | `build-ios-appstore` (and `config`, for both store jobs) | Team ID. Not confidential: every signed app shows it |
+| `APPLE_SIGNING_IDENTITY` | `build-macos-appstore` | Name of the distribution certificate |
+| `APPLE_INSTALLER_IDENTITY` | `build-macos-appstore` | Name of the installer certificate |
+
+A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
+while there is no `src-tauri/entitlements.plist`. That file is signing configuration, so it is left for a person to decide:
+the App Store asks for the sandbox, network and keychain entitlements.
+
+Secrets reach the steps as environment variables and are decoded into `$RUNNER_TEMP` only, and removed at the end. Two
+things leave it by design: the provisioning profile is inside the signed app (Apple requires that, and the `.pkg` and IPA
+are uploaded as artifacts), and Xcode finds the iOS profile through a link in `~/Library/MobileDevice` to the file in
+`$RUNNER_TEMP`.
+
+## Actions
+
+Pinned to the commits MDK's own CI uses (`.github/workflows/ci.yml` in marmot-protocol/mdk): `actions/checkout` v6,
+`actions/upload-artifact` v7, `actions/download-artifact` v8, `swatinem/rust-cache` v2. The reference's other actions are
+replaced by what the runner has or by a script, because no commit for them could be verified here:
+
+| Reference | Here |
+| --- | --- |
+| dtolnay/rust-toolchain@nightly | `rustup toolchain install`, with `rust-toolchain.toml` (stable) |
+| oven-sh/setup-bun, latest | `scripts/install-bun.sh`: bun 1.4.5 from npm's registry, checksum-verified |
+| tauri-apps/tauri-action | `bun run tauri build` |
+| actions/setup-java, android-actions/setup-android | The runner's Temurin 17 and Android SDK |
+| softprops/action-gh-release | `gh release` |
+
+## Other differences from the reference
+
+Compared step by step with the reference's `build.yml`. What is not listed is the same, apart from names, wording and shell
+quoting.
+
+### Whole workflow
+
+- Triggers: `noise-migration` instead of `main`.
+- `defaults: run: shell: bash`, so every step is bash with `-eo pipefail`, also on Windows. The reference leaves the
+  runner's default (PowerShell on Windows) and sets bash for one step.
+- The run's token can only read (`permissions: contents: read`), except in the two release jobs. Checkouts keep no
+  credentials.
+- New jobs: `config`, because a job's `if` cannot read secrets, and `build-ios-simulator`, so that iOS is built on every
+  push. Every other job needs `config`.
+- Publishing: `PUBLISH_RELEASES` gates the GitHub releases, `altool` and the TestFlight notes. In the reference the release
+  jobs have no condition, so a push to the main branch tries both.
+- A tag must equal the version in the repository (`bun run version --check`, in `config`). The reference rewrites
+  `tauri.conf.json` from the tag in each build job; here the tagged commit is what is built.
+- Removed: the ONNX Runtime steps (`download-ort.sh`, the Android `jniLibs` copy, the `ORT_*` variables) and
+  delete-older-releases.
+- Odin: every build job runs `scripts/setup.sh`, which now covers Windows (version and checksum from MDK's
+  `scripts/install-odin.sh`). `.gitattributes` keeps the shell scripts' line endings on Windows.
+- `bun install --frozen-lockfile`; `bun run tauri`, which sets MDK's build environment, instead of `bunx tauri`; `--ci` on
+  the mobile commands.
+- The action versions: checkout v6 (reference v4), upload-artifact v7 (v4), download-artifact v8 (v4); see Actions.
+- Secrets are decoded into `$RUNNER_TEMP`, with `umask 077` (not the macOS profile, which is copied into the app and must be
+  readable there). The reference sets no umask, and also uses `/tmp`, `~/private_keys`, `~/Library` and the working copy.
+- The steps print no signing settings, identities, profile names or project files: the reference's listings
+  (`find-identity`, `project.yml`, `codesign -d`, `ls`) are gone, and `set-key-partition-list` writes to `/dev/null`.
+
+### `build-desktop`
+
+- macOS x64 is added to the matrix, built on the arm64 runner: MDK pins no Odin compiler for x64 Macs.
+- `bun run tauri build --no-sign`, with `CI=true`, instead of tauri-action; no GitHub token in the build's environment.
+- Windows: the build sets `OPENSSL_SRC_PERL` to the runner's Strawberry Perl. SQLCipher's OpenSSL runs plain `perl`
+  otherwise, which in Git Bash is Git's own, and OpenSSL's `Configurations/windows-checker.pm` refuses that one because its
+  paths have forward slashes. The reference builds through tauri-action, not in bash. macOS and Linux keep their own Perl.
+- More Linux packages: `libdbus-1-dev`, `clang`, `xdg-utils` (the first two also in `build-android`).
+- rust-cache has a `key` per target, because two legs of the matrix share an operating system.
+- Artifacts: the patterns `.app`, `.nsis.zip` and the second one for `nsis/*.exe` are gone (a folder, a file this build does
+  not make, and a repetition).
+
+### `build-macos-appstore`
+
+- Runs only when its secrets, variables and `src-tauri/entitlements.plist` exist. The reference has no such condition and
+  reads `entitlements.plist` from the repository's root.
+- Order: the app is built, unsigned, before any certificate is imported, and then copied to `$RUNNER_TEMP` and signed there.
+  The reference imports first, lets Tauri sign, and signs again.
+- `APPLE_TEAM_ID` and `APPLE_SIGNING_IDENTITY` are variables; in the reference they are secrets. This job does not use the
+  team ID itself (`config` does). The installer certificate's name is the variable `APPLE_INSTALLER_IDENTITY`; in the
+  reference it is text in the workflow with the team ID in it.
+- Keychain: `security list-keychains -d user -s` instead of `default-keychain -s`, so that it is searched without becoming
+  the default; `set-keychain-settings -lut 7200` instead of `-t 7200 -u`, so it also locks on sleep, and before the unlock
+  instead of after it. The file is `$RUNNER_TEMP/build.keychain-db`, not `/tmp/build.keychain`.
+- The provisioning profile is decoded in `$RUNNER_TEMP`, not in `src-tauri/`, and has no step of its own.
+- Signing: libraries and frameworks first, innermost first, then the bundle with its main binary, in one `codesign`. The
+  reference signs the main binary first, and ignores an error in a library.
+- The `.pkg` is made in `$RUNNER_TEMP`. It is uploaded as an artifact before validation and store upload (the reference does
+  it after them), so that it is kept when Apple refuses it, with `if-no-files-found: error` (reference: the default, `warn`).
+- The API key is in `$RUNNER_TEMP/private_keys`, which `altool` finds through `API_PRIVATE_KEYS_DIR`, and is removed at the
+  end. The reference uses `~/private_keys` and leaves it.
+- The clean-up step also removes the API key, the profile and the app's copy.
+
+### `build-ios-appstore`
+
+- Runs only when its secrets and variables exist.
+- Order: the project is generated, and its icons fixed, before the certificate is imported. The reference does it after.
+  `bun run icons` puts our icons in the generated project.
+- Certificate import: `-T /usr/bin/codesign` instead of `-A`, so that only `codesign` may use the key and not every program.
+  `set-key-partition-list` has `-s` (signing keys only).
+- Profile: Xcode's folder gets a link to the file in `$RUNNER_TEMP`, not a copy, and the profile's plist goes through a file
+  instead of standard input.
+- `APPLE_TEAM_ID` is a variable; in the reference it is a secret.
+- Signing settings: `scripts/ios-signing.ts` replaces the inline Ruby. They go in the target only, not also in
+  `settingGroups`: the target's own settings win. Like the reference it then runs `xcodegen` and writes
+  `ExportOptions.plist`.
+- `libapp.a`: the reference's three fixes (`buildPhase: none`, removing old `Externals`, deleting the file from the IPA) are
+  gone. Tauri's project no longer bundles it, and changing an IPA after signing breaks its signature. The job fails if the
+  file is there.
+- Build environment: `APPLE_DEVELOPMENT_TEAM` replaces `APPLE_TEAM_ID` (it is the name Tauri reads), and the API key is not
+  in it.
+- Finding the IPA is a step of its own. The IPA is uploaded as an artifact before validation and store upload (the reference
+  does it after them), as the one file found, with `if-no-files-found: error` (reference: `**/*.ipa`, `warn`).
+- The API key: as in `build-macos-appstore`.
+- TestFlight notes: `scripts/testflight-notes.ts` replaces the inline Python and its unpinned packages. It looks for the
+  iOS build of this version instead of the newest one, changes the `en-US` text instead of the first, and its token has
+  `iat`.
+- The clean-up step also removes the certificate, the profile, the link to it and the API key.
+
+### `build-android`
+
+- Pushes, and runs by hand, build an installable debug APK; the reference builds an unsigned release on every run, which
+  cannot be installed. Tags build the unsigned release, as in the reference.
+- Java, the NDK and `NDK_HOME` are set up in one step, from `$ANDROID_HOME` instead of `$ANDROID_SDK_ROOT`.
+- `scripts/with-tools.ts` sets `RANLIB_*`, as OpenSSL's build needs.
+- `bun run icons` puts our icons in the generated project.
+
+### `release-dev` and `release-stable`
+
+- No checkout: they need nothing from the repository. The short commit is the first seven characters of `GITHUB_SHA` instead
+  of `git rev-parse --short`, and it, the date and the version are made in the release step.
+- `gh release` instead of action-gh-release: an existing release gets the files again (`--clobber`), its text stays.
+- Store artifacts are downloaded only when their job succeeded, instead of with `continue-on-error`, so a failed download
+  fails the release. The Android download keeps `continue-on-error`, as that job may fail.
+- The file patterns `.app.tar.gz` and `.nsis.zip` are gone; this build makes neither.
+- `release-dev` runs only on `noise-migration` (reference: every run, so a tag too), and also waits for `build-android`.
+- `release-stable` runs only on a tag (reference: every run), also waits for `build-android`, and runs when a store job was
+  skipped, but not when one failed. It requires the tag to exist (`--verify-tag`). Its text names only the store uploads
+  that happened.
+
+### Release skill
+
+- `bun run version` instead of hand edits; it also changes `Cargo.lock`. `bun run verify` runs before the commit.
+- A release branch, merged by a person, instead of a push to `main`; the tag goes on the merged commit, after
+  `bun run version --check`. Pushed tags are never moved and nothing is forced.
+- A separate question before the push and before the tag. The second says what the tag starts, and whether it publishes.
+- The version is given without `v`. The first release is the version in `package.json`, not always `v0.1.0`.
+- `CHANGELOG.md` is made when it is missing, and the entry goes above the newest one instead of after line 6.
+
+## What was run
+
+On this Mac (Apple silicon, 2026-12-01), as the jobs run it:
+
+| Command | Result |
+| --- | --- |
+| `bun run build` | Passed, in `bun run verify` and in each build below |
+| `bun run tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign` | Passed, again with the runtime of #202: `.app` 57.94 MiB, `.dmg` 23.51 MiB |
+| `bun run tauri ios init --ci`, `bun run icons` | Passed |
+| `bun run tauri ios build --ci --no-sign --target aarch64-sim` | Passed, again with the runtime of #202: `peoples.chat.app` |
+| `bun run tauri android init --ci` | Passed, with NDK 29.0.14206865 |
+| `bun run tauri android build --ci --debug --apk --target aarch64` | Passed, with JDK 21: `app-universal-debug.apk`. The first try failed in OpenSSL (`aarch64-linux-android-ranlib: command not found`); `scripts/with-tools.ts` now names the NDK's `llvm-ranlib`. Run before #203, #206 and #202 were merged; not repeated since (the command was refused in the sandbox) |
+| `scripts/setup.sh` | Passed (macOS branch) |
+| `bun run version`, and `--check` with a right and a wrong tag | Passed, and refused the wrong one |
+
+Not run:
+
+| Command | Reason |
+| --- | --- |
+| The workflow itself, actionlint | No GitHub here, and actionlint is not installed. The test parses the YAML and runs `bash -n` on every step |
+| `rustup toolchain install`, `rustup target add`, `xcodegen`, `brew install imagemagick`, `magick`, `ditto` | Not allowed in the factory's sandbox |
+| `scripts/install-bun.sh` | Same; the checksums are npm's published ones and the test checks its syntax |
+| `bun run tauri build --target x86_64-apple-darwin --no-sign` | Tried: the Rust target is not installed here, and `rustup` is not allowed. That the x64 app compiles with the arm64 Odin is unproven |
+| The Linux and Windows builds, the Windows branches of the scripts | No such machine here. The test runs the `Build Tauri app` step as on Windows in this Mac's bash, with a stand-in for bun; that OpenSSL then builds is unproven |
+| `bun run tauri android build --ci --target aarch64` (release) | Runs on tags only, on Linux |
+| Signing, `altool`, TestFlight notes against Apple, `gh release` | Need secrets or GitHub. The notes script is tested against a fake server, the signing edit on the generated project |

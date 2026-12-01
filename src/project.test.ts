@@ -7,10 +7,8 @@ import { expect, it } from "vitest";
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
 
-it("is peoples.chat, chat.peoples.app, 0.1.0 everywhere", () => {
-  expect([conf.productName, conf.identifier, conf.version]).toEqual(["peoples.chat", "chat.peoples.app", "0.1.0"]);
-  expect(JSON.parse(read("package.json")).version).toBe("0.1.0");
-  expect(read("src-tauri/Cargo.toml")).toMatch(/^version = "0\.1\.0"$/m);
+it("is peoples.chat, chat.peoples.app", () => {
+  expect([conf.productName, conf.identifier]).toEqual(["peoples.chat", "chat.peoples.app"]);
 });
 
 it("has the minimum systems of White Noise iOS and of MDK", () => {

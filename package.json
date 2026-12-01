@@ -15,7 +15,8 @@
     "bindings": "UPDATE_BINDINGS=1 bun scripts/with-tools.ts cargo test --manifest-path src-tauri/Cargo.toml bindings",
     "cargo": "bun scripts/with-tools.ts cargo",
     "icons": "bun scripts/icons.ts",
-    "tauri": "bun scripts/with-tools.ts bunx tauri"
+    "tauri": "bun scripts/with-tools.ts bunx tauri",
+    "version": "bun scripts/version.ts"
   },
   "dependencies": {
     "@fontsource-variable/albert-sans": "^5.3.0",

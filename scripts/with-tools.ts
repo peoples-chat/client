@@ -12,6 +12,15 @@ const env: Record<string, string | undefined> = { ...process.env };
 if (!env.ODIN && (existsSync(odin) || process.platform !== "win32")) env.ODIN = odin;
 // MDK's .cargo/config.toml: unoptimized OpenMLS needs more than the default 2 MiB thread stack.
 env.RUST_MIN_STACK ??= "4194304";
+// Android: OpenSSL (in SQLCipher) asks for <target>-ranlib, which the NDK no longer has. Point at its llvm-ranlib.
+if (env.NDK_HOME) {
+  const host = { darwin: "darwin-x86_64", win32: "windows-x86_64" }[process.platform as string] ?? "linux-x86_64";
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const ranlib = join(env.NDK_HOME, "toolchains/llvm/prebuilt", host, "bin", `llvm-ranlib${exe}`);
+  for (const target of ["aarch64_linux_android", "armv7_linux_androideabi", "i686_linux_android", "x86_64_linux_android"]) {
+    env[`RANLIB_${target}`] ??= ranlib;
+  }
+}
 
 const [command, ...args] = process.argv.slice(2);
 if (!command) {
