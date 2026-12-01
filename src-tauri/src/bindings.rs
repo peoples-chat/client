@@ -3,7 +3,7 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{commands, error::CommandError, events, ipc, runtime};
+use crate::{commands, error::CommandError, events, ipc, runtime, subscriptions};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -33,6 +33,9 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .typ::<ipc::SelfMembership>()
         .typ::<ipc::MessageTag>()
         .typ::<ipc::TimelineMessageQuery>()
+        .typ::<subscriptions::ChannelId>()
+        .typ::<subscriptions::OpenedSubscription<()>>()
+        .typ::<subscriptions::SubscriptionMessage<()>>()
         .constant("errorCodes", CommandError::CODES)
 }
 
@@ -43,6 +46,41 @@ mod tests {
     use specta_typescript::Typescript;
 
     use super::builder;
+    use crate::subscriptions::{OpenError, OpenedSubscription, SubscriptionChannel};
+
+    #[derive(serde::Serialize, specta::Type)]
+    struct ExampleRow {
+        title: Option<String>,
+    }
+
+    /// The shape of an area's open command.
+    #[tauri::command]
+    #[specta::specta]
+    async fn open_example(
+        scope_id: crate::ipc::U64Text,
+        channel: SubscriptionChannel<Vec<ExampleRow>>,
+    ) -> Result<OpenedSubscription<Vec<ExampleRow>>, OpenError> {
+        let _ = (scope_id, channel);
+        Err(OpenError::SCOPE_CLOSED)
+    }
+
+    #[test]
+    fn an_open_command_is_typed_with_its_channel() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let file = dir.path().join("bindings.ts");
+        tauri_specta::Builder::<tauri::Wry>::new()
+            .error_handling(tauri_specta::ErrorHandlingMode::Result)
+            .commands(tauri_specta::collect_commands![open_example])
+            .export(Typescript::default(), &file)
+            .expect("generate the TypeScript bindings");
+        let text = fs::read_to_string(file).expect("read the generated bindings");
+        assert!(
+            text.contains("openExample: (scopeId: U64Text, channel: ChannelId,"),
+            "{text}"
+        );
+        assert!(text.contains("typedError<OpenedSubscription<ExampleRow_Serialize[]>, OpenError>"));
+        assert!(text.contains("export type ChannelId = string"), "{text}");
+    }
 
     /// Fails when src/backend/bindings.ts is not what the Rust side generates. `bun run bindings` rewrites it.
     #[test]

@@ -18,12 +18,13 @@ import { allCommands } from "./areas";
 import { type FakeContext, fail } from "./context";
 import { type Gate, openGate } from "./gate";
 import { createFakeRuntime } from "./runtime";
+import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fail, ok } from "./context";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
 
-export interface FakeBackend extends Backend {
+export interface FakeBackend extends Backend, FakeSubscriptions {
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -52,7 +53,11 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     for (const handler of [...(listeners.get(name) ?? [])]) (handler as (value: typeof payload) => void)(payload);
   };
 
-  const runtime = createFakeRuntime(emit);
+  const runtime = createFakeRuntime((name, payload) => {
+    emit(name, payload);
+    if (runtime.state().phase !== "running") subscriptions.endAll();
+  });
+  const subscriptions = createFakeSubscriptions(runtime);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -72,7 +77,7 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
   }
 
   const commands = Object.fromEntries(
-    Object.entries({ ...allCommands({ emit, runtime }), ...overrides }).map(([name, command]) => [
+    Object.entries({ ...allCommands({ emit, runtime, subscriptions }), ...overrides }).map(([name, command]) => [
       name,
       wrapped(name as CommandName, command as Call),
     ]),
@@ -102,5 +107,11 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     },
     setRuntimePhase: runtime.setPhase,
     failNextStart: runtime.failNextStart,
+    channel: subscriptions.channel,
+    openSubscription: subscriptions.openSubscription,
+    sendUpdate: subscriptions.sendUpdate,
+    failSubscription: subscriptions.failSubscription,
+    endSubscription: subscriptions.endSubscription,
+    openSubscriptions: subscriptions.openSubscriptions,
   };
 }

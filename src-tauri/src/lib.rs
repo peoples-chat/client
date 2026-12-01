@@ -8,7 +8,10 @@ mod events;
 pub mod ids;
 pub mod ipc;
 pub mod runtime;
+pub mod scope;
+pub mod subscriptions;
 
+use tauri::Manager;
 use tauri_specta::Event;
 
 use crate::events::AppFocusChanged;
@@ -22,7 +25,13 @@ pub fn run() {
         .setup(move |app| {
             bindings.mount_events(app);
             runtime::launch::launch(app.handle());
+            scope::launch(app.handle());
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if let tauri::webview::PageLoadEvent::Started = payload.event() {
+                scope::page_replaced(webview.app_handle());
+            }
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Focused(focused) = event {

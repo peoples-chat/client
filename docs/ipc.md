@@ -18,6 +18,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `app` | `appInfo()` |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |
+| `subscriptions` | `activateAccountScope(accountRef)`, `deactivateAccountScope()`, `closeSubscription(subId)`, `ackSubscription(subId)`: see [subscriptions.md](subscriptions.md) |
 | The others | none yet |
 
 Reads of the database block. Put them in `spawn_blocking` in an `async` command: a command that is not `async` runs on the

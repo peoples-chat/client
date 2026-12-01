@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // For code that wants a command's data or an exception, such as a chain of calls.
-import { type CommandError, commandErrorOf, type ErrorCode, type RuntimeError } from "./backend";
+import { commandErrorOf, type ErrorCode, type OpenError } from "./backend";
 
-type AnyError = CommandError | RuntimeError;
+/** The widest: it is a command's error, a runtime's or a scope's. */
+type AnyError = OpenError;
 
 /** A command's error, thrown. Its text is the code: the error's data can be private, and exceptions end up in logs. */
 export class BackendError extends Error {

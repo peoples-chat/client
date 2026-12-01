@@ -1,18 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The interface between the screens and the back end. It is derived from the generated bindings, so a command or event
 // added in Rust is a type error in every implementation that lacks it.
-import { type CommandError, type commands, errorCodes, type events } from "./bindings";
+import {
+  type ChannelId,
+  type CommandError,
+  type commands,
+  errorCodes,
+  type events,
+  type OpenedSubscription,
+  type OpenError,
+  type SubscriptionMessage,
+} from "./bindings";
 
 export type {
+  AccountScopeInfo,
   AppFocusChanged,
   AppInfo,
+  ChannelId,
   CommandError,
   MemberRef,
   MessageTag,
+  OpenedSubscription,
+  OpenError,
   RuntimeError,
   RuntimeErrorCode,
   RuntimePhase,
+  ScopeError,
   SelfMembership,
+  SubscriptionMessage,
   TimelineMessageQuery_Deserialize as TimelineMessageQuery,
 } from "./bindings";
 export { errorCodes };
@@ -30,6 +45,12 @@ export type FallibleCommandName = {
 
 /** What a command that can fail answers: `{ status: "ok", data }` or `{ status: "error", error }`. It does not throw. */
 export type CommandResult<Data> = { status: "ok"; data: Data } | { status: "error"; error: CommandError };
+
+/** What a command that opens a scope or a subscription answers when it can fail with an `OpenError`. */
+export type OpenCommandResult<Data> = { status: "ok"; data: Data } | { status: "error"; error: OpenError };
+
+/** What a command that opens a subscription answers. */
+export type OpenResult<T> = OpenCommandResult<OpenedSubscription<T>>;
 
 /** What the screens branch on. `Record<ErrorCode, …>` is complete or a type error. */
 export type ErrorCode = CommandError["code"];
@@ -63,4 +84,6 @@ export interface Backend {
   commands: Commands;
   /** Runs `handler` for every event of that name until the returned function is called. */
   listen<Name extends EventName>(name: Name, handler: (payload: EventPayload<Name>) => void): Promise<Unlisten>;
+  /** A channel to open a subscription with. Screens use `followSubscription`, which takes care of its rules. */
+  channel<T>(handler: (message: SubscriptionMessage<T>) => void): ChannelId;
 }

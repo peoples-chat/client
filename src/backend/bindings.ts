@@ -14,6 +14,17 @@ export const commands = {
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
 	/**  The person named by a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link. */
 	normalizeMemberRef: (memberRef: string, options?: InvokeOptions) => typedError<MemberRef, CommandError>(__TAURI_INVOKE("normalize_member_ref", { memberRef }, options)),
+	/**
+	 *  Makes an account on this device the active one, after everything the previous one had open is closed. The account
+	 *  that is active already keeps its scope.
+	 */
+	activateAccountScope: (accountRef: string, options?: InvokeOptions) => typedError<AccountScopeInfo, OpenError>(__TAURI_INVOKE("activate_account_scope", { accountRef }, options)),
+	/**  Leaves no account active, and closes everything the active one had open. */
+	deactivateAccountScope: (options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("deactivate_account_scope", undefined, options)),
+	/**  Closes a subscription. Nothing comes over its channel afterwards. One that is closed already is no error. */
+	closeSubscription: (subId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("close_subscription", { subId }, options)),
+	/**  Says that one `update` was handled, so that the next can come. */
+	ackSubscription: (subId: U64Text, options?: InvokeOptions) => __TAURI_INVOKE<void>("ack_subscription", { subId }, options),
 };
 
 /** Events */
@@ -43,6 +54,12 @@ export type AccountDevicesActivation =
 /**  At least one account has more devices in the group than the limit. */
 "deviceLimitExceeded";
 
+/**  The active account's scope. Subscriptions are opened in it. */
+export type AccountScopeInfo = {
+	scopeId: U64Text,
+	accountIdHex: string,
+};
+
 /**  The app's window got or lost the focus. */
 export type AppFocusChanged = {
 	focused: boolean,
@@ -57,6 +74,9 @@ export type AppInfo = {
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
 };
+
+/**  Names a channel of the front end: what its `Channel` is on the wire. */
+export type ChannelId = string;
 
 /**  Why a chat-list query was refused. Nothing was read. */
 export type ChatListQueryError = 
@@ -233,6 +253,15 @@ export type MissingKeyPackageReason =
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
 
+/**  Why a scope or a subscription was not opened. `Debug` shows codes only. */
+export type OpenError = ScopeError | RuntimeError | CommandError;
+
+/**  A subscription that was just opened, with what it shows at first. */
+export type OpenedSubscription<T> = {
+	subId: U64Text,
+	snapshot: T,
+};
+
 /**  What MDK was publishing when a relay refused the event as too large. */
 export type OversizedArtifact = 
 /**  A group change such as an invite, a removal or an update. */
@@ -310,6 +339,14 @@ export type RuntimeState_Serialize = {
 	error: RuntimeError | null,
 };
 
+export type ScopeError = {
+	code: ScopeErrorCode,
+};
+
+export type ScopeErrorCode = 
+/**  The account is no longer the active one, or another switch came in between. Do not try again. */
+"scopeClosed";
+
 /**  The account's own membership in a group. */
 export type SelfMembership = "member" | 
 /**  It left, or declined the invitation. */
@@ -318,6 +355,15 @@ export type SelfMembership = "member" |
 "removed" | 
 /**  This device was removed while another device of the account stays. Not shown as "removed from the group". */
 "deviceRemoved";
+
+/**  What comes over a subscription's channel, in order. `ended` is the last. */
+export type SubscriptionMessage<T> = 
+/**  Answer it with `ackSubscription` once it is handled. */
+{ type: "update"; subId: U64Text; data: T } | 
+/**  A read failed. The subscription goes on, unless `ended` comes next. */
+{ type: "failed"; subId: U64Text; error: CommandError } | 
+/**  Nothing more comes. Open again for as long as it is needed. Not sent for a subscription that was closed. */
+{ type: "ended"; subId: U64Text };
 
 /**  Which attachments a message must have to be found. */
 export type TimelineAttachmentFilter = 
