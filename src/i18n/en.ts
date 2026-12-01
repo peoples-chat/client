@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The English text. Other languages have the same keys.
+import { uiText } from "../ui/en";
+
 export const en = {
+  ...uiText,
   "app.name": "peoples.chat",
   "calls.empty": "No calls yet",
   "calls.none-selected": "No call selected",

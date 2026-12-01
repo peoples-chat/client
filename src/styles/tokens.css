@@ -1,40 +1,161 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* The design's colours by role, light and dark (read from the screens; the design-tokens task owns the exact values). */
+/* The Moss design by role (~/factory/design/INVENTORY.md, section 2). src/styles/tokens.test.ts checks this file. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+
   --color-bg: #fdfdfb;
   --color-surface-raised: #ffffff;
   --color-surface-muted: #f2f5f0;
+  --color-bubble-in: #edf1eb;
+  --color-media-placeholder: #d5ded3;
   --color-border: #e1e6de;
+  --color-control-off: #7c897f;
+  --color-control-knob: #ffffff;
+  --color-disabled: #a8b1a9;
   --color-text: #1e2a22;
   --color-text-muted: #566259;
   --color-primary: #3a6647;
-  --color-on-primary: #ffffff;
+  --color-primary-quote: #2f5539;
   --color-primary-soft: #dce8dd;
   --color-on-primary-soft: #2c5237;
   --color-link: #2f5a3d;
+  --color-link-hover: #274a32;
+  --color-radio: #d4a53a;
+  --color-radio-soft: #f6ebcc;
+  --color-radio-text: #735200;
   --color-danger-text: #a3271f;
-  --font-family: "Albert Sans", "Helvetica Neue", Arial, sans-serif;
+  --color-sender-blue: #2c5c8a;
+  --color-sender-plum: #7a4470;
+  --color-scrim: rgba(18, 26, 21, 0.45);
+  --color-call-bg: #0f1612;
+  --color-call-surface: #1c2721;
+
+  /* The same in both themes. */
+  --color-on-primary: #ffffff;
+  --color-on-primary-muted: #e3ede5;
+  --color-on-radio: #2a1f05;
+  --color-danger: #b93226;
+  --color-call-text: #f1f5f0;
+  --color-call-text-muted: #a9b5ac;
+  --color-chat-petrol: #1f5f6e;
+  --color-chat-plum: #7a4470;
+  --color-chat-honey: #d4a53a;
+  --color-chat-graphite: #4a4f54;
+
+  /* rem, so that text follows the system and the text-size setting. 1rem is 16px. */
+  --font-family: "Albert Sans Variable", "Albert Sans", "Helvetica Neue", Arial, sans-serif;
+  --text-welcome: 2.125rem; /* 34 */
+  --text-display: 1.875rem; /* 30 */
+  --text-hero: 1.625rem; /* 26 */
+  --text-title-list: 1.5rem; /* 24; 22 on desktop */
+  --text-title-pane: 1.375rem; /* 22 */
+  --text-title-name: 1.25rem; /* 20 */
+  --text-title-dialog: 1.1875rem; /* 19 */
+  --text-title: 1.0625rem; /* 17 */
+  --text-body: 1rem; /* 16 */
+  --text-message: 1rem; /* 16; 15 on desktop */
+  --text-intro: 0.96875rem; /* 15.5 */
+  --text-secondary: 0.90625rem; /* 14.5 */
+  --text-chip: 0.875rem; /* 14 */
+  --text-subtitle: 0.84375rem; /* 13.5 */
+  --text-label: 0.8125rem; /* 13 */
+  --text-caption: 0.78125rem; /* 12.5 */
+  --text-meta: 0.75rem; /* 12 */
+  --line-height: 1.35;
+
+  --radius-sheet: 24px;
+  --radius-bubble: 22px;
+  --radius-card: 20px;
+  --radius-menu: 18px;
+  --radius-row: 16px;
   --radius-control: 14px;
+  --radius-icon-button: 12px;
   --radius-pill: 999px;
+
   --size-touch: 44px;
+  --size-button-large: 52px;
+  --size-field: 50px;
+  --size-row: 50px;
   --size-rail: 68px;
   --size-list: 300px;
+  --size-dialog: 440px;
+
+  --gutter-row: 20px;
+  --gutter-card: 16px;
+  --gutter-form: 24px;
+  --gutter-message: 12px;
+
+  --motion-press: 120ms;
+  --motion-enter: 250ms;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (min-width: 900px) {
   :root {
+    --text-title-list: 1.375rem;
+    --text-message: 0.9375rem;
+    --line-height: 1.4;
+  }
+}
+
+/* Dark: the system's, unless the user chose light; or the user's choice. Keep both blocks the same. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --color-bg: #121a15;
     --color-surface-raised: #1a251e;
     --color-surface-muted: #18221c;
+    --color-bubble-in: #1f2b24;
+    --color-media-placeholder: #2a382f;
     --color-border: #28342c;
+    --color-control-off: #5a6a5f;
+    --color-control-knob: #eaefe8;
+    --color-disabled: #3c4a41;
     --color-text: #eaefe8;
     --color-text-muted: #9daaa0;
     --color-primary: #3b7550;
-    --color-on-primary: #ffffff;
+    --color-primary-quote: #2e5e40;
     --color-primary-soft: #213327;
     --color-on-primary-soft: #a9d4b5;
     --color-link: #9ad2ab;
+    --color-link-hover: #cde6d4;
+    --color-radio: #d9ae4a;
+    --color-radio-soft: #332a14;
+    --color-radio-text: #e5c06a;
     --color-danger-text: #f0a59e;
+    --color-sender-blue: #9cc3ea;
+    --color-sender-plum: #e0b0d8;
+    --color-scrim: rgba(0, 0, 0, 0.6);
+    --color-call-bg: #0b110e;
+    --color-call-surface: #18221c;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #121a15;
+  --color-surface-raised: #1a251e;
+  --color-surface-muted: #18221c;
+  --color-bubble-in: #1f2b24;
+  --color-media-placeholder: #2a382f;
+  --color-border: #28342c;
+  --color-control-off: #5a6a5f;
+  --color-control-knob: #eaefe8;
+  --color-disabled: #3c4a41;
+  --color-text: #eaefe8;
+  --color-text-muted: #9daaa0;
+  --color-primary: #3b7550;
+  --color-primary-quote: #2e5e40;
+  --color-primary-soft: #213327;
+  --color-on-primary-soft: #a9d4b5;
+  --color-link: #9ad2ab;
+  --color-link-hover: #cde6d4;
+  --color-radio: #d9ae4a;
+  --color-radio-soft: #332a14;
+  --color-radio-text: #e5c06a;
+  --color-danger-text: #f0a59e;
+  --color-sender-blue: #9cc3ea;
+  --color-sender-plum: #e0b0d8;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-call-bg: #0b110e;
+  --color-call-surface: #18221c;
 }

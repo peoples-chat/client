@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/Components/WNAvatarPreview.swift, NativeAvatarBubble.swift and
+// WNIdentityPalette.swift
+import { useState } from "react";
+import { classes } from "./classes";
+import { Icon, type IconName } from "./Icon";
+
+/** The design's tones for people; `self` is one's own tile in a call, `dashed` an invitation not taken up yet. */
+export type AvatarTone = "green" | "neutral" | "honey" | "self" | "dashed";
+
+const peopleTones = ["green", "neutral", "honey"] as const;
+
+/** Which of `count` colours a public key has: FNV-1a over its UTF-8 bytes, the same on every device. */
+export function paletteIndex(publicKey: string, count: number): number {
+  let hash = 14_695_981_039_346_656_037n;
+  for (const byte of new TextEncoder().encode(publicKey)) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 1_099_511_628_211n);
+  }
+  return Number(hash % BigInt(count));
+}
+
+export function personTone(publicKey: string): AvatarTone {
+  return peopleTones[paletteIndex(publicKey, peopleTones.length)] ?? "green";
+}
+
+const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const firstLetters = (word: string, count: number) =>
+  [...letters.segment(word)].slice(0, count).map((letter) => letter.segment).join("");
+
+/** Two letters, as the design draws them: of the first and last name, or of the only one. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const first = words[0] ?? "";
+  const last = words.at(-1) ?? "";
+  const text = words.length > 1 ? firstLetters(first, 1) + firstLetters(last, 1) : firstLetters(first, 2);
+  return text.toUpperCase() || "?";
+}
+
+/** The design's text size in an avatar: 10 in 28, 16 in 48, 44 in 128. */
+export const initialsSize = (diameter: number) => Math.round(diameter * 0.34);
+
+export function Avatar({
+  name,
+  publicKey,
+  tone,
+  size = 44,
+  src,
+  icon,
+  label,
+}: {
+  name: string;
+  /** Picks the tone; a rename does not change it. */
+  publicKey?: string;
+  tone?: AvatarTone;
+  size?: number;
+  /** Where the picture is served from by the back end, never a remote address. */
+  src?: string | null;
+  /** In place of initials: a group, note to self, a channel. */
+  icon?: IconName;
+  /** Beside the name an avatar says nothing new, so it is hidden unless this is set. */
+  label?: string;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const shown = tone ?? (icon ? "neutral" : personTone(publicKey ?? name));
+  return (
+    <span
+      className={classes("ui-avatar", `ui-avatar-${shown}`)}
+      style={{ width: size, height: size, fontSize: initialsSize(size) }}
+      {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+    >
+      {icon ? <Icon name={icon} size={Math.max(12, Math.round(size * 0.46))} stroke={2} /> : initials(name)}
+      {/* Over the initials, so that a slow or broken picture leaves them and not an empty circle. */}
+      {src && src !== failed && <img src={src} alt="" draggable={false} onError={() => setFailed(src)} />}
+    </span>
+  );
+}

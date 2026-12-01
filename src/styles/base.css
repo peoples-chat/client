@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+/* Bundled, never loaded from the network. */
+@import "@fontsource-variable/albert-sans/wght.css";
+
 *,
 *::before,
 *::after {
@@ -15,7 +18,7 @@ body {
   margin: 0;
   background: var(--color-bg);
   color: var(--color-text);
-  font: 16px / 1.35 var(--font-family);
+  font: var(--text-body) / var(--line-height) var(--font-family);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -23,6 +26,14 @@ h1,
 h2,
 p {
   margin: 0;
+}
+
+a {
+  color: var(--color-link);
+}
+
+a:hover {
+  color: var(--color-link-hover);
 }
 
 button {
@@ -34,6 +45,11 @@ button {
   cursor: pointer;
 }
 
+::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 2px;
@@ -42,7 +58,20 @@ button {
 /* Desktop width; src/shell/Shell.css uses the same breakpoint. */
 @media (min-width: 900px) {
   body {
-    font-size: 15px;
-    line-height: 1.4;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+
+  *:not(.ui-spinner),
+  *::before,
+  *::after {
+    animation: none !important;
   }
 }
