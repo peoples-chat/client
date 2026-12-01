@@ -10,8 +10,10 @@ use std::{
 use tokio::task::JoinHandle;
 
 use crate::{
+    emoji::installs::EmojiInstalls,
     ipc::redact,
     messages::DraftRevisions,
+    stickers::pictures::HeldPictures,
     subscriptions::{ScopeId, SubscriptionRegistry},
 };
 
@@ -45,6 +47,8 @@ pub struct AccountScope {
     account: ScopeAccount,
     registry: SubscriptionRegistry,
     drafts: DraftRevisions,
+    pictures: HeldPictures,
+    emoji_installs: EmojiInstalls,
     owned: Mutex<Owned>,
 }
 redact!(AccountScope);
@@ -56,8 +60,19 @@ impl AccountScope {
             account,
             registry,
             drafts: DraftRevisions::default(),
+            pictures: HeldPictures::default(),
+            emoji_installs: EmojiInstalls::default(),
             owned: Mutex::default(),
         }
+    }
+
+    /// The pictures of stickers and emoji the account's front end was given.
+    pub(crate) fn pictures(&self) -> &HeldPictures {
+        &self.pictures
+    }
+
+    pub(crate) fn emoji_installs(&self) -> &EmojiInstalls {
+        &self.emoji_installs
     }
 
     /// The draft revisions the account's front end was given.

@@ -35,6 +35,7 @@ pub use media::{
     EncryptedMediaVersion, MediaAttachmentOutcome, MediaAttachmentReference,
     MediaAttachmentRejection, MediaLocator,
 };
+pub(crate) use timeline::timeline_record;
 pub use timeline::{
     BackupHistorySource, HistoryImportProvenance, HistoryImportSource, PollOptionResult,
     PollProjection, PollType, TimelineEditSummary, TimelineMessageRecord, TimelineReplyPreview,

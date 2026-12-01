@@ -31,6 +31,14 @@ use crate::{
 #[path = "../messages/command_tests.rs"]
 mod messages;
 
+/// Those for edits, deletions, reactions, polls and disappearing messages.
+#[path = "../mutations/command_tests.rs"]
+mod mutations;
+
+/// Those for sticker packs and emoji sets.
+#[path = "../stickers/command_tests.rs"]
+mod stickers;
+
 /// An account with one conversation, and the app's state around it.
 struct Kit {
     _app_data: tempfile::TempDir,
@@ -131,6 +139,11 @@ impl Kit {
 
     fn registry(&self) -> State<'_, SubscriptionRegistry> {
         self.app.state()
+    }
+
+    /// The scope's id, as commands take it.
+    fn id(&self) -> U64Text {
+        self.scope.id().wire()
     }
 
     fn group_hex(&self) -> String {

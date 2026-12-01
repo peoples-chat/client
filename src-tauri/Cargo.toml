@@ -72,6 +72,8 @@ marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", 
 nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589", features = ["local-relay"] }
 # The relay of the two-client tests, as in MDK's own tests.
 nostr-relay-builder = "0.44"
+# The sticker packs' format, as MDK links it, to publish packs in tests.
+sonar-stickers = "0.1"
 specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
 tempfile = "3.27.0"

@@ -25,6 +25,7 @@ pub(super) fn count(value: u64) -> u32 {
 }
 
 from_native! {
+    #[derive(serde::Deserialize)]
     PollType from app::PollType { SingleChoice, MultipleChoice }
 }
 
@@ -353,6 +354,12 @@ pub(super) fn presented(
         imported_from: row.imported_from.clone().map(Into::into),
         history_import_provenance: row.history_import_provenance.clone().map(Into::into),
     }
+}
+
+/// A row outside a window. Nothing vouches for what it says of the group's changes, as a window's page does.
+pub(crate) fn timeline_record(row: &app::TimelineMessageRecord) -> TimelineMessageRecord {
+    let tokens = markdown_content_tokens(row.kind, &row.tags, &row.plaintext);
+    presented(row, false, tokens, sticker(row))
 }
 
 #[cfg(test)]

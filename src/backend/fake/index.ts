@@ -53,6 +53,8 @@ export interface FakeBackend
   setRuntimePhase(phase: RuntimePhase, error?: RuntimeError): void;
   /** Makes the next `startRuntime` fail with `error`. */
   failNextStart(error: RuntimeError): void;
+  /** While they are held, installs of emoji sets stay under way. They finish when they are no longer held. */
+  holdInstalls(held: boolean): void;
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -97,7 +99,19 @@ export function createFakeBackend(
     };
   }
 
-  const context: FakeContext = { emit, runtime, accounts, onboarding, subscriptions, conversations, groups, seedChats };
+  const released: (() => void)[] = [];
+  const installs: FakeContext["installs"] = { held: false, onRelease: (handler) => void released.push(handler) };
+  const context: FakeContext = {
+    emit,
+    runtime,
+    accounts,
+    onboarding,
+    subscriptions,
+    conversations,
+    groups,
+    installs,
+    seedChats,
+  };
   const commands = Object.fromEntries(
     Object.entries({ ...allCommands(context), ...overrides }).map(([name, command]) => [
       name,
@@ -136,10 +150,16 @@ export function createFakeBackend(
     setUnread: conversations.setUnread,
     failNextSend: conversations.failNextSend,
     holdDiscards: conversations.holdDiscards,
+    receivePollVote: conversations.receivePollVote,
+    holdInstalls(held) {
+      installs.held = held;
+      if (!held) for (const release of released) release();
+    },
     setMemberStatus: groups.setMemberStatus,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,
+    stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,
     failSubscription: subscriptions.failSubscription,

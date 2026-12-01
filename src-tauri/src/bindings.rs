@@ -3,7 +3,9 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{accounts, commands, error::CommandError, events, ipc, push, runtime, subscriptions};
+use crate::{
+    accounts, commands, error::CommandError, events, ipc, mutations, push, runtime, subscriptions,
+};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -29,6 +31,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             accounts::AccountsChanged,
             accounts::AccountScopeChanged,
             events::AppFocusChanged,
+            mutations::sweep::MessagesExpired,
             push::PushRegistrationFailed,
             push::PushStatusChanged,
             runtime::RuntimeStateChanged,

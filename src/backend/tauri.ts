@@ -14,5 +14,6 @@ export function createTauriBackend(): Backend {
       return new Channel<SubscriptionMessage<T>>(handler).toJSON();
     },
     avatarUrl: (path) => convertFileSrc(path, "avatar"),
+    stickerUrl: (scopeId, pictureId) => convertFileSrc(`${scopeId}/${pictureId}`, "sticker"),
   };
 }

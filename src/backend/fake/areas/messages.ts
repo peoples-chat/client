@@ -2,7 +2,6 @@
 // The rules are those of MDK v0.19.0: crates/marmot-app/src/local_submissions.rs, drafts.rs and messages/intents.rs.
 import type {
   ChatListRow,
-  CommandError,
   DiscardFailedSendOutcome,
   DiscardFailedSendResult,
   LocalSendAcceptance,
@@ -14,7 +13,8 @@ import type {
 } from "../../backend";
 import { isLeft } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
-import { type FakeConversation, type OwnMessage, plain } from "../conversations";
+import type { FakeConversation, OwnMessage } from "../conversations";
+import { badTags, bytes, parsedId as parsed, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
 
 /** A send MDK admitted. */
 interface Submission {
@@ -23,41 +23,14 @@ interface Submission {
   status: LocalSendStatus;
 }
 
-const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
-const runtimeError = (details: string) => fail({ code: "Runtime", details });
-const bytes = (text: string) => new TextEncoder().encode(text).length;
 const conflict = fail({ code: "MessageDraftRevisionConflict" });
 
-export const messages = (({ subscriptions, runtime, conversations }: FakeContext) => {
+export const messages = ((context: FakeContext) => {
+  const { conversations } = context;
+  const { inScope, inChat } = scopedCommands(context);
   const submissions = new Map<string, Submission>();
 
-  /** Runs `work` for the scope's account. `userAction`: it brings a suspended runtime back in Rust, so it works then. */
-  function inScope<Data>(
-    scopeId: string,
-    userAction: boolean,
-    work: (accountIdHex: string) => OpenCommandResult<Data>,
-  ): OpenCommandResult<Data> {
-    const { phase } = runtime.state();
-    const available = phase === "running" || (userAction && phase === "suspended");
-    if (userAction && !available) return refused({ code: "runtimeUnavailable" });
-    const accountIdHex = subscriptions.accountOf(scopeId);
-    if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
-    return available ? work(accountIdHex) : refused({ code: "runtimeUnavailable" });
-  }
-
-  /** The same for one of the account's conversations. */
-  function inChat<Data>(
-    scopeId: string,
-    groupIdHex: string,
-    userAction: boolean,
-    work: (accountIdHex: string, groupIdHex: string, known: FakeConversation | undefined) => OpenCommandResult<Data>,
-  ): OpenCommandResult<Data> {
-    const group = groupIdHex.trim().toLowerCase();
-    if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
-    return inScope(scopeId, userAction, (accountIdHex) => work(accountIdHex, group, conversations.of(accountIdHex, group)));
-  }
-
-  /** The same for the conversation whose draft has or had this revision. */
+  /** Runs `work` for the conversation whose draft has or had this revision. */
   function inDraft<Data>(
     scopeId: string,
     revision: string,
@@ -172,23 +145,7 @@ export const messages = (({ subscriptions, runtime, conversations }: FakeContext
           const bad = badTags(tags, ["e"]);
           if (bad) return bad;
           if (content.trim() === "") return { error: { code: "Runtime", details: "edit requires non-empty content" } };
-          const editCount = (target.timeline.edit?.editCount ?? 0) + 1;
-          const messageIdHex = (BigInt(`0x${original.messageIdHex}`) ^ (BigInt(editCount) << 200n)).toString(16).padStart(64, "0");
-          conversations.change(accountIdHex, group, {
-            messages: (known?.messages ?? []).map((message) =>
-              message === target
-                ? {
-                    ...message,
-                    timeline: {
-                      ...message.timeline,
-                      plaintext: content,
-                      contentTokens: plain(content),
-                      edit: { editCount, latestEditMessageIdHex: messageIdHex, editedAt: target.timeline.timelineAt + editCount },
-                    },
-                  }
-                : message,
-            ),
-          });
+          const messageIdHex = conversations.edit(accountIdHex, group, original.messageIdHex, content);
           return { messageIdHex, settle: () => completed(messageIdHex) };
         });
       });
@@ -320,36 +277,12 @@ const keyOf = (accountIdHex: string, groupIdHex: string, token: string) => `${ac
 
 const completed = (messageIdHex: string): LocalSendStatus => ({
   type: "completed",
-  summary: { published: 1, messageIds: [messageIdHex], acceptDisposition: "published", maintenanceDisposition: "ready" },
+  summary: summaryOf(messageIdHex),
 });
 
 const invalidDraft = (details: string) => fail({ code: "InvalidMessageDraft", details });
 
-/** As `validate_message_tags`; `owned` are the tags MDK makes itself. */
-function badTags(tags: string[][], owned: string[] = []): { error: OpenError } | undefined {
-  const bad = (details: string): { error: OpenError } => ({ error: { code: "Runtime", details } });
-  if (tags.length > 64 || bytes(tags.flat().join("")) > 16 * 1024) return bad("message tags exceed limits");
-  for (const [name, target] of tags) {
-    if (!name || name === "imeta") return bad("invalid additional message tag");
-    if (name === "e" || name === "q") {
-      if (target === undefined) return bad("missing message reference");
-      if (target.trim() === "") return bad("target message id cannot be empty");
-    }
-    if (owned.includes(name)) return bad("additional tags cannot replace the event's own reference tags");
-  }
-  return undefined;
-}
-
 function badReply(text: string, tags: string[][]): { error: OpenError } | undefined {
   if (text.trim() === "") return { error: { code: "Runtime", details: "reply requires non-empty text" } };
   return badTags(tags, ["e", "q"]);
-}
-
-/** As `message_id` in src-tauri/src/commands/messages.rs. */
-function parsed(messageIdHex: string): string | CommandError {
-  const id = messageIdHex.trim().toLowerCase();
-  if (id === "") return { code: "InvalidHex", details: "message id is required" };
-  if (!/^([0-9a-f]{2})+$/.test(id)) return { code: "InvalidHex", details: "invalid hex" };
-  if (id.length !== 64) return { code: "InvalidHex", details: `expected 32-byte message id, got ${id.length / 2} bytes` };
-  return id;
 }

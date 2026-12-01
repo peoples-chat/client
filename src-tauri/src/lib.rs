@@ -6,20 +6,24 @@ mod bindings;
 pub mod chats;
 mod commands;
 pub mod conversation;
+pub mod emoji;
 pub mod error;
 mod events;
 pub mod groups;
 pub mod ids;
 pub mod ipc;
 pub mod messages;
+pub mod mutations;
 pub mod onboarding;
 pub mod people;
 mod plugins;
+pub mod polls;
 pub mod push;
 pub mod runtime;
 pub mod scope;
 #[cfg(desktop)]
 mod smoke;
+pub mod stickers;
 pub mod subscriptions;
 
 use tauri::Manager;
@@ -35,6 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_push::init())
         .invoke_handler(bindings.invoke_handler())
         .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
+        .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
         .setup(move |app| {
             bindings.mount_events(app);
             let host = runtime::launch::host(app.handle());
@@ -46,6 +51,7 @@ pub fn run() {
             accounts::launch(app.handle());
             people::launch(app.handle());
             push::launch(app.handle());
+            mutations::sweep::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

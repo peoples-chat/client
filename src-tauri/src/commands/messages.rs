@@ -263,7 +263,7 @@ area_commands!($ messages [
 ]);
 
 /// The message a command is about. A blank id is `InvalidHex` too.
-fn message_id(message_id_hex: String) -> Result<String, CommandError> {
+pub(super) fn message_id(message_id_hex: String) -> Result<String, CommandError> {
     optional_message_id_hex(Some(message_id_hex))?.ok_or_else(|| CommandError::InvalidHex {
         details: "message id is required".to_owned(),
     })
@@ -271,7 +271,7 @@ fn message_id(message_id_hex: String) -> Result<String, CommandError> {
 
 /// For what the user asked for, which brings a suspended runtime back. The scope is asked for after that, which can take a
 /// while: the account may have been switched since.
-async fn for_user(
+pub(super) async fn for_user(
     runtime: &AppRuntime,
     session: &SessionState,
     scope_id: U64Text,
@@ -283,7 +283,7 @@ async fn for_user(
 
 /// A call of MDK's that reads or writes the database and waits for nothing else. It does not bring a suspended runtime
 /// back: saving what is typed and marking what is seen can wait until the app is in front again.
-async fn local<T: Send + 'static>(
+pub(super) async fn local<T: Send + 'static>(
     runtime: &AppRuntime,
     scope: &AccountScope,
     call: impl FnOnce(&OpenRuntime, &str) -> Result<T, AppError> + Send + 'static,

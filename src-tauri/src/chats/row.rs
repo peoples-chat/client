@@ -130,7 +130,7 @@ impl From<app::ChatListAvatar> for ChatListAvatar {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StickerRef {
     pub pack_coordinate: String,

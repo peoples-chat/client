@@ -18,6 +18,8 @@ export interface FakeContext {
   subscriptions: FakeSubscriptionState;
   conversations: FakeConversationState;
   groups: FakeGroupState;
+  /** While a test holds installs of emoji sets, they stay under way. */
+  installs: { held: boolean; onRelease(handler: () => void): void };
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

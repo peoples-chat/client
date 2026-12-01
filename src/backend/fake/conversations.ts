@@ -6,10 +6,13 @@ import type {
   ConversationHeader,
   ConversationIdentity,
   ConversationMessage,
+  ConversationReactions,
   MarkdownBlock,
   MarkdownDocument,
+  PollVote,
   PresentedChatRow,
   SelectedMessageDraft,
+  TimelineEditVersion,
   TimelineReplyPreview,
 } from "../backend";
 import { type FakeChat, isLeft, seedChats } from "./chats";
@@ -43,6 +46,8 @@ export interface FakeConversations {
   failNextSend(how?: FakeSendFailure): void;
   /** While it is held, discarding a failed send answers `stillSending` and changes nothing. */
   holdDiscards(held: boolean): void;
+  /** Somebody votes in a poll of the active account's chat, and the open windows follow. */
+  receivePollVote(groupIdHex: string, pollEventIdHex: string, voterAccountIdHex: string, optionIds: string[]): void;
 }
 
 export type FakeSendFailure = "refused" | "rejected";
@@ -63,12 +68,35 @@ export interface FakeConversationState extends FakeConversations {
   /** Publishes an own message, or fails to when a test said so. Answers how it failed, if it did. */
   publish(accountIdHex: string, groupIdHex: string, messageIdHex: string): FakeSendFailure | undefined;
   discardsHeld(): boolean;
+  /** Changes a message, and the open windows follow. */
+  changeMessage(accountIdHex: string, groupIdHex: string, messageIdHex: string, change: MessageChange): void;
+  /** An id for an event that is no message of its own. */
+  newId(groupIdHex: string): string;
+  /** Replaces a message's text. Answers the edit's id. */
+  edit(accountIdHex: string, groupIdHex: string, messageIdHex: string, content: string): string;
+  /** The edits of a message, oldest first. */
+  editsOf(accountIdHex: string, messageIdHex: string): TimelineEditVersion[];
+  /** Votes in a poll. Answers what is wrong with the vote, if anything is. */
+  castVote(
+    accountIdHex: string,
+    groupIdHex: string,
+    pollEventIdHex: string,
+    voterAccountIdHex: string,
+    optionIds: string[],
+  ): string | undefined;
+  /** In order of their time and then the voter. */
+  votesOf(accountIdHex: string, pollEventIdHex: string): PollVote[];
+}
+
+export interface MessageChange {
+  timeline?: Partial<ConversationMessage["timeline"]>;
+  reactions?: ConversationReactions;
 }
 
 export interface OwnMessage {
   text: string;
   tags: string[][];
-  clientToken: string;
+  clientToken: string | null;
   replyTo: string | null;
 }
 
@@ -88,6 +116,9 @@ export function createFakeConversations(
   const revisions: { accountIdHex: string; groupIdHex: string }[] = [];
   const failures: FakeSendFailure[] = [];
   let held = false;
+  /** By account and message. */
+  const edits = new Map<string, TimelineEditVersion[]>();
+  const votes = new Map<string, PollVote[]>();
   const handlers: ((accountIdHex: string, groupIdHex: string) => void)[] = [];
 
   function of(accountIdHex: string, groupIdHex: string) {
@@ -121,14 +152,64 @@ export function createFakeConversations(
     for (const handler of handlers) handler(accountIdHex, groupIdHex);
   }
 
-  function changeMessage(accountIdHex: string, groupIdHex: string, id: string, timeline: Partial<ConversationMessage["timeline"]>) {
+  function changeMessage(accountIdHex: string, groupIdHex: string, id: string, { timeline, reactions }: MessageChange) {
     const messages = of(accountIdHex, groupIdHex)?.messages ?? [];
     change(accountIdHex, groupIdHex, {
       messages: messages.map((message) =>
-        message.timeline.messageIdHex === id ? { ...message, timeline: { ...message.timeline, ...timeline } } : message,
+        message.timeline.messageIdHex === id
+          ? {
+              timeline: { ...message.timeline, ...timeline },
+              references: reactions ? { ...message.references, reactions } : message.references,
+            }
+          : message,
       ),
     });
   }
+
+  function newId(groupIdHex: string) {
+    received += 1;
+    return messageId(groupIdHex, 0x10000 + received);
+  }
+
+  /** When a message sent now expires, as the chat's timer says. */
+  function retention(accountIdHex: string, groupIdHex: string) {
+    const group = groups.of(accountIdHex).find((known) => known.groupIdHex === groupIdHex);
+    const retentionSeconds = group?.disappearingMessageSecs ?? 0;
+    const now = Math.floor(Date.now() / 1000);
+    return { retentionSeconds, retentionExpiresAt: retentionSeconds > 0 ? now + retentionSeconds : null };
+  }
+
+  const castVote: FakeConversationState["castVote"] = (accountIdHex, groupIdHex, pollId, voterAccountIdHex, optionIds) => {
+    const row = of(accountIdHex, groupIdHex)?.messages.find(({ timeline }) => timeline.messageIdHex === pollId)?.timeline;
+    const poll = row?.deleted ? null : row?.poll;
+    if (!poll) return "poll was not found";
+    const now = Math.floor(Date.now() / 1000);
+    if (!poll.open || (poll.endsAt !== null && now > poll.endsAt)) return "poll is closed";
+    const most = poll.pollType === "singleChoice" ? 1 : poll.options.length;
+    const known = optionIds.every((id) => poll.options.some((option) => option.id === id));
+    if (optionIds.length < 1 || optionIds.length > most || !known || new Set(optionIds).size < optionIds.length) {
+      return "poll response contains an invalid selection";
+    }
+    const key = `${accountIdHex} ${pollId}`;
+    const others = (votes.get(key) ?? []).filter((vote) => vote.voterAccountIdHex !== voterAccountIdHex);
+    const all = [...others, { voterAccountIdHex, optionIds, votedAt: now }];
+    all.sort((a, b) => a.votedAt - b.votedAt || (a.voterAccountIdHex < b.voterAccountIdHex ? -1 : 1));
+    votes.set(key, all);
+    changeMessage(accountIdHex, groupIdHex, pollId, {
+      timeline: {
+        poll: {
+          ...poll,
+          participants: all.length,
+          localSelection: all.find((vote) => vote.voterAccountIdHex === accountIdHex)?.optionIds ?? [],
+          options: poll.options.map((option) => ({
+            ...option,
+            votes: all.filter((vote) => vote.optionIds.includes(option.id)).length,
+          })),
+        },
+      },
+    });
+    return undefined;
+  };
 
   function active(groupIdHex: string) {
     const accountIdHex = subscriptions.active()?.accountIdHex;
@@ -148,6 +229,38 @@ export function createFakeConversations(
     of,
     onChange: (handler) => void handlers.push(handler),
     change,
+    changeMessage,
+    newId,
+    castVote,
+    votesOf: (accountIdHex, pollId) => votes.get(`${accountIdHex} ${pollId}`) ?? [],
+    receivePollVote(groupIdHex, pollId, voterAccountIdHex, optionIds) {
+      const wrong = castVote(active(groupIdHex).accountIdHex, groupIdHex, pollId, voterAccountIdHex, optionIds);
+      if (wrong !== undefined) throw new Error(wrong);
+    },
+    edit(accountIdHex, groupIdHex, id, content) {
+      const target = of(accountIdHex, groupIdHex)?.messages.find(({ timeline }) => timeline.messageIdHex === id);
+      const key = `${accountIdHex} ${id}`;
+      const before = edits.get(key) ?? [];
+      const version: TimelineEditVersion = {
+        messageIdHex: newId(groupIdHex),
+        editedAt: (target?.timeline.timelineAt ?? 0) + before.length + 1,
+        plaintext: content,
+      };
+      edits.set(key, [...before, version]);
+      changeMessage(accountIdHex, groupIdHex, id, {
+        timeline: {
+          plaintext: content,
+          contentTokens: plain(content),
+          edit: {
+            editCount: before.length + 1,
+            latestEditMessageIdHex: version.messageIdHex,
+            editedAt: version.editedAt,
+          },
+        },
+      });
+      return version.messageIdHex;
+    },
+    editsOf: (accountIdHex, id) => edits.get(`${accountIdHex} ${id}`) ?? [],
     removeFrom,
     groupOfDraft(accountIdHex, revision) {
       const place = revisions[Number(revision) - 1];
@@ -166,8 +279,7 @@ export function createFakeConversations(
     addOwn(accountIdHex, groupIdHex, { text, tags, clientToken, replyTo }) {
       const conversation = of(accountIdHex, groupIdHex);
       if (!conversation) throw new Error("the account has no such chat");
-      received += 1;
-      const id = messageId(groupIdHex, 0x10000 + received);
+      const id = newId(groupIdHex);
       const at = (conversation.messages.at(-1)?.timeline.timelineAt ?? conversation.row.activitySortAt) + 60;
       const own = message(id, groupIdHex, accountIdHex, accountIdHex, text, at);
       const mentioned = fakePeople.filter(({ npub }) => text.includes(`@${npub}`) || text.includes(`nostr:${npub}`));
@@ -175,6 +287,7 @@ export function createFakeConversations(
       const target = conversation.messages.find(({ timeline }) => timeline.messageIdHex === replyTo);
       own.timeline = {
         ...own.timeline,
+        ...retention(accountIdHex, groupIdHex),
         clientToken,
         sourceMessageIdHex: null,
         tags: tags.filter(([name]) => name === "emoji").map((values) => ({ values })),
@@ -191,18 +304,19 @@ export function createFakeConversations(
         accountIdHex,
         groupIdHex,
         messageIdHex,
-        failed ? { invalidationStatus: "local_publish_failed" } : { sourceMessageIdHex: messageIdHex },
+        { timeline: failed ? { invalidationStatus: "local_publish_failed" } : { sourceMessageIdHex: messageIdHex } },
       );
       return failed;
     },
     receiveMessage(groupIdHex, text) {
       const { accountIdHex, conversation, changed } = active(groupIdHex);
       const last = conversation.messages.at(-1);
-      received += 1;
-      const id = messageId(groupIdHex, 0x10000 + received);
+      const id = newId(groupIdHex);
       const sender = conversation.presentation.peerId ?? othersOf(accountIdHex)[0] ?? accountIdHex;
       const at = (last?.timeline.timelineAt ?? conversation.row.activitySortAt) + 60;
-      conversation.messages = [...conversation.messages, message(id, groupIdHex, sender, accountIdHex, text, at)];
+      const incoming = message(id, groupIdHex, sender, accountIdHex, text, at);
+      incoming.timeline = { ...incoming.timeline, ...retention(accountIdHex, groupIdHex) };
+      conversation.messages = [...conversation.messages, incoming];
       changed();
       return id;
     },

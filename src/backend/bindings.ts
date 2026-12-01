@@ -90,6 +90,42 @@ export const commands = {
 	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
 	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
 	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
+	/**
+	 *  The sets this device knows, or only the installed ones in the order they were installed; 50 when no limit is said.
+	 *  `search` looks in titles, descriptions, authors and shortcodes.
+	 */
+	emojiSets: (scopeId: U64Text, installedOnly: boolean, search: string | null, limit: number | null, options?: InvokeOptions) => typedError<EmojiSet_Serialize[], OpenError>(__TAURI_INVOKE("emoji_sets", { scopeId, installedOnly, search, limit }, options)),
+	/**  A set this device knows, by its coordinate or `naddr`. */
+	emojiSet: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<EmojiSet_Serialize | null, OpenError>(__TAURI_INVOKE("emoji_set", { scopeId, coordinate }, options)),
+	/**  Reads the 60 latest sets from relays, or those of the author `search` names. Text only, no picture. */
+	syncEmojiSets: (scopeId: U64Text, search: string | null, options?: InvokeOptions) => typedError<EmojiSetSyncResult, OpenError>(__TAURI_INVOKE("sync_emoji_sets", { scopeId, search }, options)),
+	/**  Reads a set from relays, by its coordinate or `naddr`. Text only, no picture. */
+	fetchEmojiSet: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<EmojiSet_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set", { scopeId, input }, options)),
+	/**  Reads the account's own emoji list and the sets it names from relays. Text only, no picture. */
+	userEmojiList: (scopeId: U64Text, options?: InvokeOptions) => typedError<UserEmojiList_Serialize, OpenError>(__TAURI_INVOKE("user_emoji_list", { scopeId }, options)),
+	/**
+	 *  Downloads and stores every emoji of the version the user was shown. Their hosts see the user's address, so only after the
+	 *  user asked to install. `EmojiSetChanged` when another version is known now. `installId` is a name of this install's own,
+	 *  for its progress and to cancel it: it is `EmojiSetInstallCancelled` then, and what was installed before stays.
+	 */
+	installEmojiSet: (scopeId: U64Text, installId: string, coordinate: string, expectedEventIdHex: string, options?: InvokeOptions) => typedError<EmojiSetInstallResult_Serialize, OpenError>(__TAURI_INVOKE("install_emoji_set", { scopeId, installId, coordinate, expectedEventIdHex }, options)),
+	/**  How far an install is. None when it is not under way. */
+	emojiSetInstallProgress: (scopeId: U64Text, installId: string, options?: InvokeOptions) => typedError<EmojiSetInstallProgress | null, OpenError>(__TAURI_INVOKE("emoji_set_install_progress", { scopeId, installId }, options)),
+	/**  Cancels an install. One that is not under way is no error, and one that is storing already succeeds. */
+	cancelEmojiSetInstall: (scopeId: U64Text, installId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_emoji_set_install", { scopeId, installId }, options)),
+	/**  Removes an installed set and its pictures. Whether it was installed. */
+	uninstallEmojiSet: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("uninstall_emoji_set", { scopeId, coordinate }, options)),
+	/**
+	 *  Fetches and checks one emoji of the version shown, for the web view. Its host sees the user's address, so only after the
+	 *  user opened the set. Nothing is stored.
+	 */
+	fetchEmojiSetAsset: (scopeId: U64Text, coordinate: string, expectedEventIdHex: string, shortcode: string, options?: InvokeOptions) => typedError<EmojiSetAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set_asset", { scopeId, coordinate, expectedEventIdHex, shortcode }, options)),
+	/**  The same for the set's cover. `EmojiSetNotFound` when it has none. */
+	fetchEmojiSetCover: (scopeId: U64Text, coordinate: string, expectedEventIdHex: string, options?: InvokeOptions) => typedError<EmojiSetAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_emoji_set_cover", { scopeId, coordinate, expectedEventIdHex }, options)),
+	/**  Every installed emoji, for a picker. */
+	installedCustomEmoji: (scopeId: U64Text, options?: InvokeOptions) => typedError<InstalledCustomEmoji_Serialize[], OpenError>(__TAURI_INVOKE("installed_custom_emoji", { scopeId }, options)),
+	/**  Reads and checks the stored picture of an installed emoji, for the web view. Never the network. */
+	readInstalledCustomEmoji: (scopeId: U64Text, coordinate: string, shortcode: string, options?: InvokeOptions) => typedError<InstalledCustomEmojiAsset_Serialize, OpenError>(__TAURI_INVOKE("read_installed_custom_emoji", { scopeId, coordinate, shortcode }, options)),
 	/**  Looks up the people picked so far, so that creating the group is faster. Reserves nothing: creating looks again. */
 	prewarmGroupMemberKeyPackages: (scopeId: U64Text, memberRefs: string[], options?: InvokeOptions) => typedError<MemberKeyPackagePrewarmSummary, OpenError>(__TAURI_INVOKE("prewarm_group_member_key_packages", { scopeId, memberRefs }, options)),
 	/**
@@ -184,6 +220,48 @@ export const commands = {
 	 *  the chat.
 	 */
 	markTimelineMessageRead: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("mark_timeline_message_read", { scopeId, groupIdHex, messageIdHex }, options)),
+	/**
+	 *  Replaces the text of an own message for everybody. `InvalidEditTarget`, and nothing is sent, when it is not an available
+	 *  chat message of this account.
+	 */
+	editMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, content: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("edit_message", { scopeId, groupIdHex, targetMessageIdHex, content }, options)),
+	/**  Marks a message as deleted for the whole group. Not for a send that failed: that is discarded. */
+	deleteMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("delete_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
+	/**  Adds a reaction: at most 64 characters, without control characters. */
+	reactToMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("react_to_message", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
+	/**  Takes all of the account's reactions to a message back. */
+	unreactFromMessage: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("unreact_from_message", { scopeId, groupIdHex, targetMessageIdHex }, options)),
+	/**
+	 *  Takes the account's reactions with exactly this emoji back. `ReactionNotFound` when this device knows none: look at the
+	 *  message again, since other devices may not have caught up.
+	 */
+	unreactFromMessageMatching: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, emoji: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("unreact_from_message_matching", { scopeId, groupIdHex, targetMessageIdHex, emoji }, options)),
+	/**
+	 *  Tries again to publish what the group has pending, without a new message. `published` 0: nothing was pending, or it still
+	 *  fails.
+	 */
+	retryGroupConvergence: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("retry_group_convergence", { scopeId, groupIdHex }, options)),
+	/**  Everybody who reacted, in order of time. None for a message that is gone, hidden, deleted or did not reach the group. */
+	messageReactions: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<TimelineUserReaction[], OpenError>(__TAURI_INVOKE("message_reactions", { scopeId, groupIdHex, messageIdHex }, options)),
+	/**
+	 *  The accepted versions of an edited message, 1 to 100 of them. For older ones, both `before` fields come from the first
+	 *  version there is.
+	 */
+	messageEditHistory: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, beforeEditedAt: number | null, beforeMessageIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<TimelineEditHistoryPage, OpenError>(__TAURI_INVOKE("message_edit_history", { scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit }, options)),
+	/**
+	 *  Messages that were searched for, or a page of them: the last 50 that match, or as many as `limit` says, at most 200. For
+	 *  screens that are not a conversation; those open a window.
+	 */
+	timelineMessages: (scopeId: U64Text, query: TimelineMessageQuery_Deserialize, options?: InvokeOptions) => typedError<TimelinePage_Serialize, OpenError>(__TAURI_INVOKE("timeline_messages", { scopeId, query }, options)),
+	/**  Sets how long messages are kept, in seconds; 0 turns it off. For everybody in the group, and only an admin can. */
+	updateMessageRetention: (scopeId: U64Text, groupIdHex: string, disappearingMessageSecs: number, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("update_message_retention", { scopeId, groupIdHex, disappearingMessageSecs }, options)),
+	/**  Wipes what expired in a group from this device. */
+	secureDeleteExpired: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SecureDeleteExpiredResult, OpenError>(__TAURI_INVOKE("secure_delete_expired", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Wipes what expired in all the account's groups, as the app does every 30 seconds. What is unread or only just expired
+	 *  waits.
+	 */
+	sweepExpiredRetention: (scopeId: U64Text, options?: InvokeOptions) => typedError<RetentionSweepReport_Serialize, OpenError>(__TAURI_INVOKE("sweep_expired_retention", { scopeId }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -317,6 +395,36 @@ export const commands = {
 	/**  Forgets the pictures MDK keeps for the account, and the profile pictures in memory. */
 	clearAvatarCache: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("clear_avatar_cache", { scopeId }, options)),
 	/**
+	 *  Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
+	 *  `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
+	 */
+	createPoll: (scopeId: U64Text, groupIdHex: string, question: string, options: string[], pollType: PollType, endsAt: number | null, messageTags: string[][], _options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("create_poll", { scopeId, groupIdHex, question, options, pollType, endsAt, messageTags }, _options)),
+	/**  Votes in an open poll, or replaces what the account voted for. At least one option; only one of a `singleChoice` poll. */
+	castPollVote: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, optionIds: string[], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("cast_poll_vote", { scopeId, groupIdHex, pollEventIdHex, optionIds }, options)),
+	/**
+	 *  Who votes for what, 1 to 100 votes. For more, both `after` fields come from the last vote there is. Blocked people are in
+	 *  it, since the tally counts them. Nothing for a message that is hidden, deleted or no poll.
+	 */
+	pollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, afterVotedAt: number | null, afterVoterAccountIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<PollVotePage, OpenError>(__TAURI_INVOKE("poll_votes", { scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit }, options)),
+	/**  Sends a sticker of a pack this device knows. `messageTags` are others, such as a reply's `e`. */
+	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, messageTags }, options)),
+	/**  The packs this device knows, or only the installed ones; 50 when no limit is said. */
+	stickerPacks: (scopeId: U64Text, installedOnly: boolean, search: string | null, limit: number | null, options?: InvokeOptions) => typedError<StickerPack_Serialize[], OpenError>(__TAURI_INVOKE("sticker_packs", { scopeId, installedOnly, search, limit }, options)),
+	/**  A pack this device knows, by its coordinate, `naddr` or link. */
+	stickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<StickerPack_Serialize | null, OpenError>(__TAURI_INVOKE("sticker_pack", { scopeId, input }, options)),
+	/**  A link to a pack, made without the network. */
+	stickerPackShareLink: (scopeId: U64Text, coordinate: string, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("sticker_pack_share_link", { scopeId, coordinate }, options)),
+	/**  Reads the latest packs and the account's installed ones from relays, and publishes installs that are owed. */
+	syncStickerPacks: (scopeId: U64Text, options?: InvokeOptions) => typedError<StickerSyncResult, OpenError>(__TAURI_INVOKE("sync_sticker_packs", { scopeId }, options)),
+	/**  Reads a pack from relays, by its coordinate, `naddr` or link. */
+	fetchStickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<StickerPack_Serialize, OpenError>(__TAURI_INVOKE("fetch_sticker_pack", { scopeId, input }, options)),
+	/**  Installs a pack. One this device knows is installed without a connection too, and published later. */
+	installStickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<StickerPack_Serialize, OpenError>(__TAURI_INVOKE("install_sticker_pack", { scopeId, input }, options)),
+	/**  Removes an installed pack. */
+	uninstallStickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("uninstall_sticker_pack", { scopeId, input }, options)),
+	/**  Fetches and checks the picture of exactly this sticker, for the web view. */
+	fetchStickerAsset: (scopeId: U64Text, stickerRef: StickerRef, options?: InvokeOptions) => typedError<StickerAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_sticker_asset", { scopeId, stickerRef }, options)),
+	/**
 	 *  Makes an account on this device the active one, after everything the previous one had open is closed. The account
 	 *  that is active already keeps its scope.
 	 */
@@ -334,6 +442,7 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
@@ -1502,6 +1611,154 @@ export type DiscardFailedSendResult = {
 	erasurePending: boolean,
 };
 
+/**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
+export type EmojiSet = EmojiSet_Serialize | EmojiSet_Deserialize;
+
+/**
+ *  A picture of a set that was fetched to be looked at: the web view can show `pictureId`. `shortcode` is null for the
+ *  cover. It is not stored.
+ */
+export type EmojiSetAsset = EmojiSetAsset_Serialize | EmojiSetAsset_Deserialize;
+
+/**
+ *  A picture of a set that was fetched to be looked at: the web view can show `pictureId`. `shortcode` is null for the
+ *  cover. It is not stored.
+ */
+export type EmojiSetAsset_Deserialize = {
+	setCoordinate: string,
+	shortcode?: string | null,
+	mime: string,
+	width: number,
+	height: number,
+	frames: number,
+	pictureId: string,
+};
+
+/**
+ *  A picture of a set that was fetched to be looked at: the web view can show `pictureId`. `shortcode` is null for the
+ *  cover. It is not stored.
+ */
+export type EmojiSetAsset_Serialize = {
+	setCoordinate: string,
+	shortcode: string | null,
+	mime: string,
+	width: number,
+	height: number,
+	frames: number,
+	pictureId: string,
+};
+
+/**  An emoji of a set. Show the host of `url` to say where pictures come from; only `fetchEmojiSetAsset` loads it. */
+export type EmojiSetEmoji = {
+	shortcode: string,
+	url: string,
+};
+
+/**  How far an install is. `totalEmoji` is 0 until it has read the set. */
+export type EmojiSetInstallProgress = {
+	/**  Stored, skipped or given up on. */
+	completedEmoji: number,
+	totalEmoji: number,
+	transferredBytes: number,
+};
+
+export type EmojiSetInstallResult = EmojiSetInstallResult_Serialize | EmojiSetInstallResult_Deserialize;
+
+export type EmojiSetInstallResult_Deserialize = {
+	set: EmojiSet_Deserialize,
+	installedCount: number,
+	/**  First those that were dropped when the set was read. */
+	skipped: EmojiSkip_Deserialize[],
+};
+
+export type EmojiSetInstallResult_Serialize = {
+	set: EmojiSet_Serialize,
+	installedCount: number,
+	/**  First those that were dropped when the set was read. */
+	skipped: EmojiSkip_Serialize[],
+};
+
+export type EmojiSetSyncResult = {
+	discovered: number,
+	updated: number,
+	/**  Every relay answered in full. */
+	complete: boolean,
+};
+
+/**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
+export type EmojiSet_Deserialize = {
+	coordinate: string,
+	kind: number,
+	authorPubkeyHex: string,
+	identifier: string,
+	/**  Which version this is. Fetching its pictures and installing take it. */
+	eventIdHex: string,
+	createdAt: number,
+	title?: string | null,
+	description?: string | null,
+	/**  To say where it comes from; only `fetchEmojiSetCover` loads it. */
+	imageUrl?: string | null,
+	emoji: EmojiSetEmoji[],
+	/**  At most 64; `skippedCount` counts all. */
+	skipped: EmojiSkip_Deserialize[],
+	skippedCount: number,
+	installed?: InstalledEmojiSetState | null,
+};
+
+/**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
+export type EmojiSet_Serialize = {
+	coordinate: string,
+	kind: number,
+	authorPubkeyHex: string,
+	identifier: string,
+	/**  Which version this is. Fetching its pictures and installing take it. */
+	eventIdHex: string,
+	createdAt: number,
+	title: string | null,
+	description: string | null,
+	/**  To say where it comes from; only `fetchEmojiSetCover` loads it. */
+	imageUrl: string | null,
+	emoji: EmojiSetEmoji[],
+	/**  At most 64; `skippedCount` counts all. */
+	skipped: EmojiSkip_Serialize[],
+	skippedCount: number,
+	installed: InstalledEmojiSetState | null,
+};
+
+/**  An emoji that was skipped. `position` is there for one dropped when the set was read, `shortcode` when it is valid. */
+export type EmojiSkip = EmojiSkip_Serialize | EmojiSkip_Deserialize;
+
+/**  Why an emoji of a set is not offered or was not installed. */
+export type EmojiSkipReason = 
+/**  Not 1 to 64 ASCII letters, digits, `-` and `_`. */
+"invalidShortcode" | 
+/**  Not a public HTTPS address. */
+"invalidUrl" | 
+/**  An earlier one has the shortcode. */
+"duplicate" | 
+/**  Past the number or the bytes a set may have. */
+"overCap" | "downloadFailed" | 
+/**  Over 4 MiB, 4096 px per side or 200 frames. */
+"tooLarge" | 
+/**  Not PNG, GIF, WebP or JPEG, or malformed. */
+"unsupportedImage" | 
+/**  The server called it something other than a picture. */
+"mimeMismatch";
+
+/**  An emoji that was skipped. `position` is there for one dropped when the set was read, `shortcode` when it is valid. */
+export type EmojiSkip_Deserialize = {
+	position?: number | null,
+	shortcode?: string | null,
+	reason: EmojiSkipReason,
+};
+
+/**  An emoji that was skipped. `position` is there for one dropped when the set was read, `shortcode` when it is valid. */
+export type EmojiSkip_Serialize = {
+	position: number | null,
+	shortcode: string | null,
+	reason: EmojiSkipReason,
+};
+
 export type EncryptedMediaVersion = "v1" | "v2";
 
 /**  Unix milliseconds. JavaScript counts them exactly. */
@@ -2102,6 +2359,70 @@ export type InitialGroupImage_Serialize = {
 	thumbhash: string | null,
 };
 
+/**  An installed emoji, for a picker. */
+export type InstalledCustomEmoji = InstalledCustomEmoji_Serialize | InstalledCustomEmoji_Deserialize;
+
+/**  An installed emoji whose picture was read and checked: the web view can show `pictureId`. */
+export type InstalledCustomEmojiAsset = InstalledCustomEmojiAsset_Serialize | InstalledCustomEmojiAsset_Deserialize;
+
+/**  An installed emoji whose picture was read and checked: the web view can show `pictureId`. */
+export type InstalledCustomEmojiAsset_Deserialize = {
+	emoji: InstalledCustomEmoji_Deserialize,
+	pictureId: string,
+};
+
+/**  An installed emoji whose picture was read and checked: the web view can show `pictureId`. */
+export type InstalledCustomEmojiAsset_Serialize = {
+	emoji: InstalledCustomEmoji_Serialize,
+	pictureId: string,
+};
+
+/**  An installed emoji, for a picker. */
+export type InstalledCustomEmoji_Deserialize = {
+	setCoordinate: string,
+	setTitle?: string | null,
+	authorPubkeyHex: string,
+	shortcode: string,
+	mime: string,
+	width: number,
+	height: number,
+	frames: number,
+	/**  Of the stored bytes, fixed when it was installed. */
+	sha256: string,
+	byteLen: number,
+	/**  Another installed set has this shortcode too. The screen decides. */
+	shortcodeCollision: boolean,
+};
+
+/**  An installed emoji, for a picker. */
+export type InstalledCustomEmoji_Serialize = {
+	setCoordinate: string,
+	setTitle: string | null,
+	authorPubkeyHex: string,
+	shortcode: string,
+	mime: string,
+	width: number,
+	height: number,
+	frames: number,
+	/**  Of the stored bytes, fixed when it was installed. */
+	sha256: string,
+	byteLen: number,
+	/**  Another installed set has this shortcode too. The screen decides. */
+	shortcodeCollision: boolean,
+};
+
+/**  What is installed of a set. */
+export type InstalledEmojiSetState = {
+	/**  The version that was installed. */
+	eventIdHex: string,
+	createdAt: number,
+	installedAt: number,
+	emojiCount: number,
+	byteLen: number,
+	/**  Another version is known; installing again takes it. */
+	updateAvailable: boolean,
+};
+
 /**  `summary` is none when nobody could be added: nothing was changed. */
 export type InviteMembersResult = InviteMembersResult_Serialize | InviteMembersResult_Deserialize;
 
@@ -2398,6 +2719,12 @@ export type MessageDraftAttachmentInput =
 /**  One Nostr tag of a message, such as `["e", "<id>"]`. */
 export type MessageTag = {
 	values: string[],
+};
+
+/**  Messages of these groups expired and are gone. MDK does not tell open windows: open those over the groups again. */
+export type MessagesExpired = {
+	accountIdHex: string,
+	groupIdsHex: string[],
 };
 
 /**  Why a completed KeyPackage lookup found nothing to invite. It describes the searched relays only. */
@@ -2812,6 +3139,19 @@ export type PollProjection_Serialize = {
 
 export type PollType = "singleChoice" | "multipleChoice";
 
+/**  What a person votes for: their latest valid answer, as the poll's tally counts it. */
+export type PollVote = {
+	voterAccountIdHex: string,
+	optionIds: string[],
+	votedAt: number,
+};
+
+/**  Votes in order of `votedAt` and then the voter. The next page comes after the last vote. */
+export type PollVotePage = {
+	votes: PollVote[],
+	hasMoreAfter: boolean,
+};
+
 export type PresentationResolution = "cached" | "lastKnown" | "fallback";
 
 export type PresentationSource = "group" | "peerProfile" | "peerFallback" | "groupFallback" | "unknownFallback";
@@ -3008,6 +3348,47 @@ export type RestoredAccount_Serialize = {
 	next: AccountNext,
 };
 
+export type RetentionSweepGroupOutcome = RetentionSweepGroupOutcome_Serialize | RetentionSweepGroupOutcome_Deserialize;
+
+export type RetentionSweepGroupOutcome_Deserialize = {
+	groupIdHex: string,
+	status: RetentionSweepStatus,
+	prunedMessages: number,
+	secretsDeleted: number,
+	mediaCiphertextSha256: string[],
+	/**  What kind of failure, without private data. */
+	failureKind?: string | null,
+};
+
+export type RetentionSweepGroupOutcome_Serialize = {
+	groupIdHex: string,
+	status: RetentionSweepStatus,
+	prunedMessages: number,
+	secretsDeleted: number,
+	mediaCiphertextSha256: string[],
+	/**  What kind of failure, without private data. */
+	failureKind: string | null,
+};
+
+/**  The groups with a timer. One without is not in it. */
+export type RetentionSweepReport = RetentionSweepReport_Serialize | RetentionSweepReport_Deserialize;
+
+/**  The groups with a timer. One without is not in it. */
+export type RetentionSweepReport_Deserialize = {
+	groups: RetentionSweepGroupOutcome_Deserialize[],
+};
+
+/**  The groups with a timer. One without is not in it. */
+export type RetentionSweepReport_Serialize = {
+	groups: RetentionSweepGroupOutcome_Serialize[],
+};
+
+export type RetentionSweepStatus = "noExpiredMessages" | "pruned" | 
+/**  Something expired within the last seconds. Clocks differ, so it waits. */
+"deferredClockSkew" | 
+/**  Something that expired is unread. */
+"deferredUnread" | "failed";
+
 export type RuntimeError = {
 	code: RuntimeErrorCode,
 };
@@ -3084,6 +3465,16 @@ export type ScopeErrorCode =
 
 /**  A private key, raw or encrypted. Show it for a moment and let go of it. */
 export type SecretText = string;
+
+/**  What a secure deletion removed here. */
+export type SecureDeleteExpiredResult = {
+	prunedMessages: number,
+	secretsDeleted: number,
+	/**  The encrypted files of what was removed, for whatever keeps decrypted ones. */
+	mediaCiphertextSha256: string[],
+	/**  Not yet wiped from the database's log. The next secure deletion in the group does that. */
+	erasurePending: boolean,
+};
 
 export type SelectedAvatar = SelectedAvatar_Serialize | SelectedAvatar_Deserialize;
 
@@ -3273,10 +3664,93 @@ export type SignedOutAccount_Serialize = {
 	next: AccountNext,
 };
 
+export type Sticker = Sticker_Serialize | Sticker_Deserialize;
+
+/**  A sticker whose picture was fetched and checked: the web view can show `pictureId`. */
+export type StickerAsset = StickerAsset_Serialize | StickerAsset_Deserialize;
+
+/**  A sticker whose picture was fetched and checked: the web view can show `pictureId`. */
+export type StickerAsset_Deserialize = {
+	sticker: Sticker_Deserialize,
+	pictureId: string,
+};
+
+/**  A sticker whose picture was fetched and checked: the web view can show `pictureId`. */
+export type StickerAsset_Serialize = {
+	sticker: Sticker_Serialize,
+	pictureId: string,
+};
+
+export type StickerPack = StickerPack_Serialize | StickerPack_Deserialize;
+
+export type StickerPack_Deserialize = {
+	coordinate: string,
+	authorPubkeyHex: string,
+	identifier: string,
+	eventIdHex: string,
+	createdAt: number,
+	title: string,
+	description?: string | null,
+	cover?: Sticker_Deserialize | null,
+	stickers: Sticker_Deserialize[],
+	license?: string | null,
+	installed: boolean,
+};
+
+export type StickerPack_Serialize = {
+	coordinate: string,
+	authorPubkeyHex: string,
+	identifier: string,
+	eventIdHex: string,
+	createdAt: number,
+	title: string,
+	description: string | null,
+	cover: Sticker_Serialize | null,
+	stickers: Sticker_Serialize[],
+	license: string | null,
+	installed: boolean,
+};
+
 export type StickerRef = {
 	packCoordinate: string,
 	shortcode: string,
 	plaintextSha256: string,
+};
+
+export type StickerSyncResult = {
+	discovered: number,
+	updated: number,
+	installed: number,
+	/**  Installs and removals that relays do not know yet. */
+	pendingOperations: number,
+};
+
+export type Sticker_Deserialize = {
+	packCoordinate: string,
+	shortcode: string,
+	/**  Where it is from. Not to be loaded: `fetchStickerAsset` checks what comes. */
+	url: string,
+	/**  The hash a `StickerRef` carries. */
+	plaintextSha256: string,
+	mime: string,
+	width?: number | null,
+	height?: number | null,
+	alt?: string | null,
+	emoji?: string | null,
+};
+
+export type Sticker_Serialize = {
+	packCoordinate: string,
+	shortcode: string,
+	/**  Where it is from. Not to be loaded: `fetchStickerAsset` checks what comes. */
+	url: string,
+	/**  The hash a `StickerRef` carries. */
+	plaintextSha256: string,
+	mime: string,
+	width: number | null,
+	height: number | null,
+	alt: string | null,
+	emoji: string | null,
 };
 
 /**  What comes over a subscription's channel, in order. `ended` is the last. */
@@ -3295,10 +3769,23 @@ export type TimelineAttachmentFilter =
 /**  Any attachment, but at least one. */
 "attachment";
 
+/**  Versions, oldest first. The first page has the latest ones; the next one comes before its first version. */
+export type TimelineEditHistoryPage = {
+	versions: TimelineEditVersion[],
+	hasMoreBefore: boolean,
+};
+
 export type TimelineEditSummary = {
 	editCount: number,
 	latestEditMessageIdHex: string,
 	editedAt: number,
+};
+
+/**  One version of a message that was edited. */
+export type TimelineEditVersion = {
+	messageIdHex: string,
+	editedAt: number,
+	plaintext: string,
 };
 
 /**  A search for messages, or a page of them. Times are Unix seconds. */
@@ -3444,6 +3931,23 @@ export type TimelineMessageRecord_Serialize = {
 	historyImportProvenance: HistoryImportProvenance | null,
 };
 
+/**  A page of messages, oldest first. The flags speak of what is stored here. */
+export type TimelinePage = TimelinePage_Serialize | TimelinePage_Deserialize;
+
+/**  A page of messages, oldest first. The flags speak of what is stored here. */
+export type TimelinePage_Deserialize = {
+	messages: TimelineMessageRecord_Deserialize[],
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
+};
+
+/**  A page of messages, oldest first. The flags speak of what is stored here. */
+export type TimelinePage_Serialize = {
+	messages: TimelineMessageRecord_Serialize[],
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
+};
+
 /**  The message a reply quotes. */
 export type TimelineReplyPreview = TimelineReplyPreview_Serialize | TimelineReplyPreview_Deserialize;
 
@@ -3488,8 +3992,44 @@ export type TimelineThreadRef = {
 	parentMessageIdHex: string,
 };
 
+/**  Who reacted with what. A person has one for each emoji, the latest. */
+export type TimelineUserReaction = {
+	reactionMessageIdHex: string,
+	targetMessageIdHex: string,
+	sender: string,
+	emoji: string,
+	reactedAt: number,
+};
+
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
 export type U64Text = string;
+
+/**  The account's own list, as suggestions. MDK never changes or publishes it. */
+export type UserEmojiList = UserEmojiList_Serialize | UserEmojiList_Deserialize;
+
+/**  The account's own list, as suggestions. MDK never changes or publishes it. */
+export type UserEmojiList_Deserialize = {
+	/**  None: no relay has a list. */
+	eventIdHex?: string | null,
+	createdAt?: number | null,
+	ownEmoji?: EmojiSet_Deserialize | null,
+	sets: EmojiSet_Deserialize[],
+	missingSetCoordinates: string[],
+	/**  When false, a missing set may exist. */
+	complete: boolean,
+};
+
+/**  The account's own list, as suggestions. MDK never changes or publishes it. */
+export type UserEmojiList_Serialize = {
+	/**  None: no relay has a list. */
+	eventIdHex: string | null,
+	createdAt: number | null,
+	ownEmoji: EmojiSet_Serialize | null,
+	sets: EmojiSet_Serialize[],
+	missingSetCoordinates: string[],
+	/**  When false, a missing set may exist. */
+	complete: boolean,
+};
 
 /**  A profile (Nostr kind 0). */
 export type UserProfile = UserProfile_Serialize | UserProfile_Deserialize;

@@ -137,7 +137,7 @@ impl Kit {
         .await
     }
 
-    async fn mark_read(&self, group: String, id: &str) -> Result<Value, OpenError> {
+    pub(super) async fn mark_read(&self, group: String, id: &str) -> Result<Value, OpenError> {
         mark_timeline_message_read(
             self.scope_id(),
             group,
@@ -150,7 +150,7 @@ impl Kit {
     }
 
     /// Another account of this runtime, and a group it invited the first one to.
-    async fn invited(&self) -> (String, GroupId) {
+    pub(super) async fn invited(&self) -> (String, GroupId) {
         let lease = self.owner.lease().expect("lease");
         let account = &self.scope.account().account_id_hex;
         let relays = vec![TransportEndpoint(self._relay.url().to_owned())];
