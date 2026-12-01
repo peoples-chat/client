@@ -16,6 +16,13 @@ export const en = {
   "nav.profile": "Your profile",
   "nav.sections": "Sections",
   "nav.settings-and-profile": "Settings and profile",
+  "runtime-error.account-busy": "This account is still catching up. Try again in a moment.",
+  "runtime-error.busy": "peoples.chat is still finishing another secure background operation. Please try again.",
+  "runtime-error.keystore": "The account keystore is unavailable right now.",
+  "runtime-error.other": "Please try again.",
+  "runtime-error.storage-full": "This device is out of storage. Free up some space and try again.",
+  "runtime-error.storage-root": "The storage folder could not be created.",
+  "runtime-error.unavailable": "The secure runtime isn't ready yet. Try again in a moment.",
   "settings.title": "Settings",
   "settings.version": "Version {version}, MDK {mdkVersion}",
 } as const;

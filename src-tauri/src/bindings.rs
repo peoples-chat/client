@@ -3,7 +3,7 @@
 
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{commands, error::CommandError, events, ipc};
+use crate::{commands, error::CommandError, events, ipc, runtime};
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
 /// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
@@ -25,7 +25,10 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .error_handling(ErrorHandlingMode::Result)
         .typed_error_impl(TYPED_ERROR)
         .commands(commands::all())
-        .events(collect_events![events::AppFocusChanged])
+        .events(collect_events![
+            events::AppFocusChanged,
+            runtime::RuntimeStateChanged,
+        ])
         // What the next areas need on both sides, before a command uses it.
         .typ::<ipc::SelfMembership>()
         .typ::<ipc::MessageTag>()

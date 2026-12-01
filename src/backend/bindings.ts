@@ -8,6 +8,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
+	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
+	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
+	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
 	/**  The person named by a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link. */
 	normalizeMemberRef: (memberRef: string, options?: InvokeOptions) => typedError<MemberRef, CommandError>(__TAURI_INVOKE("normalize_member_ref", { memberRef }, options)),
 };
@@ -15,6 +19,7 @@ export const commands = {
 /** Events */
 export const events = {
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 };
 
 /* Constants */
@@ -238,6 +243,72 @@ export type OversizedArtifact =
 "applicationMessage" | 
 /**  Any other transport event. */
 "other";
+
+export type RuntimeError = {
+	code: RuntimeErrorCode,
+};
+
+/**  Names shared with MarmotKit's errors mean what they mean there. */
+export type RuntimeErrorCode = 
+/**  Another process or runtime owns the storage root. */
+"runtimeBusy" | 
+/**  The root stayed owned for the whole retry window. */
+"runtimeOwnershipContention" | 
+/**  The runtime is starting, suspended or closed. */
+"runtimeUnavailable" | 
+/**  The runtime is shutting down. */
+"runtimeStopping" | "accountSessionBusy" | "accountWorkerBusy" | 
+/**  The platform keychain is locked or missing. */
+"keystoreUnavailable" | "storageBusy" | "storageClosed" | "storageFull" | 
+/**  The storage root cannot be found or created, or is not a directory. */
+"storageRootUnavailable" | "io" | 
+/**  Anything else. */
+"runtime";
+
+export type RuntimePhase = 
+/**  Being opened and started. */
+"starting" | 
+/**  Local data can be read and changed. Relays may still be connecting. */
+"running" | 
+/**  Closing for the background. Nothing new is admitted. */
+"suspending" | 
+/**  Closed for the background; the next foreground opens it again. */
+"suspended" | 
+/**  Could not start. Only an explicit retry tries again. */
+"failed" | 
+/**  Closed for good: the app is exiting. */
+"closed";
+
+export type RuntimeState = RuntimeState_Serialize | RuntimeState_Deserialize;
+
+/**  The runtime's state changed. */
+export type RuntimeStateChanged = RuntimeStateChanged_Serialize | RuntimeStateChanged_Deserialize;
+
+/**  The runtime's state changed. */
+export type RuntimeStateChanged_Deserialize = {
+	state: RuntimeState_Deserialize,
+};
+
+/**  The runtime's state changed. */
+export type RuntimeStateChanged_Serialize = {
+	state: RuntimeState_Serialize,
+};
+
+export type RuntimeState_Deserialize = {
+	phase: RuntimePhase,
+	/**  How many times the runtime has started. A result from an older generation is out of date. */
+	generation: number,
+	/**  Why the phase is `failed`. */
+	error?: RuntimeError | null,
+};
+
+export type RuntimeState_Serialize = {
+	phase: RuntimePhase,
+	/**  How many times the runtime has started. A result from an older generation is out of date. */
+	generation: number,
+	/**  Why the phase is `failed`. */
+	error: RuntimeError | null,
+};
 
 /**  The account's own membership in a group. */
 export type SelfMembership = "member" | 

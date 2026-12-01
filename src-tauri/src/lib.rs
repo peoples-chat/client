@@ -21,6 +21,7 @@ pub fn run() {
         .invoke_handler(bindings.invoke_handler())
         .setup(move |app| {
             bindings.mount_events(app);
+            runtime::launch::launch(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -29,6 +30,11 @@ pub fn run() {
                 let _ = AppFocusChanged { focused: *focused }.emit(window);
             }
         })
-        .run(tauri::generate_context!())
-        .expect("start peoples.chat");
+        .build(tauri::generate_context!())
+        .expect("start peoples.chat")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                runtime::launch::exit(app);
+            }
+        });
 }

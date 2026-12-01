@@ -1,0 +1,497 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The owner's rules, over a scripted host and a paused clock.
+
+use std::collections::VecDeque;
+
+use tokio::{sync::Semaphore, time::Instant};
+
+use super::*;
+
+const BUSY: RuntimeError = RuntimeError::new(RuntimeErrorCode::RuntimeBusy);
+const STORAGE_BUSY: RuntimeError = RuntimeError::new(RuntimeErrorCode::StorageBusy);
+const KEYSTORE: RuntimeError = RuntimeError::new(RuntimeErrorCode::KeystoreUnavailable);
+const IO: RuntimeError = RuntimeError::new(RuntimeErrorCode::Io);
+const CONTENTION: RuntimeError = RuntimeError::new(RuntimeErrorCode::RuntimeOwnershipContention);
+const UNAVAILABLE: RuntimeError = RuntimeError::new(RuntimeErrorCode::RuntimeUnavailable);
+
+#[derive(Default)]
+struct Script {
+    opens: VecDeque<RuntimeError>,
+    starts: VecDeque<RuntimeError>,
+    /// What happened, in order: `open 1`, `start 1`, `close 1`. A failed open has no number.
+    log: Vec<String>,
+    opened: u32,
+}
+
+/// Fails as scripted, then succeeds. Holds `open`, `start` or `close` until its gate has a permit.
+#[derive(Clone)]
+struct FakeHost {
+    script: Arc<Mutex<Script>>,
+    open_gate: Arc<Semaphore>,
+    start_gate: Arc<Semaphore>,
+    close_gate: Arc<Semaphore>,
+}
+
+impl FakeHost {
+    fn new() -> Self {
+        let free = || Arc::new(Semaphore::new(1_000));
+        Self {
+            script: Arc::default(),
+            open_gate: free(),
+            start_gate: free(),
+            close_gate: free(),
+        }
+    }
+
+    fn failing(opens: Vec<RuntimeError>, starts: Vec<RuntimeError>) -> Self {
+        let host = Self::new();
+        {
+            let mut script = host.script.lock().unwrap();
+            script.opens = opens.into();
+            script.starts = starts.into();
+        }
+        host
+    }
+
+    fn log(&self) -> Vec<String> {
+        self.script.lock().unwrap().log.clone()
+    }
+
+    fn count(&self, entry: &str) -> usize {
+        self.log()
+            .iter()
+            .filter(|line| line.starts_with(entry))
+            .count()
+    }
+
+    fn record(&self, entry: String) {
+        self.script.lock().unwrap().log.push(entry);
+    }
+}
+
+async fn pass(gate: &Semaphore) {
+    gate.acquire().await.expect("open gate").forget();
+}
+
+impl RuntimeHost for FakeHost {
+    type Runtime = u32;
+
+    async fn open(&self) -> Result<u32, RuntimeError> {
+        pass(&self.open_gate).await;
+        let mut script = self.script.lock().unwrap();
+        if let Some(error) = script.opens.pop_front() {
+            script.log.push("open".to_owned());
+            return Err(error);
+        }
+        script.opened += 1;
+        let id = script.opened;
+        script.log.push(format!("open {id}"));
+        Ok(id)
+    }
+
+    async fn start(&self, id: &u32) -> Result<(), RuntimeError> {
+        self.record(format!("start {id}"));
+        pass(&self.start_gate).await;
+        self.script
+            .lock()
+            .unwrap()
+            .starts
+            .pop_front()
+            .map_or(Ok(()), Err)
+    }
+
+    async fn close(&self, id: u32) {
+        pass(&self.close_gate).await;
+        self.record(format!("close {id}"));
+    }
+}
+
+fn owner(host: &FakeHost) -> RuntimeOwner<FakeHost> {
+    RuntimeOwner::new(host.clone())
+}
+
+/// Lets every other task run until it waits.
+async fn settle() {
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn spawn_start(
+    owner: &RuntimeOwner<FakeHost>,
+) -> tokio::task::JoinHandle<Result<RuntimeState, RuntimeError>> {
+    let owner = owner.clone();
+    tokio::spawn(async move { owner.start().await })
+}
+
+fn spawn_suspend(owner: &RuntimeOwner<FakeHost>) -> tokio::task::JoinHandle<()> {
+    let owner = owner.clone();
+    tokio::spawn(async move { owner.suspend().await })
+}
+
+#[tokio::test(start_paused = true)]
+async fn starts_once_and_hands_out_the_runtime() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    assert_eq!(owner.state(), RuntimeState::INITIAL);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+
+    let state = owner.start().await.expect("start");
+    assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+    assert_eq!(*owner.lease().expect("lease"), 1);
+
+    owner.start().await.expect("start again");
+    owner.resume().await.expect("resume");
+    assert_eq!(host.log(), ["open 1", "start 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_busy_root_is_tried_again_after_each_pause() {
+    let host = FakeHost::failing(vec![BUSY; 6], vec![]);
+    let begun = Instant::now();
+    owner(&host).start().await.expect("start");
+    assert_eq!(begun.elapsed(), Duration::from_millis(6_300));
+    assert_eq!(host.count("open"), 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_pauses_double_from_100_ms_to_3200_ms() {
+    let delays = RetryPolicy::default().delays;
+    assert_eq!(delays.first(), Some(&Duration::from_millis(100)));
+    assert_eq!(delays.last(), Some(&Duration::from_millis(3_200)));
+    assert!(delays.windows(2).all(|pair| pair[1] == pair[0] * 2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_root_busy_for_the_whole_window_is_contention() {
+    let host = FakeHost::failing(vec![BUSY; 7], vec![]);
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(CONTENTION));
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.state().error, Some(CONTENTION));
+    assert_eq!(host.count("open"), 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_transient_error_keeps_its_name_when_the_window_ends() {
+    let host = FakeHost::failing(vec![STORAGE_BUSY; 7], vec![]);
+    assert_eq!(owner(&host).start().await, Err(STORAGE_BUSY));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keystore_that_opens_after_unlock_is_waited_for() {
+    let host = FakeHost::failing(vec![KEYSTORE], vec![]);
+    let begun = Instant::now();
+    let state = owner(&host).start().await.expect("start");
+    assert_eq!(begun.elapsed(), Duration::from_millis(100));
+    assert_eq!((state.phase, state.error), (RuntimePhase::Running, None));
+    assert_eq!(host.log(), ["open", "open 1", "start 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keystore_error_on_start_closes_the_runtime_and_opens_a_new_one() {
+    let host = FakeHost::failing(vec![], vec![KEYSTORE]);
+    let begun = Instant::now();
+    let state = owner(&host).start().await.expect("start");
+    assert_eq!(begun.elapsed(), Duration::from_millis(100));
+    assert_eq!(state.phase, RuntimePhase::Running);
+    assert_eq!(
+        host.log(),
+        ["open 1", "start 1", "close 1", "open 2", "start 2"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keystore_unavailable_for_the_whole_window_keeps_its_name() {
+    let host = FakeHost::failing(vec![KEYSTORE; 7], vec![]);
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(KEYSTORE));
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.state().error, Some(KEYSTORE));
+    assert_eq!(host.count("open"), 7);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_that_lasts_is_not_tried_again() {
+    let host = FakeHost::failing(vec![IO], vec![]);
+    let owner = owner(&host);
+    let begun = Instant::now();
+    assert_eq!(owner.start().await, Err(IO));
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    assert_eq!(host.log(), ["open"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_transient_start_failure_closes_the_runtime_and_opens_a_new_one() {
+    let host = FakeHost::failing(vec![], vec![STORAGE_BUSY]);
+    let begun = Instant::now();
+    let state = owner(&host).start().await.expect("start");
+    assert_eq!(begun.elapsed(), Duration::from_millis(100));
+    assert_eq!(state.generation, 1);
+    assert_eq!(
+        host.log(),
+        ["open 1", "start 1", "close 1", "open 2", "start 2"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn start_failures_are_bounded_too() {
+    let host = FakeHost::failing(vec![], vec![BUSY; 7]);
+    assert_eq!(owner(&host).start().await, Err(BUSY));
+    assert_eq!((host.count("start"), host.count("close")), (7, 7));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_start_leaves_nothing_open_and_a_retry_builds_a_fresh_runtime() {
+    let host = FakeHost::failing(vec![], vec![IO]);
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(IO));
+    assert_eq!(host.log(), ["open 1", "start 1", "close 1"]);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+
+    let state = owner.start().await.expect("retry");
+    assert_eq!((state.phase, state.error), (RuntimePhase::Running, None));
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_waits_for_the_user_through_background_and_foreground() {
+    let host = FakeHost::failing(vec![IO], vec![]);
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(IO));
+    owner.suspend().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.resume().await, Err(IO));
+    assert_eq!(host.count("open"), 1);
+    owner.start().await.expect("the user retries");
+}
+
+#[tokio::test(start_paused = true)]
+async fn callers_that_come_during_a_start_share_its_outcome() {
+    let host = FakeHost::failing(vec![IO], vec![]);
+    let host = FakeHost {
+        open_gate: Arc::new(Semaphore::new(0)),
+        ..host
+    };
+    let owner = owner(&host);
+    let (first, second) = (spawn_start(&owner), spawn_start(&owner));
+    settle().await;
+    host.open_gate.add_permits(10);
+    assert_eq!(first.await.expect("join"), Err(IO));
+    assert_eq!(second.await.expect("join"), Err(IO));
+    assert_eq!(host.count("open"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn suspending_closes_and_resuming_starts_a_new_generation() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    owner.suspend().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+    owner.suspend().await;
+    assert_eq!(host.count("close"), 1);
+
+    let state = owner.resume().await.expect("resume");
+    assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 2));
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn suspending_waits_for_a_lease_and_admits_no_new_one() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let lease = owner.lease().expect("lease");
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Suspending);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+    assert_eq!(host.count("close"), 0);
+
+    let begun = Instant::now();
+    drop(lease);
+    suspending.await.expect("join");
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    assert_eq!(host.count("close"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lease_that_is_never_dropped_delays_suspension_by_two_seconds_only() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let lease = owner.lease().expect("lease");
+    let begun = Instant::now();
+    owner.suspend().await;
+    assert_eq!(begun.elapsed(), Duration::from_secs(2));
+    assert_eq!(host.count("close"), 1);
+
+    // Its late end does not disturb the next runtime.
+    owner.resume().await.expect("resume");
+    drop(lease);
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn coming_back_before_the_close_keeps_the_runtime() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let _lease = owner.lease().expect("lease");
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    let state = owner.resume().await.expect("resume");
+    suspending.await.expect("join");
+    assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+    assert_eq!(host.log(), ["open 1", "start 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn coming_back_during_the_close_waits_for_it_and_opens_again() {
+    let host = FakeHost {
+        close_gate: Arc::new(Semaphore::new(0)),
+        ..FakeHost::new()
+    };
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    let resuming = spawn_start(&owner);
+    settle().await;
+    assert_eq!(host.count("open"), 1);
+    host.close_gate.add_permits(1);
+    suspending.await.expect("join");
+    resuming.await.expect("join").expect("resume");
+    assert_eq!(
+        host.log(),
+        ["open 1", "start 1", "close 1", "open 2", "start 2"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn suspending_ends_a_start_that_is_waiting_to_try_again() {
+    let host = FakeHost::failing(vec![BUSY; 7], vec![]);
+    let owner = owner(&host);
+    let starting = spawn_start(&owner);
+    settle().await;
+    let begun = Instant::now();
+    owner.suspend().await;
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    assert_eq!(starting.await.expect("join"), Err(UNAVAILABLE));
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+    assert_eq!(owner.state().error, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_runtime_that_starts_after_the_app_left_is_closed() {
+    let host = FakeHost {
+        start_gate: Arc::new(Semaphore::new(0)),
+        ..FakeHost::new()
+    };
+    let owner = owner(&host);
+    let starting = spawn_start(&owner);
+    settle().await;
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    host.start_gate.add_permits(1);
+    assert_eq!(starting.await.expect("join"), Err(UNAVAILABLE));
+    suspending.await.expect("join");
+    assert_eq!(host.log(), ["open 1", "start 1", "close 1"]);
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+}
+
+#[tokio::test(start_paused = true)]
+async fn leaving_and_coming_back_during_a_start_ends_with_one_open_runtime() {
+    let host = FakeHost {
+        open_gate: Arc::new(Semaphore::new(0)),
+        ..FakeHost::new()
+    };
+    let owner = owner(&host);
+    let first = spawn_start(&owner);
+    settle().await;
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    let second = spawn_start(&owner);
+    settle().await;
+    host.open_gate.add_permits(10);
+    assert_eq!(first.await.expect("join"), Err(UNAVAILABLE));
+    suspending.await.expect("join");
+    second.await.expect("join").expect("start");
+    assert_eq!(owner.state().phase, RuntimePhase::Running);
+    assert_eq!(host.count("open") - host.count("close"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn something_the_user_asks_for_brings_the_runtime_back() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    owner.suspend().await;
+    assert_eq!(*owner.lease_for_user().await.expect("lease"), 2);
+    assert_eq!(*owner.lease_for_user().await.expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_shutting_down_nothing_opens_again() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    owner.shut_down().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Closed);
+    owner.suspend().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Closed);
+    assert_eq!(owner.start().await, Err(UNAVAILABLE));
+    assert_eq!(owner.lease_for_user().await.err(), Some(UNAVAILABLE));
+    assert_eq!(host.log(), ["open 1", "start 1", "close 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutting_down_a_failed_runtime_closes_it_for_good() {
+    let host = FakeHost::failing(vec![IO], vec![]);
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(IO));
+    owner.shut_down().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Closed);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_that_panics_is_a_failure() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    host.open_gate.close();
+    let error = RuntimeError::new(RuntimeErrorCode::Runtime);
+    assert_eq!(owner.start().await, Err(error));
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.state().error, Some(error));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_close_goes_on_when_its_caller_stops_waiting() {
+    let host = FakeHost {
+        close_gate: Arc::new(Semaphore::new(0)),
+        ..FakeHost::new()
+    };
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    suspending.abort();
+    host.close_gate.add_permits(1);
+    settle().await;
+    assert_eq!(host.count("close"), 1);
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+}
+
+#[tokio::test(start_paused = true)]
+async fn subscribers_see_the_latest_state() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    let mut states = owner.subscribe();
+    owner.start().await.expect("start");
+    states.changed().await.expect("a change");
+    assert_eq!(states.borrow_and_update().phase, RuntimePhase::Running);
+    owner.start().await.expect("start again");
+    assert!(!states.has_changed().expect("open channel"));
+}

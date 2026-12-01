@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! What the app does with the runtime at launch and exit.
+
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager};
+use tauri_specta::Event;
+
+use super::{AppRuntime, MarmotHost, RuntimeConfig, RuntimeOwner, RuntimeStateChanged};
+
+/// Puts the runtime in the app's hands, sends its state to the front end, and starts it.
+pub(crate) fn launch(app: &AppHandle) {
+    let owner: AppRuntime = RuntimeOwner::new(MarmotHost::new(
+        app.path().app_data_dir().ok(),
+        RuntimeConfig::production(),
+    ));
+    app.manage(owner.clone());
+    let mut states = owner.subscribe();
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while states.changed().await.is_ok() {
+            let state = *states.borrow_and_update();
+            // The only failure is a window that is closing, which needs no event.
+            let _ = RuntimeStateChanged { state }.emit(&handle);
+        }
+    });
+    tauri::async_runtime::spawn(async move {
+        // A failure is in the state.
+        let _ = owner.start().await;
+    });
+}
+
+/// How long the process waits for the runtime when it ends. MDK gives its own workers five seconds; after this the
+/// system releases what is left.
+const EXIT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Closes the runtime before the process ends.
+pub(crate) fn exit(app: &AppHandle) {
+    if let Some(owner) = app.try_state::<AppRuntime>() {
+        tauri::async_runtime::block_on(async {
+            let _ = tokio::time::timeout(EXIT_TIMEOUT, owner.shut_down()).await;
+        });
+    }
+}

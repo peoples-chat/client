@@ -9,12 +9,16 @@ export type {
   CommandError,
   MemberRef,
   MessageTag,
+  RuntimeError,
+  RuntimeErrorCode,
+  RuntimePhase,
   SelfMembership,
   TimelineMessageQuery_Deserialize as TimelineMessageQuery,
 } from "./bindings";
 export { errorCodes } from "./bindings";
 
 export type Commands = typeof commands;
+export type RuntimeState = Awaited<ReturnType<Commands["runtimeState"]>>;
 
 /** What a command that can fail answers: `{ status: "ok", data }` or `{ status: "error", error }`. It does not throw. */
 export type CommandResult<Data> = { status: "ok"; data: Data } | { status: "error"; error: CommandError };

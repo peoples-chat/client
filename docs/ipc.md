@@ -16,6 +16,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | Area | Commands |
 | --- | --- |
 | `app` | `appInfo()` |
+| `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |
 | The others | none yet |
 
@@ -27,6 +28,7 @@ main thread.
 | Event | Payload | When |
 | --- | --- | --- |
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
+| `runtimeStateChanged` | `{ state }` | The runtime's state changed: see [runtime.md](runtime.md) |
 
 ## Errors
 
