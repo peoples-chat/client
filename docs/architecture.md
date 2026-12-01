@@ -10,6 +10,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/backend/` | The boundary to the Rust side, and its fake. Nothing else imports `@tauri-apps/api` |
 | `src/app/` | The root: `session.ts` (starting, failed, signed in or not, the active account), `navigation.ts` (what is open), `screens.tsx` (which component is shown where) |
 | `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane, details; `layout.ts` says which fit |
+| `src/features/onboarding/` | Welcome and creating a profile, see [onboarding.md](onboarding.md) |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`bun run dev`, then `/tests/browser/gallery/index.html`) |
 | `src/app/theme/` | The theme the user chose: `useTheme()` |

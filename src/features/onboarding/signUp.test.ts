@@ -1,0 +1,607 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-iosTests/CreateIdentityOnboardingTests.swift
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSignUpModel, isBusy, isResetPending, offersRetry, submissionFailure } from "./createIdentity";
+import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
+import type { PhotoTools } from "./photo";
+import type { IdentityAccount } from "./service";
+import { createSignUp } from "./signUp";
+import { createSignUpDraftStore, draftKey, newDraft, type SignUpDraft } from "./signUpDraft";
+
+const photo = { data: "AQID", mediaType: "image/jpeg", dim: "1x1" };
+const uploaded = "https://example.com/avatar.jpg";
+const photos: PhotoTools = {
+  open: () => Promise.reject(new Error("unused")),
+  crop: () => Promise.reject(new Error("unused")),
+};
+
+let service: FakeIdentityService;
+let entered: IdentityAccount[];
+const enter = async (account: IdentityAccount) => {
+  entered.push(account);
+};
+const signal = () => new AbortController().signal;
+const logged: string[] = [];
+
+/** A model that keeps its draft in the device's storage. */
+function newModel(restored: SignUpDraft | null = null, account: IdentityAccount | null = null) {
+  const model = createSignUpModel(service, (message) => logged.push(message));
+  model.configure(createSignUpDraftStore(), restored, account);
+  return model;
+}
+
+const saved = () => createSignUpDraftStore().load();
+const created = () => service.calls.find(({ name }) => name === "createIdentity")?.args[0];
+const published = () => service.calls.filter(({ name }) => name === "publishProfile").at(-1)?.args[1];
+const identity = () => {
+  const [account] = service.accounts;
+  if (!account) throw new Error("no account");
+  return account;
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  service = createFakeIdentityService();
+  entered = [];
+  logged.length = 0;
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the suggested name", () => {
+  it("is there when the form opens, which creates nothing", async () => {
+    for (let time = 0; time < 2; time += 1) {
+      const model = newModel();
+      await model.prepare(signal());
+      await model.prepare(signal());
+      expect(model.state()).toMatchObject({ displayName: "Quiet Heron", phase: "editing" });
+    }
+    expect(service.calls.map(({ name }) => name)).toEqual(["suggestName", "suggestName"]);
+  });
+
+  it("does not replace what is typed, and an emptied field stays empty", async () => {
+    const gate = service.hold("suggestName");
+    const model = newModel();
+    const preparing = model.prepare(signal());
+    await gate.reached;
+    model.edit({ displayName: "Alice" });
+    gate.release();
+    await preparing;
+    expect(model.state().displayName).toBe("Alice");
+
+    const other = newModel();
+    await other.prepare(signal());
+    other.edit({ displayName: "" });
+    await other.prepare(signal());
+    expect(other.state().displayName).toBe("");
+  });
+
+  it("is dropped when the form is closed, and asked for once by two", async () => {
+    const gate = service.hold("suggestName");
+    const model = newModel();
+    const abort = new AbortController();
+    const first = model.prepare(abort.signal);
+    await gate.reached;
+    abort.abort();
+    const second = model.prepare(signal());
+    gate.release();
+    await first;
+    await second;
+    expect(model.state().displayName).toBe("Quiet Heron");
+    expect(service.count("suggestName")).toBe(1);
+  });
+
+  it("may fail", async () => {
+    service.fail("suggestName");
+    const model = newModel();
+    await model.prepare(signal());
+    expect(model.state()).toMatchObject({ displayName: "", failure: null });
+  });
+});
+
+describe("a submission", () => {
+  it("publishes the name and the text with the identity, and nothing again", async () => {
+    const model = newModel();
+    await model.prepare(signal());
+    model.edit({ displayName: "  Ada  ", about: "Hello" });
+    await model.submit(signal(), enter);
+    expect(created()).toMatchObject({ name: "Ada", displayName: "Ada", about: "Hello", picture: null });
+    expect(service.count("publishProfile")).toBe(0);
+    expect(entered).toHaveLength(1);
+    expect(model.state().finished).toBe(true);
+    expect(saved()).toBeNull();
+  });
+
+  it("publishes the suggestion as it is shown", async () => {
+    const model = newModel();
+    await model.prepare(signal());
+    await model.submit(signal(), enter);
+    expect(created()).toMatchObject({ name: "Quiet Heron", displayName: "Quiet Heron" });
+  });
+
+  it("publishes again when creation had a profile of its own, and keeps the rest of that", async () => {
+    service.keepsInitialProfile = false;
+    const model = newModel();
+    model.edit({ displayName: "Ada" });
+    await model.submit(signal(), enter);
+    expect(published()).toEqual({
+      name: "Ada",
+      displayName: "Ada",
+      about: null,
+      picture: null,
+      banner: "https://example.com/banner.jpg",
+      nip05: "engine@example.com",
+      lud16: "engine@example.com",
+    });
+  });
+
+  it("needs a name", async () => {
+    const model = newModel();
+    model.edit({ displayName: " \n " });
+    await model.submit(signal(), enter);
+    expect(service.calls).toEqual([]);
+    expect(model.state().phase).toBe("editing");
+  });
+
+  it("runs once, and what is entered stays meanwhile", async () => {
+    const gate = service.hold("createIdentity");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    const submitting = model.submit(signal(), enter);
+    await gate.reached;
+    expect(model.state().phase).toBe("creating");
+    expect(isBusy(model.state())).toBe(true);
+    model.acceptPhoto(null);
+    model.edit({ displayName: "Bob" });
+    expect(model.state()).toMatchObject({ photo, displayName: "Alice" });
+    await model.submit(signal(), enter);
+    gate.release();
+    await submitting;
+    expect(service.count("createIdentity")).toBe(1);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("waits for the network before it uploads and publishes", async () => {
+    const gate = service.hold("readiness");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    const submitting = model.submit(signal(), enter);
+    await gate.reached;
+    expect(model.state().phase).toBe("finishingSetup");
+    expect(service.count("uploadPhoto") + service.count("publishProfile") + entered.length).toBe(0);
+    gate.release();
+    await submitting;
+    expect(published()).toMatchObject({ name: "Alice", picture: uploaded });
+    expect(entered).toHaveLength(1);
+  });
+
+  it("does not use an address it would not show", async () => {
+    vi.spyOn(service, "uploadPhoto").mockResolvedValue("https://127.0.0.1/a.jpg");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    expect(model.state().failure).toBe("photoUpload");
+    expect(service.count("publishProfile")).toBe(0);
+  });
+
+  it("creates nothing when the progress cannot be saved", async () => {
+    const model = createSignUpModel(service, () => {});
+    const refused = () => {
+      throw new Error("quota");
+    };
+    model.configure(createSignUpDraftStore(() => ({ getItem: () => null, setItem: refused, removeItem: refused })));
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    expect(model.state().failure).toBe("draftStorage");
+    expect(service.count("createIdentity")).toBe(0);
+  });
+});
+
+describe("a failure", () => {
+  it("is of the step it came in", () => {
+    const error = new Error("offline");
+    expect(submissionFailure(error, "creating")).toBe("creation");
+    expect(submissionFailure(error, "finishingSetup")).toBe("setup");
+    expect(submissionFailure(error, "uploadingPhoto")).toBe("photoUpload");
+    expect(submissionFailure(error, "savingProfile")).toBe("profile");
+    const tooLarge = submissionFailure({ code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" }, "finishingSetup");
+    expect(tooLarge).toBe("tooLarge");
+    expect(offersRetry(tooLarge)).toBe(false);
+    expect(offersRetry("setup")).toBe(true);
+  });
+
+  it("is logged without anything of the user's", async () => {
+    service.fail("createIdentity", { error: new Error("nsec1secret") });
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    expect(logged).toEqual(["Sign-up failed stage=creating code=other"]);
+  });
+
+  it("to create keeps the form, and creates the next time", async () => {
+    service.fail("createIdentity");
+    const model = newModel();
+    model.edit({ displayName: "Alice", about: "Still here" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    expect(model.state()).toMatchObject({
+      phase: "creationFailed", failure: "creation", displayName: "Alice", about: "Still here", photo,
+    });
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(2);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("of the setup goes on with the same identity", async () => {
+    service.readinessState = "recoveryRequired";
+    const wait = vi.spyOn(service, "waitForSetup");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    expect(model.state()).toMatchObject({ phase: "setupFailed", failure: "setup" });
+    service.readinessState = "networkReady";
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(1);
+    expect(wait.mock.calls.map(([, { retry }]) => retry)).toEqual([false, true]);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("to publish creates no second identity and uploads nothing again", async () => {
+    service.fail("publishProfile");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    expect(model.state()).toMatchObject({ phase: "profileSaveFailed", failure: "profile", photo });
+    await model.submit(signal(), enter);
+    expect(["createIdentity", "uploadPhoto", "publishProfile"].map((name) => service.count(name as "readiness"))).toEqual([1, 1, 2]);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("to upload can be tried again", async () => {
+    service.fail("uploadPhoto", { times: 2 });
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    for (let time = 0; time < 2; time += 1) {
+      await model.submit(signal(), enter);
+      expect(model.state()).toMatchObject({ failure: "photoUpload", photo });
+    }
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(1);
+    expect(published()).toMatchObject({ picture: uploaded });
+  });
+
+  it("to upload can be left behind without the photo", async () => {
+    service.fail("uploadPhoto");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    model.acceptPhoto(null);
+    expect(model.state()).toMatchObject({ failure: null, phase: "editing" });
+    await model.submit(signal(), enter);
+    expect(service.count("uploadPhoto")).toBe(1);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("to open the app is tried again without publishing", async () => {
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), () => Promise.reject(new Error("offline")));
+    expect(model.state()).toMatchObject({ failure: "setup", finished: false });
+    expect(saved()?.stage).toBe("completed");
+    await model.submit(signal(), enter);
+    expect(service.count("readiness")).toBe(1);
+    expect(entered).toHaveLength(1);
+  });
+});
+
+describe("cancelling", () => {
+  it.each(["listAccounts", "readiness"] as const)("during %s fails nothing and can go on", async (name) => {
+    const gate = service.hold(name);
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    const abort = new AbortController();
+    const submitting = model.submit(abort.signal, enter);
+    await gate.reached;
+    abort.abort();
+    gate.release();
+    await submitting;
+    expect(model.state()).toMatchObject({ phase: "editing", failure: null });
+    expect(service.count("createIdentity")).toBe(name === "readiness" ? 1 : 0);
+    expect(entered).toEqual([]);
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(1);
+    expect(entered).toHaveLength(1);
+  });
+});
+
+describe("the saved draft", () => {
+  it("is written a moment after the last edit, once the form was submitted", () => {
+    vi.useFakeTimers();
+    const model = newModel({ ...newDraft(), stage: "setup", displayName: "Alice", photo });
+    for (const displayName of ["B", "Bo", "Bob"]) model.edit({ displayName });
+    model.edit({ about: "Updated bio" });
+    vi.advanceTimersByTime(349);
+    expect(saved()).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(saved()).toMatchObject({ displayName: "Bob", about: "Updated bio", photo });
+  });
+
+  it("keeps the photo it has when another cannot be saved", () => {
+    const draft: SignUpDraft = {
+      ...newDraft(), stage: "publishing", accountIdHex: "aa", displayName: "Alice", photo, uploadedPhotoUrl: uploaded,
+    };
+    for (const replacement of [null, { ...photo, data: "BAUG" }]) {
+      const model = createSignUpModel(service);
+      const refused = () => {
+        throw new Error("quota");
+      };
+      model.configure(createSignUpDraftStore(() => ({ getItem: () => null, setItem: refused, removeItem: refused })), draft);
+      expect(() => model.acceptPhoto(replacement)).toThrow();
+      expect(model.state()).toMatchObject({ photo, draft });
+    }
+  });
+
+  it("forgets an upload when the photo changes", () => {
+    const model = newModel({ ...newDraft(), stage: "publishing", accountIdHex: "aa", uploadedPhotoUrl: uploaded });
+    model.acceptPhoto(photo);
+    expect(saved()).toMatchObject({ photo, uploadedPhotoUrl: null, stage: "editing", accountIdHex: "aa" });
+    model.acceptPhoto(null);
+    expect(saved()).toMatchObject({ photo: null, accountIdHex: "aa" });
+  });
+
+  it("goes on after a restart with the account and the uploaded photo", async () => {
+    service.fail("publishProfile");
+    const first = newModel();
+    first.edit({ displayName: "Alice", about: "Hello" });
+    first.acceptPhoto(photo);
+    await first.submit(signal(), enter);
+    const draft = saved();
+    expect(draft).toMatchObject({ stage: "publishing", uploadedPhotoUrl: uploaded });
+
+    const second = newModel(draft, identity());
+    await second.prepare(signal());
+    expect(second.state()).toMatchObject({ displayName: "Alice", about: "Hello", photo, phase: "editing", failure: null });
+    expect(entered).toEqual([]);
+    await second.submit(signal(), enter);
+    expect([service.count("createIdentity"), service.count("uploadPhoto")]).toEqual([1, 1]);
+    expect(entered).toHaveLength(1);
+    expect(saved()).toBeNull();
+  });
+
+  it("publishes what was changed after it was complete", async () => {
+    const draft: SignUpDraft = {
+      ...newDraft(), stage: "completed", displayName: "Alice", about: "Old bio", uploadedPhotoUrl: uploaded,
+      accountRef: "aa", accountIdHex: "aa",
+    };
+    const model = newModel(draft, fakeAccount("aa"));
+    model.edit({ displayName: "New name", about: "" });
+    model.acceptPhoto(null);
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(0);
+    expect(published()).toMatchObject({ name: "New name", about: null, picture: null });
+    expect(entered).toHaveLength(1);
+  });
+
+  it("does not take an account whose creation was not answered for its own", async () => {
+    service.fail("createIdentity", { late: true });
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    expect(model.state().failure).toBe("creation");
+    await model.submit(signal(), enter);
+    expect(model.state().restorationBlocked).toBe(true);
+    expect(await model.startOver(signal())).toBe(false);
+    expect([service.count("createIdentity"), service.count("removeAccount"), entered.length]).toEqual([1, 0, 0]);
+    expect(model.discardUnrestorableDraft()).toBe(true);
+    expect(service.accounts).toHaveLength(1);
+    expect(saved()).toBeNull();
+  });
+});
+
+describe("starting over", () => {
+  it("removes only the unfinished account, and a failed one keeps everything", async () => {
+    const existing = fakeAccount("existing");
+    service.accounts = [existing];
+    service.fail("publishProfile");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    service.fail("removeAccount");
+    expect(await model.startOver(signal())).toBe(false);
+    expect(model.state()).toMatchObject({ failure: "restart", displayName: "Alice", photo });
+    expect(saved()?.stage).toBe("resetting");
+    await model.submit(signal(), enter);
+    expect(entered).toEqual([]);
+
+    expect(await model.startOver(signal())).toBe(true);
+    expect(service.accounts).toEqual([existing]);
+    expect(model.state()).toMatchObject({ displayName: "", about: "", photo: null, failure: null });
+    expect(isResetPending(model.state())).toBe(false);
+    expect(saved()).toBeNull();
+  });
+
+  it("is finished when the form opens again, and touches no other account", async () => {
+    service.fail("publishProfile");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    service.fail("removeAccount", { late: true });
+    expect(await model.startOver(signal())).toBe(false);
+    const unrelated = fakeAccount("unrelated");
+    service.accounts = [unrelated];
+
+    const restored = newModel(saved());
+    await restored.prepare(signal());
+    expect(restored.state()).toMatchObject({ displayName: "Quiet Heron", photo: null, failure: null });
+    expect(service.count("removeAccount")).toBe(1);
+    expect(service.accounts).toEqual([unrelated]);
+    expect(saved()).toBeNull();
+  });
+
+  it("that failed waits for the user", async () => {
+    service.accounts = [fakeAccount("aa")];
+    service.fail("removeAccount");
+    const model = newModel({ ...newDraft(), stage: "resetting", accountRef: "aa", accountIdHex: "aa" }, fakeAccount("aa"));
+    await model.prepare(signal());
+    await model.prepare(signal());
+    expect(model.state().failure).toBe("restart");
+    expect(service.count("removeAccount")).toBe(1);
+    expect(await model.startOver(signal())).toBe(true);
+    expect(service.accounts).toEqual([]);
+  });
+});
+
+describe("the sign-up of the app", () => {
+  const newSignUp = () => createSignUp({ service, photos });
+  const keep = (draft: Partial<SignUpDraft>) => createSignUpDraftStore().save({ ...newDraft(), stage: "setup", ...draft });
+  const load = async (signUp: ReturnType<typeof newSignUp>) =>
+    (await signUp.accounts(service.source).load()).map(({ accountIdHex }) => accountIdHex);
+
+  it("forgets a form that was not submitted when it is closed", () => {
+    const signUp = newSignUp();
+    signUp.open();
+    const model = signUp.model();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    signUp.close();
+    signUp.open();
+    expect(signUp.model()).not.toBe(model);
+    expect(signUp.model().state()).toMatchObject({ displayName: "", photo: null });
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it("keeps one that failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    service.fail("createIdentity");
+    const signUp = newSignUp();
+    signUp.open();
+    const model = signUp.model();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    signUp.close();
+    signUp.open();
+    expect(signUp.model()).toBe(model);
+    expect(saved()).toMatchObject({ displayName: "Alice", stage: "creating" });
+  });
+
+  it("holds back an account that is not finished, over a restart", async () => {
+    service.accounts = [fakeAccount("other"), fakeAccount("aa")];
+    keep({ accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+    const signUp = newSignUp();
+    expect(await load(signUp)).toEqual(["other"]);
+    expect(signUp.presents()).toBe(true);
+    expect(signUp.model().state().displayName).toBe("Alice");
+    signUp.open();
+    await signUp.model().submit(signal(), enter);
+    expect(await load(signUp)).toEqual(["other", "aa"]);
+    expect(signUp.presents()).toBe(false);
+    signUp.open();
+    expect(signUp.presents()).toBe(false);
+    expect(signUp.model().state()).toMatchObject({ finished: false, displayName: "" });
+  });
+
+  it("still presents the form when the app could not be opened with the account", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    service.accounts = [fakeAccount("aa")];
+    keep({ accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+    const signUp = newSignUp();
+    await load(signUp);
+    signUp.open();
+    await signUp.model().submit(signal(), () => Promise.reject(new Error("offline")));
+    expect(signUp.presents()).toBe(true);
+    signUp.open();
+    expect(signUp.model().state().displayName).toBe("Alice");
+    await signUp.model().submit(signal(), enter);
+    expect(signUp.presents()).toBe(false);
+  });
+
+  it.each(["completed", "publishing"] as const)("takes a published profile as finished (%s)", async (stage) => {
+    service.accounts = [fakeAccount("aa")];
+    const profile = { name: "Alice", displayName: "Alice", about: null, picture: null, banner: null, nip05: null, lud16: null };
+    service.profiles.set("aa", profile);
+    keep({ stage, accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+    const signUp = newSignUp();
+    expect(await load(signUp)).toEqual(["aa"]);
+    expect(signUp.presents()).toBe(false);
+    expect(saved()).toBeNull();
+  });
+
+  it("does not when the network is not ready or the profile is another", async () => {
+    service.accounts = [fakeAccount("aa")];
+    keep({ stage: "publishing", accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+    expect(await load(newSignUp())).toEqual([]);
+    service.readinessState = "publishing";
+    keep({ stage: "completed", accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+    expect(await load(newSignUp())).toEqual([]);
+  });
+
+  it("loads the accounts although the draft cannot be read, which is not written over", async () => {
+    service.accounts = [fakeAccount("other")];
+    localStorage.setItem(draftKey, "broken");
+    const signUp = newSignUp();
+    expect(await load(signUp)).toEqual(["other"]);
+    expect(signUp.presents()).toBe(true);
+    const blocked = signUp.model();
+    expect(blocked.state().restorationBlocked).toBe(true);
+    blocked.save();
+    signUp.close();
+    signUp.open();
+    expect(signUp.model()).toBe(blocked);
+    expect(localStorage.getItem(draftKey)).toBe("broken");
+    expect(blocked.discardUnrestorableDraft()).toBe(true);
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it.each([null, "missing"])("blocks a draft whose account is unclear (%s)", async (accountIdHex) => {
+    service.accounts = [fakeAccount("unrelated")];
+    keep({ stage: "creating", baselineAccountIds: [], accountIdHex });
+    const signUp = newSignUp();
+    expect(await load(signUp)).toEqual(["unrelated"]);
+    expect(signUp.model().state().restorationBlocked).toBe(true);
+  });
+
+  it("holds back only the recorded account when it could not be read", async () => {
+    service.accounts = [fakeAccount("aa"), fakeAccount("unrelated")];
+    service.fail("readiness");
+    keep({ accountRef: "aa", accountIdHex: "aa" });
+    const signUp = newSignUp();
+    expect(await load(signUp)).toEqual(["unrelated"]);
+    expect(signUp.model().state().restorationBlocked).toBe(true);
+  });
+
+  it("asks again later when the runtime was busy", async () => {
+    service.accounts = [fakeAccount("aa")];
+    service.fail("loadProfile", { error: { code: "StorageBusy" } });
+    keep({ accountRef: "aa", accountIdHex: "aa" });
+    const signUp = newSignUp();
+    await expect(load(signUp)).rejects.toEqual({ code: "StorageBusy" });
+    expect(signUp.model().state().restorationBlocked).toBe(false);
+    expect(await load(signUp)).toEqual([]);
+    expect(signUp.presents()).toBe(true);
+  });
+
+  it("reads the draft again when the user asks", async () => {
+    localStorage.setItem(draftKey, "broken");
+    const signUp = newSignUp();
+    await load(signUp);
+    const blocked = signUp.model();
+    await signUp.retryRestoration(() => Promise.reject(new Error("offline")));
+    expect(signUp.model()).toBe(blocked);
+    localStorage.removeItem(draftKey);
+    await signUp.retryRestoration(async () => {
+      await load(signUp);
+    });
+    expect(signUp.model().state().restorationBlocked).toBe(false);
+    expect(signUp.presents()).toBe(false);
+  });
+});

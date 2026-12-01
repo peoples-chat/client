@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift
+import { type ComponentType, useState } from "react";
+import { useApp } from "../../app/context";
+import { deviceStorage } from "../../app/session";
+import { useT } from "../../i18n";
+import { BackButton, Button, Logo } from "../../ui";
+import { CreateProfile } from "./CreateProfile";
+import { useSignUp } from "./context";
+import "./onboarding.css";
+import type { IdentityAccount } from "./service";
+import { acceptedTermsKey, type Terms, terms as ourTerms } from "./terms";
+
+export interface OnboardingProps {
+  /** Another profile beside those there are: no terms, and a way back. */
+  addingProfile?: { onClose: () => void; onDone: () => void };
+  /** What "I already have an account" opens. The button is there when this is. */
+  SignIn?: ComponentType<{ onClose: () => void }>;
+  terms?: Terms | null;
+}
+
+export function Onboarding({ addingProfile, SignIn, terms = ourTerms }: OnboardingProps) {
+  const { session } = useApp();
+  const signUp = useSignUp();
+  const [route, setRoute] = useState<"welcome" | "signIn" | "signUp">(() => (signUp.presents() ? "signUp" : "welcome"));
+  const [accepted, setAccepted] = useState(() => deviceStorage().getItem(acceptedTermsKey) !== null);
+
+  const enter = async (account: IdentityAccount) => {
+    if (addingProfile) {
+      await session.refreshAccounts();
+      session.setActiveAccount(account.accountRef);
+      addingProfile.onDone();
+    } else {
+      // First, so that the accounts are read with it as the active one and no choice of a profile is shown in between.
+      session.setActiveAccount(account.accountRef);
+      await session.refreshAccounts();
+    }
+  };
+
+  if (route === "signIn" && SignIn) return <SignIn onClose={() => setRoute("welcome")} />;
+  if (route === "signUp") {
+    return (
+      <CreateProfile
+        enter={enter}
+        onClose={() => {
+          signUp.close();
+          setRoute("welcome");
+        }}
+      />
+    );
+  }
+  return (
+    <Welcome
+      terms={addingProfile || accepted ? null : terms}
+      onAccept={() => {
+        deviceStorage().setItem(acceptedTermsKey, "true");
+        setAccepted(true);
+      }}
+      onClose={addingProfile?.onClose}
+      onSignIn={SignIn && (() => setRoute("signIn"))}
+      onSignUp={() => setRoute("signUp")}
+    />
+  );
+}
+
+function Welcome({
+  terms,
+  onAccept,
+  onClose,
+  onSignIn,
+  onSignUp,
+}: {
+  /** What is still to be agreed to. */
+  terms: Terms | null;
+  onAccept: () => void;
+  onClose?: () => void;
+  onSignIn?: () => void;
+  onSignUp: () => void;
+}) {
+  const t = useT();
+  const [agreedNow, setAgreedNow] = useState(false);
+  return (
+    <div className="onboarding" data-testid="welcome">
+      {onClose && (
+        <header className="onboarding-header">
+          <BackButton onClick={onClose} data-testid="onboarding-back" />
+        </header>
+      )}
+      <main className="welcome">
+        <div className="welcome-brand">
+          <Logo />
+          <h1>{t("app.name")}</h1>
+          <p className="welcome-tagline">{t("onboarding.tagline")}</p>
+        </div>
+        <div className="welcome-actions">
+          {terms ? (
+            <>
+              <div className="welcome-terms" data-testid="terms">
+                <h2>{t("onboarding.welcome")}</h2>
+                <p>
+                  {t("onboarding.terms-before")}
+                  <a href={terms.termsOfService} target="_blank" rel="noreferrer">
+                    {t("onboarding.terms-of-service")}
+                  </a>
+                  {t("onboarding.terms-between")}
+                  <a href={terms.acceptableUse} target="_blank" rel="noreferrer">
+                    {t("onboarding.acceptable-use")}
+                  </a>
+                  {t("onboarding.terms-after")}
+                </p>
+              </div>
+              <Button
+                data-testid="agree"
+                onClick={() => {
+                  setAgreedNow(true);
+                  onAccept();
+                }}
+              >
+                {t("onboarding.agree-and-continue")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                // The button that had the focus is gone.
+                ref={(button) => {
+                  if (agreedNow) button?.focus();
+                }}
+                data-testid="create-account"
+                onClick={onSignUp}
+              >
+                {t("onboarding.create-account")}
+              </Button>
+              {onSignIn && (
+                <Button emphasis="secondary" data-testid="sign-in" onClick={onSignIn}>
+                  {t("onboarding.have-account")}
+                </Button>
+              )}
+              <p className="welcome-note">{t("onboarding.no-phone-number")}</p>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

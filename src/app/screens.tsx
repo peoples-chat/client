@@ -4,6 +4,7 @@
 import type { ComponentType } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
+import { Onboarding } from "../features/onboarding/Onboarding";
 import { useT, userFacingError } from "../i18n";
 import { useLayout } from "../shell/layout";
 import { Button, EmptyState } from "../ui";
@@ -86,6 +87,7 @@ function Version() {
 }
 
 export const appScreens: Screens = {
+  Onboarding,
   sections: {
     chats: { List: onlyOnPhone(NoChats), EmptyPane: NoChats },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },

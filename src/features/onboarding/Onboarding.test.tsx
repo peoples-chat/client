@@ -1,0 +1,568 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { type ReactNode, StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../app/App";
+import { useSession } from "../../app/context";
+import { appScreens, type Screens } from "../../app/screens";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend } from "../../backend/fake";
+import { SignUpProvider } from "./context";
+import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
+import { Onboarding, type OnboardingProps } from "./Onboarding";
+import { type CropSource, PhotoError, type PhotoTools } from "./photo";
+import { createSignUp } from "./signUp";
+import { createSignUpDraftStore, draftKey, newDraft } from "./signUpDraft";
+import { acceptedTermsKey } from "./terms";
+
+let service: FakeIdentityService;
+let backend: FakeBackend;
+let active: string | null = null;
+const opened: string[] = [];
+const released = vi.fn();
+const source: CropSource = { url: "blob:a", width: 800, height: 400, image: {} as CanvasImageSource, release: released };
+const cropped = { data: "AQID", mediaType: "image/jpeg", dim: "1024x1024" };
+let photos: { open: ReturnType<typeof vi.fn<PhotoTools["open"]>>; crop: ReturnType<typeof vi.fn<PhotoTools["crop"]>> };
+const agreements = { termsOfService: "https://example.com/terms", acceptableUse: "https://example.com/use" };
+
+function SignIn({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" onClick={onClose}>
+      Close sign-in
+    </button>
+  );
+}
+
+function show(props: OnboardingProps = {}, signUp = createSignUp({ service, photos }), chats: ReactNode = null) {
+  const screens: Screens = {
+    ...appScreens,
+    Onboarding: () => <Onboarding SignIn={SignIn} {...props} />,
+    sections: {
+      ...appScreens.sections,
+      chats: {
+        List: function List() {
+          active = useSession().activeAccountRef;
+          return (
+            <>
+              <p>Signed in</p>
+              {chats}
+            </>
+          );
+        },
+      },
+    },
+  };
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={signUp}>
+          <App screens={screens} accounts={signUp.accounts(service.source)} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+}
+
+const field = (id: string) => screen.getByTestId<HTMLInputElement>(id);
+const type = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
+const press = (id: string) => fireEvent.click(screen.getByTestId(id));
+const submit = () => press("continue");
+
+async function openForm(props?: OnboardingProps) {
+  show(props);
+  fireEvent.click(await screen.findByTestId("create-account"));
+  await screen.findByTestId("continue");
+}
+
+const choosePhoto = () =>
+  fireEvent.change(screen.getByTestId("photo-file"), { target: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
+
+async function addPhoto() {
+  choosePhoto();
+  fireEvent.click(await screen.findByTestId("crop-done"));
+  await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
+}
+
+const alert = async (id: string) => within(await screen.findByTestId(id));
+
+beforeEach(() => {
+  localStorage.clear();
+  service = createFakeIdentityService();
+  backend = createFakeBackend();
+  active = null;
+  opened.length = 0;
+  released.mockClear();
+  photos = {
+    open: vi.fn<PhotoTools["open"]>(async (file) => {
+      opened.push(file.name);
+      return source;
+    }),
+    crop: vi.fn<PhotoTools["crop"]>(async () => cropped),
+  };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("welcome", () => {
+  it("names the app and has the two ways in", async () => {
+    show();
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("peoples.chat");
+    expect(screen.getByText("Private messages that keep working when the internet does not.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Create account" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "I already have an account" }));
+    fireEvent.click(screen.getByText("Close sign-in"));
+    expect(screen.getByTestId("welcome")).toBeTruthy();
+  });
+
+  it("has no way to sign in while there is none", async () => {
+    show({ SignIn: undefined });
+    await screen.findByTestId("create-account");
+    expect(screen.queryByTestId("sign-in")).toBeNull();
+  });
+
+  it("asks once to agree to the terms, when there are any", async () => {
+    show({ terms: agreements });
+    const agree = await screen.findByRole("button", { name: "Agree & Continue" });
+    expect(screen.getByTestId("terms").textContent).toBe(
+      "Welcome to peoples.chatBy continuing, you agree to our Terms of Service and Acceptable Use Policy.",
+    );
+    expect(screen.getByRole("link", { name: "Terms of Service" }).getAttribute("href")).toBe(agreements.termsOfService);
+    expect(screen.getByRole("link", { name: "Acceptable Use Policy" }).getAttribute("href")).toBe(agreements.acceptableUse);
+    expect(screen.queryByTestId("create-account")).toBeNull();
+    fireEvent.click(agree);
+    expect(document.activeElement).toBe(screen.getByTestId("create-account"));
+    expect(localStorage.getItem(acceptedTermsKey)).toBe("true");
+    cleanup();
+    show({ terms: agreements });
+    await screen.findByTestId("create-account");
+    expect(screen.queryByTestId("terms")).toBeNull();
+  });
+
+  it("asks nobody who adds another profile, and goes back", async () => {
+    const onClose = vi.fn();
+    show({ terms: agreements, addingProfile: { onClose, onDone: () => {} } });
+    await screen.findByTestId("create-account");
+    expect(screen.queryByTestId("terms")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("the form", () => {
+  it("says that it loads, then has a suggested name", async () => {
+    const gate = service.hold("suggestName");
+    show();
+    press((await screen.findByTestId("create-account")).dataset.testid ?? "");
+    expect(screen.getByTestId("loading-state")).toBeTruthy();
+    expect(screen.getByTestId<HTMLButtonElement>("onboarding-back").disabled).toBe(true);
+    gate.release();
+    await screen.findByTestId("continue");
+    expect(field("name").value).toBe("Quiet Heron");
+    expect(service.count("createIdentity")).toBe(0);
+  });
+
+  it("has labels, and goes from the name to the text with Return", async () => {
+    await openForm();
+    expect(screen.getByRole("heading", { name: "Your profile" })).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBe(field("name"));
+    expect(screen.getByLabelText("About").getAttribute("placeholder")).toBe("A little about you");
+    expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+    fireEvent.keyDown(field("name"), { key: "Enter" });
+    expect(document.activeElement).toBe(field("about"));
+    expect(service.count("createIdentity")).toBe(0);
+  });
+
+  it("cannot be sent without a name", async () => {
+    await openForm();
+    for (const name of ["", "  ", "\u200B"]) {
+      type("name", name);
+      expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(true);
+    }
+    type("name", "Ada");
+    expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(false);
+  });
+
+  it("explains that the profile is public", async () => {
+    await openForm();
+    press("learn-more");
+    const details = within(screen.getByRole("dialog", { name: "Your profile is public" }));
+    expect(details.getByText(/You can use a nickname instead of your real name/)).toBeTruthy();
+    expect(details.getByText(/Photos may stay online/)).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("starts afresh after going back", async () => {
+    await openForm();
+    type("name", "Ada");
+    press("onboarding-back");
+    press("create-account");
+    await screen.findByTestId("continue");
+    expect(field("name").value).toBe("Quiet Heron");
+  });
+
+  it("creates the account and opens the chats with it", async () => {
+    await openForm();
+    type("name", " Ada ");
+    type("about", "Hello");
+    const gate = service.hold("readiness");
+    submit();
+    await act(() => gate.reached);
+    const button = screen.getByTestId("continue");
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("status").textContent).toBe("Finishing setup…");
+    expect(field("name").disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>("onboarding-back").disabled).toBe(true);
+    submit();
+    gate.release();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(active).toBe(service.accounts[0]?.accountRef);
+    expect(service.count("createIdentity")).toBe(1);
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it("adds a profile beside another", async () => {
+    service.accounts = [fakeAccount("other")];
+    const onDone = vi.fn();
+    const signUp = createSignUp({ service, photos });
+    render(
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={signUp}>
+          <App
+            accounts={signUp.accounts(service.source)}
+            screens={{
+              ...appScreens,
+              ProfileSelection: () => <p>Choose a profile</p>,
+              sections: {
+                ...appScreens.sections,
+                chats: {
+                  List: function List() {
+                    active = useSession().activeAccountRef;
+                    return <Onboarding addingProfile={{ onClose: () => {}, onDone }} />;
+                  },
+                },
+              },
+            }}
+          />
+        </SignUpProvider>
+      </BackendProvider>,
+    );
+    fireEvent.click(await screen.findByTestId("create-account"));
+    await screen.findByTestId("continue");
+    submit();
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(active).toBe(service.accounts[1]?.accountRef);
+    expect(screen.queryByText("Choose a profile")).toBeNull();
+  });
+
+  it("stops when the runtime closes for the background, and goes on when it is back", async () => {
+    await openForm();
+    const gate = service.hold("readiness");
+    submit();
+    await act(() => gate.reached);
+    await act(async () => backend.setRuntimePhase("suspending"));
+    await act(async () => gate.release());
+    expect(screen.getByTestId("continue").getAttribute("aria-busy")).toBeNull();
+    expect(screen.queryByTestId("sign-up-failure")).toBeNull();
+    await act(async () => backend.setRuntimePhase("starting"));
+    await act(async () => backend.setRuntimePhase("running"));
+    submit();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(service.count("createIdentity")).toBe(1);
+  });
+});
+
+describe("a failure", () => {
+  it.each([
+    ["createIdentity", "Couldn’t finish sign-up", "Couldn’t create your account. Please try again."],
+    [
+      "readiness",
+      "Couldn’t finish sign-up",
+      "Couldn’t finish setting up your account. Check your connection and try again.",
+    ],
+    ["uploadPhoto", "Couldn’t upload photo", "Couldn’t upload your photo. Please try again or choose another photo."],
+    ["publishProfile", "Couldn’t finish sign-up", "Couldn’t save your profile details. Please try again."],
+  ] as const)("of %s is explained, and Retry goes on", async (name, title, message) => {
+    service.fail(name, { error: new Error("secret details") });
+    await openForm();
+    await addPhoto();
+    submit();
+    const dialog = await alert("sign-up-failure");
+    expect(dialog.getByRole("heading", { name: title })).toBeTruthy();
+    expect(dialog.getByText(message)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("secret details");
+    fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+  });
+
+  it("of a too large profile offers no retry", async () => {
+    service.fail("createIdentity", { error: { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" } });
+    await openForm();
+    submit();
+    const dialog = await alert("sign-up-failure");
+    expect(dialog.getByText("Your relays refused this update because it's too large.")).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Retry" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("sign-up-failure")).toBeNull();
+  });
+
+  it("is not repeated when the form is opened again, and comes again when it fails again", async () => {
+    service.fail("createIdentity", { times: 2 });
+    await openForm();
+    type("name", "Ada");
+    submit();
+    fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Close" }));
+    press("onboarding-back");
+    press("create-account");
+    await screen.findByTestId("continue");
+    expect(field("name").value).toBe("Ada");
+    expect(screen.queryByTestId("sign-up-failure")).toBeNull();
+    submit();
+    expect(await screen.findByTestId("sign-up-failure")).toBeTruthy();
+  });
+
+  it("to save the progress is explained", async () => {
+    await openForm();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    submit();
+    const dialog = await alert("sign-up-failure");
+    expect(dialog.getByText(/Couldn’t save your sign-up progress on this device/)).toBeTruthy();
+    expect(service.count("createIdentity")).toBe(0);
+  });
+});
+
+describe("starting over", () => {
+  async function failedForm() {
+    service.fail("publishProfile");
+    service.keepsInitialProfile = false;
+    await openForm();
+    expect(screen.queryByTestId("sign-up-more")).toBeNull();
+    type("name", "Ada");
+    submit();
+    fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Close" }));
+    press("sign-up-more");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Start over" }));
+    return alert("start-over-question");
+  }
+
+  it("asks first, then removes the account and suggests a name", async () => {
+    const question = await failedForm();
+    expect(question.getByText(/discard your name, bio, photo, and unfinished account/)).toBeTruthy();
+    fireEvent.click(question.getByRole("button", { name: "Cancel" }));
+    expect(service.count("removeAccount")).toBe(0);
+    press("sign-up-more");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Start over" }));
+    fireEvent.click((await alert("start-over-question")).getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(field("name").value).toBe("Quiet Heron"));
+    expect(service.accounts).toEqual([]);
+  });
+
+  it("that fails is explained, and has to be finished", async () => {
+    service.fail("removeAccount", { times: 2 });
+    const question = await failedForm();
+    fireEvent.click(question.getByRole("button", { name: "Start over" }));
+    const first = await alert("sign-up-failure");
+    expect(first.getByRole("heading", { name: "Couldn’t restart sign-up" })).toBeTruthy();
+    fireEvent.click(first.getByRole("button", { name: "Cancel" }));
+    expect(field("name").disabled).toBe(true);
+    expect(screen.getByTestId("continue").textContent).toBe("Start over");
+    submit();
+    fireEvent.click((await alert("start-over-question")).getByRole("button", { name: "Start over" }));
+    fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(field("name").value).toBe("Quiet Heron"));
+  });
+});
+
+describe("an unfinished sign-up", () => {
+  it("is shown when the app starts, with what was entered", async () => {
+    service.accounts = [fakeAccount("aa")];
+    createSignUpDraftStore().save({ ...newDraft(), stage: "setup", accountRef: "aa", accountIdHex: "aa", displayName: "Ada" });
+    show();
+    await screen.findByTestId("continue");
+    expect(field("name").value).toBe("Ada");
+    submit();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(service.count("createIdentity")).toBe(0);
+  });
+
+  it("is not shown again once it is finished, to add a profile or after the last one is gone", async () => {
+    service.accounts = [fakeAccount("aa")];
+    createSignUpDraftStore().save({ ...newDraft(), stage: "setup", accountRef: "aa", accountIdHex: "aa", displayName: "Ada" });
+    const signUp = createSignUp({ service, photos });
+    show({}, signUp);
+    await screen.findByTestId("continue");
+    submit();
+    await screen.findByText("Signed in");
+    cleanup();
+
+    show({}, signUp, <Onboarding SignIn={SignIn} addingProfile={{ onClose: () => {}, onDone: () => {} }} />);
+    await screen.findByText("Signed in");
+    expect(screen.getByTestId("welcome")).toBeTruthy();
+    expect(screen.queryByTestId("continue")).toBeNull();
+    press("create-account");
+    await screen.findByTestId("continue");
+    expect(field("name").value).toBe("Quiet Heron");
+    cleanup();
+
+    service.accounts = [];
+    show({ terms: agreements }, signUp);
+    expect(await screen.findByTestId("terms")).toBeTruthy();
+  });
+
+  it("that cannot be read is tried again or discarded, after asking", async () => {
+    localStorage.setItem(draftKey, "broken");
+    show();
+    expect(await screen.findByText("Couldn’t restore your unfinished sign-up. Please try again.")).toBeTruthy();
+    press("retry");
+    await waitFor(() => expect(screen.getByTestId("retry").getAttribute("aria-busy")).toBeNull());
+    expect(screen.getByTestId("restoration-failed")).toBeTruthy();
+
+    press("discard-draft");
+    const question = await alert("discard-question");
+    expect(question.getByText(/All accounts and anything already uploaded or published are kept/)).toBeTruthy();
+    fireEvent.click(question.getByRole("button", { name: "Discard draft" }));
+    expect(await screen.findByTestId("create-account")).toBeTruthy();
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
+
+  it("says when it could not be discarded", async () => {
+    localStorage.setItem(draftKey, "broken");
+    show();
+    await screen.findByTestId("restoration-failed");
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    press("discard-draft");
+    fireEvent.click((await alert("discard-question")).getByRole("button", { name: "Discard draft" }));
+    expect(screen.getByRole("alert").textContent).toContain("Couldn’t save your sign-up progress on this device.");
+  });
+});
+
+describe("the photo", () => {
+  it("is cropped, shown, published, and the focus stays at its button", async () => {
+    await openForm();
+    choosePhoto();
+    const image = await screen.findByTestId("crop-image");
+    expect(screen.getByRole("dialog", { name: "Crop image" })).toBeTruthy();
+    expect(image.getAttribute("src")).toBe("blob:a");
+    press("crop-done");
+    await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
+    expect(document.querySelector(".ui-avatar img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AQID");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change photo" }));
+    expect(released).toHaveBeenCalled();
+    submit();
+    await screen.findByText("Signed in");
+    expect(service.calls.find(({ name }) => name === "uploadPhoto")?.args[1]).toEqual(cropped);
+    expect(service.profiles.get(active ?? "")?.picture).toBe("https://example.com/avatar.jpg");
+  });
+
+  it("is zoomed and moved with the keyboard and the pointer", async () => {
+    await openForm();
+    choosePhoto();
+    const canvas = await screen.findByTestId("crop-canvas");
+    // jsdom leaves out a second 0.
+    const at = () => /translate\((-?\d+)px(?:, (-?\d+)px)?\)$/.exec(screen.getByTestId("crop-image").style.transform)?.slice(1);
+    fireEvent.keyDown(canvas, { key: "ArrowLeft" });
+    expect(at()).toEqual(["-10", undefined]);
+    fireEvent.change(screen.getByRole("slider", { name: "Zoom" }), { target: { value: "2" } });
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toBe("200 %");
+    expect(at()).toEqual(["-20", undefined]);
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 5, clientY: 7 });
+    expect(at()).toEqual(["-15", "7"]);
+    // A second finger twice as far away.
+    fireEvent.pointerDown(canvas, { pointerId: 2, clientX: 105, clientY: 7 });
+    fireEvent.pointerMove(canvas, { pointerId: 2, clientX: 205, clientY: 7 });
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toBe("400 %");
+    fireEvent.pointerUp(canvas, { pointerId: 1 });
+    fireEvent.pointerUp(canvas, { pointerId: 2 });
+    fireEvent.keyDown(canvas, { key: "-" });
+    fireEvent.wheel(canvas, { deltaY: 100_000 });
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toBe("100 %");
+    press("crop-done");
+    await waitFor(() => expect(photos.crop).toHaveBeenCalled());
+    expect(photos.crop.mock.calls[0]?.[1]).toMatchObject({ zoom: 1 });
+  });
+
+  it("is not taken when the editor is closed", async () => {
+    await openForm();
+    choosePhoto();
+    await screen.findByTestId("crop");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("crop")).toBeNull();
+    expect(photos.crop).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+  });
+
+  it("can be changed and removed", async () => {
+    await openForm();
+    await addPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Change photo" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Choose a photo", "Remove photo"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove photo" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose a photo" }));
+    submit();
+    await screen.findByText("Signed in");
+    expect(service.count("uploadPhoto")).toBe(0);
+  });
+
+  it.each([
+    ["tooLarge", "This image is too large. Choose an image smaller than 25 MB."],
+    ["unsupported", "We couldn’t read this image. Choose another image."],
+  ] as const)("that is %s is refused", async (failure, message) => {
+    photos.open.mockRejectedValue(new PhotoError(failure));
+    await openForm();
+    choosePhoto();
+    const dialog = await alert("photo-failure");
+    expect(dialog.getByRole("heading", { name: "Couldn’t add photo" })).toBeTruthy();
+    expect(dialog.getByText(message)).toBeTruthy();
+    const pick = vi.spyOn(HTMLInputElement.prototype, "click");
+    fireEvent.click(dialog.getByRole("button", { name: "Choose Another Photo" }));
+    expect(pick).toHaveBeenCalled();
+  });
+
+  it("that could not be opened or prepared is tried again", async () => {
+    photos.open.mockRejectedValueOnce(new Error("busy"));
+    photos.crop.mockRejectedValueOnce(new Error("busy"));
+    await openForm();
+    choosePhoto();
+    fireEvent.click((await alert("photo-failure")).getByRole("button", { name: "Retry" }));
+    fireEvent.click(await screen.findByTestId("crop-done"));
+    const dialog = await alert("photo-failure");
+    expect(dialog.getByText("We couldn’t prepare this photo. Try again.")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Change photo" })).toBeTruthy();
+    expect(opened).toEqual(["a.png"]);
+  });
+
+  it("that cannot be kept, or removed, is explained", async () => {
+    service.fail("publishProfile");
+    service.keepsInitialProfile = false;
+    await openForm();
+    await addPhoto();
+    submit();
+    fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Close" }));
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    choosePhoto();
+    fireEvent.click(await screen.findByTestId("crop-done"));
+    const dialog = await alert("photo-failure");
+    expect(dialog.getByText("Couldn’t save this photo on your device. Free up some space and try again.")).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Change photo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove photo" }));
+    const removal = await alert("photo-failure");
+    expect(removal.getByRole("heading", { name: "Couldn’t remove photo" })).toBeTruthy();
+    refuse.mockRestore();
+    fireEvent.click(removal.getByRole("button", { name: "Retry" }));
+    expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+  });
+});
