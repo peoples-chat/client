@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "playwright test",
+    "test:browser": "bun scripts/test-browser.ts",
     "verify": "bun scripts/with-tools.ts scripts/verify.sh",
     "verify:quick": "bun scripts/with-tools.ts scripts/verify.sh --quick",
     "bindings": "UPDATE_BINDINGS=1 bun scripts/with-tools.ts cargo test --manifest-path src-tauri/Cargo.toml bindings",
