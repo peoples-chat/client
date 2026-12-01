@@ -6,6 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:desktop": "bun scripts/dev.ts desktop",
+    "dev:ios": "bun scripts/dev.ts ios",
+    "dev:android": "bun scripts/dev.ts android",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "test": "vitest run",

@@ -1,0 +1,95 @@
+# Running the app during development
+
+| Command | What runs |
+| --- | --- |
+| `bun run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
+| `bun run dev:desktop` | The app on this computer |
+| `bun run dev:ios` | The app in an iOS simulator (Mac only) |
+| `bun run dev:android` | The app on a connected Android phone, or in an emulator |
+
+All have live reload: a change in `src/` shows at once. The last three also rebuild and restart the app when Rust changes.
+Stop them with Ctrl-C. They are development builds with the real back end. The simulator and the emulator stay open.
+
+The three are `scripts/dev.ts`. It checks the tools below, chooses the device, and starts Tauri with the environment MDK's
+build needs (`scripts/with-tools.ts`). A missing tool is one line that says what to install. Options for Tauri come after
+`--`, as in `bun run dev:ios "iPhone 17" -- --no-watch`.
+
+## What to install
+
+For everything: [bun](https://bun.sh), then `bun install` in the checkout. That is enough for `bun run dev`.
+
+For the app, also [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml` by itself) and
+`scripts/setup.sh`, which puts the Odin compiler in `.tools/`. The first build takes many minutes, the next ones less.
+
+| For | Install |
+| --- | --- |
+| macOS | Xcode, or its command line tools. Apple silicon only: MDK pins no Odin for Intel Macs |
+| Linux, Windows | The packages in [release/desktop.md](release/desktop.md) |
+| iOS simulator | Xcode, opened once, with an iOS 18 or later simulator (Settings > Components). `rustup target add aarch64-apple-ios-sim` |
+| Android | Android Studio, with platform 37, platform-tools and the NDK named in `src-tauri/gen/android/app/build.gradle.kts` (SDK Manager, "Show package details"). For an emulator: one made in Device Manager. `rustup target add aarch64-linux-android`; for the emulator of an Intel or AMD computer `x86_64-linux-android` |
+
+`ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` (JDK 17 or later) say where the Android tools are. Unset, the first is Android
+Studio's usual folder, the second the project's NDK version in it, and the third, on a Mac, Android Studio's own Java.
+
+## Choosing a device
+
+### iOS simulator
+
+```sh
+bun run dev:ios                    # an iPhone that is running, else one with the newest iOS
+bun run dev:ios "iPhone 16"        # by name, or by identifier
+xcrun simctl list devices available
+```
+
+Only simulators with iOS 18 or later count, and never a connected iPhone: Tauri alone would choose that first, so
+`scripts/simulator-only/` hides everything but the chosen simulator from it. `xcrun simctl shutdown <identifier>` stops one; the identifier is in the
+command's first line.
+
+### Android
+
+```sh
+bun run dev:android                # the one connected, else the first emulator
+bun run dev:android "Pixel_9"      # by name
+adb devices -l
+emulator -list-avds
+```
+
+With several connected, name one. Tauri looks a name up itself: an emulator's is the one in `emulator -list-avds`, a
+phone's is the one it shows over Bluetooth, or else its model.
+
+A phone needs USB debugging: Settings > About phone > tap Build number seven times, then Developer options. The app reaches
+the dev server through `adb reverse`, over the cable. The debug build refuses a server at another address (`--host`).
+
+## A real iPhone
+
+Not set up, and `bun run dev:ios` only chooses simulators. It needs, from a person with the Apple account:
+
+1. A developer team, in `APPLE_DEVELOPMENT_TEAM` (its identifier) or chosen in Xcode.
+2. The app id `chat.peoples.app` and the App Group `group.chat.peoples.app` registered to that team, or other ones in
+   `src-tauri/gen/apple/Config/Shared.xcconfig`. The present ones are placeholders.
+3. An Apple Development certificate on this Mac, and the phone in Developer Mode, paired and trusted.
+4. `rustup target add aarch64-apple-ios`.
+
+Then `bun run tauri ios dev --open` opens the project in Xcode, to run from there. Nothing of this was tried. Don't commit a team
+or a profile. Store builds sign differently: [release/README.md](release/README.md).
+
+## Usual failures
+
+| What you see | What to do |
+| --- | --- |
+| `dev: …` | It says what to do. Nothing was started |
+| `port 1420 is in use` | Another `bun run dev` runs, maybe in another checkout. Tauri would show that one's front end |
+| Odin is not found, or a stack overflow in OpenMLS | The build was not started through the scripts. Use `bun run …`, not `bunx tauri`. From Xcode or Android Studio: start it with `bun run tauri ios dev --open` or `android dev --open` |
+| `bunx tauri` fetches an old package | `bun install` first |
+| The simulator's build fails in "Build Rust Code" | The cause is above that line, in cargo's output. In Xcode `bun` must be in the `PATH` |
+| White or black page in the app | The dev server is not reachable. Look for Vite's error in the same terminal. A VPN or firewall can be in the way |
+| `No application knows how to open URL devices://…` | Only the simulator's window did not open. The app runs; look with `xcrun simctl io booted screenshot screen.png`, or open Simulator from Xcode |
+| `No code signing certificates found` | Nothing to do: a simulator needs none |
+| The first start in a simulator takes minutes | A simulator with a new iOS prepares itself once |
+| `unauthorized`, or no device | Unlock the phone, accept "Allow USB debugging", try another cable |
+| `aarch64-linux-android-ranlib: command not found` | `NDK_HOME` was unset and the build not started with `bun run dev:android`. Set it |
+| Changed `src-tauri/gen/apple/project.yml`, and nothing changed | See [its README](../src-tauri/gen/apple/README.md) |
+| Files under `src-tauri/gen/` show in `git status` after a run | Restore them with `git checkout src-tauri/gen`, unless you meant the change |
+
+More about each project: [iOS](../src-tauri/gen/apple/README.md), [Android](../src-tauri/gen/android/README.md). How the
+code is laid out: [architecture.md](architecture.md).

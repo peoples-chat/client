@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# First on the PATH in `bun run dev:ios` (scripts/dev.ts). Tauri chooses among connected iPhones first, then simulators, by
+# a loose match of the name. This shows it the simulator in PC_SIMULATOR only, and no iPhone. The rest goes to the real xcrun.
+set -euo pipefail
+
+if [[ "${1:-}" == devicectl ]]; then
+  echo "xcrun: dev:ios uses simulators only" >&2
+  exit 1
+fi
+if [[ "${1:-} ${2:-}" == "simctl list" && "$*" == *--json* && "$*" == *devices* ]]; then
+  # The filter is TypeScript: parse, keep one device, print.
+  exec bun "$(dirname "$0")/only.ts" "$@"
+fi
+exec /usr/bin/xcrun "$@"

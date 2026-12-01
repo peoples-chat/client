@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# See ./xcrun. Tauri also asks ios-deploy for connected iPhones; a failure without output means there is none.
+exit 1
