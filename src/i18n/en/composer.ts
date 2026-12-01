@@ -1,3 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The composer.
-export const composer = {} as const;
+// The composer. Wording from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift, ConversationView.swift,
+// ConversationViewModel.swift, OutgoingSendSizeRejection.swift and whitenoise-ios/whitenoise-ios/Group/GroupManagementPresentation.swift
+export const composer = {
+  "cancel-reply": "Cancel reply",
+  collapse: "Collapse editor",
+  "conflict-keep": "Keep my draft",
+  "conflict-message":
+    "The saved draft changed while you were editing. Your text is preserved. Choose which version to keep.",
+  "conflict-title": "Draft changed",
+  "conflict-use-saved": "Use saved draft",
+  "discard-failed": "Couldn’t delete message",
+  "draft-load-failed": "Couldn’t load draft",
+  ended: "This group has ended. New messages are disabled.",
+  ending: "This group is ending. New messages are disabled.",
+  expand: "Expand editor",
+  "failed-delete": "Delete",
+  "failed-title": "Message not sent",
+  "failed-try-again": "Try Again",
+  "getting-ready": "This chat is still getting ready. Give it a moment.",
+  inactive: "This group is inactive. You can't send new messages.",
+  leaving: "Leaving group…",
+  left: "You left the group",
+  mentions: "People to mention",
+  message: "Message",
+  "not-failed": "This message isn’t waiting to be sent any more, so it wasn’t deleted.",
+  overage: { one: "{count} character over", other: "{count} characters over" },
+  reply: "Reply",
+  "replying-to": "Replying to {name}",
+  "retry-offline": "You're offline. Try again once you're connected.",
+  send: "Send",
+  "send-failed": "Send failed",
+  "still-sending": "This message is still sending. Try again in a moment.",
+  "too-long": "Message too long",
+  "too-long-kept": "Your message was kept in the failed bubble.",
+  "too-long-restored": "Shorten your message, then send again.",
+  "waiting-for-pending": "Waiting for pending messages to resolve.",
+} as const;

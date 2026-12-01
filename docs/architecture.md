@@ -13,6 +13,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/onboarding/` | Welcome and creating a profile, see [onboarding.md](onboarding.md) |
 | `src/features/chats/` | The chat list, see [chats.md](chats.md) |
 | `src/features/conversation/timeline/` | The messages of an open conversation and the reader's place in them, see [timeline.md](timeline.md) |
+| `src/features/conversation/composer/` | Writing and sending, what is on its way, drafts and what is read, see [composer.md](composer.md) |
 | `src/features/conversation/messages/` | The bubbles and system lines, see [bubbles.md](bubbles.md) |
 | `src/features/settings/account/` | Settings home, account and appearance, see [account-settings.md](account-settings.md) |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |

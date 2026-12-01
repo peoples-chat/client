@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift, ComposerTextInput.swift and
+// ConversationView.swift (the reply banner, the draft conflict, the message that was not sent), and
+// whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (the keys)
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useT } from "../../../i18n";
+import { useLayout } from "../../../shell/layout";
+import { Avatar, Button, Dialog, Icon, IconButton } from "../../../ui";
+import { personName, singleLine } from "../../chats/text";
+import "./composer.css";
+import { activeQuery, matching, type MentionCandidate } from "./mentions";
+import type { Composing } from "./useComposer";
+
+export interface ComposerHandle {
+  focus(): void;
+}
+
+export interface ComposerProps {
+  composing: Composing;
+  /** After a message was sent, as for `timeline.showLatest()`. */
+  onSent?: () => void;
+  /** Buttons before the text, such as for attachments. */
+  leading?: ReactNode;
+  /** Buttons after the text, such as for emoji. */
+  trailing?: ReactNode;
+  /** In place of the send button of a phone while nothing is written, such as for a voice message. */
+  idle?: ReactNode;
+  ref?: Ref<ComposerHandle>;
+}
+
+const replyLength = 100;
+const expandFrom = 180;
+
+/** Return makes a new line where the keyboard is on the screen; there the button sends. */
+const hasScreenKeyboard = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+
+export function Composer(props: ComposerProps) {
+  const { availability, state } = props.composing;
+  const t = useT();
+  if (!availability) return null;
+  return (
+    <footer className="composer" data-testid="composer">
+      {availability.inactive ? (
+        <Notice testId="composer-inactive">{t(availability.inactive)}</Notice>
+      ) : (
+        <Entry {...props} />
+      )}
+      {state.conflicted && <Conflict composing={props.composing} />}
+    </footer>
+  );
+}
+
+function Notice({ children, testId }: { children: ReactNode; testId: string }) {
+  return (
+    <p className="composer-notice" role="status" data-testid={testId}>
+      <Icon name="info" size={18} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProps) {
+  const t = useT();
+  const { columns } = useLayout();
+  const { model, state, availability, candidates } = composing;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [highlighted, setHighlighted] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const listId = useId();
+  const errorId = useId();
+
+  const query = activeQuery(state.text);
+  const people = query && dismissed !== state.text ? matching(candidates, query.query) : [];
+  const chosen = people[Math.min(highlighted, people.length - 1)];
+  const hasContent = state.text.trim() !== "";
+  const overage = model.overage();
+  const blocked = hasContent ? (availability?.blocked ?? null) : null;
+  const canSend = availability?.canSend === true && state.draft !== "loading" && hasContent;
+  const canExpand = [...state.text].length >= expandFrom || state.text.includes("\n");
+  const isExpanded = expanded && canExpand;
+
+  useImperativeHandle(ref, () => ({ focus: () => focusAtEnd(field.current) }), []);
+
+  // It grows with its text, to about four lines.
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    const fit = () => {
+      const entry = element.parentElement;
+      // What is around it must not become smaller while it is measured: the timeline above would lose its end.
+      if (entry) entry.style.minHeight = `${entry.offsetHeight}px`;
+      element.style.height = "auto";
+      if (!isExpanded) element.style.height = `${element.scrollHeight}px`;
+      if (entry) entry.style.minHeight = "";
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      fit();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [state.text, isExpanded]);
+
+  // A reply is written at once.
+  const { replyTo } = state;
+  const repliedBefore = useRef(replyTo);
+  useEffect(() => {
+    if (replyTo !== null && repliedBefore.current !== replyTo && state.draft !== "loading") focusAtEnd(field.current);
+    repliedBefore.current = replyTo;
+  }, [replyTo, state.draft]);
+
+  useEffect(() => setHighlighted(0), [query?.query]);
+
+  const send = () => {
+    if (!model.send(canSend)) return;
+    setExpanded(false);
+    field.current?.focus();
+    onSent?.();
+  };
+
+  const pick = (person: MentionCandidate) => {
+    model.pickMention(person);
+    focusAtEnd(field.current);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Return that ends what an input method composes is not for us. Safari says so only by the code.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const { key, shiftKey, altKey, ctrlKey, metaKey } = event;
+    if (chosen && !altKey && !ctrlKey && !metaKey) {
+      const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+      if (step !== 0) {
+        event.preventDefault();
+        setHighlighted((people.indexOf(chosen) + step + people.length) % people.length);
+        return;
+      }
+      if ((key === "Enter" || key === "Tab") && !shiftKey) {
+        event.preventDefault();
+        pick(chosen);
+        return;
+      }
+      if (key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setDismissed(state.text);
+        return;
+      }
+    }
+    if (key !== "Enter" || altKey || ctrlKey || shiftKey) return;
+    if (!metaKey && hasScreenKeyboard()) return;
+    event.preventDefault();
+    send();
+  };
+
+  const sendButton = (
+    <IconButton
+      icon="arrow-up"
+      emphasis="primary"
+      label={t("composer.send")}
+      disabled={!canSend}
+      data-testid="composer-send"
+      onClick={send}
+    />
+  );
+
+  return (
+    <>
+      {people.length > 0 && (
+        <div className="composer-people" role="listbox" id={listId} aria-label={t("composer.mentions")} data-testid="composer-mentions">
+          {people.map((person) => (
+            <div
+              key={person.accountIdHex}
+              id={`${listId}-${person.accountIdHex}`}
+              role="option"
+              aria-selected={person === chosen}
+              className="composer-person"
+              data-testid="composer-mention"
+              // The text keeps the focus.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(person)}
+            >
+              <Avatar name={person.displayName} publicKey={person.accountIdHex} size={36} />
+              <span className="composer-person-name">{person.displayName}</span>
+              <span className="composer-person-key">{`${person.npub.slice(0, 10)}…${person.npub.slice(-6)}`}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {blocked && <Notice testId="composer-blocked">{t(blocked)}</Notice>}
+      {overage !== null && (
+        <p id={errorId} className="composer-overage" role="status" data-testid="composer-overage">
+          {t("composer.overage", { count: overage })}
+        </p>
+      )}
+      <div className="composer-row">
+        {leading}
+        <div className="composer-field">
+          {replyTo !== null && <ReplyBanner composing={composing} messageIdHex={replyTo} />}
+          <div className="composer-entry">
+            <textarea
+              ref={field}
+              className={isExpanded ? "composer-text composer-text-expanded" : "composer-text"}
+              rows={1}
+              value={state.text}
+              placeholder={t("composer.message")}
+              aria-label={t("composer.message")}
+              aria-autocomplete="list"
+              aria-controls={people.length > 0 ? listId : undefined}
+              aria-activedescendant={chosen ? `${listId}-${chosen.accountIdHex}` : undefined}
+              aria-invalid={overage !== null || undefined}
+              aria-describedby={overage !== null ? errorId : undefined}
+              autoCapitalize="sentences"
+              data-testid="composer-text"
+              onChange={(event) => model.setText(event.target.value)}
+              onKeyDown={onKeyDown}
+            />
+            {canExpand && (
+              <IconButton
+                icon={isExpanded ? "arrow-down-left" : "arrow-up-right"}
+                size={20}
+                label={t(isExpanded ? "composer.collapse" : "composer.expand")}
+                expanded={isExpanded}
+                data-testid="composer-expand"
+                onClick={() => {
+                  setExpanded(!isExpanded);
+                  field.current?.focus();
+                }}
+              />
+            )}
+          </div>
+        </div>
+        {trailing}
+        {/* A desktop shows it always, as the design draws it; a phone once there is something to send. */}
+        {columns === 1 ? (hasContent ? sendButton : idle) : sendButton}
+      </div>
+    </>
+  );
+}
+
+function focusAtEnd(field: HTMLTextAreaElement | null) {
+  if (!field) return;
+  field.focus();
+  // React writes the text first.
+  requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
+}
+
+function ReplyBanner({ composing, messageIdHex }: { composing: Composing; messageIdHex: string }) {
+  const t = useT();
+  const { window } = composing.open.state;
+  const message = window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex);
+  const name = message && personName(window?.identities.get(message.timeline.sender)?.displayName);
+  const body = message ? singleLine(message.timeline.plaintext, replyLength) : null;
+  return (
+    <div className="composer-reply" data-testid="composer-reply">
+      <div className="composer-reply-text">
+        <strong>{name ? t("composer.replying-to", { name }) : t("composer.reply")}</strong>
+        {body && <span>{body}</span>}
+      </div>
+      <IconButton
+        icon="close"
+        size={18}
+        label={t("composer.cancel-reply")}
+        data-testid="composer-cancel-reply"
+        onClick={() => composing.model.setReply(null)}
+      />
+    </div>
+  );
+}
+
+/** Only one of the two answers ends it. */
+function Conflict({ composing: { model } }: { composing: Composing }) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const resolve = (keepsOwn: boolean) => {
+    setBusy(true);
+    void model.resolveConflict(keepsOwn).finally(() => setBusy(false));
+  };
+  return (
+    <Dialog title={t("composer.conflict-title")} dismissible={false} onClose={() => {}} data-testid="composer-conflict">
+      <div className="composer-dialog">
+        <p className="ui-alert-message">{t("composer.conflict-message")}</p>
+        <div className="ui-alert-actions">
+          <Button size="standard" loading={busy} data-autofocus data-testid="conflict-keep" onClick={() => resolve(true)}>
+            {t("composer.conflict-keep")}
+          </Button>
+          <Button size="standard" emphasis="danger" disabled={busy} data-testid="conflict-use-saved" onClick={() => resolve(false)}>
+            {t("composer.conflict-use-saved")}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** What can be done with a message that was not sent; opened from its bubble. */
+export function FailedSendDialog({
+  composing,
+  messageIdHex,
+  onClose,
+}: {
+  composing: Composing;
+  messageIdHex: string;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const act = (action: (id: string) => Promise<void>) => () => {
+    onClose();
+    void action(messageIdHex);
+  };
+  return (
+    <Dialog title={t("composer.failed-title")} onClose={onClose} data-testid="failed-send">
+      <div className="composer-dialog">
+        <Button size="standard" data-autofocus data-testid="failed-retry" onClick={act(composing.retry)}>
+          {t("composer.failed-try-again")}
+        </Button>
+        <Button size="standard" emphasis="danger" data-testid="failed-discard" onClick={act(composing.discard)}>
+          {t("composer.failed-delete")}
+        </Button>
+        <Button size="standard" emphasis="secondary" data-testid="failed-cancel" onClick={onClose}>
+          {t("ui.cancel")}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

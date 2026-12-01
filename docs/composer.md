@@ -1,0 +1,59 @@
+# Composer
+
+`src/features/conversation/composer/` is where a message is written, sent and, until MDK has it, shown; and how far a
+conversation is read. The bubbles (#222), the message menu (#226), attachments (#236), voice (#238) and emoji (#239) give it and
+get from it what follows.
+
+| File | What it holds |
+| --- | --- |
+| `useComposer.ts` | The composer of an open conversation, for the screen |
+| `Composer.tsx` | What is drawn: the composer, its notices, the draft conflict, the message that was not sent |
+| `model.ts` | The text, its draft in MDK, and the sends on their way. One for each conversation of a scope, also without its screen |
+| `optimistic.ts` | The rows of what MDK does not show yet |
+| `sendQueue.ts` | One after the other |
+| `sizeLimit.ts` | 8,000 characters, counted as readers do, with the keys of who is mentioned |
+| `mentions.ts` | Names in the text, keys in what is stored and sent |
+| `availability.ts` | Whether something can be written, and what stands there if not |
+| `sendStatus.ts` | How far an own message got |
+| `failedSend.ts` | Trying again and discarding |
+| `readMarker.ts` | What was seen is read |
+
+## Using it
+
+```tsx
+const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex });
+const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
+<Timeline ref={timeline} open={composing.open} onVisible={composing.onVisible} renderMessage={…} />
+<Composer composing={composing} onSent={() => timeline.current?.showLatest()} leading={…} trailing={…} idle={…} />
+```
+
+- The timeline gets `composing.open`, which has the rows of what is on its way. Their ids are no message ids: `pendingIdOf` tells
+  them apart, and nothing but `retry` and `discard` takes them.
+- `sendStatus(row)` is `received`, `sending`, `sent` or `failed`. A press on a failed one opens `<FailedSendDialog>`.
+- A reply: `composing.model.setReply(messageIdHex)`.
+- An invitation has no composer: `availability` is null.
+- `leading` and `trailing` are for the buttons of other features; `idle` is what a phone shows where the send button comes.
+
+## Rules
+
+- A send is a row at once, and the composer is empty. It is put in the draft, and the draft is sent by its revision. The sends of a
+  conversation are admitted in order; what is typed meanwhile is saved after them.
+- MDK's row with the same token takes the place of ours. A row MDK did not admit stays as failed: its text stays in the draft too,
+  so that it survives the app, and is in the composer again when the conversation is opened again. That lasts until something
+  else is saved; from then on the draft is what is typed.
+- When the draft changed elsewhere before a send took it, "Keep my draft" saves what was sent, or what was typed since.
+- When nobody knows whether MDK admitted it, the row stays and is not offered to be sent again.
+- A failed row of ours is sent again with a new token. One of MDK's is delivered again (`retryGroupConvergence`), never sent again.
+- While one of MDK's is delivered again it shows as sending, for six attempts at most, and can be neither retried nor discarded. It
+  is sent once relays took it (`published`) or its row says so. `GroupUnrecoverableRepairRequired` ends the attempts; after
+  `AccountWorkerResponseTimedOut` MDK's row is read first. `composing.open` has the rows as they show (`state.deliveries`).
+- A text MDK refused for its size goes back to the composer if that is empty.
+- While the runtime is suspended, drafts wait. A send goes out without its draft, which is cleared after it.
+- Return sends, Shift and Return makes a new line. With a keyboard on the screen, Return makes a new line.
+- Nothing is sent before the draft was read. One that cannot be read does not hold up sending.
+- What is seen is marked as read 100 ms later, the newest only, never back, and only while the app is in front.
+
+## Tests
+
+`*.test.ts` need no screen. The rest is in `tests/browser/composer.spec.ts`, on `tests/browser/composer/`, with stand-ins for the
+bubbles and the buttons of other features.

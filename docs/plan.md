@@ -55,7 +55,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #221
 - [x] **#223** Sends, drafts, read state
   <br>rust-core, M; needs #220
-- [ ] **#224** Composer, optimistic rows, send queue, size limits, draft binding, read marker
+- [x] **#224** Composer, optimistic rows, send queue, size limits, draft binding, read marker
   <br>frontend, M; needs #221 #223
 - [x] **#225** Message mutation commands
   <br>rust-core, M; needs #223
