@@ -1,7 +1,7 @@
 # Plan
 
 What the new app is made of, task by task, and what is finished. A tick is made by the worker in the same change as the work,
-so a ticked task is merged here: reviewed, and `bun run verify` passed on the result. Numbers are issue numbers; from 900
+so a ticked task is merged here: reviewed, and `npm run verify` passed on the result. Numbers are issue numbers; from 900
 they are local tasks without an issue. A task starts when the tasks it needs are ticked.
 
 ## Foundations

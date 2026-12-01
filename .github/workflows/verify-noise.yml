@@ -32,9 +32,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
       - if: steps.scaffold.outputs.ready == 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: actions/setup-node@v4
         with:
-          bun-version: 1.4.5
+          node-version-file: .node-version
+          cache: npm
       - if: steps.scaffold.outputs.ready == 'true'
         run: rustup show
       - if: steps.scaffold.outputs.ready == 'true'
@@ -42,6 +43,6 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - if: steps.scaffold.outputs.ready == 'true'
-        run: bun install --frozen-lockfile
+        run: npm ci
       - if: steps.scaffold.outputs.ready == 'true'
-        run: bun run verify
+        run: npm run verify

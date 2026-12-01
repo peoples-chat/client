@@ -20,14 +20,14 @@ TypeScript and Rust on MDK (`marmot-app`, v0.19.0). Read [README.md](README.md) 
   Tauri; it has a fake with the same interface, so every screen runs in a plain browser.
 
 ## Conventions
-- bun, never npm or pnpm. Rust toolchain pinned in `rust-toolchain.toml`.
+- npm and node, never bun or pnpm. Rust toolchain pinned in `rust-toolchain.toml`.
 - `cargo fmt`, clippy with `-D warnings`, and `tsc` must be clean.
 - Select UI elements in tests by `data-testid`. Add the testid when you add the test.
 - Screenshots: from the browser build with the fake back end, at both widths, light and dark, in `evidence/<issue>/`.
 - No new dependency without a reason in the PR body.
 
 ## Definition of done
-1. `bun run verify` is green (it stamps `.factory/verified`; the Stop hook checks it). Loop on `bun run verify:quick`.
+1. `npm run verify` is green (it stamps `.factory/verified`; the Stop hook checks it). Loop on `npm run verify:quick`.
 2. Every acceptance criterion has a test.
 3. The screenshots the issue asks for are on the `evidence` branch under `evidence/<issue>/` and linked in the PR.
 4. The PR is against `noise-migration`, starts with `Closes #<issue>`, maps criteria to tests and screenshots, names the

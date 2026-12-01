@@ -11,11 +11,11 @@ step() { echo; echo "==> $*"; }
 step "Rust format";     cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
 step "Rust clippy";     cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 step "Rust tests";      cargo test --manifest-path src-tauri/Cargo.toml
-step "Type check";      bun run check
-step "Front-end tests"; bun run test
+step "Type check";      npm run check
+step "Front-end tests"; npm run test
 if (( quick == 0 )); then
-  step "Front-end build"; bun run build
-  step "Browser tests (fake back end, both widths, light and dark)"; bun run test:browser
+  step "Front-end build"; npm run build
+  step "Browser tests (fake back end, both widths, light and dark)"; npm run test:browser
 fi
 mkdir -p .factory
 if (( quick == 0 )); then git rev-parse HEAD > .factory/verified; fi
