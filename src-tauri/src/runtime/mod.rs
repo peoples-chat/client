@@ -3,6 +3,7 @@
 
 mod config;
 pub mod deployment;
+mod development;
 mod error;
 mod host;
 pub(crate) mod launch;

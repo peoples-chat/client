@@ -147,7 +147,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, M; needs #902
 - [x] **#905** Connect the real app to its back end: Welcome, accounts, chats
   <br>frontend, M; needs #214 #219 #902
-- [ ] **#906** The app crashes on a plain launch (SIGBUS); relays for development
+- [x] **#906** The app crashes on a plain launch (SIGBUS); relays for development
   <br>rust-core, M; needs #904 #905
 - [x] **#907** A flaky message test: expired messages and reading
   <br>rust-core, S; needs #225

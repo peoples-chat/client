@@ -9,6 +9,7 @@ pub mod conversation;
 pub mod emoji;
 pub mod error;
 mod events;
+pub mod executor;
 pub mod groups;
 pub mod ids;
 pub mod ipc;
@@ -34,6 +35,7 @@ use crate::events::AppFocusChanged;
 /// Builds the app and runs it until its last window closes.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    executor::install();
     let bindings = bindings::builder();
     let builder = tauri::Builder::default();
     // Off until what docs/push.md names is fixed.

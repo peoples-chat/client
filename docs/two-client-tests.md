@@ -43,4 +43,5 @@ async fn a_message_arrives() {
   before that.
 - The relay takes 1,000 events a minute and answers with at most 500 events for a filter; it says so in its information
   document. MDK holds a group's live messages while it cannot read that document.
-- Run cargo through `npm run cargo`: MDK's debug build needs the larger thread stack it sets.
+- Run cargo through `npm run cargo`: MDK's debug build needs the larger thread stack it sets. The app does not need it:
+  `src-tauri/tests/plain_launch.rs` runs without.

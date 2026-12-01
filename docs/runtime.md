@@ -11,6 +11,7 @@ Other back-end code gets the runtime from it and never opens its own.
 | `host.rs` | Opens, starts and closes the real runtime |
 | `owner.rs` | The rules: one transition at a time, retries, leases, generations |
 | `state.rs`, `error.rs` | What the front end sees |
+| `development.rs` | Debug builds only: one local relay instead of ours, see [development.md](development.md#without-public-relays) |
 | `launch.rs` | What the app does at launch and exit. The commands are in `src-tauri/src/commands/lifecycle.rs` |
 | `testing.rs` | `MemorySecretStore` and a configuration for tests and the smoke open. The app never uses it on the user's data |
 
@@ -49,6 +50,21 @@ the call is done; do not keep it in a subscription.
 - A transition runs to its end when its caller stops waiting.
 - A request counts from the call, not from the first poll of its future, so requests keep their order across threads.
 - The desktop app never suspends. The phone lifecycle plugins call `suspend()` and `resume()`.
+
+## Threads
+
+Everything asynchronous, MDK's tasks included, runs on the Tokio runtime of `src-tauri/src/executor.rs`, which the app makes
+and hands to Tauri before anything else. Its threads have a stack of `STACK_SIZE`: Tokio's 2 MiB are not enough for MDK's
+futures in a build without optimization, and the app ended with SIGBUS as soon as it opened an account.
+
+| Build | Needed by a launch, an account, a group and messages | `STACK_SIZE` |
+| --- | --- | --- |
+| Debug | 2.75 MiB; every command of the Rust tests between 3 and 4 MiB | 16 MiB |
+| Release | 0.5 MiB | 4 MiB |
+
+Measured on an Apple silicon Mac in steps of 0.25 MiB. `src-tauri/tests/plain_launch.rs` measures again
+(`measure_the_stack_a_launch_needs`) and checks that half of `STACK_SIZE` is enough, without `RUST_MIN_STACK`. A thread made
+elsewhere gets its stack from `executor::thread`.
 
 ## iOS
 

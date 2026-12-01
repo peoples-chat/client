@@ -66,6 +66,11 @@ pub struct TestRelay {
 
 impl TestRelay {
     pub async fn start() -> Self {
+        Self::start_on(0).await
+    }
+
+    /// On this port, or on a free one for 0.
+    pub async fn start_on(port: u16) -> Self {
         let refuse_group_events = Arc::new(AtomicBool::new(false));
         let relay = LocalRelay::new(
             RelayBuilder::default()
@@ -82,7 +87,7 @@ impl TestRelay {
             .trim_start_matches("ws://")
             .trim_end_matches('/')
             .to_owned();
-        let listener = TcpListener::bind("127.0.0.1:0")
+        let listener = TcpListener::bind(("127.0.0.1", port))
             .await
             .expect("bind the relay's port");
         let address = listener.local_addr().expect("the relay's address");

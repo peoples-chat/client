@@ -19,9 +19,12 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::runtime::{
-    AppRuntime, MarmotHost, RuntimePhase, RuntimeState,
-    testing::{self, MemorySecretStore},
+use crate::{
+    executor,
+    runtime::{
+        AppRuntime, MarmotHost, RuntimePhase, RuntimeState,
+        testing::{self, MemorySecretStore},
+    },
 };
 
 const VARIABLE: &str = "PEOPLES_CHAT_SMOKE";
@@ -85,7 +88,7 @@ pub(crate) fn start(app: &AppHandle) -> Option<MarmotHost> {
     }
     let host = host(&folder);
     let app = app.clone();
-    thread::spawn(move || {
+    let started = executor::thread(move || {
         let (page, state) = wait(&app);
         let storage = storage(app.try_state::<AppRuntime>().as_deref(), state);
         let report = report(page, storage);
@@ -95,6 +98,7 @@ pub(crate) fn start(app: &AppHandle) -> Option<MarmotHost> {
         };
         app.exit(code);
     });
+    started.expect("start the smoke open's thread");
     Some(host)
 }
 

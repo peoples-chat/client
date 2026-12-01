@@ -6,16 +6,17 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
-use super::{AppRuntime, MarmotHost, RuntimeConfig, RuntimeOwner, RuntimeStateChanged};
+use super::{AppRuntime, MarmotHost, RuntimeOwner, RuntimeStateChanged, development};
 use crate::plugins::lifecycle;
 
-/// The host over the user's own data. It opens nothing yet.
+/// The host over the user's own data, or a debug build's data for a local relay. It opens nothing yet.
 pub(crate) fn host(app: &AppHandle) -> MarmotHost {
     #[cfg(not(target_os = "ios"))]
     let app_data = app.path().app_data_dir().ok();
     #[cfg(target_os = "ios")]
     let app_data = lifecycle::app_data(app);
-    MarmotHost::new(app_data, RuntimeConfig::production())
+    let (app_data, config) = development::opened(app_data);
+    MarmotHost::new(app_data, config)
 }
 
 /// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.

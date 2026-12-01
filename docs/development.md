@@ -60,6 +60,31 @@ phone's is the one it shows over Bluetooth, or else its model.
 A phone needs USB debugging: Settings > About phone > tap Build number seven times, then Developer options. The app reaches
 the dev server through `adb reverse`, over the cable. The debug build refuses a server at another address (`--host`).
 
+## Without public relays
+
+The app contacts our relays, and an account made in it is published there. A debug build uses one relay on this computer
+instead when `PEOPLES_CHAT_RELAY` names it:
+
+```sh
+npm run cargo -- run --manifest-path src-tauri/Cargo.toml --example relay          # a relay, until Ctrl-C
+PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 npm run dev:desktop                         # in another terminal
+SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted chat.peoples.app
+```
+
+- It replaces every relay, the ones profiles are looked up on too, and turns off the media and picture servers.
+- Only `ws://` or `wss://` with `localhost` or a loopback address. With anything else the app ends with a message, rather
+  than go on with the public relays. The log names the relay it uses.
+- The data and keys are apart from the usual ones: `development-relay` in the app's data folder and
+  `chat.peoples.app.development` in the keychain. An account from one side is never opened with the other side's relays.
+- The example relay (the tests' one; another port is its argument) keeps everything in memory. After a restart of it, start
+  with a new account.
+- The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
+  installed. Android starts apps without a variable from outside, so there it does not work.
+- A release build does not look at it. `src-tauri/src/runtime/development.rs` has the rule and its tests.
+
+`node scripts/plain-launches.ts <simulator>` starts the installed app ten times, as a user does, and says whether it stayed
+up. It passes `PEOPLES_CHAT_RELAY` on, and no other variable. Use an account: without one MDK does much less at launch.
+
 ## A real iPhone
 
 Not set up, and `npm run dev:ios` only chooses simulators. It needs, from a person with the Apple account:
@@ -79,7 +104,8 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | --- | --- |
 | `dev: …` | It says what to do. Nothing was started |
 | `port 1420 is in use` | Another `npm run dev` runs, maybe in another checkout. Tauri would show that one's front end |
-| Odin is not found, or a stack overflow in OpenMLS | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
+| The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `src-tauri/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
+| Odin is not found, or a stack overflow in a test | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
 | `npx tauri` fetches an old package | `npm install` first |
 | The simulator's build fails in "Build Rust Code" | The cause is above that line, in cargo's output. In Xcode `npm` and `node` must be in the `PATH` |
 | White or black page in the app | The dev server is not reachable. Look for Vite's error in the same terminal. A VPN or firewall can be in the way |
