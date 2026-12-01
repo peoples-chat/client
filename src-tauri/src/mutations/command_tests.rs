@@ -8,7 +8,7 @@ use crate::{
     commands::{mutations::*, polls::*},
     conversation::PollType,
     messages::SendSummary,
-    mutations::sweep,
+    mutations::{RetentionSweepReport, sweep},
     runtime::RuntimePhase,
 };
 
@@ -158,6 +158,17 @@ impl Kit {
             .map(|report| serde_json::to_value(report).expect("serialise"))
     }
 
+    /// What the sweep's command answers at another time, in seconds.
+    async fn sweep_at(&self, seconds: u64) -> Value {
+        let lease = self.owner.lease().expect("lease");
+        let account = &self.scope.account().account_ref;
+        let swept = lease
+            .runtime
+            .sweep_expired_retention(account, seconds * 1_000);
+        let report = RetentionSweepReport::from(swept.await.expect("swept"));
+        serde_json::to_value(report).expect("serialise")
+    }
+
     async fn poll(
         &self,
         question: &str,
@@ -297,6 +308,12 @@ impl Kit {
             self.next(messages, screen).await;
         }
     }
+}
+
+/// When a message expires, in seconds.
+fn expiry(row: &Value) -> u64 {
+    let at = &row["timeline"]["retentionExpiresAt"];
+    at.as_u64().expect("it expires")
 }
 
 fn emojis(reactions: &Value) -> Vec<&str> {
@@ -522,12 +539,11 @@ async fn messages_disappear_by_the_groups_timer() {
         drop(found);
         kit.next(&mut messages, &mut screen).await;
     };
-    tokio::time::sleep(Duration::from_millis(2_500)).await;
     // Clocks differ: what only just expired waits for the next pass.
-    let early = wire(kit.sweep().await);
+    let early = kit.sweep_at(expiry(&screen.rows[&id])).await;
     assert_eq!(early["groups"][0]["status"], "deferredClockSkew");
     assert_eq!(early["groups"][0]["prunedMessages"], 0);
-    tokio::time::sleep(Duration::from_secs(6)).await;
+    tokio::time::sleep(Duration::from_millis(8_500)).await;
     // The pass the app makes by itself. MDK does not tell the open window, so it says which groups to open again.
     let runtime = kit.app.state::<AppRuntime>().inner().clone();
     let expired = sweep::sweep_accounts(&runtime).await;
@@ -645,24 +661,28 @@ async fn an_expired_message_waits_until_it_was_read() {
     let mut kit = Kit::new(0).await;
     let peer = kit.join().await;
     let lease = kit.owner.lease().expect("lease");
-    let timer = lease.runtime.update_message_retention(&peer, &kit.group, 2);
+    // MDK deletes what expired, read or not, whenever it takes in a message. So nothing expires by the clock here: the
+    // sweep is told a later time.
+    let timer = lease
+        .runtime
+        .update_message_retention(&peer, &kit.group, 3_600);
     timer.await.expect("set");
     drop(lease);
     kit.send_as(&peer, "brief one").await;
     // Messages have their time in seconds.
     tokio::time::sleep(Duration::from_millis(1_100)).await;
     kit.send_as(&peer, "brief two").await;
+    let (_, screen, one) = kit.window_with("brief one").await;
+    assert_eq!(screen.rows[&one]["timeline"]["retentionSeconds"], 3_600);
     let (_, screen, two) = kit.window_with("brief two").await;
-    let place = screen.texts().iter().position(|text| text == "brief one");
-    let one = screen.order()[place.expect("shown")].clone();
-    for id in [&one, &two] {
-        assert_eq!(screen.rows[id]["timeline"]["retentionSeconds"], 2);
-    }
+    assert_eq!(screen.rows[&two]["timeline"]["retentionSeconds"], 3_600);
+    let now = wire(kit.sweep().await);
+    assert_eq!(now["groups"][0]["status"], "noExpiredMessages");
 
     // Both expired, longer ago than clocks differ.
-    tokio::time::sleep(Duration::from_millis(8_500)).await;
+    let later = expiry(&screen.rows[&two]) + 6;
     let waits = async |why: &str| {
-        let report = wire(kit.sweep().await);
+        let report = kit.sweep_at(later).await;
         let group = &report["groups"][0];
         assert_eq!(group["groupIdHex"], kit.group_hex());
         assert_eq!(group["status"], "deferredUnread", "{why}");
@@ -676,7 +696,7 @@ async fn an_expired_message_waits_until_it_was_read() {
 
     let read = kit.mark_read(kit.group_hex(), &two).await;
     read.expect("marked");
-    let report = wire(kit.sweep().await);
+    let report = kit.sweep_at(later).await;
     assert_eq!(report["groups"][0]["status"], "pruned");
     assert!(kit.kept("brief").await.is_empty());
     kit.owner.shut_down().await;
