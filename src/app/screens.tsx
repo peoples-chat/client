@@ -5,6 +5,9 @@ import type { ComponentType } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { Onboarding } from "../features/onboarding/Onboarding";
+import { AccountOverlay } from "../features/settings/account/AccountOverlay";
+import { ProfileSelection } from "../features/settings/account/Profiles";
+import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
 import { useT, userFacingError } from "../i18n";
 import { useLayout } from "../shell/layout";
 import { Button, EmptyState } from "../ui";
@@ -32,6 +35,8 @@ export interface Screens {
   ProfileSelection?: ComponentType;
   /** A profile opened from a link, over the chats. */
   Profile?: ComponentType<{ npub: string; onClose: () => void }>;
+  /** Over all of these, such as a sign-out, which outlives the screen it was started from. */
+  Overlay?: ComponentType;
   sections: Record<Section, SectionScreens>;
 }
 
@@ -88,9 +93,11 @@ function Version() {
 
 export const appScreens: Screens = {
   Onboarding,
+  ProfileSelection,
+  Overlay: AccountOverlay,
   sections: {
     chats: { List: onlyOnPhone(NoChats), EmptyPane: NoChats },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
-    settings: { List: Version },
+    settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },
 };

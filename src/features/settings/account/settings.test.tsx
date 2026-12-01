@@ -1,0 +1,726 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-ios: AccountExitPresentationTests, SignOutAndWipeTests, IdentityViewModel, AppDataErasureState.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { App } from "../../../app/App";
+import { profileSelectionKey } from "../../../app/session";
+import type { AccountItem } from "../../../backend/backend";
+import { BackendProvider } from "../../../backend/context";
+import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
+import { setLanguage } from "../../../i18n";
+import { translations } from "../../../i18n/language";
+import { toasts } from "../../../ui";
+import { SignUpProvider } from "../../onboarding/context";
+import { createFakeIdentityService } from "../../onboarding/fakeService";
+import { createSignUp } from "../../onboarding/signUp";
+import { densityKey, setDensity } from "./density";
+import { erasurePendingKey } from "./exit";
+import { backendAccounts } from "./rules";
+
+const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær", "Sofie Lund", "Mikkel Østergaard"];
+const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
+const account = (index: number, change: Partial<AccountItem> = {}): AccountItem => ({
+  ...fakeAccount(id(index), fakePeople[index]?.npub ?? "", names[index] ?? null),
+  ...change,
+});
+
+async function open(
+  count: number,
+  {
+    backend = createFakeBackend(),
+    first = {} as Partial<AccountItem>,
+    /** The back end's accounts stay as they are. */
+    keep = false,
+    accounts = backendAccounts(backend),
+  } = {},
+) {
+  if (!keep) backend.setAccounts(names.slice(0, count).map((_, index) => account(index, index === 0 ? first : {})));
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <App accounts={accounts} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+  return backend;
+}
+
+async function openSettings(count: number, options?: Parameters<typeof open>[1]) {
+  const backend = await open(count, options);
+  fireEvent.click(await screen.findByTestId("rail-settings"));
+  await screen.findByTestId("sign-out");
+  return backend;
+}
+
+const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+const type = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
+const activeRef = () => localStorage.getItem("marmot.activeAccountRef");
+
+let copied: string[];
+
+beforeEach(() => {
+  localStorage.clear();
+  window.innerWidth = 1280;
+  copied = [];
+  const clipboard = { writeText: async (text: string) => void copied.push(text) };
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => toasts.dismiss());
+  act(() => setLanguage("system"));
+  act(() => setDensity("standard"));
+  delete translations.de;
+  Reflect.deleteProperty(navigator, "clipboard");
+  Reflect.deleteProperty(navigator, "share");
+});
+
+describe("the home", () => {
+  it("shows the profile, its pages, and the first page beside them", async () => {
+    await openSettings(1);
+    const home = within(screen.getByTestId("settings-home"));
+    expect(home.getByTestId("account-summary").textContent).toContain("Emil Dahl");
+    expect(screen.getByTestId("settings-account").getAttribute("aria-current")).toBe("true");
+    press("settings-appearance");
+    expect(screen.getByTestId("page-appearance")).toBeTruthy();
+    expect(screen.getByTestId("settings-appearance").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("offers to add a profile when there is one, else to switch", async () => {
+    await openSettings(1);
+    expect(screen.getByTestId("add-profile").textContent).toBe("Add Profile");
+    press("add-profile");
+    expect(within(screen.getByTestId("add-profile-sheet")).getByTestId("create-account")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("onboarding-back"));
+    expect(screen.queryByTestId("add-profile-sheet")).toBeNull();
+  });
+
+  it.each([
+    [2, "Astrid Holm"],
+    [3, "Switch Profile"],
+    [5, "+1Switch Profile"],
+  ])("for %i accounts says %s", async (count, text) => {
+    await openSettings(count);
+    expect(screen.getByTestId("switch-profile").textContent?.endsWith(text.replace("+1", ""))).toBe(true);
+    if (count === 5) expect(screen.getByTestId("switch-profile").textContent).toContain("+1");
+  });
+
+  it("says once that the accounts could not be read, and tries again", async () => {
+    const backend = createFakeBackend();
+    await open(2, { backend });
+    await screen.findByTestId("shell");
+    // The list and the pane read them, each twice in strict mode.
+    backend.fail("listAccounts", { code: "StorageFull", details: "/Users/secret" }, 4);
+    fireEvent.click(screen.getByTestId("rail-settings"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("out of storage");
+    expect(alert.textContent).not.toContain("secret");
+    press("retry");
+    expect(await screen.findByTestId("sign-out")).toBeTruthy();
+  });
+
+  it("has no account before the app has accounts", async () => {
+    render(
+      <BackendProvider backend={createFakeBackend()}>
+        <App />
+      </BackendProvider>,
+    );
+    fireEvent.click(await screen.findByTestId("rail-settings"));
+    expect(screen.getByText("No active account.")).toBeTruthy();
+    expect(screen.queryByTestId("add-profile")).toBeNull();
+  });
+});
+
+describe("switching", () => {
+  it("activates the account in the back end, and keeps the order while it closes", async () => {
+    const backend = await openSettings(3);
+    press("switch-profile");
+    const sheet = within(screen.getByTestId("switcher"));
+    const rows = () => sheet.getAllByTestId(/^profile-/).map((row) => row.getAttribute("data-testid"));
+    expect(rows()).toEqual([0, 1, 2].map((index) => `profile-${id(index)}`));
+    expect(within(screen.getByTestId(`profile-${id(0)}`)).getByRole("img", { name: "Current profile" })).toBeTruthy();
+    press(`profile-${id(1)}`);
+    await waitFor(() => expect(screen.queryByTestId("switcher")).toBeNull());
+    expect(backend.calls("activateAccountScope")).toEqual([[id(1)]]);
+    expect(activeRef()).toBe(id(1));
+  });
+
+  it("stays, and says why, when the back end refuses", async () => {
+    const backend = await openSettings(3);
+    backend.fail("activateAccountScope", { code: "AccountUnlinked", accountRef: id(1) });
+    press("switch-profile");
+    press(`profile-${id(1)}`);
+    expect((await screen.findByTestId("toast")).textContent).toContain("Couldn’t switch profile");
+    expect(activeRef()).toBe(id(0));
+    expect(screen.getByTestId("switcher")).toBeTruthy();
+  });
+
+  it("does one at a time", async () => {
+    const backend = await openSettings(3);
+    const gate = backend.hold("activateAccountScope");
+    press("switch-profile");
+    press(`profile-${id(1)}`);
+    expect(screen.getByTestId(`profile-${id(2)}`)).toHaveProperty("disabled", true);
+    gate.release();
+    await waitFor(() => expect(activeRef()).toBe(id(1)));
+    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+  });
+
+  it("leads to adding another", async () => {
+    await openSettings(2);
+    press("switch-profile");
+    press("switcher-add");
+    expect(screen.queryByTestId("switcher")).toBeNull();
+    expect(screen.getByTestId("add-profile-sheet")).toBeTruthy();
+  });
+});
+
+describe("the keys", () => {
+  const secret = "nsec1thisisnotakeyitisonlyshownbythefake";
+
+  it("read the private key only with consent", async () => {
+    const backend = await openSettings(1);
+    expect(screen.getByTestId("public-key").textContent).toBe(fakePeople[0]?.npub);
+    press("show-private-key");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Show Private Key?");
+    press("cancel");
+    expect(backend.calls("revealNsec")).toEqual([]);
+
+    press("show-private-key");
+    press("confirm");
+    await waitFor(() => expect(screen.getByTestId("private-key").textContent).toBe(secret));
+    // A screen reader never reads it aloud.
+    expect(screen.getByTestId("private-key").getAttribute("aria-hidden")).toBe("true");
+    press("show-private-key");
+    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
+    expect(backend.calls("revealNsec")).toEqual([[id(0)]]);
+  });
+
+  it("copy it, without showing it", async () => {
+    await openSettings(1);
+    press("copy-private-key");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Copy Private Key?");
+    press("confirm");
+    await waitFor(() => expect(copied).toEqual([secret]));
+    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
+    await waitFor(() => expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copied"));
+  });
+
+  it("drop a key that comes when the page is gone", async () => {
+    const backend = await openSettings(1);
+    const gate = backend.hold("revealNsec");
+    press("copy-private-key");
+    press("confirm");
+    press("settings-appearance");
+    gate.release();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(copied).toEqual([]);
+    press("settings-account");
+    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
+  });
+
+  it("say why it failed", async () => {
+    const backend = await openSettings(1);
+    backend.fail("revealNsec", { code: "SecretNotFound", details: "nsec1x" });
+    press("show-private-key");
+    press("confirm");
+    expect((await screen.findByTestId("key-error")).textContent).toBe("This account cannot export a private key.");
+  });
+
+  it("are not there for an account without one", async () => {
+    await openSettings(1, { first: { localSigning: false } });
+    expect(screen.getByTestId("cannot-export")).toBeTruthy();
+    expect(screen.queryByTestId("show-private-key")).toBeNull();
+    expect(screen.queryByTestId("export-key")).toBeNull();
+  });
+
+  it("are exported with a password typed twice", async () => {
+    const backend = await openSettings(1);
+    press("export-key");
+    const button = () => screen.getByTestId("export");
+    expect(button()).toHaveProperty("disabled", true);
+    type("password", "hunter2hunter2");
+    type("confirm-password", "hunter2");
+    expect(screen.getByText("Passwords don’t match.")).toBeTruthy();
+    expect(button()).toHaveProperty("disabled", true);
+    type("confirm-password", "hunter2hunter2");
+    press("export");
+    expect((await screen.findByTestId("exported-key")).textContent).toMatch(/^ncryptsec1/);
+    expect(backend.calls("exportEncryptedSecretKey")).toEqual([[id(0), "hunter2hunter2"]]);
+    expect(backend.calls("revealNsec")).toEqual([]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByText(/ncryptsec1/)).toBeNull();
+  });
+
+  it("keep the sheet open on a failure, with the fields emptied", async () => {
+    const backend = await openSettings(1);
+    backend.fail("exportEncryptedSecretKey", { code: "KeystoreUnavailable", details: "x" });
+    press("export-key");
+    type("password", "long password");
+    type("confirm-password", "long password");
+    press("export");
+    expect((await screen.findByTestId("export-error")).textContent).toContain("keystore is unavailable");
+    expect(screen.getByTestId("password")).toHaveProperty("value", "");
+    expect(screen.getByTestId("confirm-password")).toHaveProperty("value", "");
+  });
+
+  it("are exported without a password only after another question", async () => {
+    const backend = await openSettings(1);
+    press("export-key");
+    fireEvent.click(screen.getByRole("radio", { name: /Plain key/ }));
+    expect(screen.queryByTestId("password")).toBeNull();
+    press("export");
+    expect(backend.calls("revealNsec")).toEqual([]);
+    expect(screen.getByTestId("key-consent").textContent).toContain("Export Without a Password?");
+    press("confirm");
+    expect((await screen.findByTestId("exported-key")).textContent).toBe(secret);
+  });
+
+  it("are shared where the system can", async () => {
+    const shared: unknown[] = [];
+    Object.defineProperty(navigator, "share", { configurable: true, value: async (data: unknown) => void shared.push(data) });
+    await openSettings(1);
+    press("export-key");
+    type("password", "p");
+    type("confirm-password", "p");
+    press("export");
+    fireEvent.click(await screen.findByTestId("share-key"));
+    await waitFor(() => expect(shared).toEqual([{ text: expect.stringMatching(/^ncryptsec1/) }]));
+  });
+});
+
+describe("signing out", () => {
+  it("keeps the data, and lets the user choose the next profile, even of one", async () => {
+    const backend = await openSettings(2);
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet").textContent).toContain("Your profile and chats will stay on this device.");
+    press("leave-confirm");
+    expect(await screen.findByTestId("profile-selection")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("leave-sheet")).toBeNull());
+    expect(backend.calls("signOut")).toEqual([[id(0)]]);
+    expect(backend.calls("removeAccount")).toEqual([]);
+    expect(activeRef()).toBeNull();
+    expect(localStorage.getItem(profileSelectionKey)).toBe("true");
+    expect(screen.queryByTestId(`profile-${id(0)}`)).toBeNull();
+
+    press(`profile-${id(1)}`);
+    // Back where the user was.
+    expect(await screen.findByTestId("settings-home")).toBeTruthy();
+    expect(activeRef()).toBe(id(1));
+  });
+
+  it("asks again after a restart, and the choice then opens the chats", async () => {
+    const backend = await openSettings(3);
+    press("sign-out");
+    press("leave-confirm");
+    await screen.findByTestId("profile-selection");
+    cleanup();
+
+    await open(0, { backend, keep: true });
+    expect(await screen.findByTestId("profile-selection")).toBeTruthy();
+    fireEvent.click(await screen.findByTestId(`profile-${id(1)}`));
+    expect(await screen.findByTestId("shell")).toBeTruthy();
+    expect(screen.queryByTestId("settings-home")).toBeNull();
+    expect(activeRef()).toBe(id(1));
+  });
+
+  it("of the last profile leads to the welcome", async () => {
+    await openSettings(1);
+    press("sign-out");
+    press("leave-confirm");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect(screen.queryByTestId("leave-sheet")).toBeNull();
+  });
+
+  it("stays, with the reason in the sheet, when it fails", async () => {
+    const backend = await openSettings(2);
+    backend.fail("signOut", { code: "StorageBusy", details: "secret" });
+    press("sign-out");
+    press("leave-confirm");
+    const error = await screen.findByTestId("leave-error");
+    expect(error.textContent).toContain("Couldn’t sign out");
+    expect(error.textContent).not.toContain("secret");
+    expect(activeRef()).toBe(id(0));
+    expect(toasts.active()).toBeNull();
+  });
+
+  it("cannot be closed or repeated while it runs", async () => {
+    const backend = await openSettings(2);
+    const gate = backend.hold("signOut");
+    press("sign-out");
+    press("leave-confirm");
+    press("leave-confirm");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+    expect(screen.getByTestId("leave-confirm").getAttribute("aria-busy")).toBe("true");
+    gate.release();
+    await screen.findByTestId("profile-selection");
+    expect(backend.calls("signOut")).toHaveLength(1);
+  });
+
+  it("stays when MDK says that the account is still signed in", async () => {
+    const backend = createFakeBackend({
+      signOut: async () => ({
+        status: "ok",
+        data: {
+          outcome: { keyPackagesDeleted: 0, keyPackageFailures: [], localCleanup: { completed: false, reason: "secret" } },
+          next: { type: "stay" },
+        },
+      }),
+    });
+    await openSettings(2, { backend });
+    press("sign-out");
+    press("leave-confirm");
+    const error = await screen.findByTestId("leave-error");
+    expect(error.textContent).toContain("Local account cleanup did not finish.");
+    expect(error.textContent).not.toContain("secret");
+    expect(activeRef()).toBe(id(0));
+  });
+
+  it("is finished when only the list could not be read, and says so", async () => {
+    const backend = await openSettings(3);
+    press("sign-out");
+    backend.refuse("listAccounts", 3);
+    press("leave-confirm");
+    const report = await screen.findByTestId("wipe-report");
+    expect(report.textContent).toContain("Couldn’t refresh profiles");
+    expect(report.textContent).toContain("Local data kept on this device");
+    expect(activeRef()).toBeNull();
+  });
+});
+
+describe("wiping", () => {
+  async function fill(name: string) {
+    press("sign-out");
+    press("wipe-data");
+    type("confirm-name", name);
+  }
+
+  it("asks for the profile's exact name", async () => {
+    const backend = await openSettings(2);
+    await fill("Emil Dahl ");
+    expect(screen.getByTestId("leave-sheet").textContent).toContain("You’ll lose all chats");
+    expect(screen.getByText("Remove extra spaces before or after the profile name.")).toBeTruthy();
+    expect(screen.getByTestId("leave-confirm")).toHaveProperty("disabled", true);
+    type("confirm-name", "Emil Dahl");
+    press("leave-confirm");
+    await screen.findByTestId("profile-selection");
+    expect(backend.calls("removeAccount")).toEqual([[id(0)]]);
+    expect(backend.calls("signOut")).toEqual([]);
+    await waitFor(() => expect(screen.queryByTestId("leave-sheet")).toBeNull());
+    expect(screen.queryByTestId("wipe-report")).toBeNull();
+  });
+
+  it("forgets the typed name when it is turned off", async () => {
+    await openSettings(2);
+    await fill("Emil Dahl");
+    press("wipe-data");
+    press("wipe-data");
+    expect(screen.getByTestId("confirm-name")).toHaveProperty("value", "");
+  });
+
+  it("is what deleting the profile does, with everything it means", async () => {
+    const backend = await openSettings(2);
+    press("delete-profile");
+    const sheet = screen.getByTestId("leave-sheet");
+    for (const heading of ["Chats and media", "Secret key", "Groups", "Profile settings", "Copies elsewhere"]) {
+      expect(within(sheet).getByRole("heading", { name: heading })).toBeTruthy();
+    }
+    expect(screen.queryByTestId("wipe-data")).toBeNull();
+    const gate = backend.hold("removeAccount");
+    type("confirm-name", "Emil Dahl");
+    press("leave-confirm");
+    expect(within(sheet).getByText(/This can take up to a minute/)).toBeTruthy();
+    gate.release();
+    await screen.findByTestId("profile-selection");
+  });
+
+  it("stays when the data is still here", async () => {
+    const backend = createFakeBackend({
+      removeAccount: async () => ({ status: "ok", data: { removed: false, outcome: null, next: { type: "stay" } } }),
+    });
+    await openSettings(2, { backend });
+    await fill("Emil Dahl");
+    press("leave-confirm");
+    expect((await screen.findByTestId("leave-error")).textContent).toContain(
+      "This profile’s data is still on this device. Keep peoples.chat open and try again.",
+    );
+    expect(activeRef()).toBe(id(0));
+  });
+
+  it("reports what is left, three of each, and the choice of a profile waits behind it", async () => {
+    const backend = createFakeBackend();
+    const remove = backend.commands.removeAccount;
+    backend.commands.removeAccount = async (accountRef) => {
+      const answer = await remove(accountRef);
+      if (answer.status === "error") return answer;
+      const outcome = {
+        groupsLeft: 1,
+        groupLeaveFailures: ["a1", "b2", "c3", "d4", "e5"].map((byte) => ({ groupIdHex: byte.repeat(16), reason: "relay secret" })),
+        keyPackagesDeleted: 2,
+        keyPackageFailures: [],
+        localCleanup: { completed: false, reason: "secret" },
+        groupsLeftToSiblings: 2,
+        siblingsNotReached: true,
+      };
+      return { status: "ok", data: { ...answer.data, outcome } };
+    };
+    await openSettings(1, { backend });
+    await fill("Emil Dahl");
+    press("leave-confirm");
+    const report = await screen.findByTestId("wipe-report");
+    // Also when the last profile is gone.
+    expect(screen.getByTestId("welcome")).toBeTruthy();
+    for (const text of [
+      "Some cleanup couldn’t finish", "1 group left", "2 key packages deleted", "Local data cleanup incomplete",
+      "2 chats were left to your other devices to finish.", "No additional details are available.",
+    ]) {
+      expect(report.textContent).toContain(text);
+    }
+    expect(report.textContent).not.toContain("secret");
+    expect(within(screen.getByTestId("report-leavingGroups")).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByTestId("report-more").textContent).toBe("Show 2 More");
+    press("report-more");
+    expect(within(screen.getByTestId("report-leavingGroups")).getAllByRole("listitem")).toHaveLength(5);
+    // Nobody is left to choose: it closes like any sheet.
+    expect(screen.queryByTestId("report-close")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("wipe-report")).toBeNull();
+  });
+
+  it("keeps the report until it is closed on purpose while a profile is still to be chosen", async () => {
+    const backend = createFakeBackend();
+    const remove = backend.commands.removeAccount;
+    backend.commands.removeAccount = async (accountRef) => {
+      const answer = await remove(accountRef);
+      if (answer.status === "error" || !answer.data.outcome) return answer;
+      const outcome = { ...answer.data.outcome, siblingsNotReached: true };
+      return { status: "ok", data: { ...answer.data, outcome } };
+    };
+    await openSettings(2, { backend });
+    await fill("Emil Dahl");
+    press("leave-confirm");
+    const report = await screen.findByTestId("wipe-report");
+    fireEvent.keyDown(document, { key: "Escape" });
+    const scrim = screen.getByTestId("wipe-report-scrim");
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+    for (const close of within(report).getAllByRole("button", { name: "Close" })) {
+      if (close.getAttribute("data-testid") !== "report-close") expect(close).toHaveProperty("disabled", true);
+    }
+    expect(screen.getByTestId("wipe-report")).toBeTruthy();
+    press("report-close");
+    expect(screen.queryByTestId("wipe-report")).toBeNull();
+    expect(screen.getByTestId("profile-selection")).toBeTruthy();
+  });
+});
+
+describe("erasing everything", () => {
+  it("asks for three words, removes every account and what is stored, and leads to the welcome", async () => {
+    const backend = createFakeBackend();
+    await openSettings(2, { backend });
+    backend.setAccounts([account(0), account(1, { signedOut: true, running: false })]);
+    localStorage.setItem("onboarding.acceptedTerms", "true");
+    localStorage.setItem(densityKey, "compact");
+    press("erase-app-data");
+    expect(screen.getByTestId("erase")).toHaveProperty("disabled", true);
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("erase-sheet")).toBeNull());
+    // Signed out first: removing a signed-in account would leave its groups.
+    expect(backend.calls("signOut")).toEqual([[id(0)]]);
+    expect(backend.calls("removeAccount")).toEqual([[id(0)], [id(1)]]);
+    expect(Object.keys(localStorage)).toEqual([]);
+  });
+
+  it("is tried again until it is finished, also after a restart", async () => {
+    const backend = createFakeBackend();
+    await openSettings(2, { backend });
+    backend.fail("removeAccount", { code: "StorageBusy", details: "x" });
+    press("erase-app-data");
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    press("erase");
+    expect((await screen.findByTestId("erase-failed")).textContent).toBe(
+      "Erasure didn’t finish. Some data may remain. Try again.",
+    );
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("erase-sheet")).toBeTruthy();
+    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+
+    cleanup();
+    const restarted = await open(2);
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(screen.queryByTestId("erase-input")).toBeNull();
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect(restarted.calls("removeAccount")).toHaveLength(2);
+    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+  });
+
+  it("does not count as done while an account is left", async () => {
+    const backend = createFakeBackend({
+      removeAccount: async () => ({ status: "ok", data: { removed: false, outcome: null, next: { type: "stay" } } }),
+    });
+    await openSettings(1, { backend });
+    press("erase-app-data");
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    press("erase");
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+  });
+
+  it("removes no account that is still signed in: that would leave its groups", async () => {
+    const backend = createFakeBackend({
+      signOut: async () => ({
+        status: "ok",
+        data: {
+          outcome: { keyPackagesDeleted: 0, keyPackageFailures: [], localCleanup: { completed: false, reason: "x" } },
+          next: { type: "stay" },
+        },
+      }),
+    });
+    await openSettings(2, { backend });
+    press("erase-app-data");
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    press("erase");
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(backend.calls("removeAccount")).toEqual([]);
+  });
+
+  it("is not finished while an account's cleanup is not, and Retry goes on with the others", async () => {
+    const backend = createFakeBackend();
+    const remove = backend.commands.removeAccount;
+    const removals: string[] = [];
+    backend.commands.removeAccount = async (accountRef) => {
+      removals.push(accountRef);
+      const answer = await remove(accountRef);
+      if (answer.status === "error" || removals.length > 1) return answer;
+      const outcome = {
+        groupsLeft: 0, groupLeaveFailures: [], keyPackagesDeleted: 0, keyPackageFailures: [],
+        localCleanup: { completed: false, reason: "secret" }, groupsLeftToSiblings: 0, siblingsNotReached: false,
+      };
+      return { status: "ok", data: { ...answer.data, removed: true, outcome } };
+    };
+    await openSettings(3, { backend });
+    press("erase-app-data");
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    press("erase");
+    expect((await screen.findByTestId("erase-failed")).textContent).toBe(
+      "Erasure didn’t finish. Some data may remain. Try again.",
+    );
+    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect(removals).toEqual([id(0), id(1), id(2)]);
+    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+  });
+
+  /** As the back end answers for a public key alone. */
+  function readOnlyBackend() {
+    const backend = createFakeBackend();
+    const { signOut, removeAccount, listAccounts } = backend.commands;
+    const refused = async (accountRef: string) => {
+      const list = await listAccounts();
+      if (list.status === "error") return false;
+      return list.data.accounts.some(({ label, localSigning }) => label === accountRef && !localSigning);
+    };
+    const error = { code: "SecretNotFound", details: "x" } as const;
+    backend.commands.signOut = async (ref) => ((await refused(ref)) ? { status: "error", error } : signOut(ref));
+    backend.commands.removeAccount = async (ref) => ((await refused(ref)) ? { status: "error", error } : removeAccount(ref));
+    return backend;
+  }
+
+  it("is not offered while an account is here that the back end cannot remove", async () => {
+    const backend = readOnlyBackend();
+    await openSettings(2, { backend, first: { localSigning: false } });
+    expect(screen.getByTestId("erase-app-data")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("erase-app-data").textContent).toContain("Not available while there is a read-only profile");
+  });
+
+  it("lets go of the app when such an account is left from an erasure that had begun", async () => {
+    const backend = readOnlyBackend();
+    localStorage.setItem(erasurePendingKey, "true");
+    await open(2, { backend, first: { localSigning: false } });
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    press("erase");
+    expect(await screen.findByTestId("erase-blocked")).toBeTruthy();
+    expect(screen.queryByTestId("erase")).toBeNull();
+    expect(localStorage.getItem(erasurePendingKey)).toBeNull();
+    expect(backend.calls("removeAccount")).toEqual([]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("erase-sheet")).toBeNull();
+    expect(screen.getByTestId("shell")).toBeTruthy();
+    expect(activeRef()).toBe(id(0));
+  });
+
+  it("is not finished when the failure comes after the preferences are gone", async () => {
+    const backend = createFakeBackend();
+    const source = backendAccounts(backend);
+    let broken = false;
+    const accounts = {
+      load: async () => {
+        if (broken) throw new Error("unreadable");
+        return source.load();
+      },
+    };
+    await openSettings(2, { backend, accounts });
+    localStorage.setItem(densityKey, "compact");
+    press("erase-app-data");
+    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
+    broken = true;
+    press("erase");
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(localStorage.getItem(densityKey)).toBeNull();
+    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
+
+    cleanup();
+    broken = false;
+    await open(0, { backend });
+    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
+    expect(screen.getByTestId("erase").textContent).toBe("Retry");
+    press("erase");
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
+  });
+
+  it("can be thought better of", async () => {
+    const backend = await openSettings(1);
+    press("erase-app-data");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("erase-sheet")).toBeNull();
+    expect(backend.calls("removeAccount")).toEqual([]);
+    expect(localStorage.getItem(erasurePendingKey)).toBeNull();
+  });
+});
+
+describe("the appearance", () => {
+  it("has the theme and the density, remembered", async () => {
+    await openSettings(1);
+    press("settings-appearance");
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem("appearance.theme")).toBe("dark");
+    fireEvent.click(screen.getByRole("radio", { name: "System" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Compact" }));
+    expect(localStorage.getItem(densityKey)).toBe("compact");
+  });
+
+  it("has the language, and changes the screen at once", async () => {
+    translations.de = { "accountSettings.theme": "Design" };
+    await openSettings(1);
+    press("settings-appearance");
+    press("language");
+    expect(within(screen.getByTestId("languages")).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "System", "English", "Deutsch",
+    ]);
+    fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
+    expect(screen.getByText("Design")).toBeTruthy();
+    expect(localStorage.getItem("appearance.language")).toBe("de");
+  });
+});

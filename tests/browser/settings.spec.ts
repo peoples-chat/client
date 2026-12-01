@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/247/${name}-${project.name}.png` });
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+}
+
+async function openSettings(page: Page, testInfo: TestInfo, search = "") {
+  await page.goto(`/tests/browser/settings/index.html${search}`);
+  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await expect(page.getByTestId("settings-account")).toBeVisible();
+}
+
+async function openPage(page: Page, testInfo: TestInfo, id: "account" | "appearance", search = "") {
+  await openSettings(page, testInfo, search);
+  await page.getByTestId(`settings-${id}`).click();
+  await expect(page.getByTestId(`page-${id}`)).toBeVisible();
+}
+
+/** Before another page is opened: the phone's stack has left the history, and nothing is remembered. */
+async function startOver(page: Page) {
+  await expect.poll(() => page.evaluate(() => history.state?.depth ?? 0)).toBe(0);
+  await page.evaluate(() => localStorage.clear());
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+test("home with one, two, and many profiles", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  for (const count of [1, 2, 3, 5]) {
+    await openSettings(page, testInfo, `?accounts=${count}`);
+    await expect(page.getByTestId(count === 1 ? "add-profile" : "switch-profile")).toBeVisible();
+    await fits(page);
+    await shot(page, `home-${count}`, testInfo);
+  }
+  // Every row can be pressed with a thumb.
+  for (const id of ["switch-profile", "settings-account", "settings-appearance"]) {
+    expect((await page.getByTestId(id).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("home before the app has accounts", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await expect(page.getByTestId("version")).toBeVisible();
+  await fits(page);
+  await shot(page, "home-no-accounts", testInfo);
+});
+
+test("with the keyboard", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account");
+  const order = ["show-private-key", "export-key", "sign-out", "delete-profile", "erase-app-data"];
+  await page.getByTestId("copy-private-key").focus();
+  for (const id of order) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+  await page.getByTestId("sign-out").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("leave-sheet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("sign-out")).toBeFocused();
+});
+
+test("switching", async ({ page }, testInfo) => {
+  await openSettings(page, testInfo, "?accounts=5&unread");
+  await page.getByTestId("switch-profile").click();
+  await expect(page.getByTestId("switcher")).toBeVisible();
+  await expect(page.getByTestId("switcher").getByText("99+")).toBeVisible();
+  await expect(page.getByLabel("Unread count unavailable")).toBeVisible();
+  await fits(page);
+  await shot(page, "switcher", testInfo);
+  await page.getByRole("button", { name: /Sofie Lund/ }).click();
+  await expect(page.getByTestId("switcher")).toBeHidden();
+  // The settings stay open.
+  await expect(page.getByTestId("settings-home").getByTestId("account-summary")).toContainText("Sofie Lund");
+
+  await openSettings(page, testInfo, "?accounts=2&fail=activateAccountScope:AccountUnlinked");
+  await page.getByTestId("switch-profile").click();
+  await page.getByRole("dialog").getByRole("button", { name: /Astrid Holm/ }).click();
+  await expect(page.getByTestId("toast")).toContainText("Couldn’t switch profile");
+  await shot(page, "switch-failed", testInfo);
+});
+
+test("adding a profile", async ({ page }, testInfo) => {
+  await openSettings(page, testInfo, "?accounts=1");
+  await page.getByTestId("add-profile").click();
+  await expect(page.getByTestId("create-account")).toBeInViewport();
+  await fits(page);
+  await shot(page, "add-profile", testInfo);
+});
+
+test("account", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account");
+  await fits(page);
+  await shot(page, "account", testInfo);
+  await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
+  await shot(page, "account-end", testInfo);
+
+  await page.getByTestId("show-private-key").click();
+  await expect(page.getByTestId("cancel")).toBeFocused();
+  await shot(page, "key-consent", testInfo);
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("private-key")).toContainText("nsec1");
+  await fits(page);
+  await shot(page, "key-shown", testInfo);
+
+  await openPage(page, testInfo, "account", "?readonly");
+  await expect(page.getByTestId("cannot-export")).toBeVisible();
+  await shot(page, "account-read-only", testInfo);
+  await expect(page.getByTestId("erase-app-data")).toBeDisabled();
+  await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
+  await shot(page, "account-read-only-end", testInfo);
+
+  await openPage(page, testInfo, "account", "?fail=revealNsec:KeystoreUnavailable");
+  await page.getByTestId("copy-private-key").click();
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("key-error")).toBeVisible();
+  await shot(page, "key-failed", testInfo);
+
+  await openPage(page, testInfo, "account", "?hold=revealNsec");
+  await page.getByTestId("show-private-key").click();
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("show-private-key")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "key-loading", testInfo);
+});
+
+test("exporting the key", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account");
+  await page.getByTestId("export-key").click();
+  await fits(page);
+  await shot(page, "export", testInfo);
+  await page.getByTestId("password").fill("correct horse battery");
+  await page.getByTestId("password").press("Enter");
+  await expect(page.getByTestId("confirm-password")).toBeFocused();
+  await page.getByTestId("confirm-password").fill("correct horse");
+  await shot(page, "export-differ", testInfo);
+  await page.getByTestId("confirm-password").fill("correct horse battery");
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("exported-key")).toContainText("ncryptsec1");
+  await fits(page);
+  await shot(page, "exported", testInfo);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("export-key")).toBeFocused();
+
+  await page.getByTestId("export-key").click();
+  await page.getByRole("radio", { name: /Plain key/ }).click();
+  await shot(page, "export-plain", testInfo);
+  await page.getByTestId("export").click();
+  await shot(page, "export-plain-consent", testInfo);
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("exported-key")).toContainText("nsec1");
+  await shot(page, "exported-plain", testInfo);
+
+  await openPage(page, testInfo, "account", "?fail=exportEncryptedSecretKey:EncryptionFailed");
+  await page.getByTestId("export-key").click();
+  await page.getByTestId("password").fill("p");
+  await page.getByTestId("confirm-password").fill("p");
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("export-error")).toBeVisible();
+  await shot(page, "export-failed", testInfo);
+
+  await openPage(page, testInfo, "account", "?hold=exportEncryptedSecretKey");
+  await page.getByTestId("export-key").click();
+  await page.getByTestId("password").fill("p");
+  await page.getByTestId("confirm-password").fill("p");
+  await page.getByTestId("export").click();
+  await expect(page.getByTestId("export")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "export-loading", testInfo);
+});
+
+test("signing out", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account");
+  await page.getByTestId("sign-out").click();
+  await fits(page);
+  await shot(page, "sign-out", testInfo);
+  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("confirm-name").fill("Emil Dahl ");
+  await expect(page.getByTestId("leave-confirm")).toBeDisabled();
+  await page.getByTestId("leave-confirm").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot(page, "sign-out-wipe", testInfo);
+  await page.getByTestId("wipe-data").click();
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("profile-selection")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Emil Dahl/ })).toHaveCount(0);
+  await fits(page);
+  await shot(page, "profile-selection", testInfo);
+  await page.getByRole("button", { name: /Astrid Holm/ }).click();
+  await expect(page.getByTestId("settings-home").getByTestId("account-summary")).toContainText("Astrid Holm");
+
+  await openPage(page, testInfo, "account", "?fail=signOut:StorageBusy");
+  await page.getByTestId("sign-out").click();
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("leave-error")).toContainText("Couldn’t sign out");
+  await shot(page, "sign-out-failed", testInfo);
+
+  await openPage(page, testInfo, "account", "?hold=signOut");
+  await page.getByTestId("sign-out").click();
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("leave-confirm")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "sign-out-loading", testInfo);
+});
+
+test("deleting the profile, and what it leaves behind", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account", "?wipe=issues");
+  await page.getByTestId("delete-profile").click();
+  await fits(page);
+  await shot(page, "delete", testInfo);
+  await page.getByTestId("confirm-name").fill("Emil Dahl");
+  await page.getByTestId("leave-confirm").scrollIntoViewIfNeeded();
+  await shot(page, "delete-confirm", testInfo);
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("wipe-report")).toBeVisible();
+  await fits(page);
+  await shot(page, "report", testInfo);
+  await page.getByTestId("report-more").click();
+  await page.getByTestId("report-wipingLocalData").scrollIntoViewIfNeeded();
+  // The next profile is still to be chosen: only the report's own button leads there.
+  await page.keyboard.press("Escape");
+  await page.getByTestId("report-close").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot(page, "report-end", testInfo);
+  await page.getByTestId("report-close").click();
+  await expect(page.getByTestId("profile-selection")).toBeVisible();
+
+  // That is remembered; the choice then opens the chats.
+  await page.reload();
+  await expect(page.getByTestId("profile-selection")).toBeVisible();
+  await page.getByRole("button", { name: /Astrid Holm/ }).click();
+  await expect(page.getByTestId("shell")).toBeVisible();
+  await expect(page.getByTestId("settings-home")).toHaveCount(0);
+  await startOver(page);
+  await openPage(page, testInfo, "account", "?wipe=stays");
+  await page.getByTestId("delete-profile").click();
+  await page.getByTestId("confirm-name").fill("Emil Dahl");
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("leave-error")).toContainText("still on this device");
+  await page.getByTestId("leave-error").scrollIntoViewIfNeeded();
+  await shot(page, "delete-failed", testInfo);
+
+  await openPage(page, testInfo, "account", "?hold=removeAccount");
+  await page.getByTestId("delete-profile").click();
+  await page.getByTestId("confirm-name").fill("Emil Dahl");
+  await page.getByTestId("leave-confirm").click();
+  const progress = page.getByText(/This can take up to a minute/);
+  await progress.scrollIntoViewIfNeeded();
+  await expect(progress).toBeInViewport();
+  await shot(page, "delete-loading", testInfo);
+});
+
+test("erasing everything", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account");
+  await page.getByTestId("erase-app-data").click();
+  await fits(page);
+  await shot(page, "erase", testInfo);
+  await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
+  await page.getByTestId("erase").click();
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await expect(page.getByTestId("erase-sheet")).toBeHidden();
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+
+  await startOver(page);
+  await openPage(page, testInfo, "account", "?fail=removeAccount:StorageBusy");
+  await page.getByTestId("erase-app-data").click();
+  await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
+  await page.getByTestId("erase").click();
+  await expect(page.getByTestId("erase-failed")).toBeVisible();
+  await shot(page, "erase-failed", testInfo);
+  await page.reload();
+  await expect(page.getByTestId("erase-failed")).toBeVisible();
+
+  // With an account that cannot be removed, Retry ends the erasure instead of keeping the app locked.
+  await page.goto("/tests/browser/settings/index.html?readonly");
+  await page.getByTestId("erase").click();
+  await expect(page.getByTestId("erase-blocked")).toBeVisible();
+  await fits(page);
+  await shot(page, "erase-blocked", testInfo);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("erase-sheet")).toBeHidden();
+  await expect(page.getByTestId("shell")).toBeVisible();
+
+  await page.evaluate(() => localStorage.clear());
+  await openPage(page, testInfo, "account", "?hold=removeAccount");
+  await page.getByTestId("erase-app-data").click();
+  await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
+  await page.getByTestId("erase").click();
+  await expect(page.getByTestId("erase")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "erase-loading", testInfo);
+});
+
+test("appearance", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "appearance");
+  await fits(page);
+  await shot(page, "appearance", testInfo);
+  const dark = testInfo.project.name.endsWith("dark");
+  await page.getByRole("radio", { name: dark ? "Light" : "Dark" }).click();
+  await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(253, 253, 251)" : "rgb(18, 26, 21)");
+  await page.getByRole("radio", { name: "System" }).click();
+  await page.getByTestId("language").click();
+  await expect(page.getByTestId("languages").getByRole("radio")).toHaveText(["System", "English"]);
+  await shot(page, "language", testInfo);
+  await page.keyboard.press("Escape");
+
+  // The arrow keys choose.
+  await page.getByRole("radio", { name: "Standard" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("radio", { name: "Compact" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
+});
+
+test("the account list loading and failed", async ({ page }, testInfo) => {
+  for (const [name, search] of [["loading", "?listAccounts=hold"], ["failed", "?listAccounts=fail"]] as const) {
+    await page.goto(`/tests/browser/settings/index.html${search}`);
+    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+    await expect(page.getByTestId(name === "loading" ? "loading-state" : "error-state")).toBeVisible();
+    await fits(page);
+    await shot(page, `home-${name}`, testInfo);
+    if (!isDesktop(testInfo)) {
+      await page.getByTestId("settings-account").click();
+      await expect(page.getByTestId("page-account").getByTestId(name === "loading" ? "loading-state" : "error-state")).toBeVisible();
+      await shot(page, `account-${name}`, testInfo);
+    }
+  }
+});
+
+test("a low window scrolls to the end of each sheet", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
+  await openPage(page, testInfo, "account");
+  for (const [row, last] of [["delete-profile", "leave-confirm"], ["erase-app-data", "erase"], ["export-key", "export"]] as const) {
+    await page.getByTestId(row).click();
+    await page.getByTestId(last).scrollIntoViewIfNeeded();
+    await expect(page.getByTestId(last)).toBeInViewport();
+    await fits(page);
+    await page.keyboard.press("Escape");
+  }
+});

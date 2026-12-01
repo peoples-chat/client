@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The pages of the settings, in the order of m-settings. A feature adds its own here; a row without a page is not shown.
+import type { ComponentType } from "react";
+import type { MessageKey } from "../../../i18n";
+import type { IconName } from "../../../ui";
+import { AccountPage } from "./AccountPage";
+import { AppearancePage } from "./AppearancePage";
+
+export interface SettingsPage {
+  id: string;
+  icon: IconName;
+  label: MessageKey;
+  Page: ComponentType;
+}
+
+export const settingsPages: SettingsPage[] = [
+  { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
+  { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
+];

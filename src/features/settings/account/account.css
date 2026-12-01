@@ -1,0 +1,355 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* m-settings, d-settings, m-account, m-appearance and m-key-export. */
+.settings-home {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.settings-home > *,
+.settings-profile {
+  flex-shrink: 0;
+}
+
+.settings-profile {
+  padding: 10px var(--gutter-row) 14px;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-summary-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-summary-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-title-name);
+  font-weight: 700;
+}
+
+.account-summary-key {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar-stack {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.avatar-stack > * + * {
+  margin-inline-start: -5px;
+}
+
+.avatar-stack > * {
+  outline: 2px solid var(--color-bg);
+}
+
+.avatar-stack-more {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.account-marks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.settings-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-pane-body {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.settings-pane-title {
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-hint {
+  padding: 4px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.settings-error {
+  padding: 4px var(--gutter-row);
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.key-row {
+  min-height: var(--size-field);
+  margin: 4px var(--gutter-row);
+  padding-inline-start: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  background: var(--color-surface-muted);
+}
+
+.key-value {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.key-head,
+.key-dots {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.key-head {
+  text-overflow: ellipsis;
+}
+
+.key-row ~ .settings-hint + .ui-row {
+  margin-top: 8px;
+}
+
+.account-sheet {
+  padding: 4px var(--gutter-row) 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Rows go to the edges, as in lists. */
+.account-sheet-wide {
+  margin-inline: calc(-1 * var(--gutter-row));
+}
+
+.account-sheet .settings-error {
+  padding-inline: 0;
+}
+
+.account-sheet-intro {
+  color: var(--color-text-muted);
+  font-size: var(--text-title);
+}
+
+.account-sheet-actions {
+  padding: 12px var(--gutter-row) 4px;
+}
+
+.account-sheet-progress {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+.account-sheet-progress .ui-icon {
+  display: inline;
+  vertical-align: text-bottom;
+}
+
+.account-detail h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.account-detail p,
+.card-more {
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.card-more {
+  margin-top: 8px;
+}
+
+.confirm-name {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.confirm-spaces {
+  display: block;
+  margin-top: 4px;
+}
+
+.erase-phrase {
+  font-size: var(--text-title);
+  font-weight: 700;
+  user-select: text;
+}
+
+.exported-key {
+  padding: 12px 4px 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-surface-muted);
+}
+
+.exported-key .ui-mono {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-subtitle);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.mark {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-link);
+}
+
+.mark-warning {
+  color: var(--color-radio-text);
+}
+
+.report-line {
+  padding: 6px var(--gutter-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.report-explanation,
+.report-failures {
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.report-failures {
+  margin: 0;
+  padding: 0 var(--gutter-row) 0 52px;
+  list-style: none;
+}
+
+/* Its label is under the list. */
+.report-failures + .ui-button {
+  margin-inline-start: 32px;
+}
+
+.report-failures li {
+  padding: 2px 0;
+}
+
+.add-profile {
+  height: min(620px, 70vh);
+  display: flex;
+  flex-direction: column;
+  --safe-top: 0px;
+}
+
+.profile-selection {
+  flex: 1;
+  min-height: 0;
+  padding: calc(24px + var(--safe-top)) 0 max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-selection-panel {
+  width: min(440px, 100%);
+  margin: 0 auto;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-selection h1 {
+  padding: 8px var(--gutter-row);
+  font-size: var(--text-hero);
+  font-weight: 700;
+}
+
+.profile-selection-hint {
+  padding: 4px var(--gutter-row) 16px;
+  color: var(--color-text-muted);
+}
+
+.profile-selection-rows {
+  flex: 1;
+}
+
+@media (min-width: 900px) {
+  .settings-profile {
+    padding-bottom: 12px;
+  }
+
+  .settings-pages {
+    padding: 0 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .settings-pages .ui-row {
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+  }
+
+  .settings-pages .ui-row-label {
+    font-size: var(--text-intro);
+  }
+
+  .settings-pages .ui-row-selected .ui-row-label {
+    font-weight: 600;
+  }
+
+  .settings-pages .ui-row-selected .ui-row-icon {
+    color: var(--color-on-primary-soft);
+  }
+
+  .settings-pane-body {
+    padding-inline: 12px;
+  }
+
+  .settings-pane-body > .settings-pane-title {
+    padding: 22px 20px 6px;
+    font-size: var(--text-title-pane);
+    font-weight: 700;
+  }
+
+  .profile-selection {
+    justify-content: safe center;
+  }
+
+  .profile-selection-panel {
+    flex: 0 0 auto;
+  }
+}

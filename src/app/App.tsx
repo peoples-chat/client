@@ -19,6 +19,7 @@ export function App({ screens = appScreens, accounts }: { screens?: Screens; acc
   return (
     <AppProvider accounts={accounts}>
       <Root screens={screens} />
+      {screens.Overlay && <screens.Overlay />}
       <ToastHost />
     </AppProvider>
   );
