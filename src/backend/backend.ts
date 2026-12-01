@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The interface between the screens and the back end. It is derived from the generated bindings, so a command or event
 // added in Rust is a type error in every implementation that lacks it.
-import type { CommandError, commands, events } from "./bindings";
+import { type CommandError, type commands, errorCodes, type events } from "./bindings";
 
 export type {
   AppFocusChanged,
@@ -15,16 +15,36 @@ export type {
   SelfMembership,
   TimelineMessageQuery_Deserialize as TimelineMessageQuery,
 } from "./bindings";
-export { errorCodes } from "./bindings";
+export { errorCodes };
 
 export type Commands = typeof commands;
 export type RuntimeState = Awaited<ReturnType<Commands["runtimeState"]>>;
+export type CommandName = keyof Commands;
+
+/** The commands that can fail with a `CommandError`. */
+export type FallibleCommandName = {
+  [Name in CommandName]: { status: "error"; error: CommandError } extends Awaited<ReturnType<Commands[Name]>>
+    ? Name
+    : never;
+}[CommandName];
 
 /** What a command that can fail answers: `{ status: "ok", data }` or `{ status: "error", error }`. It does not throw. */
 export type CommandResult<Data> = { status: "ok"; data: Data } | { status: "error"; error: CommandError };
 
 /** What the screens branch on. `Record<ErrorCode, …>` is complete or a type error. */
 export type ErrorCode = CommandError["code"];
+
+/** What a `BackendError` carries; anything else itself. */
+export function answeredError(error: unknown): unknown {
+  return typeof error === "object" && error !== null && "answered" in error ? error.answered : error;
+}
+
+/** The command's error in what a command answered or code threw, if it is one. */
+export function commandErrorOf(error: unknown): CommandError | undefined {
+  const inner = answeredError(error);
+  if (typeof inner !== "object" || inner === null || !("code" in inner)) return undefined;
+  return (errorCodes as readonly unknown[]).includes(inner.code) ? (inner as CommandError) : undefined;
+}
 
 type Payloads = {
   [Name in keyof typeof events]: (typeof events)[Name] extends {

@@ -38,4 +38,17 @@ describe("Shell", () => {
     fireEvent.click(screen.getByTestId("back"));
     expect(screen.getByRole("heading", { name: "Chats" })).toBeTruthy();
   });
+
+  it("says when the versions are loading or failed, and tries again", async () => {
+    const backend = createFakeBackend();
+    const gate = backend.hold("appInfo");
+    backend.refuse("appInfo");
+    show(backend);
+    fireEvent.click(screen.getByTestId("open-settings"));
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    gate.release();
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Please try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect((await screen.findByTestId("version")).textContent).toBe("Version 0.1.0, MDK 0.19.0");
+  });
 });

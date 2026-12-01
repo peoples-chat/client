@@ -87,10 +87,27 @@ Group ids are not 32 bytes: most are 16, and any length is legal. Bad ids are `I
 
 ## The fake
 
-`src/backend/fake.ts` answers with `ok(data)` or `fail({ code: … })`. To make a screen show a failure:
+`src/backend/fake/areas/` has one file per Rust area (a test compares them). Commands answer with `ok(data)` or
+`fail({ code: … })`, and keep their state in the area's function. To make a screen show something else:
 
 ```ts
-createFakeBackend({ normalizeMemberRef: async () => fail({ code: "RuntimeBusy" }) });
+const backend = createFakeBackend({ normalizeMemberRef: async () => fail({ code: "RuntimeBusy" }) });
+backend.fail("normalizeMemberRef", { code: "RuntimeBusy" }); // the next call; a third argument says how many
+backend.refuse("appInfo"); // the next call throws
+const gate = backend.hold("appInfo"); // calls wait: await gate.reached, then gate.release()
+backend.calls("normalizeMemberRef"); // the arguments of each call
+backend.emit("appFocusChanged", { focused: true });
 ```
 
+In the browser build the address says it: `/?hold=appInfo`, `/?refuse=appInfo`, `/?fail=normalizeMemberRef:RuntimeBusy`.
+
 The fake knows the people in `fakePeople`, in every form Rust accepts.
+
+## In the front end
+
+- `unwrap(backend.commands.x())` gives the data or throws a `BackendError`, whose text is the code only.
+  `hasCode(error, "ConversationWindowStale")` asks for a code, answered or thrown.
+- `useLoad(load)` is data with `loading`, `ready` and `failed`; late answers are ignored. Keep `load` the same function
+  between renders (`useCallback`): another one loads again.
+- `useBackendEvent(name, handler)` listens while the component is shown.
+- Text for an error: `userFacingError` ([architecture.md](architecture.md#errors)).

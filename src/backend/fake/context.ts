@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the areas of the fake share.
+import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
+import type { FakeRuntime } from "./runtime";
+
+export interface FakeContext {
+  /** Sends an event to the listeners, as the Rust side would. */
+  emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
+  runtime: FakeRuntime;
+}
+
+/** An area's commands. Its state is in the function, so every fake back end starts afresh. */
+export type FakeArea = (context: FakeContext) => Partial<Commands>;
+
+/** A command's success. */
+export const ok = <Data>(data: Data): CommandResult<Data> => ({ status: "ok", data });
+
+/** A command's failure: `fail({ code: "RuntimeBusy" })`. */
+export const fail = (error: CommandError): { status: "error"; error: CommandError } => ({ status: "error", error });

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The English text, one file per feature. A key is the file's name, a dot and the key in it: "chats.empty".
+import { accountSettings } from "./accountSettings";
+import { app } from "./app";
+import { attach } from "./attach";
+import { calls } from "./calls";
+import { chats } from "./chats";
+import { composer } from "./composer";
+import { desktop } from "./desktop";
+import { devices } from "./devices";
+import { emoji } from "./emoji";
+import { errors } from "./errors";
+import { groupDetails } from "./groupDetails";
+import { groupLifecycle } from "./groupLifecycle";
+import { lock } from "./lock";
+import { media } from "./media";
+import { messageActions } from "./messageActions";
+import { messages } from "./messages";
+import { nav } from "./nav";
+import { newGroup } from "./newGroup";
+import { notifications } from "./notifications";
+import { onboarding } from "./onboarding";
+import { people } from "./people";
+import { polls } from "./polls";
+import { profile } from "./profile";
+import { relaySetup } from "./relaySetup";
+import { runtimeError } from "./runtimeError";
+import { safety } from "./safety";
+import { search } from "./search";
+import { settings } from "./settings";
+import { share } from "./share";
+import { systemSettings } from "./systemSettings";
+import { theme } from "./theme";
+import { timeline } from "./timeline";
+import { ui } from "./ui";
+import { voice } from "./voice";
+
+export const en = {
+  accountSettings,
+  app,
+  attach,
+  calls,
+  chats,
+  composer,
+  desktop,
+  devices,
+  emoji,
+  errors,
+  groupDetails,
+  groupLifecycle,
+  lock,
+  media,
+  messageActions,
+  messages,
+  nav,
+  newGroup,
+  notifications,
+  onboarding,
+  people,
+  polls,
+  profile,
+  relaySetup,
+  runtimeError,
+  safety,
+  search,
+  settings,
+  share,
+  systemSettings,
+  theme,
+  timeline,
+  ui,
+  voice,
+} as const;

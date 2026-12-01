@@ -9,7 +9,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/` | The front end: React, TypeScript, Vite |
 | `src/backend/` | The boundary to the Rust side, and its fake. Nothing else imports `@tauri-apps/api` |
 | `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane |
-| `src/i18n/` | The translation layer; `en.ts` is the English text |
+| `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`bun run dev`, then `/tests/browser/gallery/index.html`) |
 | `src/app/theme/` | The theme the user chose: `useTheme()` |
 | `src/styles/` | `tokens.css` (colours and sizes by role, light and dark) and `base.css` |
@@ -29,9 +29,10 @@ state only.
   areas share. See [ipc.md](ipc.md) for the contract.
 - `src-tauri/src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
 - `src/backend/backend.ts` derives the `Backend` interface from those bindings.
-- `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake.ts` in memory. `create.ts` picks: the Rust
+- `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake/` in memory. `create.ts` picks: the Rust
   one inside the app, the fake in a plain browser.
-- Screens get it with `useBackend()`.
+- Screens get it with `useBackend()`, and use `useLoad` and `useBackendEvent` (`src/backend/hooks.ts`) for data with its
+  loading and failed states, and for events.
 
 Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_step` fails when `bindings.ts` is stale, and
 `bun run check` fails when an implementation lacks a command.
@@ -43,7 +44,8 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
    `Deserialize` for arguments) and `Type`, with `#[serde(rename_all = "camelCase")]`. Test it there.
 2. Add it to `area_commands!` in the same file, and to the table in [ipc.md](ipc.md).
 3. `bun run bindings`, and commit `bindings.ts`.
-4. Add it to the fake (`bun run check` points at the place) and use it: `useBackend().commands.yourCommand()`.
+4. Add it to its area in `src/backend/fake/areas/` (`bun run check` fails until you do) and use it:
+   `useBackend().commands.yourCommand()`. A new area also needs a file there and its name in `index.ts`.
 
 ## Adding an event
 
@@ -55,10 +57,28 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 ## Adding a screen
 
 1. Put its component in a folder under `src/` and show it in the shell's list or main pane.
-2. Put its text in `src/i18n/en.ts` and show it with `t("…")`. Take colours and sizes from `tokens.css`.
+2. Put its text in its feature's file in `src/i18n/en/` and show it with `useT()`. Take colours and sizes from
+   `tokens.css`.
 3. Phone first; the desktop rules go in `@media (min-width: 900px)`. Test ids (`data-testid`) come with the tests.
 4. Add a Vitest test next to it and a Playwright test in `tests/browser/`. Playwright runs each test four times: 390 and
    1280 px, light and dark. Save screenshots to `evidence/<issue>/`.
+
+## Text
+
+- The English text is in `src/i18n/en/`, one file per feature. The file `chats.ts` has the keys `chats.…`.
+- In a component: `const t = useT()`, then `t("chats.title")` and `t("settings.version", { version })`. It shows again when
+  the language changes. Elsewhere: `t` from `src/i18n`, at the moment the text is needed, not kept.
+- A text that depends on a number is `{ one: "{count} chat", other: "{count} chats" }` (the categories are
+  `Intl.PluralRules`'); pass `count`. Numbers are written as the language does. Pass what is not an amount as text.
+- Another language is a `Translation` in `translations` (`src/i18n/language.ts`). What it lacks shows in English.
+- `setLanguage`, `useLanguage` and `languageChoices` are for the language picker.
+
+### Errors
+
+`userFacingError(error, fallback?)` is the only way from an error to text. It takes what a command answered or anything
+thrown, and chooses by the code: an error's `details` are never shown. Where White Noise iOS has a sentence for the code,
+`fallback` (already translated) does not replace it; for the others it does. `toasts.error(presentError(title, error,
+fallback?))` is the same for toasts. A new code in Rust is a type error in `userFacingError.ts` until it has a sentence.
 
 ## Running and building
 

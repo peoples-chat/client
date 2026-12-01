@@ -56,6 +56,10 @@
   font-size: 14px;
 }
 
+.version .ui-button {
+  margin-top: 8px;
+}
+
 .icon-button,
 .avatar-button {
   width: var(--size-touch);

@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift,
+// FakeMarmotFixtures.swift, FakeMarmotSubscriptions.swift (FakeEventHub) and FfiGates.swift.
+// A back end in memory with the same interface, so every screen runs in a plain browser and in tests. What a command
+// answers is in `areas/`; here is what a test can do to any command.
+import type {
+  Backend,
+  CommandError,
+  CommandName,
+  Commands,
+  EventName,
+  EventPayload,
+  FallibleCommandName,
+  RuntimeError,
+  RuntimePhase,
+} from "../backend";
+import { allCommands } from "./areas";
+import { type FakeContext, fail } from "./context";
+import { type Gate, openGate } from "./gate";
+import { createFakeRuntime } from "./runtime";
+
+export { fail, ok } from "./context";
+export { fakePeople } from "./fixtures";
+export type { Gate } from "./gate";
+
+export interface FakeBackend extends Backend {
+  /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
+  emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
+  /** The arguments of every call of a command, in order, also of those that wait or fail. */
+  calls<Name extends CommandName>(name: Name): Parameters<Commands[Name]>[];
+  /** Makes the next calls of a command answer with this error. Several are answered in order. */
+  fail(name: FallibleCommandName, error: CommandError, times?: number): void;
+  /** Makes the next calls of a command throw, as when Tauri refuses a call. */
+  refuse(name: CommandName, times?: number): void;
+  /** Makes the calls of a command wait until `release()`. What they answer is decided after that. */
+  hold(name: CommandName): Gate;
+  /** Moves the runtime to `phase` and tells the listeners. `error` is why it is `failed`. */
+  setRuntimePhase(phase: RuntimePhase, error?: RuntimeError): void;
+  /** Makes the next `startRuntime` fail with `error`. */
+  failNextStart(error: RuntimeError): void;
+}
+
+type Call = (...args: unknown[]) => Promise<unknown>;
+
+export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBackend {
+  const listeners = new Map<EventName, Set<(payload: never) => void>>();
+  const calls = new Map<CommandName, unknown[][]>();
+  const gates = new Map<CommandName, Gate>();
+  const failures = new Map<CommandName, { answer: () => unknown; times: number }[]>();
+
+  const emit: FakeContext["emit"] = (name, payload) => {
+    for (const handler of [...(listeners.get(name) ?? [])]) (handler as (value: typeof payload) => void)(payload);
+  };
+
+  const runtime = createFakeRuntime(emit);
+
+  function failNext(name: CommandName, times: number, answer: () => unknown) {
+    failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
+  }
+
+  function wrapped(name: CommandName, command: Call): Call {
+    return async (...args) => {
+      calls.set(name, [...(calls.get(name) ?? []), args]);
+      await gates.get(name)?.pass();
+      const queue = failures.get(name) ?? [];
+      const failure = queue[0];
+      if (!failure) return command(...args);
+      failure.times -= 1;
+      if (failure.times <= 0) queue.shift();
+      return failure.answer();
+    };
+  }
+
+  const commands = Object.fromEntries(
+    Object.entries({ ...allCommands({ emit, runtime }), ...overrides }).map(([name, command]) => [
+      name,
+      wrapped(name as CommandName, command as Call),
+    ]),
+  ) as unknown as Commands;
+
+  return {
+    commands,
+    async listen(name, handler) {
+      const handlers = listeners.get(name) ?? new Set();
+      listeners.set(name, handlers);
+      handlers.add(handler);
+      return () => {
+        handlers.delete(handler);
+      };
+    },
+    emit,
+    calls: <Name extends CommandName>(name: Name) => [...(calls.get(name) ?? [])] as Parameters<Commands[Name]>[],
+    fail: (name, error, times = 1) => failNext(name, times, () => fail(error)),
+    refuse: (name, times = 1) =>
+      failNext(name, times, () => {
+        throw new Error("The back end refused the call.");
+      }),
+    hold(name) {
+      const gate = openGate();
+      gates.set(name, gate);
+      return gate;
+    },
+    setRuntimePhase: runtime.setPhase,
+    failNextStart: runtime.failNextStart,
+  };
+}

@@ -5,19 +5,19 @@ import type { RuntimeError, RuntimeErrorCode } from "../backend/backend";
 import type { MessageKey } from "../i18n";
 
 const MESSAGES: Record<RuntimeErrorCode, MessageKey> = {
-  accountSessionBusy: "runtime-error.other",
-  accountWorkerBusy: "runtime-error.account-busy",
-  io: "runtime-error.other",
-  keystoreUnavailable: "runtime-error.keystore",
-  runtime: "runtime-error.other",
-  runtimeBusy: "runtime-error.other",
-  runtimeOwnershipContention: "runtime-error.busy",
-  runtimeStopping: "runtime-error.other",
-  runtimeUnavailable: "runtime-error.unavailable",
-  storageBusy: "runtime-error.other",
-  storageClosed: "runtime-error.other",
-  storageFull: "runtime-error.storage-full",
-  storageRootUnavailable: "runtime-error.storage-root",
+  accountSessionBusy: "runtimeError.other",
+  accountWorkerBusy: "runtimeError.account-busy",
+  io: "runtimeError.other",
+  keystoreUnavailable: "runtimeError.keystore",
+  runtime: "runtimeError.other",
+  runtimeBusy: "runtimeError.other",
+  runtimeOwnershipContention: "runtimeError.busy",
+  runtimeStopping: "runtimeError.other",
+  runtimeUnavailable: "runtimeError.unavailable",
+  storageBusy: "runtimeError.other",
+  storageClosed: "runtimeError.other",
+  storageFull: "runtimeError.storage-full",
+  storageRootUnavailable: "runtimeError.storage-root",
 };
 
 /** `failure` if it is an error of a runtime command. `null` for anything else. */
@@ -30,5 +30,5 @@ export function asRuntimeError(failure: unknown): RuntimeError | null {
 /** The text that explains `failure` to the user. */
 export function runtimeErrorMessage(failure: unknown): MessageKey {
   const error = asRuntimeError(failure);
-  return error ? MESSAGES[error.code] : "runtime-error.other";
+  return error ? MESSAGES[error.code] : "runtimeError.other";
 }

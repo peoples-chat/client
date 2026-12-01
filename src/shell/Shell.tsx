@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The frame every screen sits in: one column with a tab bar on a phone; rail, list and main pane from 900 px.
-import { type ReactNode, useEffect, useState } from "react";
-import type { AppInfo } from "../backend/backend";
+import { type ReactNode, useState } from "react";
 import { useBackend } from "../backend/context";
-import { t } from "../i18n";
+import { useLoad } from "../backend/hooks";
+import { useT, userFacingError } from "../i18n";
+import { Button } from "../ui";
 import { BackIcon, CallsIcon, ChatsIcon, PersonIcon, SettingsIcon } from "./icons";
 import "./Shell.css";
 
 type Section = "chats" | "calls" | "settings";
 
 export function Shell() {
+  const t = useT();
   const [section, setSection] = useState<Section>("chats");
 
   const item = (target: Section, label: string, icon: ReactNode, place: "rail" | "tab") => (
@@ -93,18 +95,26 @@ export function Shell() {
 }
 
 function Version() {
-  const backend = useBackend();
-  const [info, setInfo] = useState<AppInfo | null>(null);
-  useEffect(() => {
-    let current = true;
-    backend.commands.appInfo().then((value) => {
-      if (current) setInfo(value);
-    }, console.error);
-    return () => {
-      current = false;
-    };
-  }, [backend]);
-  if (!info) return null;
+  const t = useT();
+  const { state, reload } = useLoad(useBackend().commands.appInfo);
+  if (state.status === "loading") {
+    return (
+      <p className="version" role="status" data-testid="version-loading">
+        {t("ui.loading")}
+      </p>
+    );
+  }
+  if (state.status === "failed") {
+    return (
+      <div className="version" data-testid="version-failed">
+        <p role="alert">{userFacingError(state.error)}</p>
+        <Button emphasis="secondary" size="compact" data-testid="version-retry" onClick={reload}>
+          {t("ui.retry")}
+        </Button>
+      </div>
+    );
+  }
+  const info = state.data;
   return (
     <p className="version" data-testid="version">
       {t("settings.version", { version: info.version, mdkVersion: info.mdkVersion })}

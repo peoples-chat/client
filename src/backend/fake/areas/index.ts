@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The fake's commands, by the areas of src-tauri/src/commands/. A command that no area has is a type error here.
+import type { Commands } from "../../backend";
+import type { FakeContext } from "../context";
+import { accounts } from "./accounts";
+import { app } from "./app";
+import { chats } from "./chats";
+import { conversation } from "./conversation";
+import { devices } from "./devices";
+import { emoji } from "./emoji";
+import { group_lifecycle } from "./group_lifecycle";
+import { groups } from "./groups";
+import { lifecycle } from "./lifecycle";
+import { media_read } from "./media_read";
+import { media_write } from "./media_write";
+import { messages } from "./messages";
+import { mutations } from "./mutations";
+import { network } from "./network";
+import { notifications } from "./notifications";
+import { onboarding } from "./onboarding";
+import { people } from "./people";
+import { polls } from "./polls";
+import { safety } from "./safety";
+import { stickers } from "./stickers";
+import { storage } from "./storage";
+import { subscriptions } from "./subscriptions";
+
+const areas = {
+  accounts,
+  app,
+  chats,
+  conversation,
+  devices,
+  emoji,
+  group_lifecycle,
+  groups,
+  lifecycle,
+  media_read,
+  media_write,
+  messages,
+  mutations,
+  network,
+  notifications,
+  onboarding,
+  people,
+  polls,
+  safety,
+  stickers,
+  storage,
+  subscriptions,
+};
+
+/** All the areas' commands together. */
+type Merged<Area> = (Area extends unknown ? (area: Area) => void : never) extends (area: infer All) => void ? All : never;
+type Built = Merged<ReturnType<(typeof areas)[keyof typeof areas]>>;
+
+export function allCommands(context: FakeContext): Commands {
+  const commands: Built = Object.assign(
+    {},
+    ...Object.values(areas).map((area: (context: FakeContext) => Partial<Commands>) => area(context)),
+  );
+  return commands;
+}
