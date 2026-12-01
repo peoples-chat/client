@@ -6,7 +6,8 @@ import { defineConfig } from "@playwright/test";
 const chromes = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/opt/google/chrome/chrome"];
 export const systemChrome = !process.env.CI && chromes.some((path) => existsSync(path));
 const channel = systemChrome ? "chrome" : undefined;
-const port = 1421;
+// Several checkouts on one Mac test at the same time, each on its own port.
+const port = Number(process.env.PC_TEST_PORT ?? 1421);
 
 const sizes = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 const schemes = ["light", "dark"] as const;
