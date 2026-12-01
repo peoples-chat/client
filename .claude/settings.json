@@ -1,7 +1,7 @@
 {
   "permissions": {
     "allow": ["Read", "Edit", "Write",
-      "Bash(bun:*)", "Bash(bunx:*)", "Bash(cargo:*)", "Bash(git:*)", "Bash(scripts/verify.sh:*)", "Bash(scripts/setup.sh:*)",
+      "Bash(bun:*)", "Bash(bunx:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(cargo:*)", "Bash(git:*)", "Bash(scripts/verify.sh:*)", "Bash(scripts/setup.sh:*)",
       "Bash(ls:*)", "Bash(grep:*)", "Bash(rg:*)", "Bash(find:*)", "Bash(wc:*)", "Bash(mkdir:*)", "Bash(cp:*)",
       "Bash(gh issue view:*)", "Bash(gh issue comment:*)", "Bash(gh pr create:*)", "Bash(gh pr view:*)",
       "Bash(gh pr comment:*)", "Bash(gh pr diff:*)", "Bash(xcrun simctl:*)"],
