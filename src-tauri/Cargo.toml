@@ -1,0 +1,45 @@
+[package]
+name = "peoples-chat"
+version = "0.1.0"
+description = "A private messenger compatible with Marmot apps"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+default-run = "peoples-chat"
+
+[lib]
+name = "peoples_chat_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+toml = "0.9"
+
+[dependencies]
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+serde = { version = "1", features = ["derive"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+tauri = { version = "2", features = [] }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+
+# MDK patches these two crates in its workspace; a patch applies only from the root manifest, so they are repeated here.
+# Keep them as they are in MDK's Cargo.toml at the tag above.
+[patch.crates-io]
+hax-lib-macros = { git = "https://github.com/cryspen/hax.git", rev = "8f9cb576e58f6cc7e9ed249a7d4439b0f7ed0da7" }
+libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }
+
+[profile.dev.package."*"]
+debug = false
+
+# As in MDK: SQLCipher's C code is slow at -O0.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[dev-dependencies]
+serde_json = "1.0.154"
+tempfile = "3.27.0"

@@ -1,0 +1,37 @@
+{
+  "name": "peoples-chat",
+  "private": true,
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "verify": "bun scripts/with-tools.ts scripts/verify.sh",
+    "verify:quick": "bun scripts/with-tools.ts scripts/verify.sh --quick",
+    "bindings": "UPDATE_BINDINGS=1 bun scripts/with-tools.ts cargo test --manifest-path src-tauri/Cargo.toml bindings",
+    "icons": "bun scripts/icons.ts",
+    "tauri": "bun scripts/with-tools.ts bunx tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "^2.13.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
