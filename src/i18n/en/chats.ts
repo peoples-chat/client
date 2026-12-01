@@ -2,6 +2,7 @@
 // The chat list.
 export const chats = {
   empty: "No chats yet",
-  "none-selected": "No chat selected",
+  "empty-hint": "Start a conversation",
+  select: "Select a chat",
   title: "Chats",
 } as const;

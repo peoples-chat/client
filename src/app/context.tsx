@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The session and the navigation in components. `presentChat` is translated from White Noise:
+// whitenoise-ios/whitenoise-ios/Core/AppState+Routing.swift
+import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useBackend } from "../backend/context";
+import { useBackendEvent } from "../backend/hooks";
+import { type ChatRequest, createNavigation, type Navigation, type NavigationState } from "./navigation";
+import { type AccountsSource, createSession, type Session, type SessionState } from "./session";
+
+export interface AppContextValue {
+  session: Session;
+  navigation: Navigation;
+  /**
+   * Opens a chat, such as one just created or one a notification is about, in its account. Nothing happens for an account
+   * that is not on this device or is signed out.
+   */
+  presentChat(request: ChatRequest): void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ accounts, children }: { accounts?: AccountsSource; children: ReactNode }) {
+  const backend = useBackend();
+  const [value] = useState((): AppContextValue => {
+    const navigation = createNavigation();
+    const session = createSession({ backend, accounts, onActiveAccount: navigation.accountChanged });
+    return {
+      session,
+      navigation,
+      presentChat(request) {
+        const accountRef = request.accountRef?.trim();
+        if (accountRef && !session.canActivate(accountRef)) return;
+        const activate = navigation.presentChat({ ...request, accountRef });
+        if (activate !== null) session.setActiveAccount(activate);
+      },
+    };
+  });
+  useEffect(() => value.session.start(), [value]);
+  useBackendEvent("appFocusChanged", ({ focused }) => value.navigation.setAppActive(focused));
+  return <AppContext value={value}>{children}</AppContext>;
+}
+
+export function useApp(): AppContextValue {
+  const value = useContext(AppContext);
+  if (!value) throw new Error("useApp needs an AppProvider above it");
+  return value;
+}
+
+export function useSession(): SessionState {
+  const { session } = useApp();
+  return useSyncExternalStore(session.subscribe, session.state);
+}
+
+export function useNavigation(): NavigationState {
+  const { navigation } = useApp();
+  return useSyncExternalStore(navigation.subscribe, navigation.state);
+}

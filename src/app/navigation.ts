@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/NavigationState.swift,
+// whitenoise-ios/whitenoise-ios/Core/LocalNotificationSuppressionPolicy.swift (the visible chat) and
+// whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Navigation.swift (selectChat, showSettings, toggleChatList)
+// Where the user is inside the app. The same state draws the stack of a phone and the columns of a desktop.
+
+export const sections = ["chats", "calls", "settings"] as const;
+export type Section = (typeof sections)[number];
+
+export interface VisibleChat {
+  accountRef: string;
+  groupIdHex: string;
+}
+
+export interface PendingChat {
+  groupIdHex: string;
+  /** The account it belongs to; `null` is the active one. */
+  accountRef: string | null;
+  messageIdHex: string | null;
+}
+
+export interface ChatRequest {
+  groupIdHex: string;
+  accountRef?: string;
+  messageIdHex?: string;
+}
+
+/** A message to bring on screen once its chat is open. */
+export interface MessageTarget {
+  groupIdHex: string;
+  messageIdHex: string;
+}
+
+export interface NavigationState {
+  section: Section;
+  /** What is open in each section: a chat, a person called, a settings page. */
+  items: Readonly<Record<Section, string | null>>;
+  /** Whether the details beside it are open. */
+  details: Readonly<Record<Section, boolean>>;
+  listVisible: boolean;
+  activeAccountRef: string | null;
+  pendingProfile: string | null;
+  pendingChat: PendingChat | null;
+  messageTarget: MessageTarget | null;
+  visibleChat: VisibleChat | null;
+  appActive: boolean;
+}
+
+const nothingOpen: NavigationState["items"] = { chats: null, calls: null, settings: null };
+const noDetails: NavigationState["details"] = { chats: false, calls: false, settings: false };
+
+export type Level = "list" | "pane" | "details";
+
+/** The topmost screen of the section. */
+export function levelOf({ section, items, details }: NavigationState): Level {
+  if (items[section] === null) return "list";
+  return details[section] ? "details" : "pane";
+}
+
+/** How many screens of a phone's stack lie below this one. Settings are opened from a root list. */
+export function depthOf(state: NavigationState): number {
+  return (state.section === "settings" ? 1 : 0) + { list: 0, pane: 1, details: 2 }[levelOf(state)];
+}
+
+export function createNavigation() {
+  let state: NavigationState = {
+    section: "chats",
+    items: nothingOpen,
+    details: noDetails,
+    listVisible: true,
+    activeAccountRef: null,
+    pendingProfile: null,
+    pendingChat: null,
+    messageTarget: null,
+    visibleChat: null,
+    appActive: true,
+  };
+  /** The list that Settings were opened from. */
+  let root: Section = "chats";
+  const listeners = new Set<() => void>();
+
+  function set(change: Partial<NavigationState>) {
+    state = { ...state, ...change };
+    for (const listener of [...listeners]) listener();
+  }
+
+  function opened(section: Section, id: string | null): Partial<NavigationState> {
+    return {
+      items: { ...state.items, [section]: id },
+      // Choosing lands on the thing itself, also when it was open with its details.
+      details: { ...state.details, [section]: false },
+      messageTarget: null,
+    };
+  }
+
+  return {
+    state: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+
+    /** Another section, as it was left. */
+    showSection(section: Section) {
+      if (section !== "settings") root = section;
+      // The list is how one gets around the settings.
+      set({ section, listVisible: state.listVisible || section === "settings" });
+    },
+
+    /** Opens something in the current section. */
+    select(id: string) {
+      set(opened(state.section, id));
+    },
+
+    setDetails(shown: boolean) {
+      set({ details: { ...state.details, [state.section]: shown } });
+    },
+
+    /** One screen back in a phone's stack. False at the root. */
+    back(): boolean {
+      const level = levelOf(state);
+      if (level === "details") set({ details: { ...state.details, [state.section]: false } });
+      else if (level === "pane") set(opened(state.section, null));
+      else if (state.section === "settings") set({ section: root });
+      else return false;
+      return true;
+    },
+
+    toggleList() {
+      set({ listVisible: !state.listVisible });
+    },
+
+    presentProfile(npub: string) {
+      set({ pendingProfile: npub });
+    },
+    clearPendingProfile() {
+      set({ pendingProfile: null });
+    },
+
+    /** Asks for a chat to be opened. Answers the account to make active, if one is named. */
+    presentChat({ groupIdHex, accountRef, messageIdHex }: ChatRequest): string | null {
+      const account = accountRef || null;
+      set({ pendingChat: { groupIdHex, accountRef: account, messageIdHex: messageIdHex?.trim() || null } });
+      return account;
+    },
+    clearPendingChat() {
+      set({ pendingChat: null });
+    },
+
+    /** Opens the chat that was asked for, once its account is the active one. */
+    openPendingChat() {
+      const { pendingChat } = state;
+      if (!pendingChat) return;
+      const { groupIdHex, accountRef, messageIdHex } = pendingChat;
+      if (accountRef !== null && accountRef !== state.activeAccountRef) return;
+      root = "chats";
+      set({
+        ...opened("chats", groupIdHex),
+        section: "chats",
+        pendingChat: null,
+        messageTarget: messageIdHex === null ? null : { groupIdHex, messageIdHex },
+      });
+    },
+    /** The chat has the message on screen, or cannot show it. */
+    clearMessageTarget() {
+      set({ messageTarget: null });
+    },
+
+    /** Nothing of one account stays open in another. */
+    accountChanged(activeAccountRef: string | null) {
+      if (activeAccountRef === state.activeAccountRef) return;
+      set({ activeAccountRef, items: nothingOpen, details: noDetails, messageTarget: null });
+    },
+
+    /** The main screens are gone. They start afresh when they come back. */
+    reset() {
+      root = "chats";
+      set({ section: "chats", items: nothingOpen, details: noDetails, listVisible: true, messageTarget: null });
+    },
+
+    beginViewingChat(groupIdHex: string): VisibleChat | null {
+      if (state.activeAccountRef === null) return null;
+      const visibleChat = { accountRef: state.activeAccountRef, groupIdHex };
+      set({ visibleChat });
+      return visibleChat;
+    },
+    /** Ends the view of that chat only: the next one can begin before this one ends. */
+    endViewingChat({ accountRef, groupIdHex }: VisibleChat) {
+      const { visibleChat } = state;
+      if (visibleChat?.accountRef === accountRef && visibleChat.groupIdHex === groupIdHex) set({ visibleChat: null });
+    },
+    setAppActive(appActive: boolean) {
+      set({ appActive });
+    },
+    /** Whether the user is looking at the chat a notification is about. */
+    isViewingNotificationDestination: (accountRef: string, groupIdHex: string) =>
+      state.appActive && state.visibleChat?.accountRef === accountRef && state.visibleChat.groupIdHex === groupIdHex,
+  };
+}
+
+export type Navigation = ReturnType<typeof createNavigation>;

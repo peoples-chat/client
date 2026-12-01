@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After White Noise: whitenoise-ios/whitenoise-iosTests/AppStatePendingNavigationTests.swift and
+// LocalNotificationSuppressionPolicyTests.swift
+import { beforeEach, describe, expect, it } from "vitest";
+import { createNavigation, depthOf, levelOf, type Navigation } from "./navigation";
+
+let navigation: Navigation;
+beforeEach(() => {
+  navigation = createNavigation();
+  navigation.accountChanged("account-a");
+});
+
+describe("the stack", () => {
+  it("goes from the list to the chat and its details, and back one at a time", () => {
+    const depths = [depthOf(navigation.state())];
+    navigation.select("a");
+    depths.push(depthOf(navigation.state()));
+    navigation.setDetails(true);
+    depths.push(depthOf(navigation.state()));
+    expect(depths).toEqual([0, 1, 2]);
+    expect([navigation.back(), levelOf(navigation.state())]).toEqual([true, "pane"]);
+    expect([navigation.back(), levelOf(navigation.state())]).toEqual([true, "list"]);
+    expect(navigation.back()).toBe(false);
+  });
+
+  it("lands on the chat that was chosen, also again, without its details", () => {
+    navigation.select("a");
+    navigation.setDetails(true);
+    navigation.select("a");
+    expect(levelOf(navigation.state())).toBe("pane");
+  });
+
+  it("goes back from the settings to the list they were opened from", () => {
+    navigation.showSection("calls");
+    navigation.showSection("settings");
+    expect(depthOf(navigation.state())).toBe(1);
+    navigation.select("privacy");
+    expect(depthOf(navigation.state())).toBe(2);
+    navigation.back();
+    expect(navigation.state().section).toBe("settings");
+    navigation.back();
+    expect(navigation.state().section).toBe("calls");
+  });
+
+  it("keeps what is open in a section", () => {
+    navigation.select("a");
+    navigation.showSection("settings");
+    navigation.showSection("chats");
+    expect(navigation.state().items.chats).toBe("a");
+  });
+
+  it("shows the list for the settings", () => {
+    navigation.toggleList();
+    navigation.showSection("calls");
+    expect(navigation.state().listVisible).toBe(false);
+    navigation.showSection("settings");
+    expect(navigation.state().listVisible).toBe(true);
+  });
+
+  it("starts afresh when the main screens were gone, but keeps what was asked for", () => {
+    navigation.showSection("calls");
+    navigation.select("a");
+    navigation.presentChat({ groupIdHex: "group-a" });
+    navigation.reset();
+    expect([navigation.state().section, navigation.state().items.calls]).toEqual(["chats", null]);
+    expect(navigation.state().pendingChat?.groupIdHex).toBe("group-a");
+  });
+});
+
+describe("a chat asked for", () => {
+  it("names its account and its message", () => {
+    expect(navigation.presentChat({ groupIdHex: "group-a", accountRef: "account-b", messageIdHex: "  message-a  " })).toBe(
+      "account-b",
+    );
+    expect(navigation.state().pendingChat).toEqual({
+      groupIdHex: "group-a",
+      accountRef: "account-b",
+      messageIdHex: "message-a",
+    });
+    navigation.clearPendingChat();
+    expect(navigation.state().pendingChat).toBeNull();
+  });
+
+  it("has no account and no message when they are empty", () => {
+    expect(navigation.presentChat({ groupIdHex: "group-a", accountRef: "", messageIdHex: "  " })).toBeNull();
+    expect(navigation.state().pendingChat).toEqual({ groupIdHex: "group-a", accountRef: null, messageIdHex: null });
+  });
+
+  it("waits for its account, then opens over anything", () => {
+    navigation.presentChat({ groupIdHex: "group-b", accountRef: "account-b", messageIdHex: "message-b" });
+    navigation.openPendingChat();
+    expect(navigation.state().items.chats).toBeNull();
+    navigation.showSection("settings");
+    navigation.accountChanged("account-b");
+    navigation.openPendingChat();
+    const { section, items, pendingChat, messageTarget } = navigation.state();
+    expect([section, items.chats, pendingChat]).toEqual(["chats", "group-b", null]);
+    expect(messageTarget).toEqual({ groupIdHex: "group-b", messageIdHex: "message-b" });
+    navigation.clearMessageTarget();
+    expect(navigation.state().messageTarget).toBeNull();
+  });
+});
+
+it("a profile asked for waits until it is closed", () => {
+  navigation.presentProfile("npub1example");
+  expect(navigation.state().pendingProfile).toBe("npub1example");
+  navigation.clearPendingProfile();
+  expect(navigation.state().pendingProfile).toBeNull();
+});
+
+it("closes everything of an account when another is active", () => {
+  navigation.select("a");
+  navigation.setDetails(true);
+  navigation.accountChanged("account-a");
+  expect(levelOf(navigation.state())).toBe("details");
+  navigation.accountChanged("account-b");
+  expect(levelOf(navigation.state())).toBe("list");
+});
+
+describe("the visible chat", () => {
+  it("has the account and ends only for the same chat", () => {
+    const route = navigation.beginViewingChat("group-a");
+    expect(route).toEqual({ accountRef: "account-a", groupIdHex: "group-a" });
+    navigation.endViewingChat({ accountRef: "account-b", groupIdHex: "group-a" });
+    expect(navigation.state().visibleChat).toEqual(route);
+    if (route) navigation.endViewingChat(route);
+    expect(navigation.state().visibleChat).toBeNull();
+  });
+
+  it("needs an active account", () => {
+    navigation.accountChanged(null);
+    expect(navigation.beginViewingChat("group-a")).toBeNull();
+  });
+
+  it("is a notification's destination only in front, in its account and group", () => {
+    navigation.beginViewingChat("group-a");
+    const viewing = navigation.isViewingNotificationDestination;
+    expect(viewing("account-a", "group-a")).toBe(true);
+    expect(viewing("account-a", "group-b")).toBe(false);
+    expect(viewing("account-b", "group-a")).toBe(false);
+    navigation.setAppActive(false);
+    expect(viewing("account-a", "group-a")).toBe(false);
+  });
+});

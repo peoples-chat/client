@@ -8,7 +8,8 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | --- | --- |
 | `src/` | The front end: React, TypeScript, Vite |
 | `src/backend/` | The boundary to the Rust side, and its fake. Nothing else imports `@tauri-apps/api` |
-| `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane |
+| `src/app/` | The root: `session.ts` (starting, failed, signed in or not, the active account), `navigation.ts` (what is open), `screens.tsx` (which component is shown where) |
+| `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane, details; `layout.ts` says which fit |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`bun run dev`, then `/tests/browser/gallery/index.html`) |
 | `src/app/theme/` | The theme the user chose: `useTheme()` |
@@ -57,7 +58,10 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding a screen
 
-1. Put its component in a folder under `src/` and show it in the shell's list or main pane.
+1. Put its component in a folder under `src/` and name it in `appScreens` (`src/app/screens.tsx`); its comments say what
+   each place is. Open things with `useApp().navigation`, and start a pane with `<PaneHeader>` and details with
+   `<DetailsHeader>` (`src/shell/headers.tsx`): they bring back and close. A list reads `useNavigation().items` for the
+   selected row. `tests/browser/shell/` is an example of all of it, on stand-in screens.
 2. Put its text in its feature's file in `src/i18n/en/` and show it with `useT()`. Take colours and sizes from
    `tokens.css`.
 3. Phone first; the desktop rules go in `@media (min-width: 900px)`. Test ids (`data-testid`) come with the tests.

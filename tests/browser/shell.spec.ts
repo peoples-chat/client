@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+
+const withScreens = "/tests/browser/shell/index.html";
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/208/${name}-${project.name}.png` });
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
 
 test("shell", async ({ page }, testInfo) => {
   const errors: string[] = [];
@@ -8,40 +22,245 @@ test("shell", async ({ page }, testInfo) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto("/");
-  await expect(page.getByTestId("shell")).toBeVisible();
-  const desktop = testInfo.project.name.startsWith("desktop");
+  const desktop = isDesktop(testInfo);
   const dark = testInfo.project.name.endsWith("dark");
+  await expect(page.getByTestId("shell")).toBeVisible();
 
   // One column on a phone; rail, list and main pane on a desktop.
   await expect(page.getByTestId("list")).toBeVisible();
   for (const [name, visible] of [["rail", desktop], ["main", desktop], ["tabs", !desktop]] as const) {
     await expect(page.getByTestId(name)).toBeVisible({ visible });
   }
-  const width = page.viewportSize()?.width ?? 0;
   const list = await page.getByTestId("list").boundingBox();
-  expect(list?.width).toBe(desktop ? 300 : width);
+  expect(list?.width).toBe(desktop ? 300 : page.viewportSize()?.width);
   if (desktop) expect((await page.getByTestId("rail").boundingBox())?.width).toBe(68);
 
   // The colours follow the system.
   await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(18, 26, 21)" : "rgb(253, 253, 251)");
+  await fits(page);
 
-  // Nothing sticks out sideways.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-
-  await page.screenshot({ path: `evidence/200/shell-${testInfo.project.name}.png` });
+  await expect(page.getByText("No chats yet")).toHaveCount(1);
+  await shot(page, "chats-empty", testInfo);
+  await page.getByTestId(desktop ? "rail-calls" : "tab-calls").click();
+  await expect(page.getByText("No calls yet")).toHaveCount(1);
+  await shot(page, "calls-empty", testInfo);
 
   // The fake back end answers.
   await page.getByTestId(desktop ? "rail-settings" : "open-settings").click();
   await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.19.0");
+  await shot(page, "settings", testInfo);
   expect(errors).toEqual([]);
 });
 
-test("the layout changes at 900 px", async ({ page }) => {
+test("starting, failed, retrying and started", async ({ page }, testInfo) => {
+  await page.goto("/?hold=runtimeState");
+  await expect(page.getByRole("status").filter({ hasText: "Starting Marmot" })).toBeVisible();
+  await fits(page);
+  await shot(page, "starting", testInfo);
+
+  await page.goto("/?refuse=runtimeState&hold=startRuntime");
+  await expect(page.getByRole("alert")).toContainText("Startup failed");
+  await expect(page.getByRole("alert")).toContainText("Something went wrong. Please try again.");
+  await fits(page);
+  await shot(page, "failed", testInfo);
+  // With the keyboard: Retry is the first and only stop.
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("retry")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("retry")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "retrying", testInfo);
+
+  await page.goto("/?refuse=runtimeState&refuse=startRuntime");
+  await page.getByTestId("retry").click();
+  await expect(page.getByTestId("retry")).not.toHaveAttribute("aria-busy");
+  await expect(page.getByRole("alert")).toContainText("Startup failed");
+
+  await page.goto("/?refuse=runtimeState");
+  await page.getByTestId("retry").click();
+  await expect(page.getByTestId("shell")).toBeVisible();
+});
+
+test("settings loading and failed", async ({ page }, testInfo) => {
+  const settings = isDesktop(testInfo) ? "rail-settings" : "open-settings";
+  await page.goto("/?hold=appInfo");
+  await page.getByTestId(settings).click();
+  await expect(page.getByTestId("version-loading")).toBeVisible();
+  await shot(page, "settings-loading", testInfo);
+  await page.goto("/?refuse=appInfo");
+  await page.getByTestId(settings).click();
+  await expect(page.getByRole("alert")).toHaveText("Something went wrong. Please try again.");
+  await fits(page);
+  await shot(page, "settings-failed", testInfo);
+});
+
+test("the layout changes at 900 px, and what is open stays open", async ({ page }) => {
   await page.setViewportSize({ width: 899, height: 800 });
-  await page.goto("/");
+  await page.goto(withScreens);
   await expect(page.getByTestId("tabs")).toBeVisible();
   await expect(page.getByTestId("rail")).toBeHidden();
+  await page.getByTestId("row-Sofie Lund").click();
+  await expect(page.getByTestId("list")).toBeHidden();
+  await expect(page.getByTestId("tabs")).toBeHidden();
+
   await page.setViewportSize({ width: 900, height: 800 });
   await expect(page.getByTestId("rail")).toBeVisible();
-  await expect(page.getByTestId("tabs")).toBeHidden();
+  await expect(page.getByTestId("list")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sofie Lund" })).toBeVisible();
+  await fits(page);
+
+  // The details take the pane's place until there is room beside it.
+  await page.getByTestId("open-details").click();
+  await expect(page.getByTestId("main")).toBeHidden();
+  await expect(page.getByTestId("details-back")).toBeVisible();
+  await page.setViewportSize({ width: 1167, height: 800 });
+  await expect(page.getByTestId("main")).toBeHidden();
+  await page.setViewportSize({ width: 1168, height: 800 });
+  await expect(page.getByTestId("main")).toBeVisible();
+  expect((await page.getByTestId("main").boundingBox())?.width).toBe(520);
+  expect((await page.getByTestId("details").boundingBox())?.width).toBe(280);
+  await fits(page);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByTestId("details")).toBeVisible();
+  await page.getByTestId("details-back").click();
+  await page.getByTestId("back").click();
+  await expect(page.getByTestId("list")).toBeVisible();
+});
+
+test("list, chat and details", async ({ page }, testInfo) => {
+  const desktop = isDesktop(testInfo);
+  await page.goto(withScreens);
+  await expect(page.getByTestId("row-Sofie Lund")).toBeVisible();
+  await shot(page, "list", testInfo);
+
+  // With the keyboard, there and back.
+  const row = page.getByTestId("row-Sofie Lund");
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Sofie Lund" })).toBeVisible();
+  await expect(desktop ? row : page.getByTestId("main")).toBeFocused();
+  await shot(page, "chat", testInfo);
+
+  await page.getByTestId("open-details").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("details")).toBeFocused();
+  await expect(page.getByTestId("main")).toBeVisible({ visible: desktop });
+  await fits(page);
+  await shot(page, "details", testInfo);
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId(desktop ? "details-close" : "details-back")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("details")).toBeHidden();
+  await expect(page.getByTestId("open-details")).toBeFocused();
+
+  if (!desktop) {
+    await page.getByTestId("back").click();
+    await expect(row).toBeFocused();
+    await expect(page.getByTestId("tabs")).toBeVisible();
+  }
+});
+
+test("the back button of the system goes back through the phone's stack", async ({ page }, testInfo) => {
+  test.skip(isDesktop(testInfo), "a desktop shows the columns at once");
+  // Low enough for the list to scroll that far.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto(withScreens);
+  const list = page.getByTestId("list");
+  const scrolled = () => list.locator(".list-body").evaluate((body) => body.scrollTop);
+  await expect(page.getByTestId("row-Karen Winther")).toBeVisible();
+  await list.locator(".list-body").evaluate((body) => body.scrollTo(0, 200));
+  expect(await scrolled()).toBe(200);
+  await page.getByTestId("row-Karen Winther").click();
+  await page.getByTestId("open-details").click();
+  await expect(page.getByTestId("details")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("details")).toBeHidden();
+  await expect(page.getByTestId("main")).toBeVisible();
+  await page.goBack();
+  await expect(list).toBeVisible();
+  expect(await scrolled()).toBe(200);
+
+  // Our own back takes the history along.
+  await page.getByTestId("open-settings").click();
+  await expect.poll(() => page.evaluate(() => history.state?.depth)).toBe(1);
+  await page.getByTestId("back").click();
+  await expect.poll(() => page.evaluate(() => history.state?.depth ?? 0)).toBe(0);
+  await expect(page.getByRole("heading", { name: "Chats" })).toBeVisible();
+});
+
+test("the list can be made narrower, down to the avatars", async ({ page }, testInfo) => {
+  test.skip(!isDesktop(testInfo), "a phone has one column");
+  await page.goto(withScreens);
+  const list = page.getByTestId("list");
+  const handle = page.getByTestId("list-resizer");
+  const width = async () => (await list.boundingBox())?.width;
+  const drag = async (to: number) => {
+    const box = await handle.boundingBox();
+    if (!box) throw new Error("no handle");
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, 400);
+    await page.mouse.down();
+    await page.mouse.move(x + (to - ((await width()) ?? 0)), 400, { steps: 4 });
+    await page.mouse.up();
+  };
+  await expect(list).toBeVisible();
+  await drag(270);
+  expect(await width()).toBe(270);
+  await drag(200);
+  expect(await width()).toBe(250);
+  await drag(100);
+  expect(await width()).toBe(84);
+  await fits(page);
+  await shot(page, "list-avatars", testInfo);
+
+  // It is remembered, and settings are never that narrow.
+  await page.reload();
+  await expect(list).toBeVisible();
+  expect(await width()).toBe(84);
+  await page.getByTestId("rail-settings").click();
+  expect(await width()).toBe(250);
+  await page.getByTestId("rail-chats").click();
+  expect(await width()).toBe(84);
+
+  await handle.focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await width()).toBe(250);
+  await expect(handle).toHaveAttribute("aria-valuenow", "250");
+});
+
+test("a long list scrolls in its own column", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 500 });
+  await page.goto(withScreens);
+  await expect(page.getByTestId("row-Astrid Holm")).toBeVisible();
+  await fits(page);
+  await page.getByTestId("row-Ida Krogh").scrollIntoViewIfNeeded();
+  await expect(page.getByRole("heading", { name: "Chats" })).toBeInViewport();
+  await expect(page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "tabs")).toBeInViewport();
+});
+
+test("toasts", async ({ page }, testInfo) => {
+  await page.goto(withScreens);
+  await page.getByTestId("row-Sofie Lund").click();
+  await page.getByTestId("toast-success").click();
+  await expect(page.getByTestId("toast")).toHaveText("Copied");
+  await page.getByTestId("toast-error").click();
+  await expect(page.getByTestId("toast")).toContainText("Could not send");
+  await fits(page);
+  await shot(page, "toast", testInfo);
+  // It goes with the app, not with the screen. On a phone it lies over the header, as in White Noise.
+  if (isDesktop(testInfo)) await page.getByTestId("rail-calls").click();
+  else await page.goBack();
+  await expect(page.getByTestId("toast")).toBeVisible();
+  await expect(page.getByTestId("toast")).toBeHidden({ timeout: 6000 });
+});
+
+test("offline", async ({ page, context }, testInfo) => {
+  await page.goto(withScreens);
+  await expect(page.getByTestId("row-Sofie Lund")).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByTestId("offline-band")).toHaveText("Waiting for internet connection", { timeout: 6000 });
+  await fits(page);
+  await shot(page, "offline", testInfo);
+  await context.setOffline(false);
+  await expect(page.getByTestId("offline-band")).toBeHidden();
 });
