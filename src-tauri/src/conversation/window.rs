@@ -3,10 +3,7 @@
 // and commands/conversation_window.rs (what to open). The difference between two snapshots is ours.
 //! A window over a conversation, sent as what changed in it.
 
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    sync::{Arc, Mutex, PoisonError},
-};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use marmot_app::{self as app, conversation_presentation as presentation};
 use serde::{Deserialize, Serialize};
@@ -21,6 +18,7 @@ use crate::{
     error::CommandError,
     ids::optional_message_id_hex,
     ipc::{U64Text, redact, saturating_u32},
+    messages::DraftRevisions,
 };
 
 /// Where a window opens. No way of opening marks anything as read.
@@ -393,37 +391,12 @@ impl From<app::SelectedMessageDraftContent> for SelectedMessageDraftContent {
 
 #[derive(Clone, PartialEq, Serialize, Type)]
 pub struct SelectedMessageDraft {
-    /// Names MDK's revision, which stays in Rust, as long as the window shows it. Another one means the draft changed.
+    /// Names MDK's revision, which stays in Rust, as long as the account's scope is open. Another one means the draft
+    /// changed. The numbers have no order.
     pub revision: U64Text,
     pub draft: Option<SelectedMessageDraftContent>,
 }
 redact!(SelectedMessageDraft);
-
-/// The revision of the draft a window shows. An older one would conflict in MDK, so it is not kept.
-#[derive(Clone, Default)]
-pub struct DraftRevisions(Arc<Mutex<Option<(u64, app::MessageDraftRevision)>>>);
-
-impl DraftRevisions {
-    fn record(&self, revision: app::MessageDraftRevision) -> U64Text {
-        let mut shown = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let id = match &*shown {
-            Some((id, known)) if *known == revision => *id,
-            Some((id, _)) => id + 1,
-            None => 1,
-        };
-        *shown = Some((id, revision));
-        U64Text(id)
-    }
-
-    /// The revision that the window names `id`, or none when the draft has changed since.
-    pub fn get(&self, id: U64Text) -> Option<app::MessageDraftRevision> {
-        let shown = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        shown
-            .as_ref()
-            .filter(|(known, _)| *known == id.0)
-            .map(|(_, revision)| revision.clone())
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -513,9 +486,12 @@ pub struct ConversationDiff {
 }
 
 impl ConversationDiff {
-    /// The revisions of the drafts this sends.
-    pub fn drafts(&self) -> DraftRevisions {
-        self.drafts.clone()
+    /// `drafts` gets the revisions of the drafts this sends.
+    pub fn new(drafts: DraftRevisions) -> Self {
+        Self {
+            drafts,
+            ..Self::default()
+        }
     }
 
     pub fn update(
@@ -569,10 +545,7 @@ impl ConversationDiff {
             identity_upserts,
             identities_removed,
             read_state: snapshot.read_state.into(),
-            draft: SelectedMessageDraft {
-                revision: self.drafts.record(snapshot.draft.revision),
-                draft: snapshot.draft.draft.map(Into::into),
-            },
+            draft: self.drafts.selected(snapshot.draft),
             pending_confirmation: snapshot.pending_confirmation,
             anchor: snapshot.anchor.into(),
             has_more_before: page.has_more_before,
@@ -586,7 +559,6 @@ impl ConversationDiff {
 pub struct ConversationCommands {
     pub window: app::ConversationWindowHandle,
     pub generation: String,
-    pub drafts: DraftRevisions,
 }
 
 impl ConversationCommands {

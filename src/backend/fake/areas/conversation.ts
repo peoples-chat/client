@@ -3,6 +3,7 @@
 // crates/storage-sqlite/src/app/timeline/opening.rs.
 import type {
   ChannelId,
+  ChatListRow,
   CommandError,
   ConversationAnchorKind,
   ConversationAnchorOutcome,
@@ -12,6 +13,7 @@ import type {
   ConversationWindowRevision,
   ConversationWindowUpdate,
   OpenError,
+  SelectedMessageDraft,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
@@ -34,6 +36,8 @@ interface Shown {
   hasMoreAfter: boolean;
   anchor: ConversationAnchorOutcome;
   live: boolean;
+  draft: SelectedMessageDraft;
+  row: ChatListRow;
 }
 
 interface Window {
@@ -63,7 +67,7 @@ export const conversation = (({ subscriptions, runtime, conversations }: FakeCon
     const earlier = new Map(before.map((message) => [idOf(message), JSON.stringify(message)]));
     const people = identitiesOf(messages);
     const knownPeople = new Set(identitiesOf(before).map((person) => person.accountIdHex));
-    const { row } = known;
+    const { row, draft } = known;
     return {
       revision: { generation: window.generation, sequence: String(window.sequence) },
       header: headerOf(known, live),
@@ -81,7 +85,7 @@ export const conversation = (({ subscriptions, runtime, conversations }: FakeCon
         unreadMentionCount: row.unreadMentionCount,
         firstUnreadMessageIdHex: firstUnread(known),
       },
-      draft: { revision: "1", draft: null },
+      draft,
       pendingConfirmation: row.pendingConfirmation,
       anchor,
       hasMoreBefore,
@@ -287,6 +291,8 @@ function read(known: FakeConversation, position: Position, prior: ConversationMe
         ? { kind: "empty", index: null }
         : { kind, index: key >= 0 ? key - start : rows.length - 1 },
     live,
+    draft: known.draft,
+    row: known.row,
   };
 }
 

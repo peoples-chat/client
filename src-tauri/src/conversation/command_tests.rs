@@ -27,6 +27,10 @@ use crate::{
     subscriptions::{Published, SubscriptionMessage},
 };
 
+/// The commands for sends, drafts and read state, over the same kit.
+#[path = "../messages/command_tests.rs"]
+mod messages;
+
 /// An account with one conversation, and the app's state around it.
 struct Kit {
     _app_data: tempfile::TempDir,
@@ -537,17 +541,10 @@ async fn a_window_opens_where_it_is_asked_to() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_draft_comes_with_the_window_and_its_revision_stays_in_rust() {
     let kit = Kit::new(1).await;
-    let (id, mut messages, mut screen) = kit.open_live(latest(), 2).await;
-    let commands = || {
-        kit.registry()
-            .handle::<ConversationCommands, ConversationWindowSnapshot>(id.into())
-            .expect("open")
-            .commands()
-            .clone()
-    };
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 2).await;
     let first: U64Text =
         serde_json::from_value(screen.state["draft"]["revision"].clone()).expect("text");
-    let revision = commands().drafts.get(first).expect("the shown revision");
+    let revision = kit.scope.drafts().get(first).expect("the shown revision");
     let lease = kit.owner.lease().expect("lease");
     lease
         .app
@@ -569,8 +566,8 @@ async fn a_draft_comes_with_the_window_and_its_revision_stays_in_rust() {
     let second: U64Text =
         serde_json::from_value(screen.state["draft"]["revision"].clone()).expect("text");
     assert_ne!(first, second);
-    assert!(commands().drafts.get(first).is_none(), "it changed since");
-    assert!(commands().drafts.get(second).is_some());
+    let current = kit.scope.drafts().get(second).expect("the shown revision");
+    assert!(current != revision);
     kit.owner.shut_down().await;
 }
 

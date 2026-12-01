@@ -120,6 +120,8 @@ export function createFakeBackend(overrides: Partial<Commands> = {}): FakeBacken
     unlinkAccount: accounts.unlinkAccount,
     receiveMessage: conversations.receiveMessage,
     removeMessage: conversations.removeMessage,
+    failNextSend: conversations.failNextSend,
+    holdDiscards: conversations.holdDiscards,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,

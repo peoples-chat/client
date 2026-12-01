@@ -94,6 +94,43 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**
+	 *  Sends text. Answers once the message is stored here; MDK publishes it by itself. `clientToken` has 1 to 128 bytes and is
+	 *  new for each message: the conversation shows the message with it, and the same call with the same token sends nothing
+	 *  again. MDK makes the tags of the people the text mentions. `tags` are others: at most 64, of 16 KiB together, and no
+	 *  `imeta`.
+	 */
+	sendTextWithClientToken: (scopeId: U64Text, groupIdHex: string, text: string, tags: string[][], clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_text_with_client_token", { scopeId, groupIdHex, text, tags, clientToken }, options)),
+	/**  The same for an answer to a message. MDK makes its `e` and `q` tags and refuses them in `tags`. */
+	replyToMessageWithClientToken: (scopeId: U64Text, groupIdHex: string, targetMessageIdHex: string, text: string, tags: string[][], clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("reply_to_message_with_client_token", { scopeId, groupIdHex, targetMessageIdHex, text, tags, clientToken }, options)),
+	/**
+	 *  Edits a text or reply that was sent with a token, also before it is published. The edit has a token of its own. It does
+	 *  not inherit tags; MDK makes its `e` tag and those of the people mentioned.
+	 */
+	editLocalMessageWithClientToken: (scopeId: U64Text, groupIdHex: string, originalClientToken: string, content: string, tags: string[][], editClientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("edit_local_message_with_client_token", { scopeId, groupIdHex, originalClientToken, content, tags, editClientToken }, options)),
+	/**
+	 *  Sends the draft with this revision and clears it in the same step: do not clear it again. When another revision is the
+	 *  current one it is `MessageDraftRevisionConflict`, and nothing is sent.
+	 */
+	sendMessageDraftWithClientToken: (scopeId: U64Text, revision: U64Text, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_message_draft_with_client_token", { scopeId, revision, clientToken }, options)),
+	/**  How far a send got, also after a restart. None when this device knows no send with the token. */
+	localSendStatus: (scopeId: U64Text, groupIdHex: string, clientToken: string, options?: InvokeOptions) => typedError<LocalSendStatus | null, OpenError>(__TAURI_INVOKE("local_send_status", { scopeId, groupIdHex, clientToken }, options)),
+	/**
+	 *  Removes a send that failed from this device and publishes nothing. For a message whose `invalidationStatus` is
+	 *  `local_publish_failed`: nobody has it, so nobody is told that it was deleted.
+	 */
+	discardFailedSend: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<DiscardFailedSendResult, OpenError>(__TAURI_INVOKE("discard_failed_send", { scopeId, groupIdHex, messageIdHex }, options)),
+	/**  A conversation's draft, without the bytes of its attachments. An empty one has a revision too, to save with. */
+	selectedMessageDraft: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("selected_message_draft", { scopeId, groupIdHex }, options)),
+	/**  Saves a draft if `revision` is still the current one, and answers with the new one. Attachments it does not name stay. */
+	saveMessageDraftInputsIfRevision: (scopeId: U64Text, revision: U64Text, content: string, replyToMessageIdHex: string | null, mediaAttachments: MessageDraftAttachmentInput[], options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("save_message_draft_inputs_if_revision", { scopeId, revision, content, replyToMessageIdHex, mediaAttachments }, options)),
+	/**  Removes a draft and its attachments if `revision` is still the current one. */
+	clearMessageDraftIfRevision: (scopeId: U64Text, revision: U64Text, options?: InvokeOptions) => typedError<SelectedMessageDraft_Serialize, OpenError>(__TAURI_INVOKE("clear_message_draft_if_revision", { scopeId, revision }, options)),
+	/**
+	 *  Marks a message the user saw, and all before it, as read. One's own messages count too. None when MDK has no row for
+	 *  the chat.
+	 */
+	markTimelineMessageRead: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("mark_timeline_message_read", { scopeId, groupIdHex, messageIdHex }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -1365,6 +1402,22 @@ export type DisbandFailureReason = "noLongerAdmin" | "noLongerMember";
 /**  What became of this account's request to end the group. */
 export type DisbandRequest = { type: "pending"; requestedAtMs: number } | { type: "failed"; requestedAtMs: number; reason: DisbandFailureReason };
 
+export type DiscardFailedSendOutcome = 
+/**  The send is gone from this device. Nothing was published. */
+"discarded" | 
+/**  The engine may still publish a send of this group, and this could be it. Nothing changed; try again later. */
+"stillSending" | 
+/**  No failed send of one's own has this id. Nothing changed. */
+"notFailedSend";
+
+export type DiscardFailedSendResult = {
+	outcome: DiscardFailedSendOutcome,
+	/**  The encrypted files of the discarded send, for whatever keeps decrypted ones. */
+	mediaCiphertextSha256: string[],
+	/**  Discarded, but not yet wiped from the database's log. The next secure deletion in the group does that. */
+	erasurePending: boolean,
+};
+
 export type EncryptedMediaVersion = "v1" | "v2";
 
 /**  Unix milliseconds. JavaScript counts them exactly. */
@@ -1581,6 +1634,22 @@ export type LocalCleanupReport_Serialize = {
 	reason: string | null,
 };
 
+/**  This device took the message. It says nothing about relays. */
+export type LocalSendAcceptance = {
+	clientToken: string,
+	messageIdHex: string,
+};
+
+/**  How far a send got on this device. Whether it was delivered comes with the conversation. */
+export type LocalSendStatus = { type: "queued" } | 
+/**
+ *  MDK's engine has it, and goes on with it after a restart. Also one that relays refused, which has failed: the
+ *  message's `invalidationStatus` says so.
+ */
+{ type: "engineOwned" } | { type: "completed"; summary: SendSummary } | 
+/**  It failed before the engine had it. Sending it again takes a new token. */
+{ type: "rejected" };
+
 export type MarkdownAlignment = "none" | "left" | "center" | "right";
 
 export type MarkdownAutolinkKind = "uri" | "email" | 
@@ -1752,6 +1821,16 @@ export type MemberRef = {
 	accountIdHex: string,
 	npub: string,
 };
+
+/**
+ *  What a save does with one attachment the draft has. One it does not name stays. A save makes no new ones: their bytes
+ *  do not cross the boundary.
+ */
+export type MessageDraftAttachmentInput = 
+/**  Keeps it, at this place. An id the draft does not have is `InvalidMessageDraft`. */
+{ type: "retained"; id: string } | 
+/**  Removes it and its file. An id the draft does not have changes nothing. */
+{ type: "removed"; id: string };
 
 /**  One Nostr tag of a message, such as `["e", "<id>"]`. */
 export type MessageTag = {
@@ -2486,13 +2565,19 @@ export type SelectedMessageDraftContent_Serialize = {
 };
 
 export type SelectedMessageDraft_Deserialize = {
-	/**  Names MDK's revision, which stays in Rust, as long as the window shows it. Another one means the draft changed. */
+	/**
+	 *  Names MDK's revision, which stays in Rust, as long as the account's scope is open. Another one means the draft
+	 *  changed. The numbers have no order.
+	 */
 	revision: U64Text,
 	draft?: SelectedMessageDraftContent_Deserialize | null,
 };
 
 export type SelectedMessageDraft_Serialize = {
-	/**  Names MDK's revision, which stays in Rust, as long as the window shows it. Another one means the draft changed. */
+	/**
+	 *  Names MDK's revision, which stays in Rust, as long as the account's scope is open. Another one means the draft
+	 *  changed. The numbers have no order.
+	 */
 	revision: U64Text,
 	draft: SelectedMessageDraftContent_Serialize | null,
 };
@@ -2505,6 +2590,25 @@ export type SelfMembership = "member" |
 "removed" | 
 /**  This device was removed while another device of the account stays. Not shown as "removed from the group". */
 "deviceRemoved";
+
+export type SendAcceptDisposition = 
+/**  It reached a relay during this send. */
+"published" | 
+/**  Kept to be published later. Not a failure. */
+"acceptedPending" | 
+/**  A relay may have it and did not answer. Show it as unresolved and do not send it again as a new message. */
+"completionUnknown";
+
+export type SendMaintenanceDisposition = "ready" | "postJoinRotationPendingRetryable";
+
+/**  How a send went that MDK finished. */
+export type SendSummary = {
+	/**  How many events were published. */
+	published: number,
+	messageIds: string[],
+	acceptDisposition: SendAcceptDisposition,
+	maintenanceDisposition: SendMaintenanceDisposition,
+};
 
 /**  A chat with somebody. */
 export type SharedGroup = SharedGroup_Serialize | SharedGroup_Deserialize;

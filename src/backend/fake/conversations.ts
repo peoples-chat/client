@@ -9,6 +9,8 @@ import type {
   MarkdownBlock,
   MarkdownDocument,
   PresentedChatRow,
+  SelectedMessageDraft,
+  TimelineReplyPreview,
 } from "../backend";
 import { type FakeChat, isLeft, seedChats } from "./chats";
 import { fakePeople } from "./fixtures";
@@ -19,6 +21,7 @@ export interface FakeConversation {
   presentation: PresentedChatRow["presentation"];
   /** Oldest first. */
   messages: ConversationMessage[];
+  draft: SelectedMessageDraft;
 }
 
 /** What tests do with conversations. */
@@ -30,12 +33,40 @@ export interface FakeConversations {
   receiveMessage(groupIdHex: string, text: string): string;
   /** A message is no longer kept, as when it disappears by its timer. */
   removeMessage(groupIdHex: string, messageIdHex: string): void;
+  /**
+   * The next send fails: its message stays, as `local_publish_failed`. `refused`, if not said otherwise: relays refuse it,
+   * and its status stays `engineOwned`. `rejected`: it fails before MDK's engine has it.
+   */
+  failNextSend(how?: FakeSendFailure): void;
+  /** While it is held, discarding a failed send answers `stillSending` and changes nothing. */
+  holdDiscards(held: boolean): void;
 }
+
+export type FakeSendFailure = "refused" | "rejected";
 
 export interface FakeConversationState extends FakeConversations {
   of(accountIdHex: string, groupIdHex: string): FakeConversation | undefined;
   /** Runs `handler` when a conversation changed. */
   onChange(handler: (accountIdHex: string, groupIdHex: string) => void): void;
+  /** Changes a conversation, and the open windows follow. */
+  change(accountIdHex: string, groupIdHex: string, change: Partial<FakeConversation>): void;
+  removeFrom(accountIdHex: string, groupIdHex: string, messageIdHex: string): void;
+  /** The account's conversation whose draft has or had the revision. */
+  groupOfDraft(accountIdHex: string, revision: string): string | undefined;
+  /** Replaces a conversation's draft, which gives it a new revision. */
+  setDraft(accountIdHex: string, groupIdHex: string, draft: SelectedMessageDraft["draft"]): SelectedMessageDraft;
+  /** Adds the account's own message, not yet published. Answers its id. */
+  addOwn(accountIdHex: string, groupIdHex: string, own: OwnMessage): string;
+  /** Publishes an own message, or fails to when a test said so. Answers how it failed, if it did. */
+  publish(accountIdHex: string, groupIdHex: string, messageIdHex: string): FakeSendFailure | undefined;
+  discardsHeld(): boolean;
+}
+
+export interface OwnMessage {
+  text: string;
+  tags: string[][];
+  clientToken: string;
+  replyTo: string | null;
 }
 
 const names = ["Ana", "Ben", "Carla", "Dan", "Ella"];
@@ -47,15 +78,50 @@ const earlier = ["Morning!", "Did you see the plan?", "Yes, looks good", "Thanks
 export function createFakeConversations(subscriptions: FakeSubscriptionState): FakeConversationState {
   const accounts = new Map<string, Map<string, FakeConversation>>();
   let received = 0;
+  /** Whose draft each revision is or was. They are numbered from 1. */
+  const revisions: { accountIdHex: string; groupIdHex: string }[] = [];
+  const failures: FakeSendFailure[] = [];
+  let held = false;
   const handlers: ((accountIdHex: string, groupIdHex: string) => void)[] = [];
 
   function of(accountIdHex: string, groupIdHex: string) {
     let known = accounts.get(accountIdHex);
     if (!known) {
-      known = new Map(seedChats(accountIdHex).map((chat) => [chat.row.groupIdHex, seed(chat, accountIdHex)]));
+      known = new Map(
+        seedChats(accountIdHex).map((chat) => [
+          chat.row.groupIdHex,
+          { ...seed(chat, accountIdHex), draft: revised(accountIdHex, chat.row.groupIdHex, seedDraft(chat)) },
+        ]),
+      );
       accounts.set(accountIdHex, known);
     }
     return known.get(groupIdHex);
+  }
+
+  function revised(accountIdHex: string, groupIdHex: string, draft: SelectedMessageDraft["draft"]): SelectedMessageDraft {
+    revisions.push({ accountIdHex, groupIdHex });
+    return { revision: String(revisions.length), draft };
+  }
+
+  function removeFrom(accountIdHex: string, groupIdHex: string, id: string) {
+    const messages = of(accountIdHex, groupIdHex)?.messages ?? [];
+    change(accountIdHex, groupIdHex, { messages: messages.filter(({ timeline }) => timeline.messageIdHex !== id) });
+  }
+
+  function change(accountIdHex: string, groupIdHex: string, changed: Partial<FakeConversation>) {
+    const conversation = of(accountIdHex, groupIdHex);
+    if (!conversation) return;
+    Object.assign(conversation, changed);
+    for (const handler of handlers) handler(accountIdHex, groupIdHex);
+  }
+
+  function changeMessage(accountIdHex: string, groupIdHex: string, id: string, timeline: Partial<ConversationMessage["timeline"]>) {
+    const messages = of(accountIdHex, groupIdHex)?.messages ?? [];
+    change(accountIdHex, groupIdHex, {
+      messages: messages.map((message) =>
+        message.timeline.messageIdHex === id ? { ...message, timeline: { ...message.timeline, ...timeline } } : message,
+      ),
+    });
   }
 
   function active(groupIdHex: string) {
@@ -68,6 +134,54 @@ export function createFakeConversations(subscriptions: FakeSubscriptionState): F
   return {
     of,
     onChange: (handler) => void handlers.push(handler),
+    change,
+    removeFrom,
+    groupOfDraft(accountIdHex, revision) {
+      const place = revisions[Number(revision) - 1];
+      return place?.accountIdHex === accountIdHex ? place.groupIdHex : undefined;
+    },
+    failNextSend: (how = "refused") => void failures.push(how),
+    holdDiscards(hold) {
+      held = hold;
+    },
+    discardsHeld: () => held,
+    setDraft(accountIdHex, groupIdHex, draft) {
+      const selected = revised(accountIdHex, groupIdHex, draft);
+      change(accountIdHex, groupIdHex, { draft: selected });
+      return selected;
+    },
+    addOwn(accountIdHex, groupIdHex, { text, tags, clientToken, replyTo }) {
+      const conversation = of(accountIdHex, groupIdHex);
+      if (!conversation) throw new Error("the account has no such chat");
+      received += 1;
+      const id = messageId(groupIdHex, 0x10000 + received);
+      const at = (conversation.messages.at(-1)?.timeline.timelineAt ?? conversation.row.activitySortAt) + 60;
+      const own = message(id, groupIdHex, accountIdHex, accountIdHex, text, at);
+      const mentioned = fakePeople.filter(({ npub }) => text.includes(`@${npub}`) || text.includes(`nostr:${npub}`));
+      own.references.mentions = mentioned.map((person) => person.accountIdHex);
+      const target = conversation.messages.find(({ timeline }) => timeline.messageIdHex === replyTo);
+      own.timeline = {
+        ...own.timeline,
+        clientToken,
+        sourceMessageIdHex: null,
+        tags: tags.filter(([name]) => name === "emoji").map((values) => ({ values })),
+        replyToMessageIdHex: replyTo,
+        replyPreview: target ? quote(target) : null,
+      };
+      own.references.replyAuthor = target?.timeline.sender ?? null;
+      change(accountIdHex, groupIdHex, { messages: [...conversation.messages, own] });
+      return id;
+    },
+    publish(accountIdHex, groupIdHex, messageIdHex) {
+      const failed = failures.shift();
+      changeMessage(
+        accountIdHex,
+        groupIdHex,
+        messageIdHex,
+        failed ? { invalidationStatus: "local_publish_failed" } : { sourceMessageIdHex: messageIdHex },
+      );
+      return failed;
+    },
     receiveMessage(groupIdHex, text) {
       const { accountIdHex, conversation, changed } = active(groupIdHex);
       const last = conversation.messages.at(-1);
@@ -93,7 +207,7 @@ const othersOf = (accountIdHex: string) =>
 const messageId = (groupIdHex: string, number: number) => groupIdHex + number.toString(16).padStart(32, "0");
 
 /** A chat's messages. The last one is the one its row in the list shows. */
-function seed({ row, presentation }: FakeChat, accountIdHex: string): FakeConversation {
+function seed({ row, presentation }: FakeChat, accountIdHex: string): Omit<FakeConversation, "draft"> {
   const last = row.lastMessage;
   if (!last) return { row, presentation, messages: [] };
   const others = presentation.peerId ? [presentation.peerId] : othersOf(accountIdHex).slice(0, 3);
@@ -115,23 +229,9 @@ function seed({ row, presentation }: FakeChat, accountIdHex: string): FakeConver
   const answered = row.title === "Book club" ? messages[4] : undefined;
   const quoted = messages[3];
   if (answered && quoted) {
-    const { messageIdHex, sender, plaintext, contentTokens, kind } = quoted.timeline;
-    answered.timeline.replyToMessageIdHex = messageIdHex;
-    answered.timeline.replyPreview = {
-      messageIdHex,
-      replyToMessageIdHex: null,
-      sender,
-      plaintext,
-      contentTokens,
-      kind,
-      sticker: null,
-      media: [],
-      deleted: false,
-      deletionSource: "unknown",
-      invalidationStatus: null,
-      thread: null,
-    };
-    answered.references.replyAuthor = sender;
+    answered.timeline.replyToMessageIdHex = quoted.timeline.messageIdHex;
+    answered.timeline.replyPreview = quote(quoted);
+    answered.references.replyAuthor = quoted.timeline.sender;
     const reactor = others[0] ?? accountIdHex;
     answered.references.reactions = {
       totalCount: 2,
@@ -143,10 +243,43 @@ function seed({ row, presentation }: FakeChat, accountIdHex: string): FakeConver
   return { row, presentation, messages };
 }
 
+/** The draft whose text the chat's row in the list shows. */
+function seedDraft({ row, preview }: FakeChat): SelectedMessageDraft["draft"] {
+  if (preview.type !== "draft") return null;
+  const at = row.updatedAt * 1000;
+  return {
+    groupIdHex: row.groupIdHex,
+    content: preview.draft.text,
+    replyToMessageIdHex: null,
+    mediaAttachments: [],
+    createdAtMs: at,
+    updatedAtMs: at,
+  };
+}
+
+/** What an answer shows of the message it answers. */
+function quote({ timeline }: ConversationMessage): TimelineReplyPreview {
+  const { messageIdHex, sender, plaintext, contentTokens, kind } = timeline;
+  return {
+    messageIdHex,
+    replyToMessageIdHex: null,
+    sender,
+    plaintext,
+    contentTokens,
+    kind,
+    sticker: null,
+    media: [],
+    deleted: false,
+    deletionSource: "unknown",
+    invalidationStatus: null,
+    thread: null,
+  };
+}
+
 const paragraph = (content: string): MarkdownBlock => ({ type: "paragraph", inlines: [{ type: "text", content }] });
 
 /** The Markdown of text that has none. The fake does not parse. */
-const plain = (text: string): MarkdownDocument => ({ blocks: [paragraph(text)], truncated: false, blankLinesBefore: [0] });
+export const plain = (text: string): MarkdownDocument => ({ blocks: [paragraph(text)], truncated: false, blankLinesBefore: [0] });
 
 const friday: MarkdownDocument = {
   blocks: [
@@ -236,9 +369,10 @@ function message(
   };
 }
 
-/** The unread messages are the last ones, as many as the chat's row says. */
+/** The unread messages are the last ones of others, as many as the chat's row says. */
 export function firstUnread({ row, messages }: FakeConversation): string | null {
-  return (row.unreadCount > 0 && messages.at(-row.unreadCount)?.timeline.messageIdHex) || null;
+  const received = messages.filter(({ timeline }) => timeline.direction === "received");
+  return (row.unreadCount > 0 && received.at(-row.unreadCount)?.timeline.messageIdHex) || null;
 }
 
 /** Everybody the messages refer to. */

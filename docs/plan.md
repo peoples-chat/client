@@ -53,7 +53,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #208 #220
 - [ ] **#222** Message bubbles
   <br>frontend, M; needs #221
-- [ ] **#223** Sends, drafts, read state
+- [x] **#223** Sends, drafts, read state
   <br>rust-core, M; needs #220
 - [ ] **#224** Composer, optimistic rows, send queue, size limits, draft binding, read marker
   <br>frontend, M; needs #221 #223

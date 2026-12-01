@@ -10,6 +10,7 @@ pub mod error;
 mod events;
 pub mod ids;
 pub mod ipc;
+pub mod messages;
 pub mod onboarding;
 pub mod people;
 mod plugins;

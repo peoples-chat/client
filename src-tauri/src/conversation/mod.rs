@@ -47,6 +47,6 @@ pub use window::{
     ConversationMessage, ConversationMessageReferences, ConversationOpenReadState,
     ConversationOpenTarget, ConversationPageDirection, ConversationParticipation,
     ConversationReaction, ConversationReactions, ConversationSystemReferences,
-    ConversationWindowRevision, ConversationWindowUpdate, DraftRevisions, SelectedMessageDraft,
+    ConversationWindowRevision, ConversationWindowUpdate, SelectedMessageDraft,
     SelectedMessageDraftAttachment, SelectedMessageDraftContent,
 };

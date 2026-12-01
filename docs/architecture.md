@@ -23,6 +23,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
+| `src-tauri/src/messages/` | Sends, drafts and read state, see [messages.md](messages.md) |
 | `src-tauri/src/onboarding/` | Signing in with a key: the setup's checks, approvals and recovery, see [account-setup.md](account-setup.md) |
 | `src-tauri/src/people/` | Finding people, profiles, follows, pictures, see [people.md](people.md) |
 | `src-tauri/tests/` | Tests of two back ends over a local relay, see [two-client-tests.md](two-client-tests.md) |

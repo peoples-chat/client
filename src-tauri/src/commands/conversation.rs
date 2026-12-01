@@ -67,11 +67,10 @@ pub async fn open_conversation_window(
     )
     .await??;
     drop(lease);
-    let mut diff = ConversationDiff::default();
+    let mut diff = ConversationDiff::new(scope.drafts().clone());
     let commands = ConversationCommands {
         window: source.window_handle(),
         generation: source.snapshot.revision.generation.clone(),
-        drafts: diff.drafts(),
     };
     registry.open(
         ticket,

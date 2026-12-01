@@ -20,6 +20,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `chats` | Windows over the chat list, queries, pins, mutes, unread marks, archive: see [chats.md](chats.md) |
 | `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
+| `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md) |
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
 | `people` | `normalizeMemberRef(memberRef)`, search, the directory, profiles, follows, avatars: see [people.md](people.md) |

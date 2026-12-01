@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 
 use crate::{
     ipc::redact,
+    messages::DraftRevisions,
     subscriptions::{ScopeId, SubscriptionRegistry},
 };
 
@@ -43,6 +44,7 @@ pub struct AccountScope {
     id: ScopeId,
     account: ScopeAccount,
     registry: SubscriptionRegistry,
+    drafts: DraftRevisions,
     owned: Mutex<Owned>,
 }
 redact!(AccountScope);
@@ -53,8 +55,14 @@ impl AccountScope {
             id: registry.open_scope(),
             account,
             registry,
+            drafts: DraftRevisions::default(),
             owned: Mutex::default(),
         }
+    }
+
+    /// The draft revisions the account's front end was given.
+    pub(crate) fn drafts(&self) -> &DraftRevisions {
+        &self.drafts
     }
 
     /// The scope the account's subscriptions are opened in.

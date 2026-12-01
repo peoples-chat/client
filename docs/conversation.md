@@ -71,8 +71,7 @@ link, and never load an image. A timestamp's `unixSeconds` is text, since it can
 ## Drafts
 
 `draft` is the draft of the conversation, without the bytes of its attachments. `draft.revision` is text that names MDK's
-revision, which stays in Rust: `ConversationCommands::drafts` of the window's handle gives it back, or nothing once the draft
-changed. The commands for drafts are another area's.
+revision, which stays in Rust. The commands that take it are in [messages.md](messages.md).
 
 ## Privacy
 
@@ -83,5 +82,5 @@ logged. An attachment's `locators` say where its encrypted bytes are; the web vi
 
 Every chat of the fake's chat list has messages, "Weekend trip" 260 to page through, and "Book club" unread ones, Markdown, a
 reply and reactions. `receiveMessage(groupIdHex, text)` and `removeMessage(groupIdHex, messageIdHex)` change a conversation
-of the active account, and the open windows follow; the chat list does not. The fake does not parse Markdown, has no drafts,
+of the active account, and the open windows follow; the chat list does not. The fake does not parse Markdown
 and does not wait, so that its windows never time out unless a test says so with `fail`.
