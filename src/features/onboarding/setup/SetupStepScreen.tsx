@@ -1,33 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupActions.swift, AccountSetupCheckView.swift,
-// AccountSetupRelayStepView.swift, AccountSetupProfilePresentation.swift and CreateIdentityView.swift (IdentityProfileSetupView in its account setup), and
-// whitenoise-mac/whitenoise-mac/Views/Onboarding/AccountSetupStepScreen.swift, AccountSetupRelayStep.swift and
-// AccountSetupProfileStep.swift
+// AccountSetupProfilePresentation.swift and CreateIdentityView.swift (IdentityProfileSetupView in its account setup), and
+// whitenoise-mac/whitenoise-mac/Views/Onboarding/AccountSetupStepScreen.swift and AccountSetupProfileStep.swift
 // The screen of the one check that waits for the user, in place of the checklist.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { OnboardingStep } from "../../../backend/backend";
 import { currentLanguage, type MessageKey, useT } from "../../../i18n";
-import { BackButton, Button, ConfirmDialog, Icon, type IconName, Spinner, TextField } from "../../../ui";
+import { Button, ConfirmDialog, TextField } from "../../../ui";
 import { PrivacyNote } from "../PrivacyNote";
+import { RelaysStep } from "../relays/RelaysStep";
 import { displayName, multilineText } from "../sanitize";
-import type { AccountSetup, SetupCommand, SetupState } from "./accountSetup";
-import {
-  profilePlan,
-  profileToSave,
-  type RelayAction,
-  type RelayStep,
-  relayActionTitle,
-  relayFailure,
-  relayPlan,
-} from "./plans";
+import type { SetupCommand } from "./accountSetup";
+import { profilePlan, profileToSave } from "./plans";
 import { checkFailures, deviceNotice, failureText, findingLines, followsActions, type Line, stepOf, stepTitle } from "./presentation";
-
-interface StepProps {
-  setup: AccountSetup;
-  state: SetupState;
-  onBack: () => void;
-  onCancelSignIn: () => void;
-}
+import { Callout, CancelSignIn, failureLines, StepLayout, type StepProps, useAction } from "./StepLayout";
 
 export function SetupStepScreen({ step, ...props }: StepProps & { step: OnboardingStep }) {
   switch (step) {
@@ -44,130 +30,6 @@ export function SetupStepScreen({ step, ...props }: StepProps & { step: Onboardi
       return <FollowsStep {...props} />;
   }
 }
-
-/** Which of a step's buttons was pressed, and whether it, or what came of it, still runs. */
-function useAction<Action extends string>({ setup, state }: Pick<StepProps, "setup" | "state">) {
-  const [last, setLast] = useState<Action | null>(null);
-  const busy = state.running !== null;
-  return {
-    busy,
-    /** Nothing can be pressed while nothing is heard of the setup. */
-    disabled: busy || !state.connected,
-    last,
-    running: busy ? last : null,
-    run(action: Action, command: SetupCommand) {
-      setLast(action);
-      return setup.send(command);
-    },
-  };
-}
-
-function StepLayout({
-  step,
-  state,
-  setup,
-  onBack,
-  actions,
-  children,
-}: Pick<StepProps, "setup" | "state" | "onBack"> & { step: OnboardingStep; actions: ReactNode; children: ReactNode }) {
-  const t = useT();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  return (
-    <div className="onboarding onboarding-form" data-testid={`setup-step-${step}`}>
-      <div className="onboarding-panel">
-        <header className="onboarding-header">
-          <BackButton disabled={state.running !== null} onClick={onBack} data-testid="onboarding-back" />
-          <h1 ref={heading} tabIndex={-1}>
-            {t(stepTitle[step])}
-          </h1>
-        </header>
-        <main className="profile-fields">{children}</main>
-        <footer className="profile-footer setup-actions">
-          {state.connectionFailed ? (
-            <Button data-testid="setup-retry" onClick={() => void setup.connect()}>
-              {t("onboarding.try-again")}
-            </Button>
-          ) : (
-            actions
-          )}
-        </footer>
-      </div>
-    </div>
-  );
-}
-
-function Callout({
-  title,
-  icon,
-  failed,
-  working,
-  lines,
-  more = [],
-}: {
-  title: MessageKey;
-  icon: IconName;
-  failed?: boolean;
-  working?: boolean;
-  lines: Line[];
-  /** After a line. */
-  more?: Line[];
-}) {
-  const t = useT();
-  const render = (line: Line) => (
-    <p key={JSON.stringify(line)}>
-      {t(line.text, line.values)}
-      {line.address && (
-        <span className="setup-address" dir="ltr">
-          {line.address}
-        </span>
-      )}
-    </p>
-  );
-  return (
-    <section
-      className={`setup-callout${failed ? " setup-callout-failed" : ""}`}
-      aria-live="polite"
-      aria-busy={working || undefined}
-      data-testid="setup-callout"
-    >
-      {working ? <Spinner size={22} /> : <Icon name={failed ? "info" : icon} size={22} />}
-      <div>
-        <h2>{t(title)}</h2>
-        {lines.map(render)}
-        {lines.length > 0 && more.length > 0 && <hr />}
-        {more.map(render)}
-      </div>
-    </section>
-  );
-}
-
-function CancelSignIn({ disabled, onCancel }: { disabled: boolean; onCancel: () => void }) {
-  const t = useT();
-  const [asks, setAsks] = useState(false);
-  return (
-    <>
-      <Button emphasis="danger-text" disabled={disabled} data-testid="cancel-sign-in" onClick={() => setAsks(true)}>
-        {t("onboarding.cancel-sign-in")}
-      </Button>
-      {asks && (
-        <ConfirmDialog
-          title={t("onboarding.cancel-sign-in-question")}
-          message={t("onboarding.cancel-sign-in-message")}
-          action={{ label: t("onboarding.cancel-sign-in"), destructive: true }}
-          cancelLabel={t("onboarding.keep-signing-in")}
-          onConfirm={onCancel}
-          onClose={() => setAsks(false)}
-          data-testid="cancel-question"
-        />
-      )}
-    </>
-  );
-}
-
-/** The last action's failure, or that nothing is heard any more. */
-const failureLines = ({ running, failure }: SetupState): Line[] =>
-  running === null && failure ? [{ text: failureText[failure] }] : [];
 
 function DeviceStep(props: StepProps) {
   const { setup, state, onCancelSignIn } = props;
@@ -193,7 +55,8 @@ function DeviceStep(props: StepProps) {
   return (
     <StepLayout
       {...props}
-      step="singleDevice"
+      title={stepTitle.singleDevice}
+      testId="setup-step-singleDevice"
       actions={
         acknowledges ? (
           <Button
@@ -248,7 +111,8 @@ function MessagingStep(props: StepProps) {
   return (
     <StepLayout
       {...props}
-      step="keyPackage"
+      title={stepTitle.keyPackage}
+      testId="setup-step-keyPackage"
       actions={
         retries ? (
           <Button
@@ -299,7 +163,8 @@ function FollowsStep(props: StepProps) {
   return (
     <StepLayout
       {...props}
-      step="follows"
+      title={stepTitle.follows}
+      testId="setup-step-follows"
       actions={
         offered.length ? (
           offered.map((name, index) => (
@@ -394,7 +259,8 @@ function ProfileStep(props: StepProps) {
     <StepLayout
       {...props}
       onBack={() => request("leave")}
-      step="profile"
+      title={stepTitle.profile}
+      testId="setup-step-profile"
       actions={
         <>
           {plan.primary === "save" && (
@@ -505,135 +371,6 @@ function ProfileStep(props: StepProps) {
           onConfirm={() => leave(asks)}
           onClose={() => setAsks(null)}
           data-testid="discard-question"
-        />
-      )}
-    </StepLayout>
-  );
-}
-
-function RelaysStep(props: StepProps & { step: RelayStep }) {
-  const { state, step, onCancelSignIn } = props;
-  const t = useT();
-  const action = useAction<RelayAction>(props);
-  const snapshot = state.settled;
-  const plan = relayPlan(snapshot, step);
-  const proposalKey = plan.proposal && `${plan.proposal.revision}:${snapshot.recoveryEpoch}`;
-  /** The proposal that was asked about: another one needs its own answer. */
-  const [asks, setAsks] = useState<{ action: "approve" | "discard"; proposal: string | null } | null>(null);
-  const asked = asks && asks.proposal === proposalKey && !action.busy ? asks.action : null;
-
-  const commandFor = (name: RelayAction): SetupCommand => {
-    switch (name) {
-      case "approve":
-        return {
-          type: "approve",
-          revision: snapshot.revision,
-          recoveryEpoch: snapshot.recoveryEpoch,
-          acceptsInconclusiveCheck: plan.inconclusive,
-        };
-      case "defaults":
-        return { type: "useDefaults", step };
-      case "searchDefaults":
-        return { type: "searchDefaults" };
-      case "retry":
-        return { type: "retry", step };
-      case "discard":
-        return { type: "cancelRepair" };
-    }
-  };
-  /** Whether it saves again what was not saved. While it runs, the button keeps the title it was pressed under. */
-  const [retries, setRetries] = useState(false);
-  const isRetry = (name: RelayAction) => {
-    if (action.last !== name || (name !== "approve" && name !== "defaults")) return false;
-    return action.busy ? retries : state.failure !== null;
-  };
-  const perform = (name: RelayAction) => {
-    setRetries(isRetry(name));
-    void action.run(name, commandFor(name));
-  };
-  const press = (name: RelayAction) => {
-    if ((name === "discard" && plan.confirmsDiscard) || (name === "approve" && plan.inconclusive)) setAsks({ action: name, proposal: proposalKey });
-    else perform(name);
-  };
-
-  const progress: Record<RelayAction, MessageKey> = {
-    approve: "onboarding.saving",
-    defaults: "onboarding.saving",
-    searchDefaults: "onboarding.searching",
-    retry: "onboarding.check-checking",
-    discard: "onboarding.discarding",
-  };
-  const failed =
-    state.running === null && state.failure
-      ? state.connectionFailed
-        ? { title: "onboarding.setup-not-continued" as const, text: failureText[state.failure] }
-        : relayFailure(state.failure, action.last)
-      : null;
-  const title: MessageKey = action.busy
-    ? step === "inboxRelays"
-      ? "onboarding.inbox-yours"
-      : "onboarding.step-relays"
-    : (failed?.title ?? plan.title);
-  const lines: Line[] = action.busy
-    ? [{ text: action.last ? progress[action.last] : "onboarding.check-checking" }]
-    : failed
-      ? [{ text: failed.text }]
-      : plan.lines;
-  const buttons = [...(plan.primary ? [plan.primary] : []), ...plan.secondary];
-
-  return (
-    <StepLayout
-      {...props}
-      actions={
-        <>
-          {buttons.map((name) => (
-            <Button
-              key={name}
-              emphasis={name === plan.primary ? "primary" : name === "discard" ? "danger-text" : "secondary"}
-              data-testid={`relay-${name}`}
-              loading={action.running === name}
-              disabled={action.running !== name && action.disabled}
-              onClick={() => press(name)}
-            >
-              {t(isRetry(name) ? "onboarding.try-again" : relayActionTitle(name, step))}
-            </Button>
-          ))}
-          {plan.stuck && <CancelSignIn disabled={action.busy} onCancel={onCancelSignIn} />}
-        </>
-      }
-    >
-      <Callout
-        title={title}
-        icon="globe"
-        failed={!action.busy && (failed !== null || plan.isProblem)}
-        working={action.busy}
-        lines={lines}
-        more={!action.busy && plan.publication ? [{ text: plan.publication }] : []}
-      />
-      {plan.list && (
-        <section className="setup-relays" aria-labelledby="setup-relays-title">
-          <h2 id="setup-relays-title">{t(plan.list.title)}</h2>
-          <ul className="setup-list" data-testid="relay-list">
-            {plan.list.entries.map(({ address, role }) => (
-              <li key={address} className="setup-relay">
-                <span dir="ltr">{address}</span>
-                {role && <span className="ui-row-subtitle">{t(role)}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {asked && (
-        <ConfirmDialog
-          title={t(asked === "approve" ? "onboarding.save-unchecked-question" : "onboarding.discard-relays-question")}
-          message={t(asked === "approve" ? "onboarding.save-unchecked-message" : "onboarding.discard-relays-message")}
-          action={{
-            label: t(asked === "approve" ? "onboarding.save-anyway" : "onboarding.discard-changes"),
-            destructive: true,
-          }}
-          onConfirm={() => perform(asked)}
-          onClose={() => setAsks(null)}
-          data-testid="relay-question"
         />
       )}
     </StepLayout>

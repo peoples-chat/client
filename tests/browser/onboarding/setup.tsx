@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The import of a key and the setup check on the fake back end. The address says what state they are in:
 //   ?setup=relays           a setup is under way, see `setups`
+//   ?broken=2&out=1         two profiles' setups cannot be read, and one profile is signed out
 //   ?hold=advanceOnboarding the command never answers
 //   ?fail=beginOnboarding:AccountSetupRecoveryRequired the next call answers with that error
 import { createRoot } from "react-dom/client";
@@ -85,7 +86,65 @@ const profile = { name: "alex", displayName: "Alex", about: "Gardener in Aarhus.
 const failed = (actions: OnboardingStepState["actions"], findings: OnboardingFinding[] = []) =>
   ({ status: "retryableFailure", actions, findings }) as const;
 
+const tag = (endpoint: string, role: "unmarked" | "read" | "write" | "inbox") => ({
+  fields: role === "inbox" ? ["relay", endpoint] : role === "unmarked" ? ["r", endpoint] : ["r", endpoint, role],
+  endpoint,
+  role,
+});
+const lists = {
+  kept: tag("wss://a-relay-with-a-very-long-name.and-a-path.example/of/some/length", "read"),
+  retired: tag("wss://retired.example", "unmarked"),
+  paid: tag("wss://paid.example", "write"),
+  added: tag("wss://relay.peoples.chat", "unmarked"),
+  unsafe: tag("ws://relay.example.onion", "unmarked"),
+  other: { fields: ["alt", "relay list"], endpoint: null, role: "other" as const },
+};
+const unchanged = { restores: "none", removalReason: "none" } as const;
+const repairProposal = {
+  ...fakeOnboardingProposal("relays", "1"),
+  relayRepair: {
+    mode: "removalAndAdditive" as const,
+    originalEventId: "0".repeat(64),
+    originalContent: "",
+    proposedContent: "",
+    beforeTags: [lists.kept, lists.retired, lists.paid, lists.other],
+    afterTags: [lists.kept, lists.other, lists.added],
+    changes: [
+      { ...lists.kept, ...unchanged, disposition: "retained" as const, beforeIndex: 0, afterIndex: 0 },
+      { ...lists.retired, ...unchanged, disposition: "removed" as const, beforeIndex: 1, afterIndex: null, removalReason: "retired" as const },
+      { ...lists.paid, ...unchanged, disposition: "removed" as const, beforeIndex: 2, afterIndex: null, removalReason: "paymentRequired" as const },
+      { ...lists.other, ...unchanged, disposition: "retained" as const, beforeIndex: 3, afterIndex: 1 },
+      { ...lists.added, ...unchanged, disposition: "added" as const, beforeIndex: null, afterIndex: 2, restores: "readAndWrite" as const },
+    ],
+  },
+};
+const currentList = [lists.kept, lists.unsafe];
+const currentProposal = {
+  ...fakeOnboardingProposal("relays", "1"),
+  relayRepair: {
+    ...repairProposal.relayRepair,
+    mode: "manualReview" as const,
+    beforeTags: currentList,
+    afterTags: currentList,
+    changes: currentList.map((it, index) => ({
+      ...it,
+      ...unchanged,
+      disposition: "retained" as const,
+      beforeIndex: index,
+      afterIndex: index,
+    })),
+  },
+};
+
 const setups: Record<string, OnboardingSnapshot> = {
+  "relays-attention": waitingFor("relays", {
+    actions: ["retry", "editRelays", "editDiscoveryRelays"],
+    findings: [finding("paymentRequired", "wss://paid.example", "declaredRoute"), finding("noUsableRoute", null, "unknown")],
+  }),
+  "relays-repair": waitingFor("relays", { actions: ["approveRepair", "cancelRepair"] }, { proposal: repairProposal }),
+  "relays-current": waitingFor("relays", { actions: ["editRelays", "cancelRepair"] }, { proposal: currentProposal }),
+  "relays-begun": waitingFor("relays", failed(["retry"]), { proposal: repairProposal }),
+  "inbox-unchecked": waitingFor("inboxRelays", failed(["retry", "editRelays", "editDiscoveryRelays"])),
   checking: fakeOnboarding(id, { profile: "passed", follows: "skipped", relays: "checking" }),
   stalled: fakeOnboarding(id, { profile: "passed", follows: "skipped", relays: "checking" }),
   device: waitingFor("singleDevice", {}, { singleDeviceNotice: notice("noneFound") }),
@@ -162,6 +221,15 @@ const setup = name === null ? null : setups[name];
 if (setup === undefined) throw new Error(`There is no setup ${name}`);
 const backend = createFakeBackend(name === "stalled" && setup ? { advanceOnboarding: async () => ok(setup) } : {});
 backend.setAccounts(setup ? [account] : []);
+const brokenCount = Number(params.get("broken") ?? 0);
+const outCount = Number(params.get("out") ?? 0);
+if (brokenCount + outCount > 0) {
+  const listed = fakePeople.slice(0, brokenCount + outCount);
+  backend.setAccounts(
+    listed.map((it, index) => ({ ...fakeAccount(it.accountIdHex, it.npub, null), signedOut: index >= brokenCount })),
+  );
+  for (const { accountIdHex } of listed.slice(0, brokenCount)) backend.setOnboarding(accountIdHex, "recoveryRequired");
+}
 if (setup) backend.setOnboarding(id, setup);
 for (const command of params.getAll("hold")) backend.hold(command as CommandName);
 for (const item of params.getAll("fail")) {

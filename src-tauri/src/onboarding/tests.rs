@@ -833,6 +833,58 @@ async fn a_setup_that_cannot_be_read_is_reset_and_its_approvals_need_the_new_epo
     fixture.close().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profile_whose_setup_cannot_be_read_is_removed_without_a_word_to_the_network() {
+    let fixture = Fixture::new(NOBODY).await;
+    fixture.begun().await;
+    fixture.patch(|saved| saved["version"] = json!(999));
+    fixture.recover(true).await.expect("recover");
+    let id = fixture.id();
+    let removed = fixture
+        .accounts
+        .remove(&fixture.runtime, &fixture.session, &id)
+        .await
+        .expect("remove");
+    assert!(removed.removed);
+    assert_eq!(removed.outcome, None, "no chat was left, no key withdrawn");
+    let gone = Onboarding::of(&fixture.runtime, &id).await;
+    assert!(matches!(
+        gone.map(|_| ()),
+        Err(OpenError::Command(CommandError::UnknownAccount { .. }))
+    ));
+    fixture.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_suggested_and_an_edited_list_tell_of_every_entry() {
+    let relay = MockRelay::run().await.expect("start the relay");
+    let fixture = Fixture::new(relay.url().await.as_str()).await;
+    fixture.begun().await;
+    fixture.set_status(OnboardingStep::Relays, "NeedsInput");
+    let onboarding = fixture.onboarding().await;
+    let suggested = onboarding.propose_relay_repair(Step::Relays).await;
+    let suggested = OnboardingSnapshot::from(suggested.expect("suggest"));
+    let repair = suggested.proposal.expect("a proposal").relay_repair;
+    let repair = repair.expect("the changes");
+    assert_eq!(repair.mode, OnboardingRelayRepairMode::Additive);
+    assert_eq!(repair.after_tags.len(), repair.changes.len());
+    onboarding.cancel_repair().await.expect("withdraw");
+
+    let url = relay.url().await.to_string();
+    let edited = onboarding
+        .propose_relays(Step::Relays, Some((vec![url.clone()], vec![url])))
+        .await;
+    let edited = OnboardingSnapshot::from(edited.expect("edit"));
+    let repair = edited.proposal.expect("a proposal").relay_repair;
+    let [change] = &repair.expect("the changes").changes[..] else {
+        panic!("one entry");
+    };
+    assert_eq!(change.disposition, OnboardingRelayTagDisposition::Added);
+    assert_eq!(change.role, OnboardingRelayTagRole::Unmarked);
+    drop(onboarding);
+    fixture.close().await;
+}
+
 /// Goes on to the notice about this device. Gives the revision it is shown at.
 async fn fixture_at_the_notice(fixture: &Fixture, onboarding: &Onboarding) -> u64 {
     let mut setup = onboarding.advance(false).await.expect("advance");

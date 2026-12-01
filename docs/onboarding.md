@@ -16,8 +16,24 @@
 | `setup/signIn.ts` | The sign-in as the app keeps it: the import of a key, the setup under way, and which accounts are held back |
 | `setup/accountSetup.ts` | One account's setup: its commands, its subscription, and what a step's screen stays on meanwhile |
 | `setup/presentation.ts`, `setup/plans.ts` | What the checklist and the steps say and offer for a snapshot |
+| `setup/StepLayout.tsx` | What the screens of the steps have in common |
+| `relays/plan.ts`, `relays/findings.ts` | What a relay step offers and says |
+| `relays/repair.ts`, `relays/draft.ts`, `relays/address.ts` | A proposal's changes entry by entry, the list the user edits, and which addresses may be in it |
+| `relays/RelaysStep.tsx`, `RelayEditor.tsx`, `DiscoveryScreen.tsx` | The relay step, its editor, and the search on a relay the user names |
+| `relays/recovery.ts`, `relays/RecoveryScreen.tsx` | The profiles that cannot be opened: their setup cannot be read, or they need their key again |
 | `setup/SignInScreen.tsx`, `AccountSetupScreen.tsx`, `SetupStepScreen.tsx` | The key, the checklist, and the one step that waits for the user |
 | `setup/nsec.ts`, `setup/defaultRelays.ts` | What is a private key; the default relays as they are shown (a test compares them with `deployment.rs`) |
+
+## Rules of the relay step and of recovery
+
+- A suggestion and an edit only propose. The proposal is shown entry by entry and approved at the revision it was shown at.
+- A proposal is approved only when its changes tell of every published entry, the event's content stays, and every relay in it
+  is a public `wss` address. Otherwise it is edited, or discarded.
+- Editing a proposal withdraws it first, after a question. A manual review has nothing to withdraw: it is edited at once.
+- The editor's list stays while the step is open, also when it could not be proposed.
+- A profile whose setup cannot be read is removed in two steps when it is signed in: `recoverOnboarding`, which signs it out on
+  this device, then `removeAccount`. Removed at once it would leave its chats and withdraw its KeyPackages, and the question
+  says that published data stays.
 
 ## Connecting it
 

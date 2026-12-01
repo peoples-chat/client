@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/ImportIdentityView.swift and
 // whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingSignInView.swift and OnboardingKeyField.swift
-import { useEffect, useRef, useState } from "react";
-import { useApp } from "../../../app/context";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useApp, useSession } from "../../../app/context";
+import { useBackend } from "../../../backend/context";
+import { useBackendEvent } from "../../../backend/hooks";
 import { hasCode } from "../../../backend/call";
 import { presentError, useT } from "../../../i18n";
-import { BackButton, Button, ConfirmDialog, IconButton, TextField, toasts } from "../../../ui";
+import { BackButton, Button, ConfirmDialog, IconButton, LoadingState, TextField, toasts } from "../../../ui";
 import { useAccountSetup, useSignIn } from "../context";
+import { createRecovery, type RecoveryProfile } from "../relays/recovery";
+import { RecoveryIdentity, RecoveryScreen } from "../relays/RecoveryScreen";
 import type { IdentityAccount } from "../service";
 import { AccountSetupScreen } from "./AccountSetupScreen";
 import { normalizedNsec, pastedKey } from "./nsec";
@@ -22,10 +26,96 @@ export interface SignInProps {
 export function SignInScreen(props: SignInProps) {
   const setup = useAccountSetup();
   if (setup) return <AccountSetupScreen key={setup.accountIdHex} setup={setup} {...props} />;
-  return <KeyForm {...props} />;
+  return <SignInStart {...props} />;
 }
 
-function KeyForm({ enter, onClose }: SignInProps) {
+/** The profiles that cannot be opened, when there are any, and the form for a key. */
+function SignInStart({ enter, onClose }: SignInProps) {
+  const t = useT();
+  const backend = useBackend();
+  const { session } = useApp();
+  const { activeAccountRef } = useSession();
+  const active = useRef(activeAccountRef);
+  useEffect(() => {
+    active.current = activeAccountRef;
+  }, [activeAccountRef]);
+  const [recovery] = useState(() =>
+    createRecovery({
+      backend,
+      isActive: ({ label, accountIdHex }) => active.current === label || active.current === accountIdHex,
+      refresh: () => session.refreshAccounts(),
+    }),
+  );
+  const state = useSyncExternalStore(recovery.subscribe, recovery.state);
+  /** The form that was chosen over the profiles. */
+  const [form, setForm] = useState<{ profile: RecoveryProfile | null; message?: string } | null>(null);
+  /** While a key is imported its form stays, whatever becomes of the profiles. */
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => void recovery.load(), [recovery]);
+  useBackendEvent("accountsChanged", () => void recovery.load());
+  useBackendEvent("runtimeStateChanged", ({ state: runtime }) => {
+    if (runtime.phase === "running") void recovery.load();
+  });
+
+  if (state.status === "loading") {
+    return (
+      <div className="onboarding onboarding-form" data-testid="sign-in-loading">
+        <div className="onboarding-panel">
+          <header className="onboarding-header">
+            <BackButton onClick={onClose} data-testid="onboarding-back" />
+            <h1>{t("onboarding.sign-in")}</h1>
+          </header>
+          <LoadingState label={t("relaySetup.recovery-loading")} />
+        </div>
+      </div>
+    );
+  }
+  if (!form && !importing && recovery.hasProfiles()) {
+    return (
+      <RecoveryScreen
+        state={state}
+        onRun={(action, account) =>
+          void recovery.run(action, account).then((done) => {
+            if (recovery.hasProfiles()) return;
+            setForm({ profile: null, message: done && action === "remove" ? t("relaySetup.removed") : undefined });
+          })
+        }
+        onSignIn={(profile) => setForm({ profile })}
+        onClose={onClose}
+      />
+    );
+  }
+  return (
+    <KeyForm
+      enter={enter}
+      profile={form?.profile ?? null}
+      message={form?.message}
+      onImporting={(imports) => {
+        setImporting(imports);
+        // A failed import can leave a profile to recover.
+        if (!imports) void recovery.load();
+      }}
+      onClose={() => {
+        if (recovery.hasProfiles()) setForm(null);
+        else onClose();
+      }}
+    />
+  );
+}
+
+function KeyForm({
+  enter,
+  profile,
+  message,
+  onImporting,
+  onClose,
+}: SignInProps & {
+  /** Whose key is asked for. Another one is taken too. */
+  profile: RecoveryProfile | null;
+  message?: string;
+  onImporting: (importing: boolean) => void;
+}) {
   const t = useT();
   const signIn = useSignIn();
   const { session } = useApp();
@@ -84,6 +174,7 @@ function KeyForm({ enter, onClose }: SignInProps) {
     setKey("");
     setShown(false);
     setBusy(true);
+    onImporting(true);
     const ask = (asked: SignInQuestion) =>
       new Promise<boolean>((resolveAnswer) => {
         answer.current = resolveAnswer;
@@ -105,6 +196,7 @@ function KeyForm({ enter, onClose }: SignInProps) {
     } finally {
       importing.current = false;
       setBusy(false);
+      onImporting(false);
     }
   };
 
@@ -124,10 +216,16 @@ function KeyForm({ enter, onClose }: SignInProps) {
           }}
         >
           <main className="profile-fields">
+            {profile && <RecoveryIdentity profile={profile} size={64} />}
+            {message && (
+              <p className="sign-in-message" role="status" data-testid="sign-in-message">
+                {message}
+              </p>
+            )}
             <TextField
               ref={field as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
               label={t("onboarding.private-key")}
-              placeholder={t("onboarding.enter-private-key")}
+              placeholder={t(profile ? "relaySetup.enter-profile-key" : "onboarding.enter-private-key")}
               kind={shown ? "text" : "secure"}
               value={key}
               onChange={change}

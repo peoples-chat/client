@@ -148,7 +148,7 @@ export const onboarding = {
   "setup-load-failed": "Couldn’t load sign-in checks. Please try again.",
   "setup-close-failed": "Couldn’t close sign-in. Try again when the current update has finished.",
   "setup-refresh-failed": "Couldn’t refresh your accounts. Try again.",
-  "setup-not-found": "Couldn’t find your settings. Try again.",
+  "setup-not-found": "Couldn’t find your settings. Try another relay.",
   "setup-cannot-continue":
     "This sign-in can’t continue from here. Cancel sign-in, then sign in again. Changes that were already published are kept.",
   skipping: "Skipping…",
@@ -223,18 +223,21 @@ export const onboarding = {
   // The relay steps
   "relays-set-up": "Set up your relays",
   "relays-set-up-text":
-    "We couldn’t find a usable relay list for your profile. You can use the defaults below.",
+    "We couldn’t find a usable relay list for your profile. You can use the defaults below, or search a relay you’ve used before.",
   "relays-attention": "Your relays need attention",
-  "relays-attention-text": "Your current relay settings don’t let this profile publish information.",
+  "relays-attention-text":
+    "Your current relay settings don’t let this profile publish information. Edit your relay list, or search another relay for your existing settings.",
   "relays-check-addresses": "Check your relay addresses",
   "relays-invalid-text":
-    "This list needs a valid write relay, and every address must be valid. You can discard these changes. Nothing will be published.",
-  "inbox-invalid-text": "This inbox relay list is invalid. You can discard these changes. Nothing will be published.",
-  "relays-repair-text": "These changes can’t be saved here. You can discard them. Nothing will be published.",
+    "This list needs a valid write relay, and every address must be valid. Edit the relays below to continue.",
+  "inbox-invalid-text":
+    "This inbox relay list is invalid. Edit the addresses before reviewing it again. Nothing will be published.",
   "relays-manual": "Choose a relay change",
-  "relays-manual-text": "There’s no change ready to save. You can discard these changes. Nothing will be published.",
+  "relays-manual-text":
+    "There’s no change ready to save. Edit your current relays, or replace them with the default relays. Nothing is published until you review and save a change.",
   "relays-not-found": "Couldn’t find your relay settings",
-  "relays-not-found-text": "We couldn’t finish checking your relay settings.",
+  "relays-not-found-text":
+    "We couldn’t finish checking your relay settings. Try again, or search a relay you’ve used with this profile. Searching won’t publish changes.",
   "relays-review": "Review your relay changes",
   "relays-check-uses": "Check the addresses and their uses before saving.",
   "relays-interrupted": "Your relay update didn’t finish",
@@ -248,7 +251,7 @@ export const onboarding = {
   "relays-not-saved-text":
     "We couldn’t finish saving the relay list below. Try again to complete the update.",
   "relays-not-checked": "Couldn’t check your relays",
-  "relays-not-checked-text": "We couldn’t finish checking your relay settings. Try again.",
+  "relays-not-checked-text": "We couldn’t finish checking your relay settings. Try again, or search another relay.",
   "relays-not-discarded": "Couldn’t discard your relay changes",
   "relays-not-discarded-text": "Couldn’t discard your relay changes. Use Discard Changes to try again.",
   "relays-adds": "Using defaults adds any missing addresses below to your public relay list. Existing entries are kept.",

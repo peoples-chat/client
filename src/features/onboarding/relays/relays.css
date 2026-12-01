@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Relay repair, the relay editor and recovery, which the design does not draw: with the setup check's cards and rows. */
+.relay-problem {
+  color: var(--color-danger-text);
+  font-size: var(--text-subtitle);
+}
+
+/* Many actions in a low window scroll by themselves. */
+.profile-footer.setup-actions {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.profile-footer.setup-actions > * {
+  flex-shrink: 0;
+}
+
+.repair-row {
+  padding: 10px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.repair-mark {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.repair-added .repair-mark {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.repair-removed .repair-mark {
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+
+.repair-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.relay-row {
+  padding: 10px 16px;
+  text-align: start;
+}
+
+.relay-row-problem {
+  box-shadow: inset 4px 0 0 var(--color-danger);
+}
+
+.relay-add {
+  padding: 10px 16px;
+  gap: 12px;
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.relay-add:disabled {
+  color: var(--color-disabled);
+}
+
+.relay-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.relay-sheet {
+  padding: 4px var(--gutter-form) 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.relay-uses {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.relay-uses legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.relay-uses .setup-list > * + * {
+  border-top: 1px solid var(--color-border);
+}
+
+.sign-in-message {
+  color: var(--color-text-muted);
+}
+
+.recovery-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.recovery-section h2 {
+  font-size: var(--text-hero);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.recovery-section > p {
+  color: var(--color-text-muted);
+}
+
+.recovery-card {
+  /* What is only for screen readers stays in it. */
+  position: relative;
+  margin-top: 8px;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-surface-raised);
+}
+
+.recovery-card > .relay-problem {
+  text-align: center;
+}
+
+.recovery-identity {
+  min-width: 0;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.recovery-identity .ui-avatar {
+  flex-shrink: 0;
+}
+
+.recovery-identity-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.recovery-identity h3 {
+  margin: 0;
+  font-size: var(--text-title-name);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.recovery-identity p {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.recovery-identity-large {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.recovery-identity-large .recovery-identity-text {
+  max-width: 100%;
+  align-items: center;
+}

@@ -9,6 +9,7 @@ import type {
   ChannelId,
   CommandError,
   OnboardingAction,
+  OnboardingRelayRepair,
   OnboardingSnapshot,
   OnboardingStep,
   OpenResult,
@@ -103,6 +104,36 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
       readRelays: defaultRelays,
       writeRelays: step === "relays" ? defaultRelays : [],
     });
+  /** The relays that a list which was not there would get, entry by entry. */
+  const added = (step: OnboardingStep, read: string[], write: string[]): OnboardingRelayRepair => {
+    const tags = [...new Set([...read, ...write])].map((endpoint) => {
+      const [reads, writes] = [read.includes(endpoint), write.includes(endpoint)];
+      if (step === "inboxRelays") {
+        return { tag: { fields: ["relay", endpoint], endpoint, role: "inbox" as const }, restores: "inbox" as const };
+      }
+      if (reads && writes) {
+        return { tag: { fields: ["r", endpoint], endpoint, role: "unmarked" as const }, restores: "readAndWrite" as const };
+      }
+      const use = reads ? ("read" as const) : ("write" as const);
+      return { tag: { fields: ["r", endpoint, use], endpoint, role: use }, restores: use };
+    });
+    return {
+      mode: "additive",
+      originalEventId: null,
+      originalContent: "",
+      proposedContent: "",
+      beforeTags: [],
+      afterTags: tags.map(({ tag }) => tag),
+      changes: tags.map(({ tag, restores }, afterIndex) => ({
+        ...tag,
+        disposition: "added",
+        beforeIndex: null,
+        afterIndex,
+        restores,
+        removalReason: "none",
+      })),
+    };
+  };
   const proposeProfile = (setup: OnboardingSnapshot, profile: Partial<UserProfile>): Answer =>
     propose(setup, "profile", offers(setup, "profile", "editProfile"), {
       profile: {
@@ -252,10 +283,19 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
         return propose(setup, step, roles && few && offers(setup, step, "editRelays"), {
           readRelays: read,
           writeRelays: write,
+          relayRepair: added(step, read, write),
         });
       }),
     proposeOnboardingRelayRepair: async (accountRef: string, step: OnboardingStep) =>
-      withSetup(accountRef, (setup) => propose(setup, step, offers(setup, step, "editRelays"), {})),
+      withSetup(accountRef, (setup) => {
+        const [suggested = ""] = defaultRelays;
+        const write = step === "relays" ? [suggested] : [];
+        return propose(setup, step, offers(setup, step, "editRelays") || offers(setup, step, "removeUnusableRelays"), {
+          readRelays: [suggested],
+          writeRelays: write,
+          relayRepair: added(step, [suggested], write),
+        });
+      }),
     proposeOnboardingProfile: async (accountRef: string, profile: Partial<UserProfile>) =>
       withSetup(accountRef, (setup) => proposeProfile(setup, profile)),
     proposeOnboardingFollows: async (accountRef: string, follows: string[]) =>

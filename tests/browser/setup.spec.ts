@@ -164,10 +164,10 @@ const steps: [setup: string, text: string][] = [
   ["relays", "Set up your relays"],
   ["relays-search", "Couldn’t find your relay settings"],
   ["relays-proposal", "Review your relay changes"],
-  ["relays-invalid", "every address must be valid. You can discard these changes."],
-  ["relays-manual", "There’s no change ready to save. You can discard these changes."],
+  ["relays-invalid", "every address must be valid. Edit the relays below to continue."],
+  ["relays-manual", "There’s no change ready to save. Edit your current relays"],
   ["inbox", "Your inbox relays"],
-  ["inbox-invalid", "This inbox relay list is invalid. You can discard these changes."],
+  ["inbox-invalid", "This inbox relay list is invalid. Edit the addresses"],
 ];
 
 for (const [setup, text] of steps) {

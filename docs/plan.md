@@ -41,7 +41,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #213
 - [x] **#216** Import key and setup check
   <br>frontend, M; needs #214 #215
-- [ ] **#217** Relay repair, relay editor and checkpoint recovery
+- [x] **#217** Relay repair, relay editor and checkpoint recovery
   <br>frontend, M; needs #216
 - [x] **#218** Chat list windows, query windows, pin/mute/archive/manual unread, row DTO and diff
   <br>rust-core, M; needs #205

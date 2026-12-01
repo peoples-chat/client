@@ -72,9 +72,11 @@ const button = (testId: string) => screen.getByTestId<HTMLButtonElement>(testId)
 const callout = async () => (await screen.findByTestId("setup-callout")).textContent;
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 
-async function openForm() {
+/** `beside`: there are profiles to choose from first. */
+async function openForm(beside = false) {
   show();
   await press("sign-in");
+  if (beside) await press("sign-in-other");
   await screen.findByTestId("key");
 }
 
@@ -261,7 +263,7 @@ describe("an import", () => {
 
   it("of one that was unlinked removes it first, with the user's consent", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false, unlinked: true }]);
-    await openForm();
+    await openForm(true);
     backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id }, 2);
     await submit();
     expect((await screen.findByTestId("import-question")).textContent).toContain("Remove Unlinked Profile?");
@@ -276,7 +278,7 @@ describe("an import", () => {
 
   it("never removes one that was signed in again meanwhile", async () => {
     backend.setAccounts([{ ...account, signedOut: true, running: false }]);
-    await openForm();
+    await openForm(true);
     backend.fail("beginOnboarding", { code: "AccountUnlinked", accountRef: id });
     await submit();
     await answer("import-question", "confirm");
@@ -408,6 +410,7 @@ describe("the checklist", () => {
     expect(signIn.setup()).toBeNull();
     // The same key begins anew.
     await press("sign-in");
+    await press("ready-sign-in");
     await screen.findByTestId("key");
     await submit();
     expect(await screen.findByTestId("account-setup")).toBeTruthy();
@@ -751,13 +754,13 @@ describe("a relay step", () => {
     expect(button("relay-discard").textContent).toBe("Discard Changes");
   });
 
-  it("with an invalid proposal offers to discard it, rather than to cancel the sign-in", async () => {
+  it("with an invalid proposal offers to correct or discard it, rather than to cancel the sign-in", async () => {
     const proposal = fakeOnboardingProposal("relays", "1", { readRelays: ["ws://a.example"], writeRelays: ["wss://b.example"] });
     await resume(waitingFor("relays", { actions: ["approveRepair", "cancelRepair"] }, { proposal }));
     await review();
     const text = await callout();
     expect(text).toContain("Check your relay addresses");
-    expect(text).toContain("You can discard these changes. Nothing will be published.");
+    expect(text).toContain("Edit the relays below to continue.");
     expect(text).not.toContain("can’t continue");
     expect(screen.queryByTestId("cancel-sign-in")).toBeNull();
     expect(screen.queryByTestId("relay-approve")).toBeNull();
@@ -783,7 +786,7 @@ describe("a relay step", () => {
     await review();
     const text = await callout();
     expect(text).toContain("Choose a relay change");
-    expect(text).toContain("There’s no change ready to save. You can discard these changes.");
+    expect(text).toContain("There’s no change ready to save. Edit your current relays");
     expect(text).not.toContain("can’t continue");
     expect(screen.queryByTestId("cancel-sign-in")).toBeNull();
     await press("relay-discard");
@@ -837,7 +840,7 @@ describe("a relay step", () => {
     expect(button("relay-retry").textContent).toBe("Try Again");
     backend.fail("searchOnboardingDefaultRelays", { code: "Publish", details: "" } as CommandError);
     await press("relay-searchDefaults");
-    await waitFor(async () => expect(await callout()).toContain("Couldn’t find your settings. Try again."));
+    await waitFor(async () => expect(await callout()).toContain("Couldn’t find your settings. Try another relay."));
     const gate = backend.hold("searchOnboardingDefaultRelays");
     await press("relay-searchDefaults");
     expect(await callout()).toContain("Searching…");

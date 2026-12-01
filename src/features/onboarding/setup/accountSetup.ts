@@ -21,6 +21,11 @@ export type SetupCommand =
   | { type: "approve"; revision: string; recoveryEpoch: string | null; acceptsInconclusiveCheck: boolean }
   | { type: "cancelRepair" }
   | { type: "searchDefaults" }
+  /** On these relays only. */
+  | { type: "search"; relays: string[] }
+  /** The next two only propose: the proposal is reviewed and approved. */
+  | { type: "suggestRepair"; step: OnboardingStep }
+  | { type: "proposeRelays"; step: OnboardingStep; reads: string[]; writes: string[] }
   | { type: "saveProfile"; profile: UserProfile };
 
 export type SetupFailure =
@@ -147,6 +152,12 @@ export function createAccountSetup({
         return unwrap(commands.cancelOnboardingRepair(accountRef));
       case "searchDefaults":
         return unwrap(commands.searchOnboardingDefaultRelays(accountRef));
+      case "search":
+        return unwrap(commands.setOnboardingDiscoveryRelays(accountRef, command.relays));
+      case "suggestRepair":
+        return unwrap(commands.proposeOnboardingRelayRepair(accountRef, command.step));
+      case "proposeRelays":
+        return unwrap(commands.proposeOnboardingRelays(accountRef, command.step, command.reads, command.writes));
       case "saveProfile":
         return unwrap(commands.saveOnboardingProfile(accountRef, command.profile));
     }
