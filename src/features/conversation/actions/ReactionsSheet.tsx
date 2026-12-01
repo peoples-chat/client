@@ -9,6 +9,7 @@ import { useBackendEvent } from "../../../backend/hooks";
 import { useT, userFacingError } from "../../../i18n";
 import { Avatar, Button, EmptyState, ErrorState, ListRow, LoadingState, Sheet } from "../../../ui";
 import { personName } from "../../chats/text";
+import { nicknameOf } from "../../profile/nicknames";
 import { npubOf } from "../messages/bech32";
 import { nameOf } from "../messages/rules";
 import { elided, reactionEmoji } from "../messages/sanitize";
@@ -78,7 +79,7 @@ export function ReactionsSheet({
   // Those the window does not name can still be members.
   const name = (id: string) => {
     if (window?.identities.has(id)) return nameOf(id, window.identities, t);
-    return personName(composing.candidates.find(({ accountIdHex }) => accountIdHex === id)?.displayName) ?? t("chats.unknown-user");
+    return nicknameOf(id) ?? personName(composing.candidates.find(({ accountIdHex }) => accountIdHex === id)?.displayName) ?? t("chats.unknown-user");
   };
   const retry = () => setAttempt((count) => count + 1);
   const remove = async () => {

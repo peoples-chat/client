@@ -94,7 +94,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #226
 - [ ] **#241** In-chat and global search, shared media library
   <br>frontend, M; needs #221 #234
-- [ ] **#242** Profile view and edit, avatar crop, nicknames, own QR and share link
+- [x] **#242** Profile view and edit, avatar crop, nicknames, own QR and share link
   <br>frontend, M; needs #227
 
 ## Safety, devices, settings and desktop

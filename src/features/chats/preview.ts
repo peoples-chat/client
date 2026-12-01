@@ -7,6 +7,7 @@
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
 import type { IconName } from "../../ui";
+import { nicknameOf } from "../profile/nicknames";
 import { groupSystemText } from "./groupSystem";
 import { groupName, personName, previewLine, singleLine } from "./text";
 
@@ -61,8 +62,14 @@ export function statusOf(chat: PresentedChatRow, t: Translate): { icon: IconName
 
 export const isDirect = ({ row }: PresentedChatRow) => row.conversationKind === "direct";
 
-export function titleOf({ presentation }: PresentedChatRow, t: Translate): string {
-  const { title, titleSource } = presentation;
+/** A chat that is called by the other person's name is called by their nickname. */
+const nicknamed = ({ presentation: { titleSource, peerId } }: PresentedChatRow) =>
+  titleSource === "peerProfile" || titleSource === "peerFallback" ? nicknameOf(peerId) : null;
+
+export function titleOf(chat: PresentedChatRow, t: Translate): string {
+  const { title, titleSource } = chat.presentation;
+  const nickname = nicknamed(chat);
+  if (nickname !== null) return nickname;
   switch (title.type) {
     case "literal":
       if (titleSource === "peerFallback") return t("chats.unknown-user");
@@ -136,7 +143,9 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
   if (message.sender === ownAccountIdHex) {
     return text ? { prefix: t("chats.you"), text, icon } : plain(t("chats.you-sent"));
   }
-  if (row.conversationKind === "group" && text) return { prefix: personName(message.senderDisplayName), text, icon };
+  if (row.conversationKind === "group" && text) {
+    return { prefix: nicknameOf(message.sender) ?? personName(message.senderDisplayName), text, icon };
+  }
   return { prefix: null, text: text || t("chats.new-message"), icon };
 }
 
@@ -144,7 +153,7 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
 function inviter(chat: PresentedChatRow, t: Translate): string {
   const { title, titleSource } = chat.presentation;
   const name = isDirect(chat) && titleSource !== "peerFallback" && title.type === "literal" ? title.text : null;
-  return personName(name) ?? t("chats.someone");
+  return (isDirect(chat) ? nicknamed(chat) : null) ?? personName(name) ?? t("chats.someone");
 }
 
 function messageText(message: ChatListMessagePreview, context: RowContext): string {

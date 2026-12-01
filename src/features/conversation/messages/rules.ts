@@ -15,6 +15,7 @@ import type { Translate } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import { groupSystemText } from "../../chats/groupSystem";
 import { personName, singleLine } from "../../chats/text";
+import { nicknameOf } from "../../profile/nicknames";
 import type { ClusterPosition } from "../timeline/clusters";
 import { publicKeyOf } from "./bech32";
 import { buildMarkdown, type BuildContext, type MentionName, textFields } from "./markdown";
@@ -88,7 +89,7 @@ export function showsFooter(row: TimelineMessageRecord, state: DeliveryState, { 
 }
 
 export function nameOf(accountIdHex: string, identities: Identities, t: Translate): string {
-  const name = personName(identities.get(accountIdHex)?.displayName);
+  const name = nicknameOf(accountIdHex) ?? personName(identities.get(accountIdHex)?.displayName);
   // A key is not a name, whoever says so.
   return name === null || /^[0-9a-f]{64}$/i.test(name) ? t("chats.unknown-user") : name;
 }
@@ -97,7 +98,7 @@ export function mentionNames(identities: Identities): MentionName {
   return ({ bech32 }) => {
     const id = publicKeyOf(bech32);
     const identity = id === null ? undefined : identities.get(id);
-    return identity?.hasCachedProfile ? personName(identity.displayName) : null;
+    return nicknameOf(id) ?? (identity?.hasCachedProfile ? personName(identity.displayName) : null);
   };
 }
 
@@ -111,7 +112,7 @@ export function systemText(
   if (!event) return null;
   const actor = event.actorAccountIdHex ?? timeline.sender;
   const known = (id: string | null, name: string | null) =>
-    personName(name) ?? (id === null ? null : (identities.get(id.toLowerCase())?.displayName ?? null));
+    nicknameOf(id) ?? personName(name) ?? (id === null ? null : (identities.get(id.toLowerCase())?.displayName ?? null));
   return groupSystemText(
     {
       ...event,

@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import type { MessageKey } from "../../../i18n";
 import type { IconName } from "../../../ui";
+import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearancePage";
 
@@ -15,5 +16,6 @@ export interface SettingsPage {
 
 export const settingsPages: SettingsPage[] = [
   { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
+  { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
 ];

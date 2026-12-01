@@ -178,7 +178,7 @@ function QuickActions({ actions, disabled }: { actions: NewChatActions; disabled
 }
 
 /** What became of a start that failed, above everything else. It takes the focus, so that it is read out. */
-function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: DirectChat }) {
+export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: DirectChat }) {
   const t = useT();
   const id = useId();
   const card = useRef<HTMLElement>(null);
@@ -248,7 +248,7 @@ function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: DirectChat })
 }
 
 /** Every chat of two with the person, also archived ones: which to go on with, or a new one. */
-function ConversationChooser({ chooser: { person, choices }, chat }: { chooser: Chooser; chat: DirectChat }) {
+export function ConversationChooser({ chooser: { person, choices }, chat }: { chooser: Chooser; chat: DirectChat }) {
   const t = useT();
   const { title } = personLines(person.name, person.npub);
   return (

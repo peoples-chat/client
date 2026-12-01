@@ -4,6 +4,7 @@
 // whitenoise-mac/whitenoise-mac/Views/TopNoticeViews.swift (OfflineNoticeBand)
 import { useEffect } from "react";
 import { answeredError } from "../backend/backend";
+import { useNicknameAccounts } from "../features/profile/nicknames";
 import { usePushNotices } from "../features/push/push";
 import { t as translate, useT, userFacingError } from "../i18n";
 import { asRuntimeError, runtimeErrorMessage } from "../runtime/runtimeError";
@@ -31,6 +32,7 @@ function Root({ screens }: { screens: Screens }) {
   const presentation = resolvePresentation(state);
   const { Onboarding, ProfileSelection } = screens;
   usePushNotices();
+  useNicknameAccounts();
 
   useEffect(() => {
     if (presentation !== "main") navigation.reset();

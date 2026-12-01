@@ -18,6 +18,7 @@ import {
   SEARCH_DEBOUNCE_MS,
 } from "../../backend/people";
 import { followSubscription } from "../../backend/subscription";
+import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { browseState, identifierShape, profileName, usableName } from "./identity";
 
 export interface Person {
@@ -192,23 +193,29 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
     [directory.people],
   );
   const { results } = search.state;
+  const nicknames = useNicknames();
   const people = useMemo((): Person[] => {
     const known = (id: string) => byId.get(id.toLowerCase());
     const matching = browse(
       directory.people.map(knownCandidate),
       trimmed,
-      ({ accountIdHex, profile }) => ({ displayName: known(accountIdHex)?.name, nip05: profile?.nip05 }),
+      ({ accountIdHex, profile }) => ({
+        displayName: known(accountIdHex)?.name,
+        nickname: nicknameOf(accountIdHex),
+        nip05: profile?.nip05,
+      }),
       excludedAccountIds,
     );
     return mergeCandidates(matching, results.map(foundCandidate), excludedAccountIds).map((candidate) => ({
       accountIdHex: candidate.accountIdHex,
       npub: candidate.npub,
       memberRef: candidate.npub,
-      name: known(candidate.accountIdHex)?.name ?? profileName(candidate.profile),
+      name:
+        nicknameOf(candidate.accountIdHex) ?? known(candidate.accountIdHex)?.name ?? profileName(candidate.profile),
       pictureUrl: known(candidate.accountIdHex)?.pictureUrl ?? candidate.pictureUrl,
       context: resultContext(candidate, trimmed),
     }));
-  }, [directory.people, byId, results, trimmed, excludedAccountIds]);
+  }, [directory.people, byId, results, trimmed, excludedAccountIds, nicknames]);
 
   // A key or an address was typed on purpose, so the profile is fetched; who is only found by a search is not.
   const named = classified.type === "resolved" ? classified.member : null;
@@ -232,7 +239,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
               accountIdHex: id,
               npub: member.npub,
               memberRef: member.memberRef,
-              name: known?.name ?? usableName(profile?.displayName) ?? profileName(profile?.profile),
+              name: nicknameOf(id) ?? known?.name ?? usableName(profile?.displayName) ?? profileName(profile?.profile),
               pictureUrl: known?.pictureUrl ?? profile?.pictureUrl ?? null,
               context: null,
             },

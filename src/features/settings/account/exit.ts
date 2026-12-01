@@ -13,6 +13,7 @@ import { useBackend } from "../../../backend/context";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
+import { clearNicknames } from "../../profile/nicknames";
 import { setDensity } from "./density";
 import { canErase, nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
@@ -123,6 +124,7 @@ export function createAccountExit({
     const { removed, outcome } = await unwrap(commands.removeAccount(account.label));
     if (!removed) throw new ExitError(t("accountSettings.data-remains"));
     forgetHiddenMessages(account.accountIdHex, storage);
+    clearNicknames(account.accountIdHex);
     return wipeReport(outcome, await settle());
   }
 

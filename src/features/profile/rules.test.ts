@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-ios: ContactNicknameTests, ProfileEditMetadataDraftTests, ProfileEditSaveTests, ProfileFollowTests,
+// QRCodeTests and ContentSanitizer's profileAddress.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { UserProfile } from "../../backend/backend";
+import { t } from "../../i18n";
+import { fakeChat } from "../chats/fixtures";
+import { presented } from "../../backend/fake/chats";
+import { previewOf, titleOf } from "../chats/preview";
+import { mentionNames, nameOf } from "../conversation/messages/rules";
+import { npubOf } from "../conversation/messages/bech32";
+import {
+  clearNicknames,
+  nicknameKey,
+  nicknameOf,
+  nicknameOwner,
+  nicknamesKey,
+  setNickname,
+  setNicknameAccounts,
+  storedNickname,
+  storeNickname,
+} from "./nicknames";
+import { formatBits, qrModules, qrPath, quietZone } from "./qrCode";
+import {
+  canFollow,
+  draftOf,
+  emptyDraft,
+  invalidField,
+  profileAddress,
+  profileLink,
+  publishedProfile,
+  saveFailure,
+  shortAddress,
+} from "./rules";
+
+const id = (digit: string) => digit.repeat(64);
+
+beforeEach(() => {
+  localStorage.clear();
+  setNicknameAccounts(null, []);
+});
+afterEach(() => setNicknameAccounts(null, []));
+
+describe("a nickname", () => {
+  it("belongs to one account and one person, however their ids are written", () => {
+    expect(nicknameKey("  ABCDEF01  ", "\tFF00AA11\n")).toBe(nicknameKey("abcdef01", "ff00aa11"));
+    for (const [owner, contact] of [["", "ff"], ["  ", "ff"], ["ab", ""], ["ab", " \n"], ["aa:bb", "cc"], ["aa", "bb:cc"]]) {
+      expect(nicknameKey(owner as string, contact as string)).toBeNull();
+    }
+    storeNickname("Bestie", "owner-1", "contact-a");
+    expect(storedNickname("OWNER-1", "CONTACT-A")).toBe("Bestie");
+    expect(storedNickname("owner-2", "contact-a")).toBeNull();
+    expect(storedNickname("owner-1", "contact-b")).toBeNull();
+  });
+
+  it("is removed by an empty one", () => {
+    storeNickname("Bestie", "owner-1", "contact-a");
+    storeNickname("   \n\t ", "owner-1", "contact-a");
+    expect(storedNickname("owner-1", "contact-a")).toBeNull();
+    expect(localStorage.getItem(nicknamesKey)).toBeNull();
+  });
+
+  it("is made safe when it is stored and when it is read", () => {
+    storeNickname("Ali‮ce", "owner-1", "contact-a");
+    expect(localStorage.getItem(nicknamesKey)).toContain('"Alice"');
+    storeNickname("x".repeat(120), "owner-1", "contact-a");
+    expect(storedNickname("owner-1", "contact-a")).toHaveLength(80);
+    localStorage.setItem(nicknamesKey, JSON.stringify({ "owner-1:contact-a": "Ev‮il", "owner-1:contact-b": 7 }));
+    expect(storedNickname("owner-1", "contact-a")).toBe("Evil");
+    expect(storedNickname("owner-1", "contact-b")).toBeNull();
+    for (const broken of ["{", "null", "3"]) {
+      localStorage.setItem(nicknamesKey, broken);
+      expect(storedNickname("owner-1", "contact-a")).toBeNull();
+    }
+  });
+
+  it("goes with the account that gave it, and no other", () => {
+    storeNickname("A1", "owner-1", "c-a");
+    storeNickname("A2", "owner-1", "c-b");
+    storeNickname("B1", "owner-2", "c-a");
+    clearNicknames("owner");
+    clearNicknames("owner-1:c");
+    expect(storedNickname("owner-1", "c-a")).toBe("A1");
+    clearNicknames("OWNER-1");
+    expect(storedNickname("owner-1", "c-a")).toBeNull();
+    expect(storedNickname("owner-1", "c-b")).toBeNull();
+    expect(storedNickname("owner-2", "c-a")).toBe("B1");
+  });
+
+  it("is the active account's, and none of this device's own accounts has one", () => {
+    expect(nicknameOwner(null, ["aa"], "cc")).toBeNull();
+    expect(nicknameOwner("aa", ["aa"], "  ")).toBeNull();
+    expect(nicknameOwner("aa", ["aa", "bb"], "BB")).toBeNull();
+    expect(nicknameOwner("aa", ["aa", "bb"], "cc")).toBe("aa");
+    setNicknameAccounts("aa", ["aa", "bb"]);
+    setNickname("Myself", "bb");
+    expect(localStorage.getItem(nicknamesKey)).toBeNull();
+    setNickname("Bestie", "cc");
+    expect(nicknameOf("CC")).toBe("Bestie");
+    expect(nicknameOf(null)).toBeNull();
+    setNicknameAccounts("bb", ["aa", "bb"]);
+    expect(nicknameOf("cc")).toBeNull();
+  });
+
+  it("goes before the published name in chats, messages and mentions", () => {
+    const peer = id("c");
+    const identities = new Map([[peer, { accountIdHex: peer, displayName: "Real Name", hasCachedProfile: true }]]) as never;
+    const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
+    const named = presented(fakeChat({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } }, 1));
+    const group = presented(fakeChat({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } }, 1));
+    const context = { ownAccountIdHex: id("a"), now: new Date(), locale: "en", t };
+    const mention = { hrp: "npub", bech32: npubOf(peer) } as const;
+    const all = () => [
+      titleOf(direct, t),
+      titleOf(named, t),
+      previewOf(group, context).prefix,
+      nameOf(peer, identities, t),
+      mentionNames(identities)(mention),
+    ];
+    expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
+    setNicknameAccounts(id("a"), [id("a")]);
+    setNickname("Bestie", peer);
+    // A chat that has a name of its own keeps it.
+    expect(all()).toEqual(["Bestie", "Boat", "Bestie", "Bestie", "Bestie"]);
+    setNickname("", peer);
+    expect(all()).toEqual(["Real Name", "Boat", "Real Name", "Real Name", "Real Name"]);
+  });
+});
+
+describe("a Nostr address", () => {
+  it("is a name at a public host", () => {
+    expect(profileAddress(" Emil@Example.COM ")).toBe("emil@example.com");
+    expect(profileAddress("_@example.com")).toBe("_@example.com");
+    for (const raw of [
+      null, "", "emil", "emil@", "@example.com", "a@b@example.com", "emil@localhost", "emil@127.0.0.1", "emil@10.1.1.1",
+      "emil@example.1", "emil@-a.com", "emil@a..com", "em il@example.com", `${"a".repeat(65)}@example.com`,
+      `emil@${"a".repeat(64)}.com`, `emil@${"a.".repeat(130)}com`,
+    ]) {
+      expect([raw, profileAddress(raw)]).toEqual([raw, null]);
+    }
+  });
+
+  it("is shortened in the middle when it is long", () => {
+    expect(shortAddress("emil@example.com")).toBe("emil@example.com");
+    expect(shortAddress(`${"a".repeat(20)}@${"b".repeat(20)}.com`)).toBe(`${"a".repeat(18)}…${"b".repeat(15)}.com`);
+  });
+});
+
+describe("the edited profile", () => {
+  const profile: UserProfile = {
+    name: "old", displayName: "Emil", about: "Hi", picture: "https://a.example/p.jpg", banner: "http://not/kept/safe",
+    nip05: "emil@example.com", lud16: "emil@pay.example",
+  };
+
+  it("starts as what is published, the display name before the other", () => {
+    expect(draftOf(profile)).toMatchObject({ displayName: "Emil", about: "Hi", nip05: "emil@example.com" });
+    expect(draftOf({ ...profile, displayName: " " }).displayName).toBe("old");
+    expect(draftOf({ ...profile, displayName: null, name: null }).displayName).toBe("");
+    expect(draftOf({ ...profile, banner: "", lud16: null })).toMatchObject({ banner: null, lud16: null });
+  });
+
+  it("is published with one name, and with what the form does not show", () => {
+    expect(publishedProfile({ ...draftOf(profile), displayName: "  Emil ‮ Dahl ", about: "a\n\n\n\nb ", nip05: "EMIL@example.com" })).toEqual({
+      name: "Emil Dahl", displayName: "Emil Dahl", about: "a\n\nb", picture: "https://a.example/p.jpg",
+      banner: "http://not/kept/safe", nip05: "emil@example.com", lud16: "emil@pay.example",
+    });
+    expect(publishedProfile(emptyDraft)).toEqual({
+      name: null, displayName: null, about: null, picture: null, banner: null, nip05: null, lud16: null,
+    });
+  });
+
+  it("is not published with a picture or an address that cannot be used, the picture first", () => {
+    expect(invalidField({ ...emptyDraft, picture: "http://a.example/p.jpg", nip05: "x" })).toBe("picture");
+    expect(invalidField({ ...emptyDraft, nip05: "x" })).toBe("nip05");
+    expect(publishedProfile({ ...emptyDraft, nip05: "x" })).toBeNull();
+    expect(invalidField({ ...emptyDraft, picture: "  ", nip05: "  " })).toBeNull();
+  });
+
+  it("says when trying again is of no use", () => {
+    expect(saveFailure({ code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" })).toBe("tooLarge");
+    expect(saveFailure(new Error("offline"))).toBe("publish");
+  });
+});
+
+it("nobody on this device is followed", () => {
+  expect(canFollow(id("a"), [id("b")])).toBe(true);
+  expect(canFollow(id("a").toUpperCase(), [id("a")])).toBe(false);
+  expect(canFollow("abc", [])).toBe(false);
+});
+
+describe("the code", () => {
+  const link = profileLink(npubOf(id("1")));
+
+  /** Reads a symbol back: the mask, the words in their order, and the text in them. Error correction is left out. */
+  function readBack(grid: boolean[][]): string {
+    const size = grid.length;
+    const version = (size - 17) / 4;
+    const at = (x: number, y: number) => grid[y]?.[x] === true;
+    const inFunction = (x: number, y: number) =>
+      (x < 9 && (y < 9 || y >= size - 8)) || (x >= size - 8 && y < 9) || x === 6 || y === 6 ||
+      (version > 1 && Math.abs(x - size + 7) <= 2 && Math.abs(y - size + 7) <= 2);
+    let format = 0;
+    for (let bit = 0; bit < 8; bit++) if (at(size - 1 - bit, 8)) format |= 1 << bit;
+    for (let bit = 8; bit < 15; bit++) if (at(8, size - 15 + bit)) format |= 1 << bit;
+    const mask = [0, 1, 2, 3, 4, 5, 6, 7].find((candidate) => formatBits(candidate) === format);
+    const flips = [
+      (i: number, j: number) => (i + j) % 2, (i: number) => i % 2, (_: number, j: number) => j % 3,
+      (i: number, j: number) => (i + j) % 3, (i: number, j: number) => (Math.floor(i / 2) + Math.floor(j / 3)) % 2,
+      (i: number, j: number) => ((i * j) % 2) + ((i * j) % 3), (i: number, j: number) => (((i * j) % 2) + ((i * j) % 3)) % 2,
+      (i: number, j: number) => (((i + j) % 2) + ((i * j) % 3)) % 2,
+    ][mask ?? -1];
+    if (!flips) throw new Error("no mask");
+    const bits: boolean[] = [];
+    const pairs = Array.from({ length: (size - 1) / 2 }, (_, pair) => size - 1 - 2 * pair).map((x) => (x <= 6 ? x - 1 : x));
+    pairs.forEach((right, turn) => {
+      for (let step = 0; step < size; step++) {
+        const y = turn % 2 === 0 ? size - 1 - step : step;
+        for (const x of [right, right - 1]) if (!inFunction(x, y)) bits.push(at(x, y) !== (flips(y, x) === 0));
+      }
+    });
+    const words = Array.from({ length: Math.floor(bits.length / 8) }, (_, word) =>
+      bits.slice(word * 8, word * 8 + 8).reduce((value, bit) => value * 2 + Number(bit), 0),
+    );
+    const [blocks, length] = ([[1, 16], [1, 28], [1, 44], [2, 32], [2, 43], [4, 27]] as const)[version - 1] ?? [0, 0];
+    const data = Array.from({ length: blocks }, (_, block) =>
+      Array.from({ length }, (_, word) => words[word * blocks + block] ?? 0),
+    ).flat();
+    const text = data.flatMap((word) => [word >> 4, word & 15]);
+    const count = ((text[1] ?? 0) << 4) | (text[2] ?? 0);
+    const bytes = Array.from({ length: count }, (_, byte) => ((text[3 + byte * 2] ?? 0) << 4) | (text[4 + byte * 2] ?? 0));
+    expect(text[0]).toBe(0b0100);
+    return new TextDecoder().decode(new Uint8Array(bytes));
+  }
+
+  it("has the standard's format information for level M", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((mask) => formatBits(mask).toString(2))).toEqual([
+      "101010000010010", "101000100100101", "101111001111100", "101101101001011",
+      "100010111111001", "100000011001110", "100111110010111", "100101010100000",
+    ]);
+  });
+
+  it("says the link, and any other text it has room for", () => {
+    expect(link).toMatch(/^marmot:\/\/profile\/npub1[a-z0-9]{58}$/);
+    expect(qrModules(link)).toHaveLength(37);
+    for (const text of ["a", "Ærø", "x".repeat(14), "x".repeat(15), "x".repeat(42), "x".repeat(62), link, "x".repeat(106)]) {
+      const grid = qrModules(text);
+      expect(grid && readBack(grid)).toBe(text);
+    }
+  });
+
+  it("is none for text that is too long", () => {
+    expect(qrModules("x".repeat(107))).toBeNull();
+    expect(qrPath("x".repeat(107))).toBeNull();
+  });
+
+  it("has white around it", () => {
+    const code = qrPath(link);
+    expect(code?.size).toBe(37 + 2 * quietZone);
+    expect(code?.path.startsWith(`M${quietZone} ${quietZone}h1`)).toBe(true);
+  });
+});

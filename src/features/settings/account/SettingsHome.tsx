@@ -6,6 +6,7 @@ import { useT, userFacingError } from "../../../i18n";
 import { PaneHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
 import { ErrorState, Icon, ListRow, LoadingState } from "../../../ui";
+import { ShareProfileSheet } from "../../profile/ShareProfile";
 import { useAccountExit } from "./exit";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
 import { settingsPages } from "./pages";
@@ -50,6 +51,7 @@ function Profile({ saysTrouble }: { saysTrouble: boolean }) {
   const { exit, state: exiting } = useAccountExit();
   const { state, reload } = useAccounts();
   const [switching, setSwitching] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   if (state.status !== "ready" && !saysTrouble) return null;
   if (state.status === "loading") return <LoadingState />;
@@ -65,10 +67,19 @@ function Profile({ saysTrouble }: { saysTrouble: boolean }) {
   return (
     <>
       {state.active && (
-        <div className="settings-profile">
+        <button
+          type="button"
+          className="settings-profile settings-profile-button"
+          aria-label={t("profile.open-share", { name: nameOf(state.active) })}
+          aria-haspopup="dialog"
+          data-testid="open-share"
+          onClick={() => setSharing(true)}
+        >
           <AccountSummary account={state.active} size={60} />
-        </div>
+          <Icon name="qr-code" size={24} />
+        </button>
       )}
+      {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
       {!only ? (
         <ListRow
           icon="user-plus"

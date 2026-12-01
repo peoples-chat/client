@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ConversationIdentity, MarkdownDocument } from "../../../backend/backend";
 import { useLanguage, useT } from "../../../i18n";
+import { useNicknames } from "../../profile/nicknames";
 import { currentDevice, subscribeDevice } from "./device";
 import { buildMarkdown, type BuildContext, type BuiltMarkdown } from "./markdown";
 import { mentionNames } from "./rules";
@@ -27,11 +28,12 @@ export function useMarkdown(
   const t = useT();
   const locale = useDisplayLocale();
   const device = useDevice();
+  const nicknames = useNicknames();
   const [now, setNow] = useState(() => Date.now());
   const context = useMemo(
     (): BuildContext => ({ now, locale, mentionName: mentionNames(identities), imageLabel: t("messages.image") }),
-    // The device: moments are written in its time zone.
-    [now, locale, device, identities, t],
+    // The device: moments are written in its time zone. The nicknames: people who are mentioned have them.
+    [now, locale, device, identities, nicknames, t],
   );
   const built = useMemo(() => buildMarkdown(document, context), [document, context]);
 
