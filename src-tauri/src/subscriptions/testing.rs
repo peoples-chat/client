@@ -162,7 +162,7 @@ pub(crate) fn open(
 }
 
 pub(crate) async fn next<T>(messages: &mut Messages<T>) -> SubscriptionMessage<T> {
-    tokio::time::timeout(Duration::from_secs(5), messages.recv())
+    tokio::time::timeout(Duration::from_secs(60), messages.recv())
         .await
         .expect("a message in time")
         .expect("a message")

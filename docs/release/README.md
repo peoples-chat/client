@@ -1,11 +1,12 @@
 # Build and release
 
-Proposals for the foreman to install. Both follow [eddie.chat](https://github.com/eddiechat/client) (MIT).
+Proposals for the foreman to install. The first two follow [eddie.chat](https://github.com/eddiechat/client) (MIT).
 
 | File | Goes to |
 | --- | --- |
 | [build.yml](build.yml) | `.github/workflows/build.yml` |
 | [release-skill.md](release-skill.md) | `.claude/skills/release/SKILL.md` |
+| [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.

@@ -275,15 +275,17 @@ where
     T: serde::Serialize,
     F: Future<Output = Result<T, OpenError>>,
 {
-    for _ in 0..500 {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    loop {
         let answer = call().await;
         match &answer {
-            Err(error) if wire(error)["code"] == "AccountWorkerBusy" => {}
+            Err(error)
+                if wire(error)["code"] == "AccountWorkerBusy"
+                    && tokio::time::Instant::now() < deadline => {}
             _ => return answer,
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    call().await
 }
 
 fn refs(members: &[&str]) -> Vec<String> {

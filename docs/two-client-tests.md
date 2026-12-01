@@ -1,7 +1,7 @@
 # Two-client tests
 
 Tests in which two or more installations of the back end talk over a relay on this machine. No public relay, no platform
-keychain, no account of anybody. `npm run verify` runs them.
+keychain, no account of anybody. `npm run verify` and `npm run test:rust` run them.
 
 | File | What it holds |
 | --- | --- |
@@ -36,8 +36,9 @@ async fn a_message_arrives() {
   before the clients, so that it is dropped after them.
 - `client.lease()` is the running `marmot-app`, for calls `Client` has no method for. Drop a lease before a suspension or
   `close_and_reopen()`: closing waits two seconds for it.
-- Put the whole test in `scenario`: it runs one at a time in a test binary, and ends one that hangs after three minutes.
-  Together they take several times longer and come close to the deadlines.
+- Put the whole test in `scenario`: it ends one that hangs after three minutes, and runs one at a time in a process. In one
+  process together they take several times longer and come close to the deadlines. With nextest each test is a process,
+  and four run at once ([development.md](development.md#running-the-rust-tests)).
 - A call that returned, or a pause, does not prove that something arrived. Wait for the state with `wait_until`.
 - Start accounts with `with_account`: it waits until the account's key package is on the relay, and nobody can be invited
   before that.

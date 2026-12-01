@@ -14,6 +14,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/test-browser.ts",
+    "test:rust": "node scripts/with-tools.ts node scripts/test-rust.ts",
     "verify": "node scripts/with-tools.ts scripts/verify.sh",
     "verify:quick": "node scripts/with-tools.ts scripts/verify.sh --quick",
     "bindings": "node scripts/with-tools.ts UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml bindings",

@@ -211,7 +211,7 @@ impl Kit {
 }
 
 async fn until(done: impl Fn() -> bool) {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         while !done() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -258,7 +258,7 @@ async fn a_send_is_known_by_its_token_and_the_same_one_is_sent_once() {
     assert_eq!(row["timeline"]["direction"], "sent");
     assert_eq!(screen.order().len(), before + 1);
 
-    let completed = tokio::time::timeout(Duration::from_secs(20), async {
+    let completed = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             let status = kit.status("token").await.expect("a status");
             let status = serde_json::to_value(status).expect("serialise");
@@ -636,7 +636,7 @@ async fn what_was_seen_is_read_and_nothing_goes_back() {
     let lease = kit.owner.lease().expect("lease");
     let account = kit.scope.account().account_id_hex.clone();
     let group_hex = hex::encode(group.as_slice());
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         use marmot_app::AppError::AccountWorkerBusy;
         while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
             assert!(matches!(error, AccountWorkerBusy));

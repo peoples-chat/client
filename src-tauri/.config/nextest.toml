@@ -1,0 +1,16 @@
+# How `cargo nextest run` runs the tests: see "Running the Rust tests" in docs/development.md.
+# No retries: a test that fails now and then is to be repaired.
+
+[profile.default]
+fail-fast = false
+
+[test-groups]
+# Two or more installations and a relay each. Measured on a Mac with 16 cores, the 14 tests: 17 s one at a time, 6 s four at
+# a time, 5 s all at once.
+two-clients = { max-threads = 4 }
+
+[[profile.default.overrides]]
+filter = 'binary(two_clients) | binary(plain_launch)'
+test-group = 'two-clients'
+# First, so that they do not queue at the end.
+priority = 50

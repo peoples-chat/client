@@ -28,7 +28,7 @@ use crate::{
 #[path = "../../tests/support/relay.rs"]
 pub(in crate::commands) mod relay;
 
-/// Runtimes that start at the same time take many times as long as one after the other.
+/// As `accounts::tests::TURN`: for plain `cargo test`. Nobody waits when each test is its own process.
 pub(in crate::commands) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// An account with local groups, and the app's state around it.
@@ -184,7 +184,7 @@ impl Kit {
 
     /// The next update that `wanted` accepts. Every one is answered, as the front end does.
     async fn until(&self, messages: &mut Messages, wanted: impl Fn(&Value) -> bool) -> Value {
-        tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::time::timeout(Duration::from_secs(60), async {
             loop {
                 let message = messages.recv().await.expect("a message");
                 assert_eq!(message["type"], "update", "{message}");

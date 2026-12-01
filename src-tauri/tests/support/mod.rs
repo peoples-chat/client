@@ -24,7 +24,8 @@ pub const STAGE_DEADLINE: Duration = Duration::from_secs(60);
 pub const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const SCENARIO_DEADLINE: Duration = Duration::from_secs(180);
 
-/// One at a time: measured, 12 scenarios take 40 s after one another and over 120 s four at a time, close to the deadlines.
+/// One at a time in a process: measured, 12 scenarios take 40 s after one another and over 120 s four at a time, close to
+/// the deadlines. With `cargo nextest` each is its own process, and src-tauri/.config/nextest.toml says how many run.
 static TURNS: Semaphore = Semaphore::const_new(1);
 
 /// Runs a whole test when it is its turn, with an end to a call that never returns.

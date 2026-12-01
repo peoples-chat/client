@@ -67,6 +67,13 @@ debug = false
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
 
+# The same for the key derivation behind an exported key, which the standard makes slow: at -O0 one test took a minute.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

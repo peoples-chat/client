@@ -127,6 +127,32 @@ SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted c
 `node scripts/plain-launches.ts <simulator>` starts the installed app ten times, as a user does, and says whether it stayed
 up. It passes `PEOPLES_CHAT_RELAY` on, and no other variable. Use an account: without one MDK does much less at launch.
 
+## Running the Rust tests
+
+```sh
+npm run test:rust                                                                  # every one
+npm run cargo -- nextest run --manifest-path src-tauri/Cargo.toml chats            # those with "chats" in their name
+npm run cargo -- test --manifest-path src-tauri/Cargo.toml chats                   # the same without nextest
+```
+
+- Install [cargo-nextest](https://nexte.st): `cargo install --locked cargo-nextest`. `npm run test:rust` then runs every
+  test as its own process, many at once, and the doc tests after them, which nextest does not run. Without it, it runs
+  the same tests with plain `cargo test`.
+- `RUST_TEST_THREADS` is the limit of how many run at once, for both: `scripts/with-tools.ts` hands it to nextest, which
+  itself only reads `NEXTEST_TEST_THREADS`. Unset, it is the number of cores.
+- `src-tauri/.config/nextest.toml` runs the two-client and launch tests four at a time, and retries nothing.
+- With plain `cargo test` the tests with a real runtime take turns (`TURN` in `src-tauri/src/accounts/tests.rs` and
+  `src-tauri/src/chats/command_tests.rs`, `TURNS` in `src-tauri/tests/support/mod.rs`). A lock only holds inside one
+  process, so with nextest nobody waits. It protects no state that a test depends on: they passed without it, three times.
+  It keeps runtimes in one process from holding each other up, which costs more than it gains: 16 at once kept only 1.1
+  cores busy, and used 3.5 times the kernel time of nextest. What they wait for in there was not found.
+- Wait for an event with a deadline of 60 s, not for a time: other builds run at the same time here. A pause is only for
+  what is about time itself, such as a message that expires.
+
+Measured on a Mac with 16 cores that was busy with other work, so the numbers vary: the 525 library tests took 368 s with
+turns, 161 to 264 s in one process without turns (266 s with four at once), and 34 s with nextest. The 368 s are from before
+the key derivation of `keys_are_exported_raw_and_encrypted` was optimized in `Cargo.toml`, which took a minute of it.
+
 ## A real iPhone
 
 Not set up, and `npm run dev:ios` only chooses simulators. It needs, from a person with the Apple account:

@@ -13,6 +13,9 @@ const env: Record<string, string | undefined> = { ...process.env };
 if (!env.ODIN) env.ODIN = odin;
 // MDK's .cargo/config.toml: unoptimized OpenMLS needs more than the default 2 MiB thread stack.
 env.RUST_MIN_STACK ??= "4194304";
+// The limit that `cargo test` reads is the one of `cargo nextest` too.
+env.NEXTEST_TEST_THREADS ??= env.RUST_TEST_THREADS;
+if (env.NEXTEST_TEST_THREADS === undefined) delete env.NEXTEST_TEST_THREADS;
 // Android: OpenSSL (in SQLCipher) asks for <target>-ranlib, which the NDK no longer has. Point at its llvm-ranlib.
 if (env.NDK_HOME) {
   const host = { darwin: "darwin-x86_64", win32: "windows-x86_64" }[process.platform as string] ?? "linux-x86_64";

@@ -202,7 +202,7 @@ impl Kit {
 
     /// Puts the next update on the screen and answers it, as the front end does.
     async fn next(&self, messages: &mut Messages, screen: &mut Screen) {
-        let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())
+        let message = tokio::time::timeout(Duration::from_secs(60), messages.recv())
             .await
             .expect("an update in time")
             .expect("a message");

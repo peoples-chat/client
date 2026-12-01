@@ -20,7 +20,9 @@ use crate::{
 
 const NOBODY: &str = "ws://127.0.0.1:9";
 
-/// One runtime at a time: MDK's own time limits run out when all the tests open their databases at once.
+/// One runtime at a time in a process, for plain `cargo test`: runtimes in one process hold each other up, and then MDK's own
+/// time limits can run out on a busy machine. With `cargo nextest` every test is its own process and nobody waits.
+/// Measurements: docs/development.md.
 pub(crate) static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct Fixture {

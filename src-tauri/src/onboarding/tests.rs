@@ -598,7 +598,7 @@ async fn a_setup_is_followed_to_its_end_over_a_relay() {
     assert_eq!(fixture.state().await, None);
 
     // Only the latest is left to send, and it is the finished setup.
-    let latest = tokio::time::timeout(Duration::from_secs(5), async {
+    let latest = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             match messages.recv().await.expect("a message") {
                 SubscriptionMessage::Update { data, .. } if data.ready => break data,

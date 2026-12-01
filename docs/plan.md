@@ -155,7 +155,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs #902 #903
 - [x] **#909** Leave push out of the app until there is a push server
   <br>mobile, M; needs #905
-- [ ] **#910** Rust tests in parallel: no waiting in line
+- [x] **#910** Rust tests in parallel: no waiting in line
   <br>rust-core, M; needs #906
 - [ ] **#911** Development builds on computers don't use the keychain
   <br>rust-core, S; needs nothing

@@ -236,7 +236,7 @@ impl Kit {
         let (peer, group) = self.invited().await;
         let lease = self.owner.lease().expect("lease");
         let account = self.scope.account().account_id_hex.clone();
-        tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::time::timeout(Duration::from_secs(60), async {
             use marmot_app::AppError::AccountWorkerBusy;
             while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
                 assert!(matches!(error, AccountWorkerBusy));
