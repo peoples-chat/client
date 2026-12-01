@@ -16,6 +16,7 @@ export default defineConfig({
   testDir: "tests/browser",
   outputDir: ".factory/playwright",
   forbidOnly: true,
+  workers: process.env.PC_TEST_WORKERS ? Number(process.env.PC_TEST_WORKERS) : undefined,
   reporter: "list",
   use: { baseURL: `http://localhost:${port}`, channel },
   projects: Object.entries(sizes).flatMap(([size, viewport]) =>
