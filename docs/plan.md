@@ -153,7 +153,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, S; needs #225
 - [ ] **#908** Choose the default iOS simulator
   <br>infra, S; needs #902 #903
-- [ ] **#909** Leave push out of the app until there is a push server
+- [x] **#909** Leave push out of the app until there is a push server
   <br>mobile, M; needs #905
 
 ## Later, not planned yet

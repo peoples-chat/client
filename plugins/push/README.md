@@ -8,7 +8,9 @@ empty: it only tells the app to fetch from its relays. MDK encrypts the token an
 | `plugins/push/src/lib.rs` | `Push`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/push/ios`, `plugins/push/android` | Permission, token, rotation; on Android also the wake |
 | `src-tauri/src/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
-| `src-tauri/src/push/mod.rs` | The flow over the plugin and the real runtime, and what starts it |
+| `src-tauri/src/push/native.rs` | The flow over the plugin and the real runtime, and what starts it |
+| `src-tauri/src/push/calls.rs` | The calls to the runtime that need no push |
+| `src-tauri/src/push/off.rs` | What a build without push has instead |
 | `src-tauri/src/push/config.rs` | The push server of the build |
 | `src-tauri/src/push/restore.rs` | Push that an interrupted sign-out has to give back |
 | `src-tauri/src/commands/notifications.rs` | The commands |
@@ -18,11 +20,13 @@ The page cannot call the plugin, and never sees a token.
 
 ## Turning it on
 
-Builds have no push server, so push is off: nothing is asked, no token is made, and `setNativePushEnabled(…, true)` fails
-with `pushNotConfigured`. To build with one:
+There is no push server, so the app is built without all this. [docs/push.md](../../docs/push.md) says what that build has
+instead, and **what must be fixed first**. With the feature but without a server push is off: nothing is asked, no token is made,
+and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build with one:
 
 | What | Where |
 | --- | --- |
+| `--features push` | The Rust build |
 | `PC_PUSH_SERVER_PUBKEY_HEX` | Environment of the Rust build: the server's public key, 64 hex characters. Anything else is as good as none |
 | `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else the first of them is used |
 | `google-services.json` | Android: in `src-tauri/gen/android/app/`. Not committed |

@@ -3,7 +3,7 @@
 
 use marmot_account::AccountHome;
 
-use super::*;
+use super::{super::PushUnavailable, *};
 use crate::runtime::{
     MarmotHost, RuntimeOwner,
     testing::{self, MemorySecretStore},
@@ -42,7 +42,7 @@ impl Fixture {
     }
 
     fn calls(&self) -> MarmotCalls {
-        MarmotCalls(self.owner.clone())
+        MarmotCalls::new(self.owner.clone())
     }
 }
 

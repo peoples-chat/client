@@ -164,6 +164,7 @@ pub enum PushError {
     Command(CommandError),
 }
 
+#[cfg(any(test, feature = "push"))]
 impl PushError {
     pub(super) fn is(&self, code: PushErrorCode) -> bool {
         matches!(self, Self::Push(failure) if failure.code == code)

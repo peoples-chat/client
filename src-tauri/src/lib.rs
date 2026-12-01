@@ -35,8 +35,11 @@ use crate::events::AppFocusChanged;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let bindings = bindings::builder();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_push::init())
+    let builder = tauri::Builder::default();
+    // Off until what docs/push.md names is fixed.
+    #[cfg(feature = "push")]
+    let builder = builder.plugin(tauri_plugin_push::init());
+    builder
         .invoke_handler(bindings.invoke_handler())
         .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
         .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
@@ -50,7 +53,10 @@ pub fn run() {
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());
+            #[cfg(feature = "push")]
             push::launch(app.handle());
+            #[cfg(not(feature = "push"))]
+            push::leave_out(app.handle());
             mutations::sweep::launch(app.handle());
             Ok(())
         })

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift
-import type { NotificationSettings, PushError, PushErrorCode, PushStatus } from "../../backend";
+import type { NotificationSettings, PushError, PushStatus } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
-/** As a build has it now: no push server. Screens for a build with one override `pushStatus` and the commands. */
+/** As a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. */
 export const notifications = (({ accounts }: FakeContext) => {
   const choices = new Map<string, { local: boolean; native: boolean }>();
-  const refuse = (code: PushErrorCode): { status: "error"; error: PushError } => ({ status: "error", error: { code } });
+  const unavailable: { status: "error"; error: PushError } = { status: "error", error: { code: "pushUnavailable" } };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
   const status: PushStatus = {
     platform: "apns",
     unavailable: "notConfigured",
-    permission: "granted",
+    permission: "notDetermined",
     tokenReceived: false,
     tokenFailed: false,
   };
@@ -34,12 +34,10 @@ export const notifications = (({ accounts }: FakeContext) => {
     notificationSettings: async (accountRef: string) => choose(accountRef),
     setLocalNotificationsEnabled: async (accountRef: string, enabled: boolean) => choose(accountRef, { local: enabled }),
     pushStatus: async () => ok(status),
-    setNativePushEnabled: async (accountRef: string, enabled: boolean) =>
-      enabled ? refuse("pushNotConfigured") : choose(accountRef, { native: false }),
-    pushRegistration: async (accountRef: string) => (accounts.find(accountRef) ? ok(null) : unknown(accountRef)),
-    syncPushRegistration: async (accountRef: string) =>
-      accounts.find(accountRef) ? refuse("pushNotConfigured") : unknown(accountRef),
-    requestPushToken: async () => ok(null),
-    refreshPushToken: async () => refuse("pushTokenTimedOut"),
+    setNativePushEnabled: async () => unavailable,
+    pushRegistration: async () => unavailable,
+    syncPushRegistration: async () => unavailable,
+    requestPushToken: async () => unavailable,
+    refreshPushToken: async () => unavailable,
   };
 }) satisfies FakeArea;

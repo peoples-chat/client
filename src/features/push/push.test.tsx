@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { readdirSync, readFileSync } from "node:fs";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
@@ -65,16 +66,18 @@ describe("a registration that failed", () => {
 });
 
 describe("the fake", () => {
-  it("has a build without a push server, where push cannot be turned on", async () => {
+  it("is a build without push, where everything about it answers that there is none", async () => {
     const { commands } = createFakeBackend();
     const status = await commands.pushStatus();
     expect(status.status === "ok" && status.data.unavailable).toBe("notConfigured");
-    const refused = { status: "error", error: { code: "pushNotConfigured" } };
+    const refused = { status: "error", error: { code: "pushUnavailable" } };
     expect(await commands.setNativePushEnabled(account, true)).toEqual(refused);
+    expect(await commands.setNativePushEnabled(account, false)).toEqual(refused);
     expect(await commands.syncPushRegistration(account)).toEqual(refused);
-    expect(await commands.pushRegistration(account)).toEqual({ status: "ok", data: null });
-    expect(await commands.refreshPushToken()).toEqual({ status: "error", error: { code: "pushTokenTimedOut" } });
-    expect(await commands.requestPushToken()).toEqual({ status: "ok", data: null });
+    expect(await commands.pushRegistration(account)).toEqual(refused);
+    expect(await commands.refreshPushToken()).toEqual(refused);
+    expect(await commands.requestPushToken()).toEqual(refused);
+    expect(pushErrorMessage(refused.error, "apns")).toBe("Native push isn’t available on this device.");
   });
 
   it("keeps each account's choices", async () => {
@@ -87,9 +90,18 @@ describe("the fake", () => {
     await commands.setLocalNotificationsEnabled(account, false);
     expect(await read(account)).toEqual([false, false]);
     expect(await read(fakePeople[1]!.accountIdHex)).toEqual([true, false]);
-    expect(await commands.setNativePushEnabled(account, false)).toMatchObject({ status: "ok" });
     const unknown = { status: "error", error: { code: "UnknownAccount", accountRef: "nobody" } };
     expect(await commands.notificationSettings("nobody")).toEqual(unknown);
-    expect(await commands.pushRegistration("nobody")).toEqual(unknown);
+  });
+});
+
+describe("the screens", () => {
+  it("offer no push", () => {
+    const commands = /\b(pushStatus|setNativePushEnabled|pushRegistration|syncPushRegistration|requestPushToken|refreshPushToken)\b/;
+    const users = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.startsWith("backend/"))
+      .filter((path) => commands.test(readFileSync(`src/${path}`, "utf8")));
+    expect(users).toEqual([]);
   });
 });

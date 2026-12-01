@@ -110,7 +110,7 @@ fn accounts_are_driven_by_commands() {
         Err(json!({ "code": "InvalidIdentity", "details": "not a private key" }))
     );
 
-    // Signing out takes push from the account, which MDK keeps otherwise.
+    // With the feature, signing out takes push from the account, which MDK keeps otherwise.
     let push = |enabled| {
         let lease = owner.lease().expect("lease");
         let set = async { lease.runtime.set_native_push_enabled("bob", enabled).await };
@@ -121,8 +121,8 @@ fn accounts_are_driven_by_commands() {
         let settings = lease.runtime.notification_settings("bob").expect("settings");
         settings.native_push_enabled
     };
-    push(true);
-    assert!(wants_push());
+    push(cfg!(feature = "push"));
+    assert_eq!(wants_push(), cfg!(feature = "push"));
 
     // The badges outlive the switch, and a signed-out account cannot be switched to.
     let left = call("sign_out", account("bob")).expect("sign out");

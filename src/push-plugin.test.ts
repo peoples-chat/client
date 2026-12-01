@@ -89,6 +89,28 @@ describe("both", () => {
     for (const name of ["Token", "TokenFailed", "Wake"]) expect(rust).toMatch(new RegExp(`^    ${name}\\b`, "m"));
   });
 
+  it("are not in the app unless the feature `push` is on", () => {
+    const tree = (...options: string[]) =>
+      execFileSync(
+        "cargo",
+        // What a build links and runs; what only tests link is not in the app.
+        ["tree", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--edges", "normal,build", "--target", "all", "--prefix", "none", ...options],
+        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      );
+    const byDefault = tree();
+    expect(byDefault).toMatch(/^tauri v/m);
+    expect(byDefault).not.toMatch(/tauri-plugin-push|tauri_plugin_push/);
+    expect(tree("--features", "push")).toMatch(/^tauri-plugin-push v/m);
+  });
+
+  it("are not named by the generated projects", () => {
+    const projects = execFileSync("git", ["grep", "-lE", "plugins/push|tauri-plugin-push|chat\\.peoples\\.push", "--", "src-tauri/gen"], {
+      encoding: "utf8",
+    });
+    // A comment about Firebase's optional credentials.
+    expect(projects.trim().split("\n")).toEqual(["src-tauri/gen/android/app/build.gradle.kts"]);
+  });
+
   it("are out of the page's reach", () => {
     expect(read("plugins/push/build.rs")).toContain("const COMMANDS: &[&str] = &[];");
     expect(read("src-tauri/capabilities/main.json")).not.toContain("push");

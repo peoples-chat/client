@@ -11,6 +11,10 @@ default-run = "peoples-chat"
 name = "peoples_chat_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Push: off until there is a push server and what docs/push.md names is fixed.
+push = ["dep:tauri-plugin-push"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 toml = "0.9"
@@ -32,7 +36,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.154"
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 tauri = { version = "2", features = [] }
-tauri-plugin-push = { path = "../plugins/push" }
+# Only with the feature `push`: see docs/push.md.
+tauri-plugin-push = { path = "../plugins/push", optional = true }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
@@ -79,5 +84,7 @@ nostr-relay-builder = "0.44"
 sonar-stickers = "0.1"
 specta-typescript = "=0.0.15"
 tauri = { version = "2", features = ["test"] }
+# The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
+tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
