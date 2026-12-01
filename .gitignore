@@ -1,0 +1,10 @@
+node_modules
+dist
+target
+.factory
+.tools
+evidence
+*.log
+.DS_Store
+src-tauri/gen/apple
+src-tauri/gen/android
