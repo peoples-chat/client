@@ -1,25 +1,48 @@
 # Running the app during development
 
-| Command | What runs |
-| --- | --- |
-| `npm run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
-| `npm run dev:desktop` | The app on this computer |
-| `npm run dev:ios` | The app in an iOS simulator (Mac only) |
-| `npm run dev:android` | The app on a connected Android phone, or in an emulator |
+[mise](https://mise.jdx.dev) installs the tools and runs the tasks. Once in a checkout, `mise trust` (it runs nothing from a
+file you have not trusted), `mise install` and `mise run setup`. Then
 
-All have live reload: a change in `src/` shows at once. The last three also rebuild and restart the app when Rust changes.
-Stop them with Ctrl-C. They are development builds with the real back end. The simulator and the emulator stay open.
+| With mise | Without | What runs |
+| --- | --- | --- |
+| `mise run dev` | `npm run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
+| `mise run dev:desktop` | `npm run dev:desktop` | The app on this computer |
+| `mise run dev:ios` | `npm run dev:ios` | The app in an iOS simulator (Mac only) |
+| `mise run dev:android` | `npm run dev:android` | The app on a connected Android phone, or in an emulator |
+| `mise run verify` | `npm run verify` | Every check, as agents and CI run them |
+| `mise run verify:quick` | `npm run verify:quick` | The same without the browser tests and the production build |
+| `mise run test` | `npm test` | The front-end tests |
+| `mise run build` | `npm run build` | The type check, and the front end into `dist/` |
+| `mise run icons` | `npm run icons` | The launcher icons, from `design/assets/` |
+| `mise run setup` | `npm install && scripts/setup.sh` | The packages, and the Odin compiler into `.tools/` |
 
-The three are `scripts/dev.ts`. It checks the tools below, chooses the device, and starts Tauri with the environment MDK's
-build needs (`scripts/with-tools.ts`). A missing tool is one line that says what to install. Options for Tauri come after
-`--`, as in `npm run dev:ios "iPhone 17" -- --no-watch`.
+`mise tasks` lists them. mise is optional: a task only calls the command beside it, after `npm install` when
+`package-lock.json` changed, and agents and CI use npm.
+
+The `dev` ones have live reload: a change in `src/` shows at once. Those that run the app also rebuild and restart it when
+Rust changes. Stop them with Ctrl-C. They are development builds with the real back end, except `dev`. The simulator and
+the emulator stay open.
+
+`dev:desktop`, `dev:ios` and `dev:android` are `scripts/dev.ts`. It checks the tools below, chooses the device, and starts
+Tauri with the environment MDK's build needs (`scripts/with-tools.ts`). A missing tool is one line that says what to
+install. Options for Tauri come after `--`, as in `mise run dev:ios "iPhone 17" -- --no-watch`, the same with npm.
 
 ## What to install
 
-For everything: [Node](https://nodejs.org) 24 or later, which has npm (CI uses the version in `.node-version`), then `npm install` in the checkout. That is enough for `npm run dev`.
+With mise, `mise install` gets Node (the version of `.node-version`, as in CI) and Java (Temurin 17, as the release builds,
+for Android; it sets `JAVA_HOME`). Two tools are not mise's, and `disable_tools` in `mise.toml` keeps them so even when your
+own global configuration of mise has them:
 
-For the app, also [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml` by itself) and
-`scripts/setup.sh`, which puts the Odin compiler in `.tools/`. The first build takes many minutes, the next ones less.
+- Rust: rustup installs the toolchain in `rust-toolchain.toml` by itself. mise's Rust would set `RUSTUP_TOOLCHAIN`, which
+  wins over that file.
+- Odin: `scripts/setup.sh` puts the one compiler MDK accepts in `.tools/`, checked against MDK's checksum.
+
+`src/mise.test.ts` fails when a version in `mise.toml` and another file disagree: change them together.
+
+Without mise: [Node](https://nodejs.org) 24 or later, which has npm (CI uses the version in `.node-version`), then `npm install` in the checkout. That is enough for `npm run dev`.
+
+For the app, with and without mise, also [rustup](https://rustup.rs) and Odin, with `mise run setup` or
+`scripts/setup.sh`. The first build takes many minutes, the next ones less.
 
 | For | Install |
 | --- | --- |
@@ -30,14 +53,15 @@ For the app, also [rustup](https://rustup.rs) (it installs the toolchain in `rus
 
 `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` (JDK 17 or later) say where the Android tools are. Unset, the first is Android
 Studio's usual folder, the second the project's NDK version in it, and the third, on a Mac, Android Studio's own Java.
+mise sets the third.
 
 ## Choosing a device
 
 ### iOS simulator
 
 ```sh
-npm run dev:ios                    # an iPhone that is running, else one with the newest iOS
-npm run dev:ios "iPhone 16"        # by name, or by identifier
+mise run dev:ios                   # an iPhone that is running, else one with the newest iOS
+mise run dev:ios "iPhone 16"       # by name, or by identifier
 xcrun simctl list devices available
 ```
 
@@ -48,8 +72,8 @@ command's first line.
 ### Android
 
 ```sh
-npm run dev:android                # the one connected, else the first emulator
-npm run dev:android "Pixel_9"      # by name
+mise run dev:android               # the one connected, else the first emulator
+mise run dev:android "Pixel_9"     # by name
 adb devices -l
 emulator -list-avds
 ```
@@ -67,7 +91,7 @@ instead when `PEOPLES_CHAT_RELAY` names it:
 
 ```sh
 npm run cargo -- run --manifest-path src-tauri/Cargo.toml --example relay          # a relay, until Ctrl-C
-PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 npm run dev:desktop                         # in another terminal
+PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 mise run dev:desktop                        # in another terminal
 SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted chat.peoples.app
 ```
 
