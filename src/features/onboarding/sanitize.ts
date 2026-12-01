@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/Shared/ContentSanitizer.swift (displayName, multilineText, imageURL)
+// Translated from White Noise: whitenoise-ios/Shared/ContentSanitizer.swift (displayName, multilineText, imageURL, isNonPublicHost)
 
 export const maxNameLength = 80;
 export const maxAboutLength = 1000;
@@ -47,7 +47,7 @@ export function imageUrl(raw: string): string | null {
   return url.href;
 }
 
-function isNonPublicHost(host: string): boolean {
+export function isNonPublicHost(host: string): boolean {
   const name = host.toLowerCase().replace(/\.+$/, "");
   // White Noise accepts an IPv6 address of a public network. No media server of ours is named by one.
   if (name === "" || name === "localhost" || name.startsWith("[")) return true;
@@ -56,6 +56,85 @@ function isNonPublicHost(host: string): boolean {
   if (octets.length === 4 && octets.every((octet) => octet <= 255)) return isNonPublicIPv4(octets);
   // The other spellings of an IPv4 address: 0x7f.1, 2130706433, 127.0.0.01.
   return parts.every((part) => /^(\d+|0x[0-9a-f]+)$/.test(part));
+}
+
+/** The same for a relay: one of the user's own may be named by an IPv6 address. `host` is an URL's `hostname`. */
+export function isNonPublicRelayHost(host: string): boolean {
+  const address = /^\[(.*)\]$/.exec(host)?.[1];
+  if (address === undefined) return isNonPublicHost(host);
+  const groups = ipv6Groups(address);
+  return groups === null || isNonPublicIPv6(groups);
+}
+
+/** The eight groups of an address as an URL spells it, so without dots or a zone. */
+function ipv6Groups(address: string): number[] | null {
+  const [head = "", tail, ...more] = address.split("::");
+  const groupsOf = (part: string) => (part === "" ? [] : part.split(":"));
+  const before = groupsOf(head);
+  const after = tail === undefined ? [] : groupsOf(tail);
+  const zeros = 8 - before.length - after.length;
+  if (more.length > 0 || (tail === undefined ? zeros !== 0 : zeros < 1)) return null;
+  const groups = [...before, ...Array<string>(zeros).fill("0"), ...after];
+  return groups.every((group) => /^[0-9a-f]{1,4}$/i.test(group)) ? groups.map((group) => Number.parseInt(group, 16)) : null;
+}
+
+type IPv6Range = [prefix: number[], length: number];
+
+/** IANA's special-purpose ranges, and the site-local one. What embeds an IPv4 address is judged by that. */
+const nonGlobalIPv6: IPv6Range[] = [
+  [[0xfec0], 10],
+  [[0x100, 0, 0, 0], 64],
+  [[0x100, 0, 0, 1], 64],
+  [[0x3fff, 0], 20],
+  [[0x5f00], 16],
+  [[0x64, 0xff9b, 1], 48],
+  [[0x2001, 0xdb8], 32],
+  [[0x2001, 0], 23],
+  // Unique local, link-local, multicast.
+  [[0xfc00], 7],
+  [[0xfe80], 10],
+  [[0xff00], 8],
+];
+
+const globalIPv6: IPv6Range[] = [
+  // Teredo: judged by the addresses it embeds.
+  [[0x2001, 0], 32],
+  [[0x2001, 1, 0, 0, 0, 0, 0, 1], 128],
+  [[0x2001, 1, 0, 0, 0, 0, 0, 2], 128],
+  [[0x2001, 1, 0, 0, 0, 0, 0, 3], 128],
+  [[0x2001, 3], 32],
+  [[0x2001, 4, 0x112], 48],
+  [[0x2001, 0x20], 28],
+  [[0x2001, 0x30], 28],
+];
+
+/** ::a.b.c.d (with :: and ::1), then the mapped, the translatable and the NAT64 address. */
+const embeddingIPv4: IPv6Range[] = [
+  [[0, 0, 0, 0, 0, 0], 96],
+  [[0, 0, 0, 0, 0, 0xffff], 96],
+  [[0, 0, 0, 0, 0xffff, 0], 96],
+  [[0x64, 0xff9b, 0, 0, 0, 0], 96],
+];
+
+const isIn = (groups: number[], ranges: IPv6Range[]) =>
+  ranges.some(([prefix, length]) =>
+    prefix.every((group, index) => {
+      const unused = 16 - Math.min(16, length - index * 16);
+      return (groups[index] ?? 0) >> unused === group >> unused;
+    }),
+  );
+
+function isNonPublicIPv6(groups: number[]): boolean {
+  if (isIn(groups, nonGlobalIPv6) && !isIn(groups, globalIPv6)) return true;
+  const embedsNonPublic = (index: number, mask = 0) => {
+    const high = (groups[index] ?? 0) ^ mask;
+    const low = (groups[index + 1] ?? 0) ^ mask;
+    return isNonPublicIPv4([high >> 8, high & 0xff, low >> 8, low & 0xff]);
+  };
+  if (isIn(groups, embeddingIPv4)) return embedsNonPublic(6);
+  if (groups[0] === 0x2002) return embedsNonPublic(1);
+  if (groups[0] === 0x2001 && groups[1] === 0) return embedsNonPublic(2) || embedsNonPublic(6, 0xffff);
+  return false;
 }
 
 function isNonPublicIPv4([a = 0, b = 0, c = 0]: number[]): boolean {

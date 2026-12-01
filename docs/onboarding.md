@@ -1,10 +1,10 @@
 # Onboarding
 
-`src/features/onboarding/`: the welcome, and creating a profile with a name, a text and a photo.
+`src/features/onboarding/`: the welcome, creating a profile with a name, a text and a photo, and signing in with a key.
 
 | File | What it holds |
 | --- | --- |
-| `Onboarding.tsx` | The welcome, and what it opens. `SignIn` is what "I already have an account" opens; without one the button is not there |
+| `Onboarding.tsx` | The welcome, and what it opens. "I already have an account" is there with a `SignInProvider`, or with a `SignIn` of its own |
 | `CreateProfile.tsx`, `ProfilePhotoField.tsx`, `CropEditor.tsx` | The form |
 | `createIdentity.ts` | The form's state and its submission |
 | `signUp.ts` | The sign-up as the app keeps it: longer than the screen, and over a restart |
@@ -13,18 +13,31 @@
 | `service.ts` | What it needs from the back end |
 | `fakeService.ts` | That in memory, for tests and `tests/browser/onboarding/` |
 | `terms.ts` | The documents to agree to. `null`: there are none, and the step is not shown |
+| `setup/signIn.ts` | The sign-in as the app keeps it: the import of a key, the setup under way, and which accounts are held back |
+| `setup/accountSetup.ts` | One account's setup: its commands, its subscription, and what a step's screen stays on meanwhile |
+| `setup/presentation.ts`, `setup/plans.ts` | What the checklist and the steps say and offer for a snapshot |
+| `setup/SignInScreen.tsx`, `AccountSetupScreen.tsx`, `SetupStepScreen.tsx` | The key, the checklist, and the one step that waits for the user |
+| `setup/nsec.ts`, `setup/defaultRelays.ts` | What is a private key; the default relays as they are shown (a test compares them with `deployment.rs`) |
 
 ## Connecting it
 
 ```tsx
 const signUp = createSignUp({ service });
+const signIn = createSignIn({ backend });
 <SignUpProvider signUp={signUp}>
-  <App accounts={signUp.accounts(source)} />
+  <SignInProvider signIn={signIn}>
+    <App accounts={signUp.accounts(signIn.accounts(source))} />
+  </SignInProvider>
 </SignUpProvider>
 ```
 
-`signUp.accounts` holds back an account whose sign-up is not finished, so that it is not opened half made. The app shows
-the onboarding once it has a source of accounts; until then it goes to the chats.
+`signUp.accounts` holds back an account whose sign-up is not finished, so that it is not opened half made, and
+`signIn.accounts` one whose setup is not finished, cannot be read, or whose chats the user has not opened yet. The app shows
+the onboarding once it has a source of accounts; until then it goes to the chats. `source` names accounts by what
+`session.setActiveAccount` takes.
+
+`createSignIn({ backend, linksDevices: true })` once devices can be linked after a setup (#45): the notice about this device
+is then acknowledged without a screen. A setup that was under way when the app ended is shown again when it starts.
 
 `service` is an `IdentityService` over these commands. Each call throws what `unwrap` throws.
 

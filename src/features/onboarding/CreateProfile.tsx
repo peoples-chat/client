@@ -11,11 +11,9 @@ import {
   Button,
   ConfirmDialog,
   ErrorState,
-  Icon,
   InfoCard,
   LoadingState,
   Menu,
-  Sheet,
   TextField,
 } from "../../ui";
 import {
@@ -28,6 +26,7 @@ import {
   type SignUpState,
 } from "./createIdentity";
 import { useSignUp, useSignUpModel } from "./context";
+import { PrivacyNote } from "./PrivacyNote";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { IdentityAccount } from "./service";
 import { requiresRecovery } from "./signUpDraft";
@@ -67,7 +66,6 @@ export function CreateProfile({
   const [retrying, setRetrying] = useState(false);
   const [asks, setAsks] = useState<"startOver" | "discard" | null>(null);
   const [discardFailed, setDiscardFailed] = useState(false);
-  const [showsPrivacy, setShowsPrivacy] = useState(false);
   /** The failures before it are not shown: reopening the form does not repeat them. */
   const [seenOf, setSeen] = useState(() => ({ model, count: state.failures }));
   const seen = seenOf.model === model ? seenOf.count : 0;
@@ -235,13 +233,7 @@ export function CreateProfile({
                 autoCorrect
                 data-testid="about"
               />
-              <InfoCard icon="eye">
-                <p>{t("onboarding.privacy-public")}</p>
-                <p>{t("onboarding.privacy-share")}</p>
-                <button type="button" className="link-button" data-testid="learn-more" onClick={() => setShowsPrivacy(true)}>
-                  {t("onboarding.learn-more")}
-                </button>
-              </InfoCard>
+              <PrivacyNote />
               <InfoCard icon="key">{t("onboarding.key-on-device")}</InfoCard>
             </main>
             <footer className="profile-footer">
@@ -260,16 +252,6 @@ export function CreateProfile({
           </form>
         )}
       </div>
-
-      {showsPrivacy && (
-        <Sheet title={t("onboarding.privacy-title")} onClose={() => setShowsPrivacy(false)} data-testid="privacy">
-          <div className="privacy-details">
-            <Icon name="eye" size={48} />
-            <p>{t("onboarding.privacy-anyone")}</p>
-            <p className="muted">{t("onboarding.privacy-stays")}</p>
-          </div>
-        </Sheet>
-      )}
 
       {asks === "discard" && (
         <ConfirmDialog

@@ -6,23 +6,33 @@ import { deviceStorage } from "../../app/session";
 import { useT } from "../../i18n";
 import { BackButton, Button, Logo } from "../../ui";
 import { CreateProfile } from "./CreateProfile";
-import { useSignUp } from "./context";
+import { useOptionalSignIn, useSignUp } from "./context";
 import "./onboarding.css";
 import type { IdentityAccount } from "./service";
+import { SignInScreen } from "./setup/SignInScreen";
 import { acceptedTermsKey, type Terms, terms as ourTerms } from "./terms";
 
 export interface OnboardingProps {
   /** Another profile beside those there are: no terms, and a way back. */
   addingProfile?: { onClose: () => void; onDone: () => void };
-  /** What "I already have an account" opens. The button is there when this is. */
-  SignIn?: ComponentType<{ onClose: () => void }>;
+  /**
+   * What "I already have an account" opens, and the button is there when this is. With a `SignInProvider` it is the import
+   * of a key and the setup check.
+   */
+  SignIn?: ComponentType<{ enter: (account: IdentityAccount) => Promise<void>; onClose: () => void }>;
   terms?: Terms | null;
 }
 
-export function Onboarding({ addingProfile, SignIn, terms = ourTerms }: OnboardingProps) {
+export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerms }: OnboardingProps) {
   const { session } = useApp();
   const signUp = useSignUp();
-  const [route, setRoute] = useState<"welcome" | "signIn" | "signUp">(() => (signUp.presents() ? "signUp" : "welcome"));
+  const signIn = useOptionalSignIn();
+  const SignIn = GivenSignIn ?? (signIn ? SignInScreen : undefined);
+  const [route, setRoute] = useState<"welcome" | "signIn" | "signUp">(() => {
+    if (signUp.presents()) return "signUp";
+    // A setup that was under way goes on. Adding a profile starts at the welcome, and signing in leads to it.
+    return signIn?.setup() && !addingProfile ? "signIn" : "welcome";
+  });
   const [accepted, setAccepted] = useState(() => deviceStorage().getItem(acceptedTermsKey) !== null);
 
   const enter = async (account: IdentityAccount) => {
@@ -37,7 +47,7 @@ export function Onboarding({ addingProfile, SignIn, terms = ourTerms }: Onboardi
     }
   };
 
-  if (route === "signIn" && SignIn) return <SignIn onClose={() => setRoute("welcome")} />;
+  if (route === "signIn" && SignIn) return <SignIn enter={enter} onClose={() => setRoute("welcome")} />;
   if (route === "signUp") {
     return (
       <CreateProfile
