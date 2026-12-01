@@ -3,12 +3,16 @@
 //   /?hold=appInfo                         the command never answers: the screen loads
 //   /?refuse=appInfo                       the call throws
 //   /?fail=normalizeMemberRef:RuntimeBusy  the command answers with that error
-// Each can be repeated, and lasts until the page is opened without it.
+// Each can be repeated, and lasts until the page is opened without it. And:
+//   /?new                                  a new install: no accounts, and no chats in those that are made
 import { type CommandError, type CommandName, errorCodes, type FallibleCommandName } from "../backend";
 import { createFakeBackend, type FakeBackend } from ".";
 
-export function fakeBackendFromUrl(search: string, backend: FakeBackend = createFakeBackend()): FakeBackend {
+export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
   const params = new URLSearchParams(search);
+  const isNew = params.has("new");
+  const backend = given ?? createFakeBackend({}, isNew ? { seedChats: () => [] } : {});
+  if (isNew) backend.setAccounts([]);
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);
     return name as CommandName;

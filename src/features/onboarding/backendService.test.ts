@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from "vitest";
+import { createFakeBackend, fakeAccount, fakePeople, ok } from "../../backend/fake";
+import { createIdentityService } from "./backendService";
+import type { ProfileMetadata } from "./service";
+
+const [person] = fakePeople;
+if (!person) throw new Error("The fake has no people");
+const id = person.accountIdHex;
+const account = { accountRef: "ava", accountIdHex: id, signedOut: false };
+const profile: ProfileMetadata = {
+  name: "Ava",
+  displayName: "Ava",
+  about: "Gardener",
+  picture: null,
+  banner: "https://example.com/b.jpg",
+  nip05: "ava@example.com",
+  lud16: null,
+};
+const signal = () => new AbortController().signal;
+
+/** The account's label is not its id. */
+function open(overrides: Parameters<typeof createFakeBackend>[0] = {}) {
+  const backend = createFakeBackend(overrides);
+  backend.setAccounts([{ ...fakeAccount(id, person?.npub ?? "", "Ava"), label: "ava" }]);
+  return { backend, service: createIdentityService(backend) };
+}
+
+describe("the sign-up's service", () => {
+  it("lists the accounts by what commands name them by", async () => {
+    expect(await open().service.listAccounts()).toEqual([account]);
+  });
+
+  it("creates an identity with the profile of the form", async () => {
+    const { backend, service } = open();
+    const created = await service.createIdentity(profile);
+    expect(backend.calls("createIdentity")).toEqual([[profile]]);
+    expect(created.profile).toEqual(profile);
+    expect(created.account).toMatchObject({ signedOut: false });
+    expect(await service.listAccounts()).toContainEqual(created.account);
+  });
+
+  it("suggests the name the back end makes up", async () => {
+    const { backend, service } = open();
+    expect(await service.suggestName()).toBe("Quiet Heron");
+    expect(backend.calls("randomProfilePseudonym")).toHaveLength(1);
+  });
+
+  it("waits until the account can be invited", async () => {
+    const answers = ["localReady", "publishing", "networkReady"] as const;
+    let asked = 0;
+    const { backend, service } = open({ accountSetupReadiness: async () => ok(answers[asked++] ?? "networkReady") });
+    await service.waitForSetup("ava", { retry: false, signal: signal() });
+    expect(backend.calls("accountSetupReadiness")).toEqual([["ava"], ["ava"], ["ava"]]);
+  });
+
+  it("gives up waiting when the setup needs a recovery, or the form is gone", async () => {
+    const { service } = open({ accountSetupReadiness: async () => ok("recoveryRequired" as const) });
+    await expect(service.waitForSetup("ava", { retry: true, signal: signal() })).rejects.toThrow("recoveryRequired");
+    const gone = AbortSignal.abort(new Error("gone"));
+    await expect(service.waitForSetup("ava", { retry: false, signal: gone })).rejects.toThrow("gone");
+  });
+
+  it("uploads the photo, and publishes and reads the profile", async () => {
+    const { backend, service } = open();
+    const photo = { data: "AQID", mediaType: "image/jpeg", dim: "1024x1024" };
+    const picture = await service.uploadPhoto("ava", photo);
+    expect(backend.calls("uploadProfileImage")).toEqual([["ava", "AQID", "image/jpeg"]]);
+    await service.publishProfile("ava", { ...profile, picture });
+    expect(backend.calls("publishUserProfile")).toEqual([["ava", { ...profile, picture }]]);
+    expect(await service.loadProfile(id)).toEqual({ ...profile, picture });
+  });
+
+  it("removes an account, and says so when it is still here", async () => {
+    const { backend, service } = open();
+    await service.removeAccount(account);
+    expect(backend.calls("removeAccount")).toEqual([["ava"]]);
+    expect(await service.listAccounts()).toEqual([]);
+
+    const stays = open({
+      removeAccount: async () => ok({ removed: false, outcome: null, next: { type: "stay" as const } }),
+    });
+    await expect(stays.service.removeAccount(account)).rejects.toThrow("still here");
+  });
+
+  it("throws a command's error with its code", async () => {
+    const { backend, service } = open();
+    backend.fail("createIdentity", { code: "StorageFull", details: "" });
+    await expect(service.createIdentity(null)).rejects.toMatchObject({ answered: { code: "StorageFull" } });
+    backend.fail("personProfile", { code: "StorageBusy", details: "" });
+    await expect(service.loadProfile(id)).rejects.toMatchObject({ answered: { code: "StorageBusy" } });
+  });
+});

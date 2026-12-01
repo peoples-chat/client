@@ -28,21 +28,23 @@ export type Phase =
 
 export interface SessionState {
   phase: Phase;
-  /** `null` when there is no source of accounts: then `ready` is always the chats. */
-  accounts: Account[] | null;
+  accounts: Account[];
   activeAccountRef: string | null;
 }
 
 export type RootPresentation = "bootstrap" | "onboarding" | "profileSelection" | "main" | "failed";
 
-export function resolvePresentation({ phase, accounts, activeAccountRef }: SessionState): RootPresentation {
+export function resolvePresentation({
+  phase,
+  activeAccountRef,
+}: Pick<SessionState, "phase" | "activeAccountRef">): RootPresentation {
   switch (phase.kind) {
     case "bootstrapping":
       return "bootstrap";
     case "onboarding":
       return "onboarding";
     case "ready":
-      return accounts && activeAccountRef === null ? "profileSelection" : "main";
+      return activeAccountRef === null ? "profileSelection" : "main";
     case "failed":
       return "failed";
   }
@@ -88,7 +90,7 @@ export function deviceStorage(): SessionStorage {
 
 export interface SessionOptions {
   backend: Backend;
-  accounts?: AccountsSource;
+  accounts: AccountsSource;
   storage?: SessionStorage;
   sleep?: (milliseconds: number) => Promise<void>;
   onActiveAccount?: (accountRef: string | null) => void;
@@ -103,7 +105,7 @@ export function createSession({
 }: SessionOptions) {
   let state: SessionState = {
     phase: { kind: "bootstrapping" },
-    accounts: source ? [] : null,
+    accounts: [],
     activeAccountRef: null,
   };
   const listeners = new Set<() => void>();
@@ -168,11 +170,10 @@ export function createSession({
   }
 
   /** One question to the source. Throws what it throws. */
-  async function ask(): Promise<{ order: number; accounts: Account[] } | undefined> {
+  async function ask(): Promise<{ order: number; accounts: Account[] }> {
     asked += 1;
     const order = asked;
-    const accounts = await source?.load();
-    return accounts && { order, accounts };
+    return { order, accounts: await source.load() };
   }
 
   async function read(current: () => boolean) {
@@ -195,10 +196,8 @@ export function createSession({
     generation = of;
     try {
       const answer = await read(current);
-      if (!current()) return;
-      if (!answer) {
-        set({ phase: { kind: "ready" } });
-      } else if (answer.order < answered && state.accounts) {
+      if (!current() || !answer) return;
+      if (answer.order < answered) {
         // A refresh asked later and was answered first: its list is the newer one.
         adoptAccounts(state.accounts);
       } else {
@@ -305,7 +304,7 @@ export function createSession({
     async refreshAccounts() {
       const own = work;
       const answer = await ask();
-      if (!answer || own !== work || answer.order < answered) return;
+      if (own !== work || answer.order < answered) return;
       if (state.phase.kind === "failed" && !state.phase.retrying) return;
       answered = answer.order;
       // The load of the start or the retry decides where they lead.
@@ -315,7 +314,7 @@ export function createSession({
 
     /** Whether `accountRef` is on this device and signed in. */
     canActivate: (accountRef: string) =>
-      state.accounts?.some((account) => account.accountRef === accountRef && !account.signedOut) ?? false,
+      state.accounts.some((account) => account.accountRef === accountRef && !account.signedOut),
 
     setActiveAccount(accountRef: string) {
       remember(accountRef);

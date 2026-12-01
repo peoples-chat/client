@@ -10,8 +10,6 @@ import { useBackendEvent, useLoad } from "../../../backend/hooks";
 import { followSubscription } from "../../../backend/subscription";
 
 export type AccountsState =
-  /** The app has no accounts yet: its session has no source of them. */
-  | { status: "none" }
   | { status: "loading" }
   | { status: "failed"; error: unknown }
   | { status: "ready"; accounts: AccountItem[]; active: AccountItem | null };
@@ -27,13 +25,9 @@ const known = new WeakMap<Backend, AccountList>();
 
 export function useAccounts(): { state: AccountsState; reload: () => void } {
   const backend = useBackend();
-  const { accounts, activeAccountRef } = useSession();
-  const connected = accounts !== null;
-  const load = useCallback(
-    async () => (connected ? unwrap(backend.commands.listAccounts()) : null),
-    [backend, connected],
-  );
-  const { state, reload } = useLoad<AccountList | null>(load);
+  const { activeAccountRef } = useSession();
+  const load = useCallback(() => unwrap(backend.commands.listAccounts()), [backend]);
+  const { state, reload } = useLoad<AccountList>(load);
   const [heard, setHeard] = useState<AccountList | null>(() => known.get(backend) ?? null);
   useBackendEvent("accountsChanged", ({ list }) => setHeard((last) => newer(list, last)));
   const list = newer(state.status === "ready" ? state.data : null, heard);
@@ -42,7 +36,6 @@ export function useAccounts(): { state: AccountsState; reload: () => void } {
     if (latest) known.set(backend, latest);
   }, [backend, list]);
 
-  if (!connected) return { state: { status: "none" }, reload };
   if (list) {
     const active = list.accounts.find(({ label, signedOut }) => label === activeAccountRef && !signedOut) ?? null;
     return { state: { status: "ready", accounts: list.accounts, active }, reload };

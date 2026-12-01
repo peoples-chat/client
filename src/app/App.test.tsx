@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendProvider } from "../backend/context";
-import { createFakeBackend, type FakeBackend } from "../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePeople } from "../backend/fake";
 import { DetailsHeader, PaneHeader } from "../shell/headers";
 import { toasts } from "../ui";
 import { App } from "./App";
@@ -47,6 +47,9 @@ const screens: Screens = {
 
 const emil: Account = { accountRef: "emil", accountIdHex: "aa", displayName: "Emil Dahl", signedOut: false };
 const mor: Account = { accountRef: "mor", accountIdHex: "bb", displayName: "Mor", signedOut: false };
+/** One the fake back end knows. */
+const avaId = fakePeople[0]?.accountIdHex ?? "";
+const ava: Account = { accountRef: avaId, accountIdHex: avaId, displayName: "Ava Lind", signedOut: false };
 const source = (...accounts: Account[]): AccountsSource => ({ load: async () => accounts });
 
 function resize(width: number) {
@@ -60,7 +63,7 @@ function show(options: { backend?: FakeBackend; accounts?: AccountsSource; scree
   render(
     <StrictMode>
       <BackendProvider backend={options.backend ?? createFakeBackend()}>
-        <App screens={options.screens ?? screens} accounts={options.accounts} />
+        <App screens={options.screens ?? screens} accounts={options.accounts ?? source(ava)} />
       </BackendProvider>
     </StrictMode>,
   );
@@ -91,7 +94,7 @@ describe("the root", () => {
     expect(screen.getByRole("status").textContent).toBe("Starting Marmot");
     gate.release();
     expect(await screen.findByRole("heading", { name: "Chats" })).toBeTruthy();
-    expect(screen.getByText("Start a conversation")).toBeTruthy();
+    expect(await screen.findByText("Weekend trip")).toBeTruthy();
   });
 
   it.each([
@@ -359,7 +362,7 @@ describe("the version in the settings", () => {
     backend.refuse("appInfo", 2);
     showOwn(backend);
     fireEvent.click(await screen.findByTestId("rail-settings"));
-    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(screen.getByTestId("version-loading").textContent).toBe("Loading…");
     gate.release();
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Please try again.");
     press("Retry");

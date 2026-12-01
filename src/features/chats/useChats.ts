@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "../../app/context";
 import type {
+  Backend,
   ChatListCondition,
   ChatListPageDirection,
   ChatListView,
@@ -29,14 +30,31 @@ export interface ChatScope {
   accountIdHex: string;
 }
 
+const activating = new WeakMap<Backend, { accountRef: string; scope: Promise<ChatScope> }>();
+
+/**
+ * Activates an account, once for all who ask for the same one meanwhile, as the list and the pane do: of two calls the back
+ * end answers the first with `scopeClosed`.
+ */
+function activate(backend: Backend, accountRef: string): Promise<ChatScope> {
+  const underWay = activating.get(backend);
+  if (underWay?.accountRef === accountRef) return underWay.scope;
+  const own = { accountRef, scope: unwrap(backend.commands.activateAccountScope(accountRef)) };
+  activating.set(backend, own);
+  const done = () => {
+    if (activating.get(backend) === own) activating.delete(backend);
+  };
+  own.scope.then(done, done);
+  return own.scope;
+}
+
 /** The active account's scope; `null` when no account is active. */
 export function useChatScope() {
-  const { commands } = useBackend();
+  const backend = useBackend();
   const { activeAccountRef } = useSession();
   const load = useCallback(
-    async (): Promise<ChatScope | null> =>
-      activeAccountRef === null ? null : unwrap(commands.activateAccountScope(activeAccountRef)),
-    [commands, activeAccountRef],
+    async (): Promise<ChatScope | null> => (activeAccountRef === null ? null : activate(backend, activeAccountRef)),
+    [backend, activeAccountRef],
   );
   const { state, reload } = useLoad(load);
   const accountIdHex = state.status === "ready" ? state.data?.accountIdHex : undefined;

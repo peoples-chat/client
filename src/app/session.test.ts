@@ -31,7 +31,8 @@ function storageWith(entries: Record<string, string> = {}) {
 
 function open(options: Partial<SessionOptions> = {}, backend = createFakeBackend()) {
   const storage = storageWith();
-  const session = createSession({ backend, storage, sleep: async () => {}, ...options });
+  const accounts = list(account("a"));
+  const session = createSession({ backend, accounts, storage, sleep: async () => {}, ...options });
   return { backend, storage, session, stop: session.start() };
 }
 

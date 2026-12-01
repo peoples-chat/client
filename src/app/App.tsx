@@ -15,7 +15,7 @@ import { AppProvider, useApp, useNavigation, useSession } from "./context";
 import { appScreens, type Screens } from "./screens";
 import { type AccountsSource, resolvePresentation } from "./session";
 
-export function App({ screens = appScreens, accounts }: { screens?: Screens; accounts?: AccountsSource }) {
+export function App({ screens = appScreens, accounts }: { screens?: Screens; accounts: AccountsSource }) {
   return (
     <AppProvider accounts={accounts}>
       <Root screens={screens} />

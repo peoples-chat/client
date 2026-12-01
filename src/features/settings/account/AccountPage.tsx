@@ -14,7 +14,6 @@ export function AccountPage() {
   const { exit, state: exiting } = useAccountExit();
   const { state, reload } = useAccounts();
 
-  if (state.status === "none") return <p className="settings-hint">{t("accountSettings.no-active-account")}</p>;
   if (state.status === "loading") return <LoadingState />;
   if (state.status === "failed") {
     return (

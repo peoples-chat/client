@@ -59,7 +59,7 @@ export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { se
     signIn.close();
     if (next?.type === "choose") {
       // Another account is open meanwhile, when a profile is being added.
-      const active = accounts?.find((account) => account.accountRef === activeAccountRef);
+      const active = accounts.find((account) => account.accountRef === activeAccountRef);
       if (active) await backend.commands.activateAccountScope(active.accountIdHex).catch(() => {});
     }
     await session.refreshAccounts().catch(() => {});

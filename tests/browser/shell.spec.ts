@@ -40,8 +40,8 @@ test("shell", async ({ page }, testInfo) => {
   await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(18, 26, 21)" : "rgb(253, 253, 251)");
   await fits(page);
 
-  await expect(page.getByText("No chats yet")).toHaveCount(1);
-  await shot(page, "chats-empty", testInfo);
+  await expect(page.getByText("Weekend trip")).toHaveCount(1);
+  await shot(page, "chats", testInfo);
   await page.getByTestId(desktop ? "rail-calls" : "tab-calls").click();
   await expect(page.getByText("No calls yet")).toHaveCount(1);
   await shot(page, "calls-empty", testInfo);

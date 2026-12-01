@@ -19,7 +19,7 @@ export interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ accounts, children }: { accounts?: AccountsSource; children: ReactNode }) {
+export function AppProvider({ accounts, children }: { accounts: AccountsSource; children: ReactNode }) {
   const backend = useBackend();
   const [value] = useState((): AppContextValue => {
     const navigation = createNavigation();

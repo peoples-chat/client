@@ -147,7 +147,7 @@ export function Shell({ screens }: { screens: Screens }) {
 function OwnAvatar({ label, testId }: { label: string; testId: string }) {
   const { navigation } = useApp();
   const { accounts, activeAccountRef } = useSession();
-  const account = accounts?.find(({ accountRef }) => accountRef === activeAccountRef);
+  const account = accounts.find(({ accountRef }) => accountRef === activeAccountRef);
   return (
     <button
       type="button"

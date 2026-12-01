@@ -145,7 +145,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, M; needs #904
 - [x] **#904** Use npm and node only: drop bun
   <br>infra, M; needs #902
-- [ ] **#905** Connect the real app to its back end: Welcome, accounts, chats
+- [x] **#905** Connect the real app to its back end: Welcome, accounts, chats
   <br>frontend, M; needs #214 #219 #902
 - [ ] **#906** The app crashes on a plain launch (SIGBUS); relays for development
   <br>rust-core, M; needs #904 #905

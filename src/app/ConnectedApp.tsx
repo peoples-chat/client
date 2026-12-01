@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The app with everything its screens need from a back end. The one place that connects them.
+import { useState } from "react";
+import type { Backend } from "../backend/backend";
+import { BackendProvider } from "../backend/context";
+import { createIdentityService } from "../features/onboarding/backendService";
+import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
+import { createSignIn } from "../features/onboarding/setup/signIn";
+import { createSignUp } from "../features/onboarding/signUp";
+import { backendAccounts } from "../features/settings/account/rules";
+import { App } from "./App";
+
+function connect(backend: Backend) {
+  const signUp = createSignUp({ service: createIdentityService(backend) });
+  const signIn = createSignIn({ backend });
+  // An account is not opened half made: not before its sign-up or its setup is finished.
+  return { signUp, signIn, accounts: signUp.accounts(signIn.accounts(backendAccounts(backend))) };
+}
+
+export function ConnectedApp({ backend }: { backend: Backend }) {
+  const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
+  return (
+    <BackendProvider backend={backend}>
+      <SignUpProvider signUp={signUp}>
+        <SignInProvider signIn={signIn}>
+          <App accounts={accounts} />
+        </SignInProvider>
+      </SignUpProvider>
+    </BackendProvider>
+  );
+}

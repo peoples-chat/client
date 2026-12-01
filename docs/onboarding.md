@@ -37,30 +37,22 @@
 
 ## Connecting it
 
-```tsx
-const signUp = createSignUp({ service });
-const signIn = createSignIn({ backend });
-<SignUpProvider signUp={signUp}>
-  <SignInProvider signIn={signIn}>
-    <App accounts={signUp.accounts(signIn.accounts(source))} />
-  </SignInProvider>
-</SignUpProvider>
-```
+`src/app/ConnectedApp.tsx` does, and nothing else in the app. `src/main.test.tsx` starts the app as `main.tsx` does and fails
+when a screen has lost its source.
 
 `signUp.accounts` holds back an account whose sign-up is not finished, so that it is not opened half made, and
-`signIn.accounts` one whose setup is not finished, cannot be read, or whose chats the user has not opened yet. The app shows
-the onboarding once it has a source of accounts; until then it goes to the chats. `source` names accounts by what
-`session.setActiveAccount` takes.
+`signIn.accounts` one whose setup is not finished, cannot be read, or whose chats the user has not opened yet. The source
+they are given names accounts by what `session.setActiveAccount` takes.
 
 `createSignIn({ backend, linksDevices: true })` once devices can be linked after a setup (#45): the notice about this device
 is then acknowledged without a screen. A setup that was under way when the app ended is shown again when it starts.
 
-`service` is an `IdentityService` over these commands. Each call throws what `unwrap` throws.
+`backendService.ts` is the `IdentityService` over these commands. Each call throws what `unwrap` throws.
 
 | Call | Command |
 | --- | --- |
 | `listAccounts`, `removeAccount`, `createIdentity`, `readiness` | #213: `listAccounts`, `removeAccount` (throw when `removed` is false), `createIdentity`, `accountSetupReadiness` |
-| `waitForSetup` | `waitForReadiness(() => readiness(accountRef), { signal })`. With `retry`, MDK's setup may have to be resumed first |
+| `waitForSetup` | `waitForReadiness(() => readiness(accountRef), { signal })`. `retry` does nothing more yet: MDK's bounded tries may have ended, no command resumes them, and they go on at the app's next start |
 | `suggestName` | `randomProfilePseudonym` |
 | `loadProfile`, `uploadPhoto`, `publishProfile` | `personProfile` (its `profile`), `uploadProfileImage`, `publishUserProfile`: see [people.md](people.md) |
 

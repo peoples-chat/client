@@ -51,7 +51,7 @@ function Profile({ saysTrouble }: { saysTrouble: boolean }) {
   const { state, reload } = useAccounts();
   const [switching, setSwitching] = useState(false);
 
-  if (state.status === "none" || (state.status !== "ready" && !saysTrouble)) return null;
+  if (state.status !== "ready" && !saysTrouble) return null;
   if (state.status === "loading") return <LoadingState />;
   if (state.status === "failed") {
     return (

@@ -17,15 +17,7 @@ language.
 
 ## Connecting it
 
-The screens show accounts once the app's session has a source of them. `docs/onboarding.md` has the sign-up around it:
-
-```tsx
-<SignUpProvider signUp={signUp}>
-  <App accounts={signUp.accounts(backendAccounts(backend))} />
-</SignUpProvider>
-```
-
-Until then the account page says "No active account." `tests/browser/settings/` connects it to the fake.
+`src/app/ConnectedApp.tsx` gives the session `backendAccounts`, with the onboarding around it (`docs/onboarding.md`).
 
 ## Rules
 

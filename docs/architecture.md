@@ -8,7 +8,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | --- | --- |
 | `src/` | The front end: React, TypeScript, Vite |
 | `src/backend/` | The boundary to the Rust side, and its fake. Nothing else imports `@tauri-apps/api` |
-| `src/app/` | The root: `session.ts` (starting, failed, signed in or not, the active account), `navigation.ts` (what is open), `screens.tsx` (which component is shown where) |
+| `src/app/` | The root: `ConnectedApp.tsx` (the one place that gives the screens their sources), `session.ts` (starting, failed, signed in or not, the active account), `navigation.ts` (what is open), `screens.tsx` (which component is shown where) |
 | `src/shell/` | The frame around every screen: rail and tab bar, list column, main pane, details; `layout.ts` says which fit |
 | `src/features/onboarding/` | Welcome and creating a profile, see [onboarding.md](onboarding.md) |
 | `src/features/chats/` | The chat list, see [chats.md](chats.md) |

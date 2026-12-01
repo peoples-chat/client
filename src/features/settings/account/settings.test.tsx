@@ -122,17 +122,6 @@ describe("the home", () => {
     press("retry");
     expect(await screen.findByTestId("sign-out")).toBeTruthy();
   });
-
-  it("has no account before the app has accounts", async () => {
-    render(
-      <BackendProvider backend={createFakeBackend()}>
-        <App />
-      </BackendProvider>,
-    );
-    fireEvent.click(await screen.findByTestId("rail-settings"));
-    expect(screen.getByText("No active account.")).toBeTruthy();
-    expect(screen.queryByTestId("add-profile")).toBeNull();
-  });
 });
 
 describe("switching", () => {
