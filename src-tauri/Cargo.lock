@@ -4750,7 +4750,9 @@ dependencies = [
 name = "peoples-chat"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "cgka-traits",
+ "dispatch2",
  "hex",
  "marmot-account",
  "marmot-app",
@@ -4758,7 +4760,9 @@ dependencies = [
  "nostr 0.45.5",
  "nostr-relay-builder",
  "nostr-sdk",
+ "objc2",
  "objc2-foundation",
+ "objc2-ui-kit",
  "serde",
  "serde_json",
  "specta",

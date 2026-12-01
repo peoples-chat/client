@@ -11,6 +11,7 @@ mod events;
 pub mod ids;
 pub mod ipc;
 pub mod onboarding;
+mod plugins;
 pub mod runtime;
 pub mod scope;
 #[cfg(desktop)]
@@ -34,6 +35,7 @@ pub fn run() {
             #[cfg(desktop)]
             let host = smoke::start(app.handle()).unwrap_or(host);
             runtime::launch::launch(app.handle(), host);
+            plugins::lifecycle::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
             Ok(())

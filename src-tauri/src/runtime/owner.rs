@@ -141,42 +141,73 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
         *self.inner.state.borrow()
     }
 
+    /// Whether the last request was for a runtime that runs, whatever the state is by now.
+    #[cfg(any(target_os = "ios", test))]
+    pub(crate) fn is_wanted(&self) -> bool {
+        self.inner.control().wanted == Wanted::Running
+    }
+
     /// Follows the state. A slow reader skips states, never the latest.
     pub fn subscribe(&self) -> watch::Receiver<RuntimeState> {
         self.inner.state.subscribe()
     }
 
+    // What these four ask for counts from the call on, not from the first poll, so requests keep the order they were
+    // made in whatever threads their futures run on. The future does the work: it must be awaited or spawned.
+
     /// Opens and starts the runtime: at launch, and when the user retries after a failure. Does nothing when it runs.
-    pub async fn start(&self) -> Result<RuntimeState, RuntimeError> {
-        self.detached(|inner| async move { inner.activate(true).await })
-            .await
+    pub fn start(
+        &self,
+    ) -> impl Future<Output = Result<RuntimeState, RuntimeError>> + Send + 'static + use<H> {
+        self.activation(true)
     }
 
     /// Opens and starts it when the app comes to the foreground. A failed start is not tried again without the user.
-    pub async fn resume(&self) -> Result<RuntimeState, RuntimeError> {
-        self.detached(|inner| async move { inner.activate(false).await })
-            .await
+    pub fn resume(
+        &self,
+    ) -> impl Future<Output = Result<RuntimeState, RuntimeError>> + Send + 'static + use<H> {
+        self.activation(false)
     }
 
     /// Closes it for the background. When this returns no file in the storage root is locked, unless `resume` or
     /// `start` was called meanwhile.
-    pub async fn suspend(&self) {
-        let _ = self
-            .detached(|inner| async move {
-                inner.stand_down(Wanted::Suspended).await;
-                Ok(())
-            })
-            .await;
+    pub fn suspend(&self) -> impl Future<Output = ()> + Send + 'static + use<H> {
+        self.standing_down(Wanted::Suspended)
     }
 
     /// Closes it for good, when the app exits.
-    pub async fn shut_down(&self) {
-        let _ = self
-            .detached(|inner| async move {
-                inner.stand_down(Wanted::Closed).await;
-                Ok(())
-            })
-            .await;
+    pub fn shut_down(&self) -> impl Future<Output = ()> + Send + 'static + use<H> {
+        self.standing_down(Wanted::Closed)
+    }
+
+    fn activation(
+        &self,
+        retry_failed: bool,
+    ) -> impl Future<Output = Result<RuntimeState, RuntimeError>> + Send + 'static + use<H> {
+        let wanted = self.inner.want_running();
+        let owner = self.clone();
+        async move {
+            let (intent, ended) = wanted?;
+            owner
+                .detached(
+                    move |inner| async move { inner.activate(intent, ended, retry_failed).await },
+                )
+                .await
+        }
+    }
+
+    fn standing_down(&self, wanted: Wanted) -> impl Future<Output = ()> + Send + 'static + use<H> {
+        let intent = self.inner.want_down(wanted);
+        let owner = self.clone();
+        async move {
+            let Some(intent) = intent else { return };
+            let _ = owner
+                .detached(move |inner| async move {
+                    inner.stand_down(wanted, intent).await;
+                    Ok(())
+                })
+                .await;
+        }
     }
 
     /// The runtime, for one piece of work.
@@ -238,8 +269,9 @@ impl<H: RuntimeHost> Inner<H> {
         });
     }
 
-    async fn activate(&self, retry_failed: bool) -> Result<RuntimeState, RuntimeError> {
-        let (intent, ended) = {
+    /// Answers with the intent, and how many starts had ended.
+    fn want_running(&self) -> Result<(u64, u64), RuntimeError> {
+        let wanted = {
             let mut control = self.control();
             if control.wanted == Wanted::Closed {
                 return Err(RuntimeErrorCode::RuntimeUnavailable.into());
@@ -247,7 +279,28 @@ impl<H: RuntimeHost> Inner<H> {
             (control.want(Wanted::Running), control.ended)
         };
         self.changed.notify_waiters();
+        Ok(wanted)
+    }
 
+    /// Answers with the intent; `None` when the runtime is closed for good.
+    fn want_down(&self, wanted: Wanted) -> Option<u64> {
+        let intent = {
+            let mut control = self.control();
+            if control.wanted == Wanted::Closed && wanted != Wanted::Closed {
+                return None;
+            }
+            control.want(wanted)
+        };
+        self.changed.notify_waiters();
+        Some(intent)
+    }
+
+    async fn activate(
+        &self,
+        intent: u64,
+        ended: u64,
+        retry_failed: bool,
+    ) -> Result<RuntimeState, RuntimeError> {
         let (_transition, waited) = match self.transition.try_lock() {
             Ok(guard) => (guard, false),
             Err(_) => (self.transition.lock().await, true),
@@ -403,16 +456,7 @@ impl<H: RuntimeHost> Inner<H> {
         .is_ok()
     }
 
-    async fn stand_down(&self, wanted: Wanted) {
-        let intent = {
-            let mut control = self.control();
-            if control.wanted == Wanted::Closed && wanted != Wanted::Closed {
-                return;
-            }
-            control.want(wanted)
-        };
-        self.changed.notify_waiters();
-
+    async fn stand_down(&self, wanted: Wanted, intent: u64) {
         let _transition = self.transition.lock().await;
         if !self.is_latest(intent) {
             return;

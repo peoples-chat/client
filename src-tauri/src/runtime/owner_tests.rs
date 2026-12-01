@@ -424,6 +424,26 @@ async fn leaving_and_coming_back_during_a_start_ends_with_one_open_runtime() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn requests_count_in_the_order_they_were_made_whatever_order_they_run_in() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    let starting = owner.start();
+    let leaving = owner.suspend();
+    leaving.await;
+    assert_eq!(starting.await, Err(UNAVAILABLE));
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+
+    let returning = owner.resume();
+    let leaving = owner.suspend();
+    let back = owner.resume();
+    back.await.expect("resume");
+    leaving.await;
+    assert_eq!(returning.await, Err(UNAVAILABLE));
+    assert_eq!(owner.state().phase, RuntimePhase::Running);
+    assert_eq!(host.log(), ["open 1", "start 1"]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn something_the_user_asks_for_brings_the_runtime_back() {
     let host = FakeHost::new();
     let owner = owner(&host);

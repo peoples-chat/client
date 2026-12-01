@@ -36,6 +36,13 @@ zeroize = "1"
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2-foundation = { version = "0.3.2", features = ["NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
 
+# The lifecycle plugin: UIKit's notifications and background tasks. The crates and versions tao and wry already use.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder", "block2"] }
+
 # MDK patches these two crates in its workspace; a patch applies only from the root manifest, so they are repeated here.
 # Keep them as they are in MDK's Cargo.toml at the tag above.
 [patch.crates-io]

@@ -7,13 +7,18 @@ use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use super::{AppRuntime, MarmotHost, RuntimeConfig, RuntimeOwner, RuntimeStateChanged};
+use crate::plugins::lifecycle;
 
 /// The host over the user's own data. It opens nothing yet.
 pub(crate) fn host(app: &AppHandle) -> MarmotHost {
-    MarmotHost::new(app.path().app_data_dir().ok(), RuntimeConfig::production())
+    #[cfg(not(target_os = "ios"))]
+    let app_data = app.path().app_data_dir().ok();
+    #[cfg(target_os = "ios")]
+    let app_data = lifecycle::app_data(app);
+    MarmotHost::new(app_data, RuntimeConfig::production())
 }
 
-/// Puts the runtime in the app's hands, sends its state to the front end, and starts it.
+/// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.
 pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
     let owner: AppRuntime = RuntimeOwner::new(host);
     app.manage(owner.clone());
@@ -26,10 +31,11 @@ pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
             let _ = RuntimeStateChanged { state }.emit(&handle);
         }
     });
-    tauri::async_runtime::spawn(async move {
+    // In the background nothing is opened: the lifecycle plugin does when the app is active.
+    if !lifecycle::launched_in_background() {
         // A failure is in the state.
-        let _ = owner.start().await;
-    });
+        tauri::async_runtime::spawn(owner.start());
+    }
 }
 
 /// How long the process waits for the runtime when it ends. MDK gives its own workers five seconds; after this the

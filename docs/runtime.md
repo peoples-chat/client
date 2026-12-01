@@ -7,7 +7,7 @@ Other back-end code gets the runtime from it and never opens its own.
 | --- | --- |
 | `deployment.rs` | Every relay, server and identifier of our deployment. Change them there only |
 | `config.rs` | What a runtime is opened with: deployment, relays, secrets, cursor, exporters off |
-| `storage_root.rs` | The storage root: `Marmot` in the app's data directory, private and out of backups |
+| `storage_root.rs` | The storage root: `Marmot` in the app's data directory (on iOS the App Group container, see below), private and out of backups |
 | `host.rs` | Opens, starts and closes the real runtime |
 | `owner.rs` | The rules: one transition at a time, retries, leases, generations |
 | `state.rs`, `error.rs` | What the front end sees |
@@ -47,7 +47,30 @@ the call is done; do not keep it in a subscription.
 - `suspend()` supersedes a start: a waiting one ends at once, one under way is closed when it returns.
 - `shut_down()` runs when the process exits, for ten seconds at most.
 - A transition runs to its end when its caller stops waiting.
+- A request counts from the call, not from the first poll of its future, so requests keep their order across threads.
 - The desktop app never suspends. The phone lifecycle plugins call `suspend()` and `resume()`.
+
+## iOS
+
+iOS kills an app it suspends while it holds a file lock in the App Group container (`0xdead10cc`).
+`src-tauri/src/plugins/lifecycle/` keeps that from happening. It has no commands: the front end sees the phases above.
+
+| File | What it holds |
+| --- | --- |
+| `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing |
+| `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over |
+| `app_group.rs` | Where the files are: `peoples.chat/Marmot` in the container of the App Group the Info.plist names |
+| `ios.rs` | UIKit and Foundation. The only file that needs iOS; the others are tested on every system |
+
+- Without an App Group container nothing opens (`storageRootUnavailable`). There is no other place: the notification
+  extension and the app must share one store.
+- An app launched into the background opens nothing until it is active. With scenes iOS reports every launch as one until
+  the first scene is shown, so on iOS the runtime opens with the first active phase.
+- What the page brings back while the app is in the background (`lease_for_user`) is closed again. Before a suspension ends
+  its background task it looks whether the runtime was asked for meanwhile, and suspends again first. What is opened later
+  is seen by its state.
+- A notification extension opens its own short-lived runtime on the same root, with a frozen cursor. Until the app's has
+  closed it gets `runtimeBusy`.
 
 ## Commands, events and errors
 
