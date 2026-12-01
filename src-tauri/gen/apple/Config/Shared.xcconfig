@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from whitenoise-ios/Config/Shared.xcconfig and Config/Production.xcconfig.
+// The build settings of every configuration. White Noise has a staging flavour as well; this app has one flavour.
+// No development team and no signing identity belong here: simulator builds need neither.
+
+PC_DISPLAY_NAME = peoples.chat
+
+// Placeholders: neither group is registered with Apple yet. The notification extension will share both, so they are keyed
+// to the app's bundle id. Xcode fills in AppIdentifierPrefix.
+APP_GROUP_IDENTIFIER = group.chat.peoples.app
+KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)chat.peoples.app

@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Translated from whitenoise-ios/Info.plist, whitenoise-ios/whitenoise-ios.entitlements and the target settings in
+# whitenoise-ios.xcodeproj/project.pbxproj; the rest is Tauri's XcodeGen template.
+# The source of peoples-chat.xcodeproj, Info.plist and the entitlements: change it here, then run
+# `bun run tauri ios init --ci` (tauri.conf.json names this file as the template; README.md has the steps after it).
+name: peoples-chat
+options:
+  bundleIdPrefix: chat.peoples.app
+  deploymentTarget:
+    iOS: 18.0
+# Tauri's `fileGroups: [../../src]` is left out: it lists every Rust file in the committed project, only for browsing.
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: peoples.chat
+      PRODUCT_BUNDLE_IDENTIFIER: chat.peoples.app
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      groups: [app]
+targets:
+  peoples-chat_iOS:
+    type: application
+    platform: iOS
+    configFiles:
+      debug: Config/Shared.xcconfig
+      release: Config/Shared.xcconfig
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      # Exclude built static libs: regenerating with xcodegen after a build
+      # otherwise turns the per-configuration libapp.a copies into colliding
+      # resources ("Multiple commands produce …/libapp.a"). They are linked
+      # via LIBRARY_SEARCH_PATHS, never bundled as resources.
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: peoples-chat_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    info:
+      path: peoples-chat_iOS/Info.plist
+      properties:
+        # Read at run time to find the container the app and its extension share, as in Shared/AppContainerConfig.swift.
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        CFBundleDisplayName: $(PC_DISPLAY_NAME)
+        LSApplicationCategoryType: public.app-category.social-networking
+        LSRequiresIPhoneOS: true
+        NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes and take photos and videos for encrypted chats.
+        NSFaceIDUsageDescription: peoples.chat uses Face ID to unlock the app.
+        NSMicrophoneUsageDescription: peoples.chat uses the microphone to record encrypted voice messages and chat videos.
+        NSPhotoLibraryAddUsageDescription: peoples.chat saves photos and videos to your photo library only when you choose to save them from the share sheet.
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "0.1.0"
+    entitlements:
+      path: peoples-chat_iOS/peoples-chat_iOS.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+        keychain-access-groups: [$(KEYCHAIN_ACCESS_GROUP)]
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+    preBuildScripts:
+      # `bun tauri` is the package.json script: it sets ODIN and RUST_MIN_STACK for MDK's build, from Xcode as well.
+      - script: |
+          bun tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a

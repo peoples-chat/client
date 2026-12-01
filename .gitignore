@@ -6,4 +6,5 @@ target
 evidence
 *.log
 .DS_Store
-src-tauri/gen
+src-tauri/gen/*
+!src-tauri/gen/apple

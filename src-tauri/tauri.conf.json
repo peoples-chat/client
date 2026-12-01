@@ -37,7 +37,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "iOS": { "minimumSystemVersion": "18.0" },
+    "iOS": { "minimumSystemVersion": "18.0", "template": "src-tauri/gen/apple/project.yml" },
     "android": { "minSdkVersion": 26 }
   }
 }
