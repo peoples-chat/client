@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { stopClock } from "./clock";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
@@ -87,8 +88,10 @@ test("switching", async ({ page }, testInfo) => {
   // The settings stay open.
   await expect(page.getByTestId("settings-home").getByTestId("account-summary")).toContainText("Sofie Lund");
 
+  await page.clock.install();
   await openSettings(page, testInfo, "?accounts=2&fail=activateAccountScope:AccountUnlinked");
   await page.getByTestId("switch-profile").click();
+  await stopClock(page);
   await page.getByRole("dialog").getByRole("button", { name: /Astrid Holm/ }).click();
   await expect(page.getByTestId("toast")).toContainText("Couldn’t switch profile");
   await shot(page, "switch-failed", testInfo);

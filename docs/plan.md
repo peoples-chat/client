@@ -137,7 +137,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 ## Upkeep
 
-- [ ] **#901** Fix tests that fail under load
+- [x] **#901** Fix tests that fail under load
   <br>frontend, S; needs #214
 
 ## Later, not planned yet

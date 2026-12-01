@@ -18,6 +18,10 @@ export default defineConfig({
   forbidOnly: true,
   workers: process.env.PC_TEST_WORKERS ? Number(process.env.PC_TEST_WORKERS) : undefined,
   reporter: "list",
+  // Several agents build and test on one Mac: the defaults (30, 5 and 60 seconds) are not always enough. A check still
+  // ends as soon as it holds, so this only makes a real failure slower.
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
   use: { baseURL: `http://localhost:${port}`, channel },
   projects: Object.entries(sizes).flatMap(([size, viewport]) =>
     schemes.map((colorScheme) => ({
@@ -29,5 +33,6 @@ export default defineConfig({
     command: `bunx vite --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
+    timeout: 180_000,
   },
 });

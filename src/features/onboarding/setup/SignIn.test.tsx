@@ -238,7 +238,10 @@ describe("an import", () => {
     await submit();
     expect(await screen.findByText("Signed in")).toBeTruthy();
     expect(active).toBe(id);
-    expect(toasts.active()).toMatchObject({ style: "success", title: "Welcome back", message: "Identity imported." });
+    // After the chats are there.
+    await waitFor(() =>
+      expect(toasts.active()).toMatchObject({ style: "success", title: "Welcome back", message: "Identity imported." }),
+    );
   });
 
   it("of an unfinished one asks before it is recovered", async () => {
@@ -299,7 +302,8 @@ describe("the checklist", () => {
     await submit();
     await screen.findByTestId("account-setup");
     expect(title()).toBe("Getting ready to chat");
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    // By an effect, after it is drawn.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
     expect(button("setup-working").getAttribute("aria-busy")).toBe("true");
     expect(within(screen.getByRole("list", { name: "Sign-in checks" })).getAllByRole("listitem")).toHaveLength(6);
     gate.release();
@@ -523,7 +527,7 @@ describe("a step", () => {
 
   it("about this device that failed is tried again", async () => {
     await resume(waitingFor("singleDevice", { status: "retryableFailure", actions: ["retry"] }));
-    expect(screen.getByTestId("check-singleDevice").textContent).toContain("Fix to continue");
+    await waitFor(() => expect(screen.getByTestId("check-singleDevice").textContent).toContain("Fix to continue"));
     await review();
     expect(await callout()).toContain("Couldn’t check for other devices");
     await press("step-retry");
@@ -603,7 +607,7 @@ describe("a step", () => {
 describe("the profile step", () => {
   it("saves a name and a text, then goes on", async () => {
     await resume(waitingFor("profile"));
-    expect(screen.getByTestId("check-profile").textContent).toContain("Review or skip");
+    await waitFor(() => expect(screen.getByTestId("check-profile").textContent).toContain("Review or skip"));
     await review();
     expect(await callout()).toContain("Add your profile");
     expect(button("save-profile").disabled).toBe(true);

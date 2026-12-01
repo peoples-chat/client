@@ -454,8 +454,9 @@ describe("the photo", () => {
     press("crop-done");
     await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
     expect(document.querySelector(".ui-avatar img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AQID");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change photo" }));
-    expect(released).toHaveBeenCalled();
+    // Effects, which run after the editor is gone from the page.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change photo" })));
+    await waitFor(() => expect(released).toHaveBeenCalled());
     submit();
     await screen.findByText("Signed in");
     expect(service.calls.find(({ name }) => name === "uploadPhoto")?.args[1]).toEqual(cropped);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { stopClock } from "./clock";
 
 const withScreens = "/tests/browser/shell/index.html";
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -178,7 +179,7 @@ test("the back button of the system goes back through the phone's stack", async 
   await expect(page.getByTestId("main")).toBeVisible();
   await page.goBack();
   await expect(list).toBeVisible();
-  expect(await scrolled()).toBe(200);
+  await expect.poll(scrolled).toBe(200);
 
   // Our own back takes the history along.
   await page.getByTestId("open-settings").click();
@@ -205,26 +206,26 @@ test("the list can be made narrower, down to the avatars", async ({ page }, test
   };
   await expect(list).toBeVisible();
   await drag(270);
-  expect(await width()).toBe(270);
+  await expect.poll(width).toBe(270);
   await drag(200);
-  expect(await width()).toBe(250);
+  await expect.poll(width).toBe(250);
   await drag(100);
-  expect(await width()).toBe(84);
+  await expect.poll(width).toBe(84);
   await fits(page);
   await shot(page, "list-avatars", testInfo);
 
   // It is remembered, and settings are never that narrow.
   await page.reload();
   await expect(list).toBeVisible();
-  expect(await width()).toBe(84);
+  await expect.poll(width).toBe(84);
   await page.getByTestId("rail-settings").click();
-  expect(await width()).toBe(250);
+  await expect.poll(width).toBe(250);
   await page.getByTestId("rail-chats").click();
-  expect(await width()).toBe(84);
+  await expect.poll(width).toBe(84);
 
   await handle.focus();
   await page.keyboard.press("ArrowRight");
-  expect(await width()).toBe(250);
+  await expect.poll(width).toBe(250);
   await expect(handle).toHaveAttribute("aria-valuenow", "250");
 });
 
@@ -239,8 +240,10 @@ test("a long list scrolls in its own column", async ({ page }, testInfo) => {
 });
 
 test("toasts", async ({ page }, testInfo) => {
+  await page.clock.install();
   await page.goto(withScreens);
   await page.getByTestId("row-Sofie Lund").click();
+  await stopClock(page);
   await page.getByTestId("toast-success").click();
   await expect(page.getByTestId("toast")).toHaveText("Copied");
   await page.getByTestId("toast-error").click();
@@ -250,15 +253,17 @@ test("toasts", async ({ page }, testInfo) => {
   // It goes with the app, not with the screen. On a phone it lies over the header, as in White Noise.
   if (isDesktop(testInfo)) await page.getByTestId("rail-calls").click();
   else await page.goBack();
+  await page.clock.runFor(3999);
   await expect(page.getByTestId("toast")).toBeVisible();
-  await expect(page.getByTestId("toast")).toBeHidden({ timeout: 6000 });
+  await page.clock.runFor(1);
+  await expect(page.getByTestId("toast")).toBeHidden();
 });
 
 test("offline", async ({ page, context }, testInfo) => {
   await page.goto(withScreens);
   await expect(page.getByTestId("row-Sofie Lund")).toBeVisible();
   await context.setOffline(true);
-  await expect(page.getByTestId("offline-band")).toHaveText("Waiting for internet connection", { timeout: 6000 });
+  await expect(page.getByTestId("offline-band")).toHaveText("Waiting for internet connection");
   await fits(page);
   await shot(page, "offline", testInfo);
   await context.setOffline(false);

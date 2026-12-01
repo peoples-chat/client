@@ -21,10 +21,7 @@ function start(snapshot: OnboardingSnapshot, linksDevices = false): AccountSetup
 }
 
 const settled = (setup: AccountSetup) =>
-  vi.waitFor(() => {
-    expect(setup.state().connected).toBe(true);
-    expect(setup.state().running).toBeNull();
-  });
+  expect.poll(() => setup.state()).toMatchObject({ connected: true, running: null });
 
 async function connected(snapshot: OnboardingSnapshot, linksDevices = false) {
   const setup = start(snapshot, linksDevices);
@@ -116,7 +113,7 @@ describe("following a setup", () => {
     const setup = await connected(fakeOnboarding(id, asksForDevice));
     setup.suspend();
     expect(setup.state()).toMatchObject({ connected: false, connectionFailed: false, running: null, failure: null });
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toEqual([]));
+    await expect.poll(() => backend.openSubscriptions()).toEqual([]);
     expect(await setup.send({ type: "advance" })).toBe(false);
     await setup.connect();
     await settled(setup);
@@ -260,7 +257,7 @@ describe("leaving", () => {
   it("goes on when it was interrupted, rather than the checks", async () => {
     const setup = start(fakeOnboarding(id, asksForDevice, { cancellationPending: true }));
     await setup.connect();
-    await vi.waitFor(() => expect(setup.state().cancelled).toBe(true));
+    await expect.poll(() => setup.state().cancelled).toBe(true);
     expect(backend.calls("advanceOnboarding")).toEqual([]);
     expect(backend.calls("cancelOnboarding")).toEqual([[id]]);
   });

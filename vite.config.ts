@@ -10,5 +10,15 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, host: host || false, watch: { ignored: ["**/src-tauri/**"] } },
   build: { target: "es2022" },
-  test: { environment: "jsdom", include: ["{src,packaging}/**/*.test.{ts,tsx}"] },
+  test: {
+    environment: "jsdom",
+    include: ["{src,packaging}/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
+    // Several agents build at the same time, and some tests start programs: five seconds is not always enough. No test
+    // measures how fast something is.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    // As `findBy` and `waitFor` in tests/setup.ts. `vi.waitFor` has no such setting: use `expect.poll`.
+    expect: { poll: { timeout: 10_000 } },
+  },
 });

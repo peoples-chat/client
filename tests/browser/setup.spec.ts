@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { stopClock } from "./clock";
 
 const key = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
 const address = (search = "") => `/tests/browser/onboarding/setup.html${search}`;
@@ -82,8 +83,10 @@ test("signing in, and what it asks first", async ({ page }, testInfo) => {
     await expect(page.getByTestId("key")).toBeFocused();
   }
 
+  await page.clock.install();
   await openForm(page, "?fail=beginOnboarding:Publish");
   await page.getByTestId("key").fill(key);
+  await stopClock(page);
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("toast")).toContainText("Identity setup can be resumed. Try importing again.");
   await fits(page);

@@ -192,7 +192,7 @@ test("a photo is cropped to a small square JPEG", async ({ page }, testInfo) => 
   const image = page.getByTestId("crop-image");
   await expect(image).toBeVisible();
   // At most 2048 pixels are worked on.
-  expect(await image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(2048);
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(2048);
   await expect(page.getByTestId("crop-done")).toBeFocused();
   await fits(page);
   await shot(page, "crop", testInfo);

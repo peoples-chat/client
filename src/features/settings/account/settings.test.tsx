@@ -205,9 +205,10 @@ describe("the keys", () => {
     press("copy-private-key");
     expect(screen.getByTestId("key-consent").textContent).toContain("Copy Private Key?");
     press("confirm");
-    await waitFor(() => expect(copied).toEqual([secret]));
-    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
+    // Waited for first: it is only said for two seconds.
     await waitFor(() => expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copied"));
+    expect(copied).toEqual([secret]);
+    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
   });
 
   it("drop a key that comes when the page is gone", async () => {

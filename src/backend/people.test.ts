@@ -73,7 +73,7 @@ describe("a search for people", () => {
         onUpdate: (state) => states.push(state),
       },
     );
-    await vi.waitFor(() => expect(states.at(-1)?.isSearching).toBe(false));
+    await expect.poll(() => states.at(-1)?.isSearching).toBe(false);
     return { backend, states, stop, subId: () => subId, last: () => states.at(-1)?.results ?? [] };
   }
 
@@ -86,7 +86,7 @@ describe("a search for people", () => {
     expect(backend.openSubscriptions()).toHaveLength(1);
     expect(backend.calls("openUserSearch")).toHaveLength(1);
     stop();
-    await vi.waitFor(() => expect(backend.openSubscriptions()).toHaveLength(0));
+    await expect.poll(() => backend.openSubscriptions()).toHaveLength(0);
   });
 
   it("moves somebody the user followed", async () => {
