@@ -89,7 +89,7 @@ mod tests {
         assert!(text.contains("export type ChannelId = string"), "{text}");
     }
 
-    /// Fails when src/backend/bindings.ts is not what the Rust side generates. `bun run bindings` rewrites it.
+    /// Fails when src/backend/bindings.ts is not what the Rust side generates. `npm run bindings` rewrites it.
     #[test]
     fn typescript_bindings_are_in_step() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/backend/bindings.ts");
@@ -107,7 +107,7 @@ mod tests {
             .replace("\r\n", "\n");
         assert!(
             committed == fresh,
-            "src/backend/bindings.ts is out of step with the Rust side: run `bun run bindings`"
+            "src/backend/bindings.ts is out of step with the Rust side: run `npm run bindings`"
         );
     }
 }

@@ -215,9 +215,10 @@ describe("components", () => {
 
 describe("build", () => {
   it("compiles Rust with the environment MDK's Odin build needs, from Gradle as well", () => {
-    expect(read(`${android}/buildSrc/src/main/java/chat/peoples/app/kotlin/BuildTask.kt`)).toContain('"""bun"""');
+    expect(read(`${android}/buildSrc/src/main/java/chat/peoples/app/kotlin/BuildTask.kt`)).toContain('"""npm"""');
+    expect(read(`${android}/buildSrc/src/main/java/chat/peoples/app/kotlin/BuildTask.kt`)).toContain('listOf("run", "--", "tauri", ');
     const { tauri } = JSON.parse(read("package.json")).scripts;
-    expect(tauri).toMatch(/^bun scripts\/with-tools\.ts /);
+    expect(tauri).toMatch(/^node scripts\/with-tools\.ts /);
     const tools = read("scripts/with-tools.ts");
     expect(tools).toContain("env.ODIN = odin");
     expect(tools).toContain("llvm-ranlib");

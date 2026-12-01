@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app's version. package.json is the source; this script writes it, and every copy of it.
-//   bun run version                  prints the version, and fails when a copy differs
-//   bun run version 0.2.0            sets it everywhere
-//   bun run version --check v0.2.0   fails unless the version is 0.2.0 everywhere (a release tag, in CI)
+//   npm run version                     prints the version, and fails when a copy differs
+//   npm run version -- 0.2.0            sets it everywhere
+//   npm run version -- --check v0.2.0   fails unless the version is 0.2.0 everywhere (a release tag, in CI)
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Each pattern matches once and captures what stands before and after the version.
+// Each pattern matches once and captures what stands before and after the version. npm writes it twice in its lock file.
 const files = {
-  "package.json": /^( {2}"version": ")([^"]*)(")/m,
-  "src-tauri/tauri.conf.json": /^( {2}"version": ")([^"]*)(")/m,
-  "src-tauri/Cargo.toml": /^(\[package\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/m,
-  "src-tauri/Cargo.lock": /^(\[\[package\]\]\nname = "peoples-chat"\nversion = ")([^"]*)(")/m,
+  "package.json": [/^( {2}"version": ")([^"]*)(")/m],
+  "package-lock.json": [/^( {2}"version": ")([^"]*)(")/m, /^( {4}"": \{\n {6}"name": "peoples-chat",\n {6}"version": ")([^"]*)(")/m],
+  "src-tauri/tauri.conf.json": [/^( {2}"version": ")([^"]*)(")/m],
+  "src-tauri/Cargo.toml": [/^(\[package\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/m],
+  "src-tauri/Cargo.lock": [/^(\[\[package\]\]\nname = "peoples-chat"\nversion = ")([^"]*)(")/m],
 } as const;
 
 type File = keyof typeof files;
@@ -22,9 +23,9 @@ export const isVersion = (text: string) => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9
 
 function match(root: string, file: File) {
   const text = readFileSync(join(root, file), "utf8");
-  const found = files[file].exec(text);
-  if (!found) throw new Error(`no version in ${file}`);
-  return { text, version: found[2] as string };
+  const found = files[file].map((pattern) => pattern.exec(text)?.[2]);
+  if (found.includes(undefined)) throw new Error(`no version in ${file}`);
+  return { text, version: [...new Set(found)].join(" and ") };
 }
 
 /** The version in every file that has it. */
@@ -48,7 +49,8 @@ export function writeVersion(root: string, version: string) {
   // Find every place first, so that a missing one changes nothing.
   const texts = names.map((file) => [file, match(root, file).text] as const);
   for (const [file, text] of texts) {
-    writeFileSync(join(root, file), text.replace(files[file], (_, before, __, after) => before + version + after));
+    const changed = files[file].reduce((now: string, pattern) => now.replace(pattern, (_, before, __, after) => before + version + after), text);
+    writeFileSync(join(root, file), changed);
   }
 }
 
@@ -60,7 +62,7 @@ export function checkTag(root: string, tag: string) {
 
 export function main(root: string, args: string[]): string {
   const [first, second] = args;
-  if (args.length > (first === "--check" ? 2 : 1)) throw new Error("usage: bun run version [X.Y.Z | --check vX.Y.Z]");
+  if (args.length > (first === "--check" ? 2 : 1)) throw new Error("usage: npm run version -- [X.Y.Z | --check vX.Y.Z]");
   if (first === "--check") checkTag(root, second ?? "");
   else if (first !== undefined) writeVersion(root, first);
   return readVersion(root);

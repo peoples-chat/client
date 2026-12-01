@@ -2,7 +2,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// `bunx tauri ios dev` and `android dev` set this to the address a phone can reach.
+// `tauri ios dev` and `android dev` set this to the address a phone can reach.
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({

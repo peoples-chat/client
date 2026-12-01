@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "identifier": "chat.peoples.app",
   "build": {
-    "beforeDevCommand": "bun run dev",
-    "beforeBuildCommand": "bun run build",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist",
     "runner": "../scripts/cargo.sh"

@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { signProject } from "../scripts/ios-signing";
 
 const apple = "src-tauri/gen/apple";
@@ -138,9 +139,7 @@ interface Spec {
   };
 }
 
-// Node has no YAML parser; bun has.
-const toJson = `console.log(JSON.stringify(Bun.YAML.parse(await Bun.file("${apple}/project.yml").text())))`;
-const spec = JSON.parse(execFileSync("bun", ["-e", toJson], { encoding: "utf8" })) as Spec;
+const spec = parse(read(`${apple}/project.yml`)) as Spec;
 const target = spec.targets["peoples-chat_iOS"];
 const info = plist(`${apple}/peoples-chat_iOS/Info.plist`);
 const entitlements = plist(`${apple}/peoples-chat_iOS/peoples-chat_iOS.entitlements`);
@@ -277,7 +276,7 @@ describe("project.yml", () => {
 
   it("has the script that compiles Rust, and what the app links", () => {
     expect(target.preBuildScripts).toHaveLength(1);
-    expect(target.preBuildScripts[0]!.script).toMatch(/^bun tauri ios xcode-script /);
+    expect(target.preBuildScripts[0]!.script).toMatch(/^npm run -- tauri ios xcode-script /);
     const phases = all("PBXShellScriptBuildPhase").map(([, phase]) => phase);
     expect(phases.map(({ name, shellScript, outputPaths }) => ({ name, script: shellScript, outputFiles: outputPaths })))
       .toEqual(target.preBuildScripts.map(({ name, script, outputFiles }) => ({ name, script, outputFiles })));
@@ -295,9 +294,9 @@ describe("project.yml", () => {
 
 describe("build", () => {
   it("compiles Rust with the environment MDK's Odin build needs, from Xcode as well", () => {
-    expect(project).toMatch(/shellScript = "bun tauri ios xcode-script /);
+    expect(project).toMatch(/shellScript = "npm run -- tauri ios xcode-script /);
     const { tauri } = JSON.parse(read("package.json")).scripts;
-    expect(tauri).toMatch(/^bun scripts\/with-tools\.ts /);
+    expect(tauri).toMatch(/^node scripts\/with-tools\.ts /);
     expect(read("scripts/with-tools.ts")).toContain("env.ODIN = odin");
   });
 

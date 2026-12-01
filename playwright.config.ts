@@ -30,7 +30,7 @@ export default defineConfig({
     })),
   ),
   webServer: {
-    command: `bunx vite --port ${port} --strictPort`,
+    command: `node node_modules/vite/bin/vite.js --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 180_000,

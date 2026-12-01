@@ -5,7 +5,7 @@
 import { sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readVersion } from "./version";
+import { readVersion } from "./version.ts";
 
 const api = "https://api.appstoreconnect.apple.com/v1";
 

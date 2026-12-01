@@ -2,7 +2,7 @@
 # Translated from whitenoise-ios/Info.plist, whitenoise-ios/whitenoise-ios.entitlements and the target settings in
 # whitenoise-ios.xcodeproj/project.pbxproj; the rest is Tauri's XcodeGen template.
 # The source of peoples-chat.xcodeproj, Info.plist and the entitlements: change it here, then run
-# `bun run tauri ios init --ci` (tauri.conf.json names this file as the template; README.md has the steps after it).
+# `npm run tauri -- ios init --ci` (tauri.conf.json names this file as the template; README.md has the steps after it).
 name: peoples-chat
 options:
   bundleIdPrefix: chat.peoples.app
@@ -105,9 +105,9 @@ targets:
       - sdk: UIKit.framework
       - sdk: WebKit.framework
     preBuildScripts:
-      # `bun tauri` is the package.json script: it sets ODIN and RUST_MIN_STACK for MDK's build, from Xcode as well.
+      # `npm run tauri` is the package.json script: it sets ODIN and RUST_MIN_STACK for MDK's build, from Xcode as well.
       - script: |
-          bun tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
         name: Build Rust Code
         basedOnDependencyAnalysis: false
         outputFiles:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Sets manual App Store signing in the generated iOS project: `bun scripts/ios-signing.ts`, with APPLE_TEAM_ID and
+// Sets manual App Store signing in the generated iOS project: `node scripts/ios-signing.ts`, with APPLE_TEAM_ID and
 // PP_NAME (the provisioning profile's name) in the environment. Run `xcodegen generate` in src-tauri/gen/apple after it.
 // Follows the "Configure manual code signing" step of eddie.chat's build.yml (MIT, eddiechat/client).
 import { readFileSync, writeFileSync } from "node:fs";

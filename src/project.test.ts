@@ -37,7 +37,7 @@ it("links the MDK release and its Rust channel", () => {
 
 it("has every script that scripts/verify.sh calls", () => {
   const scripts = Object.keys(JSON.parse(read("package.json")).scripts);
-  const called = [...read("scripts/verify.sh").matchAll(/bun run ([a-z:]+)/g)].map((match) => match[1]);
+  const called = [...read("scripts/verify.sh").matchAll(/; +\w+ run ([a-z:]+)/g)].map((match) => match[1]);
   expect(called.length).toBeGreaterThan(0);
   expect(scripts).toEqual(expect.arrayContaining([...called, "verify", "verify:quick"]));
 });

@@ -12,9 +12,9 @@ change it here too, or point the test at the installed file.
 
 ## The version
 
-`package.json` has the version. `bun run version X.Y.Z` writes it there and to `src-tauri/tauri.conf.json`,
-`src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`; `bun run version` prints it, and fails when a copy differs;
-`bun run version --check vX.Y.Z` is what CI runs on a tag. Three plain numbers only.
+`package.json` has the version. `npm run version -- X.Y.Z` writes it there and to `package-lock.json`,
+`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`; `npm run version` prints it, and fails when a copy differs;
+`npm run version -- --check vX.Y.Z` is what CI runs on a tag. Three plain numbers only.
 
 ## Jobs
 
@@ -69,8 +69,8 @@ replaced by what the runner has or by a script, because no commit for them could
 | Reference | Here |
 | --- | --- |
 | dtolnay/rust-toolchain@nightly | `rustup toolchain install`, with `rust-toolchain.toml` (stable) |
-| oven-sh/setup-bun, latest | `scripts/install-bun.sh`: bun 1.4.5 from npm's registry, checksum-verified |
-| tauri-apps/tauri-action | `bun run tauri build` |
+| Its JavaScript runtime and package manager, latest | `scripts/install-node.sh`: the Node of `.node-version`, with npm, from nodejs.org, checksum-verified |
+| tauri-apps/tauri-action | `npm run tauri -- build` |
 | actions/setup-java, android-actions/setup-android | The runner's Temurin 17 and Android SDK |
 | softprops/action-gh-release | `gh release` |
 
@@ -90,13 +90,13 @@ quoting.
   push. Every other job needs `config`.
 - Publishing: `PUBLISH_RELEASES` gates the GitHub releases, `altool` and the TestFlight notes. In the reference the release
   jobs have no condition, so a push to the main branch tries both.
-- A tag must equal the version in the repository (`bun run version --check`, in `config`). The reference rewrites
+- A tag must equal the version in the repository (`npm run version -- --check`, in `config`). The reference rewrites
   `tauri.conf.json` from the tag in each build job; here the tagged commit is what is built.
 - Removed: the ONNX Runtime steps (`download-ort.sh`, the Android `jniLibs` copy, the `ORT_*` variables) and
   delete-older-releases.
 - Odin: every build job runs `scripts/setup.sh`, which now covers Windows (version and checksum from MDK's
   `scripts/install-odin.sh`). `.gitattributes` keeps the shell scripts' line endings on Windows.
-- `bun install --frozen-lockfile`; `bun run tauri`, which sets MDK's build environment, instead of `bunx tauri`; `--ci` on
+- `npm ci`; `npm run tauri`, which sets MDK's build environment, instead of `npx tauri`; `--ci` on
   the mobile commands.
 - The action versions: checkout v6 (reference v4), upload-artifact v7 (v4), download-artifact v8 (v4); see Actions.
 - Secrets are decoded into `$RUNNER_TEMP`, with `umask 077` (not the macOS profile, which is copied into the app and must be
@@ -107,7 +107,7 @@ quoting.
 ### `build-desktop`
 
 - macOS x64 is added to the matrix, built on the arm64 runner: MDK pins no Odin compiler for x64 Macs.
-- `bun run tauri build --no-sign`, with `CI=true`, instead of tauri-action; no GitHub token in the build's environment.
+- `npm run tauri -- build --no-sign`, with `CI=true`, instead of tauri-action; no GitHub token in the build's environment.
 - Windows: the build sets `OPENSSL_SRC_PERL` to the runner's Strawberry Perl. SQLCipher's OpenSSL runs plain `perl`
   otherwise, which in Git Bash is Git's own, and OpenSSL's `Configurations/windows-checker.pm` refuses that one because its
   paths have forward slashes. The reference builds through tauri-action, not in bash. macOS and Linux keep their own Perl.
@@ -141,7 +141,7 @@ quoting.
 
 - Runs only when its secrets and variables exist.
 - Order: the project is generated, and its icons fixed, before the certificate is imported. The reference does it after.
-  `bun run icons` puts our icons in the generated project.
+  `npm run icons` puts our icons in the generated project.
 - Certificate import: `-T /usr/bin/codesign` instead of `-A`, so that only `codesign` may use the key and not every program.
   `set-key-partition-list` has `-s` (signing keys only).
 - Profile: Xcode's folder gets a link to the file in `$RUNNER_TEMP`, not a copy, and the profile's plist goes through a file
@@ -186,27 +186,30 @@ quoting.
 
 ### Release skill
 
-- `bun run version` instead of hand edits; it also changes `Cargo.lock`. `bun run verify` runs before the commit.
+- `npm run version` instead of hand edits; it also changes `package-lock.json` and `Cargo.lock`. `npm run verify` runs before the commit.
 - A release branch, merged by a person, instead of a push to `main`; the tag goes on the merged commit, after
-  `bun run version --check`. Pushed tags are never moved and nothing is forced.
+  `npm run version -- --check`. Pushed tags are never moved and nothing is forced.
 - A separate question before the push and before the tag. The second says what the tag starts, and whether it publishes.
 - The version is given without `v`. The first release is the version in `package.json`, not always `v0.1.0`.
 - `CHANGELOG.md` is made when it is missing, and the entry goes above the newest one instead of after line 6.
 
 ## What was run
 
-On this Mac (Apple silicon, 2026-12-01), as the jobs run it:
+On this Mac (Apple silicon, 2026-12-01). Unless a row says "with npm", it ran before #904, when
+another package manager started the same scripts.
 
 | Command | Result |
 | --- | --- |
-| `bun run build` | Passed, in `bun run verify` and in each build below |
-| `bun run tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign` | Passed, again with the runtime of #202: `.app` 57.94 MiB, `.dmg` 23.51 MiB |
-| `bun run tauri ios init --ci`, `bun run icons` | Passed |
-| `bun run tauri ios build --ci --no-sign --target aarch64-sim` | Passed, again with the runtime of #202: `peoples.chat.app` |
-| `bun run tauri android init --ci` | Passed, with NDK 29.0.14206865 |
-| `bun run tauri android build --ci --debug --apk --target aarch64` | Passed, with JDK 21: `app-universal-debug.apk`. The first try failed in OpenSSL (`aarch64-linux-android-ranlib: command not found`); `scripts/with-tools.ts` now names the NDK's `llvm-ranlib`. Run before #203, #206 and #202 were merged; not repeated since (the command was refused in the sandbox) |
+| `npm run build` | Passed, in `npm run verify` (with npm) and in each build below |
+| `npm run tauri -- build --target aarch64-apple-darwin --bundles app,dmg --no-sign` | Passed, again with the runtime of #202: `.app` 57.94 MiB, `.dmg` 23.51 MiB |
+| `npm run tauri -- ios init --ci` | Passed |
+| `npm run icons` | Passed, with npm. `icon.icns` gets other bytes |
+| `npm run tauri -- ios build --debug --target aarch64-sim --ci` | Passed, with npm, also in Xcode's build phase |
+| `npm run tauri -- ios build --ci --no-sign --target aarch64-sim` | Passed, again with the runtime of #202: `peoples.chat.app` |
+| `npm run tauri -- android init --ci` | Passed, with NDK 29.0.14206865 |
+| `npm run tauri -- android build --ci --debug --apk --target aarch64` | Passed, with JDK 21: `app-universal-debug.apk`. The first try failed in OpenSSL (`aarch64-linux-android-ranlib: command not found`); `scripts/with-tools.ts` now names the NDK's `llvm-ranlib`. Run before #203, #206 and #202 were merged; not repeated since (the command was refused in the sandbox) |
 | `scripts/setup.sh` | Passed (macOS branch) |
-| `bun run version`, and `--check` with a right and a wrong tag | Passed, and refused the wrong one |
+| `npm run version`, and `-- --check` with a right and a wrong tag | Passed, and refused the wrong one; with npm |
 
 Not run:
 
@@ -214,8 +217,8 @@ Not run:
 | --- | --- |
 | The workflow itself, actionlint | No GitHub here, and actionlint is not installed. The test parses the YAML and runs `bash -n` on every step |
 | `rustup toolchain install`, `rustup target add`, `xcodegen`, `brew install imagemagick`, `magick`, `ditto` | Not allowed in the factory's sandbox |
-| `scripts/install-bun.sh` | Same; the checksums are npm's published ones and the test checks its syntax |
-| `bun run tauri build --target x86_64-apple-darwin --no-sign` | Tried: the Rust target is not installed here, and `rustup` is not allowed. That the x64 app compiles with the arm64 Odin is unproven |
-| The Linux and Windows builds, the Windows branches of the scripts | No such machine here. The test runs the `Build Tauri app` step as on Windows in this Mac's bash, with a stand-in for bun; that OpenSSL then builds is unproven |
-| `bun run tauri android build --ci --target aarch64` (release) | Runs on tags only, on Linux |
+| `scripts/install-node.sh` | Same; the checksums are nodejs.org's published ones, and the test runs it with stand-ins for the programs it calls |
+| `npm run tauri -- build --target x86_64-apple-darwin --no-sign` | Tried: the Rust target is not installed here, and `rustup` is not allowed. That the x64 app compiles with the arm64 Odin is unproven |
+| The Linux and Windows builds, the Windows branches of the scripts | No such machine here. The test runs the `Build Tauri app` step as on Windows in this Mac's bash, with a stand-in for npm; that OpenSSL then builds is unproven |
+| `npm run tauri -- android build --ci --target aarch64` (release) | Runs on tags only, on Linux |
 | Signing, `altool`, TestFlight notes against Apple, `gh release` | Need secrets or GitHub. The notes script is tested against a fake server, the signing edit on the generated project |

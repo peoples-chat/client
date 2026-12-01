@@ -170,20 +170,22 @@ describe("the command", () => {
 
   it("goes through with-tools.ts, and each platform has one in package.json", () => {
     expect(read("scripts/dev.ts")).toContain('"scripts/with-tools.ts"');
-    for (const platform of ["desktop", "ios", "android"]) expect(scripts[`dev:${platform}`]).toBe(`bun scripts/dev.ts ${platform}`);
+    for (const platform of ["desktop", "ios", "android"]) expect(scripts[`dev:${platform}`]).toBe(`node scripts/dev.ts ${platform}`);
   });
 
-  it("takes one device, and Tauri's options after --", () => {
+  it("takes one device, and Tauri's options after --, with or without npm, which leaves the -- out", () => {
     expect(parseArguments([])).toEqual({ device: undefined, extra: [] });
     expect(parseArguments(["iPhone 17", "--", "--no-watch"])).toEqual({ device: "iPhone 17", extra: ["--no-watch"] });
     expect(() => parseArguments(["iPhone", "17"])).toThrow('a name with spaces needs quotes: "iPhone 17"');
-    expect(() => parseArguments(["--release"])).toThrow("options for Tauri come after --");
+    expect(parseArguments(["iPhone 17", "--no-watch"])).toEqual({ device: "iPhone 17", extra: ["--no-watch"] });
+    expect(parseArguments(["--release"])).toEqual({ device: undefined, extra: ["--release"] });
+    expect(parseArguments(["--", "--release", "--", "--locked"])).toEqual({ device: undefined, extra: ["--release", "--", "--locked"] });
   });
 });
 
 describe("what is missing", () => {
   const cases: [string, string, System, string][] = [
-    ["the packages", "desktop", computer({ missing: ["@tauri-apps/cli"] }), "Run `bun install`"],
+    ["the packages", "desktop", computer({ missing: ["@tauri-apps/cli"] }), "Run `npm install`"],
     ["cargo", "desktop", computer({ missing: ["cargo"] }), "cargo is missing"],
     ["Odin", "desktop", computer({ missing: ["odin"] }), "Run `scripts/setup.sh`"],
     ["a Mac", "ios", computer({ platform: "linux" }), "needs a Mac"],
@@ -205,7 +207,7 @@ describe("what is missing", () => {
   });
 
   it("is one line on the terminal, and exit code 1", () => {
-    const { status, stderr, stdout } = spawnSync("bun", ["scripts/dev.ts", "phone"], { encoding: "utf8" });
+    const { status, stderr, stdout } = spawnSync(process.execPath, ["scripts/dev.ts", "phone"], { encoding: "utf8" });
     expect([status, stdout]).toEqual([1, ""]);
     expect(stderr).toMatch(/^dev: usage: .*\n$/);
   });
@@ -223,7 +225,7 @@ it("is the only thing that starts a simulator or an emulator", () => {
 
 it("docs/development.md names every command and every tool", () => {
   const docs = read("docs/development.md");
-  for (const text of ["bun run dev`", "bun run dev:desktop", "bun run dev:ios", "bun run dev:android", "scripts/setup.sh", "rustup target add aarch64-apple-ios-sim", "rustup target add aarch64-linux-android", "JAVA_HOME", "NDK_HOME", "ANDROID_HOME", "1420"]) {
+  for (const text of ["npm run dev`", "npm run dev:desktop", "npm run dev:ios", "npm run dev:android", "scripts/setup.sh", "rustup target add aarch64-apple-ios-sim", "rustup target add aarch64-linux-android", "JAVA_HOME", "NDK_HOME", "ANDROID_HOME", "1420"]) {
     expect(docs).toContain(text);
   }
   expect(read("README.md")).toContain("docs/development.md");

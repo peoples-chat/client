@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs the app with live reload: `bun scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]`.
+// Runs the app with live reload: `node scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]`.
 // It checks the tools, chooses a device and starts `tauri … dev` through with-tools.ts. See docs/development.md.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -111,7 +111,7 @@ export function chooseAndroid(devices: AndroidDevice[], avds: string[], wanted?:
   if (ready.length === 1) return undefined;
   if (ready.length > 1) {
     const list = ready.map(({ model, serial }) => `  ${model} (${serial})`).join("\n");
-    throw new DevError(`more than one Android device is connected. Name one, as in \`bun run dev:android "Pixel 9"\`, or disconnect the others:\n${list}`);
+    throw new DevError(`more than one Android device is connected. Name one, as in \`npm run dev:android "Pixel 9"\`, or disconnect the others:\n${list}`);
   }
   const other = devices[0];
   if (other) {
@@ -129,7 +129,7 @@ export function chooseAndroid(devices: AndroidDevice[], avds: string[], wanted?:
 
 function checkCommon(system: System) {
   if (!system.exists(join(system.root, "node_modules/@tauri-apps/cli/package.json"))) {
-    throw new DevError("the packages are not installed. Run `bun install`.");
+    throw new DevError("the packages are not installed. Run `npm install`.");
   }
   if (!system.which("cargo")) throw new DevError("cargo is missing. Install Rust with rustup: https://rustup.rs");
   const odin = system.env.ODIN ?? join(system.root, ".tools/odin", system.platform === "win32" ? "odin.exe" : "odin");
@@ -231,22 +231,21 @@ export async function plan(platform: string, device: string | undefined, extra: 
   } else if (platform === "android") {
     result = planAndroid(system, device, extra);
   } else {
-    throw new DevError("usage: bun scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]");
+    throw new DevError("usage: node scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]");
   }
   // Tauri would show whatever answers there, such as the front end of another checkout.
   if (!(await system.portFree(port))) {
-    throw new DevError(`port ${port} is in use, probably by another \`bun run dev\`. Stop that one first.`);
+    throw new DevError(`port ${port} is in use, probably by another \`npm run dev\`. Stop that one first.`);
   }
   return result;
 }
 
-/** `[device] [-- …]`. bun passes the `--` on. */
+/** `[device] [-- …]`. npm leaves out the `--`, so Tauri's options start at the first dash. */
 export function parseArguments(args: string[]): { device?: string; extra: string[] } {
-  const dashes = args.indexOf("--");
-  const own = dashes < 0 ? args : args.slice(0, dashes);
-  const extra = dashes < 0 ? [] : args.slice(dashes + 1);
+  const dash = args.findIndex((arg) => arg.startsWith("-"));
+  const own = dash < 0 ? args : args.slice(0, dash);
+  const extra = dash < 0 ? [] : args.slice(args[dash] === "--" ? dash + 1 : dash);
   if (own.length > 1) throw new DevError(`one device at a time, and a name with spaces needs quotes: "${own.join(" ")}".`);
-  if (own[0]?.startsWith("-")) throw new DevError(`options for Tauri come after --, as in \`-- ${own[0]}\`.`);
   return { device: own[0] || undefined, extra };
 }
 
@@ -286,7 +285,7 @@ async function main() {
   const { device, extra } = parseArguments(args);
   const { command, env, note } = await plan(platform, device, extra, system);
   console.log(`dev: ${platform} on ${note}`);
-  const child = spawn("bun", [join(system.root, "scripts/with-tools.ts"), "bunx", "tauri", ...command], {
+  const child = spawn(process.execPath, [join(system.root, "scripts/with-tools.ts"), process.execPath, join(system.root, "node_modules/@tauri-apps/cli/tauri.js"), ...command], {
     cwd: system.root,
     env: { ...process.env, ...env },
     stdio: "inherit",

@@ -1,7 +1,7 @@
 # Two-client tests
 
 Tests in which two or more installations of the back end talk over a relay on this machine. No public relay, no platform
-keychain, no account of anybody. `bun run verify` runs them.
+keychain, no account of anybody. `npm run verify` runs them.
 
 | File | What it holds |
 | --- | --- |
@@ -10,7 +10,7 @@ keychain, no account of anybody. `bun run verify` runs them.
 | `src-tauri/tests/support/mod.rs` | `scenario`, `wait_until`, `group_of_two` |
 | `src-tauri/tests/two_clients.rs` | The tests |
 
-To run them alone: `bun run cargo test --manifest-path src-tauri/Cargo.toml --test two_clients`.
+To run them alone: `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test two_clients`.
 
 ## Writing one
 
@@ -43,4 +43,4 @@ async fn a_message_arrives() {
   before that.
 - The relay takes 1,000 events a minute and answers with at most 500 events for a filter; it says so in its information
   document. MDK holds a group's live messages while it cannot read that document.
-- Run cargo through `bun run cargo`: MDK's debug build needs the larger thread stack it sets.
+- Run cargo through `npm run cargo`: MDK's debug build needs the larger thread stack it sets.

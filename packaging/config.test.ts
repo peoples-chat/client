@@ -131,19 +131,23 @@ describe("the waiting CI jobs", () => {
     expect(runners).toEqual(["ubuntu-24.04", "ubuntu-24.04-arm", "windows-latest"]);
   });
 
-  it("use the bun and the Linux packages of the active workflow", () => {
-    const bun = active.match(/bun-version: (\S+)/)?.[1];
-    expect(bun).toBeTruthy();
-    expect([...jobs.matchAll(/bun-version: (\S+)/g)].map((match) => match[1])).toEqual([bun, bun]);
+  it("use the Node of .node-version and the Linux packages of the active workflow", () => {
+    const node = (text: string) => [...text.matchAll(/node-version\S*: (\S+)/g)].map((match) => match[1]);
+    expect(read(".node-version")).toMatch(/^\d+\.\d+\.\d+\n$/);
+    expect(jobs.match(/uses: actions\/setup-node@/g)).toHaveLength(2);
+    expect(node(jobs)).toEqual([".node-version", ".node-version"]);
+    // The active workflow is the foreman's: wherever it names a Node, it is this one.
+    expect(new Set([...node(jobs), ...node(active)])).toEqual(new Set([".node-version"]));
     const packages = active.match(/apt-get install -y (.*)/)?.[1];
     expect(packages).toBeTruthy();
     expect(jobs).toContain(`apt-get install -y ${packages}`);
   });
 
   it("verify, build and open the packages in each job, and hold no secret", () => {
-    expect(jobs.match(/bun run verify$/gm)).toHaveLength(2);
-    expect(jobs.match(/bun run tauri build --ci/g)).toHaveLength(2);
-    expect(jobs.match(/bun packaging\/smoke\.ts/g)).toHaveLength(2);
+    expect(jobs.match(/npm ci$/gm)).toHaveLength(2);
+    expect(jobs.match(/npm run verify$/gm)).toHaveLength(2);
+    expect(jobs.match(/npm run tauri -- build --ci/g)).toHaveLength(2);
+    expect(jobs.match(/node packaging\/smoke\.ts/g)).toHaveLength(2);
     expect(jobs).toMatch(/^permissions:\n {2}contents: read$/m);
     expect(jobs).not.toContain("secrets.");
   });

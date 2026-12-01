@@ -9,14 +9,14 @@ A second `tauri android init` is not needed. It keeps the files that exist, and 
 | `app/src/main/res/xml/` | What backups leave out, the network rules, what may be shared with the camera. The same |
 | `app/src/debug/` | Debug builds only: unencrypted traffic to this machine, strict memory checks |
 | `app/build.gradle.kts` | SDK and NDK versions. Tauri supplies the app's version |
-| `app/src/main/res/mipmap-*` | The launcher icon, put there by `bun run icons` |
+| `app/src/main/res/mipmap-*` | The launcher icon, put there by `npm run icons` |
 | `buildSrc/` | Tauri's: the Gradle task that compiles Rust |
 
 `src/android-project.test.ts` checks the project. A new permission goes there too, with the feature that uses it.
 
 ## Building for the emulator
 
-No signing key is needed. Once per machine: `bun install`, `scripts/setup.sh` (Odin),
+No signing key is needed. Once per machine: `npm install`, `scripts/setup.sh` (Odin),
 `rustup target add aarch64-linux-android`, the Android SDK with platform 37, and JDK 17 or later. Then set
 
 - `ANDROID_HOME` to the SDK,
@@ -24,17 +24,17 @@ No signing key is needed. Once per machine: `bun install`, `scripts/setup.sh` (O
 - `JAVA_HOME` to the JDK.
 
 ```sh
-bun run tauri android build --ci --debug --apk --target aarch64
+npm run tauri -- android build --ci --debug --apk --target aarch64
 ```
 
 The APK is `app/build/outputs/apk/universal/debug/app-universal-debug.apk`. It carries the debug key every Android SDK
 makes for itself, so an emulator installs it. On an Intel computer the emulator needs `x86_64` in both commands.
 
 MDK compiles Odin for Android with the NDK and with `opt` and `llc` of the Rust toolchain (`llvm-tools`, in
-`rust-toolchain.toml`). Gradle calls `bun tauri`, the script in `package.json`, which sets `ODIN`, `RUST_MIN_STACK` and the
+`rust-toolchain.toml`). Gradle calls `npm run tauri`, the script in `package.json`, which sets `ODIN`, `RUST_MIN_STACK` and the
 NDK's `ranlib`.
 
-`bun run tauri android dev` on an emulator reaches the dev server through `adb reverse`. A server at any other address,
+`npm run tauri -- android dev` on an emulator reaches the dev server through `adb reverse`. A server at any other address,
 as with `--host`, is refused: `network_security_config.xml` of the debug build allows this machine only.
 
 ## Where the data is

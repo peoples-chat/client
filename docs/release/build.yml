@@ -45,14 +45,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          bash scripts/install-bun.sh "$RUNNER_TEMP/bun"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$RUNNER_TEMP/node"
 
       - name: Check that a release tag is the version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: bun scripts/version.ts --check "$GITHUB_REF_NAME"
+        run: node scripts/version.ts --check "$GITHUB_REF_NAME"
 
       - name: Look for secrets and variables
         id: config
@@ -116,18 +115,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang xdg-utils
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          destination="$RUNNER_TEMP/bun"
+          destination="$RUNNER_TEMP/node"
           if [[ "$RUNNER_OS" == Windows ]]; then destination="$(cygpath -u "$destination")"; fi
-          bash scripts/install-bun.sh "$destination"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$destination"
 
       - name: Install Odin
         run: bash scripts/setup.sh
 
       - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
@@ -143,7 +141,7 @@ jobs:
           # OpenSSL (in SQLCipher) refuses the Perl of Git Bash, which is first on PATH in this shell. Unset elsewhere:
           # an empty value would be run as the command.
           if [[ "$RUNNER_OS" == Windows ]]; then export OPENSSL_SRC_PERL='C:\Strawberry\perl\bin\perl.exe'; fi
-          bun run tauri build --target "$TARGET" --no-sign
+          npm run tauri -- build --target "$TARGET" --no-sign
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -178,16 +176,15 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-apple-darwin
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          bash scripts/install-bun.sh "$RUNNER_TEMP/bun"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$RUNNER_TEMP/node"
 
       - name: Install Odin
         run: bash scripts/setup.sh
 
       - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
@@ -198,7 +195,7 @@ jobs:
       - name: Build Tauri app (Apple Silicon)
         env:
           CI: "true"
-        run: bun run tauri build --target aarch64-apple-darwin --bundles app --no-sign
+        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign
 
       - name: Import Apple certificates
         env:
@@ -328,16 +325,15 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-apple-ios
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          bash scripts/install-bun.sh "$RUNNER_TEMP/bun"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$RUNNER_TEMP/node"
 
       - name: Install Odin
         run: bash scripts/setup.sh
 
       - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Install ImageMagick
         run: brew install imagemagick
@@ -349,8 +345,8 @@ jobs:
 
       - name: Initialize iOS project
         run: |
-          bun run tauri ios init --ci
-          bun run icons
+          npm run tauri -- ios init --ci
+          npm run icons
 
       - name: Strip alpha from generated iOS icons
         run: |
@@ -406,14 +402,14 @@ jobs:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           PP_NAME: ${{ steps.profile.outputs.name }}
         run: |
-          bun scripts/ios-signing.ts
+          node scripts/ios-signing.ts
           cd src-tauri/gen/apple
           xcodegen generate
 
       - name: Build iOS app for App Store
         env:
           APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
-        run: bun run tauri ios build --ci --export-method app-store-connect
+        run: npm run tauri -- ios build --ci --export-method app-store-connect
 
       - name: Find the IPA
         id: ipa
@@ -474,7 +470,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           export APPLE_API_KEY_PATH="$RUNNER_TEMP/private_keys/AuthKey_$APPLE_API_KEY_ID.p8"
-          bun scripts/testflight-notes.ts
+          node scripts/testflight-notes.ts
 
       - name: Clean up keychain, profile and keys
         if: always()
@@ -504,16 +500,15 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-apple-ios-sim
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          bash scripts/install-bun.sh "$RUNNER_TEMP/bun"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$RUNNER_TEMP/node"
 
       - name: Install Odin
         run: bash scripts/setup.sh
 
       - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
@@ -522,11 +517,11 @@ jobs:
 
       - name: Initialize iOS project
         run: |
-          bun run tauri ios init --ci
-          bun run icons
+          npm run tauri -- ios init --ci
+          npm run icons
 
       - name: Build iOS app for the simulator
-        run: bun run tauri ios build --ci --no-sign --target aarch64-sim
+        run: npm run tauri -- ios build --ci --no-sign --target aarch64-sim
 
       - name: Pack the app
         run: ditto -c -k --keepParent src-tauri/gen/apple/build/arm64-sim/peoples.chat.app "$RUNNER_TEMP/peoples.chat-ios-simulator.zip"
@@ -571,16 +566,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
 
-      - name: Set up Bun
+      - name: Set up Node
         run: |
-          bash scripts/install-bun.sh "$RUNNER_TEMP/bun"
-          echo "$RUNNER_TEMP/bun" >> "$GITHUB_PATH"
+          bash scripts/install-node.sh "$RUNNER_TEMP/node"
 
       - name: Install Odin
         run: bash scripts/setup.sh
 
       - name: Install frontend dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Rust cache
         uses: swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
@@ -590,11 +584,11 @@ jobs:
       # Debug builds carry the debug key every Android SDK makes for itself, so they can be installed.
       - name: Build Android debug APK
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        run: bun run tauri android build --ci --debug --apk --target aarch64
+        run: npm run tauri -- android build --ci --debug --apk --target aarch64
 
       - name: Build Android app (unsigned)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: bun run tauri android build --ci --target aarch64
+        run: npm run tauri -- android build --ci --target aarch64
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

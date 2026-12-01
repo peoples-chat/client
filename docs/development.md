@@ -2,21 +2,21 @@
 
 | Command | What runs |
 | --- | --- |
-| `bun run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
-| `bun run dev:desktop` | The app on this computer |
-| `bun run dev:ios` | The app in an iOS simulator (Mac only) |
-| `bun run dev:android` | The app on a connected Android phone, or in an emulator |
+| `npm run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
+| `npm run dev:desktop` | The app on this computer |
+| `npm run dev:ios` | The app in an iOS simulator (Mac only) |
+| `npm run dev:android` | The app on a connected Android phone, or in an emulator |
 
 All have live reload: a change in `src/` shows at once. The last three also rebuild and restart the app when Rust changes.
 Stop them with Ctrl-C. They are development builds with the real back end. The simulator and the emulator stay open.
 
 The three are `scripts/dev.ts`. It checks the tools below, chooses the device, and starts Tauri with the environment MDK's
 build needs (`scripts/with-tools.ts`). A missing tool is one line that says what to install. Options for Tauri come after
-`--`, as in `bun run dev:ios "iPhone 17" -- --no-watch`.
+`--`, as in `npm run dev:ios "iPhone 17" -- --no-watch`.
 
 ## What to install
 
-For everything: [bun](https://bun.sh), then `bun install` in the checkout. That is enough for `bun run dev`.
+For everything: [Node](https://nodejs.org) 24 or later, which has npm (CI uses the version in `.node-version`), then `npm install` in the checkout. That is enough for `npm run dev`.
 
 For the app, also [rustup](https://rustup.rs) (it installs the toolchain in `rust-toolchain.toml` by itself) and
 `scripts/setup.sh`, which puts the Odin compiler in `.tools/`. The first build takes many minutes, the next ones less.
@@ -36,8 +36,8 @@ Studio's usual folder, the second the project's NDK version in it, and the third
 ### iOS simulator
 
 ```sh
-bun run dev:ios                    # an iPhone that is running, else one with the newest iOS
-bun run dev:ios "iPhone 16"        # by name, or by identifier
+npm run dev:ios                    # an iPhone that is running, else one with the newest iOS
+npm run dev:ios "iPhone 16"        # by name, or by identifier
 xcrun simctl list devices available
 ```
 
@@ -48,8 +48,8 @@ command's first line.
 ### Android
 
 ```sh
-bun run dev:android                # the one connected, else the first emulator
-bun run dev:android "Pixel_9"      # by name
+npm run dev:android                # the one connected, else the first emulator
+npm run dev:android "Pixel_9"      # by name
 adb devices -l
 emulator -list-avds
 ```
@@ -62,7 +62,7 @@ the dev server through `adb reverse`, over the cable. The debug build refuses a 
 
 ## A real iPhone
 
-Not set up, and `bun run dev:ios` only chooses simulators. It needs, from a person with the Apple account:
+Not set up, and `npm run dev:ios` only chooses simulators. It needs, from a person with the Apple account:
 
 1. A developer team, in `APPLE_DEVELOPMENT_TEAM` (its identifier) or chosen in Xcode.
 2. The app id `chat.peoples.app` and the App Group `group.chat.peoples.app` registered to that team, or other ones in
@@ -70,7 +70,7 @@ Not set up, and `bun run dev:ios` only chooses simulators. It needs, from a pers
 3. An Apple Development certificate on this Mac, and the phone in Developer Mode, paired and trusted.
 4. `rustup target add aarch64-apple-ios`.
 
-Then `bun run tauri ios dev --open` opens the project in Xcode, to run from there. Nothing of this was tried. Don't commit a team
+Then `npm run tauri -- ios dev --open` opens the project in Xcode, to run from there. Nothing of this was tried. Don't commit a team
 or a profile. Store builds sign differently: [release/README.md](release/README.md).
 
 ## Usual failures
@@ -78,16 +78,16 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | What you see | What to do |
 | --- | --- |
 | `dev: …` | It says what to do. Nothing was started |
-| `port 1420 is in use` | Another `bun run dev` runs, maybe in another checkout. Tauri would show that one's front end |
-| Odin is not found, or a stack overflow in OpenMLS | The build was not started through the scripts. Use `bun run …`, not `bunx tauri`. From Xcode or Android Studio: start it with `bun run tauri ios dev --open` or `android dev --open` |
-| `bunx tauri` fetches an old package | `bun install` first |
-| The simulator's build fails in "Build Rust Code" | The cause is above that line, in cargo's output. In Xcode `bun` must be in the `PATH` |
+| `port 1420 is in use` | Another `npm run dev` runs, maybe in another checkout. Tauri would show that one's front end |
+| Odin is not found, or a stack overflow in OpenMLS | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
+| `npx tauri` fetches an old package | `npm install` first |
+| The simulator's build fails in "Build Rust Code" | The cause is above that line, in cargo's output. In Xcode `npm` and `node` must be in the `PATH` |
 | White or black page in the app | The dev server is not reachable. Look for Vite's error in the same terminal. A VPN or firewall can be in the way |
 | `No application knows how to open URL devices://…` | Only the simulator's window did not open. The app runs; look with `xcrun simctl io booted screenshot screen.png`, or open Simulator from Xcode |
 | `No code signing certificates found` | Nothing to do: a simulator needs none |
 | The first start in a simulator takes minutes | A simulator with a new iOS prepares itself once |
 | `unauthorized`, or no device | Unlock the phone, accept "Allow USB debugging", try another cable |
-| `aarch64-linux-android-ranlib: command not found` | `NDK_HOME` was unset and the build not started with `bun run dev:android`. Set it |
+| `aarch64-linux-android-ranlib: command not found` | `NDK_HOME` was unset and the build not started with `npm run dev:android`. Set it |
 | Changed `src-tauri/gen/apple/project.yml`, and nothing changed | See [its README](../src-tauri/gen/apple/README.md) |
 | Files under `src-tauri/gen/` show in `git status` after a run | Restore them with `git checkout src-tauri/gen`, unless you meant the change |
 

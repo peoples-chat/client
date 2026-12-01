@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { exportOptions, signProject } from "../scripts/ios-signing";
 import { setNotes, token } from "../scripts/testflight-notes";
 import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } from "../scripts/version";
@@ -14,7 +15,7 @@ import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } fr
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("the version", () => {
-  const files = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"];
+  const files = ["package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"];
   let root: string;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "peoples-chat-version-"));
@@ -31,14 +32,14 @@ describe("the version", () => {
   it("is changed everywhere, and nothing else is", () => {
     const old = readVersion(root);
     expect(main(root, ["98.76.54"])).toBe("98.76.54");
-    expect(Object.values(readVersions(root))).toEqual(Array(4).fill("98.76.54"));
+    expect(Object.values(readVersions(root))).toEqual(Array(5).fill("98.76.54"));
     for (const file of files) {
       const before = read(file).split("\n");
       const after = read(join(root, file)).split("\n");
       const changed = after.filter((line, index) => line !== before[index]);
       expect(after.length).toBe(before.length);
-      expect(changed).toHaveLength(1);
-      expect(changed[0]?.replace("98.76.54", old)).toBe(before[after.indexOf(changed[0] ?? "")]);
+      expect(changed).toHaveLength(file === "package-lock.json" ? 2 : 1);
+      for (const line of changed) expect(line.replace("98.76.54", old)).toBe(before[after.indexOf(line)]);
     }
     expect(JSON.parse(read(join(root, "package.json"))).dependencies).toEqual(JSON.parse(read("package.json")).dependencies);
   });
@@ -60,6 +61,12 @@ describe("the version", () => {
     const path = join(root, "src-tauri/Cargo.toml");
     writeFileSync(path, read(path).replace(/^version = ".*"/m, 'version = "9.9.9"'));
     expect(() => readVersion(root)).toThrow("src-tauri/Cargo.toml has 9.9.9");
+  });
+
+  it("reports both versions of package-lock.json when they differ", () => {
+    const path = join(root, "package-lock.json");
+    writeFileSync(path, read(path).replace(/^ {2}"version": ".*"/m, '  "version": "9.9.9"'));
+    expect(() => readVersion(root)).toThrow("package-lock.json has 9.9.9 and ");
   });
 
   it("must match the release tag", () => {
@@ -91,12 +98,7 @@ interface Workflow {
 
 describe("build.yml", () => {
   const source = read("docs/release/build.yml");
-  // Node has no YAML parser; bun has.
-  const workflow = JSON.parse(
-    execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file('docs/release/build.yml').text())))"], {
-      encoding: "utf8",
-    }),
-  ) as Workflow;
+  const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
   const steps = Object.entries(jobs).flatMap(([name, { steps }]) => steps.map((step) => ({ job: name, ...step })));
@@ -128,17 +130,17 @@ describe("build.yml", () => {
   });
 
   it("builds OpenSSL with Strawberry Perl on Windows, and leaves Perl alone elsewhere", () => {
-    // The step's own script, with a `bun` that prints what it was given.
+    // The step's own script, with an `npm` that prints what it was given.
     const step = job("build-desktop").steps.find(({ name }) => name === "Build Tauri app");
-    const bun = 'bun() { echo "$* perl=${OPENSSL_SRC_PERL-unset}"; }\n';
+    const npm = 'npm() { echo "$* perl=${OPENSSL_SRC_PERL-unset}"; }\n';
     const env = { ...process.env, TARGET: "the-target" } as NodeJS.ProcessEnv;
     delete env.OPENSSL_SRC_PERL;
     const run = (os: string) =>
-      execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", `${bun}${step?.run}`], {
+      execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", `${npm}${step?.run}`], {
         encoding: "utf8",
         env: { ...env, RUNNER_OS: os },
       }).trim();
-    const build = "run tauri build --target the-target --no-sign";
+    const build = "run tauri -- build --target the-target --no-sign";
     expect(run("Windows")).toBe(`${build} perl=C:\\Strawberry\\perl\\bin\\perl.exe`);
     for (const os of ["macOS", "Linux"]) expect(run(os)).toBe(`${build} perl=unset`);
     expect(read("docs/release/README.md")).toContain("`OPENSSL_SRC_PERL`");
@@ -208,11 +210,11 @@ describe("build.yml", () => {
 
   it("calls only scripts that exist", () => {
     const called = steps.flatMap(({ run }) => [...(run ?? "").matchAll(/scripts\/[\w-]+\.(?:sh|ts)/g)].map(([path]) => path));
-    expect(called).toEqual(expect.arrayContaining(["scripts/install-bun.sh", "scripts/setup.sh", "scripts/ios-signing.ts"]));
+    expect(called).toEqual(expect.arrayContaining(["scripts/install-node.sh", "scripts/setup.sh", "scripts/ios-signing.ts"]));
     for (const path of new Set(called)) expect(read(path)).toContain("SPDX-License-Identifier: AGPL-3.0-only");
     const scripts = JSON.parse(read("package.json")).scripts;
     for (const { run } of steps) {
-      for (const [, name] of (run ?? "").matchAll(/bun run ([\w:]+)/g)) expect(scripts).toHaveProperty([name as string]);
+      for (const [, name] of (run ?? "").matchAll(/npm run ([\w:]+)/g)) expect(scripts).toHaveProperty([name as string]);
     }
   });
 
@@ -222,7 +224,7 @@ describe("build.yml", () => {
       const result = spawnSync("bash", ["-n"], { input: run.replace(/\$\{\{.*?\}\}/g, "x"), encoding: "utf8" });
       expect([job, name, result.stderr]).toEqual([job, name, ""]);
     }
-    for (const path of ["scripts/setup.sh", "scripts/install-bun.sh"]) {
+    for (const path of ["scripts/setup.sh", "scripts/install-node.sh"]) {
       expect(spawnSync("bash", ["-n", path], { encoding: "utf8" }).stderr).toBe("");
     }
   });
@@ -231,9 +233,9 @@ describe("build.yml", () => {
 it("the release skill asks before it commits, pushes or tags, and uses the version script", () => {
   const skill = read("docs/release/release-skill.md");
   expect(skill).toMatch(/^---\nname: release\n/);
-  for (const text of ["bun run version", "CHANGELOG.md", "RELEASE_NOTES.txt", "noise-migration"]) expect(skill).toContain(text);
+  for (const text of ["npm run version", "CHANGELOG.md", "RELEASE_NOTES.txt", "noise-migration"]) expect(skill).toContain(text);
   // A question stands between the preparation and each push.
-  const order = ["git switch -c release/", "`bun run version X.Y.Z`", "**Ask: push the branch?**", "git push -u origin release/", "**Ask: tag and push the tag?**", "git tag vX.Y.Z <commit>", "git push origin v"];
+  const order = ["git switch -c release/", "`npm run version -- X.Y.Z`", "**Ask: push the branch?**", "git push -u origin release/", "**Ask: tag and push the tag?**", "git tag vX.Y.Z <commit>", "git push origin v"];
   const places = order.map((text) => skill.indexOf(text));
   expect(places).not.toContain(-1);
   expect(places).toEqual([...places].sort((a, b) => a - b));

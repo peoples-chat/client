@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs a command with the environment MDK's build needs: `bun scripts/with-tools.ts <command> [arguments]`.
+// Runs a command with the environment MDK's build needs: `node scripts/with-tools.ts [NAME=value] <command> [arguments]`.
 // The package.json scripts use it, and scripts/cargo.sh (tauri.conf.json's `build.runner`) uses it to call cargo.
+import { spawn } from "node:child_process";
+import { constants } from "node:os";
 import { join } from "node:path";
 
-const root = join(import.meta.dir, "..");
+const root = join(import.meta.dirname, "..");
 const odin = join(root, ".tools", "odin", process.platform === "win32" ? "odin.exe" : "odin");
 
 const env: Record<string, string | undefined> = { ...process.env };
@@ -21,13 +23,23 @@ if (env.NDK_HOME) {
   }
 }
 
-const [command, ...args] = process.argv.slice(2);
+const words = process.argv.slice(2);
+// npm runs the package.json scripts with cmd.exe on Windows, which cannot set a variable for one command.
+for (let set = /^(\w+)=(.*)$/s.exec(words[0] ?? ""); set; set = /^(\w+)=(.*)$/s.exec(words[0] ?? "")) {
+  env[set[1] as string] = set[2];
+  words.shift();
+}
+const [command, ...args] = words;
 if (!command) {
-  console.error("usage: bun scripts/with-tools.ts <command> [arguments]");
+  console.error("usage: node scripts/with-tools.ts [NAME=value] <command> [arguments]");
   process.exit(2);
 }
 // Windows cannot start a .sh file itself; run it from Git Bash, whose bash is then first on PATH.
-const run = process.platform === "win32" && command.endsWith(".sh") ? ["bash", command] : [command];
-const child = Bun.spawn([...run, ...args], { env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+const [program, ...first] = process.platform === "win32" && command.endsWith(".sh") ? ["bash", command] : [command];
+const child = spawn(program as string, [...first, ...args], { env, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
-process.exit(await child.exited);
+child.on("error", (error) => {
+  console.error(`with-tools: ${error.message}`);
+  process.exit(127);
+});
+child.on("exit", (code, signal) => process.exit(code ?? 128 + (signal ? constants.signals[signal] : 0)));

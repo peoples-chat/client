@@ -23,7 +23,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 
 ### 2. Determine current version and suggest the next
 
-- Current version: `bun run version`. It prints the version in `package.json` and fails when another file differs; stop
+- Current version: `npm run version`. It prints the version in `package.json` and fails when another file differs; stop
   and report if it does.
 - Latest release tag: `git tag --list 'v[0-9]*' --sort=-v:refname` (not `dev-*` tags). With none, suggest the current
   version as the first release.
@@ -58,13 +58,13 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 ### 4. Branch, version, changelog
 
 - `git switch -c release/vX.Y.Z origin/noise-migration`
-- `bun run version X.Y.Z`. It changes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+- `npm run version -- X.Y.Z`. It changes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
   `src-tauri/Cargo.lock`. Never edit those by hand.
 - Insert the entry in `CHANGELOG.md` above the newest one, with a blank line between. If there is no `CHANGELOG.md`, make
   one with the heading `# Changelog`.
 - Write the entry without its `##` heading to `RELEASE_NOTES.txt`, replacing what was there. CI puts it in TestFlight's
   "What to Test".
-- Run `bun run verify`. Stop if it fails.
+- Run `npm run verify`. Stop if it fails.
 - Show the person `git diff`.
 
 ### 5. Commit and push the branch
@@ -72,7 +72,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 - **Ask: push the branch?** Name the branch, the version and the remote.
 - Only after a yes:
   ```sh
-  git add CHANGELOG.md RELEASE_NOTES.txt package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+  git add CHANGELOG.md RELEASE_NOTES.txt package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
   git commit -m "Update CHANGELOG for vX.Y.Z"
   git push -u origin release/vX.Y.Z
   ```
@@ -81,7 +81,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 ### 6. Tag the merged commit
 
 - When it is merged: `git fetch origin`, and find the commit on `origin/noise-migration` that has the changelog entry.
-- Check it: `git switch --detach <commit>`, then `bun run version --check vX.Y.Z`. CI refuses a tag that isn't the version.
+- Check it: `git switch --detach <commit>`, then `npm run version -- --check vX.Y.Z`. CI refuses a tag that isn't the version.
 - **Ask: tag and push the tag?** Say the commit, the tag, and what the tag starts: builds for every platform; signed store
   builds when their secrets are set; and, when the repository variable `PUBLISH_RELEASES` is `true`, a public GitHub
   release and store uploads. `gh variable get PUBLISH_RELEASES` tells which; if it cannot be read, say so.
@@ -98,4 +98,4 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 - A git command fails: show the error and stop.
 - The tag exists on the remote: show the error and suggest the next version. Never move or delete a pushed tag, and never
   push with force.
-- A version check fails: fix it on a branch with `bun run version`, not by changing the tag.
+- A version check fails: fix it on a branch with `npm run version`, not by changing the tag.
