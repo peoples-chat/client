@@ -140,7 +140,8 @@ export const chats = (({ subscriptions, runtime, groups, seedChats }: FakeContex
   groups.onChange((accountIdHex, change) => {
     const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === change.groupIdHex);
     if (change.created) chatsOf(accountIdHex).push({ ...change.created });
-    if (known) {
+    if (known && change.removed) chatsOf(accountIdHex).splice(chatsOf(accountIdHex).indexOf(known), 1);
+    else if (known) {
       applyChange(known, change);
       const answered = known.preview.type === "invitation" && !known.row.pendingConfirmation;
       if (answered) known.preview = { type: known.row.lastMessage ? "message" : "empty" };

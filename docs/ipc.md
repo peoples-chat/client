@@ -20,6 +20,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `chats` | Windows over the chat list, queries, pins, mutes, unread marks, archive: see [chats.md](chats.md) |
 | `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
 | `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
+| `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `mutations`, `polls` | Edits, deletions, reactions, search, disappearing messages; polls: see [mutations.md](mutations.md) |
@@ -40,6 +41,7 @@ main thread.
 | `accountsChanged` | `{ list }` | The accounts changed: see [accounts.md](accounts.md) |
 | `accountScopeChanged` | `{ scope }` | A change of accounts changed the active one |
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
+| `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | Messages disappeared: see [mutations.md](mutations.md) |
 | `pushRegistrationFailed`, `pushStatusChanged` | `{}` | See [push](../plugins/push/README.md) |
 | `runtimeStateChanged` | `{ state }` | The runtime's state changed: see [runtime.md](runtime.md) |

@@ -2,7 +2,7 @@
 
 `src-tauri/src/groups/` has the groups' types and the checks before a change; `src-tauri/src/commands/groups.rs` the
 commands. They are a layer over `marmot-app`, which keeps the groups. Leaving, ending and recovering a group is the area
-`group_lifecycle`.
+`group_lifecycle`, see [group-lifecycle.md](group-lifecycle.md). Every change runs in its `performGroupChange`.
 
 | File | What it holds |
 | --- | --- |

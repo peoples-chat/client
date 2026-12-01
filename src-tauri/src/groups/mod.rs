@@ -2,6 +2,7 @@
 //! Groups: what they are on the wire, and what a member may do in them. The commands are in commands/groups.rs. See
 //! docs/groups.md.
 
+pub(crate) mod lifecycle;
 mod record;
 mod results;
 pub(crate) mod rules;

@@ -480,13 +480,13 @@ fn account_ids(member_refs: &[String]) -> Result<Vec<String>, CommandError> {
 }
 
 /// An open runtime and the account a command is for.
-struct Asked {
-    lease: RuntimeLease<OpenRuntime>,
+pub(super) struct Asked {
+    pub(super) lease: RuntimeLease<OpenRuntime>,
     scope: Arc<AccountScope>,
 }
 
 impl Asked {
-    fn to_read(
+    pub(super) fn to_read(
         scope_id: U64Text,
         runtime: &AppRuntime,
         session: &SessionState,
@@ -498,7 +498,7 @@ impl Asked {
 
     /// What the user asked for brings a suspended runtime back. The scope is asked for after that, which can take a
     /// while: the account may have been switched since.
-    async fn to_change(
+    pub(super) async fn to_change(
         scope_id: U64Text,
         runtime: &AppRuntime,
         session: &SessionState,
@@ -508,7 +508,7 @@ impl Asked {
         Ok(Self { lease, scope })
     }
 
-    fn account(&self) -> &str {
+    pub(super) fn account(&self) -> &str {
         &self.scope.account().account_ref
     }
 
@@ -530,7 +530,7 @@ impl Asked {
     }
 
     /// Refuses a change by what the group is now. `rule` gets the group's id in lowercase hex.
-    async fn check(
+    pub(super) async fn check(
         &self,
         group_id: &GroupId,
         rule: impl FnOnce(&GroupManagementState, &str) -> Result<(), CommandError>,
@@ -539,7 +539,7 @@ impl Asked {
         Ok(rule(&state, &hex::encode(group_id.as_slice()))?)
     }
 
-    async fn changed(
+    pub(super) async fn changed(
         &self,
         group_id: &GroupId,
         summary: marmot_app::SendSummary,
@@ -552,4 +552,4 @@ impl Asked {
 // Not in this folder: every file here is an area.
 #[cfg(test)]
 #[path = "../groups/command_tests.rs"]
-mod command_tests;
+pub(crate) mod command_tests;

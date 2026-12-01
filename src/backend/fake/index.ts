@@ -78,7 +78,7 @@ export function createFakeBackend(
   });
   const subscriptions = createFakeSubscriptions(runtime);
   const accounts = createFakeAccounts(emit, subscriptions);
-  const groups = createFakeGroups();
+  const groups = createFakeGroups((updated) => emit("groupStateUpdated", updated));
   const conversations = createFakeConversations(subscriptions, groups);
   const onboarding = createFakeOnboarding(subscriptions);
 
@@ -157,6 +157,8 @@ export function createFakeBackend(
       if (!held) for (const release of released) release();
     },
     setMemberStatus: groups.setMemberStatus,
+    setGroupLifecycle: groups.setGroupLifecycle,
+    setQuarantinedGroups: groups.setQuarantinedGroups,
     setOnboarding: onboarding.setOnboarding,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,

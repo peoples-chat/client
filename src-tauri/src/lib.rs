@@ -60,6 +60,7 @@ pub fn run() {
             #[cfg(not(feature = "push"))]
             push::leave_out(app.handle());
             mutations::sweep::launch(app.handle());
+            groups::lifecycle::events::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

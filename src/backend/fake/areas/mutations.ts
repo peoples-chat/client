@@ -163,10 +163,13 @@ export const mutations = ((context: FakeContext) => {
     },
 
     async retryGroupConvergence(scopeId: string, groupIdHex: string) {
-      return inChat<SendSummary>(scopeId, groupIdHex, true, (_, __, known) =>
+      return inChat<SendSummary>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
+        if (!known) return runtimeError("not found");
+        const parked = groups.of(accountIdHex).some((one) => one.groupIdHex === group && one.lifecycle.convergenceParked);
+        if (parked) groups.setGroupLifecycle(accountIdHex, group, { convergenceParked: false });
         // What the fake sends is published by itself, so nothing is pending.
-        known ? ok({ ...summaryOf(""), published: 0, messageIds: [] }) : runtimeError("not found"),
-      );
+        return ok({ ...summaryOf(""), published: 0, messageIds: [] });
+      });
     },
 
     async messageReactions(scopeId: string, groupIdHex: string, messageIdHex: string) {

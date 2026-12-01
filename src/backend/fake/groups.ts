@@ -4,11 +4,17 @@
 // The groups of the fake's accounts. Every account has its own: nobody else sees a change.
 import type {
   ChatListRow,
+  DisbandRequest,
+  GroupChangeNotDelivered,
+  GroupCommitDelivery,
   GroupConversationSnapshot,
   GroupManagementState,
   GroupMemberDetails,
+  GroupPendingCommit,
   GroupRecord,
+  GroupRecoveryStatus,
   MemberResolutionStatus,
+  QuarantinedGroup,
 } from "../backend";
 import { type FakeChat, newChat } from "./chats";
 import { fakePeople } from "./fixtures";
@@ -29,7 +35,49 @@ export interface FakeGroup {
   avatarUrl: string | null;
   imageHashHex: string | null;
   epoch: number;
+  lifecycle: FakeGroupLifecycle;
 }
+
+/** Where a group stands between being left, ended and recovered. */
+export interface FakeGroupLifecycle {
+  /** The account asked to leave, and that is not over. */
+  leaveRequestedAtMs: number | null;
+  leaveBlocked: boolean;
+  disbandingEnabled: boolean;
+  disbandingBlockers: string[];
+  disbanding: boolean;
+  disbandRequest: DisbandRequest | null;
+  disbanded: boolean;
+  catchingUp: boolean;
+  convergenceParked: boolean;
+  delivery: GroupCommitDelivery | null;
+  pendingCommit: GroupPendingCommit | null;
+  notDelivered: GroupChangeNotDelivered[];
+  recovery: Omit<GroupRecoveryStatus, "groupIdHex">;
+}
+
+const healthy: FakeGroupLifecycle = {
+  leaveRequestedAtMs: null,
+  leaveBlocked: false,
+  disbandingEnabled: false,
+  disbandingBlockers: [],
+  disbanding: false,
+  disbandRequest: null,
+  disbanded: false,
+  catchingUp: false,
+  convergenceParked: false,
+  delivery: null,
+  pendingCommit: null,
+  notDelivered: [],
+  recovery: {
+    automaticRecoveryFailed: false,
+    pendingReinvites: 0,
+    failedReinvites: 0,
+    rejoinInvitations: [],
+    historyMayBeIncomplete: false,
+    historyNoticeIds: [],
+  },
+};
 
 /** What the chat list and the conversation show of a change. */
 export interface FakeGroupChange {
@@ -39,15 +87,23 @@ export interface FakeGroupChange {
   title?: string | undefined;
   /** The chat, when it is new. */
   created?: FakeChat;
+  /** The chat is gone from this device. */
+  removed?: true;
 }
 
 /** What tests do with groups. */
 export interface FakeGroups {
   /** What becomes of somebody who is to be added. At first all can be but the last of `fakePeople`. */
   setMemberStatus(accountIdHex: string, status: MemberResolutionStatus): void;
+  /** Changes where a group of an account stands, and tells the front end. */
+  setGroupLifecycle(accountIdHex: string, groupIdHex: string, change: Partial<FakeGroupLifecycle>): void;
+  /** The groups of an account that could not be opened, and whether a retry opens one. */
+  setQuarantinedGroups(accountIdHex: string, groups: (QuarantinedGroup & { recovers?: boolean })[]): void;
 }
 
 export interface FakeGroupState extends FakeGroups {
+  quarantined(accountIdHex: string): (QuarantinedGroup & { recovers?: boolean })[];
+  remove(accountIdHex: string, groupIdHex: string): void;
   of(accountIdHex: string): FakeGroup[];
   statusOf(accountIdHex: string): MemberResolutionStatus;
   create(accountIdHex: string, group: Pick<FakeGroup, "name" | "memberIds"> & Partial<FakeGroup>): FakeChat;
@@ -56,7 +112,10 @@ export interface FakeGroupState extends FakeGroups {
   onChange(handler: (accountIdHex: string, change: FakeGroupChange) => void): void;
 }
 
-export function createFakeGroups(): FakeGroupState {
+export function createFakeGroups(
+  emitUpdated: (updated: { accountIdHex: string; groupIdHex: string }) => void = () => {},
+): FakeGroupState {
+  const quarantined = new Map<string, (QuarantinedGroup & { recovers?: boolean })[]>();
   const accounts = new Map<string, FakeGroup[]>();
   const statuses = new Map<string, MemberResolutionStatus>([[fakePeople.at(-1)?.accountIdHex ?? "", "missingKeyPackage"]]);
   const handlers: ((accountIdHex: string, change: FakeGroupChange) => void)[] = [];
@@ -72,8 +131,23 @@ export function createFakeGroups(): FakeGroupState {
     for (const handler of handlers) handler(accountIdHex, change);
   };
 
-  return {
+  const state: FakeGroupState = {
     of,
+    setGroupLifecycle(accountIdHex, groupIdHex, change) {
+      const group = of(accountIdHex).find((known) => known.groupIdHex === groupIdHex);
+      if (!group) throw new Error("the account has no such group");
+      state.change(accountIdHex, groupIdHex, { lifecycle: { ...group.lifecycle, ...change } });
+      emitUpdated({ accountIdHex, groupIdHex });
+    },
+    setQuarantinedGroups: (accountIdHex, groups) => void quarantined.set(accountIdHex, groups),
+    quarantined: (accountIdHex) => quarantined.get(accountIdHex) ?? [],
+    remove(accountIdHex, groupIdHex) {
+      accounts.set(
+        accountIdHex,
+        of(accountIdHex).filter((group) => group.groupIdHex !== groupIdHex),
+      );
+      tell(accountIdHex, { groupIdHex, row: {}, removed: true });
+    },
     setMemberStatus: (accountIdHex, status) => void statuses.set(accountIdHex, status),
     statusOf: (accountIdHex) => statuses.get(accountIdHex) ?? "selected",
     onChange: (handler) => void handlers.push(handler),
@@ -98,6 +172,12 @@ export function createFakeGroups(): FakeGroupState {
         avatarUrl: after.avatarUrl,
         pendingConfirmation: after.invited,
         selfMembership: after.membership,
+        leaveRequestPending: after.lifecycle.leaveRequestedAtMs !== null,
+        leaveRequestedAtMs: after.lifecycle.leaveRequestedAtMs,
+        leaveBlocked: after.lifecycle.leaveBlocked,
+        lifecycleState: lifecycleStateOf(after),
+        disbanding: after.lifecycle.disbanding,
+        disbandRequest: after.lifecycle.disbandRequest,
         // The chat list's own archiving stays.
         ...(after.archived && !before.archived ? { archived: true } : {}),
       };
@@ -106,7 +186,10 @@ export function createFakeGroups(): FakeGroupState {
       return after;
     },
   };
+  return state;
 }
+
+const lifecycleStateOf = (group: FakeGroup): GroupManagementState["lifecycleState"] => (group.lifecycle.disbanded ? "disbanded" : "stable");
 
 const plain = (groupIdHex: string, accountIdHex: string): FakeGroup => ({
   groupIdHex,
@@ -122,6 +205,7 @@ const plain = (groupIdHex: string, accountIdHex: string): FakeGroup => ({
   avatarUrl: null,
   imageHashHex: null,
   epoch: 1,
+  lifecycle: healthy,
 });
 
 const names = seedProfiles();
@@ -182,12 +266,12 @@ export function recordOf(group: FakeGroup): GroupRecord {
     pendingConfirmation: group.invited,
     unrecoverable: false,
     selfMembership: group.membership,
-    leaveRequestPending: false,
-    leaveRequestedAtMs: null,
-    leaveBlocked: false,
-    disbanding: false,
-    disbandRequest: null,
-    disbanded: false,
+    leaveRequestPending: group.lifecycle.leaveRequestedAtMs !== null,
+    leaveRequestedAtMs: group.lifecycle.leaveRequestedAtMs,
+    leaveBlocked: group.lifecycle.leaveBlocked,
+    disbanding: group.lifecycle.disbanding,
+    disbandRequest: group.lifecycle.disbandRequest,
+    disbanded: group.lifecycle.disbanded,
     welcomerAccountIdHex: group.welcomer,
     viaWelcomeMessageIdHex: null,
   };
@@ -209,7 +293,9 @@ export function membersOf(group: FakeGroup, accountIdHex: string, localIds: stri
 
 export function managementOf(group: FakeGroup, accountIdHex: string): GroupManagementState {
   const isMember = group.memberIds.includes(accountIdHex) && group.membership === "member";
-  const usable = isMember && !group.invited;
+  const { lifecycle } = group;
+  const leaving = lifecycle.leaveRequestedAtMs !== null;
+  const usable = isMember && !group.invited && !lifecycle.disbanding && !lifecycle.disbanded;
   const isSelfAdmin = isMember && group.adminIds.includes(accountIdHex);
   const isLastAdmin = isSelfAdmin && group.adminIds.length === 1;
   return {
@@ -217,19 +303,20 @@ export function managementOf(group: FakeGroup, accountIdHex: string): GroupManag
     isSelfAdmin,
     isLastAdmin,
     canInvite: usable && isSelfAdmin,
-    canLeave: usable && !(isLastAdmin && group.memberIds.length > 1),
+    canLeave: usable && !leaving && !isLastAdmin,
     requiresSelfDemoteBeforeLeave: false,
-    leaveRequestPending: false,
-    leaveRequestedAtMs: null,
-    leaveBlocked: false,
-    canCancelLeave: false,
-    lifecycleState: "stable",
-    disbandingEnabled: false,
-    disbanding: false,
-    canEnableDisbanding: usable && isSelfAdmin,
-    canDisband: false,
-    disbandingBlockers: [],
-    disbandRequest: null,
+    leaveRequestPending: leaving,
+    leaveRequestedAtMs: lifecycle.leaveRequestedAtMs,
+    leaveBlocked: lifecycle.leaveBlocked,
+    canCancelLeave: leaving && lifecycle.leaveBlocked,
+    lifecycleState: lifecycleStateOf(group),
+    disbandingEnabled: lifecycle.disbandingEnabled,
+    disbanding: lifecycle.disbanding,
+    canEnableDisbanding:
+      usable && isSelfAdmin && !lifecycle.disbandingEnabled && lifecycle.disbandingBlockers.length === 0,
+    canDisband: usable && isSelfAdmin && lifecycle.disbandingEnabled,
+    disbandingBlockers: lifecycle.disbandingBlockers,
+    disbandRequest: lifecycle.disbandRequest,
     memberActions: group.memberIds.map((id) => {
       const isAdmin = group.adminIds.includes(id);
       const others = usable && isSelfAdmin && id !== accountIdHex;
@@ -253,16 +340,16 @@ export function snapshotOf(group: FakeGroup, accountIdHex: string, localIds: str
       mlsState: {
         groupIdHex: group.groupIdHex,
         protocolProfile: "current",
-        lifecycleState: "stable",
+        lifecycleState: lifecycleStateOf(group),
         epoch: String(group.epoch),
         memberCount: group.memberIds.length,
         unrecoverable: false,
         requiredAppComponents: [],
-        disbandingEnabled: false,
-        disbanding: false,
-        disbandingBlockers: [],
-        disbandRequest: null,
-        convergenceParked: false,
+        disbandingEnabled: group.lifecycle.disbandingEnabled,
+        disbanding: group.lifecycle.disbanding,
+        disbandingBlockers: group.lifecycle.disbandingBlockers,
+        disbandRequest: group.lifecycle.disbandRequest,
+        convergenceParked: group.lifecycle.convergenceParked,
       },
     },
     managementState: managementOf(group, accountIdHex),

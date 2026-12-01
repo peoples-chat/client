@@ -10,7 +10,7 @@
 use cgka_traits::{StorageError, error::EngineError};
 use marmot_account::AccountHomeError;
 use marmot_app::{AppError, ChatListWindowError, ConversationOpenError, ConversationWindowError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::ipc::{U64Text, saturating_u32};
@@ -19,7 +19,7 @@ use crate::ipc::{U64Text, saturating_u32};
 macro_rules! payload {
     ($(#[$meta:meta])* $name:ident from $native:path { $($(#[$variant_meta:meta])* $variant:ident = $label:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
         #[serde(rename_all = "camelCase")]
         pub enum $name { $($(#[$variant_meta])* $variant),+ }
 

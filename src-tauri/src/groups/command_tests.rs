@@ -38,16 +38,16 @@ const STRANGER: &str = "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b9
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==";
 
 /// Accounts on one relay and in one runtime, and the app's state around them.
-struct Kit {
+pub(crate) struct Kit {
     _app_data: tempfile::TempDir,
-    relay: relay::TestRelay,
+    pub(crate) relay: relay::TestRelay,
     _turn: tokio::sync::MutexGuard<'static, ()>,
-    owner: AppRuntime,
+    pub(crate) owner: AppRuntime,
     app: App<MockRuntime>,
 }
 
 impl Kit {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let turn = TURN.lock().await;
         let relay = relay::TestRelay::start().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
@@ -70,7 +70,7 @@ impl Kit {
     }
 
     /// A published account.
-    async fn account(&self) -> ScopeAccount {
+    pub(crate) async fn account(&self) -> ScopeAccount {
         let relays = vec![TransportEndpoint(self.relay.url().to_owned())];
         let runtime = self.owner.lease().expect("lease").runtime.clone();
         let account = runtime
@@ -92,17 +92,17 @@ impl Kit {
     }
 
     /// Makes an account the active one.
-    async fn activate(&self, account: &ScopeAccount) -> U64Text {
+    pub(crate) async fn activate(&self, account: &ScopeAccount) -> U64Text {
         let session = self.session();
         let scope = session.activate(session.request(), account.clone()).await;
         scope.expect("activate").id().wire()
     }
 
-    fn runtime(&self) -> State<'_, AppRuntime> {
+    pub(crate) fn runtime(&self) -> State<'_, AppRuntime> {
         self.app.state()
     }
 
-    fn session(&self) -> State<'_, SessionState> {
+    pub(crate) fn session(&self) -> State<'_, SessionState> {
         self.app.state()
     }
 
@@ -119,7 +119,7 @@ impl Kit {
     }
 
     /// A group of the active account with people who can all be added.
-    async fn group(&self, scope: U64Text, members: &[&str]) -> String {
+    pub(crate) async fn group(&self, scope: U64Text, members: &[&str]) -> String {
         let result = self.create(scope, "Club", members, json!({})).await;
         result
             .expect("create")
@@ -128,7 +128,11 @@ impl Kit {
             .group_id_hex
     }
 
-    async fn snapshot(&self, scope: U64Text, group: &str) -> GroupConversationSnapshot {
+    pub(crate) async fn snapshot(
+        &self,
+        scope: U64Text,
+        group: &str,
+    ) -> GroupConversationSnapshot {
         let (runtime, session) = (self.runtime(), self.session());
         group_conversation_snapshot(scope, group.into(), runtime, session)
             .await
@@ -157,7 +161,7 @@ impl Kit {
         remove_members(scope, group.into(), refs(members), runtime, session).await
     }
 
-    async fn promote(
+    pub(crate) async fn promote(
         &self,
         scope: U64Text,
         group: &str,
@@ -186,7 +190,7 @@ impl Kit {
         self_demote_admin(scope, group.into(), runtime, session).await
     }
 
-    async fn rename(
+    pub(crate) async fn rename(
         &self,
         scope: U64Text,
         group: &str,
@@ -239,7 +243,11 @@ impl Kit {
         existing_direct_conversation(scope, person.into(), runtime, session).await
     }
 
-    async fn accept(&self, scope: U64Text, group: &str) -> Result<GroupRecord, OpenError> {
+    pub(crate) async fn accept(
+        &self,
+        scope: U64Text,
+        group: &str,
+    ) -> Result<GroupRecord, OpenError> {
         settled(|| accept_group_invite(scope, group.into(), self.runtime(), self.session())).await
     }
 
@@ -252,7 +260,7 @@ impl Kit {
     }
 
     /// Waits for an invitation to arrive, and until the account's worker has the group: its row is there before.
-    async fn invited(&self, account: &ScopeAccount, group: &str) {
+    pub(crate) async fn invited(&self, account: &ScopeAccount, group: &str) {
         let runtime = self.owner.lease().expect("lease").runtime.clone();
         let id = group_id_from_hex(group).expect("an id");
         let arrives = async {
@@ -270,7 +278,7 @@ impl Kit {
 }
 
 /// Calls again while a sync holds the account's worker, which refuses before it changed anything.
-async fn settled<T, F>(call: impl Fn() -> F) -> Result<T, OpenError>
+pub(crate) async fn settled<T, F>(call: impl Fn() -> F) -> Result<T, OpenError>
 where
     T: serde::Serialize,
     F: Future<Output = Result<T, OpenError>>,
@@ -292,11 +300,11 @@ fn refs(members: &[&str]) -> Vec<String> {
     members.iter().map(|id| (*id).to_owned()).collect()
 }
 
-fn wire(value: impl serde::Serialize) -> Value {
+pub(crate) fn wire(value: impl serde::Serialize) -> Value {
     serde_json::to_value(value).expect("serialise")
 }
 
-fn code<T>(result: Result<T, OpenError>) -> Value {
+pub(crate) fn code<T>(result: Result<T, OpenError>) -> Value {
     wire(result.err().expect("refused"))["code"].clone()
 }
 

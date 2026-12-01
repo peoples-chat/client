@@ -22,7 +22,7 @@ import { findPerson } from "./people";
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const invalidIdentity = fail({ code: "InvalidIdentity", details: "invalid Nostr public key" });
 
-const published: SendSummary = {
+export const published: SendSummary = {
   published: 1,
   messageIds: ["0".repeat(64)],
   acceptDisposition: "published",
@@ -364,7 +364,7 @@ function memberOf(group: FakeGroup, memberRef: string): string | CommandError {
 }
 
 /** As `group_id_from_hex` in src-tauri/src/ids.rs. */
-function parsed(groupIdHex: string): string | CommandError {
+export function parsed(groupIdHex: string): string | CommandError {
   const id = groupIdHex.trim().toLowerCase();
   if (id === "") return { code: "InvalidHex", details: "group id must not be empty" };
   if (id.length > 2048) return { code: "InvalidHex", details: "group id exceeds 1024 bytes" };

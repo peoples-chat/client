@@ -228,7 +228,8 @@ export function createFakeConversations(
   groups.onChange((accountIdHex, change) => {
     const known = of(accountIdHex, change.groupIdHex);
     if (change.created) accounts.get(accountIdHex)?.set(change.groupIdHex, opened(change.created, accountIdHex));
-    if (known) applyChange(known, change);
+    if (change.removed) accounts.get(accountIdHex)?.delete(change.groupIdHex);
+    else if (known) applyChange(known, change);
     for (const handler of handlers) handler(accountIdHex, change.groupIdHex);
   });
 

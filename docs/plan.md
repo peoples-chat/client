@@ -70,7 +70,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #219 #227
 - [x] **#229** Groups: core commands
   <br>rust-core, M; needs #220
-- [ ] **#230** Group lifecycle: core commands
+- [x] **#230** Group lifecycle: core commands
   <br>rust-core, M; needs #229
 - [ ] **#231** New group flow and requests
   <br>frontend, M; needs #228 #229

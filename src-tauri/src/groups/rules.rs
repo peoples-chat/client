@@ -124,7 +124,7 @@ fn would_remove_last_admin(group_id_hex: &str) -> CommandError {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::chats::GroupLifecycleState;
 
@@ -134,7 +134,7 @@ mod tests {
     const CLEO: &str = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
 
     /// A group of everybody in `members`, who are admins or not. The first one is the account.
-    fn state(members: &[(&str, bool)]) -> GroupManagementState {
+    pub(crate) fn state(members: &[(&str, bool)]) -> GroupManagementState {
         let is_self_admin = members[0].1;
         let admins = members.iter().filter(|(_, is_admin)| *is_admin).count();
         GroupManagementState {

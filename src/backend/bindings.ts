@@ -126,6 +126,68 @@ export const commands = {
 	installedCustomEmoji: (scopeId: U64Text, options?: InvokeOptions) => typedError<InstalledCustomEmoji_Serialize[], OpenError>(__TAURI_INVOKE("installed_custom_emoji", { scopeId }, options)),
 	/**  Reads and checks the stored picture of an installed emoji, for the web view. Never the network. */
 	readInstalledCustomEmoji: (scopeId: U64Text, coordinate: string, shortcode: string, options?: InvokeOptions) => typedError<InstalledCustomEmojiAsset_Serialize, OpenError>(__TAURI_INVOKE("read_installed_custom_emoji", { scopeId, coordinate, shortcode }, options)),
+	/**
+	 *  Asks to leave. An admin may have to step down first (`AdminCannotSelfRemove`). The request outlives the app: when this
+	 *  fails, read the group before another attempt.
+	 */
+	leaveGroup: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("leave_group", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Takes back a leave that cannot finish because the account is the last admin, on this device only. `LeaveNotBlocked`
+	 *  in any other state.
+	 */
+	cancelLeave: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_leave", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Removes everything of a group from this device without leaving it: messages, and what it needs to take part. Only an
+	 *  invitation made later brings it back. False: it was forgotten already. Close its windows first.
+	 */
+	forgetGroupLocal: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("forget_group_local", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Removes a group's messages and its row from this device without leaving it. What comes for the group later can bring
+	 *  the row back. False: there was nothing. Close its windows first.
+	 */
+	deleteGroupLocal: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("delete_group_local", { scopeId, groupIdHex }, options)),
+	/**  Makes a group one that can be ended. */
+	enableGroupDisbanding: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupMutationResult_Serialize, OpenError>(__TAURI_INVOKE("enable_group_disbanding", { scopeId, groupIdHex }, options)),
+	/**  Ends a group for everybody, for good. The answer says that it was asked for: the group's state says when it has ended. */
+	disbandGroup: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<DisbandRequest, OpenError>(__TAURI_INVOKE("disband_group", { scopeId, groupIdHex }, options)),
+	/**  Removes the record of a request to end the group that failed. False: there was none. */
+	acknowledgeDisbandFailure: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("acknowledge_disband_failure", { scopeId, groupIdHex }, options)),
+	/**
+	 *  After `GroupCatchingUp`, when the user accepts that the change can split the group: admits one attempt, also one that
+	 *  fails. False: the group is not catching up.
+	 */
+	acknowledgeGroupCatchingUp: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("acknowledge_group_catching_up", { scopeId, groupIdHex }, options)),
+	/**
+	 *  After `GroupCommitUndelivered`, when the user accepts that some members may not follow: admits one attempt, and
+	 *  dismisses every relay's refusal for good. False: there was nothing owed or refused.
+	 */
+	acknowledgeGroupCommitUndelivered: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("acknowledge_group_commit_undelivered", { scopeId, groupIdHex }, options)),
+	/**
+	 *  The account's change that not every relay of the group has: the oldest that one refused, or else that one is owed.
+	 *  No event says when it arrived: ask again while it is shown.
+	 */
+	groupCommitDelivery: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupCommitDelivery_Serialize | null, OpenError>(__TAURI_INVOKE("group_commit_delivery", { scopeId, groupIdHex }, options)),
+	/**  The account's changes that were given up, oldest first, each until it is acknowledged. */
+	groupChangesNotDelivered: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupChangeNotDelivered_Serialize[], OpenError>(__TAURI_INVOKE("group_changes_not_delivered", { scopeId, groupIdHex }, options)),
+	/**  The group's change that is not confirmed yet. No event says when it is: ask again while it is shown. */
+	groupPendingCommit: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupPendingCommit_Serialize | null, OpenError>(__TAURI_INVOKE("group_pending_commit", { scopeId, groupIdHex }, options)),
+	/**  Removes one of the changes that were given up, once the user has seen it. False: there is no such one. */
+	acknowledgeChangeNotDelivered: (scopeId: U64Text, groupIdHex: string, commitIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("acknowledge_change_not_delivered", { scopeId, groupIdHex, commitIdHex }, options)),
+	/**
+	 *  Whether the group could be brought back in step, and the invitations to replace this device's copy. Read it again
+	 *  after `groupStateUpdated`.
+	 */
+	groupRecoveryStatus: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupRecoveryStatus, OpenError>(__TAURI_INVOKE("group_recovery_status", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Replaces this device's copy of the group by the invited one, which the user agreed to having seen who invites. Takes
+	 *  the offer's id and token as they were shown.
+	 */
+	confirmGroupRejoin: (scopeId: U64Text, welcomeIdHex: string, localStateToken: string, options?: InvokeOptions) => typedError<GroupRecoveryStatus, OpenError>(__TAURI_INVOKE("confirm_group_rejoin", { scopeId, welcomeIdHex, localStateToken }, options)),
+	declineGroupRejoin: (scopeId: U64Text, welcomeIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("decline_group_rejoin", { scopeId, welcomeIdHex }, options)),
+	/**  The stored groups that could not be opened. */
+	quarantinedGroups: (scopeId: U64Text, options?: InvokeOptions) => typedError<QuarantinedGroup[], OpenError>(__TAURI_INVOKE("quarantined_groups", { scopeId }, options)),
+	/**  Tries to open one of them again, which destroys nothing. True: it is a chat again. `UnknownGroup`: it is not one of them. */
+	retryHydrateQuarantinedGroup: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("retry_hydrate_quarantined_group", { scopeId, groupIdHex }, options)),
 	/**  Looks up the people picked so far, so that creating the group is faster. Reserves nothing: creating looks again. */
 	prewarmGroupMemberKeyPackages: (scopeId: U64Text, memberRefs: string[], options?: InvokeOptions) => typedError<MemberKeyPackagePrewarmSummary, OpenError>(__TAURI_INVOKE("prewarm_group_member_key_packages", { scopeId, memberRefs }, options)),
 	/**
@@ -442,6 +504,8 @@ export const events = {
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
+	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
+	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
@@ -1856,6 +1920,87 @@ export type FollowAvailability_Serialize = {
 	source: FollowAvailabilitySource,
 };
 
+/**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */
+export type GroupChangeNotDelivered = GroupChangeNotDelivered_Serialize | GroupChangeNotDelivered_Deserialize;
+
+/**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */
+export type GroupChangeNotDelivered_Deserialize = {
+	groupIdHex: string,
+	/**  What `acknowledgeChangeNotDelivered` takes. */
+	commitIdHex: string,
+	/**  For a change that waited. */
+	queuedIntentIdHex?: string | null,
+	/**  Such as `update_group_data`. */
+	intentKind: string,
+	/**  `not_delivered`, `event_too_large` or `refused`. */
+	reason: string,
+	/**  When it was given up, in Unix seconds. */
+	at: number,
+};
+
+/**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */
+export type GroupChangeNotDelivered_Serialize = {
+	groupIdHex: string,
+	/**  What `acknowledgeChangeNotDelivered` takes. */
+	commitIdHex: string,
+	/**  For a change that waited. */
+	queuedIntentIdHex: string | null,
+	/**  Such as `update_group_data`. */
+	intentKind: string,
+	/**  `not_delivered`, `event_too_large` or `refused`. */
+	reason: string,
+	/**  When it was given up, in Unix seconds. */
+	at: number,
+};
+
+/**  A change of the account's that not every relay of the group has. Members who read only the others may not follow. */
+export type GroupCommitDelivery = GroupCommitDelivery_Serialize | GroupCommitDelivery_Deserialize;
+
+/**  A change of the account's that not every relay of the group has. Members who read only the others may not follow. */
+export type GroupCommitDelivery_Deserialize = {
+	groupIdHex: string,
+	/**  MDK goes on sending it to these. */
+	owedRelayUrls: string[],
+	relayCount: number,
+	/**  When the first relay took it, in Unix seconds. Only after two minutes are group changes refused for what is owed. */
+	since: number,
+	/**  Until `acknowledgeGroupCommitUndelivered`. */
+	refusedRelays: GroupCommitRefusedRelay_Deserialize[],
+};
+
+/**  A change of the account's that not every relay of the group has. Members who read only the others may not follow. */
+export type GroupCommitDelivery_Serialize = {
+	groupIdHex: string,
+	/**  MDK goes on sending it to these. */
+	owedRelayUrls: string[],
+	relayCount: number,
+	/**  When the first relay took it, in Unix seconds. Only after two minutes are group changes refused for what is owed. */
+	since: number,
+	/**  Until `acknowledgeGroupCommitUndelivered`. */
+	refusedRelays: GroupCommitRefusedRelay_Serialize[],
+};
+
+export type GroupCommitRefusalCause = "tooLarge" | "rejected";
+
+/**  A relay of the group that refused a change for good. */
+export type GroupCommitRefusedRelay = GroupCommitRefusedRelay_Serialize | GroupCommitRefusedRelay_Deserialize;
+
+/**  A relay of the group that refused a change for good. */
+export type GroupCommitRefusedRelay_Deserialize = {
+	relayUrl: string,
+	cause: GroupCommitRefusalCause,
+	/**  For `tooLarge`, when it is known. */
+	sizeClass?: EventSizeClass | null,
+};
+
+/**  A relay of the group that refused a change for good. */
+export type GroupCommitRefusedRelay_Serialize = {
+	relayUrl: string,
+	cause: GroupCommitRefusalCause,
+	/**  For `tooLarge`, when it is known. */
+	sizeClass: EventSizeClass | null,
+};
+
 /**  A group at one moment: what it is and what the account can do there. */
 export type GroupConversationSnapshot = GroupConversationSnapshot_Serialize | GroupConversationSnapshot_Deserialize;
 
@@ -1930,6 +2075,11 @@ export type GroupEncryptedMedia_Serialize = {
 	allowedLocatorKinds: string[],
 	defaultBlobEndpoints: MediaEndpoint[],
 };
+
+/**  Why a stored group could not be opened. */
+export type GroupHydrationQuarantineReason = "openMlsLoadFailed" | "openMlsGroupMissing" | "memberValidationFailed" | "groupRecordLoadFailed" | "pendingCommitRecoveryFailed" | 
+/**  A retry cannot clear it. The next start of the app does. */
+"rewindRestoreFailed";
 
 export type GroupInviteDeclineResult = GroupInviteDeclineResult_Serialize | GroupInviteDeclineResult_Deserialize;
 
@@ -2135,6 +2285,100 @@ export type GroupMutationResult_Serialize = {
 	managementState: GroupManagementState_Serialize,
 };
 
+/**  What the user should hear about. Ids name the change, so that one that is told again is shown once. */
+export type GroupNotice = GroupNotice_Serialize | GroupNotice_Deserialize;
+
+export type GroupNoticeRaised = GroupNoticeRaised_Serialize | GroupNoticeRaised_Deserialize;
+
+export type GroupNoticeRaised_Deserialize = {
+	accountIdHex: string,
+	groupIdHex: string,
+	notice: GroupNotice_Deserialize,
+};
+
+export type GroupNoticeRaised_Serialize = {
+	accountIdHex: string,
+	groupIdHex: string,
+	notice: GroupNotice_Serialize,
+};
+
+/**  What the user should hear about. Ids name the change, so that one that is told again is shown once. */
+export type GroupNotice_Deserialize = 
+/**  What waited for the group to settle was dropped. */
+{ type: "intentRefused"; intentIdHex: string; 
+/**  Such as `invite`. */
+intentKind: string; 
+/**  Such as `not_group_admin`. */
+reason: string; 
+/**  For `event_too_large`. */
+artifact?: OversizedArtifact | null } | 
+/**  A change was given up after its call returned. `groupChangesNotDelivered` keeps it until it is acknowledged. */
+{ type: "changeNotDelivered"; commitIdHex: string; intentKind: string; reason: string } | 
+/**  Another change went before the account's. `outcome` is what MDK did about it; after `reissued` nothing is lost. */
+{ type: "changeSuperseded"; commitIdHex: string; kind: string; outcome: string } | 
+/**  The group stays out of step until the app starts again. */
+{ type: "rewindRestoreFailed" };
+
+/**  What the user should hear about. Ids name the change, so that one that is told again is shown once. */
+export type GroupNotice_Serialize = 
+/**  What waited for the group to settle was dropped. */
+{ type: "intentRefused"; intentIdHex: string; 
+/**  Such as `invite`. */
+intentKind: string; 
+/**  Such as `not_group_admin`. */
+reason: string; 
+/**  For `event_too_large`. */
+artifact: OversizedArtifact | null } | 
+/**  A change was given up after its call returned. `groupChangesNotDelivered` keeps it until it is acknowledged. */
+{ type: "changeNotDelivered"; commitIdHex: string; intentKind: string; reason: string } | 
+/**  Another change went before the account's. `outcome` is what MDK did about it; after `reissued` nothing is lost. */
+{ type: "changeSuperseded"; commitIdHex: string; kind: string; outcome: string } | 
+/**  The group stays out of step until the app starts again. */
+{ type: "rewindRestoreFailed" };
+
+/**  The group's own change that is not confirmed yet. Until it is, others fail with `GroupCommitPending`. */
+export type GroupPendingCommit = GroupPendingCommit_Serialize | GroupPendingCommit_Deserialize;
+
+export type GroupPendingCommitState = "sending" | 
+/**  After ten minutes some relay may have it and none says so. MDK never gives it up. */
+"stuck";
+
+/**  The group's own change that is not confirmed yet. Until it is, others fail with `GroupCommitPending`. */
+export type GroupPendingCommit_Deserialize = {
+	groupIdHex: string,
+	commitIdHex: string,
+	queuedIntentIdHex?: string | null,
+	/**  None: MDK made it on its own. */
+	intentKind?: string | null,
+	/**  Unix seconds. None: not tried yet. */
+	firstAttemptAt?: number | null,
+	state: GroupPendingCommitState,
+	/**  May have it without saying so. */
+	unconfirmedRelayUrls: string[],
+	/**  Never reached. */
+	owedRelayUrls: string[],
+	refusedRelays: GroupCommitRefusedRelay_Deserialize[],
+	relayCount: number,
+};
+
+/**  The group's own change that is not confirmed yet. Until it is, others fail with `GroupCommitPending`. */
+export type GroupPendingCommit_Serialize = {
+	groupIdHex: string,
+	commitIdHex: string,
+	queuedIntentIdHex: string | null,
+	/**  None: MDK made it on its own. */
+	intentKind: string | null,
+	/**  Unix seconds. None: not tried yet. */
+	firstAttemptAt: number | null,
+	state: GroupPendingCommitState,
+	/**  May have it without saying so. */
+	unconfirmedRelayUrls: string[],
+	/**  Never reached. */
+	owedRelayUrls: string[],
+	refusedRelays: GroupCommitRefusedRelay_Serialize[],
+	relayCount: number,
+};
+
 /**  A group. The picture's keys stay in Rust. */
 export type GroupRecord = GroupRecord_Serialize | GroupRecord_Deserialize;
 
@@ -2226,6 +2470,31 @@ export type GroupRecord_Serialize = {
 	viaWelcomeMessageIdHex: string | null,
 };
 
+/**  Whether a group could be brought back in step. */
+export type GroupRecoveryStatus = {
+	groupIdHex: string,
+	/**  Says nothing about the membership. */
+	automaticRecoveryFailed: boolean,
+	/**  Lost invitations that are tried again. */
+	pendingReinvites: number,
+	/**  The people have to be invited again. */
+	failedReinvites: number,
+	rejoinInvitations: GroupRejoinInvitation[],
+	historyMayBeIncomplete: boolean,
+	/**  The notices that say so, oldest first. Dismissing them is of the area `safety`. */
+	historyNoticeIds: string[],
+};
+
+/**  An invitation to replace this device's copy of a group. */
+export type GroupRejoinInvitation = {
+	welcomeIdHex: string,
+	/**  Show who it is: a newer copy alone is no reason to trust it. */
+	welcomerAccountIdHex: string,
+	epoch: U64Text,
+	/**  The copy that the offer was shown for. `confirmGroupRejoin` takes exactly this one. */
+	localStateToken: string,
+};
+
 export type GroupRoster = GroupRoster_Serialize | GroupRoster_Deserialize;
 
 export type GroupRoster_Deserialize = {
@@ -2248,6 +2517,12 @@ export type GroupRoster_Serialize = {
 	selfMembership: SelfMembership,
 	memberCount: number,
 	lifecycleState: GroupLifecycleState,
+};
+
+/**  Read the recovery status and the group again. Also sent when syncing stopped or goes on, which no window shows. */
+export type GroupStateUpdated = {
+	accountIdHex: string,
+	groupIdHex: string,
 };
 
 export type GroupSystemEvent = GroupSystemEvent_Serialize | GroupSystemEvent_Deserialize;
@@ -3272,6 +3547,12 @@ export type PushUnavailable =
 "unsupported" | 
 /**  The build names no push server. */
 "notConfigured" | "googlePlayServices" | "firebase";
+
+/**  A stored group that was left out so that the rest of the account could open. It is in no chat list. */
+export type QuarantinedGroup = {
+	groupIdHex: string,
+	reason: GroupHydrationQuarantineReason,
+};
 
 /**  Who was meant. */
 export type RecipientResolution = RecipientResolution_Serialize | RecipientResolution_Deserialize;
