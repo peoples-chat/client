@@ -24,6 +24,8 @@ export interface FakeSubscriptionState extends FakeSubscriptions {
   channel<T>(handler: (message: SubscriptionMessage<T>) => void): ChannelId;
   active(): AccountScopeInfo | null;
   activate(accountIdHex: string): AccountScopeInfo;
+  /** The account of the active scope, when `scopeId` is the active one. */
+  accountOf(scopeId: string): string | undefined;
   deactivate(): void;
   close(subId: string): void;
   acknowledge(subId: string): void;
@@ -61,6 +63,7 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
       scope = { scopeId: newId(), accountIdHex };
       return scope;
     },
+    accountOf: (scopeId) => (scope?.scopeId === scopeId ? scope.accountIdHex : undefined),
     deactivate() {
       if (!scope) return;
       for (const [subId, { scopeId }] of open) if (scopeId === scope.scopeId) open.delete(subId);

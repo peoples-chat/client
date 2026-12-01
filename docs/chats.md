@@ -1,0 +1,93 @@
+# The chat list
+
+`src-tauri/src/chats/` has the chat list's types and the differences between two states of a window;
+`src-tauri/src/commands/chats.rs` the commands. They are a layer over `marmot-app`'s chat list windows: MDK selects the
+title, the picture, the preview, the badge, the order and what a row's menu offers.
+
+| File | What it holds |
+| --- | --- |
+| `chats/query.rs` | Views and filters |
+| `chats/row.rs` | One chat, named as MarmotKit's `PresentedChatRowFfi` and `ChatListRowFfi` |
+| `chats/window.rs` | `ChatListWindowUpdate`, and `ChatListDiff`, which makes it |
+| `src/backend/chatList.ts` | `followChatList`: a window for the screens |
+| `src/backend/chatListQuery.ts` | Search queries, waiting for a list that is not ready, mute lengths |
+
+## Commands
+
+They take the scope's id, so one that comes after a switch of accounts fails with `scopeClosed`. They fail with an
+`OpenError` (see [subscriptions.md](subscriptions.md)); a window's commands with a `CommandError`. A group id is hex of any
+case; a bad one is `InvalidHex`.
+
+| Command | What it does |
+| --- | --- |
+| `openChatListWindow(scopeId, query, initialRows, channel)` | A live window. 1 to 100 rows, or null for 50; else `ChatWindowInvalidLimit` |
+| `pageChatListWindow(subId, sequence, direction, count)` | 1 to 100 more rows. The window keeps 200 |
+| `setChatListWindowAnchor(subId, sequence, groupIdHex)` | The row the user looks at. Outside the window: `ChatWindowAnchorOutside` |
+| `returnChatListWindowToTop(subId, sequence)` | Drops the anchor |
+| `chatListIds(scopeId, query)` | Every id the query matches, beyond any window: select-all and search |
+| `revalidateChatListIds(scopeId, query, groupIds)` | Those that still match, in the caller's order. Before a bulk action |
+| `presentedChatListRow(scopeId, groupIdHex)` | One chat, or null |
+| `setChatPinned(scopeId, groupIdHex, pinned)` | A new pin goes on top. Archived: `InvalidChatPin` |
+| `setPinnedChatOrder(scopeId, orderedGroupIds)` | Names every pinned chat once, else `InvalidChatPin` |
+| `chatNotificationSettings(scopeId, groupIdHex)` | Whether it is muted, and until when |
+| `setChatMuted(scopeId, groupIdHex, mutedUntilMs)` | Unix milliseconds, or null until it is unmuted |
+| `clearChatMuted(scopeId, groupIdHex)` | Unmutes |
+| `setChatManuallyUnread(scopeId, groupIdHex, manuallyUnread)` | The user's own mark. What was read stays read |
+| `initializeChatReadState(scopeId, groupIdHex)` | The first time a chat is opened: what is there counts as read |
+| `setGroupArchived(scopeId, groupIdHex, archived)` | Archiving also unpins |
+
+For a chat the account does not have, `presentedChatListRow`, `setChatManuallyUnread` and `initializeChatReadState` answer
+null; the other commands that name one chat fail with `UnknownGroup`.
+
+What the user does (pin, mute, mark, archive, open a chat the first time) first brings a suspended runtime back. Reads,
+`chatNotificationSettings` too, fail with `runtimeUnavailable`.
+
+There are no events: every change comes over the open windows.
+
+## Windows
+
+The snapshot and each update are a `ChatListWindowUpdate`: `order` has the ids of all rows, `upserts` the rows that are new
+or changed, `removed` the ids that left. The snapshot has every row. A row is not sent again when only `updatedAt` moved,
+which MDK writes each time it rebuilds a row.
+
+- A command takes the sequence that is shown. It answers with the sequence that has its result; the rows come over the
+  channel, so that no state arrives twice or out of order. Updates in the background leave the sequence usable; a command
+  that moved the window does not (`ChatWindowStale`).
+- A window that ended or was closed answers `ChatWindowClosed`.
+- `anchor` says where the row the user looks at is now: `retained`, `recovered` (it left, this is the nearest one),
+  `reset` (all of them left) or `top`.
+- Opening waits while MDK prepares the first rows, until the account is switched.
+
+`followChatList(backend, scopeId, query, handlers)` does this for a screen: it puts the differences together, runs commands
+one after the other, and opens again when the window ends. A row that did not change stays the same object.
+
+```ts
+useEffect(() => {
+  const window = followChatList(backend, scopeId, unfilteredQuery("chats"), { onChange: setList, onError: showTrouble });
+  return () => window.stop();
+}, [backend, scopeId]);
+```
+
+## Queries
+
+A query is a view (`chats`, `unread`, `archived`, `left`) and a filter: a flat list of nodes, where `all`, `any` and `not`
+name their children by index. Node 0 is the root. A malformed filter is `InvalidChatListQuery` with the reason. A chat that
+is both archived and left is in `left` only.
+
+`messageText` looks through messages, so a window refuses it. A search is `untilListReady(() => chatListIds(scopeId,
+searchQuery(text, view)))`, and the window that shows it `searchWindowQuery(ids, view)`, of the first 500. Select-all and
+bulk actions use the first of the two queries.
+
+MDK answers `ChatPresentationNotReady` rather than with a part of the list. `untilListReady` asks again, with
+`REVALIDATION_RETRY` for `revalidateChatListIds`.
+
+## Privacy
+
+Rows hold names and message text: every type has a `Debug` that shows its name only. A group picture's keys, nonce and
+upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture came from; the web view never loads it.
+
+## The fake
+
+Every account of the fake has the same eight chats (`src/backend/fake/chats.ts`): one of each kind the list shows. The
+commands change them, and open windows follow. Of messages it knows each chat's last one, and it only approximates what
+MDK decides in `actions`.

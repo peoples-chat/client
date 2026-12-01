@@ -38,6 +38,42 @@ export const commands = {
 	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 *  Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
+	 *  Message text in the filter is refused: ask `chatListIds` for it.
+	 */
+	openChatListWindow: (scopeId: U64Text, query: ChatListViewQuery, initialRows: number | null, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<ChatListWindowUpdate_Serialize>, OpenError>(__TAURI_INVOKE("open_chat_list_window", { scopeId, query, initialRows, channel }, options)),
+	/**
+	 *  Adds 1 to 100 rows on one side of the window, which keeps 200 at most. The rows come over the channel; the answer is
+	 *  the sequence they come with.
+	 */
+	pageChatListWindow: (subId: U64Text, sequence: U64Text, direction: ChatListPageDirection, count: number, options?: InvokeOptions) => typedError<U64Text, CommandError>(__TAURI_INVOKE("page_chat_list_window", { subId, sequence, direction, count }, options)),
+	/**  Says which row the user is looking at. It has to be in the window. */
+	setChatListWindowAnchor: (subId: U64Text, sequence: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<U64Text, CommandError>(__TAURI_INVOKE("set_chat_list_window_anchor", { subId, sequence, groupIdHex }, options)),
+	returnChatListWindowToTop: (subId: U64Text, sequence: U64Text, options?: InvokeOptions) => typedError<U64Text, CommandError>(__TAURI_INVOKE("return_chat_list_window_to_top", { subId, sequence }, options)),
+	/**
+	 *  Every chat a query matches, in the order of the list, also those outside any window: for select-all and for searching
+	 *  in messages. Fails with `ChatPresentationNotReady` rather than answer with a part; ask again then.
+	 */
+	chatListIds: (scopeId: U64Text, query: ChatListViewQuery, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("chat_list_ids", { scopeId, query }, options)),
+	/**  Those of `groupIds` that still match, in their order and once each. Call it right before acting on several chats. */
+	revalidateChatListIds: (scopeId: U64Text, query: ChatListViewQuery, groupIds: string[], options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("revalidate_chat_list_ids", { scopeId, query, groupIds }, options)),
+	/**  One chat as the list draws it, in whichever view it is. None when the account has no such chat. */
+	presentedChatListRow: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<PresentedChatRow_Serialize | null, OpenError>(__TAURI_INVOKE("presented_chat_list_row", { scopeId, groupIdHex }, options)),
+	/**  Pins a chat at the top of the pinned ones, or unpins it. An archived chat cannot be pinned (`InvalidChatPin`). */
+	setChatPinned: (scopeId: U64Text, groupIdHex: string, pinned: boolean, options?: InvokeOptions) => typedError<ChatPinState, OpenError>(__TAURI_INVOKE("set_chat_pinned", { scopeId, groupIdHex, pinned }, options)),
+	/**  Replaces the order of the pinned chats. It has to name each of them once (`InvalidChatPin`). */
+	setPinnedChatOrder: (scopeId: U64Text, orderedGroupIds: string[], options?: InvokeOptions) => typedError<ChatPinState, OpenError>(__TAURI_INVOKE("set_pinned_chat_order", { scopeId, orderedGroupIds }, options)),
+	chatNotificationSettings: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("chat_notification_settings", { scopeId, groupIdHex }, options)),
+	/**  Mutes a chat until a time, or until it is unmuted. */
+	setChatMuted: (scopeId: U64Text, groupIdHex: string, mutedUntilMs: EpochMs | null, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("set_chat_muted", { scopeId, groupIdHex, mutedUntilMs }, options)),
+	clearChatMuted: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotificationSettings_Serialize, OpenError>(__TAURI_INVOKE("clear_chat_muted", { scopeId, groupIdHex }, options)),
+	/**  Sets or clears the user's own unread mark. What was read stays read. */
+	setChatManuallyUnread: (scopeId: U64Text, groupIdHex: string, manuallyUnread: boolean, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("set_chat_manually_unread", { scopeId, groupIdHex, manuallyUnread }, options)),
+	/**  The first time a chat is opened: what is there already counts as read, what comes later as unread. */
+	initializeChatReadState: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatListRow_Serialize | null, OpenError>(__TAURI_INVOKE("initialize_chat_read_state", { scopeId, groupIdHex }, options)),
+	/**  Archives a chat, which also unpins it, or brings it back. */
+	setGroupArchived: (scopeId: U64Text, groupIdHex: string, archived: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_group_archived", { scopeId, groupIdHex, archived }, options)),
 	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
@@ -239,8 +275,174 @@ export type AppInfo = {
 	mdkCommit: string,
 };
 
+export type AvatarAcquisitionState = "idle" | "queued" | "fetching" | "retryScheduled" | "blocked";
+
+/**  A picture MDK keeps. `reference` names the bytes; read them again when `contentRevision` moves. */
+export type AvatarAsset = AvatarAsset_Serialize | AvatarAsset_Deserialize;
+
+/**  A picture MDK keeps. `reference` names the bytes; read them again when `contentRevision` moves. */
+export type AvatarAsset_Deserialize = {
+	target: string,
+	reference?: string | null,
+	availability: AvatarAvailability,
+	acquisition?: AvatarAcquisitionState | null,
+	contentRevision: U64Text,
+	byteCount: number,
+};
+
+/**  A picture MDK keeps. `reference` names the bytes; read them again when `contentRevision` moves. */
+export type AvatarAsset_Serialize = {
+	target: string,
+	reference: string | null,
+	availability: AvatarAvailability,
+	acquisition: AvatarAcquisitionState | null,
+	contentRevision: U64Text,
+	byteCount: number,
+};
+
+export type AvatarAvailability = "missing" | "ready" | "stale" | "invalidated";
+
 /**  Names a channel of the front end: what its `Channel` is on the wire. */
 export type ChannelId = string;
+
+export type ChatConversationKind = "unknown" | "direct" | "group";
+
+/**  Where the row the user is looking at is in the new window. `index` is its place in `order`. */
+export type ChatListAnchorOutcome = 
+/**  No anchor: the window starts at the top of the list. */
+{ type: "top" } | { type: "retained"; groupIdHex: string; index: number } | 
+/**  The anchor left the list; this is the nearest row that stayed. */
+{ type: "recovered"; groupIdHex: string; index: number } | 
+/**  The anchor left the list, and so did every row around it. */
+{ type: "reset" };
+
+export type ChatListAttachmentKind = "photo" | "video" | "audio" | "file" | "mixed";
+
+/**  A group's encrypted picture. Its keys stay in Rust: the front end gets pictures through `avatarAsset`. */
+export type ChatListAvatar = ChatListAvatar_Serialize | ChatListAvatar_Deserialize;
+
+/**  A group's encrypted picture. Its keys stay in Rust: the front end gets pictures through `avatarAsset`. */
+export type ChatListAvatar_Deserialize = {
+	imageHashHex: string,
+	mediaType?: string | null,
+};
+
+/**  A group's encrypted picture. Its keys stay in Rust: the front end gets pictures through `avatarAsset`. */
+export type ChatListAvatar_Serialize = {
+	imageHashHex: string,
+	mediaType: string | null,
+};
+
+/**  Chat facts a filter can test. Each matches what the presented row shows. */
+export type ChatListCondition = 
+/**  Neither archived nor departed, including invitations. */
+"active" | 
+/**  Archived and not departed. */
+"archived" | 
+/**  Departed, disbanded, or with a leave or disband outstanding. */
+"left" | 
+/**  An invitation not yet accepted or declined. */
+"pendingInvite" | 
+/**  Shows an unread badge: unread messages or a manual mark. Never an invitation or a left chat. */
+"unread" | 
+/**  Unread because the user marked it so. */
+"manualUnread" | 
+/**  Unread with an unread mention of this account. */
+"mention" | "pinned" | 
+/**  A leave request is still outstanding. */
+"pendingLeave" | 
+/**  A local or inbound disband awaits convergence. */
+"disbanding" | 
+/**  A draft with non-blank text or an attachment. */
+"hasDraft" | 
+/**  The last message shows a pending send. */
+"pendingSend" | 
+/**  The last message shows a failed send. */
+"failedSend" | 
+/**  A one-to-one chat. One whose kind is still unknown never matches. */
+"direct" | 
+/**  A group chat. One whose kind is still unknown never matches. */
+"group" | 
+/**  Muted now. A live window testing it updates when a mute expires. */
+"muted";
+
+export type ChatListDraftPreview = ChatListDraftPreview_Serialize | ChatListDraftPreview_Deserialize;
+
+export type ChatListDraftPreview_Deserialize = {
+	text: string,
+	textTruncated: boolean,
+	attachmentCount: number,
+	attachmentKind?: ChatListAttachmentKind | null,
+};
+
+export type ChatListDraftPreview_Serialize = {
+	text: string,
+	textTruncated: boolean,
+	attachmentCount: number,
+	attachmentKind: ChatListAttachmentKind | null,
+};
+
+/**  Children are indices into the query's list. An empty `all` matches every chat in the view; an empty `any` none. */
+export type ChatListFilterNode = { type: "all"; children: number[] } | { type: "any"; children: number[] } | { type: "not"; child: number } | { type: "condition"; condition: ChatListCondition } | 
+/**  Chats whose group id is listed (hex, any case). Never adds a chat from outside the view. */
+{ type: "groupIds"; groupIds: string[] } | 
+/**
+ *  Chats whose title, group name, description or direct peer's profile name contains the text. Blank text matches
+ *  nothing. Fails with `ChatPresentationNotReady` while MDK still prepares a chat in the view.
+ */
+{ type: "text"; text: string } | 
+/**  Chats with a visible message that contains the text. A window refuses it (`messageTextInWindow`). */
+{ type: "messageText"; text: string };
+
+export type ChatListMessageDeliveryState = "notApplicable" | "pending" | 
+/**  Published by this device. Not a receipt of the recipient. */
+"delivered" | "failed";
+
+export type ChatListMessagePreview = ChatListMessagePreview_Serialize | ChatListMessagePreview_Deserialize;
+
+export type ChatListMessagePreview_Deserialize = {
+	groupSystem?: GroupSystemEvent_Deserialize | null,
+	messageIdHex: string,
+	sender: string,
+	senderDisplayName?: string | null,
+	/**  As it was written, so with Markdown in a chat message. */
+	plaintext: string,
+	kind: number,
+	sticker?: StickerRef | null,
+	timelineAt: number,
+	/**  Unknown when absent; 0 is off. */
+	retentionSeconds?: number | null,
+	/**  When the preview must no longer be shown. Do not work it out from anything else. */
+	retentionExpiresAt?: number | null,
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	attachmentKind?: ChatListAttachmentKind | null,
+	attachmentCount: number,
+	deliveryState: ChatListMessageDeliveryState,
+};
+
+export type ChatListMessagePreview_Serialize = {
+	groupSystem: GroupSystemEvent_Serialize | null,
+	messageIdHex: string,
+	sender: string,
+	senderDisplayName: string | null,
+	/**  As it was written, so with Markdown in a chat message. */
+	plaintext: string,
+	kind: number,
+	sticker: StickerRef | null,
+	timelineAt: number,
+	/**  Unknown when absent; 0 is off. */
+	retentionSeconds: number | null,
+	/**  When the preview must no longer be shown. Do not work it out from anything else. */
+	retentionExpiresAt: number | null,
+	deleted: boolean,
+	deletionSource: DeletionSource,
+	attachmentKind: ChatListAttachmentKind | null,
+	attachmentCount: number,
+	deliveryState: ChatListMessageDeliveryState,
+};
+
+export type ChatListPageDirection = "forward" | "backward";
 
 /**  Why a chat-list query was refused. Nothing was read. */
 export type ChatListQueryError = 
@@ -262,6 +464,189 @@ export type ChatListQueryError =
 "textTooLong" | 
 /**  A window was opened with a message-text node. */
 "messageTextInWindow";
+
+export type ChatListRow = ChatListRow_Serialize | ChatListRow_Deserialize;
+
+/**  What a row's menu and gestures offer. Leaving still asks MDK first whether it may. */
+export type ChatListRowActions = {
+	canMarkRead: boolean,
+	canMarkUnread: boolean,
+	canPin: boolean,
+	canUnpin: boolean,
+	canMute: boolean,
+	canUnmute: boolean,
+	canArchive: boolean,
+	canRestore: boolean,
+	canStartLeave: boolean,
+	canDeleteLocal: boolean,
+};
+
+export type ChatListRow_Deserialize = {
+	groupIdHex: string,
+	pinned: boolean,
+	pinnedPosition?: number | null,
+	archived: boolean,
+	pendingConfirmation: boolean,
+	lifecycleState: GroupLifecycleState,
+	/**  The group is ending, here or at another admin's: no composer. */
+	disbanding: boolean,
+	disbandRequest?: DisbandRequest | null,
+	title: string,
+	groupName: string,
+	avatarUrl?: string | null,
+	avatar?: ChatListAvatar_Deserialize | null,
+	lastMessage?: ChatListMessagePreview_Deserialize | null,
+	unreadCount: number,
+	hasUnread: boolean,
+	/**  The user's own reminder, independent of unread messages. */
+	manuallyMarkedUnread: boolean,
+	unreadMentionCount: number,
+	unreadMention: boolean,
+	firstUnreadMessageIdHex?: string | null,
+	lastReadMessageIdHex?: string | null,
+	lastReadTimelineAt?: number | null,
+	conversationCreatedAt: number,
+	activitySortAt: number,
+	updatedAt: number,
+	selfMembership: SelfMembership,
+	conversationKind: ChatConversationKind,
+	/**  MDK's mute. Not the same as a notification mode such as "mentions only". */
+	muted: boolean,
+	/**  Absent while `muted`: until the user unmutes it. */
+	mutedUntilMs?: EpochMs | null,
+	/**
+	 *  This account asked to leave and that has not resolved. Show the chat as leaving and do not offer Leave again. It
+	 *  says nothing about `selfMembership`, which is `left` as soon as the request was published.
+	 */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs?: number | null,
+	/**  This account is the last admin, so the leave cannot finish until the user cancels it. */
+	leaveBlocked: boolean,
+};
+
+export type ChatListRow_Serialize = {
+	groupIdHex: string,
+	pinned: boolean,
+	pinnedPosition: number | null,
+	archived: boolean,
+	pendingConfirmation: boolean,
+	lifecycleState: GroupLifecycleState,
+	/**  The group is ending, here or at another admin's: no composer. */
+	disbanding: boolean,
+	disbandRequest: DisbandRequest | null,
+	title: string,
+	groupName: string,
+	avatarUrl: string | null,
+	avatar: ChatListAvatar_Serialize | null,
+	lastMessage: ChatListMessagePreview_Serialize | null,
+	unreadCount: number,
+	hasUnread: boolean,
+	/**  The user's own reminder, independent of unread messages. */
+	manuallyMarkedUnread: boolean,
+	unreadMentionCount: number,
+	unreadMention: boolean,
+	firstUnreadMessageIdHex: string | null,
+	lastReadMessageIdHex: string | null,
+	lastReadTimelineAt: number | null,
+	conversationCreatedAt: number,
+	activitySortAt: number,
+	updatedAt: number,
+	selfMembership: SelfMembership,
+	conversationKind: ChatConversationKind,
+	/**  MDK's mute. Not the same as a notification mode such as "mentions only". */
+	muted: boolean,
+	/**  Absent while `muted`: until the user unmutes it. */
+	mutedUntilMs: EpochMs | null,
+	/**
+	 *  This account asked to leave and that has not resolved. Show the chat as leaving and do not offer Leave again. It
+	 *  says nothing about `selfMembership`, which is `left` as soon as the request was published.
+	 */
+	leaveRequestPending: boolean,
+	leaveRequestedAtMs: number | null,
+	/**  This account is the last admin, so the leave cannot finish until the user cancels it. */
+	leaveBlocked: boolean,
+};
+
+export type ChatListView = "chats" | "unread" | "archived" | "left";
+
+/**
+ *  A view narrowed by an optional filter, matched over every chat in the view before paging. Windows, select-all and
+ *  revalidation all take it, so list, count and selection agree.
+ */
+export type ChatListViewQuery = {
+	view: ChatListView,
+	/**
+	 *  The filter as a flat list; empty is the whole view. Node 0 is the root, and every other node is the child of
+	 *  exactly one node before it. At most 64 nodes, 8 levels, 500 group ids and 1024 bytes of text in all.
+	 */
+	filter: ChatListFilterNode[],
+};
+
+/**  A window's new state, as what is different from the one before. The first has every row in `upserts`. */
+export type ChatListWindowUpdate = ChatListWindowUpdate_Serialize | ChatListWindowUpdate_Deserialize;
+
+/**  A window's new state, as what is different from the one before. The first has every row in `upserts`. */
+export type ChatListWindowUpdate_Deserialize = {
+	subscriptionGeneration: string,
+	/**  What the window's commands take. */
+	sequence: U64Text,
+	/**  The query's view. */
+	view: ChatListView,
+	/**  The group ids of all rows, top to bottom. */
+	order: string[],
+	/**  The rows that are new or changed, in the window's order. */
+	upserts: PresentedChatRow_Deserialize[],
+	/**  The rows that are no longer in the window. */
+	removed: string[],
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
+	anchor: ChatListAnchorOutcome,
+};
+
+/**  A window's new state, as what is different from the one before. The first has every row in `upserts`. */
+export type ChatListWindowUpdate_Serialize = {
+	subscriptionGeneration: string,
+	/**  What the window's commands take. */
+	sequence: U64Text,
+	/**  The query's view. */
+	view: ChatListView,
+	/**  The group ids of all rows, top to bottom. */
+	order: string[],
+	/**  The rows that are new or changed, in the window's order. */
+	upserts: PresentedChatRow_Serialize[],
+	/**  The rows that are no longer in the window. */
+	removed: string[],
+	hasMoreBefore: boolean,
+	hasMoreAfter: boolean,
+	anchor: ChatListAnchorOutcome,
+};
+
+export type ChatNotificationSettings = ChatNotificationSettings_Serialize | ChatNotificationSettings_Deserialize;
+
+export type ChatNotificationSettings_Deserialize = {
+	accountRef: string,
+	accountIdHex: string,
+	groupIdHex: string,
+	muted: boolean,
+	/**  Absent while `muted`: until the user unmutes it. */
+	mutedUntilMs?: EpochMs | null,
+	updatedAtMs: EpochMs,
+};
+
+export type ChatNotificationSettings_Serialize = {
+	accountRef: string,
+	accountIdHex: string,
+	groupIdHex: string,
+	muted: boolean,
+	/**  Absent while `muted`: until the user unmutes it. */
+	mutedUntilMs: EpochMs | null,
+	updatedAtMs: EpochMs,
+};
+
+/**  Every pinned chat of the account, in the order of the list. */
+export type ChatPinState = {
+	orderedGroupIds: string[],
+};
 
 /**  What a command failed with. */
 export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailable" } | { code: "BlockPublicationUncertain" } | 
@@ -378,6 +763,31 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
 
+/**  The title and picture MDK selected for a chat. */
+export type ConversationPresentation = ConversationPresentation_Serialize | ConversationPresentation_Deserialize;
+
+/**  The title and picture MDK selected for a chat. */
+export type ConversationPresentation_Deserialize = {
+	title: PresentationText_Deserialize,
+	avatar: SelectedAvatar_Deserialize,
+	titleSource: PresentationSource,
+	avatarSource: PresentationSource,
+	/**  The other person of a direct chat. */
+	peerId?: string | null,
+	resolution: PresentationResolution,
+};
+
+/**  The title and picture MDK selected for a chat. */
+export type ConversationPresentation_Serialize = {
+	title: PresentationText_Serialize,
+	avatar: SelectedAvatar_Serialize,
+	titleSource: PresentationSource,
+	avatarSource: PresentationSource,
+	/**  The other person of a direct chat. */
+	peerId: string | null,
+	resolution: PresentationResolution,
+};
+
 export type CreatedIdentity = CreatedIdentity_Serialize | CreatedIdentity_Deserialize;
 
 export type CreatedIdentity_Deserialize = {
@@ -396,6 +806,17 @@ export type CreatedIdentity_Serialize = {
 	readiness: AccountSetupReadiness,
 };
 
+/**  Who deleted a message. Means something only for a deleted one. */
+export type DeletionSource = "unknown" | "author" | "admin";
+
+export type DisbandFailureReason = "noLongerAdmin" | "noLongerMember";
+
+/**  What became of this account's request to end the group. */
+export type DisbandRequest = { type: "pending"; requestedAtMs: number } | { type: "failed"; requestedAtMs: number; reason: DisbandFailureReason };
+
+/**  Unix milliseconds. JavaScript counts them exactly. */
+export type EpochMs = number;
+
 /**  A coarse size of an event a relay refused as too large. It says nothing about the relay's limit. */
 export type EventSizeClass = "under64Kib" | "from64To128Kib" | "from128To256Kib" | "from256To512Kib" | "from512KibTo1Mib" | "from1To2Mib" | "from2To4Mib" | "over4Mib";
 
@@ -403,6 +824,48 @@ export type GroupLeaveFailure = {
 	groupIdHex: string,
 	/**  For diagnostics, never for the screen. */
 	reason: string,
+};
+
+export type GroupLifecycleState = "stable" | "pendingPublish" | "merging" | "recovering" | "unrecoverable" | "disbanded";
+
+export type GroupSystemEvent = GroupSystemEvent_Serialize | GroupSystemEvent_Deserialize;
+
+export type GroupSystemEventProvenance = "authenticatedGroupState" | 
+/**  A member's claim: not an authenticated change of the group. */
+"memberAuthored";
+
+export type GroupSystemEvent_Deserialize = {
+	provenance: GroupSystemEventProvenance,
+	actorDisplayName?: string | null,
+	subjectDisplayName?: string | null,
+	systemType: string,
+	/**  A fallback. Say it from `systemType` and the fields instead, so it can be translated and say "you". */
+	text: string,
+	actorAccountIdHex?: string | null,
+	subjectAccountIdHex?: string | null,
+	name?: string | null,
+	oldName?: string | null,
+	/**  Seconds; 0 is off. */
+	oldRetentionSeconds?: number | null,
+	/**  Seconds; 0 is off. */
+	newRetentionSeconds?: number | null,
+};
+
+export type GroupSystemEvent_Serialize = {
+	provenance: GroupSystemEventProvenance,
+	actorDisplayName: string | null,
+	subjectDisplayName: string | null,
+	systemType: string,
+	/**  A fallback. Say it from `systemType` and the fields instead, so it can be translated and say "you". */
+	text: string,
+	actorAccountIdHex: string | null,
+	subjectAccountIdHex: string | null,
+	name: string | null,
+	oldName: string | null,
+	/**  Seconds; 0 is off. */
+	oldRetentionSeconds: number | null,
+	/**  Seconds; 0 is off. */
+	newRetentionSeconds: number | null,
 };
 
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
@@ -474,6 +937,40 @@ export type OversizedArtifact =
 "applicationMessage" | 
 /**  Any other transport event. */
 "other";
+
+export type PresentationResolution = "cached" | "lastKnown" | "fallback";
+
+export type PresentationSource = "group" | "peerProfile" | "peerFallback" | "groupFallback" | "unknownFallback";
+
+/**  A title. The screens translate the ones that are not `literal`. */
+export type PresentationText = PresentationText_Serialize | PresentationText_Deserialize;
+
+/**  A title. The screens translate the ones that are not `literal`. */
+export type PresentationText_Deserialize = { type: "literal"; text: string } | { type: "unnamedGroup"; memberCount?: number | null } | { type: "unavailableConversation" };
+
+/**  A title. The screens translate the ones that are not `literal`. */
+export type PresentationText_Serialize = { type: "literal"; text: string } | { type: "unnamedGroup"; memberCount: number | null } | { type: "unavailableConversation" };
+
+/**  A chat as the list draws it. */
+export type PresentedChatRow = PresentedChatRow_Serialize | PresentedChatRow_Deserialize;
+
+/**  A chat as the list draws it. */
+export type PresentedChatRow_Deserialize = {
+	preview: SelectedChatPreview_Deserialize,
+	actions: ChatListRowActions,
+	row: ChatListRow_Deserialize,
+	presentation: ConversationPresentation_Deserialize,
+	avatarAsset?: AvatarAsset_Deserialize | null,
+};
+
+/**  A chat as the list draws it. */
+export type PresentedChatRow_Serialize = {
+	preview: SelectedChatPreview_Serialize,
+	actions: ChatListRowActions,
+	row: ChatListRow_Serialize,
+	presentation: ConversationPresentation_Serialize,
+	avatarAsset: AvatarAsset_Serialize | null,
+};
 
 export type RelayFailure = {
 	eventIdHex: string,
@@ -591,6 +1088,25 @@ export type ScopeErrorCode =
 /**  A private key, raw or encrypted. Show it for a moment and let go of it. */
 export type SecretText = string;
 
+export type SelectedAvatar = SelectedAvatar_Serialize | SelectedAvatar_Deserialize;
+
+export type SelectedAvatar_Deserialize = 
+/**  Where it came from. Never loaded by the web view: that would tell the server who looks. */
+{ type: "remoteImage"; url: string; cacheKey: string } | { type: "encryptedGroupImage"; image: ChatListAvatar_Deserialize; cacheKey: string } | { type: "placeholder"; stableSeed: string; source: PresentationSource };
+
+export type SelectedAvatar_Serialize = 
+/**  Where it came from. Never loaded by the web view: that would tell the server who looks. */
+{ type: "remoteImage"; url: string; cacheKey: string } | { type: "encryptedGroupImage"; image: ChatListAvatar_Serialize; cacheKey: string } | { type: "placeholder"; stableSeed: string; source: PresentationSource };
+
+/**  Which preview the row shows. `message` is the row's own `lastMessage`. */
+export type SelectedChatPreview = SelectedChatPreview_Serialize | SelectedChatPreview_Deserialize;
+
+/**  Which preview the row shows. `message` is the row's own `lastMessage`. */
+export type SelectedChatPreview_Deserialize = { type: "draft"; draft: ChatListDraftPreview_Deserialize } | { type: "message" } | { type: "invitation" } | { type: "empty" };
+
+/**  Which preview the row shows. `message` is the row's own `lastMessage`. */
+export type SelectedChatPreview_Serialize = { type: "draft"; draft: ChatListDraftPreview_Serialize } | { type: "message" } | { type: "invitation" } | { type: "empty" };
+
 /**  The account's own membership in a group. */
 export type SelfMembership = "member" | 
 /**  It left, or declined the invitation. */
@@ -646,6 +1162,12 @@ export type SignedOutAccount_Serialize = {
 	/**  None when another device had signed it out already. */
 	outcome: SignOutOutcome_Serialize | null,
 	next: AccountNext,
+};
+
+export type StickerRef = {
+	packCoordinate: string,
+	shortcode: string,
+	plaintextSha256: string,
 };
 
 /**  What comes over a subscription's channel, in order. `ended` is the last. */

@@ -3,6 +3,7 @@
 
 pub mod accounts;
 mod bindings;
+pub mod chats;
 mod commands;
 pub mod error;
 mod events;
