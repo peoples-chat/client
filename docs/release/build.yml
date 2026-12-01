@@ -587,12 +587,6 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Initialize Android project
-        run: |
-          rm -rf src-tauri/gen/android
-          bun run tauri android init --ci
-          bun run icons
-
       # Debug builds carry the debug key every Android SDK makes for itself, so they can be installed.
       - name: Build Android debug APK
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}

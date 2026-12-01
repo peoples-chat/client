@@ -169,7 +169,7 @@ quoting.
   cannot be installed. Tags build the unsigned release, as in the reference.
 - Java, the NDK and `NDK_HOME` are set up in one step, from `$ANDROID_HOME` instead of `$ANDROID_SDK_ROOT`.
 - `scripts/with-tools.ts` sets `RANLIB_*`, as OpenSSL's build needs.
-- `bun run icons` puts our icons in the generated project.
+- The project is the committed one: the reference deletes and generates it, which would lose our manifest.
 
 ### `release-dev` and `release-stable`
 

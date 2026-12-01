@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Translated from whitenoise-android/app/src/main/res/xml/file_paths.xml -->
+<paths>
+    <!-- Where Tauri's web view puts a photo taken for a file field. Nothing else may be shared: no "." and no root path. -->
+    <external-files-path name="camera" path="Pictures/" />
+</paths>

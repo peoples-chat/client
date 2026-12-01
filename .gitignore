@@ -8,3 +8,4 @@ evidence
 .DS_Store
 src-tauri/gen/*
 !src-tauri/gen/apple
+!src-tauri/gen/android

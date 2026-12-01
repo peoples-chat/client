@@ -3,8 +3,7 @@
 // - desktop and the Android legacy icons: the rounded app-icon.svg
 // - Android adaptive: app-icon-android-foreground.svg on #3A6647
 // - iOS: app-icon-square.svg (iOS rounds the corners itself)
-// When the generated iOS or Android project exists (src-tauri/gen, not committed), its icons are replaced as well, so run
-// this after `bunx tauri ios init` or `bunx tauri android init`.
+// The icons of the iOS and Android projects (src-tauri/gen) are replaced as well, so run this after `tauri ios init`.
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
