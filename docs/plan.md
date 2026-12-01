@@ -139,6 +139,12 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#901** Fix tests that fail under load
   <br>frontend, S; needs #214
+- [ ] **#902** Run the app on simulators and devices during development
+  <br>infra, M; needs #210 #211
+- [ ] **#903** mise: tool versions and tasks
+  <br>infra, M; needs #904
+- [ ] **#904** Use npm and node only: drop bun
+  <br>infra, M; needs #902
 
 ## Later, not planned yet
 
