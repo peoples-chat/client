@@ -8,6 +8,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  The person named by a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link. */
+	normalizeMemberRef: (memberRef: string, options?: InvokeOptions) => typedError<MemberRef, CommandError>(__TAURI_INVOKE("normalize_member_ref", { memberRef }, options)),
 };
 
 /** Events */
@@ -15,7 +17,27 @@ export const events = {
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 };
 
+/* Constants */
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+
 /* Types */
+/**  Whether the account can turn on account-devices in a group. It is about the whole group and names nobody. */
+export type AccountDevicesActivation = 
+/**  The account is an admin and every device in the group is ready. */
+"eligible" | 
+/**  Only an admin can turn it on. */
+"notAdmin" | 
+/**  The group already has it, for good. */
+"alreadyEnabled" | 
+/**  The group is on the legacy protocol profile and never gets it. */
+"legacyGroup" | 
+/**  At least one device in the group runs a client without support. */
+"membersNeedUpdate" | 
+/**  At least one device has to replace its leaf or rejoin. */
+"devicesNeedReplacement" | 
+/**  At least one account has more devices in the group than the limit. */
+"deviceLimitExceeded";
+
 /**  The app's window got or lost the focus. */
 export type AppFocusChanged = {
 	focused: boolean,
@@ -31,7 +53,267 @@ export type AppInfo = {
 	mdkCommit: string,
 };
 
+/**  Why a chat-list query was refused. Nothing was read. */
+export type ChatListQueryError = 
+/**  More than 8 nested levels. */
+"tooDeep" | 
+/**  More than 64 nodes. */
+"tooManyNodes" | 
+/**  More than 500 group ids across all nodes. */
+"tooManyGroupIds" | 
+/**  A child index is past the end of the node list. */
+"childOutOfRange" | 
+/**  A child index is at or before its parent's index. */
+"childNotAfterParent" | 
+/**  A node is the child of more than one node. */
+"sharedChild" | 
+/**  A node after the root is nobody's child. */
+"unreachableNode" | 
+/**  More than 1024 bytes of text across all nodes. */
+"textTooLong" | 
+/**  A window was opened with a message-text node. */
+"messageTextInWindow";
+
+/**  What a command failed with. */
+export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailable" } | { code: "BlockPublicationUncertain" } | 
+/**  No valid moderation-report destination is installed; nothing was published. */
+{ code: "ModerationReportingNotConfigured" } | 
+/**  The moderation-report destination was rejected as a whole. */
+{ code: "InvalidModerationReportConfig"; details: string } | { code: "InvalidReportedPublicKey" } | { code: "CannotReportSelf" } | 
+/**  A local cap per account; retry later. */
+{ code: "ModerationReportRateLimited" } | 
+/**  The edit target is missing, not a chat message, somebody else's, deleted or withdrawn; nothing was published. */
+{ code: "InvalidEditTarget" } | { code: "ConsentRequired" } | { code: "InvalidProductAnalyticsConfiguration" } | { code: "InvalidProductObservation" } | { code: "DuplicateIdentity"; account: string } | { code: "UnknownAccount"; accountRef: string } | { code: "UnknownGroup"; groupIdHex: string } | 
+/**  The group is terminal or no longer has a pending invitation. */
+{ code: "GroupInviteNotPending" } | 
+/**  The group exists, but its chat row was not stored. Refresh; creating again would make a duplicate. */
+{ code: "CreatedGroupProjectionUnavailable"; groupIdHex: string } | { code: "CreatedGroupMemberReportUnavailable"; groupIdHex: string } | { code: "InvalidGroupMembershipPage"; maxGroups: number } | { code: "InvalidCachedIdentityPage"; maxAccounts: number } | { code: "InvalidPublicEventReferences"; maxReferences: number } | 
+/**  The group exists but is still loading. Retryable, and not `UnknownGroup`. */
+{ code: "GroupHydrationPending"; groupIdHex: string } | 
+/**  Retryable. Not the same as "no direct chat", so that no duplicate is created. */
+{ code: "DirectConversationIndexNotReady" } | { code: "ChatPresentationNotReady" } | { code: "InvalidChatPin"; details: string } | { code: "InvalidMessageDraft"; details: string } | 
+/**  The media data does not match the group's media policy, or an upload request is unusable. */
+{ code: "InvalidMediaReference"; details: string } | 
+/**  The attachment's key belongs to an epoch the group left. Upload the file again; nothing was published. */
+{ code: "MediaReferenceStaleEpoch"; sourceEpoch: U64Text; currentEpoch: U64Text } | 
+/**  The group's epoch is unsettled; sync and send again. Nothing was published. */
+{ code: "MediaReferenceEpochUnsettled"; sourceEpoch: U64Text } | 
+/**  An attachment's tag is invalid. Never a reason to hide the message that carries it. */
+{ code: "MediaAttachmentRejected"; kind: MediaAttachmentRejectionKind; details: string } | 
+/**  The reference is valid but there is nowhere this client may fetch it from. Nothing was dialed. */
+{ code: "MediaUnfetchable"; details: string } | 
+/**  Fetching, verifying or decrypting failed after a location was chosen. */
+{ code: "MediaDownloadFailed"; details: string } | { code: "InvalidHex"; details: string } | { code: "InvalidIdentity"; details: string } | 
+/**  An event exists for the recipient but is not a valid KeyPackage. */
+{ code: "InvalidKeyPackageEvent"; details: string } | 
+/**  A completed lookup found no KeyPackage to invite. */
+{ code: "MissingKeyPackage"; account: string; reason: MissingKeyPackageReason } | 
+/**  The invitee has no inbox relay this device can safely use. */
+{ code: "MissingMemberInboxRoute"; account: string } | 
+/**  The lookup ran out of time or relays. Nothing is known to be missing; offer a retry. */
+{ code: "DirectoryLookupIncomplete"; account: string } | { code: "Publish"; details: string } | 
+/**  Every target refused this for its size. Not proof that nobody has it; keep retries and confirmed state. */
+{ code: "EventTooLarge"; artifact: OversizedArtifact; sizeClass: EventSizeClass } | 
+/**  None of the group's relays may be used; nothing was sent. Do not offer a retry. */
+{ code: "NoUsableRelay" } | 
+/**  No current follow list was found. Retrying is safe; publishing from an assumed empty list is not. */
+{ code: "FollowListUnavailable" } | 
+/**  The list is larger than MDK reads, so a change could drop follows. Nothing was published. */
+{ code: "FollowListTooLarge" } | { code: "TransportClosed" } | 
+/**  Another process or runtime owns the root. Retryable; never open a second runtime. */
+{ code: "RuntimeBusy" } | 
+/**  Another worker owns the account's session. Retry only after it closes. */
+{ code: "AccountSessionBusy" } | 
+/**  Recovery needs the user's explicit consent. */
+{ code: "AccountSetupRecoveryRequired" } | { code: "AccountSetupRetryRequired" } | { code: "OnboardingActionUnavailable" } | { code: "OnboardingRequired" } | { code: "AccountSetupResetNotApplicable" } | { code: "AccountSetupKeyPackageRecoveryAvailable" } | { code: "RuntimeStopping" } | { code: "AttachmentModeRequired" } | 
+/**  A signed-out account cannot approve automatic downloads. */
+{ code: "AttachmentAccountSignedOut" } | 
+/**  An account's catch-up failed, as opposed to a runtime error. */
+{ code: "AccountCatchUp"; details: string } | { code: "NotGroupAdmin"; groupIdHex: string } | { code: "AdminCannotSelfRemove"; groupIdHex: string } | 
+/**  A leave is already under way: show its progress, not a failure. */
+{ code: "LeaveAlreadyRequested"; groupIdHex: string } | 
+/**  There is no blocked leave to cancel: show the leave's progress. */
+{ code: "LeaveNotBlocked"; groupIdHex: string } | { code: "WouldRemoveLastAdmin"; groupIdHex: string } | { code: "DisbandingUnsupportedMembers"; groupIdHex: string; memberIdsHex: string[] } | { code: "DisbandingNotEnabled"; groupIdHex: string } | 
+/**  `reason` is never `eligible`. */
+{ code: "AccountDevicesActivationRefused"; groupIdHex: string; reason: AccountDevicesActivation } | { code: "GroupDisbanding"; groupIdHex: string } | 
+/**  The group goes on without this device. */
+{ code: "GroupRemoved"; groupIdHex: string } | 
+/**  Group changes wait until this device caught up; retry then. */
+{ code: "GroupCatchingUp"; groupIdHex: string } | 
+/**  Retry once every relay accepted the last change, or after acknowledging that they did not. */
+{ code: "GroupCommitUndelivered"; groupIdHex: string } | 
+/**  Retry once the last change confirms. */
+{ code: "GroupCommitPending"; groupIdHex: string } | { code: "MemberNotInGroup"; groupIdHex: string; memberIdHex: string } | { code: "AlreadyAdmin"; groupIdHex: string; memberIdHex: string } | { code: "NotAdmin"; groupIdHex: string; memberIdHex: string } | 
+/**  The database was locked for longer than MDK retries. Transient. */
+{ code: "StorageBusy"; details: string } | 
+/**  The store was closed. A shutdown, not a failure, and never retryable on this handle. */
+{ code: "StorageClosed"; details: string } | 
+/**  The device has no room; retry once it has. */
+{ code: "StorageFull"; details: string } | 
+/**  This account has no private key here. */
+{ code: "SecretNotFound"; details: string } | 
+/**  The platform's key store is locked or unavailable. */
+{ code: "KeystoreUnavailable"; details: string } | { code: "EmptyPassphrase" } | { code: "EncryptionFailed"; details: string } | { code: "Io"; details: string } | 
+/**  Prompt the user to reconnect their signer. */
+{ code: "ExternalSignerUnavailable"; account: string } | 
+/**  The signer is for another account. Not retryable. */
+{ code: "ExternalSignerMismatch" } | { code: "Nip46"; reason: Nip46Error } | { code: "ExternalSignerRejected" } | 
+/**  The message was not accepted. Do not retry on a timer; let the user resend. */
+{ code: "GroupSendQueueFull"; groupIdHex: string } | 
+/**  Another member has to re-admit this device. Do not retry automatically. */
+{ code: "GroupUnrecoverableRepairRequired"; groupIdHex: string } | { code: "InvalidSticker"; details: string } | { code: "StickerNotFound" } | { code: "StickerNetwork"; details: string } | { code: "StickerImport"; details: string } | { code: "StickerImportUnsupported" } | 
+/**  The set, its address or an entry is malformed, or none of it could be installed. */
+{ code: "InvalidEmojiSet"; details: string } | { code: "EmojiSetNotFound" } | { code: "EmojiSetNetwork"; details: string } | 
+/**  Over 4 MiB, 4096 px per side, or 200 animation frames. */
+{ code: "EmojiImageTooLarge"; details: string } | 
+/**  Not PNG/APNG, GIF, WebP or JPEG, malformed, or not what its MIME type says. */
+{ code: "EmojiImageUnsupported"; details: string } | { code: "EmojiSetLimit"; details: string } | 
+/**  The stored set is not the one the user was shown: show it again. Nothing was downloaded. */
+{ code: "EmojiSetChanged"; currentEventIdHex: string } | { code: "EmojiSetInstallCancelled" } | 
+/**  The account's other devices unlinked this one: wipe it, then link it again. */
+{ code: "AccountUnlinked"; accountRef: string } | 
+/**  Recovery waits for the group to settle. */
+{ code: "GroupRecoveryUnsettled"; groupIdHex: string } | 
+/**  Recovery has to start again, not retry. */
+{ code: "GroupRecoverySourceMismatch"; groupIdHex: string } | 
+/**  Everything without a code of its own. */
+{ code: "Runtime"; details: string } | 
+/**  The operation was not started; safe to retry later. */
+{ code: "AccountWorkerBusy" } | 
+/**  The operation may have completed: refresh before retrying. */
+{ code: "AccountWorkerResponseTimedOut" } | { code: "ChatWindowInvalidLimit" } | { code: "ChatWindowStale" } | { code: "ChatWindowAnchorOutside" } | { code: "ChatWindowClosed" } | { code: "ChatWindowQuery"; details: string } | 
+/**  Fix the query rather than retrying it. */
+{ code: "InvalidChatListQuery"; reason: ChatListQueryError } | { code: "ConversationWindowInvalidLimit" } | { code: "MessageDraftRevisionConflict" } | { code: "ConversationWindowStale" } | { code: "ConversationWindowWrongGeneration" } | { code: "ConversationWindowAnchorOutside" } | { code: "ConversationWindowClosed" } | { code: "ConversationWindowNotReady" } | { code: "ConversationWindowTimedOut" } | { code: "ConversationWindowInvalidTarget" } | { code: "ConversationWindowQuery"; details: string } | { code: "ConversationWindowPresentation"; details: string } | 
+/**  The target disappeared; an open window stays usable. */
+{ code: "ConversationWindowMessageNotRetained" } | { code: "InvalidAppComponent"; details: string } | 
+/**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
+{ code: "ReactionNotFound" };
+
+/**  A coarse size of an event a relay refused as too large. It says nothing about the relay's limit. */
+export type EventSizeClass = "under64Kib" | "from64To128Kib" | "from128To256Kib" | "from256To512Kib" | "from512KibTo1Mib" | "from1To2Mib" | "from2To4Mib" | "over4Mib";
+
+/**  The category of an attachment's rejection. */
+export type MediaAttachmentRejectionKind = 
+/**  Not a decodable encrypted-media tag. */
+"invalidStructure" | 
+/**  No format, or one this build does not implement. Show "unsupported", not "corrupt". */
+"unsupportedFormat" | 
+/**  A required field is absent or empty. */
+"missingField" | 
+/**  A field that may appear once appears more often. */
+"duplicateField" | 
+/**  A field has an invalid value. */
+"malformedField";
+
+/**  A person, however they were written down. */
+export type MemberRef = {
+	/**  What other commands take: the account id. */
+	memberRef: string,
+	accountIdHex: string,
+	npub: string,
+};
+
+/**  One Nostr tag of a message, such as `["e", "<id>"]`. */
+export type MessageTag = {
+	values: string[],
+};
+
+/**  Why a completed KeyPackage lookup found nothing to invite. It describes the searched relays only. */
+export type MissingKeyPackageReason = 
+/**  No KeyPackage publication was found. */
+"notFound" | 
+/**  Only legacy KeyPackages were found: the recipient must update their app. */
+"obsoleteOnly";
+
+/**  Remote signer failures. They carry nothing private. */
+export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
+
+/**  What MDK was publishing when a relay refused the event as too large. */
+export type OversizedArtifact = 
+/**  A group change such as an invite, a removal or an update. */
+"commit" | 
+/**  The Welcome that lets an invitee join. */
+"welcome" | 
+/**  A chat message or another application message. */
+"applicationMessage" | 
+/**  Any other transport event. */
+"other";
+
+/**  The account's own membership in a group. */
+export type SelfMembership = "member" | 
+/**  It left, or declined the invitation. */
+"left" | 
+/**  Another member removed it. */
+"removed" | 
+/**  This device was removed while another device of the account stays. Not shown as "removed from the group". */
+"deviceRemoved";
+
+/**  Which attachments a message must have to be found. */
+export type TimelineAttachmentFilter = 
+/**  With or without one. */
+"any" | "image" | "video" | "audio" | "file" | 
+/**  Any attachment, but at least one. */
+"attachment";
+
+/**  A search for messages, or a page of them. Times are Unix seconds. */
+export type TimelineMessageQuery = TimelineMessageQuery_Serialize | TimelineMessageQuery_Deserialize;
+
+/**  A search for messages, or a page of them. Times are Unix seconds. */
+export type TimelineMessageQuery_Deserialize = {
+	/**  The chat to look in; all of them when absent or blank. */
+	groupIdHex?: string | null,
+	search?: string | null,
+	/**  A person in any form `normalize_member_ref` takes. */
+	sender?: string | null,
+	since?: number | null,
+	until?: number | null,
+	attachmentType?: TimelineAttachmentFilter,
+	searchWallClock?: boolean,
+	cursorGroupId?: string | null,
+	before?: number | null,
+	beforeMessageId?: string | null,
+	after?: number | null,
+	afterMessageId?: string | null,
+	limit?: number | null,
+};
+
+/**  A search for messages, or a page of them. Times are Unix seconds. */
+export type TimelineMessageQuery_Serialize = {
+	/**  The chat to look in; all of them when absent or blank. */
+	groupIdHex: string | null,
+	search: string | null,
+	/**  A person in any form `normalize_member_ref` takes. */
+	sender: string | null,
+	since: number | null,
+	until: number | null,
+	attachmentType: TimelineAttachmentFilter,
+	searchWallClock: boolean,
+	cursorGroupId: string | null,
+	before: number | null,
+	beforeMessageId: string | null,
+	after: number | null,
+	afterMessageId: string | null,
+	limit: number | null,
+};
+
+/**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
+export type U64Text = string;
+
 /* Tauri Specta runtime */
+async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
+    try {
+        return { status: "ok", data: await result };
+    } catch (e) {
+        if (e instanceof Error) throw e;
+        if (typeof e === "object" && e !== null && "code" in e) return { status: "error", error: e as E };
+        throw new Error("The back end refused the call.");
+    }
+}
+
+// @ts-ignore: the generator's check of the function above is never read, which tsconfig.json forbids
+
+const _assertTypedErrorFollowsContract: <T, E>(result: Promise<T>) => Promise<any> = typedError;
+
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
 
 type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;

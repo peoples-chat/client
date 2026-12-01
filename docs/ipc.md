@@ -1,0 +1,94 @@
+# The contract between the front end and Rust
+
+How commands, errors, ids and numbers cross the boundary. `docs/architecture.md` says where the files are.
+
+## Commands
+
+One module per area in `src-tauri/src/commands/`, each with its list right after its commands:
+
+```rust
+area_commands!($ people [normalize_member_ref]);
+```
+
+A new command touches its area's module only. A new area is a new file plus its name in `areas!` in `commands/mod.rs`
+(a test compares them). Two commands may not have the same name, in any area.
+
+| Area | Commands |
+| --- | --- |
+| `app` | `appInfo()` |
+| `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |
+| The others | none yet |
+
+Reads of the database block. Put them in `spawn_blocking` in an `async` command: a command that is not `async` runs on the
+main thread.
+
+## Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
+
+## Errors
+
+A command that can fail returns `Result<T, CommandError>` (`src-tauri/src/error.rs`). `AppError`,
+`DirectoryError`, `Nip46Error`, `ChatListQueryError` and the two window errors of `marmot-app` convert with `?`.
+
+The front end gets a value, not an exception:
+
+```ts
+const result = await backend.commands.normalizeMemberRef(text);
+if (result.status === "ok") show(result.data.npub);
+else if (result.error.code === "InvalidIdentity") …
+```
+
+- An error is its `code` and that code's data in camelCase: `{ code: "UnknownGroup", groupIdHex: "…" }`. The codes are
+  the variant names of White Noise's `MarmotKitError` in MDK v0.19.0, so its apps' handling can be translated line by line.
+- `ErrorCode` is the union of all codes and `errorCodes` the list, for tables that must be complete.
+- What an error is decides its code, not which layers of MDK wrapped it. MDK's own table of wrapped errors
+  (`error_kind_table`) is a test here. Whatever has no code is `Runtime`.
+- A call that never reached the command (an unknown command, a bad argument, no permission) is a fault in the app: it
+  throws an `Error` with a fixed text. Tauri's own text can quote the arguments, so it is dropped.
+
+Privacy:
+
+- Never show `details` to the user: choose the text by `code`.
+- Never log an error's fields or its `Display`. Log `error.code()`. `{:?}` prints the code only.
+- Types with text, keys, paths or bytes get `redact!(Type)` (`src-tauri/src/ipc.rs`) instead of `derive(Debug)`.
+
+## Ids and addresses
+
+Parse what the front end sends with `src-tauri/src/ids.rs`:
+
+| Function | Takes | Gives |
+| --- | --- | --- |
+| `group_id_from_hex` | hex of 1 to 1024 bytes, any case, with spaces around | the group id |
+| `optional_group_id_hex` | the same, or nothing, or blank | lowercase hex, or none |
+| `optional_message_id_hex` | hex of 32 bytes, or nothing, or blank | lowercase hex, or none |
+| `normalize_member_ref` | a hex account id or an `npub`, alone or in a `nostr:` or `marmot://profile/` link | the account id and the `npub` |
+| `endpoints` | relay URLs | trimmed, without blanks and repeats, in order |
+
+Group ids are not 32 bytes: most are 16, and any length is legal. Bad ids are `InvalidHex`, bad people `InvalidIdentity`.
+
+## Values
+
+| Rust | Wire |
+| --- | --- |
+| field names | camelCase, named as White Noise's `…Ffi` records |
+| enums without data | camelCase text: `"deviceRemoved"` |
+| enums with data | an object with a tag, as `CommandError` has `code` |
+| epochs, sequences, revisions (`u64`) | decimal text, with `U64Text`: JavaScript numbers are exact up to 2^53 |
+| times (Unix seconds), limits | a number; mark a `u64` time `#[specta(type = u32)]` |
+| counts that are only shown | a number, with `saturating_u32` |
+| bytes | never: hex for ids, a URL for media |
+
+`ipc.rs` also has the types several areas share: `SelfMembership`, `MessageTag`, and `TimelineMessageQuery` with its checks.
+
+## The fake
+
+`src/backend/fake.ts` answers with `ok(data)` or `fail({ code: … })`. To make a screen show a failure:
+
+```ts
+createFakeBackend({ normalizeMemberRef: async () => fail({ code: "RuntimeBusy" }) });
+```
+
+The fake knows the people in `fakePeople`, in every form Rust accepts.

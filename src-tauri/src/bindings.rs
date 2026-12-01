@@ -1,14 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The one list of commands and events. It registers them with Tauri and generates src/backend/bindings.ts.
+//! Registers the commands and events with Tauri and generates src/backend/bindings.ts.
 
-use tauri_specta::{Builder, collect_commands, collect_events};
+use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
-use crate::{commands, events};
+use crate::{commands, error::CommandError, events, ipc};
+
+/// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
+/// is a fault of the call itself (an unknown command, a bad argument, no permission); it is thrown, and its text is
+/// dropped because it can quote the arguments.
+const TYPED_ERROR: &str = r#"async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
+    try {
+        return { status: "ok", data: await result };
+    } catch (e) {
+        if (e instanceof Error) throw e;
+        if (typeof e === "object" && e !== null && "code" in e) return { status: "error", error: e as E };
+        throw new Error("The back end refused the call.");
+    }
+}
+
+// @ts-ignore: the generator's check of the function above is never read, which tsconfig.json forbids"#;
 
 pub(crate) fn builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
-        .commands(collect_commands![commands::app_info])
+        .error_handling(ErrorHandlingMode::Result)
+        .typed_error_impl(TYPED_ERROR)
+        .commands(commands::all())
         .events(collect_events![events::AppFocusChanged])
+        // What the next areas need on both sides, before a command uses it.
+        .typ::<ipc::SelfMembership>()
+        .typ::<ipc::MessageTag>()
+        .typ::<ipc::TimelineMessageQuery>()
+        .constant("errorCodes", CommandError::CODES)
 }
 
 #[cfg(test)]

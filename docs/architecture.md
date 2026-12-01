@@ -22,8 +22,9 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 All protocol state lives in `marmot-app`. The Rust side is a thin, typed layer over it, and the front end holds view
 state only.
 
-- `src-tauri/src/bindings.rs` is the one list of commands and events. It registers them with Tauri and generates
-  `src/backend/bindings.ts`.
+- `src-tauri/src/commands/` has one module per area, `error.rs` the errors, `ids.rs` the parsing of ids, `ipc.rs` what
+  areas share. See [ipc.md](ipc.md) for the contract.
+- `src-tauri/src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
 - `src/backend/backend.ts` derives the `Backend` interface from those bindings.
 - `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake.ts` in memory. `create.ts` picks: the Rust
   one inside the app, the fake in a plain browser.
@@ -34,9 +35,10 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
 
 ## Adding a command
 
-1. Write the function in `src-tauri/src/commands.rs` with `#[tauri::command]` and `#[specta::specta]`. Its types derive
-   `Serialize` (and `Deserialize` for arguments) and `Type`, with `#[serde(rename_all = "camelCase")]`. Test it there.
-2. Add it to `collect_commands!` in `bindings.rs`.
+1. Write the function in its area's module in `src-tauri/src/commands/` with `#[tauri::command]` and
+   `#[specta::specta]`. If it can fail it returns `Result<T, CommandError>`. Its types derive `Serialize` (and
+   `Deserialize` for arguments) and `Type`, with `#[serde(rename_all = "camelCase")]`. Test it there.
+2. Add it to `area_commands!` in the same file, and to the table in [ipc.md](ipc.md).
 3. `bun run bindings`, and commit `bindings.ts`.
 4. Add it to the fake (`bun run check` points at the place) and use it: `useBackend().commands.yourCommand()`.
 

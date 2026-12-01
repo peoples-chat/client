@@ -3,7 +3,10 @@
 
 mod bindings;
 mod commands;
+pub mod error;
 mod events;
+pub mod ids;
+pub mod ipc;
 pub mod runtime;
 
 use tauri_specta::Event;
