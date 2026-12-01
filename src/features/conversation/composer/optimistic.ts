@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/TimelineStore.swift (the optimistic rows) and
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (the record of a staged send)
 // What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place.
-import type { ConversationMessage, MarkdownInline } from "../../../backend/backend";
+import type { ConversationMessage, MarkdownDocument, MarkdownInline } from "../../../backend/backend";
 import type { ConversationState } from "../../../backend/conversation";
 import { sendStatus } from "./sendStatus";
 
@@ -46,6 +46,13 @@ const inlines = (text: string): MarkdownInline[] =>
       { type: "text", content: line },
     ]);
 
+/** A text as Markdown shows it before MDK has parsed it. */
+export const plainDocument = (text: string): MarkdownDocument => ({
+  blocks: [{ type: "paragraph", inlines: inlines(text) }],
+  truncated: false,
+  blankLinesBefore: [0],
+});
+
 function rowOf(send: PendingSend, sender: string, groupIdHex: string, target: ConversationMessage | undefined): ConversationMessage {
   const id = rowIdOf(send);
   return {
@@ -62,7 +69,7 @@ function rowOf(send: PendingSend, sender: string, groupIdHex: string, target: Co
       groupIdHex,
       sender,
       plaintext: send.text,
-      contentTokens: { blocks: [{ type: "paragraph", inlines: inlines(send.shown) }], truncated: false, blankLinesBefore: [0] },
+      contentTokens: plainDocument(send.shown),
       kind: 9,
       tags: [],
       sticker: null,

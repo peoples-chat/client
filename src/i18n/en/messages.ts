@@ -47,4 +47,5 @@ export const messages = {
   "task-open": "Open task",
   unsupported: "Unsupported event",
   "view-event-data": "View Event Data",
+  "who-reacted": "Show who reacted",
 } as const;

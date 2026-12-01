@@ -550,7 +550,7 @@ export function identitiesOf(messages: ConversationMessage[]): ConversationIdent
 }
 
 /** The header, before the group's live state is there and after. */
-export function headerOf({ row, presentation }: FakeConversation, live: boolean): ConversationHeader {
+export function headerOf({ row, presentation }: FakeConversation, live: boolean, isAdmin: boolean): ConversationHeader {
   const left = isLeft(row);
   const usable = live && !left && !row.pendingConfirmation;
   return {
@@ -563,7 +563,7 @@ export function headerOf({ row, presentation }: FakeConversation, live: boolean)
     unrecoverable: false,
     capabilities: {
       participation: row.pendingConfirmation ? "pendingInvitation" : left ? "left" : "active",
-      isSelfAdmin: false,
+      isSelfAdmin: usable && isAdmin,
       isLastAdmin: false,
       canSend: usable,
       canInvite: false,

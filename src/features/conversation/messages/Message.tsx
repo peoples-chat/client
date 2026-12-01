@@ -169,7 +169,11 @@ function Bubble({
         </div>
       )}
       {reactions && (reactions.items.length > 0 || reactions.omittedKinds > 0) && (
-        <Reactions reactions={reactions} onShow={actions.showReactions && (() => actions.showReactions?.(row.messageIdHex))} />
+        <Reactions
+          reactions={reactions}
+          onShow={actions.showReactions && (() => actions.showReactions?.(row.messageIdHex))}
+          onToggle={actions.toggleReaction && ((emoji) => actions.toggleReaction?.(row.messageIdHex, emoji))}
+        />
       )}
       {onFailed && (
         <button type="button" className="message-failed" data-testid="failed-notice" onClick={() => onFailed(row.messageIdHex)}>
@@ -368,13 +372,44 @@ const maxChips = 4;
 function Reactions({
   reactions,
   onShow,
+  onToggle,
 }: {
   reactions: TimelineRow["message"]["references"]["reactions"];
   onShow?: () => void;
+  onToggle?: (emoji: string) => void;
 }) {
   const t = useT();
   const shown = reactions.items.slice(0, maxChips);
   const hidden = reactions.items.length - shown.length + reactions.omittedKinds;
+  if (onToggle && onShow) {
+    return (
+      <div className="message-reactions" role="group" aria-label={t("messages.reactions", { count: reactions.totalCount })} data-testid="reactions">
+        {shown.map((item) => (
+          <button
+            key={item.emoji}
+            type="button"
+            className={classes("message-chip", item.viewerReacted && "message-chip-own")}
+            aria-pressed={item.viewerReacted}
+            data-reaction={item.emoji}
+            data-testid="reaction"
+            onClick={() => onToggle(item.emoji)}
+          >
+            {elided(reactionEmoji(item.emoji), 8)} {item.count}
+          </button>
+        ))}
+        {/* Everybody can also be seen by holding a reaction; the keyboard and screen readers have this. */}
+        <button
+          type="button"
+          className={hidden > 0 ? "message-chip" : "message-chip message-chip-who"}
+          aria-label={t("messages.who-reacted")}
+          data-testid="who-reacted"
+          onClick={onShow}
+        >
+          {hidden > 0 ? `+${hidden}` : <Icon name="users" size={14} />}
+        </button>
+      </div>
+    );
+  }
   const chips = (
     <>
       <span className="ui-visually-hidden">{t("messages.reactions", { count: reactions.totalCount })}</span>

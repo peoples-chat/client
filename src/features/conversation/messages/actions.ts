@@ -16,7 +16,9 @@ export interface MessageActions {
   /** Without it, "Edited" is no button. */
   showEdits?(messageIdHex: string): void;
   /** Without it, the reactions are no button. */
-  showReactions?(messageIdHex: string): void;
+  showReactions?(messageIdHex: string, emoji?: string): void;
+  /** Without it, a press on a reaction shows who reacted. */
+  toggleReaction?(messageIdHex: string, emoji: string): void;
 }
 
 /** Outside the app, or the user is told that it could not be. */
@@ -26,10 +28,10 @@ export function openInBrowser(url: string) {
 
 /** The app's own ways to a person and a chat. */
 export function useMessageActions(
-  more: Pick<MessageActions, "showFailed" | "showEdits" | "showReactions"> = {},
+  more: Pick<MessageActions, "showFailed" | "showEdits" | "showReactions" | "toggleReaction"> = {},
 ): MessageActions {
   const { navigation, presentChat } = useApp();
-  const { showFailed, showEdits, showReactions } = more;
+  const { showFailed, showEdits, showReactions, toggleReaction } = more;
   return useMemo(
     () => ({
       openProfile: navigation.presentProfile,
@@ -38,8 +40,9 @@ export function useMessageActions(
       showFailed,
       showEdits,
       showReactions,
+      toggleReaction,
     }),
-    [navigation, presentChat, showFailed, showEdits, showReactions],
+    [navigation, presentChat, showFailed, showEdits, showReactions, toggleReaction],
   );
 }
 

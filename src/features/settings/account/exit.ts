@@ -12,6 +12,7 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
+import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
 import { setDensity } from "./density";
 import { canErase, nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
@@ -121,6 +122,7 @@ export function createAccountExit({
   async function wipe(account: AccountItem): Promise<WipeReport> {
     const { removed, outcome } = await unwrap(commands.removeAccount(account.label));
     if (!removed) throw new ExitError(t("accountSettings.data-remains"));
+    forgetHiddenMessages(account.accountIdHex, storage);
     return wipeReport(outcome, await settle());
   }
 

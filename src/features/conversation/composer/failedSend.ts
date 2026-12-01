@@ -106,7 +106,7 @@ export async function discardSend({ backend, scopeId, groupIdHex, model }: Place
   try {
     const { outcome } = await unwrap(backend.commands.discardFailedSend(scopeId, groupIdHex, messageIdHex));
     if (outcome === "stillSending") toasts.warning({ title: t("composer.still-sending") });
-    // It may have been delivered since. Deleting it for this device only comes with #226.
+    // It may have been delivered since. Its menu deletes it, for the user or for everyone.
     if (outcome === "notFailedSend") toasts.warning({ title: t("composer.not-failed") });
   } catch (error) {
     toasts.error(presentError(t("composer.discard-failed"), error));

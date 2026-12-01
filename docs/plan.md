@@ -59,7 +59,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #221 #223
 - [x] **#225** Message mutation commands
   <br>rust-core, M; needs #223
-- [ ] **#226** Message actions menu
+- [x] **#226** Message actions menu
   <br>frontend, M; needs #222 #224 #225
 
 ## People, groups, media and search

@@ -9,14 +9,32 @@ import { Avatar, Button, Dialog, Icon, IconButton } from "../../../ui";
 import { personName, singleLine } from "../../chats/text";
 import "./composer.css";
 import { activeQuery, matching, type MentionCandidate } from "./mentions";
+import type { ComposerModel } from "./model";
 import type { Composing } from "./useComposer";
 
 export interface ComposerHandle {
   focus(): void;
 }
 
+/** What the composer needs, so that a sent message can be edited in it too (#226). */
+export interface ComposerSource extends Pick<Composing, "state" | "availability" | "candidates" | "open"> {
+  model: Pick<ComposerModel, "setText" | "pickMention" | "setReply" | "overage" | "send" | "resolveConflict">;
+}
+
+/** A sent message is edited, and not a new one written. */
+export interface Editing {
+  /** The text as it is. */
+  original: string;
+  canSave: boolean;
+  saving: boolean;
+  onCancel: () => void;
+}
+
 export interface ComposerProps {
-  composing: Composing;
+  composing: ComposerSource;
+  editing?: Editing;
+  /** The arrow up in an empty composer. */
+  onEditLast?: () => void;
   /** After a message was sent, as for `timeline.showLatest()`. */
   onSent?: () => void;
   /** Buttons before the text, such as for attachments. */
@@ -59,7 +77,7 @@ function Notice({ children, testId }: { children: ReactNode; testId: string }) {
   );
 }
 
-function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProps) {
+function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, ref }: ComposerProps) {
   const t = useT();
   const { columns } = useLayout();
   const { model, state, availability, candidates } = composing;
@@ -76,7 +94,8 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
   const hasContent = state.text.trim() !== "";
   const overage = model.overage();
   const blocked = hasContent ? (availability?.blocked ?? null) : null;
-  const canSend = availability?.canSend === true && state.draft !== "loading" && hasContent;
+  const canSend =
+    availability?.canSend === true && state.draft !== "loading" && hasContent && (!editing || (editing.canSave && !editing.saving));
   const canExpand = [...state.text].length >= expandFrom || state.text.includes("\n");
   const isExpanded = expanded && canExpand;
 
@@ -113,6 +132,12 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
     if (replyTo !== null && repliedBefore.current !== replyTo && state.draft !== "loading") focusAtEnd(field.current);
     repliedBefore.current = replyTo;
   }, [replyTo, state.draft]);
+
+  // So is an edit.
+  const isEditing = editing !== undefined;
+  useEffect(() => {
+    if (isEditing) focusAtEnd(field.current);
+  }, [isEditing]);
 
   useEffect(() => setHighlighted(0), [query?.query]);
 
@@ -151,6 +176,17 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
         return;
       }
     }
+    if (key === "Escape" && editing && !editing.saving) {
+      event.preventDefault();
+      event.stopPropagation();
+      editing.onCancel();
+      return;
+    }
+    if (key === "ArrowUp" && state.text === "" && onEditLast && !editing) {
+      event.preventDefault();
+      onEditLast();
+      return;
+    }
     if (key !== "Enter" || altKey || ctrlKey || shiftKey) return;
     if (!metaKey && hasScreenKeyboard()) return;
     event.preventDefault();
@@ -159,10 +195,11 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
 
   const sendButton = (
     <IconButton
-      icon="arrow-up"
+      icon={editing ? "tick" : "arrow-up"}
       emphasis="primary"
-      label={t("composer.send")}
-      disabled={!canSend}
+      label={t(editing ? "messageActions.save-edit" : "composer.send")}
+      disabled={!canSend && !editing?.saving}
+      loading={editing?.saving}
       data-testid="composer-send"
       onClick={send}
     />
@@ -200,6 +237,7 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
       <div className="composer-row">
         {leading}
         <div className="composer-field">
+          {editing && <EditBanner {...editing} />}
           {replyTo !== null && <ReplyBanner composing={composing} messageIdHex={replyTo} />}
           <div className="composer-entry">
             <textarea
@@ -216,6 +254,7 @@ function Entry({ composing, onSent, leading, trailing, idle, ref }: ComposerProp
               aria-describedby={overage !== null ? errorId : undefined}
               autoCapitalize="sentences"
               data-testid="composer-text"
+              readOnly={editing?.saving}
               onChange={(event) => model.setText(event.target.value)}
               onKeyDown={onKeyDown}
             />
@@ -249,7 +288,28 @@ function focusAtEnd(field: HTMLTextAreaElement | null) {
   requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
 }
 
-function ReplyBanner({ composing, messageIdHex }: { composing: Composing; messageIdHex: string }) {
+function EditBanner({ original, saving, onCancel }: Editing) {
+  const t = useT();
+  const body = singleLine(original, replyLength);
+  return (
+    <div className="composer-reply" data-testid="composer-edit">
+      <div className="composer-reply-text">
+        <strong>{t("messageActions.editing")}</strong>
+        {body && <span>{body}</span>}
+      </div>
+      <IconButton
+        icon="close"
+        size={18}
+        label={t("messageActions.cancel-edit")}
+        disabled={saving}
+        data-testid="composer-cancel-edit"
+        onClick={onCancel}
+      />
+    </div>
+  );
+}
+
+function ReplyBanner({ composing, messageIdHex }: { composing: ComposerSource; messageIdHex: string }) {
   const t = useT();
   const { window } = composing.open.state;
   const message = window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex);
@@ -273,7 +333,7 @@ function ReplyBanner({ composing, messageIdHex }: { composing: Composing; messag
 }
 
 /** Only one of the two answers ends it. */
-function Conflict({ composing: { model } }: { composing: Composing }) {
+function Conflict({ composing: { model } }: { composing: ComposerSource }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const resolve = (keepsOwn: boolean) => {

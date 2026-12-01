@@ -54,9 +54,12 @@ interface Window {
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
 
-export const conversation = (({ subscriptions, runtime, conversations }: FakeContext) => {
+export const conversation = (({ subscriptions, runtime, conversations, groups }: FakeContext) => {
   const windows = new Map<string, Window>();
   let generations = 0;
+
+  const isAdmin = ({ accountIdHex, groupIdHex }: Window) =>
+    groups.of(accountIdHex).some((group) => group.groupIdHex === groupIdHex && group.adminIds.includes(accountIdHex));
 
   const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
 
@@ -70,7 +73,7 @@ export const conversation = (({ subscriptions, runtime, conversations }: FakeCon
     const { row, draft } = known;
     return {
       revision: { generation: window.generation, sequence: String(window.sequence) },
-      header: headerOf(known, live),
+      header: headerOf(known, live, isAdmin(window)),
       order,
       upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
       removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),

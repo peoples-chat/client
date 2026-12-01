@@ -11,6 +11,7 @@ import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fak
 import { setLanguage } from "../../../i18n";
 import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
+import { hiddenMessages, hideMessage } from "../../conversation/actions/hiddenMessages";
 import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
@@ -409,6 +410,16 @@ describe("wiping", () => {
     expect(backend.calls("signOut")).toEqual([]);
     await waitFor(() => expect(screen.queryByTestId("leave-sheet")).toBeNull());
     expect(screen.queryByTestId("wipe-report")).toBeNull();
+  });
+
+  it("forgets which messages the profile hid, and no other profile's", async () => {
+    const group = "ab".repeat(16);
+    for (const index of [0, 1]) hideMessage(id(index), group, "11".repeat(32));
+    await openSettings(2);
+    await fill("Emil Dahl");
+    press("leave-confirm");
+    await screen.findByTestId("profile-selection");
+    expect([0, 1].map((index) => hiddenMessages(id(index), group).size)).toEqual([0, 1]);
   });
 
   it("forgets the typed name when it is turned off", async () => {

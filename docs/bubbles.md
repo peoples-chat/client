@@ -33,7 +33,9 @@ const actions = useMessageActions({ showFailed, showEdits, showReactions });
 ```
 
 - `loaded` finds the other messages of the window: the quote of a poll that cannot be displayed says so.
-- Without `showFailed`, `showEdits` or `showReactions` the thing is shown and is no button.
+- Without `showFailed`, `showEdits` or `showReactions` the thing is shown and is no button. `useActing()` has them, see
+  [message-actions.md](message-actions.md).
+- With `toggleReaction` each reaction is a button of its own; a hidden one, shown to the keyboard, leads to who reacted.
 - `parts` are drawn inside the bubble. Without one, the message says what it has: a file's name, "Sticker", the question.
 - A row that shows nothing (a reaction's event, a member's own claim about the group) renders `null` and takes no space.
 - Tests make rows of any kind with the fake's `receiveEvent(groupIdHex, { timeline, references })`. It does not parse Markdown:

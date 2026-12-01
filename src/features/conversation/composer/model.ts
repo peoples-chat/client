@@ -45,7 +45,7 @@ const sameContents = (a: Contents, b: Contents) => a.text === b.text && a.replyT
 const isBlank = ({ text, replyTo }: Contents) => text.trim() === "" && replyTo === null;
 
 /** A token for each send. `randomUUID` is not there on a page without a secure origin, as in development on a phone. */
-function newToken(): string {
+export function newToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
