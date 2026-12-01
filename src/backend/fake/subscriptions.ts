@@ -22,6 +22,7 @@ export interface FakeSubscriptions {
 
 export interface FakeSubscriptionState extends FakeSubscriptions {
   channel<T>(handler: (message: SubscriptionMessage<T>) => void): ChannelId;
+  active(): AccountScopeInfo | null;
   activate(accountIdHex: string): AccountScopeInfo;
   deactivate(): void;
   close(subId: string): void;
@@ -53,6 +54,7 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
       channels.set(channel, handler as (message: SubscriptionMessage<never>) => void);
       return channel;
     },
+    active: () => scope,
     activate(accountIdHex) {
       if (scope?.accountIdHex === accountIdHex) return scope;
       state.deactivate();

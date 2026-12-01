@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createFakeBackend, fail, fakePeople, ok } from ".";
-import { npub } from "./fixtures";
+import { newKeys, npub } from "./fixtures";
 import { fakeBackendFromUrl } from "./fromUrl";
 
 const [alice] = fakePeople;
@@ -50,7 +50,7 @@ describe("the fake's people", () => {
       }
       return result;
     };
-    for (const { accountIdHex } of fakePeople) {
+    for (const accountIdHex of [...fakePeople.map((person) => person.accountIdHex), ...newKeys]) {
       const x = BigInt(`0x${accountIdHex}`);
       // On the curve: x³ + 7 is a square.
       expect(power((x * x * x + 7n) % p, (p - 1n) / 2n), accountIdHex).toBe(1n);

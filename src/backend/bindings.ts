@@ -6,6 +6,36 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**  The accounts on this device. */
+	listAccounts: (options?: InvokeOptions) => typedError<AccountList_Serialize, OpenError>(__TAURI_INVOKE("list_accounts", undefined, options)),
+	/**
+	 *  Makes the account the app was left with the active one, or else the first that is signed in. Every page calls it
+	 *  first.
+	 */
+	restoreAccount: (preferredAccountIdHex: string | null, options?: InvokeOptions) => typedError<RestoredAccount_Serialize, OpenError>(__TAURI_INVOKE("restore_account", { preferredAccountIdHex }, options)),
+	/**  Creates an identity with that profile, or with one MDK makes up, and makes it the active account. */
+	createIdentity: (profile: UserProfile_Deserialize | null, options?: InvokeOptions) => typedError<CreatedIdentity_Serialize, OpenError>(__TAURI_INVOKE("create_identity", { profile }, options)),
+	/**  How far an account's setup is. Reads local state only. */
+	accountSetupReadiness: (accountRef: string, options?: InvokeOptions) => typedError<AccountSetupReadiness, OpenError>(__TAURI_INVOKE("account_setup_readiness", { accountRef }, options)),
+	/**
+	 *  Signs in with a private key (`nsec1…`) without the interactive setup. An account that was signed out here comes back
+	 *  with its data.
+	 */
+	login: (nsec: string, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("login", { nsec }, options)),
+	/**  The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays. */
+	loginRecoveringIncompleteSetup: (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("login_recovering_incomplete_setup", { nsec, acknowledgePossibleKeyPackageOrphan }, options)),
+	/**  Signs an account in that was signed out on this device, and makes it the active one. */
+	signInAccount: (accountRef: string, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_in_account", { accountRef }, options)),
+	/**  Signs an account out, and keeps its data here. */
+	signOut: (accountRef: string, options?: InvokeOptions) => typedError<SignedOutAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_out", { accountRef }, options)),
+	/**  Removes an account and all its data from this device. Can take a minute. */
+	removeAccount: (accountRef: string, options?: InvokeOptions) => typedError<RemovedAccount_Serialize, OpenError>(__TAURI_INVOKE("remove_account", { accountRef }, options)),
+	/**  The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good. */
+	revealNsec: (accountRef: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("reveal_nsec", { accountRef }, options)),
+	/**  The private key encrypted with a password (NIP-49, `ncryptsec1…`). */
+	exportEncryptedSecretKey: (accountRef: string, passphrase: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("export_encrypted_secret_key", { accountRef, passphrase }, options)),
+	/**  Follows the unread counts of every signed-in account. It belongs to no account, so it outlives a switch. */
+	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
@@ -29,6 +59,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
+	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 };
@@ -37,6 +69,38 @@ export const events = {
 export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
+/**  The signed-in accounts. Each one replaces the one before. */
+export type AccountAttention = AccountAttention_Serialize | AccountAttention_Deserialize;
+
+export type AccountAttentionEntry = {
+	accountIdHex: string,
+	state: AccountAttentionState,
+};
+
+export type AccountAttentionState = { type: "ready"; unreadCount: number; unreadMentionCount: number; unreadConversations: number; 
+/**  Pending invitations and chats marked unread by hand. */
+attentionOnlyConversations: number; hasUnread: boolean; 
+/**  What the account's own badge shows. */
+badgeCount: number } | 
+/**  Not known now. It is not zero. */
+{ type: "unavailable"; reason: AccountAttentionUnavailable };
+
+export type AccountAttentionUnavailable = "preparing" | "readFailed" | "resetting";
+
+/**  The signed-in accounts. Each one replaces the one before. */
+export type AccountAttention_Deserialize = {
+	accounts: AccountAttentionEntry[],
+	/**  The app icon's badge. None while it is not known. */
+	applicationBadgeCount?: number | null,
+};
+
+/**  The signed-in accounts. Each one replaces the one before. */
+export type AccountAttention_Serialize = {
+	accounts: AccountAttentionEntry[],
+	/**  The app icon's badge. None while it is not known. */
+	applicationBadgeCount: number | null,
+};
+
 /**  Whether the account can turn on account-devices in a group. It is about the whole group and names nobody. */
 export type AccountDevicesActivation = 
 /**  The account is an admin and every device in the group is ready. */
@@ -54,10 +118,110 @@ export type AccountDevicesActivation =
 /**  At least one account has more devices in the group than the limit. */
 "deviceLimitExceeded";
 
+/**  An account on this device, with the name and picture it is shown with. */
+export type AccountItem = AccountItem_Serialize | AccountItem_Deserialize;
+
+/**  An account on this device, with the name and picture it is shown with. */
+export type AccountItem_Deserialize = {
+	/**  What commands take as `accountRef`. */
+	label: string,
+	accountIdHex: string,
+	npub?: string | null,
+	/**  The profile's name, or the account's label. None when only its key is known. */
+	displayName?: string | null,
+	/**  From the profile, so not to be trusted: fetch it through MDK only. */
+	pictureUrl?: string | null,
+	/**  Its private key is on this device. */
+	localSigning: boolean,
+	externalSigning: boolean,
+	/**  Its data is kept here, but it is not active until it is signed in again. */
+	signedOut: boolean,
+	running: boolean,
+	/**  Another of the account's devices unlinked this one. It stays signed out, and can only be removed. */
+	unlinked: boolean,
+};
+
+/**  An account on this device, with the name and picture it is shown with. */
+export type AccountItem_Serialize = {
+	/**  What commands take as `accountRef`. */
+	label: string,
+	accountIdHex: string,
+	npub: string | null,
+	/**  The profile's name, or the account's label. None when only its key is known. */
+	displayName: string | null,
+	/**  From the profile, so not to be trusted: fetch it through MDK only. */
+	pictureUrl: string | null,
+	/**  Its private key is on this device. */
+	localSigning: boolean,
+	externalSigning: boolean,
+	/**  Its data is kept here, but it is not active until it is signed in again. */
+	signedOut: boolean,
+	running: boolean,
+	/**  Another of the account's devices unlinked this one. It stays signed out, and can only be removed. */
+	unlinked: boolean,
+};
+
+/**  The accounts, in MDK's order. A list with a lower revision than one already shown is old: ignore it. */
+export type AccountList = AccountList_Serialize | AccountList_Deserialize;
+
+/**  The accounts, in MDK's order. A list with a lower revision than one already shown is old: ignore it. */
+export type AccountList_Deserialize = {
+	revision: U64Text,
+	accounts: AccountItem_Deserialize[],
+};
+
+/**  The accounts, in MDK's order. A list with a lower revision than one already shown is old: ignore it. */
+export type AccountList_Serialize = {
+	revision: U64Text,
+	accounts: AccountItem_Serialize[],
+};
+
+/**  Where the app goes after the accounts changed. */
+export type AccountNext = 
+/**  The active account is signed in: the same one as before, or one the user switched to meanwhile. */
+{ type: "stay" } | 
+/**  Another account is the active one now. */
+{ type: "switched"; scope: AccountScopeInfo } | 
+/**  No account is active, and the user has to choose one of several. */
+{ type: "choose" } | 
+/**  No account is signed in. */
+{ type: "onboarding" };
+
+/**  A command of this area, or an unlink, changed the active account. */
+export type AccountScopeChanged = AccountScopeChanged_Serialize | AccountScopeChanged_Deserialize;
+
+/**  A command of this area, or an unlink, changed the active account. */
+export type AccountScopeChanged_Deserialize = {
+	/**  None when no account is active. */
+	scope?: AccountScopeInfo | null,
+};
+
+/**  A command of this area, or an unlink, changed the active account. */
+export type AccountScopeChanged_Serialize = {
+	/**  None when no account is active. */
+	scope: AccountScopeInfo | null,
+};
+
 /**  The active account's scope. Subscriptions are opened in it. */
 export type AccountScopeInfo = {
 	scopeId: U64Text,
 	accountIdHex: string,
+};
+
+/**  How far an account's setup is. Only `networkReady` can be invited. */
+export type AccountSetupReadiness = "initializing" | "localReady" | "publishing" | "networkReady" | "recoveryRequired";
+
+/**  The accounts changed: one was added, removed, signed in or signed out. */
+export type AccountsChanged = AccountsChanged_Serialize | AccountsChanged_Deserialize;
+
+/**  The accounts changed: one was added, removed, signed in or signed out. */
+export type AccountsChanged_Deserialize = {
+	list: AccountList_Deserialize,
+};
+
+/**  The accounts changed: one was added, removed, signed in or signed out. */
+export type AccountsChanged_Serialize = {
+	list: AccountList_Serialize,
 };
 
 /**  The app's window got or lost the focus. */
@@ -214,8 +378,46 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
 
+export type CreatedIdentity = CreatedIdentity_Serialize | CreatedIdentity_Deserialize;
+
+export type CreatedIdentity_Deserialize = {
+	account: AccountItem_Deserialize,
+	scope?: AccountScopeInfo | null,
+	/**  What setup publishes. Not what was asked for when MDK resumed an earlier setup. */
+	profile: UserProfile_Deserialize,
+	readiness: AccountSetupReadiness,
+};
+
+export type CreatedIdentity_Serialize = {
+	account: AccountItem_Serialize,
+	scope: AccountScopeInfo | null,
+	/**  What setup publishes. Not what was asked for when MDK resumed an earlier setup. */
+	profile: UserProfile_Serialize,
+	readiness: AccountSetupReadiness,
+};
+
 /**  A coarse size of an event a relay refused as too large. It says nothing about the relay's limit. */
 export type EventSizeClass = "under64Kib" | "from64To128Kib" | "from128To256Kib" | "from256To512Kib" | "from512KibTo1Mib" | "from1To2Mib" | "from2To4Mib" | "over4Mib";
+
+export type GroupLeaveFailure = {
+	groupIdHex: string,
+	/**  For diagnostics, never for the screen. */
+	reason: string,
+};
+
+export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
+
+export type LocalCleanupReport_Deserialize = {
+	completed: boolean,
+	/**  For diagnostics, never for the screen. */
+	reason?: string | null,
+};
+
+export type LocalCleanupReport_Serialize = {
+	completed: boolean,
+	/**  For diagnostics, never for the screen. */
+	reason: string | null,
+};
 
 /**  The category of an attachment's rejection. */
 export type MediaAttachmentRejectionKind = 
@@ -272,6 +474,45 @@ export type OversizedArtifact =
 "applicationMessage" | 
 /**  Any other transport event. */
 "other";
+
+export type RelayFailure = {
+	eventIdHex: string,
+	/**  For diagnostics, never for the screen. */
+	reason: string,
+};
+
+export type RemovedAccount = RemovedAccount_Serialize | RemovedAccount_Deserialize;
+
+export type RemovedAccount_Deserialize = {
+	/**  False when its data is still here and it can be tried again. */
+	removed: boolean,
+	/**  None when there was nothing to tell the network. */
+	outcome?: WipeOutcome_Deserialize | null,
+	next: AccountNext,
+};
+
+export type RemovedAccount_Serialize = {
+	/**  False when its data is still here and it can be tried again. */
+	removed: boolean,
+	/**  None when there was nothing to tell the network. */
+	outcome: WipeOutcome_Serialize | null,
+	next: AccountNext,
+};
+
+/**  What the app starts with. */
+export type RestoredAccount = RestoredAccount_Serialize | RestoredAccount_Deserialize;
+
+/**  What the app starts with. */
+export type RestoredAccount_Deserialize = {
+	list: AccountList_Deserialize,
+	next: AccountNext,
+};
+
+/**  What the app starts with. */
+export type RestoredAccount_Serialize = {
+	list: AccountList_Serialize,
+	next: AccountNext,
+};
 
 export type RuntimeError = {
 	code: RuntimeErrorCode,
@@ -347,6 +588,9 @@ export type ScopeErrorCode =
 /**  The account is no longer the active one, or another switch came in between. Do not try again. */
 "scopeClosed";
 
+/**  A private key, raw or encrypted. Show it for a moment and let go of it. */
+export type SecretText = string;
+
 /**  The account's own membership in a group. */
 export type SelfMembership = "member" | 
 /**  It left, or declined the invitation. */
@@ -355,6 +599,54 @@ export type SelfMembership = "member" |
 "removed" | 
 /**  This device was removed while another device of the account stays. Not shown as "removed from the group". */
 "deviceRemoved";
+
+/**  What signing out did. Failures are final: MDK does not try them again. */
+export type SignOutOutcome = SignOutOutcome_Serialize | SignOutOutcome_Deserialize;
+
+/**  What signing out did. Failures are final: MDK does not try them again. */
+export type SignOutOutcome_Deserialize = {
+	keyPackagesDeleted: number,
+	keyPackageFailures: RelayFailure[],
+	localCleanup: LocalCleanupReport_Deserialize,
+};
+
+/**  What signing out did. Failures are final: MDK does not try them again. */
+export type SignOutOutcome_Serialize = {
+	keyPackagesDeleted: number,
+	keyPackageFailures: RelayFailure[],
+	localCleanup: LocalCleanupReport_Serialize,
+};
+
+/**  An account that was signed in or created. */
+export type SignedInAccount = SignedInAccount_Serialize | SignedInAccount_Deserialize;
+
+/**  An account that was signed in or created. */
+export type SignedInAccount_Deserialize = {
+	account: AccountItem_Deserialize,
+	/**  None when the user switched to another account meanwhile, or the page was replaced. */
+	scope?: AccountScopeInfo | null,
+};
+
+/**  An account that was signed in or created. */
+export type SignedInAccount_Serialize = {
+	account: AccountItem_Serialize,
+	/**  None when the user switched to another account meanwhile, or the page was replaced. */
+	scope: AccountScopeInfo | null,
+};
+
+export type SignedOutAccount = SignedOutAccount_Serialize | SignedOutAccount_Deserialize;
+
+export type SignedOutAccount_Deserialize = {
+	/**  None when another device had signed it out already. */
+	outcome?: SignOutOutcome_Deserialize | null,
+	next: AccountNext,
+};
+
+export type SignedOutAccount_Serialize = {
+	/**  None when another device had signed it out already. */
+	outcome: SignOutOutcome_Serialize | null,
+	next: AccountNext,
+};
 
 /**  What comes over a subscription's channel, in order. `ended` is the last. */
 export type SubscriptionMessage<T> = 
@@ -415,6 +707,60 @@ export type TimelineMessageQuery_Serialize = {
 
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
 export type U64Text = string;
+
+/**  A profile (Nostr kind 0). */
+export type UserProfile = UserProfile_Serialize | UserProfile_Deserialize;
+
+/**  A profile (Nostr kind 0). */
+export type UserProfile_Deserialize = {
+	name?: string | null,
+	displayName?: string | null,
+	about?: string | null,
+	picture?: string | null,
+	banner?: string | null,
+	nip05?: string | null,
+	lud16?: string | null,
+};
+
+/**  A profile (Nostr kind 0). */
+export type UserProfile_Serialize = {
+	name: string | null,
+	displayName: string | null,
+	about: string | null,
+	picture: string | null,
+	banner: string | null,
+	nip05: string | null,
+	lud16: string | null,
+};
+
+/**  What each stage of removing an account's data did. */
+export type WipeOutcome = WipeOutcome_Serialize | WipeOutcome_Deserialize;
+
+/**  What each stage of removing an account's data did. */
+export type WipeOutcome_Deserialize = {
+	groupsLeft: number,
+	groupLeaveFailures: GroupLeaveFailure[],
+	keyPackagesDeleted: number,
+	keyPackageFailures: RelayFailure[],
+	localCleanup: LocalCleanupReport_Deserialize,
+	/**  Chats the account's other devices take this one out of. */
+	groupsLeftToSiblings: number,
+	/**  The account's other devices could not be asked. They may list this one until the user removes it there. */
+	siblingsNotReached: boolean,
+};
+
+/**  What each stage of removing an account's data did. */
+export type WipeOutcome_Serialize = {
+	groupsLeft: number,
+	groupLeaveFailures: GroupLeaveFailure[],
+	keyPackagesDeleted: number,
+	keyPackageFailures: RelayFailure[],
+	localCleanup: LocalCleanupReport_Serialize,
+	/**  Chats the account's other devices take this one out of. */
+	groupsLeftToSiblings: number,
+	/**  The account's other devices could not be asked. They may list this one until the user removes it there. */
+	siblingsNotReached: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

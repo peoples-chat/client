@@ -15,6 +15,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 
 | Area | Commands |
 | --- | --- |
+| `accounts` | `listAccounts()`, `createIdentity(profile)`, `signOut(accountRef)` and more: see [accounts.md](accounts.md) |
 | `app` | `appInfo()` |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `people` | `normalizeMemberRef(memberRef)`: `{ memberRef, accountIdHex, npub }`, or `InvalidIdentity` |
@@ -28,6 +29,8 @@ main thread.
 
 | Event | Payload | When |
 | --- | --- | --- |
+| `accountsChanged` | `{ list }` | The accounts changed: see [accounts.md](accounts.md) |
+| `accountScopeChanged` | `{ scope }` | A change of accounts changed the active one |
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
 | `runtimeStateChanged` | `{ state }` | The runtime's state changed: see [runtime.md](runtime.md) |
 

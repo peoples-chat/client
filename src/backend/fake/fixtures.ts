@@ -10,6 +10,13 @@ export const fakePeople: MemberRef[] = [
   "2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4",
 ].map((accountIdHex) => ({ memberRef: accountIdHex, accountIdHex, npub: npub(accountIdHex) }));
 
+/** The keys of accounts made in the fake: the next multiples. */
+export const newKeys = [
+  "fff97bd5755eeea420453a14355235d382f6472f8568a18b2f057a1460297556",
+  "5cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+  "2f01e5e15cca351daff3843fb70f3c2f0a1bdd05e5af888a67784ef3e10a2a01",
+];
+
 /** A public key as NIP-19 writes it (bech32, BIP-173). */
 export function npub(hex: string): string {
   const alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";

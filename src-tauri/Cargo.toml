@@ -29,6 +29,7 @@ tauri = { version = "2", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+zeroize = "1"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2-foundation = { version = "0.3.2", features = ["NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
@@ -52,6 +53,8 @@ codegen-units = 1
 
 [dev-dependencies]
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
+# A relay in the test's own process. MDK builds the same crate with the same feature.
+nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589", features = ["local-relay"] }
 # The relay of the two-client tests, as in MDK's own tests.
 nostr-relay-builder = "0.44"
 specta-typescript = "=0.0.15"

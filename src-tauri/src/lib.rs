@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The back end of peoples.chat: a thin, typed layer over `marmot-app`. See docs/architecture.md.
 
+pub mod accounts;
 mod bindings;
 mod commands;
 pub mod error;
@@ -31,6 +32,7 @@ pub fn run() {
             let host = smoke::start(app.handle()).unwrap_or(host);
             runtime::launch::launch(app.handle(), host);
             scope::launch(app.handle());
+            accounts::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

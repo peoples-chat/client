@@ -17,7 +17,7 @@ account is the active one. Areas (accounts, chats, conversation, …) bring what
 
 | Command | What it does |
 | --- | --- |
-| `activateAccountScope(accountRef)` | Makes the account (label, hex id or `npub`) the active one: `{ scopeId, accountIdHex }`. First closes what the previous one had open. The active account keeps its scope |
+| `activateAccountScope(accountRef)` | Makes the signed-in account (label, hex id or `npub`) the active one: `{ scopeId, accountIdHex }`. First closes what the previous one had open. The active account keeps its scope |
 | `deactivateAccountScope()` | Leaves no account active |
 | `closeSubscription(subId)` | Nothing comes over its channel afterwards. Closing twice is no error |
 | `ackSubscription(subId)` | One `update` was handled |
@@ -100,6 +100,6 @@ screens under an account by its `scopeId`.
 
 ## The fake
 
-`createFakeBackend()` has an account for everybody in `fakePeople`. An area's fake open command, in
+`createFakeBackend()` has an account for everybody in `fakePeople`, until `setAccounts`. An area's fake open command, in
 `src/backend/fake/areas/`, is `async (scopeId, channel) => subscriptions.openSubscription(scopeId, channel, snapshot)`,
 with `subscriptions` from the area's context. Tests drive it with `sendUpdate`, `failSubscription`, `endSubscription` and `openSubscriptions()`; `setRuntimePhase` ends subscriptions as Rust does.

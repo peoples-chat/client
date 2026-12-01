@@ -3,7 +3,7 @@
 //! docs/subscriptions.md.
 
 use marmot_app::account_id_hex_from_ref;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// The active account's scope. Subscriptions are opened in it.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountScopeInfo {
     pub scope_id: U64Text,
@@ -52,13 +52,25 @@ pub async fn activate_account_scope(
             details: "reading the accounts stopped".to_owned(),
         })??;
     drop(lease);
+    // One that is signed out can only be signed in again, and one that was unlinked not even that.
+    let unlinked: Vec<String> = managed
+        .iter()
+        .filter(|account| account.unlinked)
+        .map(|account| account.account_id_hex.clone())
+        .collect();
+    let signed_in = managed
+        .into_iter()
+        .filter(|account| !account.signed_out || account.unlinked);
     let account = find_account(
-        managed.into_iter().map(|account| ScopeAccount {
+        signed_in.map(|account| ScopeAccount {
             account_ref: account.label,
             account_id_hex: account.account_id_hex,
         }),
         &account_ref,
     )?;
+    if unlinked.contains(&account.account_id_hex) {
+        return Err(CommandError::AccountUnlinked { account_ref }.into());
+    }
     Ok(AccountScopeInfo::from(
         session.activate(request, account).await?.as_ref(),
     ))

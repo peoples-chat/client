@@ -78,6 +78,31 @@ async fn deactivation_cancels_and_destroys_the_scope() {
 }
 
 #[tokio::test]
+async fn leaving_an_account_ends_its_scope_only_and_a_switch_since_then_stands() {
+    let (session, _) = session();
+    let alice = account("alice").account_id_hex;
+    activate(&session, "bob").await.expect("activate");
+    assert!(session.leave(&alice).await.is_none());
+    assert!(session.active_scope().is_some());
+
+    let scope = activate(&session, "alice").await.expect("activate");
+    let cancelled = count(&scope);
+    let left = session.leave(&alice).await.expect("left");
+    assert_eq!(cancelled.load(Ordering::SeqCst), 1);
+    assert!(session.active_scope().is_none());
+    session
+        .activate(left, account("alice"))
+        .await
+        .expect("back");
+
+    let left = session.leave(&alice).await.expect("left");
+    let bob = activate(&session, "bob").await.expect("switch");
+    let refused = session.activate(left, account("alice")).await;
+    assert_eq!(refused.err(), Some(OpenError::SCOPE_CLOSED));
+    assert_eq!(session.active_scope().expect("active").id(), bob.id());
+}
+
+#[tokio::test]
 async fn the_old_accounts_subscriptions_are_closed_before_the_new_account_is_active() {
     let (session, registry) = session();
     let first = activate(&session, "alice").await.expect("activate");

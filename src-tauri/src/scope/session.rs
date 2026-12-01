@@ -86,7 +86,25 @@ impl SessionState {
         }
     }
 
-    /// The same without waiting for the subscriptions to close.
+    /// Leaves the account when it is the active one, and gives the place in the order of switches it was left with: what
+    /// is activated with it stands back behind a switch the user asked for since.
+    pub async fn leave(&self, account_id_hex: &str) -> Option<SwitchRequest> {
+        let (previous, request) = {
+            let mut active = self.active();
+            let scope = active.scope.as_ref()?;
+            if scope.account().account_id_hex != account_id_hex {
+                return None;
+            }
+            let previous = active.clear();
+            (previous, SwitchRequest(active.ticket))
+        };
+        if let Some(previous) = previous {
+            previous.cancel_all().await;
+        }
+        Some(request)
+    }
+
+    /// Leaves no account active without waiting for the subscriptions to close.
     pub(super) fn abandon(&self) {
         let previous = self.active().clear();
         if let Some(previous) = previous {

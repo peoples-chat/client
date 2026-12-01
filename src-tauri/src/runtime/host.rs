@@ -16,6 +16,8 @@ use super::{
 pub struct OpenRuntime {
     pub app: MarmotApp,
     pub runtime: MarmotAppRuntime,
+    /// The relays it was opened with.
+    pub relays: Vec<String>,
 }
 
 pub struct MarmotHost {
@@ -73,7 +75,11 @@ fn open(app_data: &Path, config: &RuntimeConfig) -> Result<OpenRuntime, RuntimeE
         marmot,
     )?;
     let runtime = app.runtime();
-    Ok(OpenRuntime { app, runtime })
+    Ok(OpenRuntime {
+        app,
+        runtime,
+        relays: config.relays.clone(),
+    })
 }
 
 #[cfg(test)]

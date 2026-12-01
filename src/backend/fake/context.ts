@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
+import type { FakeAccountState } from "./accounts";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSubscriptionState } from "./subscriptions";
 
@@ -8,6 +9,7 @@ export interface FakeContext {
   /** Sends an event to the listeners, as the Rust side would. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   runtime: FakeRuntime;
+  accounts: FakeAccountState;
   subscriptions: FakeSubscriptionState;
 }
 

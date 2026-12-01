@@ -13,22 +13,37 @@ import {
 } from "./bindings";
 
 export type {
+  AccountAttention_Serialize as AccountAttention,
+  AccountAttentionEntry,
+  AccountAttentionState,
+  AccountItem_Serialize as AccountItem,
+  AccountList_Serialize as AccountList,
+  AccountNext,
   AccountScopeInfo,
+  AccountSetupReadiness,
   AppFocusChanged,
   AppInfo,
   ChannelId,
   CommandError,
+  CreatedIdentity_Serialize as CreatedIdentity,
+  LocalCleanupReport_Serialize as LocalCleanupReport,
   MemberRef,
   MessageTag,
   OpenedSubscription,
   OpenError,
+  RemovedAccount_Serialize as RemovedAccount,
+  RestoredAccount_Serialize as RestoredAccount,
   RuntimeError,
   RuntimeErrorCode,
   RuntimePhase,
   ScopeError,
   SelfMembership,
+  SignedInAccount_Serialize as SignedInAccount,
+  SignedOutAccount_Serialize as SignedOutAccount,
   SubscriptionMessage,
   TimelineMessageQuery_Deserialize as TimelineMessageQuery,
+  UserProfile_Serialize as UserProfile,
+  WipeOutcome_Serialize as WipeOutcome,
 } from "./bindings";
 export { errorCodes };
 

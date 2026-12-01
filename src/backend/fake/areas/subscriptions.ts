@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
-import { findPerson } from "./people";
 
-/** Everybody in `fakePeople` has an account. */
-export const subscriptions = (({ subscriptions: state }: FakeContext) => ({
+export const subscriptions = (({ subscriptions: state, accounts }: FakeContext) => ({
   activateAccountScope: async (accountRef: string) => {
-    const account = findPerson(accountRef);
-    return account ? ok(state.activate(account.accountIdHex)) : fail({ code: "UnknownAccount", accountRef });
+    const account = accounts.find(accountRef);
+    if (account?.unlinked) return fail({ code: "AccountUnlinked", accountRef });
+    if (!account || account.signedOut) return fail({ code: "UnknownAccount", accountRef });
+    return ok(state.activate(account.accountIdHex));
   },
   deactivateAccountScope: async () => {
     state.deactivate();
