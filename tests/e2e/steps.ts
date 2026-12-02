@@ -182,29 +182,17 @@ export async function openChat(person: Person, name: string) {
   await expect(person.page.getByTestId("chat-title")).toHaveText(name);
 }
 
-let lastSendSecond = 0;
-
-/**
- * Not in the second of the last send. A message's time is in whole seconds (Nostr's `created_at`), and two messages of one
- * second were seen in the wrong order: in the sender's timeline, as the list's preview, and in the unread count (docs/e2e.md › "Bugs found"). The apps run on this machine's clock, so a new second here is one there.
- */
-async function nextSecond() {
-  const wait = (lastSendSecond + 1) * 1000 - Date.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 50));
-}
-
 /**
  * Writes in the composer of the open chat and sends with Enter; the message is then on the sender's screen, as `shown`
- * where formatting makes that differ from what was typed.
+ * where formatting makes that differ from what was typed. Sends follow each other without a pause: the app keeps the order
+ * of messages of one second (`src-tauri/src/messages/order.rs`).
  */
 export async function send(person: Person, text: string, shown = text) {
   const field = person.page.getByTestId("composer-text");
   await field.fill(text);
   // Not while the chat is still getting ready: Send is disabled until then, and Enter does nothing.
   await expect(person.page.getByTestId("composer-send")).toBeEnabled();
-  await nextSecond();
   await field.press("Enter");
-  lastSendSecond = Math.floor(Date.now() / 1000);
   await expect(row(person.page, shown).last()).toBeVisible();
   await expect(field).toHaveValue("");
 }

@@ -710,6 +710,79 @@ async fn what_was_seen_is_read_and_nothing_goes_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn messages_sent_at_once_keep_their_order_on_both_sides() {
+    let kit = Kit::new(0).await;
+    let (peer, group) = kit.invited().await;
+    let lease = kit.owner.lease().expect("lease");
+    let account = kit.scope.account().account_id_hex.clone();
+    let group_hex = hex::encode(group.as_slice());
+    tokio::time::timeout(Duration::from_secs(60), async {
+        use marmot_app::AppError::AccountWorkerBusy;
+        while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
+            assert!(matches!(error, AccountWorkerBusy));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("accepted in time");
+    lease
+        .runtime
+        .initialize_chat_read_state(&peer, &group_hex)
+        .expect("a start");
+
+    // One after the other, without a pause: MDK alone would give most of them the same second.
+    let texts = ["one", "two", "three", "four"];
+    for text in texts {
+        send_text_with_client_token(
+            kit.scope_id(),
+            group_hex.clone(),
+            text.to_owned(),
+            vec![],
+            text.to_owned(),
+            kit.app.state(),
+            kit.app.state(),
+        )
+        .await
+        .expect("sent");
+    }
+
+    // The other side counts all of them, and shows the last.
+    until(|| {
+        let row = lease.runtime.chat_list_row(&peer, &group_hex);
+        row.expect("read").is_some_and(|row| row.unread_count == 4)
+    })
+    .await;
+    for (side, id) in [("sender", &account), ("receiver", &peer)] {
+        let row = lease.runtime.chat_list_row(id, &group_hex);
+        let row = row.expect("read").expect("a row");
+        let preview = row.last_message.expect("a preview").plaintext;
+        assert_eq!(preview, "four", "the {side}'s preview is the last one sent");
+
+        let query = marmot_app::AppMessageQuery {
+            group_id_hex: Some(group_hex.clone()),
+            kinds: Some(vec![9]),
+            limit: None,
+        };
+        let messages = lease.runtime.messages_with_query(id, query);
+        let messages = messages.expect("read the messages");
+        let seconds: Vec<_> = texts
+            .iter()
+            .map(|text| {
+                let message = messages.iter().find(|message| message.plaintext == *text);
+                message.expect("there").recorded_at
+            })
+            .collect();
+        // So MDK's order, whose last key is the event id, is the order they were sent in.
+        assert!(
+            seconds.windows(2).all(|pair| pair[0] < pair[1]),
+            "the {side}'s seconds {seconds:?}"
+        );
+    }
+    drop(lease);
+    kit.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn nothing_reaches_another_account_and_only_sends_bring_the_runtime_back() {
     let kit = Kit::new(0).await;
     let revision = kit.draft().await.revision;

@@ -111,10 +111,9 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 
 - After accepting a direct chat, the invitee's app calls the inviter "Unknown user" until the inviter's first message
   brings their profile.
-- Two messages in the same second can come out of order: the chat list's preview may keep the older one, and once (run 1
-  of #923's last series) the sender's own timeline put the newer above both older messages and the other app's unread
-  count did not grow. Waiting until the other app showed the first was not enough, since both apps are fast on one
-  machine: `send` in `steps.ts` now starts each message in a new second.
+- Two messages in the same second came out of order: the chat list's preview kept the older one, and once (run 1 of #923's
+  last series) the sender's own timeline put the newer above both older messages and the other app's unread count did not
+  grow. Fixed in #970 (see "Bugs found"); `send` in `steps.ts` no longer waits for a new second.
 - A declined invitation is the invitee's own: MDK publishes nothing for it, so the inviter's app still counts the invitee
   as a member until an admin removes them.
 - A group's member count has the account itself in it: alone in a group, the header says "1 member".
@@ -147,7 +146,7 @@ whole set should take about 10 minutes; run `npm run test:e2e` three times when 
 | A disappearing-message timer that another member set reached the timeline but not the open conversation's header (nor its group details): the group was read again only on `groupStateUpdated`, which MDK does not send for a received commit. | Fixed: the open group is read again when the conversation's epoch moves (`useGroupRecovery.ts`), with a unit test (`useGroupRecovery.test.tsx`). |
 | Two apps could not run side by side: the second launch was handed to the first by the single-instance plugin and ended. | Fixed in the harness (#922's): no single instance for an app the tests drive (`desktop/shell.rs`), tested in `src/e2e.test.ts`. |
 | macOS slowed the hidden apps down (App Nap) until each call took seconds. | Fixed in the harness: the apps start with `-NSAppSleepDisabled YES`, and their web view is never throttled (`e2e.rs`), both tested. |
-| For the foreman: two messages sent in the same second can come out of order: the chat list's preview keeps the older one; once the sender's timeline showed the newer above both older ones, and the other app's unread count stayed at 1 (`chats.spec.ts`, screenshot in its test output). | Not fixed here: message times are in whole seconds, and the row's order and last message come from MDK; where the tie is broken was not traced. The scenarios send each message in a new second (`send` in `steps.ts`). |
+| Two messages sent in the same second could come out of order: the chat list's preview kept the older one; once the sender's timeline showed the newer above both older ones, and the other app's unread count stayed at 1 (`chats.spec.ts`). | Fixed in #970: message times are whole seconds, and MDK orders the messages of one second by their event id. An account's sends to a group now never share a second (`messages/order.rs`, see [messages.md](messages.md)), tested in `order_tests.rs` and `messages_sent_at_once_keep_their_order_on_both_sides`. `chats.spec.ts` sends two at once and checks their order in both apps. |
 | For the foreman: a newly linked device calls the other person of a direct chat it brought "Unknown user" in its list, though their profile is on the relay. | Not fixed here: which lookup of profiles should cover chats a link brings was not traced. `devices.spec.ts` finds the row by its id. |
 | For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not fixed here: MDK sends nothing on a decline; whether it should is a protocol question. |
 

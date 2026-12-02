@@ -4,7 +4,7 @@
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import type { Person } from "./fixtures.ts";
-import { chatRow, directChat, sees, send } from "./steps.ts";
+import { chatRow, directChat, rows, sees, send } from "./steps.ts";
 
 const phone = { width: 390, height: 844 };
 
@@ -31,9 +31,8 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
   await expect(unread(atBob)).toHaveCount(0);
 
   await test.step("two messages from Alice: Bob's list counts them and shows the last", async () => {
+    // One right after the other, most often in one second: their order is kept all the same (docs/e2e.md › "Bugs found").
     await send(alice, "Are you there?");
-    // `send` puts the two in different seconds: in one second, their order is not kept (docs/e2e.md › "Bugs found").
-    await expect(atBob).toContainText("Are you there?");
     await send(alice, "I have news");
     await expect(atBob).toContainText("I have news");
     await expect(unread(atBob)).toHaveAccessibleName("2 unread messages");
@@ -47,6 +46,13 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
   await test.step("opening the chat reads them; Alice's own list never counted any", async () => {
     await atBob.click();
     await sees(bob, "I have news");
+    // Both timelines have them in the order Alice sent them.
+    for (const person of [alice, bob]) {
+      const texts = await rows(person.page).allInnerTexts();
+      const at = (text: string) => texts.findIndex((shown) => shown.includes(text));
+      expect(at("Are you there?"), `${person.name}'s order`).toBeGreaterThanOrEqual(0);
+      expect(at("Are you there?"), `${person.name}'s order`).toBeLessThan(at("I have news"));
+    }
     await bob.page.getByTestId("back").click();
     await expect(unread(atBob)).toHaveCount(0);
     await expect(unread(chatRow(alice.page, "Bob"))).toHaveCount(0);

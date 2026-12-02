@@ -343,9 +343,12 @@ pub(crate) async fn send(
         })?;
     let group = group_id_from_hex(&group_id_hex)?;
     let account = &scope.account().account_ref;
-    let sent = open
-        .runtime
-        .submit_message_draft(account, &group, revision, references, client_token)
+    let sent = scope
+        .sends()
+        .admitted(&group_id_hex, || {
+            open.runtime
+                .submit_message_draft(account, &group, revision, references, client_token)
+        })
         .await
         .map_err(media_error)?;
     Ok(sent.into())

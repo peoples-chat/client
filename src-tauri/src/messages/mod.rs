@@ -2,9 +2,11 @@
 //! What sends and drafts are on the wire. The commands are in commands/messages.rs. See docs/messages.md.
 
 mod draft;
+mod order;
 mod send;
 
 pub use draft::{DraftRevisions, MessageDraftAttachmentInput};
+pub use order::SendOrder;
 pub use send::{
     DiscardFailedSendOutcome, DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus,
     SendAcceptDisposition, SendMaintenanceDisposition, SendSummary,

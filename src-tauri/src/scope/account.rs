@@ -13,7 +13,7 @@ use crate::{
     emoji::installs::EmojiInstalls,
     ipc::redact,
     media::read::ScopeAttachments,
-    messages::DraftRevisions,
+    messages::{DraftRevisions, SendOrder},
     stickers::pictures::HeldPictures,
     subscriptions::{ScopeId, SubscriptionRegistry},
 };
@@ -48,6 +48,7 @@ pub struct AccountScope {
     account: ScopeAccount,
     registry: SubscriptionRegistry,
     drafts: DraftRevisions,
+    sends: SendOrder,
     pictures: HeldPictures,
     emoji_installs: EmojiInstalls,
     attachments: ScopeAttachments,
@@ -62,6 +63,7 @@ impl AccountScope {
             account,
             registry,
             drafts: DraftRevisions::default(),
+            sends: SendOrder::default(),
             pictures: HeldPictures::default(),
             emoji_installs: EmojiInstalls::default(),
             attachments: ScopeAttachments::default(),
@@ -85,6 +87,11 @@ impl AccountScope {
     /// The draft revisions the account's front end was given.
     pub(crate) fn drafts(&self) -> &DraftRevisions {
         &self.drafts
+    }
+
+    /// Keeps the account's messages in a group in the order they were sent.
+    pub(crate) fn sends(&self) -> &SendOrder {
+        &self.sends
     }
 
     /// The scope the account's subscriptions are opened in.

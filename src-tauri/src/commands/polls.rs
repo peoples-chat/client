@@ -35,15 +35,18 @@ pub async fn create_poll(
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let sent = lease.runtime.create_tagged_poll(
-        &scope.account().account_ref,
-        &group,
-        question,
-        options,
-        poll_type.into(),
-        ends_at.map(u64::from),
-        message_tags,
-    );
+    // It answers once it was published.
+    let sent = scope.sends().started(&group_id_hex, || {
+        lease.runtime.create_tagged_poll(
+            &scope.account().account_ref,
+            &group,
+            question,
+            options,
+            poll_type.into(),
+            ends_at.map(u64::from),
+            message_tags,
+        )
+    });
     Ok(sent.await?.into())
 }
 

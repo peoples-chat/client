@@ -7,6 +7,7 @@ over `marmot-app`: MDK stores a message before it publishes it, keeps the drafts
 | --- | --- |
 | `messages/send.rs` | What a send answers, its status, and what discarding one did |
 | `messages/draft.rs` | `DraftRevisions`: the numbers of MDK's draft revisions; what a save does with attachments |
+| `messages/order.rs` | `SendOrder`: an account's sends to a group in seconds that follow each other |
 | `conversation/window.rs` | `SelectedMessageDraft`, a draft as windows and commands show it |
 
 ## Commands
@@ -53,7 +54,14 @@ The first four and `discardFailedSend` are what the user asks for, and bring a s
   `q`. `tags` are for others, such as NIP-30 `emoji`: at most 64, of 16 KiB together, with a name, and no `imeta`. A reply
   refuses `e` and `q` in them, an edit `e`. All of this is `Runtime`; nothing was sent.
 - MDK does not refuse a send in a chat whose invitation is not accepted. Ask the window's `capabilities.canSend` first.
-- The same text in the same second is the same event, and MDK refuses the second one (`Runtime`).
+- A message's time is a whole second, which MDK takes from the clock when it admits the message, and MDK orders the
+  messages of one second by their event id, which is chance. So an account's sends to a group never share a second
+  (`messages/order.rs`): a send in the second of the one before waits for the next second, up to a second, before MDK gets
+  it. Then they are in the order they were sent in, in every member's timeline, the chat list's preview and the unread
+  count. Texts, replies and drafts, with or without attachments, also wait until the send before was admitted. Stickers and
+  polls answer only once they were published, so the next send waits only for the second after the one they started in. Others'
+  messages of one second stay in MDK's order. MDK would refuse the same text in the same second as the same event; this
+  makes that impossible too.
 - `GroupRemoved`, `GroupDisbanding` and `UserBlocked`: nothing was sent. `GroupSendQueueFull`: let the user try again.
 
 ## Drafts

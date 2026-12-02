@@ -43,9 +43,11 @@ pub async fn send_text_with_client_token(
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
     // MDK finishes what it admitted also when the page that asked for it is gone.
-    let sent = lease
-        .runtime
-        .submit_tagged_text(account, &group, text, tags, client_token);
+    let sent = scope.sends().admitted(&group_id_hex, || {
+        lease
+            .runtime
+            .submit_tagged_text(account, &group, text, tags, client_token)
+    });
     Ok(sent.await?.into())
 }
 
@@ -67,10 +69,11 @@ pub async fn reply_to_message_with_client_token(
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
-    let sent =
+    let sent = scope.sends().admitted(&group_id_hex, || {
         lease
             .runtime
-            .submit_tagged_reply(account, &group, target, text, tags, client_token);
+            .submit_tagged_reply(account, &group, target, text, tags, client_token)
+    });
     Ok(sent.await?.into())
 }
 
@@ -115,12 +118,14 @@ pub async fn send_message_draft_with_client_token(
 ) -> Result<LocalSendAcceptance, OpenError> {
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let revision = scope.drafts().get(revision)?;
-    let group = group_id_from_hex(revision.group_id_hex())?;
+    let group_id_hex = revision.group_id_hex().to_owned();
+    let group = group_id_from_hex(&group_id_hex)?;
     let account = &scope.account().account_ref;
-    let sent =
+    let sent = scope.sends().admitted(&group_id_hex, || {
         lease
             .runtime
-            .submit_message_draft(account, &group, revision, Vec::new(), client_token);
+            .submit_message_draft(account, &group, revision, Vec::new(), client_token)
+    });
     Ok(sent.await?.into())
 }
 

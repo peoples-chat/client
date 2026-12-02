@@ -29,12 +29,15 @@ pub async fn send_sticker(
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let sent = lease.runtime.send_tagged_sticker(
-        &scope.account().account_ref,
-        &group,
-        sticker_ref.into(),
-        message_tags,
-    );
+    // It answers once it was published.
+    let sent = scope.sends().started(&group_id_hex, || {
+        lease.runtime.send_tagged_sticker(
+            &scope.account().account_ref,
+            &group,
+            sticker_ref.into(),
+            message_tags,
+        )
+    });
     Ok(sent.await?.into())
 }
 
