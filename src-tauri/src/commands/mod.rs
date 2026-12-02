@@ -14,6 +14,16 @@ macro_rules! area_commands {
             };
         }
         pub(crate) use list;
+
+        /// The area's commands, each with the size of its future when it is an `async fn`.
+        pub(crate) fn commands() -> Vec<$crate::dispatch::Command> {
+            #[allow(unused_imports)] // an area can have commands of one kind only
+            use $crate::dispatch::{WithFuture, WithoutFuture, answer};
+            vec![$($crate::dispatch::Command {
+                name: stringify!($command),
+                future: (&answer(&$command)).future(),
+            }),*]
+        }
     };
 }
 
@@ -37,6 +47,11 @@ macro_rules! areas {
 
         #[cfg(test)]
         pub(crate) const AREAS: &[&str] = &[$(stringify!($area)),+];
+
+        /// Every command of every area: see `crate::dispatch`.
+        pub(crate) fn all_commands() -> Vec<$crate::dispatch::Command> {
+            [$($area::commands()),+].concat()
+        }
     };
 }
 

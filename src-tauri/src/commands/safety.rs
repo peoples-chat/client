@@ -342,7 +342,7 @@ pub async fn open_recovery_status(
     let ticket = registry.ticket(scope.id())?;
     let lease = runtime.lease()?;
     let opening = RecoverySource::open(lease.runtime.clone(), scope.account().clone());
-    let (source, snapshot) = until_scope_closes(&scope, opening).await??;
+    let (source, snapshot) = Box::pin(until_scope_closes(&scope, opening)).await??;
     drop(lease);
     registry.open(
         ticket,

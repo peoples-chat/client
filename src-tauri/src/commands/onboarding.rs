@@ -37,7 +37,13 @@ pub async fn begin_onboarding(
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
 ) -> Result<BegunOnboarding, OpenError> {
-    onboarding::begin(&runtime, &session, &accounts, Zeroizing::new(nsec)).await
+    Box::pin(onboarding::begin(
+        &runtime,
+        &session,
+        &accounts,
+        Zeroizing::new(nsec),
+    ))
+    .await
 }
 
 /// The saved setup, or none when the account needs none.

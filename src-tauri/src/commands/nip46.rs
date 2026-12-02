@@ -114,9 +114,7 @@ pub async fn sign_in_with_remote_signer(
     accounts: State<'_, Accounts>,
     signers: State<'_, RemoteSigners>,
 ) -> Result<SignedInAccount, OpenError> {
-    signers
-        .sign_in(&runtime, &session, &accounts, pairing_id)
-        .await
+    Box::pin(signers.sign_in(&runtime, &session, &accounts, pairing_id)).await
 }
 
 /// Gives an account the session of a connected pairing with its signer, in place of the one it had.

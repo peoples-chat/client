@@ -10,6 +10,7 @@ mod commands;
 pub mod conversation;
 pub mod desktop;
 pub mod devices;
+pub mod dispatch;
 // The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
 #[cfg(any(feature = "e2e", test))]
 #[cfg_attr(not(feature = "e2e"), allow(dead_code))]
@@ -74,7 +75,10 @@ pub fn run() {
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
     builder
-        .invoke_handler(bindings.invoke_handler())
+        .invoke_handler(dispatch::on_the_runtime(
+            commands::all_commands(),
+            bindings.invoke_handler(),
+        ))
         .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
         .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
         .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)

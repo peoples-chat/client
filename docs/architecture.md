@@ -73,6 +73,8 @@ state only.
 - `src-tauri/src/commands/` has one module per area, `error.rs` the errors, `ids.rs` the parsing of ids, `ipc.rs` what
   areas share. See [ipc.md](ipc.md) for the contract.
 - `src-tauri/src/bindings.rs` registers the commands and events with Tauri and generates `src/backend/bindings.ts`.
+- `src-tauri/src/dispatch.rs` decides the thread a command is dispatched on: an `async fn` on the runtime's threads, a
+  plain `fn` where it is called. See [runtime.md](runtime.md#the-thread-a-command-arrives-on).
 - `src/backend/backend.ts` derives the `Backend` interface from those bindings.
 - `src/backend/tauri.ts` implements it with the Rust side, `src/backend/fake/` in memory. `create.ts` picks: the Rust
   one inside the app, the fake in a plain browser.

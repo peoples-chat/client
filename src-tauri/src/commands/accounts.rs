@@ -41,7 +41,7 @@ pub async fn create_identity(
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
 ) -> Result<CreatedIdentity, OpenError> {
-    accounts.create(&runtime, &session, profile).await
+    Box::pin(accounts.create(&runtime, &session, profile)).await
 }
 
 /// How far an account's setup is. Reads local state only.
@@ -64,7 +64,7 @@ pub async fn resume_account_setup(
     runtime: State<'_, AppRuntime>,
 ) -> Result<bool, OpenError> {
     let lease = runtime.lease_for_user().await?;
-    Ok(accounts::resume_setup(&lease, account_ref).await?)
+    Ok(Box::pin(accounts::resume_setup(&lease, account_ref)).await?)
 }
 
 /// The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays.
@@ -77,14 +77,13 @@ pub async fn login_recovering_incomplete_setup(
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
 ) -> Result<SignedInAccount, OpenError> {
-    accounts
-        .login_recovering(
-            &runtime,
-            &session,
-            Zeroizing::new(nsec),
-            acknowledge_possible_key_package_orphan,
-        )
-        .await
+    Box::pin(accounts.login_recovering(
+        &runtime,
+        &session,
+        Zeroizing::new(nsec),
+        acknowledge_possible_key_package_orphan,
+    ))
+    .await
 }
 
 /// Signs an account out, and keeps its data here.
@@ -100,7 +99,7 @@ pub async fn sign_out(
 ) -> Result<SignedOutAccount, OpenError> {
     notifications.account_left(&account_ref);
     let exit = push.begin_exit(&account_ref).await;
-    let left = accounts.sign_out(&runtime, &session, &account_ref).await;
+    let left = Box::pin(accounts.sign_out(&runtime, &session, &account_ref)).await;
     exit.finish(left.is_err()).await;
     left
 }

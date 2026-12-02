@@ -54,7 +54,7 @@ pub async fn open_conversation_window(
     };
     let ticket = registry.ticket(scope.id())?;
     let lease = runtime.lease()?;
-    let source = until_scope_closes(
+    let source = Box::pin(until_scope_closes(
         &scope,
         deadline(
             timeout_ms,
@@ -64,7 +64,7 @@ pub async fn open_conversation_window(
                 query,
             ),
         ),
-    )
+    ))
     .await??;
     drop(lease);
     let mut diff = ConversationDiff::new(scope.drafts().clone());

@@ -67,6 +67,55 @@ Measured on an Apple silicon Mac in steps of 0.25 MiB. `src-tauri/tests/plain_la
 (`measure_the_stack_a_launch_needs`) and checks that half of `STACK_SIZE` is enough, without `RUST_MIN_STACK`. A thread made
 elsewhere gets its stack from `executor::thread`.
 
+### The thread a command arrives on
+
+Tauri calls the commands' handler on the thread the web view's message arrives on, and the app does not make that thread:
+
+| System | The thread | Its stack |
+| --- | --- | --- |
+| Android | The one thread of a Java executor in wry's `Ipc.kt` (`Executors.newSingleThreadExecutor()`, `pool-N-thread-1`). wry generates that file into the Android project at each build, and the executor takes no size, so ART gives its default | 1 MiB |
+| iOS | The main thread | 1 MiB |
+| macOS, Linux | The main thread | 8 MiB |
+| Windows | The main thread | 1 MiB |
+
+The handler Tauri's macro generates makes a command's future on that stack, and the code it is handed through (the reply,
+the spawn) holds it many times over: about seven times the future's size in a build without optimization, and about
+twenty times in a release build, where the frames are inlined into one. A release
+build for Android needed 888 KiB in one frame for `open_recovery_status`, on top of 239 KiB already in use, and the app
+ended a second after its start with SIGSEGV, "stack pointer is not in a rw map", on `pool-4-thread-1` (#965). On a Mac
+the same command's dispatch used 1,488 KiB in a release build, and that of `open_conversation_window`, whose future
+was 172 kB, 3,765 KiB.
+
+Two things keep it small:
+
+- A command's future is `MAX_FUTURE` (32 KiB) at most, which `every_commands_future_is_small` in
+  `src-tauri/src/dispatch.rs` checks from the types. A command over it awaits its work in memory of its own:
+  `Box::pin(work).await`, as `open_conversation_window` does. Then the future of the work is in the heap and the
+  command's holds a pointer.
+- `src-tauri/src/dispatch.rs` stands before Tauri's handler:
+
+- A command that is an `async fn` is put in a queue, and one task on the runtime's threads calls Tauri's handler for each,
+  in the order they arrived. Its future is made on a stack of `STACK_SIZE`. The thread it arrived on only looks its name up.
+- A command that is a plain `fn` runs on the thread it arrived on, as Tauri promises: on a computer that is the main
+  thread, which the menu and the tray need. Keep such a command small. It has no future, but the generated handler's own
+  frame is there.
+- `area_commands!` tells the two apart from the function's type. Nothing is declared, and a test compares with the source.
+
+`src-tauri/tests/dispatch_stack.rs` calls every command through a real web view and measures the stack each call uses:
+where it arrives, half of Android's 1 MiB at most; where the runtime dispatches it, half of `STACK_SIZE` at most. It
+runs in the profile it is built with: `npm run verify` measures a build without optimization, and
+`npm run cargo -- test --release --manifest-path src-tauri/Cargo.toml --test dispatch_stack` a release build.
+
+| Build | Where a call arrives, at most | Tauri's handler alone, at most | On the runtime's thread, at most |
+| --- | --- | --- | --- |
+| Debug | 332 KiB (`random_profile_pseudonym`, a plain `fn`) | 465 KiB (`send_message_draft_with_uploads`) | 465 KiB of 16 MiB |
+| Release | 240 KiB (`set_desktop_labels`, a plain `fn`) | 802 KiB (`send_message_draft_with_uploads`) | 802 KiB of 4 MiB |
+
+Measured on an Apple silicon Mac, with the largest future at 26.7 KiB. Before the futures were held to `MAX_FUTURE`,
+Tauri's handler alone needed 1,314 KiB in a debug build and 3,765 KiB in a release build, both for
+`open_conversation_window`: more than the 2 MiB the test allows on the runtime's thread of a release build, too. Android's size is from ART's default and the crash report of #965
+(the stack pointer left the thread's stack 1 MiB below its first frames); it was not measured on an emulator.
+
 ## iOS
 
 iOS kills an app it suspends while it holds a file lock in the App Group container (`0xdead10cc`).

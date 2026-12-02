@@ -217,6 +217,7 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | `dev: …` | It says what to do. Nothing was started |
 | `port 1420 is in use` | Another `npm run dev` runs, maybe in another checkout. Tauri would show that one's front end |
 | The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `src-tauri/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
+| The Android app ends with SIGSEGV, "stack pointer is not in a rw map", on a thread `pool-N-thread-1` | A stack overflow on the thread wry calls the commands on, whose 1 MiB the app cannot change. A plain `fn` command does too much: make it an `async fn`, which is dispatched on the runtime's threads, and keep its future small ([runtime.md](runtime.md#the-thread-a-command-arrives-on)) |
 | Odin is not found, or a stack overflow in a test | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |
 | `npx tauri` fetches an old package | `npm install` first |
 | The simulator's build fails in "Build Rust Code" | The cause is above that line, in cargo's output. In Xcode `npm` and `node` must be in the `PATH` |
