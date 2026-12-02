@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/NewChatFlowViewModel.swift (createGroup)
-import { type Commands, commandErrorOf } from "../../../backend/backend";
+import type { Commands } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { presentError, t, type UserFacingError } from "../../../i18n";
 import type { ProfilePhoto } from "../../onboarding/service";
 import { createdDespite } from "../../people/startChat";
 import { wasLeft } from "../../people/useDirectChat";
 import type { Person } from "../../people/usePeople";
-import { needsAppUpdateMessage } from "../memberResolution";
-import { leftOutMessage, leftOutNotice, normalizedDescription, normalizedName, notOnAppMessage } from "./rules";
+import { leftOutMessage, leftOutNotice, missingKeyPackageMessage } from "../memberResolution";
+import { normalizedDescription, normalizedName } from "./rules";
 
 export interface NewGroupDraft {
   members: Person[];
@@ -55,12 +55,7 @@ export async function createGroup(commands: Commands, scopeId: string, draft: Ne
     const groupIdHex = createdDespite(error);
     if (groupIdHex !== null) return { type: "created", groupIdHex, notice: null };
     if (wasLeft(error)) return { type: "left" };
-    const known = commandErrorOf(error);
-    if (known?.code === "MissingKeyPackage") {
-      const name = knownName(known.account);
-      const message = known.reason === "obsoleteOnly" ? needsAppUpdateMessage(name) : notOnAppMessage(name);
-      return { type: "failed", error: { title, message } };
-    }
-    return { type: "failed", error: presentError(title, error) };
+    const message = missingKeyPackageMessage(error, knownName);
+    return { type: "failed", error: message === null ? presentError(title, error) : { title, message } };
   }
 }

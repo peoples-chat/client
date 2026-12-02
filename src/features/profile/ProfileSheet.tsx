@@ -158,6 +158,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
           scopeId={scopeId}
           member={member}
           name={title}
+          knownName={name}
           published={published}
           blocked={blocked}
           onOpenChat={openChat}
@@ -172,6 +173,7 @@ function PersonActions({
   scopeId,
   member,
   name,
+  knownName,
   published,
   blocked,
   onOpenChat,
@@ -179,6 +181,8 @@ function PersonActions({
   scopeId: string;
   member: MemberRef;
   name: string;
+  /** Their nickname or published name; null when they are known by their key only. */
+  knownName: string | null;
   published: string | null;
   blocked: boolean;
   onOpenChat: (groupIdHex: string) => void;
@@ -186,7 +190,7 @@ function PersonActions({
   const t = useT();
   const groups = useGroupsWith(scopeId, member.memberRef);
   const direct = groups.groups?.directChatGroupIdHex ?? null;
-  const row = { groups, scopeId, member, name, blocked };
+  const row = { groups, scopeId, member, name, knownName, blocked };
   return (
     <section aria-label={t("profile.actions")}>
       {/* The direct chat's notifications, as m-contact draws the row; White Noise has them in the chat's details. */}

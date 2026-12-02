@@ -43,7 +43,10 @@ async function chat(groupIdHex: string) {
     state = applyConversationUpdate(state, update);
   };
   const channel = backend.channel<ConversationWindowUpdate>((message) => {
-    if (message.type === "update") show(message.data);
+    if (message.type !== "update") return;
+    show(message.data);
+    // As the front end: the next update comes once this one is answered.
+    void commands.ackSubscription(message.subId);
   });
   const opened = await data(
     commands.openConversationWindow(scopeId, groupIdHex, { type: "latest" }, null, 0, channel),

@@ -9,7 +9,7 @@ import { createFakeBackend, fakePeople } from "./fake";
 import { createTauriBackend } from "./tauri";
 import { destructiveActionFor, lastAdminResolution } from "../features/groups/lifecycle/leave";
 
-const [ava, bo] = fakePeople;
+const [ava, bo, cy] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
 const account = ava.accountIdHex;
 const unknown = "ab".repeat(16);
@@ -161,6 +161,86 @@ describe("changes that did not arrive", () => {
     backend.setGroupLifecycle(account, group, { delivery: delivery(group, []) });
     await unwrap(commands.acknowledgeGroupCommitUndelivered(scopeId, group));
     expect(await unwrap(commands.groupCommitDelivery(scopeId, group))).toBeNull();
+  });
+
+  describe("refuse a change of the group, as MDK does", () => {
+    /** Every change of a group MDK refuses this way, each with what it needs to be allowed. */
+    const changes = (commands: Awaited<ReturnType<typeof club>>["commands"], scopeId: string, group: string) => ({
+      inviteMembers: () => commands.inviteMembers(scopeId, group, [cy?.npub ?? ""], []),
+      removeMembers: () => commands.removeMembers(scopeId, group, [bo.npub]),
+      promoteAdmin: () => commands.promoteAdmin(scopeId, group, bo.npub),
+      selfDemoteAdmin: () => commands.selfDemoteAdmin(scopeId, group),
+      updateGroupProfile: () => commands.updateGroupProfile(scopeId, group, "Choir", null),
+      updateGroupImage: () => commands.updateGroupImage(scopeId, group, "AAAA", "image/png"),
+      clearGroupImage: () => commands.clearGroupImage(scopeId, group),
+      updateGroupAvatarUrl: () => commands.updateGroupAvatarUrl(scopeId, group, "https://example.com/a.png", null, null),
+      updateMessageRetention: () => commands.updateMessageRetention(scopeId, group, 30),
+      enableGroupDisbanding: () => commands.enableGroupDisbanding(scopeId, group),
+    });
+
+    it.each(["inviteMembers", "removeMembers", "promoteAdmin", "selfDemoteAdmin", "updateGroupProfile", "updateGroupImage", "clearGroupImage", "updateGroupAvatarUrl", "updateMessageRetention", "enableGroupDisbanding"] as const)(
+      "%s while the group catches up, until the user accepts it once",
+      async (name) => {
+        const others = name === "inviteMembers" ? [bo.accountIdHex] : [bo.accountIdHex, cy?.accountIdHex ?? ""];
+        const { backend, commands, scopeId, group } = await club(others);
+        // Another admin, so that stepping down is allowed.
+        if (name === "selfDemoteAdmin") await unwrap(commands.promoteAdmin(scopeId, group, bo.npub));
+        backend.setGroupLifecycle(account, group, { catchingUp: true });
+        const change = changes(commands, scopeId, group)[name];
+        expect(await change()).toEqual({ status: "error", error: { code: "GroupCatchingUp", groupIdHex: group } });
+        expect(await unwrap(commands.acknowledgeGroupCatchingUp(scopeId, group))).toBe(true);
+        expect((await change()).status).toBe("ok");
+      },
+    );
+
+    it("not a leave, nor who is no admin", async () => {
+      const { backend, commands, scopeId, group } = await club();
+      await unwrap(commands.promoteAdmin(scopeId, group, bo.npub));
+      await unwrap(commands.selfDemoteAdmin(scopeId, group));
+      backend.setGroupLifecycle(account, group, { catchingUp: true });
+      expect(await commands.updateGroupProfile(scopeId, group, "Choir", null)).toMatchObject(refusal("NotGroupAdmin"));
+      expect((await commands.leaveGroup(scopeId, group)).status).toBe("ok");
+    });
+
+    it("once for each acknowledgement, also when the attempt fails", async () => {
+      const { backend, commands, scopeId, group } = await club();
+      backend.setGroupLifecycle(account, group, { catchingUp: true });
+      const rename = () => commands.updateGroupProfile(scopeId, group, "Choir", null);
+      await unwrap(commands.acknowledgeGroupCatchingUp(scopeId, group));
+      expect((await rename()).status).toBe("ok");
+      expect(await rename()).toMatchObject(refusal("GroupCatchingUp"));
+      // Admitted, and refused for another reason: the admission is spent.
+      await unwrap(commands.acknowledgeGroupCatchingUp(scopeId, group));
+      expect(await commands.removeMembers(scopeId, group, [account])).toMatchObject(refusal("AdminCannotSelfRemove"));
+      expect(await rename()).toMatchObject(refusal("GroupCatchingUp"));
+      backend.setGroupLifecycle(account, group, { catchingUp: false });
+      expect((await rename()).status).toBe("ok");
+    });
+
+    it("while the last change is refused by a relay, or owed to one for two minutes", async () => {
+      const { backend, commands, scopeId, group } = await club();
+      const rename = () => commands.updateGroupProfile(scopeId, group, "Choir", null);
+      const now = Math.floor(Date.now() / 1000);
+      backend.setGroupLifecycle(account, group, { delivery: { ...delivery(group, ["wss://a.example"]), refusedRelays: [], since: now } });
+      expect((await rename()).status).toBe("ok");
+      backend.setGroupLifecycle(account, group, { delivery: { ...delivery(group, ["wss://a.example"]), refusedRelays: [], since: now - 121 } });
+      expect(await rename()).toMatchObject(refusal("GroupCommitUndelivered"));
+      backend.setGroupLifecycle(account, group, { delivery: delivery(group, []) });
+      expect(await rename()).toMatchObject(refusal("GroupCommitUndelivered"));
+      await unwrap(commands.acknowledgeGroupCommitUndelivered(scopeId, group));
+      expect((await rename()).status).toBe("ok");
+    });
+
+    it("asks for each of the two in turn", async () => {
+      const { backend, commands, scopeId, group } = await club();
+      backend.setGroupLifecycle(account, group, { catchingUp: true, delivery: delivery(group, []) });
+      const rename = () => commands.updateGroupProfile(scopeId, group, "Choir", null);
+      expect(await rename()).toMatchObject(refusal("GroupCatchingUp"));
+      await unwrap(commands.acknowledgeGroupCatchingUp(scopeId, group));
+      expect(await rename()).toMatchObject(refusal("GroupCommitUndelivered"));
+      await unwrap(commands.acknowledgeGroupCommitUndelivered(scopeId, group));
+      expect((await rename()).status).toBe("ok");
+    });
   });
 
   it("stay until each was seen", async () => {

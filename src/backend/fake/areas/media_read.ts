@@ -26,6 +26,7 @@ import type {
 import type { RemoteGifLoad } from "../../bindings";
 import { FAKE_ATTACHMENT_BYTES, fakeGif } from "../attachments";
 import { type FakeArea, type FakeContext, ok } from "../context";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { refused, runtimeError, scopedCommands } from "../scoped";
 
 const MOST_TARGETS = 64;
@@ -143,7 +144,7 @@ export const media_read = ((context: FakeContext) => {
       const text = JSON.stringify(now);
       if (text === one.sent) continue;
       one.sent = text;
-      subscriptions.sendUpdate(subId, now);
+      subscriptions.sendUpdate(subId, { latest: () => now });
     }
   }
   attachments.onChange(follow);
@@ -311,7 +312,7 @@ export const media_read = ((context: FakeContext) => {
       });
       if (read.status === "error") return read;
       const [accountIdHex, group, first] = read.data;
-      const opened = subscriptions.openSubscription(scopeId, channel, first);
+      const opened = subscriptions.openSubscription(scopeId, channel, first, WINDOW_IN_FLIGHT);
       if (opened.status === "ok") {
         const sent = JSON.stringify(first);
         followed.set(opened.data.subId, { accountIdHex, groupIdHex: group, targets: targets.map(lower), sent });

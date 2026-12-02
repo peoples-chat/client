@@ -70,7 +70,10 @@ async function open(
     states.push(applyConversationUpdate(states.at(-1) ?? null, update));
   };
   const channel = backend.channel<ConversationWindowUpdate>((message: SubscriptionMessage<ConversationWindowUpdate>) => {
-    if (message.type === "update") show(message.data);
+    if (message.type !== "update") return;
+    show(message.data);
+    // As the front end: the next update comes once this one is answered.
+    void backend.commands.ackSubscription(message.subId);
   });
   const group = await groupOf(backend, scopeId, title);
   const { subId, snapshot } = await data(
@@ -381,5 +384,39 @@ describe("the real commands", () => {
     expectTypeOf<ConversationMessage["timeline"]["sourceEpoch"]>().toEqualTypeOf<string | null>();
     // Who reacted and the raw attachment list are not on the wire.
     expectTypeOf<Extract<keyof ConversationMessage["timeline"], "reactions" | "mediaJson">>().toEqualTypeOf<never>();
+  });
+});
+
+describe("a window's updates, as src-tauri/src/subscriptions/source.rs sends them (WINDOW_IN_FLIGHT)", () => {
+  it("are one at a time: the next waits for the answer, and is the latest", async () => {
+    const { backend, scopeId } = await signedIn();
+    const group = await groupOf(backend, scopeId, "Book club");
+    const updates: ConversationWindowUpdate[] = [];
+    const channel = backend.channel<ConversationWindowUpdate>((message: SubscriptionMessage<ConversationWindowUpdate>) => {
+      if (message.type === "update") updates.push(message.data);
+    });
+    const { subId, snapshot } = await data(backend.commands.openConversationWindow(scopeId, group, latest, null, 0, channel));
+    await settle();
+    // The live state, which nobody answered yet.
+    expect(updates).toHaveLength(1);
+    const waiting = () => backend.openSubscriptions().find((open) => open.subId === subId);
+
+    const first = backend.receiveMessage(group, "One");
+    const second = backend.receiveMessage(group, "Two");
+    expect(updates).toHaveLength(1);
+    expect(waiting()).toMatchObject({ unanswered: 1, waiting: 1 });
+
+    await backend.commands.ackSubscription(subId);
+    expect(updates).toHaveLength(2);
+    // Both messages in one update, as the change from what was sent.
+    const [, latestUpdate] = updates;
+    expect(latestUpdate?.order.slice(-2)).toEqual([first, second]);
+    expect(latestUpdate?.upserts.map(({ timeline }) => timeline.messageIdHex)).toEqual([first, second]);
+    expect(Number(latestUpdate?.revision.sequence)).toBeGreaterThan(Number(updates[0]?.revision.sequence));
+    expect(snapshot.order).not.toContain(first);
+
+    await backend.commands.ackSubscription(subId);
+    expect(updates).toHaveLength(2);
+    expect(waiting()).toMatchObject({ unanswered: 0, waiting: 0 });
   });
 });

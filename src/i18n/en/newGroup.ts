@@ -41,8 +41,6 @@ export const newGroup = {
   "no-key-package": "{name} hasn't published a compatible key package, so they can't be messaged yet.",
 
   // What became of the people picked. From whitenoise-mac: MemberResolutionReport.swift, ChatCreationFailure.swift.
-  "not-added": "Couldn’t add {names} to the group.",
-  "not-added-retry": "Couldn’t add {names}. Try again in a moment.",
   "needs-update": "{name} needs to update their app before they can be invited.",
   "needs-update-unnamed": "This user needs to update their app before they can be invited.",
 

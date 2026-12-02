@@ -18,6 +18,7 @@ import type {
   UsageDiagnosticsSettings,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { parsedId, refused, runtimeError, scopedCommands, summaryOf } from "../scoped";
 
 const POLICY = "1";
@@ -56,7 +57,7 @@ export const safety = ((context: FakeContext) => {
   ): OpenResult<Data> {
     const accountIdHex = subscriptions.accountOf(scopeId);
     if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
-    const opened = subscriptions.openSubscription(scopeId, channel, snapshot(accountIdHex));
+    const opened = subscriptions.openSubscription(scopeId, channel, snapshot(accountIdHex), WINDOW_IN_FLIGHT);
     if (opened.status === "ok") state.follow(kind, accountIdHex, opened.data.subId);
     return opened;
   }

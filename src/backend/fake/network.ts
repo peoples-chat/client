@@ -61,7 +61,10 @@ export function createFakeNetwork(subscriptions: FakeSubscriptionState): FakeNet
 
   function tell(id: string) {
     for (const { accountIdHex, subId } of followers) {
-      if (accountIdHex === id) subscriptions.sendUpdate(subId, state.liveness(id));
+      if (accountIdHex === id) {
+        const liveness = state.liveness(id);
+        subscriptions.sendUpdate(subId, { latest: () => liveness });
+      }
     }
   }
 

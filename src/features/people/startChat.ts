@@ -5,7 +5,7 @@
 // Why a chat with one person could not be started, by what the user can do about it.
 import { commandErrorOf, type MemberResolutionOutcome } from "../../backend/backend";
 import { t, userFacingError } from "../../i18n";
-import { needsAppUpdateMessage } from "../groups/memberResolution";
+import { needsAppUpdateMessage, notAddedMessage, notAddedReason } from "../groups/memberResolution";
 
 export type StartFailure =
   /** The person has nothing a message could be sent to: invite them. */
@@ -28,22 +28,20 @@ export function startFailure(error: unknown, name: string | null): StartFailure 
   }
 }
 
-/** For a separate chat, which was not created because its one member could not be added. */
+/**
+ * For a separate chat, which was not created because its one member could not be added. Who has nothing a message could be
+ * sent to is invited, as for a refusal that says so; the rest is said as for a group.
+ */
 export function skippedFailure(outcomes: MemberResolutionOutcome[], name: string | null): StartFailure {
-  const status = outcomes.find((outcome) => outcome.status !== "selected")?.status;
-  switch (status) {
-    case "missingKeyPackage":
-    case "invalidKeyPackage":
-      return { kind: "invite" };
-    case "obsoleteKeyPackage":
-    case "incompatibleKeyPackage":
-      return { kind: "error", message: needsAppUpdateMessage(name) };
-    case "missingInboxRoute":
-      return { kind: "error", message: name ? t("people.no-inbox", { name }) : t("people.no-inbox-unnamed") };
-    case "incomplete":
-      return { kind: "error", message: name ? t("people.incomplete", { name }) : t("people.incomplete-unnamed") };
-    default:
+  const reason = outcomes.map(({ status }) => notAddedReason(status)).find((one) => one !== null);
+  switch (reason) {
+    case undefined:
       return { kind: "error", message: t("errors.something-went-wrong") };
+    case "notOnApp":
+    case "noCompatibleKey":
+      return { kind: "invite" };
+    default:
+      return { kind: "error", message: notAddedMessage(reason, name) };
   }
 }
 

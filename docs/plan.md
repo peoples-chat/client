@@ -243,7 +243,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#953** Media follows the download setting
   <br>frontend, M; needs nothing
-- [ ] **#954** Every group change through the advisory loop, and a fake that refuses
+- [x] **#954** Every group change through the advisory loop, and a fake that refuses
   <br>frontend, M; needs nothing
 - [ ] **#955** Voice playback intent
   <br>frontend, M; needs nothing

@@ -357,13 +357,79 @@ describe("groups", () => {
     expect(calls[0]?.slice(1)).toEqual([addable.groupIdHex, [eli.accountIdHex], []]);
   });
 
-  it("stay as they are when the person cannot be added, and the sheet says why", async () => {
-    const invite = { summary: null, memberOutcomes: [{ accountIdHex: eli.accountIdHex, status: "obsoleteKeyPackage" }] };
+  // As the group's outcome presentation of iOS says it (GroupsInCommonSection.swift, GroupMemberOutcomePresentation.swift).
+  // Eli has published no name: the sentences without one.
+  it.each([
+    ["obsoleteKeyPackage", "This user needs to update their app before they can be invited."],
+    ["incompatibleKeyPackage", "This user needs to update their app before they can be invited."],
+    ["missingKeyPackage", "This user isn't on peoples.chat yet."],
+    ["invalidKeyPackage", "This person has no compatible invitation key available. Ask them to open peoples.chat and try again."],
+    ["incomplete", "Couldn't finish looking this person up on relays. Check your connection and try again."],
+  ])("stay as they are when the person cannot be added (%s), and the sheet says why", async (status, message) => {
+    const invite = { summary: null, memberOutcomes: [{ accountIdHex: eli.accountIdHex, status, selectedDeviceCount: 0 }] };
     await openPerson(eli.npub, { groupsWithPerson: withGroup, inviteMembers: async () => ok({ invite }) as never });
     await press("add-to-group");
     await press(`group-${addable.groupIdHex}`);
-    expect((await shown("add-failed")).textContent).not.toBe("");
+    expect((await shown("add-failed")).textContent).toBe(message);
+    expect((await shown("toast")).textContent).toContain("Invite failed");
     expect(screen.getByTestId("add-to-group-sheet")).toBeTruthy();
+  });
+
+  it("name who has published a name", async () => {
+    const invite = { summary: null, memberOutcomes: [{ accountIdHex: bo.accountIdHex, status: "missingKeyPackage", selectedDeviceCount: 0 }] };
+    await openPerson(bo.npub, { groupsWithPerson: withGroup, inviteMembers: async () => ok({ invite }) as never });
+    await press("add-to-group");
+    await press(`group-${addable.groupIdHex}`);
+    expect((await shown("add-failed")).textContent).toBe("Bo Marsh isn't on peoples.chat yet.");
+  });
+
+  describe("while the group may be behind (#954)", () => {
+    const invite = { summary: {}, memberOutcomes: [] };
+    const catchingUp = { code: "GroupCatchingUp", groupIdHex: addable.groupIdHex } as const;
+    const overrides = {
+      groupsWithPerson: withGroup,
+      inviteMembers: async () => ok({ invite }) as never,
+      acknowledgeGroupCatchingUp: async () => ok(true),
+    };
+
+    async function addWhileCatchingUp() {
+      await openPerson(eli.npub, overrides);
+      backend.fail("inviteMembers", catchingUp);
+      await press("add-to-group");
+      await press(`group-${addable.groupIdHex}`);
+      const prompt = await shown("advisory-prompt");
+      // The strongest wording: an invitation onto a branch that loses no longer works.
+      expect(prompt.textContent).toContain("This chat may be out of date");
+      expect(prompt.textContent).toContain("leave the people you invite with an invitation that no longer works");
+      return prompt;
+    }
+
+    it("asks, acknowledges and invites again after Continue anyway", async () => {
+      const prompt = await addWhileCatchingUp();
+      fireEvent.click(within(prompt).getByText("Continue anyway"));
+      await absent("add-to-group-sheet");
+      expect((await shown("toast")).textContent).toContain("Added to group");
+      expect(backend.calls("acknowledgeGroupCatchingUp").map((call) => call[1])).toEqual([addable.groupIdHex]);
+      expect(backend.calls("inviteMembers")).toHaveLength(2);
+    });
+
+    it("adds nobody after Wait, and says so as a note, not an error", async () => {
+      const prompt = await addWhileCatchingUp();
+      fireEvent.click(within(prompt).getByText("Wait"));
+      expect((await shown("add-failed")).textContent).toBe("Group not changed. Try again once this chat has synced.");
+      expect(screen.queryByTestId("toast")).toBeNull();
+      expect(backend.calls("acknowledgeGroupCatchingUp")).toEqual([]);
+      expect(backend.calls("inviteMembers")).toHaveLength(1);
+      expect(screen.getByTestId("add-to-group-sheet")).toBeTruthy();
+    });
+
+    it("asks no more once the sheet is gone, and changes nothing", async () => {
+      await addWhileCatchingUp();
+      cleanup();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(backend.calls("acknowledgeGroupCatchingUp")).toEqual([]);
+      expect(backend.calls("inviteMembers")).toHaveLength(1);
+    });
   });
 });
 

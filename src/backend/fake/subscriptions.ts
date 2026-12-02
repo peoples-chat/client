@@ -3,22 +3,44 @@
 import type { AccountScopeInfo, ChannelId, CommandError, OpenResult, SubscriptionMessage } from "../backend";
 import type { FakeRuntime } from "./runtime";
 
+/**
+ * An update, or for a window one that is read when it goes out: what waits behind an unanswered one is replaced by the
+ * next, as MDK coalesces a window to the latest.
+ */
+export type FakeUpdate<T> = T | { latest: () => T };
+
+/** As `WINDOW_IN_FLIGHT` in src-tauri/src/subscriptions/source.rs: a window's next update waits for the last answer. */
+export const WINDOW_IN_FLIGHT = 1;
+
 /** What tests and the areas' fake open commands do with subscriptions. */
 export interface FakeSubscriptions {
   /**
    * For an area's fake open command: opens a subscription in the scope, as Rust would. `scopeId` is null for what belongs
-   * to no account.
+   * to no account. `inFlight`: how many updates may wait for an answer at once, as the source's `IN_FLIGHT` in Rust (1
+   * for a window); the next waits until one is answered.
    */
-  openSubscription<T>(scopeId: string | null, channel: ChannelId, snapshot: T): OpenResult<T>;
+  openSubscription<T>(scopeId: string | null, channel: ChannelId, snapshot: T, inFlight?: number): OpenResult<T>;
   /** Sends an update over an open subscription, as Rust would. */
-  sendUpdate<T>(subId: string, data: T): void;
+  sendUpdate<T>(subId: string, data: FakeUpdate<T>): void;
   /** Tells an open subscription that a read failed. */
   failSubscription(subId: string, error: CommandError): void;
   /** Ends an open subscription from the back end's side. */
   endSubscription(subId: string, error?: CommandError): void;
-  /** The open subscriptions, oldest first, with how many updates the front end has not answered. */
-  openSubscriptions(): { subId: string; scopeId: string | null; unanswered: number }[];
+  /** The open subscriptions, oldest first, with how many updates the front end has not answered and how many wait. */
+  openSubscriptions(): { subId: string; scopeId: string | null; unanswered: number; waiting: number }[];
 }
+
+interface Open {
+  scopeId: string | null;
+  channel: ChannelId;
+  inFlight: number;
+  unanswered: number;
+  /** Behind the unanswered ones, oldest first. */
+  waiting: FakeUpdate<unknown>[];
+}
+
+const isLatest = <T>(update: FakeUpdate<T>): update is { latest: () => T } =>
+  typeof update === "object" && update !== null && "latest" in update && typeof update.latest === "function";
 
 export interface FakeSubscriptionState extends FakeSubscriptions {
   channel<T>(handler: (message: SubscriptionMessage<T>) => void): ChannelId;
@@ -37,7 +59,7 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
   let scope: AccountScopeInfo | null = null;
   let lastId = 0;
   const channels = new Map<ChannelId, (message: SubscriptionMessage<never>) => void>();
-  const open = new Map<string, { scopeId: string | null; channel: ChannelId; unanswered: number }>();
+  const open = new Map<string, Open>();
 
   const newId = () => {
     lastId += 1;
@@ -48,6 +70,24 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     if (!subscription) return;
     if (message.type === "update") subscription.unanswered += 1;
     (channels.get(subscription.channel) as ((message: SubscriptionMessage<T>) => void) | undefined)?.(message);
+  };
+  /** Sends what waits, as far as answers allow. */
+  const flush = (subId: string) => {
+    for (;;) {
+      const subscription = open.get(subId);
+      if (!subscription || subscription.unanswered >= subscription.inFlight) return;
+      const next = subscription.waiting.shift();
+      if (next === undefined) return;
+      send(subId, { type: "update", subId, data: isLatest(next) ? next.latest() : next });
+    }
+  };
+  const update = <T>(subId: string, data: FakeUpdate<T>) => {
+    const subscription = open.get(subId);
+    if (!subscription) return;
+    // A window's newer state replaces what waits of it.
+    if (isLatest(data)) subscription.waiting = subscription.waiting.filter((waiting) => !isLatest(waiting));
+    subscription.waiting.push(data);
+    flush(subId);
   };
 
   const state: FakeSubscriptionState = {
@@ -72,26 +112,34 @@ export function createFakeSubscriptions(runtime: FakeRuntime): FakeSubscriptionS
     close: (subId) => void open.delete(subId),
     acknowledge(subId) {
       const subscription = open.get(subId);
-      if (subscription) subscription.unanswered = Math.max(0, subscription.unanswered - 1);
+      if (!subscription) return;
+      subscription.unanswered = Math.max(0, subscription.unanswered - 1);
+      flush(subId);
     },
     endAll() {
       for (const subId of [...open.keys()]) state.endSubscription(subId);
     },
-    openSubscription(scopeId, channel, snapshot) {
+    openSubscription(scopeId, channel, snapshot, inFlight = Number.POSITIVE_INFINITY) {
       if (scopeId !== null && scopeId !== scope?.scopeId) return { status: "error", error: { code: "scopeClosed" } };
       if (runtime.state().phase !== "running") return { status: "error", error: { code: "runtimeUnavailable" } };
       const subId = newId();
-      open.set(subId, { scopeId, channel, unanswered: 0 });
+      open.set(subId, { scopeId, channel, inFlight, unanswered: 0, waiting: [] });
       return { status: "ok", data: { subId, snapshot } };
     },
-    sendUpdate: (subId, data) => send(subId, { type: "update", subId, data }),
+    sendUpdate: update,
     failSubscription: (subId, error) => send(subId, { type: "failed", subId, error }),
     endSubscription(subId, error) {
       if (error) state.failSubscription(subId, error);
       send(subId, { type: "ended", subId });
       open.delete(subId);
     },
-    openSubscriptions: () => [...open].map(([subId, { scopeId, unanswered }]) => ({ subId, scopeId, unanswered })),
+    openSubscriptions: () =>
+      [...open].map(([subId, { scopeId, unanswered, waiting }]) => ({
+        subId,
+        scopeId,
+        unanswered,
+        waiting: waiting.length,
+      })),
   };
   return state;
 }

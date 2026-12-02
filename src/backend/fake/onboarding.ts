@@ -127,7 +127,7 @@ export function createFakeOnboarding(subscriptions: FakeSubscriptionState): Fake
   let recoveries = 0;
 
   const tell = (accountIdHex: string, snapshot: OnboardingSnapshot) => {
-    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.sendUpdate(subId, snapshot);
+    for (const subId of followers.get(accountIdHex) ?? []) subscriptions.sendUpdate(subId, { latest: () => snapshot });
   };
   const end = (accountIdHex: string) => {
     for (const subId of followers.get(accountIdHex) ?? []) subscriptions.endSubscription(subId);

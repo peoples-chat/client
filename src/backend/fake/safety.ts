@@ -72,7 +72,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
 
   function tell<Data>(kind: string, accountIdHex: string, data: Data) {
     for (const follower of followers) {
-      if (follower.kind === kind && follower.accountIdHex === accountIdHex) subscriptions.sendUpdate(follower.subId, data);
+      if (follower.kind === kind && follower.accountIdHex === accountIdHex) subscriptions.sendUpdate(follower.subId, { latest: () => data });
     }
   }
 

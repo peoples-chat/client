@@ -76,17 +76,19 @@ export const groups = (({ accounts, runtime, subscriptions, groups: state }: Fak
     return { summary: published, ...snapshotOf(after, accountIdHex, localIds()) };
   }
 
-  /** A change of the group by an admin. */
+  /** A change of the group by an admin, which MDK refuses while the group may be behind or its last change undelivered. */
   function byAdmin<Data>(
     scopeId: string,
     groupIdHex: string,
     work: (group: FakeGroup, accountIdHex: string) => OpenCommandResult<Data>,
   ): OpenCommandResult<Data> {
-    return inGroup(scopeId, groupIdHex, true, (group, accountIdHex) =>
-      managementOf(group, accountIdHex).isSelfAdmin
-        ? work(group, accountIdHex)
-        : refused({ code: "NotGroupAdmin", groupIdHex: group.groupIdHex }),
-    );
+    return inGroup(scopeId, groupIdHex, true, (group, accountIdHex) => {
+      if (!managementOf(group, accountIdHex).isSelfAdmin) {
+        return refused({ code: "NotGroupAdmin", groupIdHex: group.groupIdHex });
+      }
+      const advisory = state.advisoryRefusal(accountIdHex, group);
+      return advisory ? refused(advisory) : work(group, accountIdHex);
+    });
   }
 
   const changed = (scopeId: string, groupIdHex: string, change: Partial<FakeGroup>) =>
@@ -269,6 +271,9 @@ export const groups = (({ accounts, runtime, subscriptions, groups: state }: Fak
         const { isSelfAdmin, isLastAdmin } = managementOf(group, accountIdHex);
         if (!isSelfAdmin) return refused({ code: "NotAdmin", groupIdHex: group.groupIdHex, memberIdHex: accountIdHex });
         if (isLastAdmin) return refused({ code: "WouldRemoveLastAdmin", groupIdHex: group.groupIdHex });
+        // Stepping down is a change of the group too, also before a leave or a decline.
+        const advisory = state.advisoryRefusal(accountIdHex, group);
+        if (advisory) return refused(advisory);
         return ok(mutate(accountIdHex, group, { adminIds: group.adminIds.filter((id) => id !== accountIdHex) }));
       }),
 

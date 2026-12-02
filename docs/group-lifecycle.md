@@ -114,5 +114,7 @@ Types with ids, addresses or tokens have a `Debug` that shows their name only, a
 
 `backend.setGroupLifecycle(accountIdHex, groupIdHex, change)` says where a group stands and emits `groupStateUpdated`;
 `setQuarantinedGroups(accountIdHex, groups)` which could not be opened, and whether a retry opens one (`recovers`). A group
-that is ending ends when a test says so. For advisory refusals: `backend.fail("updateGroupProfile", { code:
-"GroupCatchingUp", groupIdHex })`.
+that is ending ends when a test says so. Advisory refusals come as from MDK: while `catchingUp` is set, or `delivery` has
+a refused relay or one owed for two minutes, every change of the group but a leave answers `GroupCatchingUp` or
+`GroupCommitUndelivered`, after the admin check; each acknowledgement admits one attempt. For one refusal alone:
+`backend.fail("updateGroupProfile", { code: "GroupCatchingUp", groupIdHex })`.

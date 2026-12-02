@@ -103,3 +103,6 @@ screens under an account by its `scopeId`.
 `createFakeBackend()` has an account for everybody in `fakePeople`, until `setAccounts`. An area's fake open command, in
 `src/backend/fake/areas/`, is `async (scopeId, channel) => subscriptions.openSubscription(scopeId, channel, snapshot)`,
 with `subscriptions` from the area's context. Tests drive it with `sendUpdate`, `failSubscription`, `endSubscription` and `openSubscriptions()`; `setRuntimePhase` ends subscriptions as Rust does.
+A source that Rust gives one update in flight (windows, and `IN_FLIGHT = 1` sources) opens with `WINDOW_IN_FLIGHT`: the
+next update waits until the last is acknowledged. Send it as `{ latest: () => update }`, read when it goes out, so that
+what waits is replaced by the latest, as MDK coalesces; a window's `latest` is the change from what was last sent.

@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (acceptInvite,
 // prepareInviteDecline, declineInvite) and whitenoise-ios/whitenoise-ios/Conversation/InviteDeclineCalls.swift
 // Who invited the account to a group, and the account's answer.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commandErrorOf, type GroupManagementState } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
@@ -12,6 +12,13 @@ import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { wasLeft } from "../../people/useDirectChat";
 import { personLines, profileName, usableName } from "../../people/identity";
+import {
+  AdvisoryPrompter,
+  advisoryDeclinedMessage,
+  Cancelled,
+  GroupChangeAdvisoryDeclined,
+  performGroupChange,
+} from "../lifecycle/advisory";
 import { declinePlan, inviterId } from "./rules";
 
 /** The name of who invited; null while it is not known, or when nobody is recorded. */
@@ -53,10 +60,14 @@ export function useInvitation({
   onAccepted: () => void;
   onDeclined: () => void;
 }) {
-  const { commands } = useBackend();
+  const backend = useBackend();
+  const { commands } = backend;
   const [inFlight, setInFlight] = useState<InvitationAction | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [asksToStepDown, setAsksToStepDown] = useState(false);
+  const prompter = useMemo(() => new AdvisoryPrompter(), []);
+  /** Aborted when the invitation is left: a question is no longer asked, nor its answer acted on. */
+  const shown = useRef<AbortController | null>(null);
   /** At once: an answer is given once, and not two different ones. */
   const running = useRef(false);
   const current = useRef(true);
@@ -68,10 +79,14 @@ export function useInvitation({
   });
   useEffect(() => {
     current.current = true;
+    const controller = new AbortController();
+    shown.current = controller;
     return () => {
       current.current = false;
+      controller.abort();
+      prompter.cancelPending();
     };
-  }, []);
+  }, [prompter]);
 
   /** Whether the invitation still waits for an answer; true too when that cannot be read. */
   const refresh = async (): Promise<boolean> => {
@@ -131,15 +146,22 @@ export function useInvitation({
     });
 
   async function finishDecline(steppingDown: boolean) {
+    const signal = shown.current?.signal;
     try {
       if (steppingDown) {
-        const { managementState } = await unwrap(commands.selfDemoteAdmin(scopeId, groupIdHex));
+        // A change of the group, which MDK can refuse while the group may be behind: asked, as every change is.
+        const { managementState } = await performGroupChange(backend, scopeId, groupIdHex, { prompter, signal }, () =>
+          unwrap(commands.selfDemoteAdmin(scopeId, groupIdHex)),
+        );
         management.current = managementState;
       }
       await unwrap(commands.declineGroupInvite(scopeId, groupIdHex));
       latest.current.onDeclined();
     } catch (error) {
-      failed(t("newGroup.decline-failed"), error);
+      if (error instanceof Cancelled || signal?.aborted) return;
+      // Leaving the invitation cancels the change; only a chosen Wait says so. It is still to be answered.
+      if (error instanceof GroupChangeAdvisoryDeclined) toasts.warning({ title: advisoryDeclinedMessage(error.advisory) });
+      else failed(t("newGroup.decline-failed"), error);
     }
   }
 
@@ -167,6 +189,8 @@ export function useInvitation({
     accept: () => void accept(),
     decline: () => void decline(),
     asksToStepDown,
+    /** Asks before stepping down, when MDK says the group may be behind. */
+    prompter,
     stepDownAndDecline: () => void run("declining", () => finishDecline(true)),
     cancelStepDown: () => setAsksToStepDown(false),
   };

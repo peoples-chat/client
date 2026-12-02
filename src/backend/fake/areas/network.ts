@@ -11,6 +11,7 @@ import type {
   RelayLiveness,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakeRelays, type RelayRole, retiredHost } from "../network";
 import { refused, runtimeError, scopedCommands } from "../scoped";
 
@@ -104,7 +105,7 @@ export const network = ((context: FakeContext) => {
     async openRelayLiveness(scopeId: string, channel: ChannelId) {
       const accountIdHex = subscriptions.accountOf(scopeId);
       if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
-      const opened = subscriptions.openSubscription(scopeId, channel, state.liveness(accountIdHex));
+      const opened = subscriptions.openSubscription(scopeId, channel, state.liveness(accountIdHex), WINDOW_IN_FLIGHT);
       if (opened.status === "ok") state.follow(accountIdHex, opened.data.subId);
       return opened;
     },

@@ -12,6 +12,7 @@ import { Button, ConfirmDialog, Icon } from "../../../ui";
 import { departureOf, isDirect, titleOf } from "../../chats/preview";
 import type { ChatScope } from "../../chats/useChats";
 import type { OpenConversation } from "../../conversation/timeline/useConversationWindow";
+import { AdvisoryPrompt } from "../details/AdvisoryPrompt";
 import "./invitation.css";
 import { hasMessage, inviterName } from "./rules";
 import { useInvitation, useInviter } from "./useInvitation";
@@ -110,6 +111,7 @@ export function useInvitationParts({
             data-testid="step-down"
           />
         )}
+        <AdvisoryPrompt prompter={invitation.prompter} />
       </>
     ),
   };

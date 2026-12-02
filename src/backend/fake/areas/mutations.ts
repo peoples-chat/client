@@ -251,6 +251,8 @@ export const mutations = ((context: FakeContext) => {
         const known = groups.of(accountIdHex).find((one) => one.groupIdHex === group);
         if (!known) return refused({ code: "UnknownGroup", groupIdHex: group });
         if (!known.adminIds.includes(accountIdHex)) return refused({ code: "NotGroupAdmin", groupIdHex: group });
+        const advisory = groups.advisoryRefusal(accountIdHex, known);
+        if (advisory) return refused(advisory);
         groups.change(accountIdHex, group, { disappearingMessageSecs, epoch: known.epoch + 1 });
         return ok(summaryOf(conversations.newId(group)));
       });

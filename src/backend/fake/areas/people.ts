@@ -20,6 +20,7 @@ import type {
   UserSearchState,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { fakePeople } from "../fixtures";
 import { chatMembers, seedProfiles } from "../people";
 
@@ -156,14 +157,14 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
       if (isSecret(query)) return invalidIdentity;
       return inScope(scopeId, false, (accountIdHex) => {
         const snapshot: UserSearchState = { results: [], isSearching: true, isIncomplete: false, didFail: false };
-        const opened = subscriptions.openSubscription(scopeId, channel, snapshot);
+        const opened = subscriptions.openSubscription(scopeId, channel, snapshot, WINDOW_IN_FLIGHT);
         if (opened.status === "ok") {
           const { subId } = opened.data;
           searches.set(subId, { accountIdHex, state: snapshot });
           setTimeout(() => {
             const state = { ...snapshot, results: found(accountIdHex, query), isSearching: false };
             searches.set(subId, { accountIdHex, state });
-            subscriptions.sendUpdate(subId, state);
+            subscriptions.sendUpdate(subId, { latest: () => state });
           });
         }
         return opened;
@@ -177,7 +178,8 @@ export const people = (({ accounts, runtime, subscriptions }: FakeContext) => {
         row.accountIdHex === accountIdHex.toLowerCase() ? { ...row, isFollowedBySearcher: isFollowing } : row,
       );
       search.state = { ...search.state, results: inOrder(results) };
-      subscriptions.sendUpdate(subId, search.state);
+      const latest = search.state;
+      subscriptions.sendUpdate(subId, { latest: () => latest });
     },
 
     searchCachedUsers: async (scopeId: string, query: string, limit: number) => {

@@ -249,7 +249,11 @@ describe("transfers", () => {
     const { backend, commands, scopeId, target, state } = await open();
     backend.holdDownloads(true);
     const seen: SubscriptionMessage<AttachmentTransferSnapshot>[] = [];
-    const channel = backend.channel<AttachmentTransferSnapshot>((message) => seen.push(message));
+    const channel = backend.channel<AttachmentTransferSnapshot>((message) => {
+      seen.push(message);
+      // As the front end: the next update comes once this one is answered.
+      if (message.type === "update") void commands.ackSubscription(message.subId);
+    });
     const { subId, snapshot } = await data(commands.openAttachmentTransfers(scopeId, ana, [target(0), target(9)], channel));
     expect(snapshot.items.map((item) => item.state)).toEqual(["notRequested", "unavailable"]);
     const started = await data(commands.requestExplicitAttachment(scopeId, ana, target(0)));

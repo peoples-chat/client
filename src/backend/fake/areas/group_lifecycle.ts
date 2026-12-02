@@ -47,7 +47,8 @@ export const group_lifecycle = ((context: FakeContext) => {
       if (disbandingBlockers.length > 0) {
         return refused({ code: "DisbandingUnsupportedMembers", groupIdHex: id, memberIdsHex: disbandingBlockers });
       }
-      return work(group, accountIdHex);
+      const advisory = state.advisoryRefusal(accountIdHex, group);
+      return advisory ? refused(advisory) : work(group, accountIdHex);
     });
   }
 
@@ -155,12 +156,17 @@ export const group_lifecycle = ((context: FakeContext) => {
       }),
 
     acknowledgeGroupCatchingUp: async (scopeId: string, groupIdHex: string) =>
-      inGroup<boolean>(scopeId, groupIdHex, true, (group) => ok(group.lifecycle.catchingUp)),
+      inGroup<boolean>(scopeId, groupIdHex, true, (group, accountIdHex) => {
+        if (!group.lifecycle.catchingUp) return ok(false);
+        state.admit(accountIdHex, group.groupIdHex, "catchingUp");
+        return ok(true);
+      }),
 
     acknowledgeGroupCommitUndelivered: async (scopeId: string, groupIdHex: string) =>
       inGroup<boolean>(scopeId, groupIdHex, true, (group, accountIdHex) => {
         const { delivery } = group.lifecycle;
         if (!delivery) return ok(false);
+        state.admit(accountIdHex, group.groupIdHex, "commitUndelivered");
         const owed = delivery.owedRelayUrls.length > 0;
         set(group, accountIdHex, { delivery: owed ? { ...delivery, refusedRelays: [] } : null });
         return ok(true);

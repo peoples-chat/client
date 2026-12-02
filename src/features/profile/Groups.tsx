@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupsInCommonSection.swift
 // The groups both are in, and adding somebody to another one.
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { MemberRef, SharedGroup } from "../../backend/backend";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { MemberRef, MemberResolutionOutcome, SharedGroup } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, EmptyState, ErrorState, ListRow, LoadingState, Sheet, Spinner, toasts } from "../../ui";
 import { groupName } from "../chats/text";
-import { skippedFailure, startFailure } from "../people/startChat";
+import { AdvisoryPrompt } from "../groups/details/AdvisoryPrompt";
+import {
+  AdvisoryPrompter,
+  advisoryDeclinedMessage,
+  Cancelled,
+  GroupChangeAdvisoryDeclined,
+  performGroupChange,
+} from "../groups/lifecycle/advisory";
+import { leftOutMessage, missingKeyPackageMessage } from "../groups/memberResolution";
+import { wasLeft } from "../people/useDirectChat";
 import type { useGroupsWith } from "./useProfile";
 
 type Groups = ReturnType<typeof useGroupsWith>;
@@ -17,7 +26,10 @@ interface RowProps {
   groups: Groups;
   scopeId: string;
   member: MemberRef;
+  /** What they are called here, also their short key. */
   name: string;
+  /** Their name, which says why they were not added; null when they are known by their key only. */
+  knownName: string | null;
   /** Nobody adds somebody they blocked to a group; the groups both are in stay open. */
   blocked: boolean;
 }
@@ -115,32 +127,64 @@ export function AddToGroupRow({ another = false, ...row }: RowProps & { another?
   );
 }
 
+/** Of one person: without a summary they could not be added, and nothing changed. */
+class MembersUnavailable extends Error {
+  readonly outcomes: MemberResolutionOutcome[];
+
+  constructor(outcomes: MemberResolutionOutcome[]) {
+    super("members unavailable");
+    this.name = "MembersUnavailable";
+    this.outcomes = outcomes;
+  }
+}
+
+/** What the sheet says when the person was not added: a note after Wait, else why, which a toast says too. */
+function addFailure(error: unknown, name: string | null): { message: string; toast: boolean } {
+  if (error instanceof GroupChangeAdvisoryDeclined) return { message: advisoryDeclinedMessage(error.advisory), toast: false };
+  const knownName = () => name;
+  if (error instanceof MembersUnavailable) return { message: leftOutMessage(error.outcomes, knownName), toast: true };
+  return { message: missingKeyPackageMessage(error, knownName) ?? userFacingError(error), toast: true };
+}
+
 /** The groups the user is an admin of that the person is not in. A tap invites. */
-function AddToGroupSheet({ groups: { state, groups, reload }, scopeId, member, name, onClose }: RowProps & { onClose: () => void }) {
+function AddToGroupSheet({
+  groups: { state, groups, reload },
+  scopeId,
+  member,
+  name,
+  knownName,
+  onClose,
+}: RowProps & { onClose: () => void }) {
   const t = useT();
-  const { commands } = useBackend();
+  const backend = useBackend();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shown = useRef(true);
+  const prompter = useMemo(() => new AdvisoryPrompter(), []);
+  const shown = useRef<AbortController | null>(null);
   // What is here may be older than the sheet.
   useEffect(() => {
-    shown.current = true;
+    const controller = new AbortController();
+    shown.current = controller;
     reload();
     return () => {
-      shown.current = false;
+      controller.abort();
+      prompter.cancelPending();
     };
-  }, [reload]);
+  }, [reload, prompter]);
 
   const add = async ({ groupIdHex, title }: SharedGroup) => {
     if (busy !== null) return;
+    const signal = shown.current?.signal;
     setBusy(groupIdHex);
     setError(null);
-    const failure = await unwrap(commands.inviteMembers(scopeId, groupIdHex, [member.memberRef], [])).then(
-      // Of one person: without a summary they could not be added, and nothing changed.
-      ({ invite }) => (invite.summary ? null : skippedFailure(invite.memberOutcomes, name)),
-      (problem: unknown) => startFailure(problem, name),
+    const failure = await performGroupChange(backend, scopeId, groupIdHex, { prompter, isInvite: true, signal }, async () => {
+      const { invite } = await unwrap(backend.commands.inviteMembers(scopeId, groupIdHex, [member.memberRef], []));
+      if (!invite.summary) throw new MembersUnavailable(invite.memberOutcomes);
+    }).then(
+      () => null,
+      (problem: unknown) => problem,
     );
-    if (!shown.current) return;
+    if (signal?.aborted || failure instanceof Cancelled || wasLeft(failure)) return;
     setBusy(null);
     if (failure === null) {
       toasts.success({ title: t("profile.added-to-group"), message: groupName(title) ?? undefined });
@@ -148,9 +192,9 @@ function AddToGroupSheet({ groups: { state, groups, reload }, scopeId, member, n
       onClose();
       return;
     }
-    const message = failure.kind === "error" ? failure.message : t("people.invite-detail", { name });
+    const { message, toast } = addFailure(failure, knownName);
     setError(message);
-    toasts.error({ title: t("profile.invite-failed"), message });
+    if (toast) toasts.error({ title: t("profile.invite-failed"), message });
   };
 
   const addable = groups?.addable ?? [];
@@ -187,6 +231,7 @@ function AddToGroupSheet({ groups: { state, groups, reload }, scopeId, member, n
           {error}
         </p>
       )}
+      <AdvisoryPrompt prompter={prompter} />
     </Sheet>
   );
 }

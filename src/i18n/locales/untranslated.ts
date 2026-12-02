@@ -251,8 +251,6 @@ export const untranslated: Missing = {
   "newGroup.create": "all",
   "newGroup.not-on-app": ["fi","tr"],
   "newGroup.not-on-app-unnamed": ["fi","tr"],
-  "newGroup.not-added": "all",
-  "newGroup.not-added-retry": "all",
   "notifications.push-unavailable": "all",
   "notifications.token-missing": "all",
   "notifications.token-timed-out": "all",

@@ -16,6 +16,7 @@ import type {
 import { type FakeChat, inListOrder, matches, presented, queryRefusal } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { applyChange } from "../groups";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
@@ -35,6 +36,8 @@ interface Window {
   viewport: number;
   position: Position;
   shown: Shown;
+  /** What the front end was sent last: an update that waited goes out as the change from it. */
+  sent: PresentedChatRow[];
 }
 
 interface Shown {
@@ -125,6 +128,13 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
     };
   }
 
+  /** What changed since the front end was last sent the window, which it is sent now. */
+  function sent(window: Window): ChatListWindowUpdate {
+    const update = difference(window, window.sent);
+    window.sent = window.shown.rows;
+    return update;
+  }
+
   /** Reads a window again and sends it when it changed, or when a command asked for it. */
   function replace(subId: string, window: Window, position: Position, commanded: boolean) {
     const before = window.shown;
@@ -138,7 +148,7 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
     window.shown = shown;
     window.sequence += 1;
     if (moved) window.viewport = window.sequence;
-    subscriptions.sendUpdate(subId, difference(window, before.rows));
+    subscriptions.sendUpdate(subId, { latest: () => sent(window) });
   }
 
   function refresh(accountIdHex: string) {
@@ -281,8 +291,9 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
           viewport: 0,
           position,
           shown: read(accountIdHex, asked, position, []),
+          sent: [],
         };
-        const opened = subscriptions.openSubscription(scopeId, channel, difference(window, []));
+        const opened = subscriptions.openSubscription(scopeId, channel, sent(window), WINDOW_IN_FLIGHT);
         if (opened.status === "ok") windows.set(opened.data.subId, window);
         return opened;
       });

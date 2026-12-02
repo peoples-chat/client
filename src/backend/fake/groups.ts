@@ -4,6 +4,7 @@
 // The groups of the fake's accounts. Every account has its own: nobody else sees a change.
 import type {
   ChatListRow,
+  CommandError,
   DisbandRequest,
   GroupChangeNotDelivered,
   GroupCommitDelivery,
@@ -114,6 +115,27 @@ export interface FakeGroupState extends FakeGroups {
   change(accountIdHex: string, groupIdHex: string, change: Partial<FakeGroup>): FakeGroup;
   /** Runs `handler` when a group changed or is new. */
   onChange(handler: (accountIdHex: string, change: FakeGroupChange) => void): void;
+  /**
+   * MDK's advisory refusal of a change of the group, if it has one. An attempt that passes uses up what was admitted, also
+   * one that fails later.
+   */
+  advisoryRefusal(accountIdHex: string, group: FakeGroup): CommandError | undefined;
+  /** After the user's consent: admits one attempt past the refusal. */
+  admit(accountIdHex: string, groupIdHex: string, advisory: FakeAdvisory): void;
+}
+
+export type FakeAdvisory = "catchingUp" | "commitUndelivered";
+
+/** Only after two minutes are group changes refused for what is owed. */
+const owedRefusedAfterSeconds = 120;
+
+function advisoriesOf({ catchingUp, delivery }: FakeGroupLifecycle): FakeAdvisory[] {
+  const owedTooLong =
+    delivery !== null &&
+    delivery.owedRelayUrls.length > 0 &&
+    Date.now() / 1000 - delivery.since >= owedRefusedAfterSeconds;
+  const undelivered = owedTooLong || (delivery?.refusedRelays.length ?? 0) > 0;
+  return [...(catchingUp ? ["catchingUp" as const] : []), ...(undelivered ? ["commitUndelivered" as const] : [])];
 }
 
 export function createFakeGroups(
@@ -123,6 +145,8 @@ export function createFakeGroups(
   const accounts = new Map<string, FakeGroup[]>();
   const statuses = new Map<string, MemberResolutionStatus>([[fakePeople.at(-1)?.accountIdHex ?? "", "missingKeyPackage"]]);
   const handlers: ((accountIdHex: string, change: FakeGroupChange) => void)[] = [];
+  /** By account and group: what the user consented to for the next attempt. */
+  const admitted = new Map<string, Set<FakeAdvisory>>();
   let created = 0;
 
   function of(accountIdHex: string) {
@@ -159,6 +183,19 @@ export function createFakeGroups(
     setMemberStatus: (accountIdHex, status) => void statuses.set(accountIdHex, status),
     statusOf: (accountIdHex) => statuses.get(accountIdHex) ?? "selected",
     onChange: (handler) => void handlers.push(handler),
+    advisoryRefusal(accountIdHex, { groupIdHex, lifecycle }) {
+      const key = `${accountIdHex} ${groupIdHex}`;
+      const consented = admitted.get(key);
+      const refusal = advisoriesOf(lifecycle).find((advisory) => !consented?.has(advisory));
+      if (refusal === "catchingUp") return { code: "GroupCatchingUp", groupIdHex };
+      if (refusal === "commitUndelivered") return { code: "GroupCommitUndelivered", groupIdHex };
+      admitted.delete(key);
+      return undefined;
+    },
+    admit(accountIdHex, groupIdHex, advisory) {
+      const key = `${accountIdHex} ${groupIdHex}`;
+      admitted.set(key, new Set([...(admitted.get(key) ?? []), advisory]));
+    },
     create(accountIdHex, group) {
       created += 1;
       const peerId = group.name === "" && group.memberIds.length === 2 ? (group.memberIds[1] ?? null) : null;

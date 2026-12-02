@@ -184,7 +184,8 @@ describe("what throws while rendering (#951)", () => {
     // What comes after it is shown, and the one that failed is not tried again for that.
     broken = false;
     act(() => void backend.receiveMessage(group, "And another"));
-    expect(screen.getByText("And another")).toBeTruthy();
+    // It comes once the last update is answered, as from Rust.
+    expect(await screen.findByText("And another")).toBeTruthy();
     expect(screen.getAllByTestId("timeline-row-failed")).toHaveLength(1);
   });
 

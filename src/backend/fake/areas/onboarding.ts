@@ -18,6 +18,7 @@ import type {
 } from "../../backend";
 import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 import { newKeys, npub } from "../fixtures";
 import { fakeOnboardingProposal, fakeOnboardingStep, isComplete, withStep } from "../onboarding";
 
@@ -245,7 +246,7 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
       const setup = active && state.get(active.accountIdHex);
       if (active?.scopeId !== scopeId) return { status: "error", error: { code: "scopeClosed" } };
       if (!setup || setup === "recoveryRequired") return unavailable;
-      const opened = subscriptions.openSubscription(scopeId, channel, setup);
+      const opened = subscriptions.openSubscription(scopeId, channel, setup, WINDOW_IN_FLIGHT);
       if (opened.status === "ok") state.follow(active.accountIdHex, opened.data.subId);
       return opened;
     },

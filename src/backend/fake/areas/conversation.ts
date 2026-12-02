@@ -18,6 +18,7 @@ import type {
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
 import { managementOf } from "../groups";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
 
 const FIRST_ROWS = 50;
 const MOST_ROWS = 200;
@@ -50,6 +51,8 @@ interface Window {
   viewport: number;
   position: Position;
   shown: Shown;
+  /** What the front end was sent last: an update that waited goes out as the change from it. */
+  sent: ConversationMessage[];
 }
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
@@ -108,7 +111,15 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     window.shown = shown;
     window.sequence += 1;
     if (moved) window.viewport = window.sequence;
-    subscriptions.sendUpdate(subId, difference(window, known, before.messages));
+    const latest = () => sent(window, conversations.of(window.accountIdHex, window.groupIdHex) ?? known);
+    subscriptions.sendUpdate(subId, { latest });
+  }
+
+  /** What changed since the front end was last sent the window, which it is sent now. */
+  function sent(window: Window, known: FakeConversation): ConversationWindowUpdate {
+    const update = difference(window, known, window.sent);
+    window.sent = window.shown.messages;
+    return update;
   }
 
   conversations.onChange((accountIdHex, groupIdHex) => {
@@ -179,8 +190,9 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
         viewport: 0,
         position: retained(position, shown),
         shown,
+        sent: [],
       };
-      const opened = subscriptions.openSubscription(scopeId, channel, difference(window, known, []));
+      const opened = subscriptions.openSubscription(scopeId, channel, sent(window, known), WINDOW_IN_FLIGHT);
       if (opened.status === "ok") {
         const { subId } = opened.data;
         windows.set(subId, window);

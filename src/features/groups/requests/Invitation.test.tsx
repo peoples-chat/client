@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-ios/whitenoise-iosTests/ConversationInviteActionTests.swift
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
@@ -334,6 +334,60 @@ describe("declining", () => {
       await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline invitation"));
       expect(toasts.active()?.message).toMatch(/^You're this group's only admin/);
       expect(screen.queryByTestId("step-down")).toBeNull();
+      expect(backend.calls("declineGroupInvite")).toEqual([]);
+    });
+  });
+
+  // After ConversationViewModel.swift (declineInvite) and InviteDeclineCalls.swift: stepping down is a change of the group.
+  describe("when the group may be behind (#954), stepping down", () => {
+    const catchingUp = () => {
+      makeAdmin(bo);
+      backend.setGroupLifecycle(self.accountIdHex, choir, { catchingUp: true });
+    };
+
+    async function stepDown() {
+      await show({ before: catchingUp });
+      await press("decline-invitation");
+      await press("confirm");
+      const prompt = await screen.findByTestId("advisory-prompt");
+      expect(prompt.textContent).toContain("This chat may be out of date");
+      // A change of the group, not an invitation of somebody: the usual wording.
+      expect(prompt.textContent).toContain("Changing the group now could split it for everyone");
+      expect(backend.calls("declineGroupInvite")).toEqual([]);
+      return prompt;
+    }
+
+    it("is asked about, acknowledged and done after Continue anyway", async () => {
+      const prompt = await stepDown();
+      fireEvent.click(within(prompt).getByText("Continue anyway"));
+      await answered();
+      expect(backend.calls("acknowledgeGroupCatchingUp")).toHaveLength(1);
+      expect(backend.calls("selfDemoteAdmin")).toHaveLength(2);
+      expect(backend.calls("declineGroupInvite")).toHaveLength(1);
+    });
+
+    it("leaves the invitation to be answered after Wait, with a warning and no error", async () => {
+      const prompt = await stepDown();
+      fireEvent.click(within(prompt).getByText("Wait"));
+      await waitFor(() =>
+        expect(toasts.active()).toMatchObject({
+          style: "warning",
+          title: "Group not changed. Try again once this chat has synced.",
+        }),
+      );
+      expect(backend.calls("acknowledgeGroupCatchingUp")).toEqual([]);
+      expect(backend.calls("declineGroupInvite")).toEqual([]);
+      await waitFor(() => expect(button("decline-invitation").disabled).toBe(false));
+      expect(button("accept-invitation").disabled).toBe(false);
+      expect(navigation.state().items.chats).toBe(choir);
+    });
+
+    it("is not asked about once the invitation is left", async () => {
+      await stepDown();
+      act(() => navigation.showSection("settings"));
+      await waitFor(() => expect(screen.queryByTestId("advisory-prompt")).toBeNull());
+      expect(toasts.active()).toBeNull();
+      expect(backend.calls("acknowledgeGroupCatchingUp")).toEqual([]);
       expect(backend.calls("declineGroupInvite")).toEqual([]);
     });
   });
