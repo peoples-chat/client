@@ -11,6 +11,8 @@
     "dev:ios": "node scripts/dev.ts ios",
     "dev:android": "node scripts/dev.ts android",
     "build": "tsc --noEmit && vite build",
+    "build:macos": "node scripts/build.ts macos",
+    "build:android": "node scripts/build.ts android",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/test-browser.ts",

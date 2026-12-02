@@ -141,7 +141,8 @@ jobs:
           # OpenSSL (in SQLCipher) refuses the Perl of Git Bash, which is first on PATH in this shell. Unset elsewhere:
           # an empty value would be run as the command.
           if [[ "$RUNNER_OS" == Windows ]]; then export OPENSSL_SRC_PERL='C:\Strawberry\perl\bin\perl.exe'; fi
-          npm run tauri -- build --target "$TARGET" --no-sign
+          # The null removes the dev server's address from the configuration Tauri builds into the app (scripts/build.ts).
+          npm run tauri -- build --target "$TARGET" --no-sign --config '{"build":{"devUrl":null}}'
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -195,7 +196,7 @@ jobs:
       - name: Build Tauri app (Apple Silicon)
         env:
           CI: "true"
-        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign
+        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign --config '{"build":{"devUrl":null}}'
 
       - name: Import Apple certificates
         env:
@@ -409,7 +410,7 @@ jobs:
       - name: Build iOS app for App Store
         env:
           APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
-        run: npm run tauri -- ios build --ci --export-method app-store-connect
+        run: npm run tauri -- ios build --ci --export-method app-store-connect --config '{"build":{"devUrl":null}}'
 
       - name: Find the IPA
         id: ipa
@@ -521,7 +522,7 @@ jobs:
           npm run icons
 
       - name: Build iOS app for the simulator
-        run: npm run tauri -- ios build --ci --no-sign --target aarch64-sim
+        run: npm run tauri -- ios build --ci --no-sign --target aarch64-sim --config '{"build":{"devUrl":null}}'
 
       - name: Pack the app
         run: ditto -c -k --keepParent src-tauri/gen/apple/build/arm64-sim/peoples.chat.app "$RUNNER_TEMP/peoples.chat-ios-simulator.zip"
@@ -588,7 +589,7 @@ jobs:
 
       - name: Build Android app (unsigned)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: npm run tauri -- android build --ci --target aarch64
+        run: npm run tauri -- android build --ci --target aarch64 --config '{"build":{"devUrl":null}}'
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

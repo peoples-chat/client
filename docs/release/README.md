@@ -11,6 +11,91 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.
 
+## Builds to install by hand
+
+Two commands make a release build with the front end inside the app: no dev server, the public relays of
+`src-tauri/src/runtime/deployment.rs` (`PEOPLES_CHAT_RELAY` is ignored), and account secrets in the macOS keychain or the
+Android Keystore. They write to `dist-app/` (ignored by git), with the version in the file name, and replace what is there.
+`src/build-config.test.ts` checks what they build.
+
+### On this Mac, from a clean checkout
+
+What it needs, once: Xcode, Node (`.node-version`), rustup, and for Android, Android Studio with the SDK, the NDK of
+`src-tauri/gen/android/app/build.gradle.kts` (29.0.14206865) and build tools; Rust's targets:
+
+```sh
+rustup target add aarch64-apple-darwin aarch64-linux-android
+npm install
+npm run build:macos     # dist-app/peoples.chat_<version>_aarch64.dmg and .app
+npm run build:android   # dist-app/peoples.chat_<version>_arm64.apk
+```
+
+Each installs the Odin compiler into `.tools/` first (`scripts/setup.sh`, which does nothing when it is there). The first
+build of each takes a long while: MDK, SQLCipher and OpenSSL are compiled in release mode. The Android build finds the
+SDK, NDK and Java as `npm run dev:android` does (`ANDROID_HOME`, `NDK_HOME`, `JAVA_HOME`, or Android Studio's places).
+
+### macOS: `npm run build:macos`
+
+A release build for Apple silicon (arm64), as `.app` and `.dmg`. There is no Apple team, so it is signed ad hoc (`codesign`
+identity `-`): macOS knows the app is unchanged, but not who made it. The command checks the signature, the `.dmg`, and
+that the app holds no dev server address.
+
+To install: open the `.dmg` and drag `peoples.chat` into Applications. The first time, macOS refuses to open it
+("Apple could not verify…"):
+
+1. Open it once from Applications (double-click), and choose **Done** in the warning.
+2. Open **System Settings > Privacy & Security**, scroll to Security, and choose **Open Anyway** next to "peoples.chat was
+   blocked". Confirm with your password.
+3. Open it again and choose **Open Anyway**. Later starts need nothing.
+
+Or, in Terminal, after copying it: `xattr -dr com.apple.quarantine /Applications/peoples.chat.app`.
+
+On first use macOS asks whether the app may use the keychain; allow it ("Always Allow" saves asking on each start). Every new
+build is another app to macOS, which asks again.
+
+### Android: `npm run build:android`
+
+A release APK for arm64 phones (every Pixel since the 3, and the Android emulator on an Apple silicon Mac), signed with the
+debug key: `~/.android/debug.keystore`, the key Android Studio and Gradle make, made by the command when it is missing.
+Gradle builds the unsigned release; the command checks it holds no dev server address, aligns it, signs it (`apksigner`
+of the newest build tools) and verifies the signature. Nothing about signing is in the Gradle project.
+
+There is no universal APK (with 32-bit ARM and x86 too): it would compile the Rust part four times and be about four times
+larger, and no device we test needs it. `npm run tauri -- android build --apk` without `--target` builds it, unsigned.
+
+To install, with USB debugging on (Settings > About phone, tap Build number seven times; then Settings > System >
+Developer options > USB debugging) and the phone connected:
+
+```sh
+adb install -r dist-app/peoples.chat_<version>_arm64.apk
+```
+
+The debug key is that of this Mac: an APK from another computer cannot be installed over it (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`)
+until the app is removed (`adb uninstall chat.peoples.app`), and removing it removes its accounts.
+
+### No iPhone builds
+
+They need an Apple team to sign with. `npm run dev:ios` runs the app on a simulator.
+
+### Windows and Linux
+
+They build on their own system; [desktop.md](desktop.md) says how, with the packages each needs, and
+[desktop-builds.yml](desktop-builds.yml) is the CI job that builds and opens them. In short, what a machine or CI job needs:
+
+| | Linux (Ubuntu 22.04 or 24.04, x86_64 or arm64) | Windows 10 or 11 (x86_64) |
+| --- | --- | --- |
+| Node | The version in `.node-version`, with npm | The same |
+| Rust | rustup; `rust-toolchain.toml` picks the version | rustup, with Visual Studio's C++ build tools (MSVC) |
+| Shell | bash | Git Bash: `scripts/*.sh` are bash |
+| System packages | `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang file xdg-utils` (and `xvfb xauth libarchive-tools` for the smoke open) | Strawberry Perl, named in `OPENSSL_SRC_PERL`; WebView2 (in Windows 11; the installer fetches it) |
+| Odin | `scripts/setup.sh` | `scripts/setup.sh` |
+| Build | `npm ci && APPIMAGE_EXTRACT_AND_RUN=1 npm run tauri -- build --config '{"build":{"devUrl":null}}'` | `npm ci && npm run tauri -- build --config '{"build":{"devUrl":null}}'` |
+| Makes | `.deb`, `.rpm`, `.AppImage` in `src-tauri/target/release/bundle/` | `-setup.exe`, in `src-tauri/target/release/bundle/nsis/` |
+| Keys | A Secret Service (GNOME Keyring, KWallet, KeePassXC) when the app runs | The system's credential store, nothing to install |
+
+The `--config` removes the dev server's address, which Tauri would otherwise build into the app with the rest of
+`tauri.conf.json`; every release build in [build.yml](build.yml) has it. Unsigned: SmartScreen warns on Windows. The `build-desktop` job of [build.yml](build.yml) runs the same on GitHub's runners.
+
 ## The version
 
 `package.json` has the version. `npm run version -- X.Y.Z` writes it there and to `package-lock.json`,
@@ -240,6 +325,8 @@ another package manager started the same scripts.
 | `npm run tauri -- android build --ci --debug --apk --target aarch64` | Passed, with JDK 21: `app-universal-debug.apk`. The first try failed in OpenSSL (`aarch64-linux-android-ranlib: command not found`); `scripts/with-tools.ts` now names the NDK's `llvm-ranlib`. Run before #203, #206 and #202 were merged; not repeated since (the command was refused in the sandbox) |
 | `scripts/setup.sh` | Passed (macOS branch) |
 | `npm run version`, and `-- --check` with a right and a wrong tag | Passed, and refused the wrong one; with npm |
+| `npm run build:macos` (#921, 2026-12-02, from a checkout without `src-tauri/target` or `.tools`) | Passed in 31 minutes, then about 10 for a rebuild of the app alone: `.app` 79.58 MiB, `.dmg` 29.46 MiB; ad-hoc signature and `.dmg` verified, no dev server address in the binary. Two failures on the way, fixed in the script: Finder's AppleScript for the `.dmg` window timed out (now `CI=true`), and Tauri keeps `tauri.conf.json`, dev address included, in the binary (now removed with a patch) |
+| `npm run build:android` (#921, 2026-12-02, after an interrupted first try) | Passed in about 20 minutes: `peoples.chat_0.1.0_arm64.apk`, 87 MiB, and the `.idsig` of its v4 signature next to it (for `adb install --incremental`); no dev server address in the library; signed with the debug key (`CN=Android Debug`), `apksigner verify` passed |
 
 Not run:
 

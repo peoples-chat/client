@@ -133,7 +133,7 @@ export function chooseAndroid(devices: AndroidDevice[], avds: string[], wanted?:
 
 // Tools
 
-function checkCommon(system: System) {
+export function checkCommon(system: System) {
   if (!system.exists(join(system.root, "node_modules/@tauri-apps/cli/package.json"))) {
     throw new DevError("the packages are not installed. Run `npm install`.");
   }
@@ -142,7 +142,7 @@ function checkCommon(system: System) {
   if (!system.exists(odin)) throw new DevError("the Odin compiler is missing. Run `scripts/setup.sh`.");
 }
 
-function checkTarget(system: System, target: string) {
+export function checkTarget(system: System, target: string) {
   const libraries = system.run("rustc", ["--print", "target-libdir", "--target", target])?.trim();
   if (!libraries || !system.exists(libraries)) {
     throw new DevError(`Rust has no ${target} target. Run \`rustup target add ${target}\`.`);
@@ -170,7 +170,7 @@ function planIos(system: System, device: string | undefined, extra: string[]): P
   };
 }
 
-function androidTools(system: System): { adb: string; emulator: string; env: Record<string, string> } {
+export function androidTools(system: System): { adb: string; emulator: string; env: Record<string, string> } {
   const usual = { darwin: "Library/Android/sdk", win32: "AppData/Local/Android/Sdk" }[system.platform] ?? "Android/Sdk";
   const sdk = system.env.ANDROID_HOME ?? join(system.home, usual);
   if (!system.exists(sdk)) {
@@ -255,7 +255,7 @@ export function parseArguments(args: string[]): { device?: string; extra: string
   return { device: own[0] || undefined, extra };
 }
 
-function thisComputer(): System {
+export function thisComputer(): System {
   const root = join(import.meta.dirname, "..");
   return {
     platform: process.platform,
