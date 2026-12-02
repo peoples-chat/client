@@ -281,6 +281,86 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #923
 - [ ] **#972** A declined invitation still counts as a member
   <br>frontend, S; needs #923
+- [ ] **#973** First-run card and "Link your computer" reach the app
+  <br>frontend, S; needs nothing
+- [ ] **#974** Linked devices page as 1.9.1
+  <br>frontend, M; needs #971
+- [ ] **#975** Create profile as the original board
+  <br>frontend, S; needs nothing
+- [ ] **#976** Export account key: file, QR code and clipboard
+  <br>rust-core, M; needs nothing
+- [ ] **#977** Chat list rows in the design's words
+  <br>frontend, S; needs nothing
+- [ ] **#978** Archived as a row, no Left filter
+  <br>frontend, M; needs nothing
+- [ ] **#979** Delete chat and Leave group from the chat list
+  <br>frontend, M; needs nothing
+- [ ] **#980** Message requests as drawn
+  <br>frontend, M; needs nothing
+- [ ] **#981** People by name, not by key
+  <br>frontend, M; needs #972
+- [ ] **#982** Chat details for a chat of two
+  <br>frontend, M; needs #979
+- [ ] **#983** Timer and shared media for a chat of two
+  <br>frontend, S; needs #982
+- [ ] **#984** Group details in the design's shape
+  <br>frontend, M; needs #924 #963 #972
+- [ ] **#985** Member sheet
+  <br>frontend, S; needs #984
+- [ ] **#986** Disappearing-message picker and media library as drawn
+  <br>frontend, M; needs #931 #953
+- [ ] **#987** Stickers: plain "Add stickers" page and default packs
+  <br>frontend, S; needs nothing
+- [ ] **#988** Message menu, reactions and message info
+  <br>frontend, S; needs nothing
+- [ ] **#989** Media viewer bar
+  <br>frontend, S; needs nothing
+- [ ] **#990** Conversation header, camera button and timer line
+  <br>frontend, S; needs nothing
+- [ ] **#991** New chat and new group layout details
+  <br>frontend, S; needs #981
+- [ ] **#992** Spike: WebRTC in the app's web views
+  <br>mobile, M; needs nothing
+- [ ] **#993** Call signalling protocol and back-end commands
+  <br>rust-core, M; needs nothing
+- [ ] **#994** Call state machine and the fake back end
+  <br>frontend, M; needs #993
+- [ ] **#995** Incoming call and voice call screens
+  <br>frontend, M; needs #994
+- [ ] **#996** Two-person voice call with real media
+  <br>frontend, M; needs #992 #993 #995
+- [ ] **#997** Call entry points in chats
+  <br>frontend, S; needs #996
+- [ ] **#998** Two-person video
+  <br>frontend, M; needs #996
+- [ ] **#999** Call log
+  <br>frontend, M; needs #993 #997
+- [ ] **#1000** Phone call plugin: system call UI and audio routing
+  <br>mobile, M; needs #996
+- [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
+  <br>frontend, M; needs nothing
+- [ ] **#1002** Welcome and Welcome back wording without "accounts"
+  <br>frontend, S; needs nothing
+- [ ] **#1003** Relays as account relays and inbox relays, with connection state
+  <br>frontend, S; needs nothing
+- [ ] **#1004** Link a device as the revised board, on phone and computer
+  <br>frontend, M; needs nothing
+- [ ] **#1005** Privacy page as the board, also on a computer
+  <br>frontend, S; needs #1001
+- [ ] **#1006** Attach sheet as redrawn
+  <br>frontend, S; needs #969
+- [ ] **#1007** Share a contact
+  <br>frontend, M; needs #1006
+- [ ] **#1008** Share a location
+  <br>mobile, M; needs #1006
+- [ ] **#1009** Guardian recovery: research and a protocol description for security review
+  <br>infra, M; needs nothing
+- [ ] **#1010** Sign in on a new device by scanning the key's QR code
+  <br>frontend, M; needs #976
+- [ ] **#1011** Keyless device linking: research and a protocol description for security review
+  <br>infra, M; needs nothing
+- [ ] **#1012** Profile photo: change it later, and take one with the camera
+  <br>mobile, M; needs nothing
 
 ## Later, not planned yet
 
