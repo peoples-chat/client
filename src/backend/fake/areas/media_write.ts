@@ -151,6 +151,8 @@ export const media_write = ((context: FakeContext) => {
   const { inScope } = scopedCommands(context);
   const transfers = new Map<string, Transfer>();
   const uploads = new Map<string, Upload>();
+  /** The bytes each attachment came with, as binary text, by its id. */
+  const kept = new Map<string, string>();
   const sends = new Map<string, string>();
   let lastUpload = 0;
 
@@ -218,6 +220,7 @@ export const media_write = ((context: FakeContext) => {
         if (existing?.mediaAttachments.some(({ id }) => id === request.attachmentId) || request.attachmentId.trim() === "") {
           return fail({ code: "InvalidMessageDraft", details: "attachment ids must be unique" });
         }
+        if (request.source.type === "bytes") kept.set(request.attachmentId, atob(request.source.base64));
         const at = Date.now();
         const draft = conversations.setDraft(accountIdHex, now.groupIdHex, {
           groupIdHex: now.groupIdHex,
@@ -363,6 +366,9 @@ export const media_write = ((context: FakeContext) => {
         const attachment = now.known.draft.draft?.mediaAttachments.find(({ id }) => id === attachmentId);
         if (!attachment) return ok(null);
         const length = Math.max(0, Math.min(limit, attachment.plaintextSize - Number(offset)));
+        // The bytes that came, so a preview shows them; a picked file has none here.
+        const source = kept.get(attachmentId);
+        if (source !== undefined) return ok(btoa(source.slice(Number(offset), Number(offset) + length)));
         return ok(btoa("\0".repeat(length)));
       });
     },

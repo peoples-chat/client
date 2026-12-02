@@ -82,7 +82,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #220
 - [x] **#235** Attachment uploads: core commands
   <br>rust-core, M; needs #223 #234
-- [ ] **#236** Attachment menu, tray, paste, drag and drop, file picker, upload states
+- [x] **#236** Attachment menu, tray, paste, drag and drop, file picker, upload states
   <br>frontend, M; needs #224 #235
 - [x] **#237** Media bubbles, albums, video, files, GIF tap-to-load, viewer with zoom and save
   <br>frontend, M; needs #222 #234

@@ -1,0 +1,338 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The options sheet after m-attach; the tray's sizes are White Noise's (MediaDraftStrip: 112 px pictures, 72 px files, 14 px
+   corners, 8 px apart), in the design's tokens. */
+.attach-anchor {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.attach-unavailable-button .ui-icon-button {
+  opacity: 0.72;
+  color: var(--color-text-muted);
+}
+
+.attach-unavailable:empty {
+  display: none;
+}
+
+.attach-unavailable {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 220px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-menu);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  font-weight: 500;
+  text-align: center;
+}
+
+.attach-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 8px;
+  padding: 4px 20px 12px;
+}
+
+.attach-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-secondary);
+  text-align: center;
+  cursor: pointer;
+}
+
+.attach-option:focus-visible {
+  outline: 2px solid var(--color-link);
+}
+
+.attach-option-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+}
+
+.attach-option:hover .attach-option-icon {
+  background: var(--color-primary-soft);
+}
+
+.attach-tray {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.attach-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.attach-tile {
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+.attach-tile-visual {
+  width: 112px;
+  height: 112px;
+}
+
+.attach-tile-utility {
+  min-width: 104px;
+  max-width: 160px;
+  height: 72px;
+  border-radius: 10px;
+}
+
+.attach-picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.attach-file,
+.attach-audio {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 8px 26px 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.attach-tile-visual .attach-file {
+  padding: 8px;
+  background: var(--color-media-placeholder);
+}
+
+.attach-audio {
+  flex-direction: row;
+  color: var(--color-primary);
+}
+
+.attach-name {
+  max-width: 100%;
+  font-size: var(--text-caption);
+  line-height: 1.25;
+  color: var(--color-text);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.attach-wave {
+  width: 82px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.attach-wave > span {
+  flex: 1;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.88;
+}
+
+.attach-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  pointer-events: none;
+}
+
+/* White Noise's remove button: 20 px to the eye in a 44 px target, at the corner. */
+.attach-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 6px 6px 0 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.attach-remove > svg {
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  border: 0.5px solid var(--color-border);
+}
+
+.attach-remove-on-media {
+  color: #fff;
+}
+
+.attach-remove-on-media > svg {
+  background: rgb(0 0 0 / 0.58);
+  border-color: rgb(255 255 255 / 0.32);
+}
+
+.attach-remove-danger {
+  color: var(--color-on-primary);
+}
+
+.attach-remove-danger > svg {
+  background: var(--color-danger);
+  border-color: transparent;
+}
+
+.attach-remove:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
+}
+
+.attach-badge {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.attach-badge .ui-spinner {
+  width: 14px;
+  height: 14px;
+}
+
+.attach-retry {
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+
+.attach-retry:focus-visible {
+  outline: 2px solid var(--color-link);
+}
+
+.attach-tile-staging .attach-file {
+  flex-direction: column;
+}
+
+.attach-tile-progress,
+.attach-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: var(--color-border);
+  accent-color: var(--color-primary);
+}
+
+.attach-tile-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+.attach-tile-progress::-webkit-progress-bar,
+.attach-progress::-webkit-progress-bar {
+  background: var(--color-border);
+}
+
+.attach-tile-progress::-webkit-progress-value,
+.attach-progress::-webkit-progress-value {
+  background: var(--color-primary);
+}
+
+.attach-tile-rejected {
+  height: auto;
+  min-height: 72px;
+  max-width: 200px;
+  border-color: var(--color-danger);
+}
+
+.attach-tile-rejected .attach-file {
+  align-items: flex-start;
+  text-align: left;
+  color: var(--color-danger-text);
+}
+
+.attach-reason {
+  font-size: var(--text-caption);
+  line-height: 1.25;
+  color: var(--color-danger-text);
+}
+
+.attach-drop-target {
+  position: relative;
+}
+
+.attach-drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  border: 2px dashed var(--color-primary);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  color: var(--color-text);
+  font-weight: 600;
+  pointer-events: none;
+}

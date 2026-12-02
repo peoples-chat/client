@@ -97,6 +97,7 @@ gets an upload's names, types, sizes, `dim` and `thumbhash`, never its keys or a
 
 ## The fake
 
-It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`. A file
+It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`.
+`readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A file
 has 48 000 bytes. A copy takes one step and an upload four, of 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and
 cancelling can be seen. A send adds the message with its attachments, which count as kept here.

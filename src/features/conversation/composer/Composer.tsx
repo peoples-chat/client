@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift, ComposerTextInput.swift and
 // ConversationView.swift (the reply banner, the draft conflict, the message that was not sent), and
 // whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (the keys)
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { Avatar, Button, Dialog, Icon, IconButton } from "../../../ui";
@@ -44,7 +44,24 @@ export interface ComposerProps {
   trailing?: ReactNode;
   /** In place of the send button of a phone while nothing is written, such as for a voice message. */
   idle?: ReactNode;
+  /** The draft's attachments (#236). */
+  attachments?: ComposerAttachments;
   ref?: Ref<ComposerHandle>;
+}
+
+/** What the attachments give the composer, see src/features/conversation/attach. */
+export interface ComposerAttachments {
+  /** Above the text. */
+  tray: ReactNode;
+  /** In the draft. They are something to send. */
+  count: number;
+  /** None is on its way into the draft. */
+  ready: boolean;
+  /** They are being sent: nothing is changed meanwhile. */
+  busy: boolean;
+  /** Sends them with the text; true when it started. */
+  send: (onSent: () => void) => boolean;
+  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
 }
 
 const replyLength = 100;
@@ -78,7 +95,13 @@ function Notice({ children, testId }: { children: ReactNode; testId: string }) {
   );
 }
 
-function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, ref }: ComposerProps) {
+function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, attachments: given, ref }: ComposerProps) {
+  // An edit changes the text of a sent message only.
+  const attachments = editing ? undefined : given;
+  const attached = (attachments?.count ?? 0) > 0;
+  /** Files on their way into the draft: Send shows, and waits for them. */
+  const waiting = attachments !== undefined && !attachments.ready;
+  const busy = attachments?.busy === true;
   const t = useT();
   const { columns } = useLayout();
   const { model, state, availability, candidates } = composing;
@@ -92,11 +115,16 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
   const query = activeQuery(state.text);
   const people = query && dismissed !== state.text ? matching(candidates, query.query) : [];
   const chosen = people[Math.min(highlighted, people.length - 1)];
-  const hasContent = state.text.trim() !== "";
+  const hasContent = state.text.trim() !== "" || attached || waiting;
   const overage = model.overage();
   const blocked = hasContent ? (availability?.blocked ?? null) : null;
   const canSend =
-    availability?.canSend === true && state.draft !== "loading" && hasContent && (!editing || (editing.canSave && !editing.saving));
+    availability?.canSend === true &&
+    state.draft !== "loading" &&
+    hasContent &&
+    (!editing || (editing.canSave && !editing.saving)) &&
+    !waiting &&
+    !busy;
   const canExpand = [...state.text].length >= expandFrom || state.text.includes("\n");
   const isExpanded = expanded && canExpand;
 
@@ -143,6 +171,12 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
   useEffect(() => setHighlighted(0), [query?.query]);
 
   const send = () => {
+    if (attachments && attached) {
+      if (!attachments.send(() => onSent?.())) return;
+      setExpanded(false);
+      field.current?.focus();
+      return;
+    }
     if (!model.send(canSend)) return;
     setExpanded(false);
     field.current?.focus();
@@ -199,8 +233,8 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
       icon={editing ? "tick" : "arrow-up"}
       emphasis="primary"
       label={t(editing ? "messageActions.save-edit" : "composer.send")}
-      disabled={!canSend && !editing?.saving}
-      loading={editing?.saving}
+      disabled={!canSend && !editing?.saving && !busy}
+      loading={editing?.saving || busy}
       data-testid="composer-send"
       onClick={send}
     />
@@ -240,6 +274,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
         <div className="composer-field">
           {editing && <EditBanner {...editing} />}
           {replyTo !== null && <ReplyBanner composing={composing} messageIdHex={replyTo} />}
+          {attachments?.tray}
           <div className="composer-entry">
             <textarea
               ref={field}
@@ -255,8 +290,9 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
               aria-describedby={overage !== null ? errorId : undefined}
               autoCapitalize="sentences"
               data-testid="composer-text"
-              readOnly={editing?.saving}
+              readOnly={editing?.saving || busy}
               onChange={(event) => model.setText(event.target.value)}
+              onPaste={attachments?.onPaste}
               onKeyDown={onKeyDown}
             />
             {canExpand && (

@@ -34,6 +34,8 @@ const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
 - With `editing` it edits a sent message, see [message-actions.md](message-actions.md).
 - An invitation has no composer: `availability` is null.
 - `leading` and `trailing` are for the buttons of other features; `idle` is what a phone shows where the send button comes.
+- `attachments` is the draft's files, see [attach.md](attach.md): their tray shows above the text, they are something to send, and
+  Send waits for them. The model keeps them in `state.attachments`; `changeDraft` changes them in its queue.
 
 ## Rules
 

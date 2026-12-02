@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (ComposerPasteInterceptingTextView.paste,
+// handleMediaPaste: files on the pasteboard are attached, anything else is pasted as text), whitenoise-ios/whitenoise-ios/
+// Conversation/ComposerBar.swift (onPasteImage, the + and its options) and ComposerAttachmentCapabilities.swift
+// The attachments of an open conversation, for its screen: the + button, the tray in the composer, paste, and dropping files.
+import { type ClipboardEvent, type DragEvent, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
+import { useBackend } from "../../../backend/context";
+import { useT } from "../../../i18n";
+import { Icon } from "../../../ui";
+import type { ComposerAttachments } from "../composer/Composer";
+import type { Composing } from "../composer/useComposer";
+import { AttachButton } from "./AttachButton";
+import { attachmentsOf, type AttachModel, type AttachState } from "./model";
+import { type AttachmentOption, availableOptions } from "./options";
+import { Tray } from "./Tray";
+
+/** The options other features open; one that is not given is not offered. */
+export type OptionHandlers = Partial<Record<Exclude<AttachmentOption, "camera" | "photosAndVideos" | "files">, () => void>>;
+
+export interface AttachmentsSetup {
+  composing: Composing;
+  scopeId: string;
+  groupIdHex: string;
+  /** Whether this conversation can take media. Where it cannot, + says so. */
+  mediaEnabled?: boolean;
+  handlers?: OptionHandlers;
+  /** A camera and a photo library; by default where the screen is touched. */
+  phone?: boolean;
+}
+
+export interface Attachments {
+  model: AttachModel;
+  state: AttachState;
+  /** For the composer's `leading`. */
+  button: ReactNode;
+  /** For the composer's `attachments`. */
+  composer: ComposerAttachments;
+  /** For what files can be dropped on: the conversation's pane. */
+  dropTarget: {
+    onDragEnter: (event: DragEvent) => void;
+    onDragOver: (event: DragEvent) => void;
+    onDragLeave: (event: DragEvent) => void;
+    onDrop: (event: DragEvent) => void;
+  };
+  /** Files are dragged over it. */
+  dragging: boolean;
+  /** What shows over the drop target meanwhile; put it in it. */
+  dropOverlay: ReactNode;
+}
+
+function DropOverlay() {
+  const t = useT();
+  return (
+    <div className="attach-drop" aria-hidden="true" data-testid="attach-drop">
+      <Icon name="plus" size={28} />
+      <span>{t("attach.add")}</span>
+    </div>
+  );
+}
+
+/** A phone has a camera and a photo library; a desktop's file picker takes photos and videos (the Mac's menu). */
+const isPhone = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+
+const hasFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
+
+export function useAttachments({
+  composing,
+  scopeId,
+  groupIdHex,
+  mediaEnabled = true,
+  handlers = {},
+  phone = isPhone(),
+}: AttachmentsSetup): Attachments {
+  const backend = useBackend();
+  const { model: composer, state: composerState, availability } = composing;
+  const model = useMemo(() => attachmentsOf({ backend, scopeId, groupIdHex, composer }), [backend, scopeId, groupIdHex, composer]);
+  const state = useSyncExternalStore(model.subscribe, model.state);
+  const [dragDepth, setDragDepth] = useState(0);
+
+  const options = availableOptions({
+    camera: phone,
+    photoLibrary: phone,
+    gifs: handlers.gifs !== undefined,
+    stickers: handlers.stickers !== undefined,
+    customEmoji: handlers.customEmoji !== undefined,
+    location: handlers.location !== undefined,
+    contact: handlers.contact !== undefined,
+    poll: handlers.poll !== undefined,
+  });
+  const canSend = availability?.canSend === true;
+  const accepts = mediaEnabled && availability !== null && availability.inactive === null;
+
+  const add = (files: File[], origin: "picked" | "pasted" | "dropped") => {
+    if (accepts) void model.add(files, origin);
+  };
+
+  const button = (
+    <AttachButton
+      options={options}
+      mediaEnabled={mediaEnabled}
+      onFiles={(files) => add(files, "picked")}
+      onOption={(option) => handlers[option as keyof OptionHandlers]?.()}
+    />
+  );
+
+  const tray = (
+    <Tray
+      attachments={composerState.attachments}
+      state={state}
+      model={model}
+      scopeId={scopeId}
+      revision={composer.revision}
+      onRetry={() => model.send(canSend)}
+    />
+  );
+
+  return {
+    model,
+    state,
+    button,
+    composer: {
+      tray,
+      count: composerState.attachments.length,
+      ready: state.staging.length === 0,
+      busy: state.sending !== null,
+      send: (onSent) => model.send(canSend, onSent),
+      onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+        const files = [...(event.clipboardData?.files ?? [])];
+        // Text is pasted as text.
+        if (files.length === 0 || !accepts) return;
+        event.preventDefault();
+        add(files, "pasted");
+      },
+    },
+    dropTarget: {
+      onDragEnter(event) {
+        if (!accepts || !hasFiles(event)) return;
+        event.preventDefault();
+        setDragDepth((depth) => depth + 1);
+      },
+      onDragOver(event) {
+        if (!accepts || !hasFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      },
+      onDragLeave(event) {
+        if (!hasFiles(event)) return;
+        setDragDepth((depth) => Math.max(0, depth - 1));
+      },
+      onDrop(event) {
+        setDragDepth(0);
+        if (!accepts || !hasFiles(event)) return;
+        event.preventDefault();
+        add([...event.dataTransfer.files], "dropped");
+      },
+    },
+    dragging: dragDepth > 0,
+    dropOverlay: dragDepth > 0 ? <DropOverlay /> : null,
+  };
+}

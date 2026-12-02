@@ -4,7 +4,7 @@
 // (restoring the draft, the Send tap, a refused size) and OutgoingSendSizeRejection.swift (ConversationSendRecovery)
 // What is written in one conversation, its draft in MDK, and the messages on their way. It outlives the screen: what was
 // sent is still sent when the reader leaves.
-import type { Backend, ConversationMessage, SelectedMessageDraft } from "../../../backend/backend";
+import type { Backend, ConversationMessage, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { answeredError } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { presentError, t, userFacingError } from "../../../i18n";
@@ -33,6 +33,8 @@ export interface ComposerState {
   pending: readonly PendingSend[];
   /** MDK's rows that are tried again, or were delivered and do not show it yet. */
   deliveries: Deliveries;
+  /** The draft's attachments, in its order (#236). */
+  attachments: readonly SelectedMessageDraftAttachment[];
 }
 
 /** What a draft holds. The text is canonical. */
@@ -73,6 +75,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     conflicted: false,
     pending: [],
     deliveries: new Map(),
+    attachments: [],
   };
   const listeners = new Set<() => void>();
   /** Saves and sends, one at a time: each needs the revision the one before it made. */
@@ -121,10 +124,19 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     timer = setTimeout(() => void save(), saveDelay);
   }
 
+  /** Takes MDK's draft as the known one, with its attachments. */
+  function adopt(draft: SelectedMessageDraft): SelectedMessageDraft {
+    selected = draft;
+    const attachments = draft.draft?.mediaAttachments ?? [];
+    const same =
+      attachments.length === state.attachments.length && attachments.every((item, index) => item.id === state.attachments[index]?.id);
+    if (!same) set({ attachments });
+    return draft;
+  }
+
   const read = async () => {
     selected = null;
-    selected = await unwrap(commands.selectedMessageDraft(scopeId, groupIdHex));
-    return selected;
+    return adopt(await unwrap(commands.selectedMessageDraft(scopeId, groupIdHex)));
   };
 
   /** Makes MDK's draft hold this, in the queue. */
@@ -133,14 +145,9 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     if (sameContents(stored(current), next)) return current;
     const holdsFiles = (current.draft?.mediaAttachments.length ?? 0) > 0;
     if (isBlank(next) && !holdsFiles) {
-      selected =
-        current.draft === null ? current : await unwrap(commands.clearMessageDraftIfRevision(scopeId, current.revision));
-    } else {
-      selected = await unwrap(
-        commands.saveMessageDraftInputsIfRevision(scopeId, current.revision, next.text, next.replyTo, []),
-      );
+      return adopt(current.draft === null ? current : await unwrap(commands.clearMessageDraftIfRevision(scopeId, current.revision)));
     }
-    return selected;
+    return adopt(await unwrap(commands.saveMessageDraftInputsIfRevision(scopeId, current.revision, next.text, next.replyTo, [])));
   }
 
   function save(): Promise<void> {
@@ -436,6 +443,43 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       else deliveries.set(messageIdHex, status);
       set({ deliveries });
     },
+
+    /**
+     * Changes the draft's attachments (#236), in the queue: what is typed is saved first, so `work` gets the draft as the composer
+     * has it. `work` answers the draft it made, or null when it does not know it (it is read again then).
+     */
+    changeDraft<T>(work: (current: SelectedMessageDraft) => Promise<{ draft: SelectedMessageDraft | null; value: T }>): Promise<T> {
+      clearTimeout(timer);
+      return queue.enqueue(async () => {
+        try {
+          if (dirty && !state.conflicted && state.draft !== "loading") {
+            dirty = false;
+            await store(contents());
+          }
+          const { draft, value } = await work(selected ?? (await read()));
+          if (draft === null) await read();
+          else adopt(draft);
+          return value;
+        } catch (error) {
+          if (hasCode(error, "MessageDraftRevisionConflict")) await read().catch(() => undefined);
+          throw error;
+        } finally {
+          if (dirty) scheduleSave();
+        }
+      });
+    },
+    /** The draft went out with its attachments and its text: the composer is empty, as MDK's draft is now. */
+    sentWithDraft() {
+      clearTimeout(timer);
+      dirty = false;
+      set({ text: "", mentions: [], replyTo: null });
+      void queue.enqueue(() => read().then(
+        () => undefined,
+        () => undefined,
+      ));
+    },
+    /** The draft's revision as known, for reading its attachments. */
+    revision: () => selected?.revision ?? null,
 
     /** Ends a conflict: the composer's text is saved over the other one, or the other one is shown. */
     async resolveConflict(keepsOwn: boolean): Promise<void> {
