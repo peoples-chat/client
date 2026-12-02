@@ -233,6 +233,24 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#948** dev:ios and plain-launches pass the local relay to the simulator
   <br>infra, S; needs nothing
+- [ ] **#949** One owner for the account scope
+  <br>frontend, M; needs nothing
+- [ ] **#950** Links, GIFs and file drop work in the real app
+  <br>frontend, M; needs nothing
+- [ ] **#951** Error boundaries
+  <br>frontend, M; needs nothing
+- [ ] **#952** Typing does not redraw the timeline
+  <br>frontend, M; needs nothing
+- [ ] **#953** Media follows the download setting
+  <br>frontend, M; needs nothing
+- [ ] **#954** Every group change through the advisory loop, and a fake that refuses
+  <br>frontend, M; needs nothing
+- [ ] **#955** Voice playback intent
+  <br>frontend, M; needs nothing
+- [ ] **#956** Small front-end fixes
+  <br>frontend, M; needs nothing
+- [ ] **#957** Search in Rust, if it is slow
+  <br>rust-core, M; needs nothing
 
 ## Later, not planned yet
 
