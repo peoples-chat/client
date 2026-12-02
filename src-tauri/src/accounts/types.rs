@@ -80,6 +80,17 @@ pub struct AccountScopeChanged {
 }
 redact!(AccountScopeChanged);
 
+/// An account and its data left this device, by any path: deleted, removed here only, wiped after an unlink, or
+/// erased with everything else. What the front end keeps of it goes too. Comes before the `accountsChanged` without it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRemoved {
+    /// What it was known by in commands, and so in the front end's own keys.
+    pub label: String,
+    pub account_id_hex: String,
+}
+redact!(AccountRemoved);
+
 /// Where the app goes after the accounts changed. Which account is active next is the front end's choice: the back end
 /// never activates another one by itself.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]

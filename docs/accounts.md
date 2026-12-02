@@ -24,7 +24,9 @@ another account meanwhile, or the page was replaced.
 | `resumeAccountSetup(accountRef)` | For a retry: starts MDK again while the setup is `localReady` or `publishing`, which resumes it after its bounded tries ended. `true` when it did |
 | `loginRecoveringIncompleteSetup(nsec, acknowledge)` | Signs in with a private key after the setup answered `AccountSetupRecoveryRequired`, with the user's consent: `{ account, scope }`. Signing in is otherwise the setup's: [account-setup.md](account-setup.md) |
 | `signOut(accountRef)` | Signs out and keeps the data: `{ outcome, next }` |
-| `removeAccount(accountRef)` | Removes the account and its data: `{ removed, outcome, next }`. Can take a minute. Ask the user first |
+| `removeAccount(accountRef)` | Removes the account and its data: `{ removed, outcome, next }`. A signed-in one first leaves its groups and deletes its key packages. Can take a minute. Ask the user first |
+| `removeAccountLocally(accountRef)` | Removes any account and its data from this device only, offline too: `{ removed: true, outcome: null, next }`. For an unfinished sign-up |
+| `eraseAppData()` | Removes every account here only, empties the storage folder but for its lock file, deletes the notification choices, and starts the runtime again. Answers `next` (`onboarding`). Retry after a failure |
 | `revealNsec(accountRef)` | The raw private key. Ask the user first: MDK marks the key as handled insecurely for good |
 | `exportEncryptedSecretKey(accountRef, passphrase)` | The private key encrypted with a password (NIP-49). `EmptyPassphrase` without one |
 | `openAccountAttention(channel)` | A subscription to `AccountAttention`. It belongs to no account |
@@ -43,6 +45,7 @@ another account meanwhile, or the page was replaced.
 | --- | --- | --- |
 | `accountsChanged` | `{ list }` | An account was added, removed, signed in or signed out, here or by another device |
 | `accountScopeChanged` | `{ scope }` | A command above or an unlink changed the active account: a new one, the same one in a new scope after a failed change, or none when it was left. Not sent for `activateAccountScope` and `deactivateAccountScope`, which answer their caller |
+| `accountRemoved` | `{ label, accountIdHex }` | An account left the device by any of the three commands. Rust has forgotten its chats' notification modes; the app root forgets the front end's keys for it (`forgetAccount`: hidden messages, nicknames, developer mode) |
 
 ## Who chooses the active account
 

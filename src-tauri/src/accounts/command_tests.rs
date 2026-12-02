@@ -64,6 +64,8 @@ fn accounts_are_driven_by_commands() {
             resume_account_setup,
             sign_out,
             remove_account,
+            remove_account_locally,
+            erase_app_data,
             reveal_nsec,
             export_encrypted_secret_key,
             open_account_attention,
@@ -144,6 +146,17 @@ fn accounts_are_driven_by_commands() {
     let gone = call("remove_account", account("alice")).expect("remove");
     assert_eq!(gone["removed"], true);
     assert_eq!(gone["outcome"]["localCleanup"]["completed"], true);
+
+    // Without the network: an unlinked account, then everything.
+    let gone = call("remove_account_locally", account("bob")).expect("remove here");
+    assert_eq!((&gone["removed"], &gone["outcome"]), (&json!(true), &Value::Null));
+    home.create_account("carol").expect("create");
+    std::fs::write(root.join("left-behind"), "x").expect("write");
+    let erased = call("erase_app_data", json!({})).expect("erase");
+    assert_eq!(erased, json!({ "type": "onboarding" }));
+    assert!(!root.join("left-behind").exists());
+    let list = call("list_accounts", json!({})).expect("list");
+    assert_eq!(list["accounts"], json!([]));
     tauri::async_runtime::block_on(owner.shut_down());
     assert_eq!(
         call("list_accounts", json!({})),

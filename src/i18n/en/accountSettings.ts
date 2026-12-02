@@ -140,7 +140,7 @@ export const accountSettings = {
   // Erasing everything
   "device-data": "Device data",
   "erase-app-data": "Erase App Data",
-  "erase-hint": "Signs out every profile and permanently removes their data from this device.",
+  "erase-hint": "Signs out every profile and permanently removes all peoples.chat data from this device.",
   "erase-warning": "This can’t be undone",
   "erase-warning-text":
     "Every profile and all local chats, media, drafts, keys, and settings will be removed from this device.",
@@ -148,8 +148,7 @@ export const accountSettings = {
   "enter-words": "Enter the three words exactly to continue.",
   erase: "Erase",
   erasing: "Erasing…",
-  "erase-blocked": "Not available while there is a read-only profile on this device.",
-  "erase-progress": "This can take a few minutes for each profile. Keep peoples.chat open until it finishes.",
+  "erase-progress": "Keep peoples.chat open until it finishes.",
   "erase-failed": "Erasure didn’t finish. Some data may remain. Try again.",
 
   // Appearance

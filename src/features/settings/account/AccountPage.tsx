@@ -6,7 +6,6 @@ import { ErrorState, ListRow, LoadingState, SectionHeading } from "../../../ui";
 import { useAccountExit } from "./exit";
 import { Keys } from "./Keys";
 import { AccountSummary } from "./Profiles";
-import { canErase } from "./rules";
 import { useAccounts } from "./useAccounts";
 
 export function AccountPage() {
@@ -21,7 +20,6 @@ export function AccountPage() {
     );
   }
   const { active } = state;
-  const erasable = state.accounts.every(canErase);
   return (
     <>
       {active ? (
@@ -57,8 +55,8 @@ export function AccountPage() {
         icon="trash"
         danger
         label={t("accountSettings.erase-app-data")}
-        subtitle={t(erasable ? "accountSettings.erase-hint" : "accountSettings.erase-blocked")}
-        disabled={exiting.busy || !erasable}
+        subtitle={t("accountSettings.erase-hint")}
+        disabled={exiting.busy}
         data-testid="erase-app-data"
         onClick={exit.askErase}
       />

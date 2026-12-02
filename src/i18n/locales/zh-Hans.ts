@@ -97,6 +97,7 @@ export const zhHans: Translation = {
   "accountSettings.show-more": {"other":"再显示 {count} 项"},
   "accountSettings.cleanup-done": "完成",
   "accountSettings.erase-app-data": "抹除应用数据",
+  "accountSettings.erase-hint": "退出所有个人资料，并永久移除此设备上的所有 peoples.chat 数据。",
   "accountSettings.erase-warning": "此操作无法撤销",
   "accountSettings.confirmation-phrase": "确认短语",
   "accountSettings.enter-words": "请输入完全一致的三个单词以继续。",

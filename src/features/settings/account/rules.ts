@@ -43,16 +43,6 @@ export function rowStatus(
   return localSigning ? null : "readOnly";
 }
 
-/**
- * Whether the back end can remove it. MDK refuses to sign out or wipe an account that cannot sign (`SecretNotFound`); only
- * one that is signed out already goes without that (src-tauri/src/accounts/mod.rs, `remove`).
- */
-export function canErase(
-  account: Pick<AccountItem, "localSigning" | "externalSigning" | "signedOut" | "unlinked">,
-): boolean {
-  return account.localSigning || account.externalSigning || (account.signedOut && !account.unlinked);
-}
-
 export function canExit(options: { wiping: boolean; input: string; name: string; busy: boolean }): boolean {
   return !options.busy && (!options.wiping || (options.name !== "" && options.input === options.name));
 }

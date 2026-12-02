@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     accounts::{
-        self, AccountAttention, AccountList, AccountSetupReadiness, Accounts, CreatedIdentity,
+        self, AccountAttention, AccountList, AccountNext, AccountSetupReadiness, Accounts, CreatedIdentity,
         RemovedAccount, SecretText, SignedInAccount, SignedOutAccount,
         UserProfile,
     },
@@ -124,6 +124,54 @@ pub async fn remove_account(
     left
 }
 
+/// Removes an account and all its data from this device without the network: no group is left and no key package
+/// deleted. For an unfinished sign-up, or an account whose groups its other devices keep.
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_account_locally(
+    account_ref: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    accounts: State<'_, Accounts>,
+    push: State<'_, AppPush>,
+    notifications: State<'_, LocalNotifications>,
+) -> Result<RemovedAccount, OpenError> {
+    notifications.account_left(&account_ref);
+    let exit = push.begin_exit(&account_ref).await;
+    let left = accounts
+        .remove_locally(&runtime, &session, &account_ref)
+        .await;
+    exit.finish(left.is_err()).await;
+    left
+}
+
+/// Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
+/// runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+#[tauri::command]
+#[specta::specta]
+pub async fn erase_app_data(
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    accounts: State<'_, Accounts>,
+    push: State<'_, AppPush>,
+    notifications: State<'_, LocalNotifications>,
+) -> Result<AccountNext, OpenError> {
+    let labels = match runtime.lease() {
+        Ok(lease) => accounts::all(&lease).await.unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let mut exits = Vec::with_capacity(labels.len());
+    for label in &labels {
+        notifications.account_left(label);
+        exits.push(push.begin_exit(label).await);
+    }
+    let erased = accounts.erase(&runtime, &session).await;
+    for exit in exits {
+        exit.finish(erased.is_err()).await;
+    }
+    erased
+}
+
 /// The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good.
 #[tauri::command]
 #[specta::specta]
@@ -185,6 +233,8 @@ area_commands!($ accounts [
     login_recovering_incomplete_setup,
     sign_out,
     remove_account,
+    remove_account_locally,
+    erase_app_data,
     reveal_nsec,
     export_encrypted_secret_key,
     open_account_attention,

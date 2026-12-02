@@ -60,6 +60,8 @@ enum Wanted {
     Running,
     Suspended,
     Closed,
+    /// Closed while the storage root is erased. Nothing opens it meanwhile.
+    Erasing,
 }
 
 struct Control<R> {
@@ -185,6 +187,34 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
         self.standing_down(Wanted::Closed)
     }
 
+    /// Closes the runtime, runs `wipe` on a blocking thread while no file in the storage root is open, then opens and
+    /// starts it again, as White Noise's `closeForAppErasure` and `finishErasureRuntimeTransition` do. No lease is handed
+    /// out and no start begins meanwhile; work that holds a lease has two seconds to end, as for the background. Fails
+    /// without wiping when the app was closed or sent to the background first. A start that fails afterwards leaves the
+    /// wipe done and the runtime failed, for the user to retry.
+    pub fn erase<T, W>(
+        &self,
+        wipe: W,
+    ) -> impl Future<Output = Result<(T, Result<RuntimeState, RuntimeError>), RuntimeError>>
+    + Send
+    + 'static
+    + use<H, T, W>
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+    {
+        let intent = self.inner.want_erasure();
+        let owner = self.clone();
+        async move {
+            let intent = intent?;
+            let wiped = owner
+                .detached(move |inner| async move { inner.erase(intent, wipe).await })
+                .await?;
+            let started = owner.start().await;
+            Ok((wiped, started))
+        }
+    }
+
     fn activation(
         &self,
         retry_failed: bool,
@@ -278,7 +308,7 @@ impl<H: RuntimeHost> Inner<H> {
     fn want_running(&self) -> Result<(u64, u64), RuntimeError> {
         let wanted = {
             let mut control = self.control();
-            if control.wanted == Wanted::Closed {
+            if matches!(control.wanted, Wanted::Closed | Wanted::Erasing) {
                 return Err(RuntimeErrorCode::RuntimeUnavailable.into());
             }
             (control.want(Wanted::Running), control.ended)
@@ -298,6 +328,59 @@ impl<H: RuntimeHost> Inner<H> {
         };
         self.changed.notify_waiters();
         Some(intent)
+    }
+
+    /// Answers with the intent. One erasure at a time, and none after the app closed it for good.
+    fn want_erasure(&self) -> Result<u64, RuntimeError> {
+        let intent = {
+            let mut control = self.control();
+            if matches!(control.wanted, Wanted::Closed | Wanted::Erasing) {
+                return Err(RuntimeErrorCode::RuntimeUnavailable.into());
+            }
+            control.want(Wanted::Erasing)
+        };
+        self.changed.notify_waiters();
+        Ok(intent)
+    }
+
+    async fn erase<T: Send + 'static>(
+        &self,
+        intent: u64,
+        wipe: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, RuntimeError> {
+        let _transition = self.transition.lock().await;
+        let unavailable = || RuntimeError::from(RuntimeErrorCode::RuntimeUnavailable);
+        if !self.is_latest(intent) {
+            return Err(unavailable());
+        }
+        if self.control().runtime.is_some() {
+            self.set(RuntimePhase::Suspending, None);
+            self.wait_until(LEASE_DRAIN_TIMEOUT, || {
+                let control = self.control();
+                control.leases == 0 || control.intent != intent
+            })
+            .await;
+            let runtime = self.control().runtime.take();
+            if let Some(runtime) = runtime {
+                self.host.close(runtime).await;
+            }
+        }
+        self.set(RuntimePhase::Suspended, None);
+        // The app went to the background or exits: its turn now, and the files stay.
+        if !self.is_latest(intent) {
+            return Err(unavailable());
+        }
+        let wiped = tokio::task::spawn_blocking(wipe)
+            .await
+            .map_err(|_| RuntimeError::from(RuntimeErrorCode::Runtime));
+        // What runs next may open it again, unless something else was asked for meanwhile.
+        let mut control = self.control();
+        if control.intent == intent {
+            control.want(Wanted::Running);
+        }
+        drop(control);
+        self.changed.notify_waiters();
+        wiped
     }
 
     async fn activate(

@@ -101,6 +101,18 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
           next: state.finish(),
         });
       }),
+    removeAccountLocally: async (accountRef: string) =>
+      whileOpen(() => {
+        const account = state.find(accountRef);
+        if (account) state.remove(account.accountIdHex);
+        return ok({ removed: true, outcome: null, next: state.finish() });
+      }),
+    eraseAppData: async () => {
+      // As the back end, which starts a runtime that failed: it needs one to remove the accounts.
+      if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
+      for (const account of state.list().accounts) state.remove(account.accountIdHex);
+      return ok(state.finish());
+    },
     revealNsec: async (accountRef: string) =>
       whileOpen(() => (state.find(accountRef) ? ok("nsec1thisisnotakeyitisonlyshownbythefake") : unknown(accountRef))),
     exportEncryptedSecretKey: async (accountRef: string, passphrase: string) =>

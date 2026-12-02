@@ -72,6 +72,7 @@ impl Fixture {
                     }
                     Notice::Scope(Some(_)) => "active".to_owned(),
                     Notice::Scope(None) => "none active".to_owned(),
+                    Notice::Removed(_) => "removed".to_owned(),
                 });
             })),
             notices,

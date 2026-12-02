@@ -5,6 +5,8 @@ import { stopClock } from "./clock";
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/247/${name}-${project.name}.png` });
+const shot942 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/942/${name}-${project.name}.png` });
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
@@ -110,7 +112,9 @@ test("account", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "account", testInfo);
   await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("erase-app-data")).toContainText("permanently removes all peoples.chat data");
   await shot(page, "account-end", testInfo);
+  await shot942(page, "account-end", testInfo);
 
   await page.getByTestId("show-private-key").click();
   await expect(page.getByTestId("cancel")).toBeFocused();
@@ -123,9 +127,11 @@ test("account", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "account", "?readonly");
   await expect(page.getByTestId("cannot-export")).toBeVisible();
   await shot(page, "account-read-only", testInfo);
-  await expect(page.getByTestId("erase-app-data")).toBeDisabled();
+  // Erasing removes every account on this device only, so a read-only one does not stand in its way (#942).
+  await expect(page.getByTestId("erase-app-data")).toBeEnabled();
   await page.getByTestId("erase-app-data").scrollIntoViewIfNeeded();
   await shot(page, "account-read-only-end", testInfo);
+  await shot942(page, "account-read-only-end", testInfo);
 
   await openPage(page, testInfo, "account", "?fail=revealNsec:KeystoreUnavailable");
   await page.getByTestId("copy-private-key").click();
@@ -269,39 +275,39 @@ test("erasing everything", async ({ page }, testInfo) => {
   await page.getByTestId("erase-app-data").click();
   await fits(page);
   await shot(page, "erase", testInfo);
+  await shot942(page, "erase", testInfo);
   await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
   await page.getByTestId("erase").click();
   await expect(page.getByTestId("welcome")).toBeVisible();
   await expect(page.getByTestId("erase-sheet")).toBeHidden();
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  await shot942(page, "erased-welcome", testInfo);
 
   await startOver(page);
-  await openPage(page, testInfo, "account", "?fail=removeAccount:StorageBusy");
+  await openPage(page, testInfo, "account", "?fail=eraseAppData:StorageBusy");
   await page.getByTestId("erase-app-data").click();
   await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
   await page.getByTestId("erase").click();
   await expect(page.getByTestId("erase-failed")).toBeVisible();
   await shot(page, "erase-failed", testInfo);
+  await shot942(page, "erase-failed", testInfo);
   await page.reload();
   await expect(page.getByTestId("erase-failed")).toBeVisible();
 
-  // With an account that cannot be removed, Retry ends the erasure instead of keeping the app locked.
+  // A read-only profile is erased like any other: Retry finishes the erasure.
   await page.goto("/tests/browser/settings/index.html?readonly");
   await page.getByTestId("erase").click();
-  await expect(page.getByTestId("erase-blocked")).toBeVisible();
-  await fits(page);
-  await shot(page, "erase-blocked", testInfo);
-  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("welcome")).toBeVisible();
   await expect(page.getByTestId("erase-sheet")).toBeHidden();
-  await expect(page.getByTestId("shell")).toBeVisible();
 
   await page.evaluate(() => localStorage.clear());
-  await openPage(page, testInfo, "account", "?hold=removeAccount");
+  await openPage(page, testInfo, "account", "?hold=eraseAppData");
   await page.getByTestId("erase-app-data").click();
   await page.getByTestId("erase-input").fill((await page.getByTestId("erase-phrase").textContent()) ?? "");
   await page.getByTestId("erase").click();
   await expect(page.getByTestId("erase")).toHaveAttribute("aria-busy", "true");
   await shot(page, "erase-loading", testInfo);
+  await shot942(page, "erase-loading", testInfo);
 });
 
 test("appearance", async ({ page }, testInfo) => {

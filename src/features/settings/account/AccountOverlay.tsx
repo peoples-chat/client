@@ -284,16 +284,10 @@ function EraseAppData({ exit, state }: { exit: AccountExit; state: ExitState["er
       data-testid="erase-sheet"
     >
       <div className="account-sheet">
-        {!state.blocked && (
-          <InfoCard icon="info" tone="warning" title={t("accountSettings.erase-warning")}>
-            {t("accountSettings.erase-warning-text")}
-          </InfoCard>
-        )}
-        {state.blocked ? (
-          <p className="settings-error" role="alert" data-testid="erase-blocked">
-            {t("accountSettings.erase-blocked")}
-          </p>
-        ) : recovering ? (
+        <InfoCard icon="info" tone="warning" title={t("accountSettings.erase-warning")}>
+          {t("accountSettings.erase-warning-text")}
+        </InfoCard>
+        {recovering ? (
           <p className="settings-error" role="alert" data-testid="erase-failed">
             {t("accountSettings.erase-failed")}
           </p>
@@ -312,17 +306,15 @@ function EraseAppData({ exit, state }: { exit: AccountExit; state: ExitState["er
             />
           </>
         )}
-        {!state.blocked && (
-          <Button
-            emphasis="danger"
-            loading={state.busy}
-            disabled={!allowed && !state.busy}
-            data-testid="erase"
-            onClick={() => void exit.erase()}
-          >
-            {t(recovering ? "ui.retry" : "accountSettings.erase")}
-          </Button>
-        )}
+        <Button
+          emphasis="danger"
+          loading={state.busy}
+          disabled={!allowed && !state.busy}
+          data-testid="erase"
+          onClick={() => void exit.erase()}
+        >
+          {t(recovering ? "ui.retry" : "accountSettings.erase")}
+        </Button>
         <p className={state.busy ? "account-sheet-progress" : "ui-visually-hidden"} role="status">
           {state.busy && (
             <>

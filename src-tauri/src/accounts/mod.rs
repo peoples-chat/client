@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Account.swift, AccountExit.swift and
-// LoginIdentityDraft.swift, whitenoise-ios/whitenoise-ios/Settings/WipeReport.swift (removedLocalAccount), and MDK
-// v0.19.0's crates/marmot-uniffi/src/commands/account.rs
+// LoginIdentityDraft.swift, whitenoise-ios/whitenoise-ios/Settings/WipeReport.swift (removedLocalAccount),
+// whitenoise-ios/whitenoise-ios/Core/AppState.swift (eraseAppData, removeUnfinishedSignUpAccount, completeAccountExit),
+// and MDK v0.19.0's crates/marmot-uniffi/src/commands/account.rs
 //! Accounts: listing, creating, signing in and out, removing, exporting keys. See docs/accounts.md.
 
 mod attention;
@@ -14,7 +15,7 @@ pub use attention::{
 };
 pub use types::*;
 
-use std::{future::Future, sync::Arc};
+use std::{fs, future::Future, io, path::Path, sync::Arc};
 
 use marmot_app::{AccountSetupRequest, SignOutOptions};
 use tauri::{AppHandle, Manager};
@@ -26,7 +27,11 @@ use crate::{
     commands::subscriptions::AccountScopeInfo,
     error::CommandError,
     ids::endpoints,
-    runtime::{AppRuntime, OpenRuntime, RuntimeLease, deployment},
+    notify::{PreferencesStore, preferences as notify},
+    runtime::{
+        AppRuntime, OpenRuntime, RuntimeError, RuntimeErrorCode, RuntimeLease, deployment,
+        storage_root,
+    },
     scope::{AccountScope, ScopeAccount, SessionState, SwitchRequest},
     subscriptions::OpenError,
 };
@@ -39,6 +44,7 @@ const EXPORT_CALLER: &str = "peoples_chat::accounts::export_encrypted_secret_key
 pub(crate) enum Notice {
     Accounts(AccountList),
     Scope(Option<AccountScopeInfo>),
+    Removed(AccountRemoved),
 }
 
 type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
@@ -58,6 +64,7 @@ pub(crate) fn launch(app: &AppHandle) {
         let _ = match notice {
             Notice::Accounts(list) => AccountsChanged { list }.emit(&handle),
             Notice::Scope(scope) => AccountScopeChanged { scope }.emit(&handle),
+            Notice::Removed(removed) => removed.emit(&handle),
         };
     })));
 }
@@ -297,6 +304,7 @@ impl Accounts {
                 next,
             });
         }
+        self.forget(runtime, &account);
         let change = Change::Removed(account.account_id_hex);
         let list = self.roster.settle(&lease, change).await;
         let next = self.finish(session, &list).await;
@@ -305,6 +313,113 @@ impl Accounts {
             outcome,
             next,
         })
+    }
+
+    /// Removes an account and its data from this device and tells nobody: no group is left, no key package deleted.
+    /// Works offline and for any account, signed in or not, as White Noise's `removeAccount` does for an unfinished
+    /// sign-up and for each account of an erasure.
+    pub(crate) async fn remove_locally(
+        &self,
+        runtime: &AppRuntime,
+        session: &SessionState,
+        account_ref: &str,
+    ) -> Result<RemovedAccount, OpenError> {
+        let _change = self.roster.change().await;
+        let lease = runtime.lease_for_user().await?;
+        let Ok(account) = find(roster::read(&lease).await?, account_ref) else {
+            let list = self.roster.reload(&lease).await?;
+            return Ok(RemovedAccount {
+                removed: true,
+                outcome: None,
+                next: self.finish(session, &list).await,
+            });
+        };
+        let left = session.leave(&account.account_id_hex).await;
+        if let Err(error) = remove_here(&lease, &account).await {
+            self.come_back(session, left, account.scope_account()).await;
+            return Err(error.into());
+        }
+        self.forget(runtime, &account);
+        let change = Change::Removed(account.account_id_hex);
+        let list = self.roster.settle(&lease, change).await;
+        Ok(RemovedAccount {
+            removed: true,
+            outcome: None,
+            next: self.finish(session, &list).await,
+        })
+    }
+
+    /// Erases everything this app keeps on the device, as White Noise's `eraseAppData` does: every account is removed
+    /// here only, without the network; then the runtime is closed, the storage folder emptied but for its lock file and
+    /// the notification choices deleted, and the runtime opened again, empty. A failure leaves what is not erased yet,
+    /// to be tried again.
+    pub(crate) async fn erase(
+        &self,
+        runtime: &AppRuntime,
+        session: &SessionState,
+    ) -> Result<AccountNext, OpenError> {
+        let _change = self.roster.change().await;
+        let erased = self.erase_all(runtime, session).await;
+        // What is left, for the app to show, whether or not it went well.
+        let list = match runtime.lease() {
+            Ok(lease) => self.roster.reload(&lease).await.ok(),
+            Err(_) => None,
+        };
+        let next = match list {
+            Some(list) => self.finish(session, &list).await,
+            None => AccountNext::Onboarding,
+        };
+        erased.map(|()| next)
+    }
+
+    async fn erase_all(
+        &self,
+        runtime: &AppRuntime,
+        session: &SessionState,
+    ) -> Result<(), OpenError> {
+        // An erasure that failed may have left a runtime that did not start. It needs one to remove the accounts.
+        runtime.start().await?;
+        let lease = runtime.lease()?;
+        session.deactivate().await;
+        (self.notify)(Notice::Scope(None));
+        for account in roster::read(&lease).await? {
+            remove_here(&lease, &account).await?;
+            self.forget(runtime, &account);
+        }
+        if !roster::read(&lease).await?.is_empty() {
+            return Err(CommandError::Runtime {
+                details: "accounts are left".to_owned(),
+            }
+            .into());
+        }
+        drop(lease);
+        let Some(app_data) = runtime.host().app_data().map(Path::to_owned) else {
+            return Err(RuntimeError::from(RuntimeErrorCode::StorageRootUnavailable).into());
+        };
+        let (wiped, started) = runtime.erase(move || erase_files(&app_data)).await?;
+        wiped.map_err(|error| match error.kind() {
+            // Another process, such as the notification extension, has the folder open.
+            io::ErrorKind::WouldBlock => CommandError::RuntimeBusy,
+            kind => CommandError::Io {
+                details: kind.to_string(),
+            },
+        })?;
+        started?;
+        Ok(())
+    }
+
+    /// What this device keeps of an account outside MDK goes with it: its chats' notification modes here, and the
+    /// front end's own keys when it hears `accountRemoved`. As `ChatMuteStore.clearAll` and the rest of White Noise's
+    /// `completeAccountExit` for a destructive exit.
+    fn forget(&self, runtime: &AppRuntime, account: &AccountItem) {
+        if let Some(folder) = runtime.host().app_data() {
+            // The modes of a file that cannot be written name chats that nothing here reads again.
+            let _ = PreferencesStore::in_folder(folder).clear_account(&account.account_id_hex);
+        }
+        (self.notify)(Notice::Removed(AccountRemoved {
+            label: account.label.clone(),
+            account_id_hex: account.account_id_hex.clone(),
+        }));
     }
 
     /// For another area's change of accounts: one at a time.
@@ -449,6 +564,29 @@ impl Accounts {
     }
 }
 
+/// MDK's local removal: the account's folder, its secrets and its relay sessions, and nothing on the network. One that is
+/// gone already is no failure.
+async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), CommandError> {
+    let accounts = open.runtime.accounts();
+    match accounts
+        .remove_account(&account.label)
+        .await
+        .map_err(CommandError::from)
+    {
+        Ok(()) | Err(CommandError::UnknownAccount { .. }) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
+fn erase_files(app_data: &Path) -> io::Result<()> {
+    storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
+    match fs::remove_file(app_data.join(notify::FILE_NAME)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 fn info(scope: &AccountScope) -> AccountScopeInfo {
     AccountScopeInfo::from(scope)
 }
@@ -458,6 +596,12 @@ pub(crate) async fn signed_in(open: &OpenRuntime) -> Result<Vec<AccountItem>, Co
     let mut accounts = roster::read(open).await?;
     accounts.retain(|account| !account.signed_out);
     Ok(accounts)
+}
+
+/// The labels of every account here, signed in or not.
+pub(crate) async fn all(open: &OpenRuntime) -> Result<Vec<String>, CommandError> {
+    let accounts = roster::read(open).await?;
+    Ok(accounts.into_iter().map(|account| account.label).collect())
 }
 
 /// The account with that label, hex id or `npub`, as it is now.

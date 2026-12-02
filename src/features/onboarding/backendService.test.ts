@@ -93,14 +93,16 @@ describe("the sign-up's service", () => {
     expect(await service.loadProfile(id)).toEqual({ ...profile, picture });
   });
 
-  it("removes an account, and says so when it is still here", async () => {
+  it("removes an unfinished sign-up here only, offline too, and says so when it is still here", async () => {
     const { backend, service } = open();
     await service.removeAccount(account);
-    expect(backend.calls("removeAccount")).toEqual([["ava"]]);
+    // Not the wipe, which would ask relays to take its key packages and leave its groups.
+    expect(backend.calls("removeAccountLocally")).toEqual([["ava"]]);
+    expect(backend.calls("removeAccount")).toEqual([]);
     expect(await service.listAccounts()).toEqual([]);
 
     const stays = open({
-      removeAccount: async () => ok({ removed: false, outcome: null, next: { type: "stay" as const } }),
+      removeAccountLocally: async () => ok({ removed: false, outcome: null, next: { type: "stay" as const } }),
     });
     await expect(stays.service.removeAccount(account)).rejects.toThrow("still here");
   });

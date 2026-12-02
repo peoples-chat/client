@@ -18,6 +18,7 @@ export interface FakeAccountState extends FakeAccounts {
   find(accountRef: string): AccountItem | undefined;
   add(account: AccountItem): void;
   change(accountIdHex: string, change: Partial<AccountItem>): void;
+  /** Tells the listeners that it and its data are gone, as `accountRemoved`. */
   remove(accountIdHex: string): void;
   /** Tells the listeners. */
   announce(): void;
@@ -68,7 +69,9 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
       install(accounts.map((account) => (account.accountIdHex === accountIdHex ? { ...account, ...change } : account)));
     },
     remove(accountIdHex) {
+      const gone = accounts.find((account) => account.accountIdHex === accountIdHex);
       install(accounts.filter((account) => account.accountIdHex !== accountIdHex));
+      if (gone) emit("accountRemoved", { label: gone.label, accountIdHex });
     },
     announce: changed,
     enter(accountIdHex) {

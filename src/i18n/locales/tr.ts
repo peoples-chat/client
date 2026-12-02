@@ -95,6 +95,7 @@ export const tr: Translation = {
   "accountSettings.show-more": {"other":"{count} Tane Daha Göster"},
   "accountSettings.cleanup-done": "Bitti",
   "accountSettings.erase-app-data": "Uygulama Verilerini Sil",
+  "accountSettings.erase-hint": "Tüm profillerden çıkış yapar ve bu cihazdaki tüm peoples.chat verilerini kalıcı olarak kaldırır.",
   "accountSettings.erase-warning": "Bu işlem geri alınamaz",
   "accountSettings.confirmation-phrase": "Onay ifadesi",
   "accountSettings.enter-words": "Devam etmek için üç kelimeyi aynen girin.",

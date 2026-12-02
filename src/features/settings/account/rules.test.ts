@@ -5,7 +5,6 @@ import type { AccountAttentionState, WipeOutcome } from "../../../backend/backen
 import { fakeAccount } from "../../../backend/fake";
 import { densityMetrics, resolveDensity } from "./density";
 import {
-  canErase,
   canExit,
   erasePhrase,
   hasExtraSpaces,
@@ -92,15 +91,6 @@ describe("the confirmation", () => {
     expect(matchesPhrase("apple bird", "apple bird cloud")).toBe(false);
     expect(matchesPhrase("", "")).toBe(false);
   });
-});
-
-it("knows which accounts the back end can remove", () => {
-  const account = { localSigning: false, externalSigning: false, signedOut: false, unlinked: false };
-  expect(canErase({ ...account, localSigning: true })).toBe(true);
-  expect(canErase({ ...account, externalSigning: true, signedOut: true, unlinked: true })).toBe(true);
-  expect(canErase({ ...account, signedOut: true })).toBe(true);
-  expect(canErase(account)).toBe(false);
-  expect(canErase({ ...account, signedOut: true, unlinked: true })).toBe(false);
 });
 
 it("explains a failed export, never with the error's details", () => {

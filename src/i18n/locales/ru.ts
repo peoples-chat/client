@@ -97,6 +97,7 @@ export const ru: Translation = {
   "accountSettings.show-more": {"one":"Показать ещё {count}","few":"Показать ещё {count}","many":"Показать ещё {count}","other":"Показать ещё {count}"},
   "accountSettings.cleanup-done": "Готово",
   "accountSettings.erase-app-data": "Стереть данные приложения",
+  "accountSettings.erase-hint": "Выполняет выход из всех профилей и навсегда удаляет все данные peoples.chat с этого устройства.",
   "accountSettings.erase-warning": "Это действие нельзя отменить",
   "accountSettings.confirmation-phrase": "Фраза подтверждения",
   "accountSettings.enter-words": "Чтобы продолжить, введите три слова в точности.",

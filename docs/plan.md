@@ -219,7 +219,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#941** Blocked people are treated as blocked
   <br>frontend, M; needs nothing
-- [ ] **#942** Remove an account on this device, and a real erase
+- [x] **#942** Remove an account on this device, and a real erase
   <br>rust-core, M; needs nothing
 - [x] **#943** Retry after a failed sign-up resumes setup
   <br>rust-core, M; needs nothing

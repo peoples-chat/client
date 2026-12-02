@@ -97,6 +97,7 @@ export const es: Translation = {
   "accountSettings.show-more": {"one":"Mostrar {count} más","other":"Mostrar {count} más"},
   "accountSettings.cleanup-done": "Listo",
   "accountSettings.erase-app-data": "Borrar datos de la app",
+  "accountSettings.erase-hint": "Cierra la sesión de todos los perfiles y elimina permanentemente todos los datos de peoples.chat de este dispositivo.",
   "accountSettings.erase-warning": "Esto no se puede deshacer",
   "accountSettings.confirmation-phrase": "Frase de confirmación",
   "accountSettings.enter-words": "Introduce las tres palabras exactamente para continuar.",

@@ -5,6 +5,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState, useSync
 import { useBackend } from "../backend/context";
 import { createScopeOwner, type ScopeOwner } from "../features/chats/scope";
 import { useBackendEvent } from "../backend/hooks";
+import { forgetAccount } from "../features/settings/account/forget";
 import { type ChatRequest, createNavigation, type Navigation, type NavigationState } from "./navigation";
 import { type AccountsSource, createSession, type Session, type SessionState } from "./session";
 
@@ -41,6 +42,7 @@ export function AppProvider({ accounts, children }: { accounts: AccountsSource; 
   });
   useEffect(() => value.session.start(), [value]);
   useBackendEvent("appFocusChanged", ({ focused }) => value.navigation.setAppActive(focused));
+  useBackendEvent("accountRemoved", (removed) => forgetAccount(removed));
   return <AppContext value={value}>{children}</AppContext>;
 }
 

@@ -97,6 +97,7 @@ export const de: Translation = {
   "accountSettings.show-more": {"one":"{count} weitere anzeigen","other":"{count} weitere anzeigen"},
   "accountSettings.cleanup-done": "Fertig",
   "accountSettings.erase-app-data": "App-Daten löschen",
+  "accountSettings.erase-hint": "Meldet alle Profile ab und entfernt dauerhaft alle peoples.chat-Daten von diesem Gerät.",
   "accountSettings.erase-warning": "Das kann nicht rückgängig gemacht werden",
   "accountSettings.confirmation-phrase": "Bestätigungsphrase",
   "accountSettings.enter-words": "Gib die drei Wörter genau ein, um fortzufahren.",

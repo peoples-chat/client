@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppState.swift (activateAccount, signOut, completeSignOut,
-// signOutAndWipeActiveAccount, eraseAppData), Settings/SignOutView.swift, Settings/AccountExitPresentation.swift and
+// signOutAndWipeActiveAccount, eraseAppData: its accounts and files are the back end's), Settings/SignOutView.swift, Settings/AccountExitPresentation.swift and
 // Settings/AppDataErasureState.swift
 // Leaving an account, and choosing the next. It outlives the screen that started it: the account's screens go with it.
 import { useSyncExternalStore } from "react";
@@ -12,11 +12,9 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
-import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
 import { appLockOf } from "../../lock/appLock";
-import { clearNicknames } from "../../profile/nicknames";
 import { setDensity } from "./density";
-import { canErase, nameOf } from "./rules";
+import { nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
 
 export const erasurePendingKey = "marmot.appDataErasurePending";
@@ -32,11 +30,10 @@ export interface ExitState {
   /** The profile that is being switched to. */
   activating: string | null;
   adding: boolean;
-  /** `blocked`: an account is here that cannot be removed (`canErase`), so it was not begun. */
-  erase: { open: boolean; busy: boolean; failed: boolean; blocked: boolean };
+  erase: { open: boolean; busy: boolean; failed: boolean };
 }
 
-const noErasure: ExitState["erase"] = { open: false, busy: false, failed: false, blocked: false };
+const noErasure: ExitState["erase"] = { open: false, busy: false, failed: false };
 
 export interface ExitOptions {
   backend: Backend;
@@ -114,20 +111,10 @@ export function createAccountExit({
     return signOutReport([...failures, ...(await settle())]);
   }
 
-  /** Here only, as White Noise's erasure does. Removing a signed-in account would leave its groups. */
-  async function eraseAccount(account: AccountItem) {
-    if (!account.signedOut) await signOutOf(account);
-    const { removed, outcome } = await unwrap(commands.removeAccount(account.label));
-    if (!removed) throw new Error("the account is still here");
-    // It is gone, but its key may not be.
-    if (outcome && !outcome.localCleanup.completed) throw new Error("the account's cleanup did not finish");
-  }
-
+  /** What the app keeps of the account besides goes when the back end says it is gone (`forgetAccount`). */
   async function wipe(account: AccountItem): Promise<WipeReport> {
     const { removed, outcome } = await unwrap(commands.removeAccount(account.label));
     if (!removed) throw new ExitError(t("accountSettings.data-remains"));
-    forgetHiddenMessages(account.accountIdHex, storage);
-    clearNicknames(account.accountIdHex);
     return wipeReport(outcome, await settle());
   }
 
@@ -208,16 +195,8 @@ export function createAccountExit({
       storage.setItem(erasurePendingKey, "true");
       set({ erase: { ...noErasure, open: true, busy: true, failed: state.erase.failed } });
       try {
-        const { accounts } = await unwrap(commands.listAccounts());
-        if (!accounts.every(canErase)) {
-          // It could never finish, and the profile would stay out of use for good. An earlier try may have removed others.
-          storage.removeItem(erasurePendingKey);
-          set({ erase: { ...noErasure, open: true, blocked: true } });
-          await session.refreshAccounts().catch(() => {});
-          return;
-        }
-        for (const account of accounts) await eraseAccount(account);
-        if ((await unwrap(commands.listAccounts())).accounts.length > 0) throw new Error("accounts are left");
+        // Every account is removed here only, then the storage folder is emptied: no relay is asked anything.
+        await unwrap(commands.eraseAppData());
         themeStore.resetToDefaults();
         setLanguage("system");
         setDensity("standard");

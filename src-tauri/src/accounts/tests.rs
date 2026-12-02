@@ -64,6 +64,7 @@ impl Fixture {
                     }
                     Notice::Scope(Some(scope)) => format!("active {}", scope.account_id_hex),
                     Notice::Scope(None) => "none active".to_owned(),
+                    Notice::Removed(removed) => format!("removed {}", removed.label),
                 });
             })),
             notices,
@@ -590,6 +591,176 @@ async fn removing_an_account_takes_its_key_and_its_record() {
     let gone = fixture.remove("bob").await.expect("remove");
     assert!(gone.removed && gone.outcome.is_none());
     assert_eq!(gone.next, AccountNext::Onboarding);
+    assert!(fixture.list().await.accounts.is_empty());
+    fixture.runtime.shut_down().await;
+}
+
+impl Fixture {
+    fn preferences(&self) -> crate::notify::PreferencesStore {
+        crate::notify::PreferencesStore::in_folder(self.app_data.path())
+    }
+
+    /// A chat of the account set to "mentions only", which this device keeps outside MDK.
+    fn choose_mentions_only(&self, account_id_hex: &str) {
+        self.preferences()
+            .set_chat_mode(
+                account_id_hex,
+                "g1",
+                crate::notify::ChatNotifyMode::MentionsOnly,
+            )
+            .expect("write the choice");
+    }
+
+    fn mode(&self, account_id_hex: &str) -> crate::notify::ChatNotifyMode {
+        self.preferences()
+            .snapshot()
+            .stored_mode(account_id_hex, "g1")
+    }
+
+    fn has_secret(&self, account_id_hex: &str) -> bool {
+        use marmot_account::AccountSecretStore as _;
+        self.secrets
+            .has_secret_for_account_id(account_id_hex)
+            .expect("look up")
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_here_only_works_offline_and_leaves_nothing_of_the_account_on_the_device() {
+    use crate::notify::ChatNotifyMode;
+    // The one relay is a closed port: nothing could be told.
+    let fixture = Fixture::new(&[NOBODY]).await;
+    let alice = fixture.add("alice");
+    let bob = fixture.add("bob");
+    fixture.activate(&alice).await;
+    fixture.choose_mentions_only(&alice);
+    fixture.choose_mentions_only(&bob);
+    let folder = fixture.app_data.path().join("Marmot/accounts/alice");
+    assert!(folder.exists());
+    fixture.take_notices();
+
+    let Fixture {
+        runtime, session, ..
+    } = &fixture;
+    let gone = fixture
+        .accounts
+        .remove_locally(runtime, session, "alice")
+        .await
+        .expect("remove");
+    assert!(gone.removed && gone.outcome.is_none(), "nothing told");
+    assert_eq!(gone.next, AccountNext::Choose, "bob is left to choose");
+    assert!(!folder.exists(), "its folder, database and record");
+    assert!(!fixture.has_secret(&alice));
+    assert_eq!(fixture.mode(&alice), ChatNotifyMode::All);
+    assert_eq!(
+        fixture.mode(&bob),
+        ChatNotifyMode::MentionsOnly,
+        "others keep theirs"
+    );
+    assert_eq!(
+        fixture.take_notices()[0],
+        "removed alice",
+        "the front end forgets its own keys"
+    );
+    assert!(fixture.has_secret(&bob));
+
+    // Twice is no failure.
+    let again = fixture
+        .accounts
+        .remove_locally(runtime, session, "alice")
+        .await
+        .expect("again");
+    assert!(again.removed);
+    fixture.runtime.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_profile_forgets_its_notification_choices_too() {
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    fixture.activate(&alice).await;
+    fixture.choose_mentions_only(&alice);
+    fixture.take_notices();
+    assert!(fixture.remove("alice").await.expect("remove").removed);
+    assert_eq!(fixture.mode(&alice), crate::notify::ChatNotifyMode::All);
+    assert!(fixture.take_notices().contains(&"removed alice".to_owned()));
+    fixture.runtime.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn erasing_removes_every_account_offline_empties_the_storage_folder_and_starts_again() {
+    use marmot_app::MARMOT_ROOT_RUNTIME_LOCK_FILE;
+    let fixture = Fixture::new(&[NOBODY]).await;
+    let alice = fixture.add("alice");
+    let bob = fixture.add("bob");
+    fixture.activate(&alice).await;
+    fixture.sign_out("bob").await.expect("sign out");
+    fixture.choose_mentions_only(&alice);
+    let root = fixture.app_data.path().join("Marmot");
+    std::fs::write(root.join("left-behind"), "x").expect("a file in the root");
+    let lock = std::fs::metadata(root.join(MARMOT_ROOT_RUNTIME_LOCK_FILE)).expect("lock");
+    fixture.take_notices();
+
+    let next = fixture
+        .accounts
+        .erase(&fixture.runtime, &fixture.session)
+        .await
+        .expect("erase");
+    assert_eq!(next, AccountNext::Onboarding);
+    assert_eq!(fixture.active(), None);
+    let notices = fixture.take_notices();
+    for removed in ["removed alice", "removed bob"] {
+        assert!(notices.contains(&removed.to_owned()), "{notices:?}");
+    }
+    assert_eq!(notices.last().map(String::as_str), Some("none active"));
+
+    // Nothing of either account, nor anything else that was in the folder.
+    assert!(!fixture.has_secret(&alice) && !fixture.has_secret(&bob));
+    assert!(!root.join("left-behind").exists());
+    let records = std::fs::read_dir(root.join("accounts"))
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(records, 0);
+    assert!(
+        !fixture
+            .app_data
+            .path()
+            .join(crate::notify::preferences::FILE_NAME)
+            .exists()
+    );
+    // The lock file is the same one, so another process's lock still means something.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let after = std::fs::metadata(root.join(MARMOT_ROOT_RUNTIME_LOCK_FILE)).expect("lock");
+        assert_eq!(after.ino(), lock.ino());
+    }
+    #[cfg(not(unix))]
+    drop(lock);
+
+    // The runtime runs again, empty, and takes a new account.
+    assert_eq!(
+        fixture.runtime.state().phase,
+        crate::runtime::RuntimePhase::Running
+    );
+    assert!(fixture.list().await.accounts.is_empty());
+    fixture.add("carol");
+    assert_eq!(fixture.list().await.accounts.len(), 1);
+    fixture.runtime.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_erasure_asked_for_while_the_runtime_is_closed_opens_it_first() {
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    fixture.runtime.suspend().await;
+    let next = fixture
+        .accounts
+        .erase(&fixture.runtime, &fixture.session)
+        .await
+        .expect("erase");
+    assert_eq!(next, AccountNext::Onboarding);
+    assert!(!fixture.has_secret(&alice));
     assert!(fixture.list().await.accounts.is_empty());
     fixture.runtime.shut_down().await;
 }

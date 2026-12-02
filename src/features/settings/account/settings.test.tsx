@@ -10,7 +10,10 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
+import { unwrap } from "../../../backend/call";
 import { hiddenMessages, hideMessage } from "../../conversation/actions/hiddenMessages";
+import { storedNickname, storeNickname } from "../../profile/nicknames";
+import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
@@ -410,14 +413,21 @@ describe("wiping", () => {
     expect(screen.queryByTestId("wipe-report")).toBeNull();
   });
 
-  it("forgets which messages the profile hid, and no other profile's", async () => {
+  it("forgets what the app kept of the profile, and nothing of another profile", async () => {
     const group = "ab".repeat(16);
-    for (const index of [0, 1]) hideMessage(id(index), group, "11".repeat(32));
+    const contact = "cd".repeat(32);
+    for (const index of [0, 1]) {
+      hideMessage(id(index), group, "11".repeat(32));
+      storeNickname(`Name ${index}`, id(index), contact);
+      setDeveloperMode(id(index), true);
+    }
     await openSettings(2);
     await fill("Emil Dahl");
     press("leave-confirm");
     await screen.findByTestId("profile-selection");
     expect([0, 1].map((index) => hiddenMessages(id(index), group).size)).toEqual([0, 1]);
+    expect([0, 1].map((index) => storedNickname(id(index), contact))).toEqual([null, "Name 1"]);
+    expect([0, 1].map((index) => developerMode(id(index)))).toEqual([false, true]);
   });
 
   it("forgets the typed name when it is turned off", async () => {
@@ -525,7 +535,7 @@ describe("wiping", () => {
 });
 
 describe("erasing everything", () => {
-  it("asks for three words, removes every account and what is stored, and leads to the welcome", async () => {
+  it("asks for three words, erases on this device only, and leads to the welcome", async () => {
     const backend = createFakeBackend();
     await openSettings(2, { backend });
     backend.setAccounts([account(0), account(1, { signedOut: true, running: false })]);
@@ -537,16 +547,17 @@ describe("erasing everything", () => {
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("erase-sheet")).toBeNull());
-    // Signed out first: removing a signed-in account would leave its groups.
-    expect(backend.calls("signOut")).toEqual([[id(0)]]);
-    expect(backend.calls("removeAccount")).toEqual([[id(0)], [id(1)]]);
+    // One command removes every account here and empties the storage folder. Nothing goes to the relays.
+    expect(backend.calls("eraseAppData")).toEqual([[]]);
+    expect(backend.calls("signOut")).toEqual([]);
+    expect(backend.calls("removeAccount")).toEqual([]);
     expect(Object.keys(localStorage)).toEqual([]);
   });
 
   it("is tried again until it is finished, also after a restart", async () => {
     const backend = createFakeBackend();
     await openSettings(2, { backend });
-    backend.fail("removeAccount", { code: "StorageBusy", details: "x" });
+    backend.fail("eraseAppData", { code: "StorageBusy", details: "x" });
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
     press("erase");
@@ -563,103 +574,21 @@ describe("erasing everything", () => {
     expect(screen.queryByTestId("erase-input")).toBeNull();
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    expect(restarted.calls("removeAccount")).toHaveLength(2);
+    expect(restarted.calls("eraseAppData")).toHaveLength(1);
     await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
   });
 
-  it("does not count as done while an account is left", async () => {
-    const backend = createFakeBackend({
-      removeAccount: async () => ({ status: "ok", data: { removed: false, outcome: null, next: { type: "stay" } } }),
-    });
-    await openSettings(1, { backend });
-    press("erase-app-data");
-    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
-    press("erase");
-    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
-  });
-
-  it("removes no account that is still signed in: that would leave its groups", async () => {
-    const backend = createFakeBackend({
-      signOut: async () => ({
-        status: "ok",
-        data: {
-          outcome: { keyPackagesDeleted: 0, keyPackageFailures: [], localCleanup: { completed: false, reason: "x" } },
-          next: { type: "stay" },
-        },
-      }),
-    });
-    await openSettings(2, { backend });
-    press("erase-app-data");
-    type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
-    press("erase");
-    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
-    expect(backend.calls("removeAccount")).toEqual([]);
-  });
-
-  it("is not finished while an account's cleanup is not, and Retry goes on with the others", async () => {
+  it("is offered with a read-only profile here too, and erases it", async () => {
     const backend = createFakeBackend();
-    const remove = backend.commands.removeAccount;
-    const removals: string[] = [];
-    backend.commands.removeAccount = async (accountRef) => {
-      removals.push(accountRef);
-      const answer = await remove(accountRef);
-      if (answer.status === "error" || removals.length > 1) return answer;
-      const outcome = {
-        groupsLeft: 0, groupLeaveFailures: [], keyPackagesDeleted: 0, keyPackageFailures: [],
-        localCleanup: { completed: false, reason: "secret" }, groupsLeftToSiblings: 0, siblingsNotReached: false,
-      };
-      return { status: "ok", data: { ...answer.data, removed: true, outcome } };
-    };
-    await openSettings(3, { backend });
+    await openSettings(2, { backend, first: { localSigning: false } });
+    const row = screen.getByTestId("erase-app-data");
+    expect(row).toHaveProperty("disabled", false);
+    expect(row.textContent).toContain("Signs out every profile and permanently removes all peoples.chat data");
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
-    press("erase");
-    expect((await screen.findByTestId("erase-failed")).textContent).toBe(
-      "Erasure didn’t finish. Some data may remain. Try again.",
-    );
-    expect(localStorage.getItem(erasurePendingKey)).toBe("true");
     press("erase");
     expect(await screen.findByTestId("welcome")).toBeTruthy();
-    expect(removals).toEqual([id(0), id(1), id(2)]);
-    await waitFor(() => expect(localStorage.getItem(erasurePendingKey)).toBeNull());
-  });
-
-  /** As the back end answers for a public key alone. */
-  function readOnlyBackend() {
-    const backend = createFakeBackend();
-    const { signOut, removeAccount, listAccounts } = backend.commands;
-    const refused = async (accountRef: string) => {
-      const list = await listAccounts();
-      if (list.status === "error") return false;
-      return list.data.accounts.some(({ label, localSigning }) => label === accountRef && !localSigning);
-    };
-    const error = { code: "SecretNotFound", details: "x" } as const;
-    backend.commands.signOut = async (ref) => ((await refused(ref)) ? { status: "error", error } : signOut(ref));
-    backend.commands.removeAccount = async (ref) => ((await refused(ref)) ? { status: "error", error } : removeAccount(ref));
-    return backend;
-  }
-
-  it("is not offered while an account is here that the back end cannot remove", async () => {
-    const backend = readOnlyBackend();
-    await openSettings(2, { backend, first: { localSigning: false } });
-    expect(screen.getByTestId("erase-app-data")).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("erase-app-data").textContent).toContain("Not available while there is a read-only profile");
-  });
-
-  it("lets go of the app when such an account is left from an erasure that had begun", async () => {
-    const backend = readOnlyBackend();
-    localStorage.setItem(erasurePendingKey, "true");
-    await open(2, { backend, first: { localSigning: false } });
-    expect(await screen.findByTestId("erase-failed")).toBeTruthy();
-    press("erase");
-    expect(await screen.findByTestId("erase-blocked")).toBeTruthy();
-    expect(screen.queryByTestId("erase")).toBeNull();
-    expect(localStorage.getItem(erasurePendingKey)).toBeNull();
-    expect(backend.calls("removeAccount")).toEqual([]);
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByTestId("erase-sheet")).toBeNull();
-    expect(screen.getByTestId("shell")).toBeTruthy();
-    expect(activeRef()).toBe(id(0));
+    expect((await unwrap(backend.commands.listAccounts())).accounts).toEqual([]);
   });
 
   it("is not finished when the failure comes after the preferences are gone", async () => {
@@ -697,7 +626,7 @@ describe("erasing everything", () => {
     press("erase-app-data");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("erase-sheet")).toBeNull();
-    expect(backend.calls("removeAccount")).toEqual([]);
+    expect(backend.calls("eraseAppData")).toEqual([]);
     expect(localStorage.getItem(erasurePendingKey)).toBeNull();
   });
 });

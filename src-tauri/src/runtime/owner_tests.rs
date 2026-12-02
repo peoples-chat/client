@@ -515,3 +515,71 @@ async fn subscribers_see_the_latest_state() {
     owner.start().await.expect("start again");
     assert!(!states.has_changed().expect("open channel"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn erasing_wipes_between_the_close_and_a_new_start_and_lets_nothing_in_meanwhile() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let lease = owner.lease().expect("lease");
+    let (wiping, wiped) = std::sync::mpsc::channel::<()>();
+    let recorder = host.clone();
+    let erasing = tokio::spawn(owner.erase(move || {
+        recorder.record("wipe".to_owned());
+        wiped.recv().expect("let go");
+        7
+    }));
+    settle().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Suspending);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+    // Nothing the user asks for meanwhile opens it again, and a second erasure is refused.
+    assert_eq!(owner.lease_for_user().await.err(), Some(UNAVAILABLE));
+    assert_eq!(owner.erase(|| ()).await.err(), Some(UNAVAILABLE));
+    drop(lease);
+    // A blocking task holds the paused clock still, so this yields rather than sleeps.
+    while !host.log().iter().any(|line| line == "wipe") {
+        settle().await;
+    }
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+    assert_eq!(owner.start().await, Err(UNAVAILABLE));
+    wiping.send(()).expect("wipe ends");
+
+    let (outcome, started) = erasing.await.expect("join").expect("erase");
+    assert_eq!(outcome, 7);
+    assert_eq!(started.expect("started").phase, RuntimePhase::Running);
+    assert_eq!(*owner.lease().expect("lease"), 2);
+    assert_eq!(
+        host.log(),
+        ["open 1", "start 1", "close 1", "wipe", "open 2", "start 2"]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_erasure_wipes_a_failed_runtime_too_and_nothing_after_the_app_closed() {
+    let host = FakeHost::failing(vec![IO], Vec::new());
+    let owner = owner(&host);
+    assert_eq!(owner.start().await, Err(IO));
+    let (wiped, started) = owner.erase(|| "wiped").await.expect("erase");
+    assert_eq!(wiped, "wiped");
+    assert_eq!(started.map(|state| state.phase), Ok(RuntimePhase::Running));
+
+    owner.shut_down().await;
+    assert_eq!(owner.erase(|| ()).await.err(), Some(UNAVAILABLE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn going_to_the_background_before_the_wipe_keeps_the_files() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let lease = owner.lease().expect("lease");
+    let erasing = tokio::spawn(owner.erase(|| panic!("no wipe")));
+    settle().await;
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    drop(lease);
+    assert_eq!(erasing.await.expect("join").err(), Some(UNAVAILABLE));
+    suspending.await.expect("join");
+    assert_eq!(owner.state().phase, RuntimePhase::Suspended);
+    owner.resume().await.expect("the app comes back");
+}

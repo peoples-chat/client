@@ -19,8 +19,9 @@ export function createIdentityService({ commands }: Backend): IdentityService {
   return {
     listAccounts: async () => (await unwrap(commands.listAccounts())).accounts.map(asIdentity),
     loadProfile: async (accountIdHex) => (await unwrap(commands.personProfile(accountIdHex))).profile,
+    // Here only, as White Noise's `removeUnfinishedSignUpAccount`: it was made offline, maybe, and has nothing to leave.
     async removeAccount({ accountRef }) {
-      const { removed } = await unwrap(commands.removeAccount(accountRef));
+      const { removed } = await unwrap(commands.removeAccountLocally(accountRef));
       if (!removed) throw new Error("The account is still here.");
     },
     suggestName: () => commands.randomProfilePseudonym(),

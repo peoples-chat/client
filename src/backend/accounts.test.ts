@@ -117,6 +117,18 @@ describe("removing an account", () => {
     expect(await remove(carol)).toMatchObject({ removed: true, outcome: null, next: { type: "onboarding" } });
     expect((await list(backend)).accounts).toEqual([]);
   });
+
+  it("here only reports nothing, and every way out says which account went", async () => {
+    const { backend } = await withAccounts(alice, bob, carol);
+    const gone: string[] = [];
+    await backend.listen("accountRemoved", ({ accountIdHex }) => gone.push(accountIdHex));
+    const here = await unwrap(backend.commands.removeAccountLocally(alice.npub));
+    expect(here).toMatchObject({ removed: true, outcome: null });
+    await unwrap(backend.commands.removeAccount(bob.npub));
+    expect(await unwrap(backend.commands.eraseAppData())).toEqual({ type: "onboarding" });
+    expect(gone).toEqual([alice.accountIdHex, bob.accountIdHex, carol.accountIdHex]);
+    expect((await list(backend)).accounts).toEqual([]);
+  });
 });
 
 describe("a new account", () => {

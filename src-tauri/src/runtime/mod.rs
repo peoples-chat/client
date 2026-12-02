@@ -11,7 +11,7 @@ pub(crate) mod launch;
 mod lease;
 mod owner;
 mod state;
-mod storage_root;
+pub(crate) mod storage_root;
 #[doc(hidden)]
 pub mod testing;
 

@@ -31,6 +31,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             accounts::AccountsChanged,
             accounts::AccountScopeChanged,
+            accounts::AccountRemoved,
             desktop::DesktopNotificationDue,
             desktop::MenuCommandChosen,
             desktop::DesktopNotificationOpened,

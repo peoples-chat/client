@@ -357,11 +357,12 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #247, `delete-*`.
 
 ### 33. Erase app data
-- **Built:** on the Account page. It removes every account and its data, but not the rest of the storage folder; the row says "their data", not "all data". It signs each account out first, which also asks relays to delete key packages. Not offered while a read-only account exists.
-- **White Noise:** in Privacy & Security; closes the runtime and deletes all files.
+- **Built:** on the Account page, as White Noise does it since #942. One Rust command (`eraseAppData`) removes every account on this device only (no relay is asked anything, so it works offline), closes the runtime, empties the storage folder except its lock file, deletes `notification-preferences.json`, and starts the runtime again, empty. The front end then resets its own settings. Read-only profiles no longer block it. The row uses White Noise's text ("permanently removes all peoples.chat data").
+- **Changed in #942:** before, it signed each account out (asking relays to delete key packages), removed accounts one by one, left the storage folder and the preferences file, and was refused while a read-only account existed. The Fable review of 2026-12-02 (F4) found that wrong.
+- **White Noise:** in Privacy & Security; `AppState.eraseAppData` removes each account locally, `closeForAppErasure`, `AppDataErasure.eraseClosedRuntime` and `clearContainerFiles`.
 - **Design:** not drawn.
-- **Question for Brian:** should erase delete all data (a Rust command would be needed), and is its place right?
-- **Where:** #247, `erase-*`, `erase-blocked-*`.
+- **Still open:** its place (Account page here, Privacy & Security in White Noise). Other files beside the storage folder (`media-auto-download.json`, `desktop-preferences.json`, `push-restore.json`) are kept.
+- **Where:** #247, #942, `erase-*`.
 
 ## 5. Chat list
 

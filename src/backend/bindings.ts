@@ -23,6 +23,16 @@ export const commands = {
 	signOut: (accountRef: string, options?: InvokeOptions) => typedError<SignedOutAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_out", { accountRef }, options)),
 	/**  Removes an account and all its data from this device. Can take a minute. */
 	removeAccount: (accountRef: string, options?: InvokeOptions) => typedError<RemovedAccount_Serialize, OpenError>(__TAURI_INVOKE("remove_account", { accountRef }, options)),
+	/**
+	 *  Removes an account and all its data from this device without the network: no group is left and no key package
+	 *  deleted. For an unfinished sign-up, or an account whose groups its other devices keep.
+	 */
+	removeAccountLocally: (accountRef: string, options?: InvokeOptions) => typedError<RemovedAccount_Serialize, OpenError>(__TAURI_INVOKE("remove_account_locally", { accountRef }, options)),
+	/**
+	 *  Erases every account and everything else the app keeps in its storage folder, without the network, and leaves the
+	 *  runtime running and empty. The answer is where the app goes: onboarding. Retry after a failure.
+	 */
+	eraseAppData: (options?: InvokeOptions) => typedError<AccountNext, OpenError>(__TAURI_INVOKE("erase_app_data", undefined, options)),
 	/**  The raw private key (`nsec1…`). Ask the user first: MDK logs it, and marks the key as handled insecurely for good. */
 	revealNsec: (accountRef: string, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("reveal_nsec", { accountRef }, options)),
 	/**  The private key encrypted with a password (NIP-49, `ncryptsec1…`). */
@@ -883,6 +893,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	accountRemoved: makeEvent<AccountRemoved, AccountRemoved>("account-removed"),
 	accountScopeChanged: makeEvent<AccountScopeChanged_Serialize, AccountScopeChanged_Deserialize>("account-scope-changed"),
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
@@ -1122,6 +1133,16 @@ export type AccountRelayLists = {
 	bootstrapRelays: string[],
 	nip65: RelayList,
 	inbox: RelayList,
+};
+
+/**
+ *  An account and its data left this device, by any path: deleted, removed here only, wiped after an unlink, or
+ *  erased with everything else. What the front end keeps of it goes too. Comes before the `accountsChanged` without it.
+ */
+export type AccountRemoved = {
+	/**  What it was known by in commands, and so in the front end's own keys. */
+	label: string,
+	accountIdHex: string,
 };
 
 /**  A command of this area, or an unlink, changed the active account. */

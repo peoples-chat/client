@@ -1,16 +1,50 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-mac/whitenoise-mac/Core/MarmotClient.swift (MarmotStorageRoot) and
-// whitenoise-ios/Shared/AppContainerConfig.swift
+// Translated from whitenoise-mac/whitenoise-mac/Core/MarmotClient.swift (MarmotStorageRoot),
+// whitenoise-ios/Shared/AppContainerConfig.swift and whitenoise-ios/whitenoise-ios/Core/AppDataErasure.swift
+// (eraseClosedRuntime)
 //! Where MDK keeps its files.
 
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
+use marmot_app::{AppError, MARMOT_ROOT_RUNTIME_LOCK_FILE, MarmotRootRuntimeLease};
+
 use super::{RuntimeError, RuntimeErrorCode};
 
-const MARMOT_DIRECTORY: &str = "Marmot";
+pub(crate) const MARMOT_DIRECTORY: &str = "Marmot";
+
+/// Removes everything in a closed storage root but MDK's lock file: a runtime of another process may open that file at
+/// any time, and its lock belongs to the file, not the name. The root is held meanwhile, so no runtime opens it while
+/// its files go; one that has it open already makes this fail with `WouldBlock` and removes nothing. A root that is not
+/// there has nothing to remove.
+pub fn erase_closed(root: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(root) {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => return Err(io::ErrorKind::InvalidInput.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    let _held = MarmotRootRuntimeLease::try_acquire(root).map_err(|error| match error {
+        AppError::RuntimeBusy => io::ErrorKind::WouldBlock.into(),
+        AppError::Io(error) => error,
+        other => io::Error::other(other.to_string()),
+    })?;
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        if entry.file_name() == MARMOT_ROOT_RUNTIME_LOCK_FILE {
+            continue;
+        }
+        // Not followed: a link goes, and what it points to stays.
+        if entry.file_type()?.is_dir() {
+            fs::remove_dir_all(entry.path())?;
+        } else {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
 
 /// The storage root under the app's data directory, created when missing and kept out of backups. There is no second
 /// place to fall back to: it would split the account's data.
@@ -74,6 +108,41 @@ mod tests {
         let root = resolve(app_data.path()).expect("create the root");
         let mode = fs::metadata(root).expect("metadata").permissions().mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[test]
+    fn erasing_leaves_the_lock_file_only_and_keeps_what_links_point_to() {
+        let app_data = tempfile::tempdir().expect("temporary directory");
+        let root = resolve(app_data.path()).expect("create the root");
+        drop(MarmotRootRuntimeLease::try_acquire(&root).expect("make the lock file"));
+        fs::create_dir_all(root.join("accounts/alice")).expect("folder");
+        fs::write(root.join("accounts/alice/account.json"), "{}").expect("file");
+        fs::write(root.join("shared.sqlite3"), "x").expect("file");
+        let outside = app_data.path().join("outside");
+        fs::write(&outside, "kept").expect("file");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, root.join("link")).expect("link");
+
+        erase_closed(&root).expect("erase");
+        let left: Vec<_> = fs::read_dir(&root)
+            .expect("read")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(left, [MARMOT_ROOT_RUNTIME_LOCK_FILE]);
+        assert_eq!(fs::read_to_string(outside).expect("read"), "kept");
+        erase_closed(&app_data.path().join("missing")).expect("nothing to erase");
+    }
+
+    #[test]
+    fn a_root_another_runtime_holds_is_not_erased() {
+        let app_data = tempfile::tempdir().expect("temporary directory");
+        let root = resolve(app_data.path()).expect("create the root");
+        fs::write(root.join("shared.sqlite3"), "x").expect("file");
+        let held = MarmotRootRuntimeLease::try_acquire(&root).expect("hold");
+        let refused = erase_closed(&root).expect_err("busy");
+        assert_eq!(refused.kind(), io::ErrorKind::WouldBlock);
+        assert!(root.join("shared.sqlite3").exists());
+        drop(held);
     }
 
     #[test]
