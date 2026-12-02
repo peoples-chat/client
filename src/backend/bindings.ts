@@ -313,6 +313,13 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**  The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system. */
+	takeNotificationRoutes: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize[]>("take_notification_routes", undefined, options),
+	/**
+	 *  Which chat is on screen, and whether the app is: a notification of that chat is not shown, and one that waits to be
+	 *  is taken away.
+	 */
+	setNotificationFocus: (focus: NotificationFocus_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_notification_focus", { focus }, options),
 	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
 	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
 	/**
@@ -807,6 +814,8 @@ export const events = {
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
+	notificationOpened: makeEvent<NotificationOpened, NotificationOpened>("notification-opened"),
+	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
@@ -4321,6 +4330,9 @@ export type NotificationName =
 /**  "Someone". */
 { kind: "someone" };
 
+/**  The user opened a notification. `takeNotificationRoutes` has where it goes. */
+export type NotificationOpened = Record<string, never>;
+
 /**  Whether the user lets the app notify. */
 export type NotificationPermission = "notDetermined" | "denied" | "granted";
 
@@ -4412,6 +4424,17 @@ export type NotificationPreviewMode =
 "senderOnly" | 
 /**  Neither: the same text as a notification the app had nothing to show for. */
 "generic";
+
+export type NotificationProblem = {
+	kind: NotificationProblemKind,
+};
+
+/**  Something the user is told about, in a toast. */
+export type NotificationProblemKind = 
+/**  MDK's notifications could not be followed. Sent once until one comes again. */
+"unavailable" | 
+/**  The phone did not take a notification. */
+"failed";
 
 /**  Where a tap on a notification goes. */
 export type NotificationRoute = NotificationRoute_Serialize | NotificationRoute_Deserialize;

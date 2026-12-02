@@ -56,6 +56,7 @@ fn accounts_are_driven_by_commands() {
         .manage(registry.clone())
         .manage(Accounts::new(Arc::new(|_| {})))
         .manage(crate::push::without_device(owner.clone()))
+        .manage(crate::plugins::notify::LocalNotifications::default())
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,

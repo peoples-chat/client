@@ -7,6 +7,7 @@ import { ChatList } from "../features/chats/ChatList";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
+import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { GroupDetails } from "../features/groups/details/GroupDetails";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
@@ -97,6 +98,7 @@ export const appScreens: Screens = {
       <AccountOverlay />
       <PhoneOverlay />
       <DevicesOverlay />
+      <LocalNotifications />
     </>
   ),
   sections: {

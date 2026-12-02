@@ -18,6 +18,7 @@ use crate::{
     messages::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
     },
+    plugins::notify::LocalNotifications,
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
     scope::{AccountScope, SessionState},
     subscriptions::OpenError,
@@ -237,15 +238,20 @@ pub async fn mark_timeline_message_read(
     message_id_hex: String,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
+    notifications: State<'_, LocalNotifications>,
 ) -> Result<Option<ChatListRow>, OpenError> {
     let group = hex::encode(group_id_from_hex(&group_id_hex)?.as_slice());
     let id = message_id(message_id_hex)?;
     let scope = session.scope(scope_id.into())?;
+    let (read_group, read_id) = (group.clone(), id.clone());
     let row = local(&runtime, &scope, move |open, account| {
         open.runtime
             .mark_timeline_message_read(account, &group, &id)
     })
     .await?;
+    let account = scope.account().account_ref.clone();
+    let unread = row.as_ref().map(|row| row.has_unread);
+    notifications.after_read(account, read_group, read_id, unread);
     Ok(row.map(Into::into))
 }
 

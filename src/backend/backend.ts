@@ -240,6 +240,7 @@ export type {
   NotificationPlan_Serialize as NotificationPlan,
   NotificationPreferences,
   NotificationPresentation_Serialize as NotificationPresentation,
+  NotificationRoute_Serialize as NotificationRoute,
   NotificationPreview,
   NotificationPreviewMode,
   NotificationText,

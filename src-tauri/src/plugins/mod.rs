@@ -3,4 +3,5 @@
 
 pub(crate) mod background;
 pub(crate) mod lifecycle;
+pub(crate) mod notify;
 pub(crate) mod phone;

@@ -12,6 +12,7 @@ use crate::{
         UserProfile,
     },
     error::CommandError,
+    plugins::notify::LocalNotifications,
     push::AppPush,
     runtime::AppRuntime,
     scope::SessionState,
@@ -125,7 +126,9 @@ pub async fn sign_out(
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
     push: State<'_, AppPush>,
+    notifications: State<'_, LocalNotifications>,
 ) -> Result<SignedOutAccount, OpenError> {
+    notifications.account_left(&account_ref);
     let exit = push.begin_exit(&account_ref).await;
     let left = accounts.sign_out(&runtime, &session, &account_ref).await;
     exit.finish(left.is_err()).await;
@@ -141,7 +144,9 @@ pub async fn remove_account(
     session: State<'_, SessionState>,
     accounts: State<'_, Accounts>,
     push: State<'_, AppPush>,
+    notifications: State<'_, LocalNotifications>,
 ) -> Result<RemovedAccount, OpenError> {
+    notifications.account_left(&account_ref);
     let exit = push.begin_exit(&account_ref).await;
     let left = accounts.remove(&runtime, &session, &account_ref).await;
     let stayed = left.as_ref().map_or(true, |left| !left.removed);

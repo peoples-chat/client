@@ -144,6 +144,7 @@ impl Kit {
             id.to_owned(),
             self.app.state(),
             self.app.state(),
+            self.app.state(),
         )
         .await
         .map(|row| serde_json::to_value(row).expect("serialise"))

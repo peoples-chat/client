@@ -12,4 +12,7 @@ export const notifications = {
   "token-failed": "{service} registration failed.",
   "registration-failed": "Push registration failed",
   "keep-trying": "We'll keep trying in the background.",
+  // The phone's local notifications (plugins/notify).
+  unavailable: "Notifications unavailable",
+  failed: "Notification failed",
 } as const;

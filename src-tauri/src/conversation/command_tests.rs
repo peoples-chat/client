@@ -113,6 +113,7 @@ impl Kit {
             .manage(owner.clone())
             .manage(session)
             .manage(registry)
+            .manage(crate::plugins::notify::LocalNotifications::default())
             .build(mock_context(noop_assets()))
             .expect("build");
         let kit = Self {

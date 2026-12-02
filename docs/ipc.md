@@ -24,6 +24,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
 | `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
+| `local_notifications` | `takeNotificationRoutes()`, `setNotificationFocus(focus)`: the phone's notifications, see [notify](../plugins/notify/README.md) |
 | `media_read` | Attachments: reading, downloads, history, copies: see [attachments.md](attachments.md) |
 | `media_write` | Attachments: into the draft, uploads with progress and cancelling, the send with them: see [uploads.md](uploads.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
@@ -55,6 +56,7 @@ main thread.
 | `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
 | `linkOpened`, `scenePhaseChanged` | `{}`, `{ change }` | On phones: see [phone](../plugins/phone/README.md) |
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | Messages disappeared: see [mutations.md](mutations.md) |
+| `notificationOpened`, `notificationProblem` | `{}`, `{ kind }` | On phones: see [notify](../plugins/notify/README.md) |
 | `pushRegistrationFailed`, `pushStatusChanged` | `{}` | See [push](../plugins/push/README.md) |
 | `runtimeStateChanged` | `{ state }` | The runtime's state changed: see [runtime.md](runtime.md) |
 

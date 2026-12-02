@@ -51,6 +51,7 @@ areas! {
     group_lifecycle,
     groups,
     lifecycle,
+    local_notifications,
     media_read,
     media_write,
     messages,

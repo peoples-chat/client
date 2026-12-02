@@ -48,7 +48,10 @@ pub fn run() {
         .plugin(tauri_plugin_phone::init())
         .plugin(tauri_plugin_background::init())
         // Before the setup: a link that starts the app can come first.
-        .manage(plugins::phone::OpenedLink::default());
+        .manage(plugins::phone::OpenedLink::default())
+        // Before the setup too: a tap can start the app.
+        .plugin(tauri_plugin_notify::init())
+        .manage(plugins::notify::LocalNotifications::default());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
@@ -65,6 +68,7 @@ pub fn run() {
             runtime::launch::launch(app.handle(), host);
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
+            plugins::notify::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());

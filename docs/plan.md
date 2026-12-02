@@ -124,7 +124,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs #202 #210
 - [x] **#253** Android background delivery
   <br>mobile, M; needs #211 #250
-- [ ] **#254** Local notification plugin
+- [x] **#254** Local notification plugin
   <br>mobile, M; needs #210 #211 #250
 - [ ] **#255** iOS notification extension linking the wake collector, budget and fallback
   <br>mobile, M; needs #250 #252

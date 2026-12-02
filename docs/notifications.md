@@ -1,8 +1,9 @@
 # Notifications: what they say, which are shown, and the wake collector
 
 `src-tauri/src/notify/` decides what a notification of MDK becomes and whether it is shown. `src-tauri/src/wake/` is the
-wake collector the iOS notification extension calls. Nothing here shows a notification: the desktop (task 50) and the
-phone plugins (tasks 53 and 54) do, with what this gives them. Translated from White Noise iOS's `Shared/` folder.
+wake collector the iOS notification extension calls. Nothing here shows a notification: the desktop (task 50), the
+phone plugin [notify](../plugins/notify/README.md) and the notification extension (task 54) do, with what this gives
+them. Translated from White Noise iOS's `Shared/` folder.
 
 | File | What it holds | White Noise source |
 | --- | --- | --- |

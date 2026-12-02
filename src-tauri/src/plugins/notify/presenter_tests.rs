@@ -1,0 +1,570 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The cases of whitenoise-ios/whitenoise-iosTests/ForegroundNotificationBatchTests.swift,
+// LocalNotificationSuppressionPolicyTests.swift, NotificationPreviewModeTests.swift and AppNotificationsRefreshTests.swift
+// (read cleanup, bounded routes) that concern what the phone is told.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashSet,
+};
+
+use marmot_app::{NotificationTrigger, NotificationUpdate};
+use tauri_plugin_notify::{Delivered, LocalNotification, NativeEvent, Route};
+
+use super::*;
+use crate::notify::{
+    ChatNotifyMode, NotificationPreviewMode,
+    fixtures::update,
+    preferences::{MdkMute, StoredPreferences, chat_key},
+};
+
+/// MDK's storage as a test wants it. `None` is a read that fails.
+struct Reads {
+    enabled: Option<bool>,
+    mute: Option<MdkMute>,
+    chats: Option<Vec<(String, bool)>>,
+    chat_reads: Cell<u32>,
+    asked: RefCell<Vec<&'static str>>,
+}
+
+impl Default for Reads {
+    fn default() -> Self {
+        Self {
+            enabled: Some(true),
+            mute: Some(MdkMute::default()),
+            chats: Some(Vec::new()),
+            chat_reads: Cell::new(0),
+            asked: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl WakeReads for Reads {
+    fn local_notifications_enabled(&self, _account_ref: &str) -> Option<bool> {
+        self.asked.borrow_mut().push("enabled");
+        self.enabled
+    }
+
+    fn chat_mute(&self, _account_ref: &str, _group_id_hex: &str) -> Option<MdkMute> {
+        self.asked.borrow_mut().push("mute");
+        self.mute
+    }
+
+    fn chats(&self, _account_ref: &str) -> Option<Vec<(String, bool)>> {
+        self.chat_reads.set(self.chat_reads.get() + 1);
+        self.asked.borrow_mut().push("chats");
+        self.chats.clone()
+    }
+}
+
+fn preferences(preview_mode: NotificationPreviewMode) -> PreferencesSnapshot {
+    PreferencesSnapshot(Some(StoredPreferences {
+        preview_mode,
+        ..StoredPreferences::default()
+    }))
+}
+
+fn shown() -> PreferencesSnapshot {
+    preferences(NotificationPreviewMode::SenderAndMessage)
+}
+
+fn present(
+    presenter: &mut Presenter,
+    update: &NotificationUpdate,
+    now_ms: i64,
+) -> Option<LocalNotification> {
+    presenter.present(update, &shown(), &Reads::default(), now_ms)
+}
+
+fn ids(list: &[&str]) -> HashSet<String> {
+    list.iter().map(|id| (*id).to_owned()).collect()
+}
+
+// Show and replace.
+
+#[test]
+fn a_message_becomes_a_notification_under_its_chats_id_after_the_window() {
+    let mut presenter = Presenter::default();
+    let shown = present(&mut presenter, &update("g1", "m1", 100), 1_000).expect("shown");
+    assert_eq!(shown.id, "foreground-chat:2:me:g1");
+    assert_eq!(shown.thread_id, "conv-g1");
+    assert_eq!(shown.title, "Climbers");
+    assert_eq!(shown.body, "Alice: see you at the wall");
+    assert_eq!(shown.delay_ms, 2_000);
+    assert_eq!(shown.timestamp_ms, 100);
+    assert!(shown.is_message);
+    assert!(!shown.is_mention);
+    assert_eq!(shown.public_title, "peoples.chat");
+    assert_eq!(shown.public_body, "New encrypted message");
+    assert_eq!(
+        (shown.channel_id.as_str(), shown.channel_name.as_str()),
+        ("messages_group", "Group messages")
+    );
+    assert_eq!(
+        shown.route,
+        Route {
+            account_ref: "me".into(),
+            group_id_hex: "g1".into(),
+            notification_key: "foreground-chat:2:me:g1".into(),
+            message_id_hex: Some("m1".into()),
+        }
+    );
+}
+
+#[test]
+fn a_second_message_replaces_the_first_and_counts_them() {
+    let mut presenter = Presenter::default();
+    let first = present(&mut presenter, &update("g1", "m1", 100), 1_000).unwrap();
+    let second = present(&mut presenter, &update("g1", "m2", 200), 1_500).unwrap();
+    assert_eq!(second.id, first.id);
+    assert_eq!(second.body, "2 new messages");
+    assert_eq!(second.delay_ms, 1_500);
+    assert_eq!(second.route.message_id_hex.as_deref(), Some("m2"));
+    // Another chat has its own.
+    let other = present(&mut presenter, &update("g2", "m3", 300), 1_600).unwrap();
+    assert_ne!(other.id, first.id);
+    assert_eq!(other.body, "Alice: see you at the wall");
+}
+
+#[test]
+fn an_invite_is_shown_at_once_without_a_message_and_in_its_channel() {
+    let mut presenter = Presenter::default();
+    let mut invite = update("g1", "m1", 100);
+    invite.trigger = NotificationTrigger::GroupInvite;
+    invite.message_id_hex = None;
+    let shown = present(&mut presenter, &invite, 0).unwrap();
+    assert_eq!(shown.delay_ms, 0);
+    assert!(!shown.is_message);
+    assert_eq!(shown.id, "key-g1-m1");
+    assert_eq!(
+        (shown.title.as_str(), shown.body.as_str()),
+        ("Group invite", "Invitation to Climbers")
+    );
+    assert_eq!(shown.channel_id, "invites_v2");
+}
+
+#[test]
+fn channels_follow_reaction_mention_direct_and_group() {
+    let mut reaction = update("g", "m", 1);
+    reaction.reaction_emoji = Some("👍".into());
+    reaction.is_mention = true;
+    let mut mention = update("g", "m", 1);
+    mention.is_mention = true;
+    let mut direct = update("g", "m", 1);
+    direct.is_dm = true;
+    let mut removed = update("g", "m", 1);
+    removed.trigger = NotificationTrigger::RemovedFromGroup;
+    let cases = [
+        (reaction, "reactions_v2"),
+        (mention, "mentions"),
+        (direct, "messages_dm"),
+        (update("g", "m", 1), "messages_group"),
+        (removed, "group_membership_v1"),
+    ];
+    for (update, channel) in cases {
+        assert_eq!(NotificationChannel::of(&update).id(), channel);
+    }
+}
+
+// Preview modes.
+
+#[test]
+fn preview_modes_decide_what_the_notification_reveals() {
+    let mut direct = update("g1", "m1", 100);
+    direct.is_dm = true;
+    let words = |mode| {
+        let shown = Presenter::default()
+            .present(&direct, &preferences(mode), &Reads::default(), 0)
+            .unwrap();
+        (shown.title, shown.body, shown.is_group_conversation)
+    };
+    assert_eq!(
+        words(NotificationPreviewMode::SenderAndMessage),
+        ("Alice".into(), "see you at the wall".into(), false)
+    );
+    assert_eq!(
+        words(NotificationPreviewMode::SenderOnly),
+        ("Alice".into(), "New encrypted message".into(), false)
+    );
+    assert_eq!(
+        words(NotificationPreviewMode::Generic),
+        ("peoples.chat".into(), "New encrypted message".into(), false)
+    );
+    let group = |mode| {
+        Presenter::default()
+            .present(
+                &update("g1", "m1", 1),
+                &preferences(mode),
+                &Reads::default(),
+                0,
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        group(NotificationPreviewMode::SenderOnly).body,
+        "Alice sent a message"
+    );
+    assert!(group(NotificationPreviewMode::SenderOnly).is_group_conversation);
+    assert!(!group(NotificationPreviewMode::Generic).is_group_conversation);
+}
+
+#[test]
+fn generic_previews_keep_the_generic_words_when_messages_are_counted() {
+    let mut presenter = Presenter::default();
+    let generic = preferences(NotificationPreviewMode::Generic);
+    let reads = Reads::default();
+    presenter.present(&update("g1", "m1", 1), &generic, &reads, 0);
+    let second = presenter
+        .present(&update("g1", "m2", 2), &generic, &reads, 10)
+        .unwrap();
+    assert_eq!(
+        (second.title.as_str(), second.body.as_str()),
+        ("peoples.chat", "New encrypted message")
+    );
+}
+
+#[test]
+fn unreadable_preferences_reveal_nothing_and_mute_every_chat() {
+    let mut presenter = Presenter::default();
+    let unreadable = PreferencesSnapshot(None);
+    assert_eq!(
+        presenter.present(&update("g1", "m1", 1), &unreadable, &Reads::default(), 0),
+        None
+    );
+    let mut mention = update("g2", "m2", 1);
+    mention.is_mention = true;
+    // Mentions do not break through either.
+    assert_eq!(
+        presenter.present(&mention, &unreadable, &Reads::default(), 0),
+        None
+    );
+}
+
+// Which are shown.
+
+#[test]
+fn the_accounts_own_messages_are_not_shown_and_nothing_is_read_for_them() {
+    let mut own = update("g1", "m1", 1);
+    own.is_from_self = true;
+    let reads = Reads::default();
+    assert_eq!(
+        Presenter::default().present(&own, &shown(), &reads, 0),
+        None
+    );
+    assert!(reads.asked.borrow().is_empty());
+}
+
+#[test]
+fn the_accounts_switch_and_archived_chats_hold_notifications_back() {
+    let off = Reads {
+        enabled: Some(false),
+        ..Reads::default()
+    };
+    assert_eq!(
+        Presenter::default().present(&update("g1", "m1", 1), &shown(), &off, 0),
+        None
+    );
+    let archived = Reads {
+        chats: Some(vec![("g1".into(), true), ("g2".into(), false)]),
+        ..Reads::default()
+    };
+    let mut presenter = Presenter::default();
+    assert_eq!(
+        presenter.present(&update("g1", "m1", 1), &shown(), &archived, 0),
+        None
+    );
+    assert!(
+        presenter
+            .present(&update("g2", "m2", 1), &shown(), &archived, 0)
+            .is_some()
+    );
+}
+
+#[test]
+fn a_switch_or_chat_list_that_cannot_be_read_still_shows() {
+    let unreadable = Reads {
+        enabled: None,
+        chats: None,
+        ..Reads::default()
+    };
+    assert!(
+        Presenter::default()
+            .present(&update("g1", "m1", 1), &shown(), &unreadable, 0)
+            .is_some()
+    );
+}
+
+#[test]
+fn archived_chats_are_read_once_for_two_seconds() {
+    let reads = Reads::default();
+    let mut presenter = Presenter::default();
+    presenter.present(&update("g1", "m1", 1), &shown(), &reads, 0);
+    presenter.present(&update("g1", "m2", 2), &shown(), &reads, 1_999);
+    assert_eq!(reads.chat_reads.get(), 1);
+    presenter.present(&update("g1", "m3", 3), &shown(), &reads, 2_000);
+    assert_eq!(reads.chat_reads.get(), 2);
+}
+
+#[test]
+fn a_muted_chat_lets_only_mentions_through_and_an_unreadable_mute_is_a_mute() {
+    for mute in [
+        Some(MdkMute {
+            muted: true,
+            muted_until_ms: None,
+        }),
+        None,
+    ] {
+        let reads = Reads {
+            mute,
+            ..Reads::default()
+        };
+        let mut presenter = Presenter::default();
+        assert_eq!(
+            presenter.present(&update("g1", "m1", 1), &shown(), &reads, 0),
+            None
+        );
+        let mut mention = update("g1", "m2", 2);
+        mention.is_mention = true;
+        let through = presenter.present(&mention, &shown(), &reads, 0).unwrap();
+        assert!(through.is_mention);
+        assert_eq!(through.channel_id, "mentions");
+        // Unless the device keeps mentions out of muted chats.
+        let closed = PreferencesSnapshot(Some(StoredPreferences {
+            mentions_break_through_mute: false,
+            ..StoredPreferences::default()
+        }));
+        assert_eq!(
+            Presenter::default().present(&mention, &closed, &reads, 0),
+            None
+        );
+    }
+    // A mute for a while that ran out is no mute.
+    let ran_out = Reads {
+        mute: Some(MdkMute {
+            muted: true,
+            muted_until_ms: Some(5),
+        }),
+        ..Reads::default()
+    };
+    assert!(
+        Presenter::default()
+            .present(&update("g1", "m1", 1), &shown(), &ran_out, 10)
+            .is_some()
+    );
+}
+
+#[test]
+fn mentions_only_passes_mentions_only() {
+    let update = update("g1", "m1", 1);
+    let key = chat_key(&update.account_id_hex, "g1").unwrap();
+    let mentions_only = PreferencesSnapshot(Some(StoredPreferences {
+        preview_mode: NotificationPreviewMode::SenderAndMessage,
+        chat_modes: [(key, ChatNotifyMode::MentionsOnly)].into(),
+        ..StoredPreferences::default()
+    }));
+    let reads = Reads::default();
+    assert_eq!(
+        Presenter::default().present(&update, &mentions_only, &reads, 0),
+        None
+    );
+    let mut mention = update.clone();
+    mention.is_mention = true;
+    assert!(
+        Presenter::default()
+            .present(&mention, &mentions_only, &reads, 0)
+            .is_some()
+    );
+}
+
+#[test]
+fn the_chat_on_screen_is_not_notified_while_the_app_is_in_front() {
+    let mut presenter = Presenter::default();
+    presenter.set_focus(NotificationFocus {
+        app_active: true,
+        account_ref: Some("me".into()),
+        group_id_hex: Some("g1".into()),
+    });
+    assert_eq!(present(&mut presenter, &update("g1", "m1", 1), 0), None);
+    assert!(present(&mut presenter, &update("g2", "m2", 1), 0).is_some());
+    presenter.set_focus(NotificationFocus {
+        app_active: false,
+        account_ref: Some("me".into()),
+        group_id_hex: Some("g1".into()),
+    });
+    assert!(present(&mut presenter, &update("g1", "m3", 1), 0).is_some());
+}
+
+#[test]
+fn opening_a_chat_takes_its_waiting_notification_away() {
+    let mut presenter = Presenter::default();
+    let waiting = present(&mut presenter, &update("g1", "m1", 1), 0).unwrap();
+    present(&mut presenter, &update("g2", "m2", 1), 0);
+    let focus = |app_active, group: &str| NotificationFocus {
+        app_active,
+        account_ref: Some("me".into()),
+        group_id_hex: Some(group.into()),
+    };
+    assert!(presenter.set_focus(focus(false, "g1")).is_empty());
+    assert_eq!(presenter.set_focus(focus(true, "g1")), [waiting.id]);
+    assert!(presenter.set_focus(NotificationFocus::default()).is_empty());
+}
+
+// Removed on read.
+
+#[test]
+fn a_read_takes_away_the_waiting_notification_of_the_message_read() {
+    let mut presenter = Presenter::default();
+    let waiting = present(&mut presenter, &update("g1", "m2", 2), 0).unwrap();
+    assert!(
+        presenter
+            .pending_after_read("me", "g1", &HashSet::new(), Some(false))
+            .is_empty()
+    );
+    assert!(
+        presenter
+            .pending_after_read("me", "g1", &ids(&["m1"]), Some(true))
+            .is_empty()
+    );
+    assert!(
+        presenter
+            .pending_after_read("me", "g2", &ids(&["m2"]), Some(true))
+            .is_empty()
+    );
+    assert_eq!(
+        presenter.pending_after_read("me", "g1", &ids(&["m2"]), Some(true)),
+        [waiting.id]
+    );
+}
+
+#[test]
+fn a_chat_read_to_the_end_loses_all_its_waiting_notifications() {
+    let mut presenter = Presenter::default();
+    let waiting = present(&mut presenter, &update("g1", "m2", 2), 0).unwrap();
+    assert_eq!(
+        presenter.pending_after_read("me", "g1", &ids(&["m1"]), Some(false)),
+        [waiting.id]
+    );
+}
+
+fn delivered(
+    id: &str,
+    group: &str,
+    message: Option<&str>,
+    is_message: bool,
+    is_action_failure: bool,
+) -> Delivered {
+    Delivered {
+        id: id.into(),
+        route: Some(Route {
+            account_ref: "me".into(),
+            group_id_hex: group.into(),
+            notification_key: id.into(),
+            message_id_hex: message.map(Into::into),
+        }),
+        is_message,
+        is_action_failure,
+    }
+}
+
+#[test]
+fn a_read_takes_away_the_delivered_notifications_of_the_messages_read() {
+    let list = [
+        delivered("a", "g1", Some("m1"), true, false),
+        delivered("b", "g1", Some("m2"), true, false),
+        delivered("c", "g2", Some("m1"), true, false),
+        delivered("d", "g1", Some("m1"), false, false),
+        delivered("e", "g1", Some("m1"), true, true),
+        Delivered {
+            id: "f".into(),
+            route: None,
+            is_message: true,
+            is_action_failure: false,
+        },
+        delivered("g", "g1", None, true, false),
+    ];
+    assert_eq!(
+        delivered_after_read(&list, "me", "g1", &ids(&["m1"]), false),
+        ["a"]
+    );
+    assert_eq!(
+        delivered_after_read(&list, "me", "g1", &ids(&["m1"]), true),
+        ["a", "b", "g"]
+    );
+    assert!(delivered_after_read(&list, "me", "g1", &HashSet::new(), true).is_empty());
+    assert!(delivered_after_read(&list, "other", "g1", &ids(&["m1"]), true).is_empty());
+}
+
+#[test]
+fn an_account_that_leaves_loses_its_waiting_notifications() {
+    let mut presenter = Presenter::default();
+    let waiting = present(&mut presenter, &update("g1", "m1", 1), 0).unwrap();
+    assert!(presenter.account_left("other").is_empty());
+    assert_eq!(presenter.account_left("me"), [waiting.id]);
+}
+
+// Taps.
+
+#[test]
+fn taps_wait_for_the_page_and_only_the_newest_thirty_two_are_kept() {
+    let mut presenter = Presenter::default();
+    for tap in 0..40 {
+        presenter.tapped(route_of(Route {
+            account_ref: "me".into(),
+            group_id_hex: format!("g{tap}"),
+            notification_key: format!("k{tap}"),
+            message_id_hex: Some(String::new()),
+        }));
+    }
+    let routes = presenter.take_routes();
+    assert_eq!(routes.len(), MAX_PENDING_ROUTES);
+    assert_eq!(routes[0].group_id_hex, "g8");
+    assert_eq!(routes[31].group_id_hex, "g39");
+    assert_eq!(routes[0].message_id_hex, None);
+    assert!(presenter.take_routes().is_empty());
+}
+
+/// The shapes the Swift and Kotlin sides read and write.
+#[test]
+fn the_native_sides_get_and_give_camel_case_json() {
+    let mut presenter = Presenter::default();
+    let shown = present(&mut presenter, &update("g1", "m1", 100), 0).unwrap();
+    let json = serde_json::to_value(&shown).unwrap();
+    for key in [
+        "id",
+        "threadId",
+        "title",
+        "body",
+        "delayMs",
+        "timestampMs",
+        "accountIdHex",
+        "isMention",
+        "isMessage",
+        "isGroupConversation",
+        "publicTitle",
+        "publicBody",
+        "channelId",
+        "channelName",
+    ] {
+        assert!(json.get(key).is_some(), "{key}");
+    }
+    assert_eq!(json["route"]["notificationKey"], "foreground-chat:2:me:g1");
+    assert_eq!(json["route"]["messageIdHex"], "m1");
+
+    let tapped: NativeEvent = serde_json::from_str(
+        r#"{"type":"tapped","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k"}}"#,
+    )
+    .unwrap();
+    let NativeEvent::Tapped { route } = tapped;
+    assert_eq!(route.message_id_hex, None);
+    let list: Vec<Delivered> = serde_json::from_str(
+        r#"[{"id":"k","isMessage":true,"isActionFailure":false},
+            {"id":"j","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"j","messageIdHex":"m"},
+             "isMessage":true,"isActionFailure":false}]"#,
+    )
+    .unwrap();
+    assert_eq!(list[0].route, None);
+    assert_eq!(
+        list[1].route.as_ref().unwrap().message_id_hex.as_deref(),
+        Some("m")
+    );
+}

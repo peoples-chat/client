@@ -211,11 +211,16 @@ pub trait WakeReads {
     fn chats(&self, account_ref: &str) -> Option<Vec<(String, bool)>>;
 }
 
-struct StorageReads<'a> {
+/// MDK's reads over an open runtime. The local notifications of the running app read the same.
+pub(crate) struct StorageReads<'a> {
     open: &'a OpenRuntime,
 }
 
-impl StorageReads<'_> {
+impl<'a> StorageReads<'a> {
+    pub(crate) fn new(open: &'a OpenRuntime) -> Self {
+        Self { open }
+    }
+
     fn badge(&self) -> Option<u64> {
         let summaries = self.open.app.account_unread_summary().ok()?;
         Some(application_badge_count(summaries.iter().map(|summary| {

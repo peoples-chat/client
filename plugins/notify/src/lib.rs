@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (adding, replacing and removing
+// requests, the delivered list, the tap) and whitenoise-ios/Shared/LocalNotificationProjection.swift (the keys a
+// notification carries), as the back end sees them
+//! What only the phone's system can do for local notifications: show one (or replace the one with its id), take pending
+//! and delivered ones away, list what is delivered, and say which one was tapped. What a notification says and whether
+//! it is shown is decided in the back end. See README.md.
+
+use serde::{Deserialize, Serialize};
+use tauri::{
+    AppHandle, Manager, Runtime,
+    plugin::{Builder, TauriPlugin},
+};
+
+#[cfg(target_os = "ios")]
+tauri::ios_plugin_binding!(init_plugin_notify);
+
+/// Where a tap goes, as the notification carries it. The same keys as White Noise's, so what the notification extension
+/// shows is read back the same way.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Route {
+    pub account_ref: String,
+    pub group_id_hex: String,
+    pub notification_key: String,
+    pub message_id_hex: Option<String>,
+}
+
+/// One notification to show. One with the id of a pending or delivered one replaces it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalNotification {
+    pub id: String,
+    /// Notifications of one conversation are grouped under this.
+    pub thread_id: String,
+    pub title: String,
+    pub body: String,
+    /// Shown after this long; 0 is at once. A pending one is replaced as a delivered one is.
+    pub delay_ms: u32,
+    /// When it happened, in Unix milliseconds.
+    pub timestamp_ms: u64,
+    pub route: Route,
+    /// The receiving account.
+    pub account_id_hex: String,
+    pub is_mention: bool,
+    /// A message's notification (White Noise's category `dm_message_actions`): reading the chat takes it away. No
+    /// actions are offered yet.
+    pub is_message: bool,
+    /// Whether it is one conversation of several people. Android names the chat on the lock screen only then.
+    pub is_group_conversation: bool,
+    /// What the lock screen shows on Android: the generic words.
+    pub public_title: String,
+    pub public_body: String,
+    /// Android's channel, which the user can turn off or change in the system's settings. Made at its first use.
+    pub channel_id: String,
+    pub channel_name: String,
+}
+
+/// A notification in the system's list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Delivered {
+    pub id: String,
+    /// None for one without the keys, such as one of another app version.
+    pub route: Option<Route>,
+    pub is_message: bool,
+    /// The notice that an action failed: it is never taken away by a read.
+    pub is_action_failure: bool,
+}
+
+/// What the native side sends over the channel of `listen`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum NativeEvent {
+    /// The user opened a notification. One that came before `listen` comes then.
+    Tapped { route: Route },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    #[error("only phones can do this")]
+    Unsupported,
+    /// The native side did not answer as agreed, or the system refused. Its text is dropped: it can name people.
+    #[error("the native notification plugin failed")]
+    Native,
+}
+
+/// The native side.
+pub struct Notify<R: Runtime> {
+    #[cfg(mobile)]
+    handle: tauri::plugin::PluginHandle<R>,
+    #[cfg(not(mobile))]
+    handle: std::marker::PhantomData<fn() -> R>,
+}
+
+impl<R: Runtime> Clone for Notify<R> {
+    fn clone(&self) -> Self {
+        Self {
+            handle: self.handle.clone(),
+        }
+    }
+}
+
+#[cfg(mobile)]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ids {
+    ids: Vec<String>,
+}
+
+#[cfg(mobile)]
+impl<R: Runtime> Notify<R> {
+    /// Sends every tap to `on_event` from now on, the one that opened the app first.
+    pub async fn listen(
+        &self,
+        on_event: impl Fn(NativeEvent) + Send + Sync + 'static,
+    ) -> Result<(), Error> {
+        #[derive(Serialize)]
+        struct Args {
+            events: tauri::ipc::Channel<serde::de::IgnoredAny>,
+        }
+        // The plugin API's channels carry what the native side sends as JSON text.
+        let events = tauri::ipc::Channel::new(move |body| {
+            if let Ok(event) = body.deserialize::<NativeEvent>() {
+                on_event(event);
+            }
+            Ok(())
+        });
+        self.call("listen", Args { events }).await
+    }
+
+    pub async fn show(&self, notification: LocalNotification) -> Result<(), Error> {
+        self.call("show", notification).await
+    }
+
+    /// Takes away notifications that wait for their delay.
+    pub async fn remove_pending(&self, ids: Vec<String>) -> Result<(), Error> {
+        self.call("removePending", Ids { ids }).await
+    }
+
+    pub async fn remove_delivered(&self, ids: Vec<String>) -> Result<(), Error> {
+        self.call("removeDelivered", Ids { ids }).await
+    }
+
+    /// Takes away every pending and delivered notification of the app.
+    pub async fn remove_all(&self) -> Result<(), Error> {
+        self.call("removeAll", ()).await
+    }
+
+    pub async fn delivered(&self) -> Result<Vec<Delivered>, Error> {
+        #[derive(Deserialize)]
+        struct Answer {
+            notifications: Vec<Delivered>,
+        }
+        let answer: Answer = self.call("delivered", ()).await?;
+        Ok(answer.notifications)
+    }
+
+    async fn call<T: serde::de::DeserializeOwned>(
+        &self,
+        command: &str,
+        args: impl Serialize,
+    ) -> Result<T, Error> {
+        self.handle
+            .run_mobile_plugin_async(command, args)
+            .await
+            .map_err(|_| Error::Native)
+    }
+}
+
+/// A desktop system: its notifications are the desktop integration's.
+#[cfg(not(mobile))]
+impl<R: Runtime> Notify<R> {
+    pub async fn listen(
+        &self,
+        _on_event: impl Fn(NativeEvent) + Send + Sync + 'static,
+    ) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn show(&self, _notification: LocalNotification) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn remove_pending(&self, _ids: Vec<String>) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn remove_delivered(&self, _ids: Vec<String>) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn remove_all(&self) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn delivered(&self) -> Result<Vec<Delivered>, Error> {
+        Err(Error::Unsupported)
+    }
+}
+
+pub trait NotifyExt<R: Runtime> {
+    fn notify(&self) -> Notify<R>;
+}
+
+impl<R: Runtime> NotifyExt<R> for AppHandle<R> {
+    fn notify(&self) -> Notify<R> {
+        self.state::<Notify<R>>().inner().clone()
+    }
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("notify")
+        .setup(|app, _api| {
+            #[cfg(target_os = "android")]
+            let handle = _api.register_android_plugin("chat.peoples.notify", "NotifyPlugin")?;
+            #[cfg(target_os = "ios")]
+            let handle = _api.register_ios_plugin(init_plugin_notify)?;
+            #[cfg(not(mobile))]
+            let handle = std::marker::PhantomData;
+            app.manage(Notify::<R> { handle });
+            Ok(())
+        })
+        .build()
+}

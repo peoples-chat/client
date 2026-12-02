@@ -38,6 +38,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
 | `plugins/background/`, `src-tauri/src/plugins/background/`, `src/features/background/` | Android's background connection: the foreground service, its start after a restart, the runtime without an activity, the network, see [background](../plugins/background/README.md) |
 | `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
+| `plugins/notify/`, `src-tauri/src/plugins/notify/`, `src/features/notifications/LocalNotifications.tsx` | The phone's local notifications while the app runs: show, replace, take away on read, open on a tap, see [notify](../plugins/notify/README.md) |
 | `src-tauri/src/notify/`, `src-tauri/src/wake/`, `src/features/notifications/` | What a notification says and whether it is shown; the device's choices; the wake collector and its C functions, see [notifications.md](notifications.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
 | `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |

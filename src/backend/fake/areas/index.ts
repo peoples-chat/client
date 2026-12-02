@@ -12,6 +12,7 @@ import { emoji } from "./emoji";
 import { group_lifecycle } from "./group_lifecycle";
 import { groups } from "./groups";
 import { lifecycle } from "./lifecycle";
+import { local_notifications } from "./local_notifications";
 import { media_read } from "./media_read";
 import { media_write } from "./media_write";
 import { messages } from "./messages";
@@ -38,6 +39,7 @@ const areas = {
   group_lifecycle,
   groups,
   lifecycle,
+  local_notifications,
   media_read,
   media_write,
   messages,

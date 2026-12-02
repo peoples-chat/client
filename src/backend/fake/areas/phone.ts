@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A computer, as the browser it runs in is; with `phone` the phone that a test or the address (fromUrl.ts) asks for.
-import type { Biometry, CameraAccess, PhoneSystem, ScreenPrivacy } from "../../backend";
+import type {
+  Biometry,
+  CameraAccess,
+  NotificationFocus,
+  NotificationRoute,
+  PhoneSystem,
+  ScreenPrivacy,
+} from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 
 export interface FakePhone {
@@ -17,6 +24,10 @@ export interface FakePhone {
   link: string | null;
   /** What is to be kept from sight, as it was last told. */
   privacy: ScreenPrivacy | null;
+  /** The notifications the user opened, which wait for the page (see local_notifications.ts). */
+  notificationRoutes: NotificationRoute[];
+  /** The chat on screen, as the page last told. */
+  notificationFocus: NotificationFocus | null;
 }
 
 export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
@@ -28,6 +39,8 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   settings: true,
   link: null,
   privacy: null,
+  notificationRoutes: [],
+  notificationFocus: null,
   ...changes,
 });
 
