@@ -35,6 +35,8 @@ pub(crate) struct FetchRequest {
     /// For one address.
     pub timeout: Duration,
     pub max_bytes: usize,
+    /// What a successful answer has to say it is (`image/gif`), in lower case. Empty: anything.
+    pub media_types: &'static [&'static str],
 }
 redact!(FetchRequest);
 
@@ -50,6 +52,8 @@ redact!(Endpoint);
 pub(crate) struct FetchResponse {
     pub status: u16,
     pub location: Option<String>,
+    /// The type the answer says it is, without its parameters, in lower case.
+    pub media_type: Option<String>,
     pub body: Vec<u8>,
 }
 redact!(FetchResponse);
@@ -58,7 +62,10 @@ redact!(FetchResponse);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FetchError {
     InvalidRequest,
-    HttpStatus,
+    /// The status of an answer that was neither a success nor a redirect.
+    HttpStatus(u16),
+    /// A success of a type the request does not take.
+    UnsupportedMediaType,
     ResolutionFailed,
     ResolvesToPrivateAddress,
     TooManyLookups,
@@ -116,9 +123,9 @@ impl PinnedFetcher {
             let response = self.fetch_once(&request, deadline).await?;
             check(deadline)?;
             match response.status {
-                200..=299 => return Ok(response.body),
+                200..=299 => return accepted(&request, response),
                 300..=399 => {}
-                _ => return Err(FetchError::HttpStatus),
+                status => return Err(FetchError::HttpStatus(status)),
             }
             if redirects < MAX_REDIRECTS {
                 request.url = redirected(&request.url, response.location.as_deref())?;
@@ -171,6 +178,16 @@ impl PinnedFetcher {
             .await
             .map_err(|_| FetchError::TimedOut)?
             .map_err(|_| FetchError::Failed)?
+    }
+}
+
+/// The body, when it is of a type the request takes.
+fn accepted(request: &FetchRequest, response: FetchResponse) -> Result<Vec<u8>, FetchError> {
+    let takes = |media_type: &String| request.media_types.contains(&media_type.as_str());
+    if request.media_types.is_empty() || response.media_type.as_ref().is_some_and(takes) {
+        Ok(response.body)
+    } else {
+        Err(FetchError::UnsupportedMediaType)
     }
 }
 
@@ -265,6 +282,12 @@ async fn get(
         .get(reqwest::header::LOCATION)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
+    let media_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(|essence| essence.trim().to_ascii_lowercase());
     let mut body = Vec::new();
     // Nobody reads what comes with a redirect or an error.
     if response.status().is_success() {
@@ -284,6 +307,7 @@ async fn get(
     Ok(FetchResponse {
         status,
         location,
+        media_type,
         body,
     })
 }

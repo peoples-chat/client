@@ -22,8 +22,8 @@ export interface MessageActions {
 }
 
 /** Outside the app, or the user is told that it could not be. */
-export function openInBrowser(url: string) {
-  if (!openExternal(url)) toasts.error({ title: t("messages.link-failed") });
+export async function openInBrowser(url: string): Promise<void> {
+  if (!(await openExternal(url))) toasts.error({ title: t("messages.link-failed") });
 }
 
 /** The app's own ways to a person and a chat. */
@@ -36,7 +36,7 @@ export function useMessageActions(
     () => ({
       openProfile: navigation.presentProfile,
       openChat: (groupIdHex) => presentChat({ groupIdHex }),
-      openExternal: openInBrowser,
+      openExternal: (url) => void openInBrowser(url),
       showFailed,
       showEdits,
       showReactions,

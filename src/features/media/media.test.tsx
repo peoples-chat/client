@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Media in bubbles and the viewer, with the fake back end. How it looks is in tests/browser/media.spec.ts.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend } from "../../backend/fake";
+import { fakeGif } from "../../backend/fake/attachments";
+import { createTauriBackend } from "../../backend/tauri";
 import { seedChats } from "../../backend/fake/chats";
 import type { FakeEvent } from "../../backend/fake/conversations";
 import { setLanguage } from "../../i18n";
@@ -270,6 +273,46 @@ describe("a GIF at GIPHY", () => {
     cleanup();
     await show([withMedia(ana, text)], { remoteGif: () => Promise.reject(new Error("offline")) });
     await waitFor(() => expect(screen.getByTestId("load-gif").textContent).toBe("Retry"));
+  });
+
+  describe("in the app", () => {
+    const answering = (answer: () => unknown) => {
+      const calls: unknown[] = [];
+      mockIPC((command, args) => {
+        calls.push([command, args]);
+        return answer();
+      });
+      return { calls, remoteGif: createTauriBackend().remoteGif };
+    };
+    const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    afterEach(() => clearMocks());
+
+    it("loads through the back end's command, which needs no key of GIPHY's", async () => {
+      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()) }));
+      await show([withMedia(ana, text)], { remoteGif });
+      fireEvent.click(screen.getByTestId("load-gif"));
+      await screen.findByTestId("remote-gif-playing");
+      expect(calls).toEqual([["remote_gif", { url: "https://media.giphy.com/media/abc/giphy.gif" }]]);
+    });
+
+    it("says it is not supported when the back end says so, and offers Retry when the network failed", async () => {
+      await show([withMedia(ana, text)], answering(() => ({ type: "unavailable" })));
+      fireEvent.click(screen.getByTestId("load-gif"));
+      expect((await screen.findByTestId("remote-gif-unavailable")).textContent).toBe("This GIF isn't supported.");
+      cleanup();
+      requestedGifs.clear();
+      await show([withMedia(ana, text)], answering(() => ({ type: "failed" })));
+      fireEvent.click(screen.getByTestId("load-gif"));
+      await waitFor(() => expect(screen.getByTestId("load-gif").textContent).toBe("Retry"));
+    });
+
+    it("stops waiting when it is no longer wanted", async () => {
+      const { remoteGif } = answering(() => new Promise(() => {}));
+      const controller = new AbortController();
+      const loading = remoteGif("https://media.giphy.com/media/abc/giphy.gif", controller.signal);
+      controller.abort();
+      await expect(loading).rejects.toThrow("Aborted");
+    });
   });
 
   it("is loaded by itself when it is one's own, or when the user chose that", async () => {

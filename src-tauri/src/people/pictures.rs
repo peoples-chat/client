@@ -100,6 +100,7 @@ impl Pictures {
             accept: ACCEPT,
             timeout: PICTURE_TIMEOUT,
             max_bytes: MAX_PICTURE_BYTES,
+            media_types: &[],
         };
         let picture = fetch
             .get_or_init(|| async {

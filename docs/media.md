@@ -60,7 +60,10 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
 
 ## What is not there yet
 
-- In the app, saving and GIFs at GIPHY need Rust: `saveExternal` (`src/backend/external.ts`) answers false, and
-  `backend.remoteGif` fails, until #251 (a folder to save to) and a pinned fetch of GIPHY's GIFs exist. The user is told. On
-  phones Share hands the picture, film or file to the system's share sheet instead ([share](../plugins/share/README.md)).
+- In the app, a GIF at GIPHY is fetched by the back end's `remote_gif` (`src-tauri/src/media/giphy.rs`): only a `.gif` at
+  GIPHY's media hosts, through the pinned fetch of profile pictures, 12 s, 5 MiB, `image/gif` or `application/octet-stream`,
+  no key of GIPHY's. What is wrong with the GIF (gone, too large, another type, a private address) says "This GIF isn't
+  supported."; a failure of the network offers Retry. GIF search needs GIPHY's key and stays off.
+- On phones Share hands the picture, film or file to the system's share sheet instead of saving
+  ([share](../plugins/share/README.md)).
 - PDF has no reader in the web view that the app may use. It is saved.

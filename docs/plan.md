@@ -235,7 +235,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs nothing
 - [x] **#949** One owner for the account scope
   <br>frontend, M; needs nothing
-- [ ] **#950** Links, GIFs and file drop work in the real app
+- [x] **#950** Links, GIFs and file drop work in the real app
   <br>frontend, M; needs nothing
 - [ ] **#951** Error boundaries
   <br>frontend, M; needs nothing

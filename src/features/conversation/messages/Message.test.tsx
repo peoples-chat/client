@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a row says and does. How it looks is in tests/browser/messages.spec.ts.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { unwrap } from "../../../backend/call";
@@ -203,26 +204,58 @@ describe("a link", () => {
     expect(within(rowOf(0)).getByTestId("message-body").textContent).toBe("bad worse");
   });
 
-  it("opens a window that does not know who opened it, or says that it could not", () => {
+  it("opens a window that does not know who opened it, or says that it could not", async () => {
     const opened = { opener: window as Window | null, location: { href: "" } };
     const open = vi.spyOn(window, "open").mockReturnValue(opened as Window);
-    openInBrowser(address);
+    await openInBrowser(address);
     expect(opened).toEqual({ opener: null, location: { href: address } });
     open.mockReturnValue(null);
-    openInBrowser(address);
+    await openInBrowser(address);
     expect(toasts.active()?.title).toBe("Couldn’t open the link");
   });
 
-  it("opens no window and goes nowhere in the app, which has no opener", () => {
-    vi.stubGlobal("isTauri", true);
-    const opened = { opener: window as Window | null, location: { href: "" } };
-    const open = vi.spyOn(window, "open").mockReturnValue(opened as Window);
-    const before = window.location.href;
-    openInBrowser(address);
-    expect(open).not.toHaveBeenCalled();
-    expect(opened.location.href).toBe("");
-    expect(window.location.href).toBe(before);
-    expect(toasts.active()?.title).toBe("Couldn’t open the link");
+  describe("in the app", () => {
+    const opener = (answer: () => Promise<unknown>) => {
+      vi.stubGlobal("isTauri", true);
+      const calls: { command: string; args: unknown }[] = [];
+      mockIPC((command, args) => {
+        calls.push({ command, args });
+        return answer();
+      });
+      return calls;
+    };
+    afterEach(() => clearMocks());
+
+    it("hands a web link to the system's browser through Tauri's opener, and opens no window", async () => {
+      const calls = opener(async () => null);
+      const open = vi.spyOn(window, "open");
+      const before = window.location.href;
+      await openInBrowser(address);
+      await openInBrowser("http://example.com/");
+      expect(calls).toEqual([
+        { command: "plugin:opener|open_url", args: { url: address } },
+        { command: "plugin:opener|open_url", args: { url: "http://example.com/" } },
+      ]);
+      expect(open).not.toHaveBeenCalled();
+      expect(window.location.href).toBe(before);
+      expect(toasts.active()).toBeNull();
+    });
+
+    it("says that it could not when the opener refuses", async () => {
+      opener(() => Promise.reject(new Error("forbidden")));
+      await openInBrowser(address);
+      expect(toasts.active()?.title).toBe("Couldn’t open the link");
+    });
+
+    it("asks nothing for a link that is not http or https, which its capability does not allow", async () => {
+      const calls = opener(async () => null);
+      for (const url of ["mailto:a@b.com", "tel:+15551234567", "file:///etc/passwd", "javascript:alert(1)"]) {
+        toasts.dismiss();
+        await openInBrowser(url);
+        expect(toasts.active()?.title).toBe("Couldn’t open the link");
+      }
+      expect(calls).toEqual([]);
+    });
   });
 
   const clipboard = () => {

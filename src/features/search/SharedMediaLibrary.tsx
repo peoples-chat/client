@@ -522,7 +522,7 @@ function Links({
             </>
           }
           action={{ label: t("search.open-link") }}
-          onConfirm={() => openInBrowser(opening.url)}
+          onConfirm={() => void openInBrowser(opening.url)}
           onClose={() => setOpening(null)}
           data-testid="open-link-dialog"
         />

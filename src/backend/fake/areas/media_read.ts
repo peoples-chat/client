@@ -23,7 +23,8 @@ import type {
   OpenCommandResult,
   OpenResult,
 } from "../../backend";
-import { FAKE_ATTACHMENT_BYTES } from "../attachments";
+import type { RemoteGifLoad } from "../../bindings";
+import { FAKE_ATTACHMENT_BYTES, fakeGif } from "../attachments";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { refused, runtimeError, scopedCommands } from "../scoped";
 
@@ -445,6 +446,24 @@ export const media_read = ((context: FakeContext) => {
         emit("attachmentPermissionChanged", {});
       }
       return ok(null);
+    },
+    /** src-tauri/src/media/giphy.rs: a `.gif` at GIPHY's media hosts, which here is always the same small one. */
+    async remoteGif(url: string) {
+      let address: URL | null = null;
+      try {
+        address = new URL(url);
+      } catch {
+        // Not an address.
+      }
+      const gif =
+        address?.protocol === "https:" &&
+        address.port === "" &&
+        address.username === "" &&
+        address.password === "" &&
+        /^(media\d*|i)\.giphy\.com$/.test(address.hostname) &&
+        /\.gif$/i.test(address.pathname);
+      if (!gif) return ok<RemoteGifLoad>({ type: "unavailable" });
+      return ok<RemoteGifLoad>({ type: "loaded", data: btoa(String.fromCharCode(...fakeGif())) });
     },
   };
 }) satisfies FakeArea;

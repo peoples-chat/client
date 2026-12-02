@@ -3,6 +3,8 @@
 
 pub mod accounts;
 mod bindings;
+#[cfg(test)]
+mod capability_tests;
 pub mod chats;
 mod commands;
 pub mod conversation;
@@ -55,6 +57,12 @@ pub fn run() {
         .plugin(tauri_plugin_phone::init())
         .plugin(tauri_plugin_background::init())
         .plugin(tauri_plugin_share::init())
+        // "Open link". No script of its own: a link opens only through the app's question first.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .manage(plugins::share::PickedFiles::default())
         .manage(plugins::share::IncomingShares::default())
         // Before the setup: a link that starts the app can come first.

@@ -9,8 +9,11 @@ use tauri::State;
 
 use super::messages::for_user;
 use crate::{
+    error::CommandError,
     ids::group_id_from_hex,
     ipc::U64Text,
+    media::giphy::{self, RemoteGifLoad},
+    people::People,
     media::read::{
         AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry, AttachmentHandoffOpening,
         AttachmentHandoffProgress, AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion,
@@ -427,6 +430,17 @@ pub async fn set_media_connectivity(
     Ok(())
 }
 
+/// A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
+/// media/giphy.rs. Needs no key of GIPHY's.
+#[tauri::command]
+#[specta::specta]
+pub async fn remote_gif(
+    url: String,
+    people: State<'_, People>,
+) -> Result<RemoteGifLoad, CommandError> {
+    Ok(giphy::load(people.transport(), &url).await)
+}
+
 area_commands!($ media_read [
     attachment_local_assets,
     request_automatic_attachment,
@@ -448,4 +462,5 @@ area_commands!($ media_read [
     set_media_auto_download,
     reset_media_auto_download,
     set_media_connectivity,
+    remote_gif,
 ]);

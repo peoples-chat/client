@@ -414,6 +414,11 @@ export const commands = {
 	resetMediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("reset_media_auto_download", { scopeId }, options)),
 	/**  The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically. */
 	setMediaConnectivity: (online: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_media_connectivity", { online }, options)),
+	/**
+	 *  A GIF at GIPHY that a message names, fetched by the back end: the web view loads nothing from the network. See
+	 *  media/giphy.rs. Needs no key of GIPHY's.
+	 */
+	remoteGif: (url: string, options?: InvokeOptions) => typedError<RemoteGifLoad, CommandError>(__TAURI_INVOKE("remote_gif", { url }, options)),
 	/**  What the screens refuse before reading a file: sizes and counts. */
 	mediaUploadLimits: (options?: InvokeOptions) => __TAURI_INVOKE<MediaUploadLimits>("media_upload_limits", undefined, options),
 	/**
@@ -5483,6 +5488,15 @@ export type RelayLiveness_Serialize = {
 export type RelayStatus = 
 /**  Not contacted in this run of the app. */
 "unknown" | "connecting" | "connected" | "offline";
+
+/**  What became of a GIF that was asked for. */
+export type RemoteGifLoad = 
+/**  The GIF, in base64. */
+{ type: "loaded"; data: string } | 
+/**  A verdict on the GIF itself: asking again gives the same. */
+{ type: "unavailable" } | 
+/**  The network failed: asking again may work. */
+{ type: "failed" };
 
 /**  One account's signer status. */
 export type RemoteSignerAccountStatus = RemoteSignerAccountStatus_Serialize | RemoteSignerAccountStatus_Deserialize;

@@ -58,6 +58,7 @@ pub(crate) async fn resolve(transport: &Transport, name: &str, domain: &str) -> 
         accept: "application/json",
         timeout: REQUEST_TIMEOUT,
         max_bytes: MAX_DOCUMENT_BYTES,
+        media_types: &[],
     };
     let Ok(document) = transport(request).await else {
         return Resolution::Failed;

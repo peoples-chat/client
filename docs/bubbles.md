@@ -48,8 +48,9 @@ const actions = useMessageActions({ showFailed, showEdits, showReactions });
   in the app; everything else is text. Images are links and never loaded. One of more than 16,384 characters is text.
 - Links are copied from the sheet, by holding them 500 ms, by their menu, with Ctrl or Cmd and C, and by the hidden "Copy Link"
   buttons that screen readers find after the text.
-- Only `openExternal` (`src/backend/external.ts`) leaves the app. In Tauri it does nothing until there is an opener, and the user
-  is told; `window.open` there can replace the app with the page.
+- Only `openExternal` (`src/backend/external.ts`) leaves the app. In Tauri it hands web links (`http`, `https`) to the system's
+  browser through Tauri's opener, whose capability (`src-tauri/capabilities/main.json`) allows nothing else; a mail or phone
+  link says that it could not be opened. `window.open` there can replace the app with the page.
 - The relays an `nprofile` names are dropped.
 - Delivery: `failed` when MDK says why, `sending` while there is no source and nobody confirmed it, else `sent`. What another
   device of the account sent is one's own and `sent`.

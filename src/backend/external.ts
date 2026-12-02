@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { commands } from "./bindings";
 
+/** What the app hands to the system's browser. The window's capability (src-tauri/capabilities/main.json) allows no more. */
+const web = /^https?:\/\//i;
+
 /**
- * Opens `url` outside the app; `false` when it cannot. A plain browser does it in a new window, which is not told where it
- * was opened from. The app has no opener yet, and must not use `window.open`: a web view without windows of its own
- * (Android's) returns itself, and the page would replace the app.
+ * Opens `url` outside the app; `false` when it cannot. The app asks Tauri's opener, which hands it to the system's browser;
+ * it must not use `window.open`: a web view without windows of its own (Android's) returns itself, and the page would
+ * replace the app. A plain browser does it in a new window, which is not told where it was opened from.
  */
-export function openExternal(url: string): boolean {
-  if (isTauri()) return false;
+export async function openExternal(url: string): Promise<boolean> {
+  if (isTauri()) {
+    if (!web.test(url)) return false;
+    return invoke("plugin:opener|open_url", { url }).then(
+      () => true,
+      () => false,
+    );
+  }
   const opened = window.open("about:blank", "_blank");
   if (!opened) return false;
   opened.opener = null;

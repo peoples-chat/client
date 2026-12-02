@@ -16,6 +16,13 @@ it("has the minimum systems of White Noise iOS and of MDK", () => {
   expect(conf.bundle.android.minSdkVersion).toBe(26);
 });
 
+it("lets the web view have files dropped on it: Tauri's own drop handler would take them first", () => {
+  // A drop on a conversation attaches the files (src/features/conversation/attach/useAttachments.tsx).
+  expect(conf.app.windows.map((window: { label: string; dragDropEnabled?: boolean }) => [window.label, window.dragDropEnabled])).toEqual([
+    ["main", false],
+  ]);
+});
+
 it("has its launcher icons, made from design/assets", () => {
   const source = JSON.parse(read("src-tauri/app-icon.json"));
   expect(source.android_fg).toBe("../design/assets/app-icon-android-foreground.svg");

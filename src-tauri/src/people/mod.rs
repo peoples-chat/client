@@ -26,12 +26,10 @@ pub use types::{
 };
 
 pub(crate) use address::image_url;
+pub(crate) use fetch::{FetchError, FetchRequest, Transport};
 pub(crate) use refresh::refresh_profile;
 
-use self::{
-    fetch::{PinnedFetcher, Transport},
-    pictures::Pictures,
-};
+use self::{fetch::PinnedFetcher, pictures::Pictures};
 use crate::{error::CommandError, runtime::AppRuntime, scope::SessionState};
 
 /// The people area's state.
@@ -54,6 +52,11 @@ impl People {
 
     pub(crate) async fn verify(&self, address: &str, account_id_hex: &str) -> Nip05Verification {
         nip05::verify(&self.transport, address, account_id_hex).await
+    }
+
+    /// The fetch from addresses other people chose, which the GIFs at GIPHY share (media/giphy.rs).
+    pub(crate) fn transport(&self) -> &Transport {
+        &self.transport
     }
 
     pub(crate) fn clear_pictures(&self) {

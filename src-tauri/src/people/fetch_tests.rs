@@ -23,6 +23,7 @@ fn request(text: &str) -> FetchRequest {
         accept: "*/*",
         timeout: Duration::from_secs(12),
         max_bytes: 1024,
+        media_types: &[],
     }
 }
 
@@ -39,6 +40,7 @@ fn answer(status: u16, location: Option<&str>) -> Result<FetchResponse, FetchErr
     Ok(FetchResponse {
         status,
         location: location.map(str::to_owned),
+        media_type: Some("text/plain".to_owned()),
         body: b"body".to_vec(),
     })
 }
@@ -211,11 +213,46 @@ async fn what_is_not_a_success_is_an_error() {
     let fetcher = PinnedFetcher::with(resolving(&["8.8.8.8"]), answering(|_| answer(404, None)), 1);
     assert_eq!(
         fetcher.fetch(request("https://cdn.example/a")).await,
-        Err(FetchError::HttpStatus)
+        Err(FetchError::HttpStatus(404))
     );
     assert_eq!(
         fetcher.fetch(request("http://cdn.example/a")).await,
         Err(FetchError::InvalidRequest)
+    );
+}
+
+#[tokio::test]
+async fn a_success_of_a_type_the_request_does_not_take_is_an_error() {
+    let typed = |media_type: Option<&'static str>| {
+        answering(move |_| {
+            Ok(FetchResponse {
+                status: 200,
+                location: None,
+                media_type: media_type.map(str::to_owned),
+                body: b"GIF89a".to_vec(),
+            })
+        })
+    };
+    let gif = FetchRequest {
+        media_types: &["image/gif", "application/octet-stream"],
+        ..request("https://cdn.example/a.gif")
+    };
+    for (media_type, expected) in [
+        (Some("image/gif"), Ok(b"GIF89a".to_vec())),
+        (Some("application/octet-stream"), Ok(b"GIF89a".to_vec())),
+        (Some("text/html"), Err(FetchError::UnsupportedMediaType)),
+        (None, Err(FetchError::UnsupportedMediaType)),
+    ] {
+        let fetcher = PinnedFetcher::with(resolving(&["8.8.8.8"]), typed(media_type), 1);
+        assert_eq!(fetcher.fetch(gif.clone()).await, expected, "{media_type:?}");
+    }
+    // A request that names no type takes any.
+    let fetcher = PinnedFetcher::with(resolving(&["8.8.8.8"]), typed(None), 1);
+    assert!(
+        fetcher
+            .fetch(request("https://cdn.example/a"))
+            .await
+            .is_ok()
     );
 }
 
