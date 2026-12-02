@@ -231,7 +231,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#947** Small fixes from the accounts review
   <br>frontend, M; needs nothing
-- [ ] **#948** dev:ios and plain-launches pass the local relay to the simulator
+- [x] **#948** dev:ios and plain-launches pass the local relay to the simulator
   <br>infra, S; needs nothing
 - [ ] **#949** One owner for the account scope
   <br>frontend, M; needs nothing

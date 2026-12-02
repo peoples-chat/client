@@ -11,13 +11,16 @@ import {
   chooseAndroid,
   chooseSimulator,
   groupMembers,
+  localRelay,
   parseAdbDevices,
   parseArguments,
   parseAvds,
   parseSimulators,
   plan,
   type System,
+  takeRelay,
 } from "../scripts/dev";
+import { launchArguments, simctlEnvironment } from "../scripts/plain-launches";
 import { only } from "../scripts/simulator-only/only";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -59,7 +62,7 @@ const computer = (changes: Partial<System> & { missing?: string[]; output?: Reco
     ...rest,
   };
 };
-const start = (platform: string, device?: string, system = computer(), extra: string[] = []) => plan(platform, device, extra, system);
+const start = (platform: string, device?: string, system = computer(), extra: string[] = [], relay?: string) => plan(platform, device, extra, system, relay);
 
 describe("the simulator", () => {
   const simulators = parseSimulators(usual);
@@ -395,6 +398,20 @@ describe.skipIf(process.platform === "win32")("what Tauri started", () => {
     process.kill(npm, "SIGKILL");
   });
 
+  it("has the variables of the plan, such as the relay for simctl, which with-tools.ts passes on", async () => {
+    const file = (name: string, text: string) => writeFileSync(join(root, name), text);
+    file("node_modules/@tauri-apps/cli/tauri.js", `
+      import { writeFileSync } from "node:fs";
+      writeFileSync("env.json", JSON.stringify(process.env));`);
+    const { env } = await start("ios", undefined, computer({ env: { PATH: "/bin" } }), [], "ws://127.0.0.1:7777");
+    file("relay.js", `
+      import { launch } from "./scripts/dev.ts";
+      process.exit(await launch(import.meta.dirname, { command: ["ios", "dev"], env: { SIMCTL_CHILD_PEOPLES_CHAT_RELAY: ${JSON.stringify(env.SIMCTL_CHILD_PEOPLES_CHAT_RELAY)} } }));`);
+    const { ended } = begin(["relay.js"]);
+    expect(await ended).toEqual([0, null]);
+    expect(JSON.parse(read(join(root, "env.json"))).SIMCTL_CHILD_PEOPLES_CHAT_RELAY).toBe("ws://127.0.0.1:7777");
+  });
+
   it("is told apart from other groups, and the emulator stays", () => {
     const ps = `  10  10 /usr/local/bin/node
   11  10 /bin/sh
@@ -427,4 +444,143 @@ it("docs/development.md names every command and every tool", () => {
   expect(read(".gitignore").split("\n")).toContain("mise.local.toml");
   expect(read("README.md")).toContain("docs/development.md");
   for (const [, path = ""] of docs.matchAll(/\]\(([^)#]+)\)/g)) if (!path.startsWith("http")) expect(existsSync(join("docs", path))).toBe(true);
+});
+
+describe("--relay", () => {
+  const relay = "ws://127.0.0.1:7777";
+
+  it("is a ws:// address on localhost or a loopback address, as the app takes it", () => {
+    for (const local of [relay, "ws://localhost:7777", "ws://[::1]:7777/", "ws://127.0.0.2:7777", " ws://127.0.0.1 "]) {
+      expect(localRelay(local)).toBe(local.trim());
+    }
+  });
+
+  it("is refused when it is anything else, with a message that says why", () => {
+    const cases: [string, string][] = [
+      ["", "is not an address like ws://127.0.0.1:7777"],
+      ["127.0.0.1:7777", "is not an address like ws://127.0.0.1:7777"],
+      ["localhost:7777", "is not a ws:// address"],
+      ["http://127.0.0.1:7777", "is not a ws:// address"],
+      ["wss://127.0.0.1:7777", "is not a ws:// address"],
+      ["wss://relay.example", "is not a ws:// address"],
+      ["ws://relay.example", "is not on this computer"],
+      ["ws://127.0.0.1.example", "is not on this computer"],
+      ["ws://127.0.0.1@relay.example", "is not on this computer"],
+      ["ws://user@127.0.0.1:7777", "is not on this computer"],
+      ["ws://192.168.1.2:7777", "is not on this computer"],
+      ["ws://localhost.example", "is not on this computer"],
+      ["ws://[::ffff:7f00:1]:7777", "is not on this computer"],
+    ];
+    for (const [value, message] of cases) expect(() => localRelay(value), value).toThrow(message);
+  });
+
+  it("is taken out of the arguments wherever it is, with or without =, before the device and Tauri's options", () => {
+    expect(takeRelay([])).toEqual({ relay: undefined, rest: [] });
+    // npm run dev:ios -- --relay ws://127.0.0.1:7777
+    expect(takeRelay(["--relay", relay])).toEqual({ relay, rest: [] });
+    expect(takeRelay([`--relay=${relay}`, "--no-watch"])).toEqual({ relay, rest: ["--no-watch"] });
+    expect(takeRelay(["iPhone 17", "--", "--no-watch", "--relay", relay])).toEqual({ relay, rest: ["iPhone 17", "--", "--no-watch"] });
+    expect(parseArguments(takeRelay(["iPhone 17", "--relay", relay, "--no-watch"]).rest)).toEqual({ device: "iPhone 17", extra: ["--no-watch"] });
+    expect(() => takeRelay(["--relay"])).toThrow("--relay needs an address");
+    expect(() => takeRelay(["--relay", "--no-watch"])).toThrow("--relay needs an address");
+    expect(() => takeRelay(["--relay="])).toThrow("--relay needs an address");
+    expect(() => takeRelay(["--relay", relay, "--relay", "ws://localhost:1"])).toThrow("one relay at a time");
+    expect(() => takeRelay(["--relay", "wss://relay.example"])).toThrow("is not a ws:// address");
+  });
+
+  it("reaches simctl on iOS as SIMCTL_CHILD_PEOPLES_CHAT_RELAY, beside the chosen simulator", async () => {
+    const { command, env, note } = await start("ios", undefined, computer({ env: { PATH: "/bin" } }), ["--no-watch"], relay);
+    expect(command).toEqual(["ios", "dev", "iPhone 18 Pro", "--no-watch"]);
+    expect(env).toEqual({ PC_SIMULATOR: "F", PATH: "/app/scripts/simulator-only:/bin", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: relay });
+    expect(note).toBe(`iPhone 18 Pro (iOS 27.2), F, with the relay ${relay} only`);
+  });
+
+  it("is PEOPLES_CHAT_RELAY on the desktop, and nothing without it", async () => {
+    expect((await start("desktop", undefined, computer(), [], relay)).env).toEqual({ PEOPLES_CHAT_RELAY: relay });
+    expect((await start("desktop")).env).toEqual({});
+    expect((await start("ios", undefined, computer({ env: { PATH: "/bin" } }))).env).not.toHaveProperty("SIMCTL_CHILD_PEOPLES_CHAT_RELAY");
+  });
+
+  it("is refused for a release build, which ignores it, and on Android, where the app cannot read it", async () => {
+    for (const release of ["--release", "-r"]) {
+      await expect(start("ios", undefined, computer(), [release], relay)).rejects.toThrow("a release build ignores it");
+      await expect(start("desktop", undefined, computer(), [release], relay)).rejects.toThrow("a release build ignores it");
+    }
+    await expect(start("android", undefined, computer(), [], relay)).rejects.toThrow("the app cannot read it there");
+  });
+
+  it("is in docs/development.md, for both scripts", () => {
+    const docs = read("docs/development.md");
+    expect(docs).toContain("npm run dev:ios -- --relay ws://127.0.0.1:7777");
+    expect(docs).toContain("node scripts/plain-launches.ts <simulator> --relay ws://127.0.0.1:7777");
+  });
+});
+
+describe("plain-launches.ts", () => {
+  const relay = "ws://127.0.0.1:7777";
+
+  it("takes the simulator, the times, the seconds and --relay", () => {
+    expect(launchArguments(["booted"], {})).toEqual({ simulator: "booted", times: 10, seconds: 5, relay: undefined });
+    expect(launchArguments(["booted", "3", "1", "--relay", relay], {})).toEqual({ simulator: "booted", times: 3, seconds: 1, relay });
+    expect(launchArguments(["--relay", relay, "booted"], {})).toEqual({ simulator: "booted", times: 10, seconds: 5, relay });
+    expect(launchArguments(["booted"], { PEOPLES_CHAT_RELAY: relay })).toEqual({ simulator: "booted", times: 10, seconds: 5, relay });
+    expect(launchArguments(["booted", "--relay", "ws://localhost:1"], { PEOPLES_CHAT_RELAY: relay }).relay).toBe("ws://localhost:1");
+    for (const wrong of [[], ["--relay", relay], ["booted", "x"], ["booted", "1", "2", "3"]]) expect(() => launchArguments(wrong, {}), wrong.join(" ")).toThrow("usage:");
+    expect(() => launchArguments(["booted", "--relay", "ws://192.168.1.2:7777"], {})).toThrow('--relay: "ws://192.168.1.2:7777" is not on this computer');
+    expect(() => launchArguments(["booted"], { PEOPLES_CHAT_RELAY: "wss://relay.example" })).toThrow('PEOPLES_CHAT_RELAY: "wss://relay.example" is not a ws:// address');
+  });
+
+  it("gives simctl the relay and no other SIMCTL_CHILD_ variable", () => {
+    expect(simctlEnvironment({ PATH: "/bin", SIMCTL_CHILD_OTHER: "1", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: "ws://localhost:1" }, relay)).toEqual({ PATH: "/bin", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: relay });
+    expect(simctlEnvironment({ PATH: "/bin", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: relay })).toEqual({ PATH: "/bin" });
+  });
+
+  describe.skipIf(process.platform === "win32")("run against a pretend xcrun", () => {
+    let folder = "";
+    beforeEach(() => {
+      folder = mkdtempSync(join(tmpdir(), "peoples-chat-launches-"));
+      // Records what simctl got, and answers a launch with a process that is up: this test's.
+      writeFileSync(
+        join(folder, "xcrun"),
+        '#!/bin/sh\necho "$* | relay=${SIMCTL_CHILD_PEOPLES_CHAT_RELAY-none} other=${SIMCTL_CHILD_OTHER-none}" >> "$LOG"\nif [ "$2" = launch ]; then echo "chat.peoples.app: $ALIVE"; fi\n',
+        { mode: 0o755 },
+      );
+    });
+    afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+    const run = (args: string[]) => {
+      const { PEOPLES_CHAT_RELAY: _, ...rest } = process.env;
+      const log = join(folder, "log");
+      const result = spawnSync(process.execPath, ["scripts/plain-launches.ts", ...args], {
+        encoding: "utf8",
+        env: { ...rest, PATH: `${folder}:${process.env.PATH}`, LOG: log, ALIVE: String(process.pid), SIMCTL_CHILD_OTHER: "1" },
+      });
+      return { ...result, log: existsSync(log) ? read(log).trim().split("\n") : [] };
+    };
+
+    it("launches with --relay, which reaches simctl as SIMCTL_CHILD_PEOPLES_CHAT_RELAY, and no other such variable", () => {
+      const { status, stdout, log } = run(["SIM", "1", "0", "--relay", relay]);
+      expect(status).toBe(0);
+      expect(stdout).toContain(`relay: ${relay} only`);
+      expect(stdout).toContain("1 of 1 stayed up");
+      expect(log).toEqual([
+        `simctl terminate SIM chat.peoples.app | relay=${relay} other=none`,
+        `simctl launch SIM chat.peoples.app | relay=${relay} other=none`,
+        `simctl terminate SIM chat.peoples.app | relay=${relay} other=none`,
+      ]);
+    });
+
+    it("launches without a relay when none is given", () => {
+      const { status, log } = run(["SIM", "1", "0"]);
+      expect(status).toBe(0);
+      expect(log[1]).toBe("simctl launch SIM chat.peoples.app | relay=none other=none");
+    });
+
+    it("starts nothing when the relay is not on this computer", () => {
+      const { status, stderr, log } = run(["SIM", "1", "0", "--relay", "ws://192.168.1.2:7777"]);
+      expect(status).toBe(2);
+      expect(stderr.trim()).toBe('plain-launches: --relay: "ws://192.168.1.2:7777" is not on this computer. Use localhost or a loopback address, as in ws://127.0.0.1:7777.');
+      expect(log).toEqual([]);
+    });
+  });
 });

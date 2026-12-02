@@ -105,13 +105,27 @@ the dev server through `adb reverse`, over the cable. The debug build refuses a 
 ## Without public relays
 
 The app contacts our relays, and an account made in it is published there. A debug build uses one relay on this computer
-instead when `PEOPLES_CHAT_RELAY` names it:
+instead when `PEOPLES_CHAT_RELAY` names it. `--relay` sets it for you, without a variable in front of the command:
 
 ```sh
 npm run cargo -- run --manifest-path src-tauri/Cargo.toml --example relay          # a relay, until Ctrl-C
-PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 mise run dev:desktop                        # in another terminal
+npm run dev:ios -- --relay ws://127.0.0.1:7777                                     # in another terminal
+npm run dev:desktop -- --relay ws://127.0.0.1:7777
+mise run dev:ios "iPhone 17" -- --relay ws://127.0.0.1:7777 --no-watch
+node scripts/plain-launches.ts <simulator> --relay ws://127.0.0.1:7777             # the installed app, see below
+```
+
+The same by hand:
+
+```sh
+PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 mise run dev:desktop
 SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted chat.peoples.app
 ```
+
+`--relay` takes only `ws://` with `localhost` or a loopback address, and says so before anything starts. On iOS it becomes
+`SIMCTL_CHILD_PEOPLES_CHAT_RELAY` for Tauri, whose `simctl launch` hands it to the app as `PEOPLES_CHAT_RELAY`; on the
+desktop it is `PEOPLES_CHAT_RELAY`. With `--release` it is refused, because a release build ignores it and would use our
+relays, and so it is for `dev:android` (below). `src/dev-command.test.ts` tests it.
 
 - It replaces every relay, the ones profiles are looked up on too, and turns off the media and picture servers.
 - Only `ws://` or `wss://` with `localhost` or a loopback address. With anything else the app ends with a message, rather
@@ -124,8 +138,9 @@ SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted c
   installed. Android starts apps without a variable from outside, so there it does not work.
 - A release build does not look at it. `src-tauri/src/runtime/development.rs` has the rule and its tests.
 
-`node scripts/plain-launches.ts <simulator>` starts the installed app ten times, as a user does, and says whether it stayed
-up. It passes `PEOPLES_CHAT_RELAY` on, and no other variable. Use an account: without one MDK does much less at launch.
+`node scripts/plain-launches.ts <simulator> [times] [seconds] [--relay <address>]` starts the installed app ten times, as a
+user does, and says whether it stayed up. It passes the relay of `--relay` on, else `PEOPLES_CHAT_RELAY` of its own
+environment, checked the same way, and no other variable. Use an account: without one MDK does much less at launch.
 
 ## Where the keys are
 

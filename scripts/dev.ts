@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs the app with live reload: `node scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]`.
+// Runs the app with live reload: `node scripts/dev.ts desktop|ios|android [device] [--relay <address>] [-- arguments for tauri]`.
 // It checks the tools, chooses a device and starts `tauri … dev` through with-tools.ts. See docs/development.md.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -226,19 +226,77 @@ function planAndroid(system: System, device: string | undefined, extra: string[]
   };
 }
 
-export async function plan(platform: string, device: string | undefined, extra: string[], system: System): Promise<Plan> {
+// A relay on this computer
+
+/** The variable a debug build reads (src-tauri/src/runtime/development.rs). simctl passes on those with SIMCTL_CHILD_. */
+export const relayVariable = "PEOPLES_CHAT_RELAY";
+export const simulatorRelayVariable = `SIMCTL_CHILD_${relayVariable}`;
+
+/** A `ws://` address on localhost or a loopback address, as the app takes it; anything else is an error. */
+export function localRelay(text: string, origin = "--relay"): string {
+  const address = text.trim();
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    throw new DevError(`${origin}: "${text}" is not an address like ws://127.0.0.1:7777.`);
+  }
+  if (url.protocol !== "ws:") throw new DevError(`${origin}: "${text}" is not a ws:// address.`);
+  const local = url.hostname === "localhost" || url.hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(url.hostname);
+  if (!local || url.username || url.password) {
+    throw new DevError(`${origin}: "${text}" is not on this computer. Use localhost or a loopback address, as in ws://127.0.0.1:7777.`);
+  }
+  return address;
+}
+
+/** Takes `--relay <address>` or `--relay=<address>` out of the arguments, wherever it is: Tauri has no such option. */
+export function takeRelay(args: string[]): { relay?: string; rest: string[] } {
+  const rest: string[] = [];
+  let relay: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (arg !== "--relay" && !arg.startsWith("--relay=")) {
+      rest.push(arg);
+      continue;
+    }
+    const value = arg === "--relay" ? args[(index += 1)] : arg.slice("--relay=".length);
+    if (value === undefined || value === "" || value.startsWith("-")) throw new DevError("--relay needs an address, as in --relay ws://127.0.0.1:7777.");
+    if (relay !== undefined) throw new DevError("--relay: one relay at a time.");
+    relay = localRelay(value);
+  }
+  return { relay, rest };
+}
+
+/** The variables that bring the relay to the app, on each platform. */
+function relayEnv(platform: string, extra: string[], relay: string | undefined): Record<string, string> {
+  if (relay === undefined) return {};
+  if (extra.includes("--release") || extra.includes("-r")) {
+    throw new DevError("--relay: a release build ignores it, and would use the public relays. Leave out --release.");
+  }
+  if (platform === "android") {
+    throw new DevError("--relay: Android starts apps without a variable from outside, so the app cannot read it there. Use the desktop or the iOS simulator.");
+  }
+  // simctl, which Tauri calls to start the app, passes these on without the prefix.
+  return { [platform === "ios" ? simulatorRelayVariable : relayVariable]: relay };
+}
+
+export async function plan(platform: string, device: string | undefined, extra: string[], system: System, relay?: string): Promise<Plan> {
   let result: Plan;
   if (platform === "desktop") {
     if (device) throw new DevError(`the desktop takes no device, "${device}" is one too many.`);
     checkCommon(system);
-    result = { command: ["dev", ...extra], env: {}, note: "this computer" };
+    result = { command: ["dev", ...extra], env: relayEnv(platform, extra, relay), note: "this computer" };
   } else if (platform === "ios") {
+    const env = relayEnv(platform, extra, relay);
     result = planIos(system, device, extra);
+    result.env = { ...result.env, ...env };
   } else if (platform === "android") {
+    relayEnv(platform, extra, relay);
     result = planAndroid(system, device, extra);
   } else {
-    throw new DevError("usage: node scripts/dev.ts desktop|ios|android [device] [-- arguments for tauri]");
+    throw new DevError("usage: node scripts/dev.ts desktop|ios|android [device] [--relay ws://127.0.0.1:<port>] [-- arguments for tauri]");
   }
+  if (relay !== undefined) result.note += `, with the relay ${relay} only`;
   // Tauri would show whatever answers there, such as the front end of another checkout.
   if (!(await system.portFree(port))) {
     throw new DevError(`port ${port} is in use, probably by another \`npm run dev\`. Stop that one first.`);
@@ -396,8 +454,9 @@ async function main() {
   const [platform = "", ...args] = process.argv.slice(2);
   if (platform === "--guard") return guard();
   const system = thisComputer();
-  const { device, extra } = parseArguments(args);
-  const result = await plan(platform, device, extra, system);
+  const { relay, rest } = takeRelay(args);
+  const { device, extra } = parseArguments(rest);
+  const result = await plan(platform, device, extra, system, relay);
   console.log(`dev: ${platform} on ${result.note}`);
   process.exit(await launch(system.root, result));
 }
