@@ -60,6 +60,33 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Links to people and chats: ours, every Marmot app's, and Nostr's. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="peopleschat" />
+                <data android:scheme="marmot" />
+                <data android:scheme="nostr" />
+            </intent-filter>
+            <!-- On the web. Android opens the app by itself once the domain names it. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="on.peoples.chat"
+                    android:pathPrefix="/npub1"
+                    android:scheme="https" />
+                <data
+                    android:host="on.peoples.chat"
+                    android:pathPrefix="/nprofile1"
+                    android:scheme="https" />
+            </intent-filter>
         </activity>
 
         <provider

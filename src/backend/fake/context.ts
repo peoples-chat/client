@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakePhone } from "./areas/phone";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
@@ -28,6 +29,8 @@ export interface FakeContext {
   storage: FakeStorageState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
+  /** The phone it runs on; `null` is a computer. */
+  phone: FakePhone | null;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

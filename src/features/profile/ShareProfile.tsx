@@ -11,6 +11,7 @@ import { useT, userFacingError } from "../../i18n";
 import { Button, ConfirmDialog, ErrorState, Icon, LoadingState, Sheet } from "../../ui";
 import { useChatScope } from "../chats/useChats";
 import { profileNpub } from "../conversation/messages/bech32";
+import { ScanButton, useScanner } from "../lock/scanner/Scanner";
 import { NewChatButton, type NewChatSheetProps } from "../people/NewChat";
 import { usableName } from "../people/identity";
 import { nameOf } from "../settings/account/rules";
@@ -82,13 +83,13 @@ export function ShareProfileSheet({ onClose }: { onClose: () => void }) {
         {state.status === "failed" && (
           <ErrorState title={t("profile.load-failed")} message={userFacingError(state.error)} onRetry={reload} />
         )}
-        {state.status === "ready" && state.active && <OwnCode key={state.active.label} account={state.active} />}
+        {state.status === "ready" && state.active && <OwnCode key={state.active.label} account={state.active} onClose={onClose} />}
       </div>
     </Sheet>
   );
 }
 
-function OwnCode({ account }: { account: AccountItem }) {
+function OwnCode({ account, onClose }: { account: AccountItem; onClose: () => void }) {
   const backend = useBackend();
   const scope = useChatScope();
   // The picture and the address come when they are there; the code does not wait for them.
@@ -108,6 +109,7 @@ function OwnCode({ account }: { account: AccountItem }) {
       />
       {/* Without a key there is nothing to show or to share. */}
       {npub && <CodeToShow npub={npub} name={name} />}
+      <ScanButton onLeft={onClose} />
     </>
   );
 }
@@ -176,12 +178,14 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
   const [showing, setShowing] = useState(false);
   const own = accounts.find(({ accountRef }) => accountRef === activeAccountRef)?.accountIdHex;
   const npub = own ? profileNpub(own) : null;
+  // New chat is closed by being another one.
+  const [visit, setVisit] = useState(0);
+  const scanner = useScanner(() => setVisit((count) => count + 1));
+  const sharing = npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub) } : {};
   return (
     <>
-      <NewChatButton
-        Flow={Flow}
-        actions={npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub) } : undefined}
-      />
+      <NewChatButton key={visit} Flow={Flow} actions={{ ...sharing, scan: scanner?.open }} />
+      {scanner?.scanner}
       {showing && <ShareProfileSheet onClose={() => setShowing(false)} />}
     </>
   );

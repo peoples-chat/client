@@ -29,6 +29,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/subscriptions/`, `src-tauri/src/scope/` | Live data and the active account's lifetime, see [subscriptions.md](subscriptions.md) |
 | `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: see [runtime.md](runtime.md) |
 | `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
+| `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
 | `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
 | `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |

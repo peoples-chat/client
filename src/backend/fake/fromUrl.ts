@@ -6,12 +6,15 @@
 // Each can be repeated, and lasts until the page is opened without it. And:
 //   /?new                                  a new install: no accounts, and no chats in those that are made
 import { type CommandError, type CommandName, errorCodes, type FallibleCommandName } from "../backend";
-import { createFakeBackend, type FakeBackend } from ".";
+//   /?phone                                an iPhone; /?phone=android an Android phone
+import { createFakeBackend, type FakeBackend, fakePhone } from ".";
 
 export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
   const params = new URLSearchParams(search);
   const isNew = params.has("new");
-  const backend = given ?? createFakeBackend({}, isNew ? { seedChats: () => [] } : {});
+  const android = { system: "android", biometry: "none" } as const;
+  const phone = params.has("phone") ? fakePhone(params.get("phone") === "android" ? android : {}) : null;
+  const backend = given ?? createFakeBackend({}, { phone, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);

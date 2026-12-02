@@ -4775,6 +4775,7 @@ dependencies = [
  "storage-sqlite",
  "tauri",
  "tauri-build",
+ "tauri-plugin-phone",
  "tauri-plugin-push",
  "tauri-specta",
  "tempfile",
@@ -6547,6 +6548,17 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-phone"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "specta",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

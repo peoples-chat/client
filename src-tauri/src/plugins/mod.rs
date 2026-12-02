@@ -2,3 +2,4 @@
 //! What talks to the phone's system. One folder each.
 
 pub(crate) mod lifecycle;
+pub(crate) mod phone;

@@ -552,6 +552,24 @@ export const commands = {
 	requestAvatarAssets: (scopeId: U64Text, targets: string[], options?: InvokeOptions) => typedError<AvatarAsset_Serialize[], OpenError>(__TAURI_INVOKE("request_avatar_assets", { scopeId, targets }, options)),
 	/**  Forgets the pictures MDK keeps for the account, and the profile pictures in memory. */
 	clearAvatarCache: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("clear_avatar_cache", { scopeId }, options)),
+	/**  The phone's system; none on a desktop system, which has no lock and no scanner. */
+	phoneSystem: (options?: InvokeOptions) => __TAURI_INVOKE<PhoneSystem | null>("phone_system", undefined, options),
+	/**  Whether the phone can authenticate its owner; none when it did not say. A desktop system cannot. */
+	lockCapability: (options?: InvokeOptions) => __TAURI_INVOKE<LockCapability | null>("lock_capability", undefined, options),
+	/**  Asks the owner to prove who they are, with the phone's own prompt. False when they did not. */
+	authenticateOwner: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("authenticate_owner", { reason }, options),
+	/**  What is to be kept from sight from now on. False when the system was not told. */
+	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
+	/**  The page shows what it may show since the change that `cover` names, so the app's cover can go. */
+	releaseCover: (cover: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("release_cover", { cover }, options),
+	/**  Whether the app may use the camera, as far as the system says before it is used. */
+	cameraAccess: (options?: InvokeOptions) => __TAURI_INVOKE<CameraAccess>("camera_access", undefined, options),
+	/**  Opens the system's settings of the app. False when that failed. */
+	openAppSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_app_settings", undefined, options),
+	/**  The link the system opened the app with, once. `linkOpened` says there is one. */
+	takeOpenedLink: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("take_opened_link", undefined, options),
+	/**  The signed-in accounts that have a chat, by the names commands take. */
+	accountsHoldingChat: (groupIdHex: string, options?: InvokeOptions) => typedError<string[], OpenError>(__TAURI_INVOKE("accounts_holding_chat", { groupIdHex }, options)),
 	/**
 	 *  Asks a group. 2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future, at most 30 days ahead.
 	 *  `messageTags` are others, such as a reply's `e`: at most 32 with the poll's own, which they cannot be.
@@ -679,10 +697,12 @@ export const events = {
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
+	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
+	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 };
 
 /* Constants */
@@ -1293,6 +1313,11 @@ export type BegunOnboarding_Serialize = {
 	snapshot: OnboardingSnapshot_Serialize | null,
 };
 
+/**  What the phone recognises its owner by. */
+export type Biometry = 
+/**  A passcode only, or Android, which does not say. */
+"none" | "faceId" | "touchId" | "opticId";
+
 /**  The whole list. A higher revision replaces it. */
 export type BlockListSnapshot = {
 	revision: U64Text,
@@ -1338,6 +1363,11 @@ export type CachedIdentity_Serialize = {
 	/**  The profile's picture, when its address may be fetched from. */
 	pictureUrl: string | null,
 };
+
+/**  Whether the app may use the camera. */
+export type CameraAccess = "granted" | "notDetermined" | "denied" | 
+/**  By the phone's administrator or parental controls: the user cannot change it. */
+"restricted";
 
 /**  A sign-in that was cancelled. */
 export type CancelledOnboarding = {
@@ -3387,6 +3417,9 @@ export type KnownPerson_Serialize = {
 	pictureUrl: string | null,
 };
 
+/**  The system opened the app with a link. `takeOpenedLink` has it. */
+export type LinkOpened = Record<string, never>;
+
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
 
 export type LocalCleanupReport_Deserialize = {
@@ -3416,6 +3449,12 @@ export type LocalSendStatus = { type: "queued" } |
 { type: "engineOwned" } | { type: "completed"; summary: SendSummary } | 
 /**  It failed before the engine had it. Sending it again takes a new token. */
 { type: "rejected" };
+
+export type LockCapability = {
+	/**  Whether the owner can be authenticated: by biometrics or the phone's own passcode. */
+	available: boolean,
+	biometry: Biometry,
+};
 
 export type MarkdownAlignment = "none" | "left" | "center" | "right";
 
@@ -4051,6 +4090,9 @@ export type PersonProfile_Serialize = {
 	website: string | null,
 };
 
+/**  A phone's system. */
+export type PhoneSystem = "ios" | "android";
+
 export type PollOptionResult = {
 	id: string,
 	label: string,
@@ -4537,6 +4579,24 @@ export type RuntimeState_Serialize = {
 	error: RuntimeError | null,
 };
 
+/**  The app came or went. */
+export type SceneChange = {
+	phase: ScenePhase,
+	/**  When it happened, in Unix milliseconds. It can be heard of much later, when the app runs again. */
+	atMs: number,
+	/**  Names the cover of this change, for `release_cover`. */
+	cover: number,
+};
+
+export type ScenePhase = "active" | 
+/**  On the screen but not in use: a system alert, the app switcher. */
+"inactive" | "background";
+
+/**  The app came or went, on a phone. */
+export type ScenePhaseChanged = {
+	change: SceneChange,
+};
+
 export type ScopeError = {
 	code: ScopeErrorCode,
 };
@@ -4544,6 +4604,16 @@ export type ScopeError = {
 export type ScopeErrorCode = 
 /**  The account is no longer the active one, or another switch came in between. Do not try again. */
 "scopeClosed";
+
+/**  What is to be kept from sight. */
+export type ScreenPrivacy = {
+	/**  In the app switcher and in recordings. */
+	hideContent: boolean,
+	/**  The app lock is on: the app is covered while it is not in use, and until `release_cover`. */
+	lock: boolean,
+	/**  The lock screen is shown. */
+	locked: boolean,
+};
 
 /**  A private key, raw or encrypted. Show it for a moment and let go of it. */
 export type SecretText = string;

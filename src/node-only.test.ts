@@ -62,6 +62,7 @@ describe("package-lock.json", () => {
       "@types/react-dom": "19.3.0",
       "@vitejs/plugin-react": "6.3.0",
       jsdom: "31.0.1",
+      jsqr: "1.4.0",
       react: "19.3.1",
       "react-dom": "19.3.1",
       typescript: "7.0.2",

@@ -58,6 +58,7 @@ areas! {
     notifications,
     onboarding,
     people,
+    phone,
     polls,
     safety,
     stickers,

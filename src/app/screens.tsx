@@ -5,6 +5,7 @@ import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
+import { PhoneOverlay } from "../features/lock/PhoneOverlay";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
@@ -88,7 +89,12 @@ export const appScreens: Screens = {
   Onboarding,
   ProfileSelection,
   Profile: ProfileSheet,
-  Overlay:AccountOverlay,
+  Overlay: () => (
+    <>
+      <AccountOverlay />
+      <PhoneOverlay />
+    </>
+  ),
   sections: {
     chats: { List: ChatList, ListActions: NewChatActionsButton, Pane: ChatPane, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },

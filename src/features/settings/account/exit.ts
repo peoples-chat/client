@@ -13,6 +13,7 @@ import { useBackend } from "../../../backend/context";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
+import { appLockOf } from "../../lock/appLock";
 import { clearNicknames } from "../../profile/nicknames";
 import { setDensity } from "./density";
 import { canErase, nameOf } from "./rules";
@@ -211,6 +212,7 @@ export function createAccountExit({
         themeStore.resetToDefaults();
         setLanguage("system");
         setDensity("standard");
+        appLockOf(backend).reset();
         clearPreferences([erasurePendingKey]);
         returnsToSettings = false;
         await session.refreshAccounts();

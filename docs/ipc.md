@@ -30,6 +30,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
 | `people` | `normalizeMemberRef(memberRef)`, search, the directory, profiles, follows, avatars: see [people.md](people.md) |
 | `network` | Relay lists, relay connections, key packages: see [network.md](network.md) |
+| `phone` | The lock, screen privacy, the camera's permission, opened links: see [phone](../plugins/phone/README.md) |
 | `safety` | Blocks, reports, notices, the diagnostics consent: see [safety.md](safety.md) |
 | `storage` | The space attachments take: see [storage.md](storage.md) |
 | `subscriptions` | `activateAccountScope(accountRef)`, `deactivateAccountScope()`, `closeSubscription(subId)`, `ackSubscription(subId)`: see [subscriptions.md](subscriptions.md) |
@@ -47,6 +48,7 @@ main thread.
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
 | `attachmentPermissionChanged` | `{}` | What may be downloaded automatically changed: see [attachments.md](attachments.md) |
 | `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
+| `linkOpened`, `scenePhaseChanged` | `{}`, `{ change }` | On phones: see [phone](../plugins/phone/README.md) |
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | Messages disappeared: see [mutations.md](mutations.md) |
 | `pushRegistrationFailed`, `pushStatusChanged` | `{}` | See [push](../plugins/push/README.md) |
 | `runtimeStateChanged` | `{ state }` | The runtime's state changed: see [runtime.md](runtime.md) |

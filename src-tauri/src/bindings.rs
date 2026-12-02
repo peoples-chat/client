@@ -32,6 +32,8 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             accounts::AccountsChanged,
             accounts::AccountScopeChanged,
             events::AppFocusChanged,
+            events::LinkOpened,
+            events::ScenePhaseChanged,
             media::read::AttachmentPermissionChanged,
             groups::lifecycle::events::GroupNoticeRaised,
             groups::lifecycle::events::GroupStateUpdated,

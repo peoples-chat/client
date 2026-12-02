@@ -55,6 +55,11 @@ targets:
         # Read at run time to find the container the app and its extension share, as in Shared/AppContainerConfig.swift.
         AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
         CFBundleDisplayName: $(PC_DISPLAY_NAME)
+        # The links that open the app: ours, every Marmot app's, and Nostr's.
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: chat.peoples.app
+            CFBundleURLSchemes: [peopleschat, marmot, nostr]
         LSApplicationCategoryType: public.app-category.social-networking
         LSRequiresIPhoneOS: true
         NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes and take photos and videos for encrypted chats.

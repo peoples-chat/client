@@ -6,6 +6,7 @@ import { useT, userFacingError } from "../../../i18n";
 import { PaneHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
 import { ErrorState, Icon, ListRow, LoadingState } from "../../../ui";
+import { usePhoneSystem } from "../../lock/phoneSystem";
 import { ShareProfileSheet } from "../../profile/ShareProfile";
 import { useAccountExit } from "./exit";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
@@ -22,13 +23,14 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
   const { navigation } = useApp();
   const { items } = useNavigation();
   const { columns } = useLayout();
+  const phone = usePhoneSystem() !== null;
   // A desktop opens the first page by itself.
   const open = items.settings ?? (columns === 2 ? firstPage : null);
   return (
     <div className="settings-home" data-testid="settings-home">
       <Profile saysTrouble={columns === 1 || open !== "account"} />
       <nav aria-label={t("accountSettings.pages")} className="settings-pages">
-        {settingsPages.map(({ id, icon, label }) => (
+        {settingsPages.filter((page) => !page.phone || phone).map(({ id, icon, label }) => (
           <ListRow
             key={id}
             icon={icon}

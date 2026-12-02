@@ -19,6 +19,7 @@ import { network } from "./network";
 import { notifications } from "./notifications";
 import { onboarding } from "./onboarding";
 import { people } from "./people";
+import { phone } from "./phone";
 import { polls } from "./polls";
 import { safety } from "./safety";
 import { stickers } from "./stickers";
@@ -43,6 +44,7 @@ const areas = {
   notifications,
   onboarding,
   people,
+  phone,
   polls,
   safety,
   stickers,

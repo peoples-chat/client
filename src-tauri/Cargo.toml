@@ -40,6 +40,8 @@ specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 # Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
 storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 tauri = { version = "2", features = [] }
+# The app lock, screen privacy and camera access on phones: see plugins/phone/README.md.
+tauri-plugin-phone = { path = "../plugins/phone" }
 # Only with the feature `push`: see docs/push.md.
 tauri-plugin-push = { path = "../plugins/push", optional = true }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }

@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// A computer, as the browser it runs in is; with `phone` the phone that a test or the address (fromUrl.ts) asks for.
+import type { Biometry, CameraAccess, PhoneSystem, ScreenPrivacy } from "../../backend";
+import { type FakeArea, type FakeContext, ok } from "../context";
+
+export interface FakePhone {
+  system: PhoneSystem;
+  /** Whether it has a passcode; `null`: it does not answer. */
+  passcode: boolean | null;
+  biometry: Biometry;
+  /** What its owner does when asked to prove who they are. */
+  owner: "confirms" | "cancels";
+  camera: CameraAccess;
+  /** Whether the system's settings can be opened. */
+  settings: boolean;
+  /** The link that waits. */
+  link: string | null;
+  /** What is to be kept from sight, as it was last told. */
+  privacy: ScreenPrivacy | null;
+}
+
+export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
+  system: "ios",
+  passcode: true,
+  biometry: "faceId",
+  owner: "confirms",
+  camera: "notDetermined",
+  settings: true,
+  link: null,
+  privacy: null,
+  ...changes,
+});
+
+export const phone = (({ accounts, seedChats, phone: own }: FakeContext) => ({
+  phoneSystem: async () => own?.system ?? null,
+  lockCapability: async () => {
+    if (!own) return { available: false, biometry: "none" as const };
+    return own.passcode === null ? null : { available: own.passcode, biometry: own.biometry };
+  },
+  authenticateOwner: async () => own?.owner === "confirms",
+  setScreenPrivacy: async (privacy: ScreenPrivacy) => {
+    if (own) own.privacy = privacy;
+    return own !== null;
+  },
+  releaseCover: async () => {},
+  cameraAccess: async () => own?.camera ?? "notDetermined",
+  openAppSettings: async () => own?.settings ?? false,
+  takeOpenedLink: async () => {
+    const link = own?.link ?? null;
+    if (own) own.link = null;
+    return link;
+  },
+  accountsHoldingChat: async (groupIdHex: string) => {
+    const has = (accountIdHex: string) => seedChats(accountIdHex).some(({ row }) => row.groupIdHex === groupIdHex.toLowerCase());
+    const signedIn = accounts.list().accounts.filter((account) => !account.signedOut);
+    return ok(signedIn.filter(({ accountIdHex }) => has(accountIdHex)).map(({ label }) => label));
+  },
+})) satisfies FakeArea;

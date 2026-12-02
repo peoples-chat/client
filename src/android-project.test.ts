@@ -193,10 +193,16 @@ describe("components", () => {
     expect(paths.map((path) => [path.tagName, path.getAttribute("path")])).toEqual([["external-files-path", "Pictures/"]]);
   });
 
-  it("open once, from the launcher, and not on televisions", () => {
+  it("open once, from the launcher and from links, and not on televisions", () => {
     expect(attribute(activity, "launchMode")).toBe("singleTask");
-    expect(names(activity, "action")).toEqual(["android.intent.action.MAIN"]);
-    expect(names(activity, "category")).toEqual(["android.intent.category.LAUNCHER"]);
+    const [launcher, ...links] = all(activity, "intent-filter");
+    expect(names(launcher!, "action")).toEqual(["android.intent.action.MAIN"]);
+    expect(names(launcher!, "category")).toEqual(["android.intent.category.LAUNCHER"]);
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(names(link, "action")).toEqual(["android.intent.action.VIEW"]);
+      expect(names(link, "category")).toEqual(["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]);
+    }
   });
 
   it("keep the page when the device turns, folds, or changes theme or language", () => {

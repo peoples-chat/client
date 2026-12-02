@@ -31,6 +31,7 @@ import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fakeAccount } from "./accounts";
+export { fakePhone } from "./areas/phone";
 export { fail, ok } from "./context";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
@@ -69,7 +70,7 @@ type Call = (...args: unknown[]) => Promise<unknown>;
 
 export function createFakeBackend(
   overrides: Partial<Commands> = {},
-  { seedChats = usualChats }: { seedChats?: FakeContext["seedChats"] } = {},
+  { seedChats = usualChats, phone = null }: Partial<Pick<FakeContext, "seedChats" | "phone">> = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const calls = new Map<CommandName, unknown[][]>();
@@ -126,6 +127,7 @@ export function createFakeBackend(
     network,
     storage,
     installs,
+    phone,
     seedChats,
   };
   const commands = Object.fromEntries(

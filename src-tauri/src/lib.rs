@@ -41,7 +41,10 @@ use crate::events::AppFocusChanged;
 pub fn run() {
     executor::install();
     let bindings = bindings::builder();
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_phone::init())
+        // Before the setup: a link that starts the app can come first.
+        .manage(plugins::phone::OpenedLink::default());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
@@ -57,6 +60,7 @@ pub fn run() {
             let host = smoke::start(app.handle()).unwrap_or(host);
             runtime::launch::launch(app.handle(), host);
             plugins::lifecycle::launch(app.handle());
+            plugins::phone::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());
@@ -82,9 +86,14 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("start peoples.chat")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                runtime::launch::exit(app);
+        .run(|app, event| match event {
+            tauri::RunEvent::Exit => runtime::launch::exit(app),
+            #[cfg(mobile)]
+            tauri::RunEvent::Opened { urls } => {
+                if let Some(url) = urls.into_iter().next_back() {
+                    plugins::phone::opened(app, url.into());
+                }
             }
+            _ => {}
         });
 }

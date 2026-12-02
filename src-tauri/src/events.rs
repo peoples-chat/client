@@ -11,3 +11,15 @@ use tauri_specta::Event;
 pub struct AppFocusChanged {
     pub focused: bool,
 }
+
+/// The system opened the app with a link. `takeOpenedLink` has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkOpened {}
+
+/// The app came or went, on a phone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenePhaseChanged {
+    pub change: tauri_plugin_phone::SceneChange,
+}
