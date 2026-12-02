@@ -182,9 +182,33 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#922** End-to-end tests: two apps talking over a real relay
   <br>infra, M; needs nothing
 - [ ] **#923** End-to-end scenarios for every migrated feature
-  <br>infra, M; needs #922
+  <br>infra, M; needs #922 #925
 - [ ] **#924** Add members to an existing group
   <br>frontend, M; needs nothing
+- [ ] **#925** The conversation screen in the app
+  <br>frontend, M; needs nothing
+- [ ] **#926** Shared media and in-chat search reachable
+  <br>frontend, M; needs #925
+- [ ] **#927** One search on the chat list, readable colours
+  <br>frontend, M; needs nothing
+- [ ] **#928** Android back closes sheets, dialogs and viewers first
+  <br>frontend, M; needs nothing
+- [ ] **#929** Phones: on-screen keyboard and theme in the native chrome
+  <br>mobile, M; needs #925
+- [ ] **#930** Settings: consistent wording, icons and layout
+  <br>frontend, M; needs nothing
+- [ ] **#931** Small component fixes from the design review
+  <br>frontend, M; needs nothing
+- [ ] **#932** Android: keep the shared runtime alive past the activity
+  <br>mobile, M; needs nothing
+- [ ] **#933** Connectivity recovery on desktop and iOS
+  <br>rust-core, M; needs nothing
+- [ ] **#934** Attachment sources without web-view file paths
+  <br>rust-core, M; needs nothing
+- [ ] **#935** Runtime owner hardening
+  <br>rust-core, M; needs nothing
+- [ ] **#936** Small privacy and correctness fixes in the back end
+  <br>rust-core, M; needs nothing
 
 ## Later, not planned yet
 
