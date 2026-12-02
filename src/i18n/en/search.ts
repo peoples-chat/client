@@ -1,3 +1,63 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Search and shared media.
-export const search = {} as const;
+// Search and shared media. Wording from whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationSearchBar.swift,
+// whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarGlobalSearchView.swift and
+// whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryView.swift
+export const search = {
+  // In a conversation
+  "in-chat": "Search messages",
+  previous: "Previous match",
+  next: "Next match",
+  close: "Close",
+  position: "{position} of {count}",
+  searching: "Searching…",
+  failed: "Search failed",
+  matches: { one: "{count} match", other: "{count} matches" },
+  "no-matches": "No matches",
+
+  // All messages
+  all: "Search all messages",
+  "all-prompt": "Search message history",
+  "find-title": "Find a message",
+  "find-hint": "Results include the newest 50 matches from your visible chats.",
+  "searching-all": "Searching message history…",
+  "try-again": "Try Again",
+  "no-messages": "No messages found",
+  "no-messages-hint": "Try different words or check another account.",
+  "results-label": "Messages that match",
+  chats: "Chats",
+  messages: "Messages",
+  "message-unavailable": "The selected message is no longer available.",
+  "result-label": "{chat}, {sender}, {time}: {text}",
+
+  // Shared media
+  "shared-media": "Shared Media",
+  "open-shared-media": "View Shared Media",
+  "media-type": "Shared media type",
+  media: "Media",
+  voice: "Voice",
+  files: "Files",
+  links: "Links",
+  refresh: "Refresh",
+  "load-more": "Load more",
+  "media-unavailable": "Shared media unavailable",
+  "media-load-failed": "Couldn't load shared media.",
+  "links-load-failed": "Couldn't load links.",
+  "no-visual-loaded": "No photos or videos in loaded messages",
+  "no-visual": "No photos or videos",
+  "no-voice-loaded": "No audio in loaded messages",
+  "no-voice": "No voice messages",
+  "no-files-loaded": "No files in loaded messages",
+  "no-files": "No files",
+  "no-links": "No links yet",
+  "voice-message": "Voice message",
+  attachment: "Attachment",
+  subtitle: "{type} · {time}",
+  recent: "Recent",
+  "go-to-message": "Go to message: {name}",
+  "open-link": "Open Link",
+  "open-link-title": "Open this link?",
+  "idn-warning": "This address uses international characters and may be misleading.",
+  "links-truncated": "Links come from the most recent {count} messages.",
+  "load-thumbnail": "Load {name}",
+  "retry-thumbnail": "Try {name} again",
+} as const;

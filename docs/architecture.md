@@ -20,6 +20,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/conversation/messages/` | The bubbles and system lines, see [bubbles.md](bubbles.md) |
 | `src/features/conversation/actions/` | What can be done with a message, see [message-actions.md](message-actions.md) |
 | `src/features/polls/` | Polls: asking, voting, who voted, see [polls.md](polls.md) |
+| `src/features/search/` | Search in a conversation and of all messages, shared media, see [search.md](search.md) |
 | `src/features/media/` | Pictures, albums, films, GIFs and files in bubbles, and the viewer, see [media.md](media.md) |
 | `src/features/emoji/` | The emoji picker, stickers, sticker packs, emoji sets and custom emoji, see [emoji.md](emoji.md) |
 | `src/features/settings/account/` | Settings home, account and appearance, see [account-settings.md](account-settings.md) |

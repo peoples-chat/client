@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/241/${name}-${project.name}.png` });
+
+test.use({ timezoneId: "UTC", locale: "en-US" });
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-11-18T14:08:00Z"));
+});
+
+const open = (page: Page, query = "") => page.goto(`/tests/browser/search/index.html?${query}`);
+
+/** Nothing is wider or higher than the screen. */
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+}
+
+async function openChat(page: Page, title: string) {
+  await page.getByRole("button", { name: new RegExp(`^${title}`) }).first().click();
+  await expect(page.getByTestId("timeline-row").first()).toBeVisible();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("searching all messages", async ({ page }, testInfo) => {
+  await open(page);
+  await page.getByRole("button", { name: "Search all messages" }).click();
+  const dialog = page.getByRole("dialog", { name: "Search all messages" });
+  const field = dialog.getByRole("searchbox", { name: "Search message history" });
+  await expect(field).toBeFocused();
+  await expect(dialog.getByTestId("global-search-idle")).toContainText("Find a message");
+  await fits(page);
+  await shot(page, "all-idle", testInfo);
+
+  await field.fill("everything");
+  await expect(dialog.getByTestId("global-search-results")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Messages", exact: true })).toBeVisible();
+  await expect(dialog.getByTestId(/^global-search-result-/)).toHaveCount(1);
+  await expect(dialog.getByTestId(/^global-search-result-/).first()).toContainText("Old flat");
+  await expect(dialog.locator(".search-mark")).toHaveText("everything");
+  await expect(dialog).toContainText("1 match");
+
+  await field.fill("Book");
+  await expect(dialog.getByTestId("global-search-chats")).toContainText("Book club");
+  await field.fill("morning");
+  await expect(dialog.getByTestId(/^global-search-result-/).first()).toBeVisible();
+  await fits(page);
+  await shot(page, "all-results", testInfo);
+
+  await field.fill("zebra");
+  await expect(dialog.getByTestId("global-search-empty")).toContainText("No messages found");
+  await shot(page, "all-empty", testInfo);
+
+  await field.fill("e");
+  await expect(dialog.getByTestId("global-search-truncated")).toBeVisible();
+  await expect(dialog).toContainText("50 matches");
+});
+
+test("a result opens its chat at the message, with the same search", async ({ page }, testInfo) => {
+  await open(page);
+  await page.getByRole("button", { name: "Search all messages" }).click();
+  const field = page.getByRole("searchbox", { name: "Search message history" });
+  await field.fill("plan");
+  await expect(page.getByTestId(/^global-search-result-/).first()).toBeVisible();
+  await field.press("ArrowDown");
+  await field.press("ArrowDown");
+  const chosen = page.locator('[data-testid^="global-search-result-"][aria-current="true"]');
+  await expect(chosen).toHaveCount(1);
+  const messageId = ((await chosen.getAttribute("data-testid")) ?? "").replace("global-search-result-", "");
+  await field.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByTestId("conversation-search")).toBeVisible();
+  await expect(page.getByTestId("conversation-search-field")).toHaveValue("plan");
+  await expect(page.getByTestId("conversation-search-status")).toHaveText(/^\d+ of \d+$/);
+  await expect(page.locator(`[data-message-id="${messageId}"]`)).toBeInViewport();
+  await shot(page, "all-opened", testInfo);
+});
+
+test("searching all messages while it searches, and when it fails", async ({ page }, testInfo) => {
+  await open(page, "hold=timelineMessages");
+  await page.getByRole("button", { name: "Search all messages" }).click();
+  await page.getByRole("searchbox", { name: "Search message history" }).fill("plan");
+  await expect(page.getByTestId("global-search-searching")).toContainText("Searching message history…");
+  await shot(page, "all-searching", testInfo);
+
+  await open(page, "fail=timelineMessages:StorageBusy");
+  await page.getByRole("button", { name: "Search all messages" }).click();
+  await page.getByRole("searchbox", { name: "Search message history" }).fill("plan");
+  const failed = page.getByTestId("global-search-failed");
+  await expect(failed).toContainText("Search failed");
+  await expect(failed.getByRole("button", { name: "Try Again" })).toBeVisible();
+  await fits(page);
+  await shot(page, "all-failed", testInfo);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("searching in a conversation", async ({ page }, testInfo) => {
+  await open(page);
+  await openChat(page, "Weekend trip");
+  await page.getByRole("button", { name: "Search messages" }).click();
+  const field = page.getByRole("searchbox", { name: "Search messages" });
+  await expect(field).toBeFocused();
+  await field.fill("plan");
+  const status = page.getByTestId("conversation-search-status");
+  await expect(status).toHaveText("1 of 43");
+  await expect(page.getByTestId("conversation-search-next")).toBeDisabled();
+  const highlighted = () => page.evaluate(() => CSS.highlights.get("search-match")?.size ?? 0);
+  await expect.poll(highlighted).toBe(1);
+
+  await field.press("ArrowUp");
+  await expect(status).toHaveText("2 of 43");
+  await page.getByRole("button", { name: "Previous match" }).click();
+  await expect(status).toHaveText("3 of 43");
+  await page.getByRole("button", { name: "Next match" }).click();
+  await expect(status).toHaveText("2 of 43");
+  await expect.poll(highlighted).toBe(1);
+  await fits(page);
+  await shot(page, "conversation-search", testInfo);
+
+  // The order a keyboard goes through it.
+  await field.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Previous match" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Next match" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+
+  await field.fill("zebra");
+  await expect(status).toHaveText("No matches");
+  await shot(page, "conversation-search-none", testInfo);
+
+  await field.press("Escape");
+  await expect(field).toHaveValue("");
+  await field.press("Escape");
+  await expect(page.getByTestId("conversation-search")).toHaveCount(0);
+});
+
+test("searching in a conversation while it reads, and when it cannot", async ({ page }, testInfo) => {
+  await open(page, "hold=timelineMessages");
+  await openChat(page, "Weekend trip");
+  await page.getByRole("button", { name: "Search messages" }).click();
+  await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
+  await expect(page.getByTestId("conversation-search-status")).toHaveText("Searching…");
+  await shot(page, "conversation-search-reading", testInfo);
+
+  await open(page, "fail=timelineMessages:StorageBusy");
+  await openChat(page, "Weekend trip");
+  await page.getByRole("button", { name: "Search messages" }).click();
+  await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
+  await expect(page.getByTestId("conversation-search-status")).toHaveText("Search failed");
+  await shot(page, "conversation-search-failed", testInfo);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+async function openLibrary(page: Page, query = "media") {
+  await open(page, query);
+  await openChat(page, "Book club");
+  await page.getByRole("button", { name: "View Shared Media" }).click();
+  await expect(page.getByRole("heading", { name: "Shared Media", exact: true })).toBeVisible();
+}
+
+test("the shared media library", async ({ page }, testInfo) => {
+  await openLibrary(page);
+  const kinds = page.getByRole("group", { name: "Shared media type" });
+  await expect(kinds.getByRole("button", { name: "Media" })).toHaveAttribute("aria-pressed", "true");
+  const months = page.locator(".shared-media-month");
+  await expect(months).toHaveText(["November 2026", "October 2026"]);
+  await expect(page.locator(".shared-media-tile img")).toHaveCount(7);
+  await expect(page.getByRole("img", { name: "walk.mp4" })).toBeVisible();
+  await fits(page);
+  await shot(page, "media", testInfo);
+
+  await kinds.getByRole("button", { name: "Voice" }).click();
+  await expect(page.getByRole("button", { name: "Go to message: Voice message" })).toContainText("audio/ogg · ");
+  await shot(page, "media-voice", testInfo);
+
+  await kinds.getByRole("button", { name: "Files" }).click();
+  await expect(page.getByRole("button", { name: "Go to message: reading-list.pdf" })).toContainText("application/pdf");
+  await shot(page, "media-files", testInfo);
+
+  await kinds.getByRole("button", { name: "Links" }).click();
+  await expect(page.getByRole("button", { name: /^Go to message: https:\/\// })).toHaveCount(3);
+  await expect(page.getByTestId("idn-warning")).toHaveCount(1);
+  await fits(page);
+  await shot(page, "media-links", testInfo);
+
+  await page.getByRole("button", { name: "Open Link" }).nth(1).click();
+  const asked = page.getByRole("alertdialog", { name: "Open this link?" });
+  await expect(asked).toContainText("https://xn--bcher-kva.example");
+  await expect(asked).toContainText("This address uses international characters and may be misleading.");
+  await shot(page, "media-open-link", testInfo);
+  await asked.getByRole("button", { name: "Cancel" }).click();
+
+  // A link leads back to its message.
+  await page.getByRole("button", { name: "Go to message: https://library.example/events" }).click();
+  await expect(page.getByTestId("shared-media")).toHaveCount(0);
+  await expect(page.getByTestId("timeline")).toBeVisible();
+});
+
+test("the shared media library when empty, loading, failed, or waiting for a tap", async ({ page }, testInfo) => {
+  await open(page);
+  await openChat(page, "Ana");
+  await page.getByRole("button", { name: "View Shared Media" }).click();
+  await expect(page.getByTestId("shared-media-empty")).toHaveText("No photos or videos");
+  await fits(page);
+  await shot(page, "media-empty", testInfo);
+
+  await openLibrary(page, "media&hold=attachmentHistoryPage");
+  await expect(page.getByTestId("shared-media-media").getByRole("status")).toBeVisible();
+  await shot(page, "media-loading", testInfo);
+
+  await openLibrary(page, "media&fail=attachmentHistoryPage:StorageBusy");
+  await expect(page.getByTestId("shared-media-failed")).toContainText("Couldn't load shared media.");
+  await shot(page, "media-failed", testInfo);
+
+  await openLibrary(page, "media&blocked");
+  const waiting = page.getByRole("button", { name: "Load photo-0.jpg" });
+  await expect(waiting).toBeVisible();
+  await shot(page, "media-waiting", testInfo);
+  await waiting.click();
+  await expect(page.getByTestId(/^shared-media-tile-/).filter({ has: page.locator("img") })).toHaveCount(1);
+});

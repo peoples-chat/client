@@ -92,7 +92,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #224 #225 #237
 - [x] **#240** Polls
   <br>frontend, S; needs #226
-- [ ] **#241** In-chat and global search, shared media library
+- [x] **#241** In-chat and global search, shared media library
   <br>frontend, M; needs #221 #234
 - [x] **#242** Profile view and edit, avatar crop, nicknames, own QR and share link
   <br>frontend, M; needs #227

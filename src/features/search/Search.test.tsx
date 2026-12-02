@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-mac/whitenoise-macTests (ConversationSearchBar, SidebarGlobalSearchView tests) and
+// whitenoise-ios/whitenoise-iosTests (SharedMediaLibraryView tests): the screens with the fake back end
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode, useRef, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../app/App";
+import { useApp, useNavigation } from "../../app/context";
+import { appScreens } from "../../app/screens";
+import type { Commands, MediaAttachmentReference } from "../../backend/backend";
+import { unwrap } from "../../backend/call";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
+import { seedChats } from "../../backend/fake/chats";
+import { toasts } from "../../ui";
+import { ConversationSearchBar, ConversationSearchButton } from "./ConversationSearchBar";
+import { takeHandOff } from "./handOff";
+import { SharedMediaLibrary } from "./SharedMediaLibrary";
+import { useConversationSearch } from "./useConversationSearch";
+
+const self = fakePeople[0]?.accountIdHex ?? "";
+const groupOf = (title: string) => seedChats(self).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
+
+afterEach(() => {
+  cleanup();
+  toasts.dismiss();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+async function scoped(overrides: Partial<Commands> = {}) {
+  const backend = createFakeBackend(overrides);
+  const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+  return { backend, scopeId };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe("searching in a conversation", () => {
+  async function show(title = "Book club", backendGiven?: FakeBackend) {
+    const { backend, scopeId } = backendGiven
+      ? { backend: backendGiven, scopeId: (await unwrap(backendGiven.commands.activateAccountScope(self))).scopeId }
+      : await scoped();
+    const shown: string[] = [];
+    function Conversation() {
+      const searching = useConversationSearch({ scopeId, groupIdHex: groupOf(title), navigate: (id) => shown.push(id) });
+      return (
+        <>
+          <ConversationSearchButton search={searching.search} />
+          <ConversationSearchBar search={searching.search} state={searching.state} />
+        </>
+      );
+    }
+    render(
+      <BackendProvider backend={backend}>
+        <Conversation />
+      </BackendProvider>,
+    );
+    return { backend, shown };
+  }
+
+  const field = () => screen.getByTestId("conversation-search-field");
+  const status = () => screen.getByTestId("conversation-search-status").textContent;
+  const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
+
+  it("opens from its button with the field focused, named for screen readers", async () => {
+    await show();
+    expect(screen.queryByTestId("conversation-search")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Search messages" }));
+    expect(await screen.findByRole("search", { name: "Search messages" })).toBeTruthy();
+    expect(document.activeElement).toBe(field());
+    expect(screen.getByRole("button", { name: "Previous match" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next match" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+  });
+
+  it("says where the reader is, and steps with the buttons, the arrows and Return", async () => {
+    const { shown } = await show();
+    fireEvent.click(screen.getByTestId("open-conversation-search"));
+    type("morning");
+    await waitFor(() => expect(status()).toBe("1 of 2"));
+    expect(shown.length).toBe(1);
+    expect(screen.getByTestId("conversation-search-next")).toHaveProperty("disabled", true);
+
+    fireEvent.click(screen.getByTestId("conversation-search-previous"));
+    expect(status()).toBe("2 of 2");
+    expect(screen.getByTestId("conversation-search-previous")).toHaveProperty("disabled", true);
+    fireEvent.keyDown(field(), { key: "ArrowDown" });
+    expect(status()).toBe("1 of 2");
+    fireEvent.keyDown(field(), { key: "ArrowUp" });
+    expect(status()).toBe("2 of 2");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(status()).toBe("1 of 2");
+    expect(shown.length).toBe(5);
+  });
+
+  it("says No matches, and Searching… while the history is read", async () => {
+    const backend = createFakeBackend();
+    const gate = backend.hold("timelineMessages");
+    await show("Book club", backend);
+    fireEvent.click(screen.getByTestId("open-conversation-search"));
+    type("zebra");
+    expect(status()).toBe("Searching…");
+    gate.release();
+    await waitFor(() => expect(status()).toBe("No matches"));
+  });
+
+  it("says Search failed when the history cannot be read", async () => {
+    const backend = createFakeBackend();
+    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    await show("Book club", backend);
+    fireEvent.click(screen.getByTestId("open-conversation-search"));
+    type("morning");
+    await waitFor(() => expect(status()).toBe("Search failed"));
+  });
+
+  it("empties the field with the first Escape and closes with the next", async () => {
+    await show();
+    fireEvent.click(screen.getByTestId("open-conversation-search"));
+    type("morning");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect((field() as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(screen.queryByTestId("conversation-search")).toBeNull();
+  });
+
+  it("opens with ⌘F and steps with ⌘G and ⇧⌘G", async () => {
+    await show();
+    fireEvent.keyDown(document, { key: "f", metaKey: true });
+    expect(await screen.findByTestId("conversation-search")).toBeTruthy();
+    type("morning");
+    await waitFor(() => expect(status()).toBe("1 of 2"));
+    fireEvent.keyDown(document, { key: "G", metaKey: true, shiftKey: true });
+    expect(status()).toBe("2 of 2");
+    fireEvent.keyDown(document, { key: "g", ctrlKey: true });
+    expect(status()).toBe("1 of 2");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe("searching all messages", () => {
+  function showApp(backend: FakeBackend) {
+    let state: ReturnType<typeof useNavigation> | null = null;
+    function Spy() {
+      state = useNavigation();
+      useApp();
+      return null;
+    }
+    const chats = {
+      ...appScreens.sections.chats,
+      EmptyPane: () => (
+        <>
+          <Spy />
+          {appScreens.sections.chats.EmptyPane && <appScreens.sections.chats.EmptyPane />}
+        </>
+      ),
+      Pane: ({ id }: { id: string }) => (
+        <>
+          <Spy />
+          <p data-testid="opened">{id}</p>
+        </>
+      ),
+    };
+    render(
+      <StrictMode>
+        <BackendProvider backend={backend}>
+          <App
+            screens={{ sections: { ...appScreens.sections, chats } }}
+            accounts={{
+              load: async () => [{ accountRef: self, accountIdHex: self, displayName: "Emil Dahl", signedOut: false }],
+            }}
+          />
+        </BackendProvider>
+      </StrictMode>,
+    );
+    return () => state;
+  }
+
+  const dialog = () => within(screen.getByTestId("global-search"));
+  const type = async (text: string) =>
+    fireEvent.change(await screen.findByTestId("global-search-field"), { target: { value: text } });
+
+  it("opens from the button above the list as a dialog with a focused field, and says what it finds", async () => {
+    showApp(createFakeBackend());
+    fireEvent.click(await screen.findByRole("button", { name: "Search all messages" }));
+    expect(await screen.findByRole("dialog", { name: "Search all messages" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(dialog().getByTestId("global-search-field")));
+    expect(dialog().getByTestId("global-search-idle").textContent).toContain("Find a message");
+    expect(dialog().getByTestId("global-search-idle").textContent).toContain(
+      "Results include the newest 50 matches from your visible chats.",
+    );
+  });
+
+  it("shows the chats and the messages that match, with the sender and the matched words", async () => {
+    showApp(createFakeBackend());
+    fireEvent.click(await screen.findByTestId("open-global-search"));
+    await type("everything");
+    expect(await dialog().findByTestId("global-search-searching")).toBeTruthy();
+    const results = await dialog().findByTestId("global-search-results", {}, { timeout: 3000 });
+    expect(within(results).getByRole("heading", { name: /^Messages$/ })).toBeTruthy();
+    const rows = within(results).getAllByRole("button");
+    expect(rows.length).toBe(1);
+    expect(rows[0]?.textContent).toContain("Old flat");
+    expect(rows[0]?.querySelector("strong")?.textContent).toBe("everything");
+    expect(screen.getByRole("dialog").textContent).toContain("1 match");
+
+    await type("Book");
+    expect(await dialog().findByTestId("global-search-chats", {}, { timeout: 3000 })).toBeTruthy();
+    expect(dialog().getByTestId(`global-search-chat-${groupOf("Book club")}`).textContent).toContain("Book club");
+  });
+
+  it("says when nothing is found, and that only the newest 50 are shown", async () => {
+    const backend = createFakeBackend();
+    showApp(backend);
+    fireEvent.click(await screen.findByTestId("open-global-search"));
+    await type("zebra");
+    const empty = await dialog().findByTestId("global-search-empty", {}, { timeout: 3000 });
+    expect(empty.textContent).toContain("No messages found");
+    expect(empty.textContent).toContain("Try different words or check another account.");
+
+    await type("e");
+    expect(await dialog().findByTestId("global-search-truncated", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("50 matches");
+  });
+
+  it("says Search failed with the reason, and Try Again searches at once", async () => {
+    const backend = createFakeBackend();
+    showApp(backend);
+    fireEvent.click(await screen.findByTestId("open-global-search"));
+    backend.fail("timelineMessages", { code: "AccountWorkerBusy" }, 1);
+    await type("everything");
+    const failed = await dialog().findByTestId("global-search-failed", {}, { timeout: 3000 });
+    expect(failed.textContent).toContain("Search failed");
+    fireEvent.click(dialog().getByRole("button", { name: "Try Again" }));
+    expect(await dialog().findByTestId("global-search-results", {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("chooses with ↓ and ↑ and opens the chosen one with Return, with the query for the chat's search", async () => {
+    const navigation = showApp(createFakeBackend());
+    fireEvent.click(await screen.findByTestId("open-global-search"));
+    await type("morning");
+    await dialog().findByTestId("global-search-results", {}, { timeout: 3000 });
+    const input = dialog().getByTestId("global-search-field");
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(dialog().queryByRole("button", { current: true })).toBeNull();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    const chosen = dialog().getByRole("button", { current: true });
+    const messageId = chosen.dataset.testid?.replace("global-search-result-", "") ?? "";
+    const [first] = dialog().getAllByTestId(/^global-search-result-/);
+    expect(chosen).toBe(first);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByTestId("global-search")).toBeNull());
+    const opened = await screen.findByTestId("opened");
+    expect(navigation()?.messageTarget).toEqual({ groupIdHex: opened.textContent, messageIdHex: messageId });
+    expect(takeHandOff(opened.textContent ?? "")).toEqual({
+      groupIdHex: opened.textContent,
+      messageIdHex: messageId,
+      query: "morning",
+    });
+  });
+
+  it("closes with Escape once the field is empty", async () => {
+    showApp(createFakeBackend());
+    fireEvent.click(await screen.findByTestId("open-global-search"));
+    await type("x");
+    const input = dialog().getByTestId("global-search-field");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.getByTestId("global-search")).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("global-search")).toBeNull());
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+const reference = (mediaType: string, fileName: string): MediaAttachmentReference => ({
+  locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+  ciphertextSha256: "11".repeat(32),
+  plaintextSha256: "22".repeat(32),
+  nonceHex: "33".repeat(12),
+  fileName,
+  mediaType,
+  version: "v1",
+  sourceEpoch: "1",
+  sourceEpochIdentity: null,
+  dim: null,
+  thumbhash: null,
+});
+
+describe("the shared media library", () => {
+  async function showLibrary(prepare: (backend: FakeBackend, group: string, scopeId: string) => unknown = () => {}) {
+    const { backend, scopeId } = await scoped();
+    const group = groupOf("Book club");
+    await prepare(backend, group, scopeId);
+    const went: string[] = [];
+    function Host() {
+      const [open, setOpen] = useState(true);
+      const back = useRef(() => setOpen(false));
+      return open ? (
+        <SharedMediaLibrary scopeId={scopeId} groupIdHex={group} onGoToMessage={(id) => went.push(id)} onBack={back.current} />
+      ) : (
+        <p data-testid="closed" />
+      );
+    }
+    render(
+      <BackendProvider backend={backend}>
+        <Host />
+      </BackendProvider>,
+    );
+    return { backend, scopeId, group, went };
+  }
+
+  const attach = (backend: FakeBackend, group: string, mediaType: string, fileName: string) =>
+    backend.receiveEvent(group, {
+      timeline: { media: [{ type: "accepted", attachmentIndex: 0, reference: reference(mediaType, fileName) }] },
+    });
+  const segment = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("has a title, a back button and the four kinds as one control", async () => {
+    await showLibrary();
+    expect(screen.getByRole("heading", { name: "Shared Media" })).toBeTruthy();
+    const kinds = screen.getByRole("group", { name: "Shared media type" });
+    expect(within(kinds).getAllByRole("button").map((button) => button.textContent)).toEqual(["Media", "Voice", "Files", "Links"]);
+    expect(within(kinds).getByRole("button", { name: "Media" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByTestId("shared-media-back"));
+    expect(screen.getByTestId("closed")).toBeTruthy();
+  });
+
+  it("says each kind is empty", async () => {
+    await showLibrary();
+    expect((await screen.findByTestId("shared-media-empty")).textContent).toBe("No photos or videos");
+    segment("Voice");
+    expect(screen.getByTestId("shared-media-empty").textContent).toBe("No voice messages");
+    segment("Files");
+    expect(screen.getByTestId("shared-media-empty").textContent).toBe("No files");
+    segment("Links");
+    await waitFor(() => expect(screen.getByTestId("shared-media-links").textContent).toContain("example.com"));
+  });
+
+  it("shows the pictures by month, voice messages and files that lead to their message", async () => {
+    const ids: Record<string, string> = {};
+    const { went } = await showLibrary(async (backend, group, scopeId) => {
+      await unwrap(backend.commands.setMediaConnectivity(true));
+      await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
+      ids.picture = attach(backend, group, "image/png", "photo.png");
+      ids.voice = attach(backend, group, "audio/ogg", "note.ogg");
+      ids.file = attach(backend, group, "application/pdf", "plan.pdf");
+    });
+    const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+    await waitFor(() => expect(tile.querySelector("img")).toBeTruthy());
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toMatch(/\d{4}/);
+
+    segment("Voice");
+    fireEvent.click(screen.getByRole("button", { name: "Go to message: Voice message" }));
+    segment("Files");
+    const file = screen.getByTestId(`shared-media-row-${ids.file}:0`);
+    expect(file.textContent).toContain("plan.pdf");
+    expect(file.textContent).toContain("application/pdf · ");
+    fireEvent.click(file);
+    expect(went).toEqual([ids.voice, ids.file]);
+  });
+
+  it("waits for a tap on a picture that is not downloaded automatically now, then shows it", async () => {
+    const ids: Record<string, string> = {};
+    await showLibrary(async (backend, group, scopeId) => {
+      await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
+      ids.picture = attach(backend, group, "image/png", "photo.png");
+    });
+    const tile = await screen.findByRole("button", { name: "Load photo.png" });
+    expect(tile.dataset.state).toBe("waiting");
+    fireEvent.click(tile);
+    await waitFor(() => expect(screen.getByTestId(`shared-media-tile-${ids.picture}:0`).querySelector("img")).toBeTruthy());
+  });
+
+  it("says that shared media could not be loaded, and loads them again", async () => {
+    await showLibrary((backend, group) => {
+      attach(backend, group, "image/png", "photo.png");
+      backend.fail("attachmentHistoryPage", { code: "AccountWorkerBusy" });
+    });
+    const failed = await screen.findByTestId("shared-media-failed");
+    expect(failed.textContent).toContain("Shared media unavailable");
+    expect(failed.textContent).toContain("Couldn't load shared media.");
+    fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("img", { name: "photo.png" })).toBeTruthy();
+  });
+
+  it("lists the links, leads to their message, and opens one after asking, warning of a host that may mislead", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const { went } = await showLibrary((backend, group) => {
+      backend.receiveMessage(group, "look at https://xn--80ak6aa92e.com/path");
+    });
+    segment("Links");
+    const warning = await screen.findByTestId("idn-warning");
+    expect(warning.getAttribute("aria-label")).toBe("This address uses international characters and may be misleading.");
+    const [first] = screen.getAllByRole("button", { name: /^Go to message: / });
+    fireEvent.click(first!);
+    expect(went.length).toBe(1);
+    const [open] = screen.getAllByRole("button", { name: "Open Link" });
+    fireEvent.click(open!);
+    const asked = await screen.findByRole("alertdialog", { name: "Open this link?" });
+    expect(asked.textContent).toContain("https://xn--80ak6aa92e.com/path");
+    expect(asked.textContent).toContain("may be misleading");
+    fireEvent.click(within(asked).getByTestId("confirm"));
+    expect(opened).toHaveBeenCalled();
+  });
+
+  it("says that the links could not be read, and reads them again", async () => {
+    await showLibrary((backend) => backend.fail("timelineMessages", { code: "AccountWorkerBusy" }));
+    segment("Links");
+    const failed = await screen.findByTestId("shared-media-failed");
+    expect(failed.textContent).toContain("Couldn't load links.");
+    fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.getByTestId("shared-media-links").textContent).toContain("example.com"));
+  });
+});
+
