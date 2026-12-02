@@ -3,6 +3,7 @@
 // understands, the address says:
 //   ?offline     nothing is downloaded by itself
 //   ?blank       pictures that cannot be shown
+//   ?upright     two more films filmed upright: one with the size a sender gives it (#961), one without
 // Tests reach the fake back end as `window.fake`, the open chat as `window.group` and the messages as `window.media`.
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,7 +24,7 @@ import { Message } from "../../../src/features/conversation/messages/Message";
 import { loadedIn } from "../../../src/features/conversation/messages/rules";
 import { Timeline, type TimelineHandle, type TimelineRow } from "../../../src/features/conversation/timeline/Timeline";
 import { useConversationWindow } from "../../../src/features/conversation/timeline/useConversationWindow";
-import { mediaEvents, self } from "../../../src/features/media/fixtures";
+import { ana, fakeReference, mediaEvents, self, withMedia } from "../../../src/features/media/fixtures";
 import { useMedia } from "../../../src/features/media/useMedia";
 import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
@@ -146,7 +147,13 @@ function Scoped() {
       if (answer.status !== "ok") return;
       if (!params.has("offline")) await commands.setMediaConnectivity(true);
       backend.setUnread(groupIdHex, 0);
-      window.media = mediaEvents().map((event) => backend.receiveEvent(groupIdHex, event));
+      const upright = params.has("upright")
+        ? [
+            withMedia(ana, "", fakeReference("before.mov", "video/quicktime")),
+            withMedia(self, "", fakeReference("IMG_0002.MOV", "video/quicktime", { dim: "720x1280" })),
+          ]
+        : [];
+      window.media = [...mediaEvents(), ...upright].map((event) => backend.receiveEvent(groupIdHex, event));
       setScopeId(answer.data.scopeId);
     })();
   }, [commands]);

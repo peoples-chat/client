@@ -277,6 +277,50 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     assert_eq!(code(gone.expect_err("released")), "InvalidMessageDraft");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sent_video_carries_its_size() {
+    use crate::media::write::video_dim::sample::{QUARTER_TURN, video};
+    let (_server, kit) = MediaServer::kit().await;
+    let staging = tempfile::tempdir().expect("dir");
+    let picked = tempfile::tempdir().expect("dir");
+    // A phone held upright: stored 1280 by 720, shown 720 by 1280.
+    let path = picked.path().join("IMG_0002.MOV");
+    std::fs::write(&path, video(0, QUARTER_TURN, 1280, 720)).expect("write");
+    let request = json!({
+        "attachmentId": "m1",
+        "source": { "type": "file", "path": path.to_str().expect("a path") },
+        "fileName": "IMG_0002.MOV",
+        "durationSeconds": null,
+    });
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_with(&kit, staging.path(), first, request, "copy-m").await.expect("staged");
+    assert_eq!(staged["type"], "staged", "{staged}");
+    let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
+    assert_eq!(attachment["mediaType"], "video/quicktime");
+    assert_eq!(attachment["dim"], "720x1280");
+    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+
+    let uploaded = upload(&kit, revision, &["m1"], "up-m").await.expect("uploaded");
+    assert_eq!(uploaded["attachments"][0]["dim"], "720x1280", "{uploaded}");
+    send(&kit, revision, &uploaded["uploadId"], "token-m").await.expect("sent");
+
+    // What the chat holds, and what the other members receive, has the size.
+    let entries = async {
+        loop {
+            let page = attachment_history_page(kit.id(), kit.group_hex(), 10, None, kit.app.state(), kit.app.state());
+            let page = json(page.await.expect("history"));
+            if let Some(entries) = page["entries"].as_array().filter(|entries| !entries.is_empty()) {
+                break entries.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let entries = tokio::time::timeout(Duration::from_secs(60), entries).await.expect("in time");
+    let reference = &entries[0]["attachment"]["reference"];
+    assert_eq!(reference["mediaType"], "video/quicktime");
+    assert_eq!(reference["dim"], "720x1280");
+}
+
 /// A media server that takes the request and never answers.
 async fn silent_server() -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");

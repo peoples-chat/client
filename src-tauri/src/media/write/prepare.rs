@@ -3,7 +3,8 @@
 // AttachmentGIF.swift (the checks of a GIF)
 //! What an attachment becomes before it goes into a draft. A picture is decoded, turned upright, made at most as large as
 //! the quality allows, and encoded again as JPEG: nothing of its metadata (place, camera, time) survives. An animated GIF is
-//! encoded again with only its frames and their timing. Sound gets its waveform; videos and documents go as they are.
+//! encoded again with only its frames and their timing. Sound gets its waveform; a video gets its size as shown
+//! (video_dim.rs); videos and documents go as they are.
 
 use std::{
     fs::File,
@@ -29,7 +30,7 @@ use super::{
         MAX_ATTACHMENT_BYTES, MAX_IMAGE_ATTACHMENT_BYTES, MAX_IMAGE_SOURCE_BYTES, max_source_bytes,
     },
     quality::MediaQuality,
-    thumbhash, waveform,
+    thumbhash, video_dim, waveform,
 };
 
 /// A GIF's frames, sides and pixels together.
@@ -143,6 +144,14 @@ impl Source<'_> {
             Self::Bytes(bytes) => bytes.iter().take(32).copied().collect(),
         }
     }
+
+    /// A video's `WxH`, read from its track header.
+    fn video_dim(&self) -> Option<String> {
+        match self {
+            Self::File(path) => video_dim::dimensions(&mut BufReader::new(File::open(path).ok()?)),
+            Self::Bytes(bytes) => video_dim::dimensions(&mut Cursor::new(bytes)),
+        }
+    }
 }
 
 /// Makes an attachment of a source. `now_seconds` names one without a name.
@@ -169,14 +178,10 @@ pub fn prepare(
         if size > MAX_ATTACHMENT_BYTES {
             return Err(AttachmentRefusal::AttachmentTooLarge);
         }
-        return Ok(generic(
-            size,
-            file_name,
-            media_type,
-            kind,
-            described,
-            now_seconds,
-        ));
+        return Ok(Prepared {
+            dim: source.video_dim(),
+            ..generic(size, file_name, media_type, kind, described, now_seconds)
+        });
     }
 
     let decodable = size <= MAX_IMAGE_SOURCE_BYTES;

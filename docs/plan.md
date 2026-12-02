@@ -257,7 +257,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#960** Mark as read from the chat list
   <br>frontend, M; needs nothing
-- [ ] **#961** Video dimensions on send
+- [x] **#961** Video dimensions on send
   <br>rust-core, M; needs nothing
 - [ ] **#962** Composer and attachment parity
   <br>frontend, M; needs nothing

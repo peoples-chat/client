@@ -14,6 +14,7 @@ encrypted store, encrypts and uploads it, and keeps the draft; nothing is kept b
 | `quality.rs` | `standard` and `high`: the size and JPEG quality of pictures, the bit rate of voice notes |
 | `thumbhash.rs` | The small blurred picture sent beside a picture, and decoding one that came |
 | `waveform.rs` | The 36 heights of a sound's waveform |
+| `video_dim.rs` | A video's size as shown, from its MP4 or QuickTime track header |
 | `limits.rs` | Sizes, alone and together; how far an upload is |
 | `uploads.rs` | An account's transfers and the uploads that wait for their send |
 | `flow.rs` | Into the draft, to the media servers, out with the draft |
@@ -65,7 +66,7 @@ base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's 
 | Animated GIF (up to 10 MiB, 4096 px a side, 1000 frames, 32 M pixels together) | Its frames and their timing only, made at most as large as a picture, at most 10 MiB; otherwise it is a still picture |
 | Sound (`audio/aac`, `mp4`, `mpeg`, `wav`, `x-m4a`, `x-wav`) | As it is, with `durationSeconds` and `waveformSamples` made 36 heights between 0.05 and 1. Without levels, a standing shape |
 | Voice note (`voice: true`) | As it is, named `voice-<seconds>.m4a`, `audio/mp4` unless the recorder said another `audio/` type |
-| Video (`video/mp4`, `video/quicktime`) | As it is |
+| Video (`video/mp4`, `video/quicktime`) | As it is. `dim` is `WxH` of the first video track as it is shown: the size in its track header (`moov/trak/tkhd`) turned by the header's matrix, so a film recorded upright on a phone is `720x1280`, not `1280x720`. A side is rounded and must be 1 to 32 768 px, as in White Noise; otherwise, or when the file has no video track that can be read, there is no `dim`. Nothing is decoded: only the boxes on the way to the track headers are read, and the movie box at most 64 MiB |
 | Document (PDF, text, CSV, JSON, Markdown, YAML, XML, HTML, Office, ZIP, vCard, RTF) | As it is, in its usual type (`text/x-yaml` is `application/yaml`) |
 
 A name keeps its last part, with only letters, digits, `.`, `_` and `-`, at most 120 characters, with an extension; without one
@@ -97,7 +98,8 @@ gets an upload's names, types, sizes, `dim` and `thumbhash`, never its keys or a
 
 ## The fake
 
-It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`.
+It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`; a video
+has no `dim`.
 `readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A file
 has 48 000 bytes. A copy takes one step and an upload four, of 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and
 cancelling can be seen. A send adds the message with its attachments, which count as kept here.

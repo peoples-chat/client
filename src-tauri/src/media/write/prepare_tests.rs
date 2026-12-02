@@ -249,6 +249,8 @@ fn videos_and_documents_go_as_they_are_when_their_type_is_supported() {
     assert_eq!(video.media_type, "video/quicktime");
     assert_eq!(video.kind, MediaAttachmentKind::Video);
     assert_eq!(video.byte_count, 4);
+    // No track header: no size, as White Noise sends a video AVFoundation cannot read.
+    assert_eq!(video.dim, None);
     let webm = prepare(
         Source::File(&path),
         &described(Some("clip.webm"), Some("video/webm")),
@@ -281,6 +283,46 @@ fn videos_and_documents_go_as_they_are_when_their_type_is_supported() {
         NOW,
     );
     assert_eq!(exe, Err(AttachmentRefusal::UnsupportedAttachment));
+}
+
+#[test]
+fn a_video_carries_its_size_as_shown() {
+    use super::super::video_dim::sample::{QUARTER_TURN, UPRIGHT, video};
+    let dir = tempfile::tempdir().expect("dir");
+    // Recorded upright on a phone: stored 1920 by 1080, turned a quarter.
+    let path = dir.path().join("IMG_0001.MOV");
+    let upright = video(0, QUARTER_TURN, 1920, 1080);
+    std::fs::write(&path, &upright).expect("write");
+    let picked = prepare(
+        Source::File(&path),
+        &described(Some("IMG_0001.MOV"), None),
+        NOW,
+    )
+    .expect("video");
+    assert_eq!(picked.kind, MediaAttachmentKind::Video);
+    assert_eq!(picked.bytes, PreparedBytes::Source);
+    assert_eq!(picked.byte_count, upright.len() as u64);
+    assert_eq!(picked.dim.as_deref(), Some("1080x1920"));
+    assert_eq!(picked.thumbhash, None);
+
+    let dropped = video(1, UPRIGHT, 640, 360);
+    let pasted = prepare(
+        Source::Bytes(&dropped),
+        &described(None, Some("video/mp4")),
+        NOW,
+    )
+    .expect("video");
+    assert_eq!(pasted.dim.as_deref(), Some("640x360"));
+    assert_eq!(pasted.file_name, format!("attachment-{NOW}.mp4"));
+
+    // A sound file in the same container has no video track, and no size.
+    let sound = prepare(
+        Source::Bytes(&dropped),
+        &described(Some("song.m4a"), Some("audio/x-m4a")),
+        NOW,
+    )
+    .expect("sound");
+    assert_eq!(sound.dim, None);
 }
 
 #[test]
