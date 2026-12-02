@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift (showsMic, ComposerVoiceChromePresentation,
+// voiceGesture), ConversationView.swift (beginVoicePress, endVoicePress, stopLockedVoiceRecording, cancelVoiceRecording, the
+// composer going away) and whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (the mic of a desktop: a click starts and
+// Finish ends, "A voice message is sent on its own"), Core/WorkspaceState+Media.swift (toggleVoiceRecording)
+// Voice messages in the composer of an open conversation, for its screen. See docs/voice.md.
+import { type ReactNode, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useBackend } from "../../backend/context";
+import { useT } from "../../i18n";
+import { useLayout } from "../../shell/layout";
+import { toasts } from "../../ui";
+import type { Attachments } from "../conversation/attach/useAttachments";
+import { readPreview } from "../conversation/attach/preview";
+import type { ComposerTakeover } from "../conversation/composer/Composer";
+import type { Composing } from "../conversation/composer/useComposer";
+import { webMicrophone } from "./microphone";
+import { isAudio, voiceOf } from "./model";
+import { createRecorder, type Microphone, type Recorder, type RecordingFailure, type VoiceRecording } from "./recorder";
+import { CancelRecordingButton, FinishRecordingButton, MicButton, RecordingStatus, SendRecordingButton, VoiceDraft } from "./Recording";
+import "./voice.css";
+
+export interface VoiceSetup {
+  composing: Composing;
+  attachments: Attachments;
+  scopeId: string;
+  /** Whether this conversation can take media. */
+  mediaEnabled?: boolean;
+  /** A message is edited: there is no mic then. */
+  editing?: boolean;
+  /** After a voice message was sent, as for `timeline.showLatest()`. */
+  onSent?: () => void;
+  /** The web view's, unless another is given (tests). */
+  microphone?: Microphone;
+  /** Whether the mic is held (a phone) or clicked (a desktop); by default as the layout is. */
+  hold?: boolean;
+}
+
+export interface Voice {
+  /** For the composer's `idle`: the mic of a phone. */
+  idle: ReactNode;
+  /** For the composer's `trailing`: the mic of a desktop. */
+  trailing: ReactNode;
+  /** For the composer's `takeover`: the recording, or the voice note in the draft. */
+  takeover: ComposerTakeover | null;
+  recorder: Recorder;
+}
+
+const recorders = new WeakMap<object, Recorder>();
+
+function recorderFor(owner: object, microphone: Microphone): Recorder {
+  let recorder = recorders.get(owner);
+  if (!recorder) {
+    recorder = createRecorder({ microphone });
+    recorders.set(owner, recorder);
+  }
+  return recorder;
+}
+
+export function useVoice({
+  composing,
+  attachments,
+  scopeId,
+  mediaEnabled = true,
+  editing = false,
+  onSent,
+  microphone = webMicrophone,
+  hold: holds,
+}: VoiceSetup): Voice {
+  const t = useT();
+  const backend = useBackend();
+  const { columns } = useLayout();
+  const hold = holds ?? columns === 1;
+  const { model: composer, state: composerState, availability } = composing;
+  const voice = useMemo(() => voiceOf({ backend, scopeId, composer, attach: attachments.model }), [backend, scopeId, composer, attachments.model]);
+  const recorder = useMemo(() => recorderFor(composer, microphone), [composer, microphone]);
+  const state = useSyncExternalStore(recorder.subscribe, recorder.state);
+  const adding = useSyncExternalStore(voice.subscribe, voice.adding);
+  const canSend = availability?.canSend === true;
+  const active = state.phase.type !== "idle";
+
+  const latest = useRef({ canSend, editing, onSent });
+  useEffect(() => {
+    latest.current = { canSend, editing, onSent };
+  });
+
+  const add = (recording: VoiceRecording | null, sendsWhenReady: boolean) => {
+    if (!recording) return;
+    const { canSend: can, editing: isEditing, onSent: sent } = latest.current;
+    void voice.add(recording, { sendsWhenReady, isEditing, canSend: can, onSent: sent });
+  };
+  const failed = (failure: RecordingFailure) => voice.recordingFailed(failure);
+  /** At ten minutes the recording waits in the draft. */
+  const limitReached = (recording: VoiceRecording) => add(recording, false);
+
+  // Leaving the conversation throws a recording away; so does starting an edit.
+  useEffect(() => () => recorder.cancelIfActive(), [recorder]);
+  useEffect(() => {
+    if (editing) recorder.cancelIfActive();
+  }, [editing, recorder]);
+  // A composer that goes away keeps what was recorded, in the draft.
+  const shown = availability !== null && availability.inactive === null;
+  useEffect(() => {
+    // `add` reads what it needs when it runs.
+    if (!shown) void recorder.finishIfActive().then((recording) => add(recording, false));
+  }, [shown, recorder]);
+
+  const hasContent = composerState.text.trim() !== "" || composerState.attachments.length > 0;
+  const busy = attachments.state.sending !== null;
+  const ready = composerState.draft !== "loading" && attachments.state.staging.length === 0 && !adding;
+
+  /** As `canBeginMediaSelection`: media is allowed here, and the draft is there. */
+  const mayBegin = () => {
+    if (!mediaEnabled) {
+      toasts.warning({ title: t("attach.unavailable") });
+      return false;
+    }
+    return ready && !busy;
+  };
+
+  const press = (byKeyboard: boolean) => {
+    // A click on a desktop, or a key anywhere, starts a recording that needs no holding.
+    if (hold && !byKeyboard) return;
+    if (active) return;
+    if (!mayBegin()) return;
+    voice.holdBegan();
+    recorder.beginLocked(failed, limitReached);
+  };
+
+  const holdHandlers = hold
+    ? {
+        onBegin() {
+          if (!mayBegin()) return;
+          voice.holdBegan();
+          recorder.beginPress(failed, limitReached);
+        },
+        onMove: (translation: { x: number; y: number }) => recorder.updateDrag(translation),
+        onEnd(translation: { x: number; y: number }) {
+          // A fast slide can cross the cancel line only in the release.
+          recorder.updateDrag(translation);
+          void recorder.endPress().then((recording) => add(recording, true));
+        },
+      }
+    : undefined;
+
+  const showsMic = !editing && (!hasContent || active);
+  const mic = (
+    <MicButton
+      state={state}
+      label={!hold && hasContent ? t("voice.sent-alone") : t("voice.voice-message")}
+      // Until the draft is there, as `canBeginMediaSelection`; a recording under way keeps it.
+      disabled={!active && (!availability?.canSend || (!hold && hasContent) || busy || !ready)}
+      hold={holdHandlers}
+      onPress={press}
+    />
+  );
+
+  const onlyAudio = composerState.attachments.length === 1 && composerState.attachments[0] && isAudio(composerState.attachments[0]) ? composerState.attachments[0] : null;
+  const draft = onlyAudio && attachments.state.staging.length === 0 ? onlyAudio : null;
+
+  let takeover: ComposerTakeover | null = null;
+  if (active) {
+    const held = hold && !(state.phase.type === "recording" && state.phase.locked);
+    const locked = state.phase.type === "recording" && state.phase.locked;
+    takeover = {
+      body: (
+        <>
+          <CancelRecordingButton onCancel={() => recorder.cancel()} />
+          <RecordingStatus state={state} held={held} />
+        </>
+      ),
+      end: !hold ? (
+        <FinishRecordingButton onFinish={() => void recorder.stopLocked().then((recording) => add(recording, false))} />
+      ) : locked ? (
+        <SendRecordingButton onSend={() => void recorder.stopLocked().then((recording) => add(recording, true))} />
+      ) : (
+        // The same mic throughout the hold, so that its release still reaches the recorder.
+        mic
+      ),
+    };
+  } else if (draft && !editing) {
+    takeover = {
+      body: (
+        <VoiceDraft
+          key={draft.id}
+          attachment={draft}
+          busy={busy}
+          uploadFailed={attachments.state.uploadFailed}
+          load={async () => {
+            const kept = voice.recordedBytes(draft.id);
+            const revision = composer.revision();
+            const blob = kept ?? (revision === null ? null : await readPreview(backend, scopeId, revision, draft));
+            return blob ? URL.createObjectURL(blob) : null;
+          }}
+          onRemove={() => void voice.remove(draft.id)}
+          onRetry={() => attachments.model.send(canSend, onSent)}
+        />
+      ),
+    };
+  }
+
+  return {
+    idle: hold && showsMic ? mic : null,
+    trailing: !hold && !editing ? mic : null,
+    takeover,
+    recorder,
+  };
+}

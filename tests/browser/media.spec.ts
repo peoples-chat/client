@@ -54,7 +54,9 @@ test("pictures, albums, films, GIFs and files in bubbles", async ({ page }, test
 
   const files = row(page, 6);
   await into(files);
-  await expect(files.getByTestId("media-file")).toHaveCount(4);
+  // The sound is a voice message's player (#238), as White Noise draws every sound.
+  await expect(files.getByTestId("media-file")).toHaveCount(3);
+  await expect(files.getByTestId("voice-message")).toHaveCount(1);
   await expect(files.getByTestId("media-file").first()).toContainText("shopping.txt");
   await expect(files.getByTestId("media-file").first()).toContainText("TXT • 48 kB");
   await expect(files.getByTestId("media-file").nth(1)).toContainText("Ella Stone");

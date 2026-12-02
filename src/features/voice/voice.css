@@ -1,0 +1,325 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* After m-voice-record: the recording in the composer and the voice message in a bubble. The bubble under the thumb, the lock
+   and the slide prompt are White Noise's (HoldToRecordChrome.swift), in the design's tokens. */
+
+/* The bubble */
+
+.voice-message {
+  max-width: 100%;
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text);
+}
+
+.voice-play {
+  width: var(--size-touch);
+  height: var(--size-touch);
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+
+.voice-play:disabled {
+  cursor: default;
+}
+
+.voice-message-own {
+  color: var(--color-on-primary);
+}
+
+.voice-message-own .voice-play {
+  background: var(--color-on-primary);
+  color: var(--color-primary);
+}
+
+.voice-play:focus-visible,
+.voice-speed:focus-visible,
+.voice-draft-play:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.voice-message-own .voice-play:focus-visible {
+  outline-color: var(--color-on-primary);
+}
+
+.voice-wave {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.voice-bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.4;
+}
+
+.voice-bar-played {
+  opacity: 1;
+}
+
+.voice-time {
+  flex-shrink: 0;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-speed {
+  flex-shrink: 0;
+  min-width: 38px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-meta);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.voice-message-own .voice-speed {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* The composer */
+
+.voice-status {
+  flex: 1;
+  min-width: 0;
+  height: var(--size-touch);
+  padding: 0 16px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.voice-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-danger);
+  animation: voice-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes voice-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.voice-elapsed {
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-live {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  color: var(--color-link);
+}
+
+.voice-live-bar {
+  width: 3px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.voice-slide {
+  min-width: 0;
+  margin-inline-start: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-secondary);
+  color: var(--color-text-muted);
+  animation: voice-drift 1.8s ease-in-out infinite;
+}
+
+/* The gesture is a slide to the physical left in every direction of writing. */
+.voice-slide .ui-icon {
+  flex-shrink: 0;
+}
+
+@keyframes voice-drift {
+  50% {
+    translate: -6px 0;
+  }
+}
+
+.voice-danger {
+  display: contents;
+  color: var(--color-danger-text);
+}
+
+.voice-danger .ui-icon-button {
+  color: var(--color-danger-text);
+}
+
+.voice-draft {
+  padding: 0 8px 0 4px;
+}
+
+.voice-draft .voice-wave {
+  color: var(--color-text);
+}
+
+.voice-draft-play {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+/* The mic and the bubble under the thumb */
+
+.voice-mic {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+}
+
+.voice-mic-button {
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.voice-mic-holding .voice-mic-button {
+  color: var(--color-on-primary);
+}
+
+.voice-mic-holding .voice-mic-button .ui-icon {
+  scale: 1.4;
+}
+
+.voice-bubble {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
+  pointer-events: none;
+}
+
+.voice-halo,
+.voice-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--color-danger);
+}
+
+.voice-halo {
+  opacity: 0.28;
+  transition: transform 120ms ease-out;
+}
+
+.voice-core {
+  animation: voice-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes voice-breathe {
+  0%,
+  100% {
+    scale: 0.94;
+  }
+  50% {
+    scale: 1.02;
+  }
+}
+
+.voice-lock-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(100% + 50px);
+  width: 40px;
+  height: 84px;
+  margin-left: -20px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--color-surface-raised);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    0 6px 18px rgba(18, 26, 21, 0.16);
+  color: var(--color-text);
+  pointer-events: none;
+}
+
+.voice-lock-chevron {
+  display: flex;
+  rotate: 180deg;
+  color: var(--color-text-muted);
+  animation: voice-nudge 1.4s ease-in-out infinite;
+}
+
+@keyframes voice-nudge {
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-dot,
+  .voice-slide,
+  .voice-core,
+  .voice-lock-chevron {
+    animation: none;
+  }
+
+  .voice-halo {
+    transition: none;
+  }
+}

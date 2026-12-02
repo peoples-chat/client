@@ -12,6 +12,7 @@ import { DocumentRow } from "./DocumentRow";
 import { AttachedGif } from "./Gif";
 import { displaySize, durationLabel, gridOf, imageByteLimit, isGalleryItem, type MediaItem, showsDuration, type Size, slotsOf } from "./rules";
 import { RetryIcon } from "./RetryIcon";
+import { VoiceMessage } from "../voice/VoiceMessage";
 import { decodeThumbhash } from "./thumbhash";
 import { useAttachment, useVisible } from "./useAttachment";
 
@@ -53,6 +54,7 @@ export function MediaAttachments({ row, mine, place }: { row: TimelineMessageRec
         const { item } = slot;
         if (isGalleryItem(item)) return null;
         if (item.isGif) return <Tile key={item.id} item={item} mine={mine} place={place} size={{ width: extent, height: gifHeight }} />;
+        if (item.kind === "audio") return <VoiceMessage key={item.id} item={item} mine={mine} place={place} extent={extent} />;
         return <DocumentRow key={item.id} item={item} place={place} extent={extent} />;
       })}
     </div>

@@ -46,7 +46,15 @@ export interface ComposerProps {
   idle?: ReactNode;
   /** The draft's attachments (#236). */
   attachments?: ComposerAttachments;
+  /** In place of the buttons and the text while another feature has the composer, such as a voice recording (#238). */
+  takeover?: ComposerTakeover | null;
   ref?: Ref<ComposerHandle>;
+}
+
+/** `body` takes the place of the row up to its last button; `end`, when given, that of the last button. */
+export interface ComposerTakeover {
+  body: ReactNode;
+  end?: ReactNode;
 }
 
 /** What the attachments give the composer, see src/features/conversation/attach. */
@@ -95,7 +103,7 @@ function Notice({ children, testId }: { children: ReactNode; testId: string }) {
   );
 }
 
-function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, attachments: given, ref }: ComposerProps) {
+function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, attachments: given, takeover, ref }: ComposerProps) {
   // An edit changes the text of a sent message only.
   const attachments = editing ? undefined : given;
   const attached = (attachments?.count ?? 0) > 0;
@@ -270,8 +278,8 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
         </p>
       )}
       <div className="composer-row">
-        {leading}
-        <div className="composer-field">
+        {takeover ? takeover.body : leading}
+        {!takeover && <div className="composer-field">
           {editing && <EditBanner {...editing} />}
           {replyTo !== null && <ReplyBanner composing={composing} messageIdHex={replyTo} />}
           {attachments?.tray}
@@ -309,10 +317,10 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
               />
             )}
           </div>
-        </div>
-        {trailing}
+        </div>}
+        {!takeover && trailing}
         {/* A desktop shows it always, as the design draws it; a phone once there is something to send. */}
-        {columns === 1 ? (hasContent ? sendButton : idle) : sendButton}
+        {takeover?.end ?? (columns === 1 ? (hasContent ? sendButton : idle) : sendButton)}
       </div>
     </>
   );
