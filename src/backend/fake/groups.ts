@@ -85,6 +85,8 @@ export interface FakeGroupChange {
   row: Partial<ChatListRow>;
   /** A new title. */
   title?: string | undefined;
+  /** A new picture, or null when it was removed. */
+  avatarAsset?: FakeChat["avatarAsset"];
   /** The chat, when it is new. */
   created?: FakeChat;
   /** The chat is gone from this device. */
@@ -188,7 +190,11 @@ export function createFakeGroups(
         ...(after.archived && !before.archived ? { archived: true } : {}),
       };
       const title = after.name === before.name ? undefined : titleOf(accountIdHex, after);
-      tell(accountIdHex, { groupIdHex, row: title === undefined ? row : { ...row, title }, title });
+      const picture =
+        after.imageHashHex === before.imageHashHex
+          ? {}
+          : { avatarAsset: after.imageHashHex === null ? null : groupPicture(groupIdHex, after.imageHashHex) };
+      tell(accountIdHex, { groupIdHex, row: title === undefined ? row : { ...row, title }, title, ...picture });
       return after;
     },
   };
@@ -364,7 +370,25 @@ export function snapshotOf(group: FakeGroup, accountIdHex: string, localIds: str
 }
 
 /** Puts a change on a chat. */
-export function applyChange(chat: Pick<FakeChat, "row" | "presentation">, { row, title }: FakeGroupChange) {
+let pictures = 0;
+/** A picture MDK has downloaded; each one new. */
+const groupPicture = (groupIdHex: string, imageHashHex: string): NonNullable<FakeChat["avatarAsset"]> => {
+  pictures += 1;
+  return {
+    target: groupIdHex,
+    reference: imageHashHex,
+    availability: "ready",
+    acquisition: null,
+    contentRevision: String(pictures),
+    byteCount: 0,
+  };
+};
+
+export function applyChange(
+  chat: Pick<FakeChat, "row" | "presentation" | "avatarAsset">,
+  { row, title, avatarAsset }: FakeGroupChange,
+) {
   chat.row = { ...chat.row, ...row };
+  if (avatarAsset !== undefined) chat.avatarAsset = avatarAsset;
   if (title !== undefined) chat.presentation = { ...chat.presentation, title: { type: "literal", text: title } };
 }

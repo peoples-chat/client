@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { seedChats } from "../../src/backend/fake/chats";
+import { fakePeople } from "../../src/backend/fake/fixtures";
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/232/${name}-${project.name}.png`, animations: "disabled" });
+type Person = (typeof fakePeople)[number];
+const [self, bo, cy, dani] = fakePeople as [Person, Person, Person, Person];
+const groupId = (title: string) =>
+  seedChats(self.accountIdHex).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
+const neighbours = groupId("Neighbours");
+const bookClub = groupId("Book club");
+
+const details = (page: Page) => page.getByTestId("group-details");
+const member = (page: Page, person: Person) => page.getByTestId(`member-${person.accountIdHex}`);
+const menuOf = (page: Page, person: Person) => page.getByTestId(`member-${person.accountIdHex}-actions`);
+
+/** Nothing is wider or taller than the window, and nothing in the details or a sheet is cut off at the side. */
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll(".group-details, .group-details-form, .ui-modal")].some(
+      (box) => box.scrollWidth > box.clientWidth,
+    ),
+  );
+  expect(wide).toBe(false);
+}
+
+async function open(page: Page, group = neighbours, query = "") {
+  await page.goto(`/tests/browser/group-details/index.html?${query}`);
+  await page.getByTestId(`chat-${group}`).click();
+  await page.getByTestId("open-group-details").click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date(2026, 2, 2, 14, 8));
+});
+
+test("an admin's details", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page);
+  await expect(details(page)).toBeVisible();
+  await expect(page.getByTestId("group-details-name")).toHaveText("Neighbours");
+  await expect(page.getByTestId("group-details-timer")).toContainText("Off");
+  await expect(member(page, self)).toContainText("You");
+  await expect(member(page, self)).toContainText("Admin");
+  // Beside the conversation on a desktop, in its place on a phone.
+  await expect(page.getByTestId("main")).toBeVisible({ visible: isDesktop(testInfo) });
+  await fits(page);
+  await shot(page, "details-admin", testInfo);
+  await menuOf(page, cy).click();
+  await expect(page.getByRole("menuitem", { name: "Make Admin" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
+  await shot(page, "member-menu", testInfo);
+  await page.getByRole("menuitem", { name: "Make Admin" }).click();
+  await expect(member(page, cy)).toContainText("Admin");
+  await expect(page.getByTestId("toast")).toContainText("Made admin");
+  await shot(page, "made-admin", testInfo);
+  expect(errors).toEqual([]);
+});
+
+test("removing a member and stepping down ask first", async ({ page }, testInfo) => {
+  await open(page);
+  await menuOf(page, dani).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect(page.getByTestId("remove-confirm")).toBeVisible();
+  await fits(page);
+  await shot(page, "remove-confirm", testInfo);
+  await page.getByTestId("remove-confirm").getByText("Remove from Group").click();
+  await expect(member(page, dani)).toHaveCount(0);
+  await page.getByTestId("group-details-step-down").click();
+  await expect(page.getByTestId("step-down-confirm")).toBeVisible();
+  await shot(page, "step-down-confirm", testInfo);
+  await page.getByTestId("step-down-confirm").getByRole("button", { name: "Step Down" }).click();
+  await expect(page.getByTestId("group-details-edit")).toHaveCount(0);
+  await expect(page.getByText("Only admins can add or manage members.")).toBeVisible();
+});
+
+test("a member who is not an admin", async ({ page }, testInfo) => {
+  await open(page, bookClub);
+  await expect(page.getByTestId("group-details-description")).toHaveText("One book a month");
+  await expect(page.getByTestId("group-details-edit")).toHaveCount(0);
+  await expect(menuOf(page, bo)).toHaveCount(0);
+  await fits(page);
+  await shot(page, "details-member", testInfo);
+});
+
+test("many members: search and See all", async ({ page }, testInfo) => {
+  await open(page, neighbours, "members=many");
+  await expect(page.getByTestId("members-see-all")).toContainText("See all 12 members");
+  await fits(page);
+  await shot(page, "members-many", testInfo);
+  await page.getByTestId("member-search").fill("østergaard");
+  await expect(page.getByTestId("group-members").getByText("Mikkel Østergaard")).toBeVisible();
+  await shot(page, "members-search", testInfo);
+  await page.getByTestId("member-search").fill("nobody");
+  await expect(page.getByTestId("members-no-match")).toBeVisible();
+  await shot(page, "members-no-match", testInfo);
+});
+
+test("loading and failing", async ({ page }, testInfo) => {
+  await open(page, neighbours, "hold=groupConversationSnapshot");
+  await expect(page.getByTestId("details").getByTestId("loading-state")).toBeVisible();
+  await shot(page, "details-loading", testInfo);
+  await open(page, neighbours, "fail=groupConversationSnapshot:StorageBusy");
+  await expect(page.getByTestId("details").getByTestId("error-state")).toBeVisible();
+  await fits(page);
+  await shot(page, "details-failed", testInfo);
+});
+
+test("editing the name, description and picture", async ({ page }, testInfo) => {
+  await open(page);
+  await page.getByTestId("group-details-edit").click();
+  const sheet = page.getByTestId("edit-group-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(page.getByTestId("edit-group-save")).toBeDisabled();
+  await fits(page);
+  await shot(page, "edit", testInfo);
+  await page.getByTestId("edit-group-name").fill("");
+  await expect(page.getByTestId("edit-group-save")).toBeDisabled();
+  await page.getByTestId("edit-group-name").fill("Neighbours at 12");
+  await page.getByTestId("edit-group-description").fill("The lift, the bins and the summer party");
+  await shot(page, "edit-changed", testInfo);
+  await page.getByTestId("edit-group-save").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("group-details-name")).toHaveText("Neighbours at 12");
+  await expect(page.getByTestId("group-details-description")).toHaveText("The lift, the bins and the summer party");
+  await shot(page, "edited", testInfo);
+});
+
+test("setting and removing the group picture", async ({ page }, testInfo) => {
+  await open(page);
+  await page.getByTestId("group-details-set-image").click();
+  const sheet = page.getByTestId("edit-group-sheet");
+  await sheet.getByTestId("photo-file").setInputFiles("src-tauri/icons/128x128.png");
+  await expect(page.getByTestId("crop-image")).toBeVisible();
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByTestId("crop")).toHaveCount(0);
+  await expect(sheet.locator(".profile-photo img")).toBeVisible();
+  await fits(page);
+  await shot(page, "edit-picture-chosen", testInfo);
+  await page.getByTestId("edit-group-save").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toContainText("Group image updated");
+  await expect(page.getByTestId("group-details-set-image")).toHaveCount(0);
+  await expect(page.locator(".group-details-identity img")).toBeVisible();
+  await fits(page);
+  await shot(page, "details-picture", testInfo);
+  // Now there is one, the camera opens a menu that can remove it.
+  await page.getByTestId("group-details-edit").click();
+  await sheet.getByTestId("photo").click();
+  await expect(page.getByRole("menuitem", { name: "Remove photo" })).toBeVisible();
+  await shot(page, "edit-picture-menu", testInfo);
+  await page.getByRole("menuitem", { name: "Remove photo" }).click();
+  await page.getByTestId("edit-group-save").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toContainText("Group image removed");
+  await expect(page.getByTestId("group-details-set-image")).toBeVisible();
+});
+
+test("a failed save says why", async ({ page }, testInfo) => {
+  await open(page, neighbours, "fail=updateGroupProfile:NotGroupAdmin");
+  await page.getByTestId("group-details-edit").click();
+  await page.getByTestId("edit-group-name").fill("Street");
+  await page.getByTestId("edit-group-save").click();
+  await expect(page.getByTestId("edit-group-error")).toHaveText("Only admins can manage group members.");
+  await fits(page);
+  await shot(page, "edit-failed", testInfo);
+});
+
+test("the disappearing-messages timer", async ({ page }, testInfo) => {
+  await open(page);
+  await page.getByTestId("group-details-timer").click();
+  const sheet = page.getByTestId("timer-sheet");
+  await expect(sheet).toBeVisible();
+  await fits(page);
+  await shot(page, "timer", testInfo);
+  await sheet.getByRole("radio", { name: "Custom" }).click();
+  await page.getByTestId("timer-custom-value").fill("10");
+  await sheet.getByRole("button", { name: "Seconds" }).click();
+  await expect(sheet).toContainText("Enter a duration between 30 seconds and 365 days.");
+  await fits(page);
+  await shot(page, "timer-custom-invalid", testInfo);
+  await sheet.getByRole("radio", { name: "1 day" }).click();
+  await page.getByTestId("timer-save").click();
+  await expect(page.getByTestId("prune-confirm")).toContainText("Everything older than 1 day will be deleted immediately.");
+  await shot(page, "timer-confirm", testInfo);
+  await page.getByTestId("prune-confirm").getByText("Set Timer").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("group-details-timer")).toContainText("1 day");
+  await shot(page, "timer-set", testInfo);
+});
+
+test("a group that may be behind asks before a change", async ({ page }, testInfo) => {
+  await open(page, neighbours, "fail=promoteAdmin:GroupCatchingUp");
+  await menuOf(page, cy).click();
+  await page.getByRole("menuitem", { name: "Make Admin" }).click();
+  await expect(page.getByTestId("advisory-prompt")).toContainText("This chat may be out of date");
+  await fits(page);
+  await shot(page, "advisory", testInfo);
+  await page.getByTestId("advisory-prompt").getByRole("button", { name: "Wait" }).click();
+  await expect(page.getByTestId("group-details-error")).toHaveText(
+    "Group not changed. Try again once this chat has synced.",
+  );
+  await shot(page, "advisory-waited", testInfo);
+});
+
+test("works with the keyboard alone", async ({ page }) => {
+  await page.goto("/tests/browser/group-details/index.html");
+  await page.getByTestId(`chat-${neighbours}`).click();
+  await page.getByTestId("open-group-details").focus();
+  await page.keyboard.press("Enter");
+  await expect(details(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Actions for ${await member(page, cy).locator(".ui-row-label").innerText()}` })).toBeVisible();
+  await menuOf(page, cy).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Make Admin" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menuOf(page, cy)).toBeFocused();
+  await page.getByTestId("group-details-timer").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("timer-sheet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("timer-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("group-details-timer")).toBeFocused();
+});

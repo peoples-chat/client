@@ -1,0 +1,188 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A group's details, after m-group-details, the details column of d-group and m-timer. */
+.group-details {
+  /* What is hidden for the eye, such as a copy button's label, stays inside where it scrolls. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.group-details-identity {
+  padding: 8px var(--gutter-row) 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.group-details-avatar {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.group-details-avatar:disabled {
+  cursor: default;
+}
+
+.group-details-name {
+  max-width: 100%;
+  margin: 8px 0 0;
+  font-size: var(--text-title-list);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.group-details-count {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.group-details-description {
+  max-width: 100%;
+  margin: 4px 0 0;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.group-details-identity .ui-button {
+  margin-top: 4px;
+}
+
+.group-details-search {
+  padding: 4px 16px 6px;
+}
+
+.group-details-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-details-member {
+  display: flex;
+  align-items: center;
+}
+
+.group-details-member > .ui-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.group-details-member-menu {
+  flex-shrink: 0;
+  min-width: var(--size-touch);
+  padding-inline-end: 8px;
+}
+
+.group-details-member .ui-row-text {
+  min-width: 0;
+}
+
+.group-details-npub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-details-admin {
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.group-details-note {
+  margin: 0;
+  padding: 8px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+.group-details-error {
+  margin: 8px var(--gutter-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.group-details-error .ui-icon {
+  flex-shrink: 0;
+}
+
+/* In the sheets. */
+.group-details-form {
+  padding: 4px 0 calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.group-details-form > .ui-field,
+.group-details-form > .group-details-custom {
+  margin-inline: var(--gutter-form);
+}
+
+.group-details-form > .profile-photo {
+  align-self: center;
+}
+
+.group-details-form .group-details-note,
+.group-details-form .group-details-error {
+  padding-block: 0;
+}
+
+.group-details-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-details-actions {
+  padding: 4px var(--gutter-form) 0;
+  display: flex;
+  gap: 10px;
+}
+
+.group-details-actions .ui-button {
+  flex: 1;
+}
+
+@media (min-width: 900px) {
+  .details[data-beside] .group-details-identity {
+    padding-inline: 16px;
+  }
+
+  .details[data-beside] .ui-row,
+  .details[data-beside] .ui-section-heading,
+  .details[data-beside] .group-details-note {
+    padding-inline: 16px;
+  }
+
+  .details[data-beside] .group-details-member > .ui-row {
+    padding-inline-end: 4px;
+  }
+
+  .details[data-beside] .group-details-member-menu {
+    padding-inline-end: 4px;
+  }
+
+  .details[data-beside] .group-details-error {
+    margin-inline: 16px;
+  }
+}

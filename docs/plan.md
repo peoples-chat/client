@@ -74,7 +74,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #229
 - [x] **#231** New group flow and requests
   <br>frontend, M; needs #228 #229
-- [ ] **#232** Group details, members, edit name/image, promote, remove, disappearing timer
+- [x] **#232** Group details, members, edit name/image, promote, remove, disappearing timer
   <br>frontend, M; needs #231
 - [ ] **#233** Leave and disband groups, advisories, recovery card, quarantined groups
   <br>frontend, M; needs #230 #232

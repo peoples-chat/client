@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift (groupIdentitySection,
+// settingsSection, membersSection, technicalDetailsSection, destructiveActionRows, swipeActions, confirmations), drawn as
+// m-group-details and the details column of d-group
+// A group's details beside or over its conversation.
+import { useEffect, useId, useState } from "react";
+import { useApp } from "../../../app/context";
+import type { GroupConversationSnapshot, GroupMemberDetails } from "../../../backend/backend";
+import { useBackend } from "../../../backend/context";
+import { avatarSrc } from "../../../backend/people";
+import { useT, userFacingError } from "../../../i18n";
+import { DetailsHeader } from "../../../shell/headers";
+import {
+  Avatar,
+  Button,
+  ConfirmDialog,
+  CopyRow,
+  ErrorState,
+  Icon,
+  IconButton,
+  ListRow,
+  LoadingState,
+  Menu,
+  type MenuItem,
+  SearchField,
+  SectionHeading,
+} from "../../../ui";
+import { titleOf } from "../../chats/preview";
+import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
+import { normalizedName } from "../new/rules";
+import { useNicknames } from "../../profile/nicknames";
+import { AdvisoryPrompt } from "./AdvisoryPrompt";
+import "./details.css";
+import { EditGroupSheet } from "./EditGroupSheet";
+import {
+  actionStateOf,
+  canEditGroup,
+  canSelfDemote,
+  filteredMembers,
+  type MemberAction,
+  memberActions,
+  memberName,
+  orderedMembers,
+  previewCount,
+  showsSelfDemote,
+  timerLabel,
+  visibleMembers,
+} from "./rules";
+import { TimerSheet } from "./TimerSheet";
+import { type GroupDetailsModel, useGroupDetails } from "./useGroupDetails";
+
+export function GroupDetails({ id }: { id: string }) {
+  const t = useT();
+  const { state, reload } = useChatScope();
+  return (
+    <>
+      <DetailsHeader title={t("groupDetails.title")} />
+      {state.status === "failed" ? (
+        <ErrorState title={userFacingError(state.error)} onRetry={reload} />
+      ) : state.status === "ready" && state.data ? (
+        <Details scope={state.data} groupIdHex={id} />
+      ) : (
+        <LoadingState />
+      )}
+    </>
+  );
+}
+
+type Dialog =
+  | { type: "edit" }
+  | { type: "timer" }
+  | { type: "remove"; member: GroupMemberDetails }
+  | { type: "selfDemote" };
+
+function Details({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string }) {
+  const model = useGroupDetails(scope.scopeId, groupIdHex);
+  const chat = useChatRow(scope.scopeId, groupIdHex);
+  const { refresh } = model;
+  // The windows follow every change of the group: when its row changes, the group is read again.
+  useEffect(() => {
+    if (chat) void refresh();
+  }, [chat, refresh]);
+
+  const { state } = model;
+  if (state.status === "loading") return <LoadingState />;
+  if (state.status === "failed") {
+    return <ErrorState title={userFacingError(state.error)} onRetry={model.reload} />;
+  }
+  return <Loaded scope={scope} snapshot={state.data} model={model} />;
+}
+
+function Loaded({
+  scope,
+  snapshot,
+  model,
+}: {
+  scope: ChatScope;
+  snapshot: GroupConversationSnapshot;
+  model: GroupDetailsModel;
+}) {
+  const t = useT();
+  const backend = useBackend();
+  const { group, members } = snapshot.details;
+  const management = snapshot.managementState;
+  const chat = useChatRow(scope.scopeId, group.groupIdHex);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const isAdmin = canEditGroup(group, management);
+  const { busy } = model;
+  // As the list and the conversation call it; the group's own name until the row is there.
+  const title = chat ? titleOf(chat, t) : (normalizedName(group.name) || t("chats.unnamed-group"));
+  const imageSrc = avatarSrc(backend, scope.scopeId, chat?.avatarAsset ?? null);
+  const description = group.description.trim();
+
+  return (
+    <div className="group-details" aria-busy={busy} data-testid="group-details">
+      <section className="group-details-identity" aria-labelledby="group-details-name">
+        {isAdmin && imageSrc === null ? (
+          <button
+            type="button"
+            className="group-details-avatar"
+            aria-label={t("groupDetails.set-image")}
+            disabled={busy}
+            data-testid="group-details-set-image"
+            onClick={() => setDialog({ type: "edit" })}
+          >
+            <Avatar name={title} icon="users" size={84} src={imageSrc} />
+          </button>
+        ) : (
+          <Avatar name={title} icon="users" size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
+        )}
+        <h3 id="group-details-name" className="group-details-name" data-testid="group-details-name">
+          {title}
+        </h3>
+        <p className="group-details-count">{t("groupDetails.member-count", { count: members.length })}</p>
+        {description !== "" ? (
+          <p className="group-details-description" data-testid="group-details-description">
+            {description}
+          </p>
+        ) : (
+          isAdmin && (
+            <Button
+              emphasis="text"
+              size="compact"
+              disabled={busy}
+              data-testid="group-details-add-description"
+              onClick={() => setDialog({ type: "edit" })}
+            >
+              {t("groupDetails.add-description")}
+            </Button>
+          )
+        )}
+        {isAdmin && (
+          <Button
+            emphasis="secondary"
+            size="compact"
+            disabled={busy}
+            data-testid="group-details-edit"
+            onClick={() => setDialog({ type: "edit" })}
+          >
+            {t("groupDetails.edit")}
+          </Button>
+        )}
+      </section>
+
+      <ListRow
+        icon="timer"
+        label={t("groupDetails.timer")}
+        value={timerLabel(group.disappearingMessageSecs)}
+        chevron={isAdmin}
+        disabled={busy}
+        onClick={isAdmin ? () => setDialog({ type: "timer" }) : undefined}
+        data-testid="group-details-timer"
+      />
+
+      <Members
+        snapshot={snapshot}
+        busy={busy}
+        onAction={(member, action) => {
+          if (action === "remove") setDialog({ type: "remove", member });
+          else if (action === "selfDemote") setDialog({ type: "selfDemote" });
+          else void model.setAdmin(member, action === "promote");
+        }}
+      />
+
+      {showsSelfDemote(group, management) && (
+        <ListRow
+          icon="shield"
+          danger
+          label={t("groupDetails.step-down")}
+          disabled={busy || !canSelfDemote(management)}
+          onClick={() => setDialog({ type: "selfDemote" })}
+          data-testid="group-details-step-down"
+        />
+      )}
+
+      <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
+      <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />
+
+      {model.actionError !== null && dialog?.type !== "edit" && (
+        <p className="group-details-error" role="alert" data-testid="group-details-error">
+          <Icon name="info" size={20} />
+          <span>{model.actionError}</span>
+        </p>
+      )}
+
+      {dialog?.type === "edit" && (
+        <EditGroupSheet
+          group={group}
+          currentImageSrc={imageSrc}
+          busy={busy}
+          error={model.actionError}
+          onSave={model.saveInfo}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === "timer" && (
+        <TimerSheet
+          currentSeconds={group.disappearingMessageSecs}
+          onSubmit={model.updateRetention}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === "remove" && (
+        <ConfirmDialog
+          title={t("groupDetails.remove-title")}
+          message={t("groupDetails.remove-message")}
+          action={{ label: t("groupDetails.remove-confirm"), destructive: true }}
+          onConfirm={() => void model.remove(dialog.member)}
+          onClose={() => setDialog(null)}
+          data-testid="remove-confirm"
+        />
+      )}
+      {dialog?.type === "selfDemote" && (
+        <ConfirmDialog
+          title={t("groupDetails.step-down-title")}
+          message={t("groupDetails.step-down-message")}
+          action={{ label: t("groupDetails.step-down-confirm"), destructive: true }}
+          onConfirm={() => void model.selfDemote()}
+          onClose={() => setDialog(null)}
+          data-testid="step-down-confirm"
+        />
+      )}
+      <AdvisoryPrompt prompter={model.prompter} />
+    </div>
+  );
+}
+
+const shortId = (hex: string) => (hex.length > 16 ? `${hex.slice(0, 8)}…${hex.slice(-6)}` : hex);
+
+function Members({
+  snapshot,
+  busy,
+  onAction,
+}: {
+  snapshot: GroupConversationSnapshot;
+  busy: boolean;
+  onAction: (member: GroupMemberDetails, action: MemberAction) => void;
+}) {
+  const t = useT();
+  const heading = useId();
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const nicknames = useNicknames();
+  const { members } = snapshot.details;
+  const management = snapshot.managementState;
+  void nicknames;
+  const ordered = orderedMembers(members, memberName);
+  const filtered = filteredMembers(ordered, query, memberName);
+  const searching = query.trim() !== "";
+  const visible = visibleMembers(filtered, { searching, expanded });
+  const actionsOf = (member: GroupMemberDetails) =>
+    memberActions(actionStateOf(management, member.memberIdHex), management).filter(
+      // Stepping down is in its own row, not on the own one.
+      (action) => action !== "selfDemote",
+    );
+  const reserve = visible.some((member) => actionsOf(member).length > 0);
+
+  return (
+    <section aria-labelledby={heading} data-testid="group-members">
+      <SectionHeading id={heading}>{t("groupDetails.members", { count: members.length })}</SectionHeading>
+      {members.length > previewCount && (
+        <div className="group-details-search">
+          <SearchField
+            prompt={t("groupDetails.search-members")}
+            query={query}
+            onChange={setQuery}
+            data-testid="member-search"
+          />
+        </div>
+      )}
+      {filtered.length === 0 ? (
+        <p className="group-details-note" data-testid="members-no-match">
+          {t("groupDetails.no-match")}
+        </p>
+      ) : (
+        <ul className="group-details-members">
+          {visible.map((member) => (
+            <li key={member.memberIdHex}>
+              <MemberRow
+                member={member}
+                actions={actionsOf(member)}
+                busy={busy}
+                reserve={reserve}
+                onAction={(action) => onAction(member, action)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!searching && !expanded && filtered.length > previewCount && (
+        <ListRow
+          label={t("groupDetails.see-all", { count: filtered.length })}
+          iconTone="accent"
+          icon="chevron-down"
+          onClick={() => setExpanded(true)}
+          data-testid="members-see-all"
+        />
+      )}
+      {!management.canInvite && <p className="group-details-note">{t("groupDetails.admins-only")}</p>}
+    </section>
+  );
+}
+
+function MemberRow({
+  member,
+  actions,
+  busy,
+  reserve,
+  onAction,
+}: {
+  member: GroupMemberDetails;
+  actions: MemberAction[];
+  busy: boolean;
+  /** Others have a menu: the row keeps its place, so that every Admin is in one column. */
+  reserve: boolean;
+  onAction: (action: MemberAction) => void;
+}) {
+  const t = useT();
+  const { navigation } = useApp();
+  const name = memberName(member);
+  const label = member.isSelf ? t("groupDetails.you") : name;
+  const items: MenuItem<MemberAction>[] = actions.map((action) => ({
+    id: action,
+    ...{
+      promote: { label: t("groupDetails.make-admin"), icon: "shield-check" as const },
+      demote: { label: t("groupDetails.remove-admin"), icon: "shield" as const },
+      selfDemote: { label: t("groupDetails.step-down"), icon: "shield" as const },
+      remove: { label: t("groupDetails.remove"), icon: "close" as const, danger: true },
+    }[action],
+  }));
+  const testId = `member-${member.memberIdHex}`;
+  return (
+    <div className="group-details-member">
+      <ListRow
+        label={label}
+        subtitle={<span className="group-details-npub ui-mono">{shortId(member.npub)}</span>}
+        avatar={<Avatar name={name} publicKey={member.memberIdHex} />}
+        value={member.isAdmin ? <span className="group-details-admin">{t("groupDetails.admin")}</span> : undefined}
+        onClick={member.isSelf ? undefined : () => navigation.presentProfile(member.npub)}
+        data-testid={testId}
+      />
+      {items.length === 0 && reserve && <span className="group-details-member-menu" aria-hidden="true" />}
+      {items.length > 0 && (
+        <span className="group-details-member-menu">
+          {busy ? (
+            <IconButton icon="more" label={t("groupDetails.member-actions", { name })} disabled />
+          ) : (
+            <Menu
+              label={t("groupDetails.member-actions", { name })}
+              items={items}
+              onSelect={onAction}
+              data-testid={`${testId}-actions`}
+            />
+          )}
+        </span>
+      )}
+    </div>
+  );
+}

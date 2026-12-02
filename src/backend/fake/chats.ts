@@ -20,6 +20,8 @@ export interface FakeChat {
   row: ChatListRow;
   presentation: PresentedChatRow["presentation"];
   preview: PresentedChatRow["preview"];
+  /** The group's picture, once one is set. */
+  avatarAsset?: PresentedChatRow["avatarAsset"];
 }
 
 const groupId = (number: number) => number.toString(16).padStart(32, "0");
@@ -249,7 +251,7 @@ export function inListOrder(chats: FakeChat[]): FakeChat[] {
 }
 
 /** The chat as a window shows it: no badge for an invitation, nor in the view of left chats. */
-export function presented({ row, presentation, preview }: FakeChat, view?: ChatListView): PresentedChatRow {
+export function presented({ row, presentation, preview, avatarAsset = null }: FakeChat, view?: ChatListView): PresentedChatRow {
   const suppressed = row.pendingConfirmation || view === "left";
   return {
     row: suppressed
@@ -266,7 +268,7 @@ export function presented({ row, presentation, preview }: FakeChat, view?: ChatL
     presentation,
     preview,
     actions: actionsOf(row),
-    avatarAsset: null,
+    avatarAsset,
   };
 }
 

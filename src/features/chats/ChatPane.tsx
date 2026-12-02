@@ -8,6 +8,7 @@ import type { PresentedChatRow } from "../../backend/backend";
 import { useT, userFacingError } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { Button, EmptyState, ErrorState, LoadingState } from "../../ui";
+import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
 import { Invitation } from "../groups/requests/Invitation";
 import { ChatAvatar } from "./ChatRow";
 import { departureOf, isDirect, titleOf } from "./preview";
@@ -86,7 +87,7 @@ function OpenChat({ scope, id }: { scope: ChatScope; id: string }) {
 
   return (
     <>
-      <PaneHeader>
+      <PaneHeader actions={<GroupDetailsButton chat={chat} />}>
         {chat && <ChatHeading chat={chat} heading={title} />}
       </PaneHeader>
       {chat && departureOf(chat) === "pendingInvite" && (

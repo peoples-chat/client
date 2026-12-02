@@ -1,0 +1,498 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// After whitenoise-ios/whitenoise-iosTests/GroupDetailsViewModelTests.swift and GroupRetentionEditorSheetTests.swift
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../../app/App";
+import { useApp } from "../../../app/context";
+import type { Navigation } from "../../../app/navigation";
+import { appScreens } from "../../../app/screens";
+import type { Commands, GroupConversationSnapshot, MemberRef, OpenCommandResult } from "../../../backend/backend";
+import { BackendProvider } from "../../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
+import { seedChats } from "../../../backend/fake/chats";
+import { npub } from "../../../backend/fake/fixtures";
+import { toasts } from "../../../ui";
+import { browserPhotos } from "../../onboarding/photo";
+
+const [self, bo, cy, dani] = fakePeople as [MemberRef, MemberRef, MemberRef, MemberRef];
+const groupId = (title: string) =>
+  seedChats(self.accountIdHex).find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
+const neighbours = groupId("Neighbours");
+const trip = groupId("Weekend trip");
+const bookClub = groupId("Book club");
+const ana = groupId("Ana");
+
+let backend: FakeBackend;
+let navigation: Navigation;
+
+type Snapshot = Commands["groupConversationSnapshot"];
+
+/** `snapshot` is given the fake's own answer, and answers in its place. */
+async function show(
+  group: string,
+  {
+    snapshot,
+    prepare,
+    open = true,
+  }: { snapshot?: (real: Snapshot) => Snapshot; prepare?: (backend: FakeBackend) => void; open?: boolean } = {},
+) {
+  backend = createFakeBackend();
+  if (snapshot) backend.commands.groupConversationSnapshot = snapshot(backend.commands.groupConversationSnapshot);
+  prepare?.(backend);
+  const chats = {
+    ...appScreens.sections.chats,
+    ListActions: function Actions() {
+      ({ navigation } = useApp());
+      return null;
+    },
+  };
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <App
+          screens={{ sections: { ...appScreens.sections, chats } }}
+          accounts={{
+            load: async () => [
+              { accountRef: self.accountIdHex, accountIdHex: self.accountIdHex, displayName: "Emil Dahl", signedOut: false },
+            ],
+          }}
+        />
+      </BackendProvider>
+    </StrictMode>,
+  );
+  await screen.findByTestId("chats");
+  act(() => navigation.select(group));
+  if (!open) return;
+  fireEvent.click(await screen.findByTestId("open-group-details"));
+}
+
+const details = () => screen.findByTestId("group-details");
+const row = (person: MemberRef) => screen.getByTestId(`member-${person.accountIdHex}`);
+const menuOf = (person: MemberRef) => screen.queryByTestId(`member-${person.accountIdHex}-actions`);
+async function choose(person: MemberRef, item: string) {
+  const trigger = menuOf(person);
+  if (!trigger) throw new Error("no menu");
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+const toast = () => toasts.active();
+const button = (id: string) => screen.getByTestId(id) as HTMLButtonElement;
+
+beforeEach(() => toasts.dismiss());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("opening", () => {
+  it("opens from a group's header, and a direct chat has no button", async () => {
+    await show(ana, { open: false });
+    await screen.findByTestId("chat-title");
+    expect(screen.queryByTestId("open-group-details")).toBeNull();
+    act(() => navigation.select(neighbours));
+    fireEvent.click(await screen.findByTestId("open-group-details"));
+    await details();
+    expect(screen.getByTestId("group-details-name").textContent).toBe("Neighbours");
+    expect(screen.getByText("Group · 4 members")).toBeTruthy();
+    expect(screen.getByText("4 members")).toBeTruthy();
+  });
+
+  it("lists you first, then admins, then the others", async () => {
+    await show(neighbours);
+    await details();
+    const rows = within(screen.getByTestId("group-members")).getAllByTestId(/^member-[0-9a-f]{64}$/);
+    expect(rows.map((element) => element.dataset.testid)).toEqual(
+      [self, bo, ...[cy, dani].sort((a, b) => (row(a).textContent ?? "").localeCompare(row(b).textContent ?? ""))].map(
+        ({ accountIdHex }) => `member-${accountIdHex}`,
+      ),
+    );
+    expect(row(self).textContent).toContain("You");
+    expect(row(self).textContent).toContain("Admin");
+    expect(row(bo).textContent).toContain("Admin");
+    expect(row(cy).textContent).not.toContain("Admin");
+    expect(menuOf(self)).toBeNull();
+  });
+
+  it("shows loading, then a failure that can be tried again", async () => {
+    let fail = true;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await show(neighbours, {
+      snapshot: (real) => async (scopeId, id) => {
+        await held;
+        if (fail) return { status: "error", error: { code: "StorageBusy" } } as OpenCommandResult<GroupConversationSnapshot>;
+        return real(scopeId, id);
+      },
+    });
+    expect(within(await screen.findByTestId("details")).getByTestId("loading-state")).toBeTruthy();
+    release();
+    await within(screen.getByTestId("details")).findByTestId("error-state");
+    fail = false;
+    fireEvent.click(within(screen.getByTestId("details")).getByRole("button", { name: "Retry" }));
+    await details();
+  });
+});
+
+describe("members", () => {
+  it("makes somebody an admin and takes it back", async () => {
+    await show(neighbours);
+    await details();
+    await choose(cy, "Make Admin");
+    await waitFor(() => expect(row(cy).textContent).toContain("Admin"));
+    expect(toast()?.title).toBe("Made admin");
+    expect(toast()?.message).toBe("Published 1 update.");
+    await choose(cy, "Remove Admin");
+    await waitFor(() => expect(row(cy).textContent).not.toContain("Admin"));
+    expect(toast()?.title).toBe("Admin removed");
+  });
+
+  it("removes a member after asking", async () => {
+    await show(neighbours);
+    await details();
+    await choose(dani, "Remove");
+    const dialog = await screen.findByTestId("remove-confirm");
+    expect(dialog.textContent).toContain("They'll stop receiving new messages in this group.");
+    fireEvent.click(within(dialog).getByText("Cancel"));
+    expect(screen.getByTestId(`member-${dani.accountIdHex}`)).toBeTruthy();
+    await choose(dani, "Remove");
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
+    expect(toast()?.title).toBe("Member removed");
+    expect(screen.getByText("Group · 3 members")).toBeTruthy();
+  });
+
+  it("says why a change was refused, in the details and a toast", async () => {
+    await show(neighbours);
+    await details();
+    backend.fail("removeMembers", { code: "WouldRemoveLastAdmin", groupIdHex: neighbours });
+    await choose(bo, "Remove");
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    const error = await screen.findByTestId("group-details-error");
+    expect(error.textContent).toBe("Make another member an admin before removing the last admin.");
+    expect(toast()).toMatchObject({ title: "Couldn't remove member", style: "error" });
+    expect(row(bo)).toBeTruthy();
+  });
+
+  it("asks when the group may be behind, and acknowledges before trying again", async () => {
+    await show(neighbours);
+    await details();
+    let acknowledged = 0;
+    const acknowledge = backend.commands.acknowledgeGroupCatchingUp;
+    backend.commands.acknowledgeGroupCatchingUp = async (...args) => {
+      acknowledged += 1;
+      return acknowledge(...args);
+    };
+    backend.fail("promoteAdmin", { code: "GroupCatchingUp", groupIdHex: neighbours } as never);
+    await choose(cy, "Make Admin");
+    const prompt = await screen.findByTestId("advisory-prompt");
+    expect(prompt.textContent).toContain("This chat may be out of date");
+    fireEvent.click(within(prompt).getByText("Continue anyway"));
+    await waitFor(() => expect(row(cy).textContent).toContain("Admin"));
+    expect(acknowledged).toBe(1);
+  });
+
+  it("changes nothing when the user waits", async () => {
+    await show(neighbours);
+    await details();
+    backend.fail("promoteAdmin", { code: "GroupCommitUndelivered", groupIdHex: neighbours } as never);
+    await choose(cy, "Make Admin");
+    fireEvent.click(within(await screen.findByTestId("advisory-prompt")).getByText("Wait"));
+    const note = await screen.findByTestId("group-details-error");
+    expect(note.textContent).toBe("Group not changed. Try again once the last change has reached every relay.");
+    expect(row(cy).textContent).not.toContain("Admin");
+    expect(toast()?.style).not.toBe("error");
+  });
+
+  it("finds members by name when there are many, and shows six until See all", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => {
+      const id = (index + 1).toString(16).padStart(64, "a");
+      return {
+        memberIdHex: id,
+        account: null,
+        local: false,
+        isAdmin: false,
+        isSelf: false,
+        npub: npub(id),
+        displayName: `Member ${index + 1}`,
+        deviceCount: 1,
+      };
+    });
+    await show(neighbours, {
+      snapshot: (real) => async (scopeId, id) => {
+        const answer = await real(scopeId, id);
+        if (answer.status !== "ok") return answer;
+        const { details: read } = answer.data;
+        return { status: "ok", data: { ...answer.data, details: { ...read, members: [...read.members, ...many] } } };
+      },
+    });
+    await details();
+    const list = () => within(screen.getByTestId("group-members")).getAllByTestId(/^member-[0-9a-f]{64}$/);
+    expect(list()).toHaveLength(6);
+    fireEvent.click(screen.getByTestId("members-see-all"));
+    expect(list()).toHaveLength(12);
+    expect(screen.queryByTestId("members-see-all")).toBeNull();
+    const search = within(screen.getByTestId("group-members")).getByRole("searchbox", { name: "Search members" });
+    fireEvent.change(search, { target: { value: "member 7" } });
+    expect(list().map((element) => element.textContent)).toEqual([expect.stringContaining("Member 7")]);
+    fireEvent.change(search, { target: { value: "nobody" } });
+    expect(screen.getByTestId("members-no-match").textContent).toBe("No members match your search.");
+  });
+});
+
+describe("stepping down", () => {
+  it("is not possible for the only admin", async () => {
+    await show(trip);
+    await details();
+    expect(button("group-details-step-down").disabled).toBe(true);
+  });
+
+  it("asks, then leaves the account a member", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click(button("group-details-step-down"));
+    const dialog = await screen.findByTestId("step-down-confirm");
+    expect(dialog.textContent).toContain("another admin will need to restore your admin status");
+    fireEvent.click(within(dialog).getByText("Step Down"));
+    await waitFor(() => expect(screen.queryByTestId("group-details-edit")).toBeNull());
+    expect(toast()?.title).toBe("You stepped down as admin");
+    expect(row(self).textContent).not.toContain("Admin");
+    expect(screen.queryByTestId("group-details-step-down")).toBeNull();
+    expect(screen.getByText("Only admins can add or manage members.")).toBeTruthy();
+  });
+});
+
+describe("a member who is not an admin", () => {
+  it("sees the group, and nothing to change", async () => {
+    await show(bookClub);
+    await details();
+    expect(screen.getByTestId("group-details-description").textContent).toBe("One book a month");
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+    expect(screen.queryByTestId("group-details-add-description")).toBeNull();
+    expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
+    expect(menuOf(bo)).toBeNull();
+    expect(screen.getByText("Only admins can add or manage members.")).toBeTruthy();
+  });
+});
+
+describe("editing", () => {
+  it("renames and describes the group", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click(button("group-details-add-description"));
+    const sheet = await screen.findByTestId("edit-group-sheet");
+    const name = within(sheet).getByLabelText("Group name");
+    expect(button("edit-group-save").disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "   " } });
+    expect(button("edit-group-save").disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "Neighbours at 12" } });
+    fireEvent.change(within(sheet).getByLabelText("Description"), { target: { value: "The lift, the bins, the party" } });
+    fireEvent.click(button("edit-group-save"));
+    await waitFor(() => expect(screen.queryByTestId("edit-group-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("group-details-name").textContent).toBe("Neighbours at 12"));
+    expect(screen.getByTestId("group-details-description").textContent).toBe("The lift, the bins, the party");
+    expect(toast()?.title).toBe("Group info updated");
+  });
+
+  it("keeps the sheet open with the reason when saving fails", async () => {
+    await show(neighbours);
+    await details();
+    backend.fail("updateGroupProfile", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    fireEvent.click(button("group-details-edit"));
+    const sheet = await screen.findByTestId("edit-group-sheet");
+    fireEvent.change(within(sheet).getByLabelText("Group name"), { target: { value: "Street" } });
+    fireEvent.click(button("edit-group-save"));
+    const error = await screen.findByTestId("edit-group-error");
+    expect(error.textContent).toBe("Only admins can manage group members.");
+    expect(screen.getByTestId("edit-group-sheet")).toBeTruthy();
+  });
+});
+
+describe("the picture", () => {
+  const photo = { data: "BAUG", mediaType: "image/jpeg", dim: "512x512" };
+
+  /** The fake's group has `picture` too, until it is cleared. */
+  const withPicture = (picture: { imageHashHex?: string | null; avatarUrl?: string | null }) => (fake: FakeBackend) => {
+    let kept = { ...picture };
+    const { groupConversationSnapshot, clearGroupImage, updateGroupAvatarUrl } = fake.commands;
+    fake.commands.groupConversationSnapshot = async (scopeId, id) => {
+      const answer = await groupConversationSnapshot(scopeId, id);
+      if (answer.status !== "ok") return answer;
+      const { details: read } = answer.data;
+      return { status: "ok", data: { ...answer.data, details: { ...read, group: { ...read.group, ...kept } } } };
+    };
+    fake.commands.clearGroupImage = async (...args) => {
+      const answer = await clearGroupImage(...args);
+      if (answer.status === "ok") kept = { ...kept, imageHashHex: null };
+      return answer;
+    };
+    fake.commands.updateGroupAvatarUrl = async (...args) => {
+      const answer = await updateGroupAvatarUrl(...args);
+      if (answer.status === "ok") kept = { ...kept, avatarUrl: null };
+      return answer;
+    };
+  };
+
+  async function edit() {
+    fireEvent.click(button("group-details-edit"));
+    return screen.findByTestId("edit-group-sheet");
+  }
+
+  /** Chooses a photo through the sheet's camera control, as the crop editor gives it back. */
+  async function choosePhoto(sheet: HTMLElement) {
+    const source = { url: "", width: 10, height: 10, image: document.createElement("canvas"), release: () => {} };
+    vi.spyOn(browserPhotos, "open").mockResolvedValue(source);
+    vi.spyOn(browserPhotos, "crop").mockResolvedValue(photo);
+    expect(within(sheet).getByTestId("photo").getAttribute("aria-label")).toMatch(/photo/i);
+    fireEvent.change(within(sheet).getByTestId("photo-file"), {
+      target: { files: [new File(["x"], "x.png", { type: "image/png" })] },
+    });
+    fireEvent.click(await screen.findByTestId("crop-done"));
+    await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
+  }
+
+  const saved = () => waitFor(() => expect(screen.queryByTestId("edit-group-sheet")).toBeNull());
+
+  it("replaces the picture with the one chosen in the sheet", async () => {
+    await show(neighbours);
+    await details();
+    expect(screen.getByTestId("group-details-set-image")).toBeTruthy();
+    const sheet = await edit();
+    await choosePhoto(sheet);
+    fireEvent.click(button("edit-group-save"));
+    await saved();
+    // The picture is shown in place of the button that asks for one.
+    await waitFor(() => expect(screen.queryByTestId("group-details-set-image")).toBeNull());
+    expect(backend.calls("updateGroupImage")).toEqual([[expect.any(String), neighbours, photo.data, photo.mediaType]]);
+    expect(backend.calls("updateGroupProfile")).toEqual([]);
+    expect(backend.calls("updateGroupAvatarUrl")).toEqual([]);
+    await waitFor(() => expect(toast()?.title).toBe("Group image updated"));
+    expect(toast()?.message).toBe("Published 1 update.");
+  });
+
+  it("removes the picture of a group that has one", async () => {
+    await show(neighbours, { prepare: withPicture({ imageHashHex: "2".repeat(64) }) });
+    await details();
+    const sheet = await edit();
+    fireEvent.click(within(sheet).getByTestId("photo"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove photo" }));
+    fireEvent.click(button("edit-group-save"));
+    await saved();
+    expect(backend.calls("clearGroupImage")).toEqual([[expect.any(String), neighbours]]);
+    expect(backend.calls("updateGroupImage")).toEqual([]);
+    await waitFor(() => expect(toast()?.title).toBe("Group image removed"));
+  });
+
+  it("offers no removal when the group has no picture", async () => {
+    await show(neighbours);
+    await details();
+    const sheet = await edit();
+    const control = within(sheet).getByTestId("photo");
+    // A button that opens the picker, not the menu with Remove photo in it.
+    expect(control.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(control.getAttribute("aria-label")).toBe("Choose a photo");
+    expect(screen.queryByRole("menuitem", { name: "Remove photo" })).toBeNull();
+    expect(button("edit-group-save").disabled).toBe(true);
+    expect(backend.calls("clearGroupImage")).toEqual([]);
+  });
+
+  it("takes down a legacy picture at an address once the new one is up", async () => {
+    const order: string[] = [];
+    await show(neighbours, {
+      prepare: (fake) => {
+        withPicture({ avatarUrl: "https://example.org/old.jpg" })(fake);
+        const { updateGroupImage, updateGroupAvatarUrl } = fake.commands;
+        fake.commands.updateGroupImage = (...args) => (order.push("image"), updateGroupImage(...args));
+        fake.commands.updateGroupAvatarUrl = (...args) => (order.push("address"), updateGroupAvatarUrl(...args));
+      },
+    });
+    await details();
+    const sheet = await edit();
+    await choosePhoto(sheet);
+    fireEvent.click(button("edit-group-save"));
+    await saved();
+    expect(backend.calls("updateGroupAvatarUrl")).toEqual([[expect.any(String), neighbours, null, null, null]]);
+    expect(order).toEqual(["image", "address"]);
+    await waitFor(() => expect(toast()?.title).toBe("Group image updated"));
+  });
+
+  it("does not upload again when only taking down the legacy address failed", async () => {
+    await show(neighbours, { prepare: withPicture({ avatarUrl: "https://example.org/old.jpg" }) });
+    await details();
+    backend.fail("updateGroupAvatarUrl", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    const sheet = await edit();
+    await choosePhoto(sheet);
+    fireEvent.click(button("edit-group-save"));
+    expect((await screen.findByTestId("edit-group-error")).textContent).toBe("Only admins can manage group members.");
+    expect(backend.calls("updateGroupImage")).toHaveLength(1);
+    fireEvent.click(button("edit-group-save"));
+    await saved();
+    expect(backend.calls("updateGroupImage")).toHaveLength(1);
+    expect(backend.calls("updateGroupAvatarUrl")).toHaveLength(2);
+  });
+
+  it("keeps the sheet open when the name was saved and the picture was not", async () => {
+    await show(neighbours);
+    await details();
+    backend.fail("updateGroupImage", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    const sheet = await edit();
+    fireEvent.change(within(sheet).getByLabelText("Group name"), { target: { value: "Street" } });
+    await choosePhoto(sheet);
+    fireEvent.click(button("edit-group-save"));
+    const error = await screen.findByTestId("edit-group-error");
+    expect(error.textContent).toBe("Name and description saved. Only admins can manage group members.");
+    expect(screen.getByTestId("edit-group-sheet")).toBeTruthy();
+    expect(toast()).toMatchObject({ title: "Couldn't update group image", style: "error" });
+    await waitFor(() => expect(screen.getByTestId("group-details-name").textContent).toBe("Street"));
+  });
+});
+
+describe("the timer", () => {
+  it("asks before turning it on, then sets it", async () => {
+    await show(neighbours);
+    await details();
+    expect(screen.getByTestId("group-details-timer").textContent).toContain("Off");
+    fireEvent.click(button("group-details-timer"));
+    const sheet = await screen.findByTestId("timer-sheet");
+    expect(screen.getByTestId("timer-hint").textContent).toBe("Messages are kept until you delete them.");
+    expect(button("timer-save").disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole("radio", { name: "1 hour" }));
+    expect(screen.getByTestId("timer-hint").textContent).toBe("Messages are deleted for everyone after the selected time.");
+    fireEvent.click(button("timer-save"));
+    const confirm = await screen.findByTestId("prune-confirm");
+    expect(confirm.textContent).toContain("Everything older than 1 hour will be deleted immediately.");
+    fireEvent.click(within(confirm).getByText("Set Timer"));
+    await waitFor(() => expect(screen.queryByTestId("timer-sheet")).toBeNull());
+    await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("1 hour"));
+    expect(toast()?.title).toBe("Disappearing messages updated");
+  });
+
+  it("takes a custom time within its bounds, and a longer one without asking", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click(button("group-details-timer"));
+    const sheet = await screen.findByTestId("timer-sheet");
+    fireEvent.click(within(sheet).getByRole("radio", { name: "Custom" }));
+    const value = within(sheet).getByLabelText("Duration");
+    fireEvent.change(value, { target: { value: "10" } });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Seconds" }));
+    expect(sheet.textContent).toContain("Enter a duration between 30 seconds and 365 days.");
+    expect(button("timer-save").disabled).toBe(true);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Weeks" }));
+    fireEvent.change(value, { target: { value: "2" } });
+    fireEvent.click(button("timer-save"));
+    fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set Timer"));
+    await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("14 days"));
+    // Longer: nothing more is deleted, so nothing is asked.
+    fireEvent.click(button("group-details-timer"));
+    const again = await screen.findByTestId("timer-sheet");
+    expect(within(again).getByRole("radio", { name: "Custom" }).getAttribute("aria-checked")).toBe("true");
+    expect((within(again).getByLabelText("Duration") as HTMLInputElement).value).toBe("2");
+    fireEvent.click(within(again).getByRole("radio", { name: "30 days" }));
+    fireEvent.click(button("timer-save"));
+    await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("30 days"));
+    expect(screen.queryByTestId("prune-confirm")).toBeNull();
+  });
+});
