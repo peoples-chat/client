@@ -6,8 +6,11 @@ import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
 import type { FakeGroupState } from "./groups";
+import type { FakeNetworkState } from "./network";
 import type { FakeOnboardingState } from "./onboarding";
 import type { FakeRuntime } from "./runtime";
+import type { FakeSafetyState } from "./safety";
+import type { FakeStorageState } from "./storage";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export interface FakeContext {
@@ -20,6 +23,9 @@ export interface FakeContext {
   conversations: FakeConversationState;
   groups: FakeGroupState;
   attachments: FakeAttachmentState;
+  safety: FakeSafetyState;
+  network: FakeNetworkState;
+  storage: FakeStorageState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The chats an account has at first. */

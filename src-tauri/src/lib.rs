@@ -16,16 +16,19 @@ pub mod ipc;
 pub mod media;
 pub mod messages;
 pub mod mutations;
+pub mod network;
 pub mod onboarding;
 pub mod people;
 mod plugins;
 pub mod polls;
 pub mod push;
 pub mod runtime;
+pub mod safety;
 pub mod scope;
 #[cfg(desktop)]
 mod smoke;
 pub mod stickers;
+pub mod storage;
 pub mod subscriptions;
 
 use tauri::Manager;

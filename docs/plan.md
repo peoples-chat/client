@@ -99,7 +99,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 ## Safety, devices, settings and desktop
 
-- [ ] **#243** Safety and network commands
+- [x] **#243** Safety and network commands
   <br>rust-core, M; needs #213
 - [ ] **#244** Block, report, blocked list, group report queue, history notices, compromise warning
   <br>frontend, M; needs #226 #243

@@ -29,6 +29,9 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md), and [push.md](push.md) for what the app answers now |
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
 | `people` | `normalizeMemberRef(memberRef)`, search, the directory, profiles, follows, avatars: see [people.md](people.md) |
+| `network` | Relay lists, relay connections, key packages: see [network.md](network.md) |
+| `safety` | Blocks, reports, notices, the diagnostics consent: see [safety.md](safety.md) |
+| `storage` | The space attachments take: see [storage.md](storage.md) |
 | `subscriptions` | `activateAccountScope(accountRef)`, `deactivateAccountScope()`, `closeSubscription(subId)`, `ackSubscription(subId)`: see [subscriptions.md](subscriptions.md) |
 | The others | none yet |
 

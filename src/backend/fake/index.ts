@@ -22,9 +22,12 @@ import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { type Gate, openGate } from "./gate";
 import { createFakeGroups, type FakeGroups } from "./groups";
+import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
 import { createFakeRuntime } from "./runtime";
+import { createFakeSafety, type FakeSafety } from "./safety";
+import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fakeAccount } from "./accounts";
@@ -40,7 +43,10 @@ export interface FakeBackend
     FakeAttachments,
     FakeConversations,
     FakeGroups,
-    FakeOnboarding {
+    FakeOnboarding,
+    FakeSafety,
+    FakeNetwork,
+    FakeStorage {
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -84,6 +90,9 @@ export function createFakeBackend(
   const conversations = createFakeConversations(subscriptions, groups);
   const attachments = createFakeAttachments(subscriptions, conversations);
   const onboarding = createFakeOnboarding(subscriptions);
+  const safety = createFakeSafety(subscriptions);
+  const network = createFakeNetwork(subscriptions);
+  const storage = createFakeStorage(subscriptions);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -113,6 +122,9 @@ export function createFakeBackend(
     conversations,
     groups,
     attachments,
+    safety,
+    network,
+    storage,
     installs,
     seedChats,
   };
@@ -167,6 +179,13 @@ export function createFakeBackend(
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
     setOnboarding: onboarding.setOnboarding,
+    setBlockedUsers: safety.setBlockedUsers,
+    receiveReport: safety.receiveReport,
+    setModerationReporting: safety.setModerationReporting,
+    setRecoveryStatus: safety.setRecoveryStatus,
+    setRelayStatus: network.setRelayStatus,
+    setRetainedAttachments: storage.setRetainedAttachments,
+    setStorageUsage: storage.setStorageUsage,
     channel: subscriptions.channel,
     avatarUrl: fakeAvatarUrl,
     stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),

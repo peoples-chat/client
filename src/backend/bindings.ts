@@ -388,6 +388,38 @@ export const commands = {
 	 *  waits.
 	 */
 	sweepExpiredRetention: (scopeId: U64Text, options?: InvokeOptions) => typedError<RetentionSweepReport_Serialize, OpenError>(__TAURI_INVOKE("sweep_expired_retention", { scopeId }, options)),
+	/**  Hosts that are never contacted. */
+	retiredRelayHosts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("retired_relay_hosts", undefined, options),
+	/**  Says of each address whether the app would contact it, in the order they were given. */
+	classifyRelayEndpoints: (endpoints: string[], options?: InvokeOptions) => typedError<RelayEndpointClassification_Serialize[], OpenError>(__TAURI_INVOKE("classify_relay_endpoints", { endpoints }, options)),
+	/**  The account's two lists, as they are known here. */
+	accountRelayLists: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountRelayLists, OpenError>(__TAURI_INVOKE("account_relay_lists", { scopeId }, options)),
+	/**  What a new account's lists have. */
+	defaultRelayLists: (options?: InvokeOptions) => typedError<DefaultRelayLists, OpenError>(__TAURI_INVOKE("default_relay_lists", undefined, options)),
+	/**  Publishes the list of where the account's profile and lists are. An empty one is refused. */
+	setAccountNip65Relays: (scopeId: U64Text, relays: string[], options?: InvokeOptions) => typedError<AccountRelayLists, OpenError>(__TAURI_INVOKE("set_account_nip65_relays", { scopeId, relays }, options)),
+	/**  Publishes the list of where invitations arrive. An empty one is refused. */
+	setAccountInboxRelays: (scopeId: U64Text, relays: string[], options?: InvokeOptions) => typedError<AccountRelayLists, OpenError>(__TAURI_INVOKE("set_account_inbox_relays", { scopeId, relays }, options)),
+	/**  All of the app's relay connections together, for diagnostics. */
+	relayHealth: (options?: InvokeOptions) => typedError<RelayHealth, OpenError>(__TAURI_INVOKE("relay_health", undefined, options)),
+	/**  The relays of the account's lists and whether they are connected. Contacts nothing. */
+	accountRelayLiveness: (scopeId: U64Text, options?: InvokeOptions) => typedError<RelayLiveness_Serialize[], OpenError>(__TAURI_INVOKE("account_relay_liveness", { scopeId }, options)),
+	/**  The same, followed. Each update is all of them. */
+	openRelayLiveness: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<RelayLiveness_Serialize[]>, OpenError>(__TAURI_INVOKE("open_relay_liveness", { scopeId, channel }, options)),
+	/**  Connects to a relay of the account's lists again, and answers with its next state. Another address is refused. */
+	reconnectRelay: (scopeId: U64Text, url: string, options?: InvokeOptions) => typedError<RelayLiveness_Serialize, OpenError>(__TAURI_INVOKE("reconnect_relay", { scopeId, url }, options)),
+	/**  The key packages this device has. Contacts nothing. */
+	localAccountKeyPackages: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountKeyPackage[], OpenError>(__TAURI_INVOKE("local_account_key_packages", { scopeId }, options)),
+	/**  The same together with those on the relays. When it fails, keep showing the local ones. */
+	refreshAccountKeyPackages: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountKeyPackage[], OpenError>(__TAURI_INVOKE("refresh_account_key_packages", { scopeId }, options)),
+	/**  Every publication the relays have, also those that were replaced. */
+	accountKeyPackageRelayEvents: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountKeyPackageRelayEvent[], OpenError>(__TAURI_INVOKE("account_key_package_relay_events", { scopeId }, options)),
+	/**  Replaces the key package others invite this device with. The answer is MDK's count of what was published. */
+	rotateKeyPackage: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("rotate_key_package", { scopeId }, options)),
+	/**  Publishes the current key package again, or a new one when there is none. */
+	republishKeyPackage: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("republish_key_package", { scopeId }, options)),
+	/**  Asks relays to delete a published key package. `relays` are those it was found on. */
+	deleteAccountKeyPackage: (scopeId: U64Text, eventIdHex: string, relays: string[], options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("delete_account_key_package", { scopeId, eventIdHex, relays }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -532,6 +564,60 @@ export const commands = {
 	 *  it, since the tally counts them. Nothing for a message that is hidden, deleted or no poll.
 	 */
 	pollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, afterVotedAt: number | null, afterVoterAccountIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<PollVotePage, OpenError>(__TAURI_INVOKE("poll_votes", { scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit }, options)),
+	/**
+	 *  Blocks a person, with the account's published block list. Blocking oneself does nothing. `BlockPublicationUncertain`:
+	 *  a relay may have it; only the same change again can tell, and others are refused until then.
+	 */
+	blockUser: (scopeId: U64Text, userAccountIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("block_user", { scopeId, userAccountIdHex }, options)),
+	/**  Takes a block back, with the same errors. */
+	unblockUser: (scopeId: U64Text, userAccountIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("unblock_user", { scopeId, userAccountIdHex }, options)),
+	/**  The people the account blocks. */
+	getBlockedUsers: (scopeId: U64Text, options?: InvokeOptions) => typedError<BlockedUser[], OpenError>(__TAURI_INVOKE("get_blocked_users", { scopeId }, options)),
+	/**  Whether the account blocks a person. */
+	isUserBlocked: (scopeId: U64Text, userAccountIdHex: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("is_user_blocked", { scopeId, userAccountIdHex }, options)),
+	/**
+	 *  Follows the block list. When it ends or fails, keep what was last shown: a person known to be blocked must not show
+	 *  because the list cannot be read.
+	 */
+	openBlockedUsers: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<BlockListSnapshot>, OpenError>(__TAURI_INVOKE("open_blocked_users", { scopeId, channel }, options)),
+	/**
+	 *  Reports a message inside its group, where the members can read it. Not for a direct chat: it would reach only the person
+	 *  it is about.
+	 */
+	reportMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, reason: ReportReason, explanation: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("report_message", { scopeId, groupIdHex, messageIdHex, reason, explanation }, options)),
+	/**  Dismisses reports, as an admin. */
+	dismissReports: (scopeId: U64Text, groupIdHex: string, reportIdsHex: string[], explanation: string, options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("dismiss_reports", { scopeId, groupIdHex, reportIdsHex, explanation }, options)),
+	/**  The group's reports, or those of one message. `after` is `nextCursor` of the page before. */
+	contentReports: (scopeId: U64Text, groupIdHex: string, messageIdHex: string | null, after: string | null, limit: number, options?: InvokeOptions) => typedError<ContentReportPage_Serialize, OpenError>(__TAURI_INVOKE("content_reports", { scopeId, groupIdHex, messageIdHex, after, limit }, options)),
+	/**  The message a report is about. None when it is not stored here. */
+	reportedMessage: (scopeId: U64Text, groupIdHex: string, messageIdHex: string, options?: InvokeOptions) => typedError<TimelineMessageRecord_Serialize | null, OpenError>(__TAURI_INVOKE("reported_message", { scopeId, groupIdHex, messageIdHex }, options)),
+	/**  The dismissals of one report. */
+	reportDismissals: (scopeId: U64Text, groupIdHex: string, reportIdHex: string, after: string | null, limit: number, options?: InvokeOptions) => typedError<ReportDismissalPage_Serialize, OpenError>(__TAURI_INVOKE("report_dismissals", { scopeId, groupIdHex, reportIdHex, after, limit }, options)),
+	/**
+	 *  Reports a person privately to the moderation team: the person, the reason and the explanation, and nothing about a chat
+	 *  or a message. `ModerationReportingNotConfigured` when there is no team to report to, as `moderationReportingAvailable`
+	 *  says.
+	 */
+	submitModerationReport: (scopeId: U64Text, reportedPubkey: string, reason: ReportReason, explanation: string, origin: ModerationReportOrigin, options?: InvokeOptions) => typedError<ModerationReportOutcome, OpenError>(__TAURI_INVOKE("submit_moderation_report", { scopeId, reportedPubkey, reason, explanation, origin }, options)),
+	/**  Whether there is a moderation team to report to. Blocking needs none. */
+	moderationReportingAvailable: (options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("moderation_reporting_available", undefined, options)),
+	/**  The account's "history may be incomplete" notices, oldest first. */
+	historyNotices: (scopeId: U64Text, options?: InvokeOptions) => typedError<HistoryNotice_Serialize[], OpenError>(__TAURI_INVOKE("history_notices", { scopeId }, options)),
+	/**
+	 *  Dismisses a notice: the user accepts that this history may be incomplete. False when its id is no longer current: read the
+	 *  notices again.
+	 */
+	dismissHistoryNotice: (scopeId: U64Text, noticeId: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("dismiss_history_notice", { scopeId, noticeId }, options)),
+	/**  What MDK is fetching at this moment. For a screen, follow `openRecoveryStatus`: this one flickers. */
+	accountRecoveryStatus: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountRecoveryStatus_Serialize, OpenError>(__TAURI_INVOKE("account_recovery_status", { scopeId }, options)),
+	/**  Follows the notices, and what has been catching up for two seconds without a break. */
+	openRecoveryStatus: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountRecoveryStatus_Serialize>, OpenError>(__TAURI_INVOKE("open_recovery_status", { scopeId, channel }, options)),
+	/**  What was answered to sharing usage and diagnostics. For the device, not for an account. */
+	usageDiagnosticsSettings: (options?: InvokeOptions) => typedError<UsageDiagnosticsSettings, OpenError>(__TAURI_INVOKE("usage_diagnostics_settings", undefined, options)),
+	/**  Answers it, and gives the answer as it was stored. Closing the question without an answer is a "no". */
+	setUsageDiagnosticsConsent: (enabled: boolean, options?: InvokeOptions) => typedError<UsageDiagnosticsSettings, OpenError>(__TAURI_INVOKE("set_usage_diagnostics_consent", { enabled }, options)),
+	/**  What the exporters do. This app has no destination for them, whatever was answered. */
+	usageDiagnosticsStatus: (options?: InvokeOptions) => typedError<UsageDiagnosticsStatus, OpenError>(__TAURI_INVOKE("usage_diagnostics_status", undefined, options)),
 	/**  Sends a sticker of a pack this device knows. `messageTags` are others, such as a reply's `e`. */
 	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, messageTags }, options)),
 	/**  The packs this device knows, or only the installed ones; 50 when no limit is said. */
@@ -550,6 +636,28 @@ export const commands = {
 	uninstallStickerPack: (scopeId: U64Text, input: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("uninstall_sticker_pack", { scopeId, input }, options)),
 	/**  Fetches and checks the picture of exactly this sticker, for the web view. */
 	fetchStickerAsset: (scopeId: U64Text, stickerRef: StickerRef, options?: InvokeOptions) => typedError<StickerAsset_Serialize, OpenError>(__TAURI_INVOKE("fetch_sticker_asset", { scopeId, stickerRef }, options)),
+	/**  What the account's attachments, pictures and database take. Reads no attachment. */
+	attachmentStorageUsage: (scopeId: U64Text, options?: InvokeOptions) => typedError<AttachmentStorageUsage, OpenError>(__TAURI_INVOKE("attachment_storage_usage", { scopeId }, options)),
+	/**  Chats by what their attachments take, the largest first: 1 to 256 of them. */
+	attachmentStorageByChat: (scopeId: U64Text, limit: number, cursor: ChatStorageCursor | null, options?: InvokeOptions) => typedError<ChatStoragePage_Serialize, OpenError>(__TAURI_INVOKE("attachment_storage_by_chat", { scopeId, limit, cursor }, options)),
+	/**  Attachments, the largest first: 1 to 256 of them, of all chats or of one. */
+	largestRetainedAttachments: (scopeId: U64Text, groupIdHex: string | null, limit: number, cursor: RetainedAttachmentsCursor | null, options?: InvokeOptions) => typedError<RetainedAttachmentsPage_Serialize, OpenError>(__TAURI_INVOKE("largest_retained_attachments", { scopeId, groupIdHex, limit, cursor }, options)),
+	/**  Removes all attachments of a chat from this device, and answers with how many. They can be downloaded again. */
+	removeChatAttachments: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("remove_chat_attachments", { scopeId, groupIdHex }, options)),
+	/**
+	 *  The same for messages received before a time, in Unix seconds: of all chats or of one. A call that fails may have removed
+	 *  some.
+	 */
+	removeAttachmentsOlderThan: (scopeId: U64Text, receivedBefore: number, groupIdHex: string | null, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("remove_attachments_older_than", { scopeId, receivedBefore, groupIdHex }, options)),
+	/**  How long attachments stay on this device. */
+	attachmentKeepMedia: (scopeId: U64Text, options?: InvokeOptions) => typedError<AttachmentKeepMedia, OpenError>(__TAURI_INVOKE("attachment_keep_media", { scopeId }, options)),
+	/**  Sets how long attachments stay on this device, removes those that are older, and answers with how many. */
+	setAttachmentKeepMedia: (scopeId: U64Text, keep: AttachmentKeepMedia, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("set_attachment_keep_media", { scopeId, keep }, options)),
+	/**
+	 *  What went from this device since `cursor`, 1 to 256 of them. Without a cursor, or with one that no longer counts, it only
+	 *  says where to go on from.
+	 */
+	attachmentRemovals: (scopeId: U64Text, cursor: string | null, limit: number, options?: InvokeOptions) => typedError<AttachmentBodyRemovalPage, OpenError>(__TAURI_INVOKE("attachment_removals", { scopeId, cursor, limit }, options)),
 	/**
 	 *  Makes an account on this device the active one, after everything the previous one had open is closed. The account
 	 *  that is active already keeps its scope.
@@ -673,6 +781,43 @@ export type AccountItem_Serialize = {
 	unlinked: boolean,
 };
 
+export type AccountKeyPackage = {
+	accountIdHex: string,
+	keyPackageId: string,
+	keyPackageRefHex: string,
+	/**  Empty when it was not published. */
+	keyPackageEventId: string,
+	publishedAt: number,
+	keyPackageBytes: number,
+	sourceRelays: string[],
+	local: boolean,
+	relay: boolean,
+	localState: AccountKeyPackageLocalState,
+};
+
+/**  What this device has of a key package. */
+export type AccountKeyPackageLocalState = 
+/**  The one others invite this device with. */
+"current" | 
+/**  Made, and not published yet. */
+"pendingReplacement" | 
+/**  Replaced. Its private part is kept for invitations that are on their way. */
+"retainedPrivateMaterial" | "otherOwned" | 
+/**  Another device's, or one this device no longer has. */
+"notLocal";
+
+/**  One publication that relays have, also one that another replaced. */
+export type AccountKeyPackageRelayEvent = {
+	accountIdHex: string,
+	keyPackageId: string,
+	keyPackageRefHex: string,
+	keyPackageEventId: string,
+	createdAt: number,
+	keyPackageBytes: number,
+	sourceRelays: string[],
+	isCurrent: boolean,
+};
+
 /**  The accounts, in MDK's order. A list with a lower revision than one already shown is old: ignore it. */
 export type AccountList = AccountList_Serialize | AccountList_Deserialize;
 
@@ -728,6 +873,35 @@ export type AccountOnboarding_Serialize = {
 	state: AccountOnboardingState_Serialize,
 };
 
+/**  What MDK still fetches for the account, and every notice, oldest first. */
+export type AccountRecoveryStatus = AccountRecoveryStatus_Serialize | AccountRecoveryStatus_Deserialize;
+
+/**  What MDK still fetches for the account, and every notice, oldest first. */
+export type AccountRecoveryStatus_Deserialize = {
+	catchingUpGroupIdsHex: string[],
+	/**  Invitations are still being fetched. */
+	inboxCatchingUp: boolean,
+	notices: HistoryNotice_Deserialize[],
+};
+
+/**  What MDK still fetches for the account, and every notice, oldest first. */
+export type AccountRecoveryStatus_Serialize = {
+	catchingUpGroupIdsHex: string[],
+	/**  Invitations are still being fetched. */
+	inboxCatchingUp: boolean,
+	notices: HistoryNotice_Serialize[],
+};
+
+export type AccountRelayLists = {
+	/**  Both lists are published. */
+	complete: boolean,
+	missing: MissingRelayListKind[],
+	defaultRelays: string[],
+	bootstrapRelays: string[],
+	nip65: RelayList,
+	inbox: RelayList,
+};
+
 /**  A command of this area, or an unlink, changed the active account. */
 export type AccountScopeChanged = AccountScopeChanged_Serialize | AccountScopeChanged_Deserialize;
 
@@ -779,6 +953,28 @@ export type AppInfo = {
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
 };
+
+export type AttachmentBodyRemoval = {
+	groupIdHex: string,
+	messageIdHex: string,
+	sourceMessageIdHex: string,
+	attachmentIndex: number,
+	state: AttachmentBodyRemovalState,
+};
+
+/**
+ *  What went, for whatever keeps pictures made from attachments. With `resetRequired` that has to be gone through as a whole
+ *  before `nextCursor` is kept.
+ */
+export type AttachmentBodyRemovalPage = {
+	removals: AttachmentBodyRemoval[],
+	nextCursor: string,
+	resetRequired: boolean,
+	hasMore: boolean,
+};
+
+/**  Why an attachment went from this device. */
+export type AttachmentBodyRemovalState = "cleanedBySetting" | "removed" | "completedUnretained" | "unavailable";
 
 export type AttachmentCategory = "image" | "video" | "audio" | "file" | "rejected";
 
@@ -877,6 +1073,15 @@ export type AttachmentHistoryVersion_Serialize = {
 	change: AttachmentHistoryChange | null,
 };
 
+/**  How long attachments stay on this device. */
+export type AttachmentKeepMedia = 
+/**  Until they are removed. */
+"forever" | 
+/**  365 days. */
+"oneYear" | 
+/**  183 days. */
+"sixMonths" | "thirtyDays";
+
 /**  Whether an attachment can be read here. */
 export type AttachmentLocalAsset = AttachmentLocalAsset_Serialize | AttachmentLocalAsset_Deserialize;
 
@@ -910,6 +1115,13 @@ export type AttachmentLocalTarget = {
 	attachmentIndex: number,
 };
 
+/**  Moving attachments from the database, where they used to be, into files. */
+export type AttachmentMigrationState = "notNeeded" | "running" | 
+/**  There is no room for the next one. */
+"paused" | "complete" | 
+/**  The database is being made smaller. Other calls of the account wait, and the figures are from before. */
+"compacting";
+
 export type AttachmentPageRead = AttachmentPageRead_Serialize | AttachmentPageRead_Deserialize;
 
 export type AttachmentPageRead_Deserialize = { type: "page"; 
@@ -942,6 +1154,23 @@ export type AttachmentPermissionChanged = Record<string, never>;
 export type AttachmentRole = "shared" | 
 /**  A custom emoji's picture: not for a gallery. */
 "inlineEmoji";
+
+/**  Sizes are in bytes. */
+export type AttachmentStorageUsage = {
+	/**  Files. One that several attachments share counts once. */
+	mediaBytes: number,
+	/**  Attachments that are still in the database. */
+	legacyBytes: number,
+	attachmentCount: number,
+	databaseBytes: number,
+	databaseFreeBytes: number,
+	migration: AttachmentMigrationState,
+	/**  While `running` what is left to move; while `paused` how much room is missing; else 0. */
+	migrationBytes: number,
+	/**  Pictures of people and groups. They can be cleared, and come again when needed. */
+	cacheBytes: number,
+	draftBytes: number,
+};
 
 /**  All the attachments asked for, in their order, each time. */
 export type AttachmentTransferSnapshot = AttachmentTransferSnapshot_Serialize | AttachmentTransferSnapshot_Deserialize;
@@ -1064,6 +1293,19 @@ export type BegunOnboarding_Serialize = {
 	snapshot: OnboardingSnapshot_Serialize | null,
 };
 
+/**  The whole list. A higher revision replaces it. */
+export type BlockListSnapshot = {
+	revision: U64Text,
+	users: BlockedUser[],
+};
+
+export type BlockedUser = {
+	publicKey: string,
+	/**  In the encrypted part of the account's list. Others are in the part everybody can read: another app put them there. */
+	isPrivate: boolean,
+	createdAtMs: number,
+};
+
 /**  One row of a page of identities: what the directory has cached for one of the ids asked for. */
 export type CachedIdentity = CachedIdentity_Serialize | CachedIdentity_Deserialize;
 
@@ -1104,6 +1346,13 @@ export type CancelledOnboarding = {
 
 /**  Names a channel of the front end: what its `Channel` is on the wire. */
 export type ChannelId = string;
+
+/**  What attachments take in one chat. A file counts once in each chat that has it. */
+export type ChatAttachmentUsage = {
+	groupIdHex: string,
+	bytes: number,
+	attachmentCount: number,
+};
 
 export type ChatConversationKind = "unknown" | "direct" | "group";
 
@@ -1448,6 +1697,27 @@ export type ChatPinState = {
 	orderedGroupIds: string[],
 };
 
+/**  Where the next page of chats starts. */
+export type ChatStorageCursor = {
+	bytes: number,
+	groupIdHex: string,
+};
+
+/**  Chats, the largest first. The last page can be empty. */
+export type ChatStoragePage = ChatStoragePage_Serialize | ChatStoragePage_Deserialize;
+
+/**  Chats, the largest first. The last page can be empty. */
+export type ChatStoragePage_Deserialize = {
+	chats: ChatAttachmentUsage[],
+	nextCursor?: ChatStorageCursor | null,
+};
+
+/**  Chats, the largest first. The last page can be empty. */
+export type ChatStoragePage_Serialize = {
+	chats: ChatAttachmentUsage[],
+	nextCursor: ChatStorageCursor | null,
+};
+
 /**  What a command failed with. */
 export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailable" } | { code: "BlockPublicationUncertain" } | 
 /**  No valid moderation-report destination is installed; nothing was published. */
@@ -1562,6 +1832,33 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 { code: "ConversationWindowMessageNotRetained" } | { code: "InvalidAppComponent"; details: string } | 
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
+
+/**  One person's report of one message. */
+export type ContentReport = {
+	reportIdHex: string,
+	messageIdHex: string,
+	messageAuthor: string,
+	reporter: string,
+	reason: ReportReason,
+	explanation: string,
+	reportedAt: number,
+	/**  An admin dismissed it. */
+	dismissed: boolean,
+};
+
+export type ContentReportPage = ContentReportPage_Serialize | ContentReportPage_Deserialize;
+
+export type ContentReportPage_Deserialize = {
+	reports: ContentReport[],
+	/**  What to ask the next page with. None after the last one. */
+	nextCursor?: string | null,
+};
+
+export type ContentReportPage_Serialize = {
+	reports: ContentReport[],
+	/**  What to ask the next page with. None after the last one. */
+	nextCursor: string | null,
+};
 
 export type ConversationAnchorKind = "empty" | 
 /**  The window follows the latest message. */
@@ -1944,8 +2241,16 @@ export type CreatedIdentity_Serialize = {
 	readiness: AccountSetupReadiness,
 };
 
+/**  What a new account's lists have, to restore them. */
+export type DefaultRelayLists = {
+	nip65: string[],
+	inbox: string[],
+};
+
 /**  Who deleted a message. Means something only for a deleted one. */
 export type DeletionSource = "unknown" | "author" | "admin";
+
+export type DiagnosticsExporterStatus = "disabled" | "consentRequired" | "unconfigured" | "unsupportedBuild" | "ready" | "configurationRejected";
 
 export type DisbandFailureReason = "noLongerAdmin" | "noLongerMember";
 
@@ -2896,6 +3201,45 @@ export type HistoryImportSource = {
 };
 
 /**
+ *  "History may be incomplete". It stays until the user dismisses it or MDK gets the history after all, and until then the
+ *  account's place on the relays does not move on.
+ */
+export type HistoryNotice = HistoryNotice_Serialize | HistoryNotice_Deserialize;
+
+/**  Why MDK stopped trying to get history; the wording depends on it. */
+export type HistoryNoticeCause = "deliveryLoss" | "notificationLoss" | "epochGap" | "incrementalHistory" | "explicitRepair" | "knownEvent" | "maintenanceBoundary" | 
+/**  MDK no longer says it; an older one may have. */
+"unprovenHistory" | 
+/**  This device joined the group anew. */
+"beforeRejoin";
+
+/**
+ *  "History may be incomplete". It stays until the user dismisses it or MDK gets the history after all, and until then the
+ *  account's place on the relays does not move on.
+ */
+export type HistoryNotice_Deserialize = {
+	/**  Changes whenever MDK starts to try again: never store it. */
+	noticeId: string,
+	cause: HistoryNoticeCause,
+	/**  None when it is about the account as a whole. */
+	groupIdHex?: string | null,
+	parkedAtMs?: number | null,
+};
+
+/**
+ *  "History may be incomplete". It stays until the user dismisses it or MDK gets the history after all, and until then the
+ *  account's place on the relays does not move on.
+ */
+export type HistoryNotice_Serialize = {
+	/**  Changes whenever MDK starts to try again: never store it. */
+	noticeId: string,
+	cause: HistoryNoticeCause,
+	/**  None when it is about the account as a whole. */
+	groupIdHex: string | null,
+	parkedAtMs: number | null,
+};
+
+/**
  *  A picture for a new group. MDK encrypts it, and uses `sourceUrl` only when a member's app knows pictures at an address
  *  but no encrypted ones.
  */
@@ -3313,6 +3657,28 @@ export type MissingKeyPackageReason =
 "notFound" | 
 /**  Only legacy KeyPackages were found: the recipient must update their app. */
 "obsoleteOnly";
+
+/**  A list the account has not published. */
+export type MissingRelayListKind = 
+/**  Where its profile and its lists are. */
+"nip65" | 
+/**  Where invitations arrive. */
+"inbox";
+
+/**  What the user did to report somebody to the moderation team. */
+export type ModerationReportOrigin = "report" | 
+/**  "Block and report". Blocking is a call of its own, and comes first. */
+"blockAndReport";
+
+/**
+ *  `acceptedPending` and `completionUnknown` are not failures: MDK keeps the report and tries again by itself. Never submit
+ *  it again for that.
+ */
+export type ModerationReportOutcome = {
+	/**  Local, and the same for the same report within ten minutes. */
+	reportId: string,
+	acceptDisposition: SendAcceptDisposition,
+};
 
 /**  Whether the address in a profile is that person's. */
 export type Nip05Verification = "verified" | 
@@ -3895,11 +4261,86 @@ export type RecoveredOnboarding = {
 	next: AccountNext,
 };
 
+export type RelayEndpointClassification = RelayEndpointClassification_Serialize | RelayEndpointClassification_Deserialize;
+
+export type RelayEndpointClassification_Deserialize = {
+	/**  As it was asked about. */
+	endpoint: string,
+	normalizedEndpoint?: string | null,
+	policy: RelayEndpointPolicy,
+};
+
+export type RelayEndpointClassification_Serialize = {
+	/**  As it was asked about. */
+	endpoint: string,
+	normalizedEndpoint: string | null,
+	policy: RelayEndpointPolicy,
+};
+
+export type RelayEndpointPolicy = "allowed" | 
+/**  Its operator closed it. It is never contacted. */
+"retired" | "invalid" | 
+/**  Not encrypted, or at an address an app must not contact. */
+"unsafe";
+
 export type RelayFailure = {
 	eventIdHex: string,
 	/**  For diagnostics, never for the screen. */
 	reason: string,
 };
+
+/**  All of the app's relay connections together. */
+export type RelayHealth = {
+	sdkBacked: boolean,
+	totalRelays: number,
+	initialized: number,
+	pending: number,
+	connecting: number,
+	connected: number,
+	disconnected: number,
+	terminated: number,
+	banned: number,
+	sleeping: number,
+	connectionAttempts: number,
+	connectionSuccesses: number,
+	notificationForwarderRunning: boolean,
+	notificationForwarderRestarts: number,
+	notificationForwarderLagIncidents: number,
+	notificationForwarderLaggedNotifications: number,
+	notificationForwarderPanics: number,
+	notificationForwarderUnexpectedExits: number,
+};
+
+export type RelayList = {
+	/**  Of the Nostr event that lists them. */
+	kind: number,
+	relays: string[],
+};
+
+/**  One relay of the account's lists. */
+export type RelayLiveness = RelayLiveness_Serialize | RelayLiveness_Deserialize;
+
+/**  One relay of the account's lists. */
+export type RelayLiveness_Deserialize = {
+	url: string,
+	status: RelayStatus,
+	lastAttemptUnix?: number | null,
+	/**  For diagnostics. Text of the relay or the system: not for the user. */
+	lastError?: string | null,
+};
+
+/**  One relay of the account's lists. */
+export type RelayLiveness_Serialize = {
+	url: string,
+	status: RelayStatus,
+	lastAttemptUnix: number | null,
+	/**  For diagnostics. Text of the relay or the system: not for the user. */
+	lastError: string | null,
+};
+
+export type RelayStatus = 
+/**  Not contacted in this run of the app. */
+"unknown" | "connecting" | "connected" | "offline";
 
 export type RemovedAccount = RemovedAccount_Serialize | RemovedAccount_Deserialize;
 
@@ -3919,6 +4360,28 @@ export type RemovedAccount_Serialize = {
 	next: AccountNext,
 };
 
+/**  One admin's dismissal of a report. Several admins can dismiss the same one; none of them wins. */
+export type ReportDismissal = {
+	eventIdHex: string,
+	admin: string,
+	explanation: string,
+	createdAt: number,
+};
+
+export type ReportDismissalPage = ReportDismissalPage_Serialize | ReportDismissalPage_Deserialize;
+
+export type ReportDismissalPage_Deserialize = {
+	labels: ReportDismissal[],
+	nextCursor?: string | null,
+};
+
+export type ReportDismissalPage_Serialize = {
+	labels: ReportDismissal[],
+	nextCursor: string | null,
+};
+
+export type ReportReason = "nudity" | "malware" | "profanity" | "illegal" | "spam" | "impersonation" | "other";
+
 /**  What the app starts with. */
 export type RestoredAccount = RestoredAccount_Serialize | RestoredAccount_Deserialize;
 
@@ -3932,6 +4395,39 @@ export type RestoredAccount_Deserialize = {
 export type RestoredAccount_Serialize = {
 	list: AccountList_Serialize,
 	next: AccountNext,
+};
+
+export type RetainedAttachmentSummary = {
+	groupIdHex: string,
+	target: AttachmentLocalTarget,
+	byteCount: number,
+	/**  Empty, as the name, when the message does not say it in a form that can be read. */
+	mediaType: string,
+	fileName: string,
+	receivedAt: number,
+};
+
+/**  Where the next page of attachments starts. */
+export type RetainedAttachmentsCursor = {
+	byteCount: number,
+	groupIdHex: string,
+	messageIdHex: string,
+	attachmentIndex: number,
+};
+
+/**  Attachments, the largest first. The last page can be empty. */
+export type RetainedAttachmentsPage = RetainedAttachmentsPage_Serialize | RetainedAttachmentsPage_Deserialize;
+
+/**  Attachments, the largest first. The last page can be empty. */
+export type RetainedAttachmentsPage_Deserialize = {
+	attachments: RetainedAttachmentSummary[],
+	nextCursor?: RetainedAttachmentsCursor | null,
+};
+
+/**  Attachments, the largest first. The last page can be empty. */
+export type RetainedAttachmentsPage_Serialize = {
+	attachments: RetainedAttachmentSummary[],
+	nextCursor: RetainedAttachmentsCursor | null,
 };
 
 export type RetentionSweepGroupOutcome = RetentionSweepGroupOutcome_Serialize | RetentionSweepGroupOutcome_Deserialize;
@@ -4589,6 +5085,31 @@ export type TimelineUserReaction = {
 
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
 export type U64Text = string;
+
+export type UsageDiagnosticsDecision = 
+/**  Nobody on this device answered, or what is shared changed since. */
+"acceptanceRequired" | "declined" | "granted";
+
+/**  The answer to "may usage and diagnostics be shared", for the whole device. */
+export type UsageDiagnosticsSettings = {
+	decision: UsageDiagnosticsDecision,
+	/**  Empty when nobody answered yet. */
+	policyRevision: string,
+	registryRevision: string,
+	updatedAtMs: number,
+	/**  Reliability metrics were shared before there was this question. */
+	previouslyEnabled: boolean,
+};
+
+export type UsageDiagnosticsStatus = {
+	consent: UsageDiagnosticsDecision,
+	telemetry: DiagnosticsExporterStatus,
+	productAnalytics: DiagnosticsExporterStatus,
+	queuedEvents: number,
+	droppedEvents: number,
+	acceptedBatches: number,
+	failedBatches: number,
+};
 
 /**  The account's own list, as suggestions. MDK never changes or publishes it. */
 export type UserEmojiList = UserEmojiList_Serialize | UserEmojiList_Deserialize;
