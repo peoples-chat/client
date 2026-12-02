@@ -265,6 +265,8 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#964** Every event and command has a consumer
   <br>frontend, M; needs nothing
+- [ ] **#965** Android release build crashes at start: stack overflow in the IPC command thread
+  <br>rust-core, M; needs nothing
 
 ## Later, not planned yet
 
