@@ -11,13 +11,14 @@ import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
-import { type ComposerModel, composerOf, type ComposerState } from "./model";
+import { type ComposerModel, composerOf, type ComposerOutline } from "./model";
 import { maxPending, withDeliveries, withPending } from "./optimistic";
 import { createReadMarker } from "./readMarker";
 
 export interface Composing {
   model: ComposerModel;
-  state: ComposerState;
+  /** Without the text, which `model.state()` has and the composer follows by itself. */
+  state: ComposerOutline;
   /** Null for an invitation: there is no composer then. */
   availability: Availability | null;
   candidates: readonly MentionCandidate[];
@@ -48,7 +49,8 @@ export function useComposer({
   const { conversation, state: opened } = open;
   const { window } = opened;
   const model = useMemo(() => composerOf({ backend, scopeId, groupIdHex }), [backend, scopeId, groupIdHex]);
-  const state = useSyncExternalStore(model.subscribe, model.state);
+  // Not the text: only the composer follows that (`Entry`), so typing does not redraw the conversation and its timeline.
+  const state = useSyncExternalStore(model.subscribe, model.outline);
   const onVisible = useReadMarker({ open, scopeId, groupIdHex });
   const candidates = useCandidates({ open, scopeId, groupIdHex, model });
 

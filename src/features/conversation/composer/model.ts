@@ -37,6 +37,24 @@ export interface ComposerState {
   attachments: readonly SelectedMessageDraftAttachment[];
 }
 
+/**
+ * The state without what is typed. The screen around the composer follows only this, so that a keystroke redraws the composer
+ * and not the timeline (MessageBubble.swift: a bubble is redrawn only when it changed).
+ */
+export type ComposerOutline = Omit<ComposerState, "text" | "mentions">;
+
+const outlineOf = ({ replyTo, draft, conflicted, pending, deliveries, attachments }: ComposerState): ComposerOutline => ({
+  replyTo,
+  draft,
+  conflicted,
+  pending,
+  deliveries,
+  attachments,
+});
+
+const sameOutline = (a: ComposerOutline, b: ComposerOutline) =>
+  (Object.keys(a) as (keyof ComposerOutline)[]).every((key) => a[key] === b[key]);
+
 /** What a draft holds. The text is canonical. */
 interface Contents {
   text: string;
@@ -77,6 +95,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     deliveries: new Map(),
     attachments: [],
   };
+  let outline = outlineOf(state);
   const listeners = new Set<() => void>();
   /** Saves and sends, one at a time: each needs the revision the one before it made. */
   const queue = createSendQueue();
@@ -99,6 +118,8 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
 
   function set(change: Partial<ComposerState>) {
     state = { ...state, ...change };
+    const next = outlineOf(state);
+    if (!sameOutline(next, outline)) outline = next;
     for (const listener of [...listeners]) listener();
   }
 
@@ -335,6 +356,8 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
 
   return {
     state: () => state,
+    /** The same object until something but the text changes. */
+    outline: () => outline,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {

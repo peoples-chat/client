@@ -45,6 +45,41 @@ export interface Voice {
   recorder: Recorder;
 }
 
+/**
+ * The mic, which follows by itself whether something is written: a keystroke redraws it, not the conversation. A desktop's is
+ * not for a message with text or files (ComposerVoiceChromePresentation); a held one is shown only while nothing is.
+ */
+function ComposerMic({
+  composer,
+  hasAttachments,
+  state,
+  hold,
+  blocked,
+  onPress,
+}: {
+  composer: Pick<Composing["model"], "subscribe" | "state">;
+  hasAttachments: boolean;
+  state: Parameters<typeof MicButton>[0]["state"];
+  hold: Parameters<typeof MicButton>[0]["hold"];
+  /** Not to be used now, whatever is written. */
+  blocked: boolean;
+  onPress: (byKeyboard: boolean) => void;
+}) {
+  const t = useT();
+  const written = useSyncExternalStore(composer.subscribe, () => composer.state().text.trim() !== "");
+  const recording = state.phase.type !== "idle";
+  const sentAlone = !hold && (written || hasAttachments);
+  return (
+    <MicButton
+      state={state}
+      label={sentAlone ? t("voice.sent-alone") : t("voice.voice-message")}
+      disabled={blocked || (!recording && sentAlone)}
+      hold={hold}
+      onPress={onPress}
+    />
+  );
+}
+
 const recorders = new WeakMap<object, Recorder>();
 
 function recorderFor(owner: object, microphone: Microphone): Recorder {
@@ -104,7 +139,7 @@ export function useVoice({
     if (!shown) void recorder.finishIfActive().then((recording) => add(recording, false));
   }, [shown, recorder]);
 
-  const hasContent = composerState.text.trim() !== "" || composerState.attachments.length > 0;
+  const hasAttachments = composerState.attachments.length > 0;
   const busy = attachments.state.sending !== null;
   const ready = composerState.draft !== "loading" && attachments.state.staging.length === 0 && !adding;
 
@@ -142,14 +177,16 @@ export function useVoice({
       }
     : undefined;
 
-  const showsMic = !editing && (!hasContent || active);
+  // The composer shows `idle` only while nothing is written, so the text is not asked here.
+  const showsMic = !editing && (!hasAttachments || active);
   const mic = (
-    <MicButton
+    <ComposerMic
+      composer={composer}
+      hasAttachments={hasAttachments}
       state={state}
-      label={!hold && hasContent ? t("voice.sent-alone") : t("voice.voice-message")}
-      // Until the draft is there, as `canBeginMediaSelection`; a recording under way keeps it.
-      disabled={!active && (!availability?.canSend || (!hold && hasContent) || busy || !ready)}
       hold={holdHandlers}
+      // Until the draft is there, as `canBeginMediaSelection`; a recording under way keeps it.
+      blocked={!active && (!availability?.canSend || busy || !ready)}
       onPress={press}
     />
   );

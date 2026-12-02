@@ -239,7 +239,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#951** Error boundaries
   <br>frontend, M; needs nothing
-- [ ] **#952** Typing does not redraw the timeline
+- [x] **#952** Typing does not redraw the timeline
   <br>frontend, M; needs nothing
 - [ ] **#953** Media follows the download setting
   <br>frontend, M; needs nothing

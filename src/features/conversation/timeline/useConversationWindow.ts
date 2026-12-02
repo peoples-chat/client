@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useBackend } from "../../../backend/context";
 import { type ConversationWindow, type ConversationWindowState, createConversationWindow } from "./conversationWindow";
+import { sameOnScreen } from "./shown";
 
 export interface OpenConversation {
   conversation: ConversationWindow;
@@ -28,5 +29,14 @@ export function useConversationWindow({
     [backend, scopeId, groupIdHex, messageIdHex],
   );
   useEffect(() => conversation.start(), [conversation]);
-  return { conversation, state: useSyncExternalStore(conversation.subscribe, conversation.state) };
+  // An update that changes nothing on the screen, such as a saved draft, keeps the state as it was: nothing is drawn again.
+  const snapshot = useMemo(() => {
+    let shown: ConversationWindowState | null = null;
+    return () => {
+      const next = conversation.state();
+      if (shown === null || !sameOnScreen(shown, next)) shown = next;
+      return shown;
+    };
+  }, [conversation]);
+  return { conversation, state: useSyncExternalStore(conversation.subscribe, snapshot) };
 }

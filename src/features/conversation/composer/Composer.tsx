@@ -2,7 +2,19 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift, ComposerTextInput.swift and
 // ConversationView.swift (the reply banner, the draft conflict, the message that was not sent), and
 // whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (the keys)
-import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { Button, Dialog, Icon, IconButton } from "../../../ui";
@@ -20,14 +32,18 @@ export interface ComposerHandle {
 
 /** What the composer needs, so that a sent message can be edited in it too (#226). */
 export interface ComposerSource extends Pick<Composing, "state" | "availability" | "candidates" | "open"> {
-  model: Pick<ComposerModel, "setText" | "pickMention" | "setReply" | "overage" | "send" | "resolveConflict">;
+  model: Pick<ComposerModel, "setText" | "pickMention" | "setReply" | "overage" | "send" | "resolveConflict" | "subscribe"> & {
+    /** What is typed. Only the composer follows it: a keystroke redraws nothing else, the timeline least. */
+    state(): { readonly text: string };
+  };
 }
 
 /** A sent message is edited, and not a new one written. */
 export interface Editing {
   /** The text as it is. */
   original: string;
-  canSave: boolean;
+  /** Read when the composer draws, which it does when the text changes. */
+  canSave: () => boolean;
   saving: boolean;
   onCancel: () => void;
 }
@@ -114,6 +130,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
   const t = useT();
   const { columns } = useLayout();
   const { model, state, availability, candidates } = composing;
+  const { text } = useSyncExternalStore(model.subscribe, model.state);
   const field = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
@@ -121,20 +138,20 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
   const listId = useId();
   const errorId = useId();
 
-  const query = activeQuery(state.text);
-  const people = query && dismissed !== state.text ? matching(candidates, query.query) : [];
+  const query = activeQuery(text);
+  const people = query && dismissed !== text ? matching(candidates, query.query) : [];
   const chosen = people[Math.min(highlighted, people.length - 1)];
-  const hasContent = state.text.trim() !== "" || attached || waiting;
+  const hasContent = text.trim() !== "" || attached || waiting;
   const overage = model.overage();
   const blocked = hasContent ? (availability?.blocked ?? null) : null;
   const canSend =
     availability?.canSend === true &&
     state.draft !== "loading" &&
     hasContent &&
-    (!editing || (editing.canSave && !editing.saving)) &&
+    (!editing || (editing.canSave() && !editing.saving)) &&
     !waiting &&
     !busy;
-  const canExpand = [...state.text].length >= expandFrom || state.text.includes("\n");
+  const canExpand = [...text].length >= expandFrom || text.includes("\n");
   const isExpanded = expanded && canExpand;
 
   useImperativeHandle(ref, () => ({ focus: () => focusAtEnd(field.current) }), []);
@@ -161,7 +178,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [state.text, isExpanded]);
+  }, [text, isExpanded]);
 
   // A reply is written at once.
   const { replyTo } = state;
@@ -216,7 +233,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
       if (key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        setDismissed(state.text);
+        setDismissed(text);
         return;
       }
     }
@@ -226,7 +243,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
       editing.onCancel();
       return;
     }
-    if (key === "ArrowUp" && state.text === "" && onEditLast && !editing) {
+    if (key === "ArrowUp" && text === "" && onEditLast && !editing) {
       event.preventDefault();
       onEditLast();
       return;
@@ -289,7 +306,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
               ref={field}
               className={isExpanded ? "composer-text composer-text-expanded" : "composer-text"}
               rows={1}
-              value={state.text}
+              value={text}
               placeholder={t("composer.message")}
               aria-label={t("composer.message")}
               aria-autocomplete="list"

@@ -49,6 +49,23 @@ async function open(title = "Weekend trip", before?: (backend: FakeBackend) => v
 const text = ({ timeline }: ConversationMessage) => timeline.plaintext;
 const overlays = (messages: ConversationMessage[]) => messages.filter(({ timeline }) => pendingIdOf(timeline.messageIdHex) !== null);
 
+describe("the outline", () => {
+  test("stays the same object while only the text changes, so that typing redraws only the composer (#952)", async () => {
+    const { model } = await open("Book club");
+    const outline = model.outline();
+    model.setText("Typing");
+    model.setText("Typing on");
+    await pass(saveDelay + 10);
+    expect(model.state().text).toBe("Typing on");
+    expect(model.outline()).toBe(outline);
+    expect(model.outline()).not.toHaveProperty("text");
+
+    model.setReply("a".repeat(64));
+    expect(model.outline()).not.toBe(outline);
+    expect(model.outline().replyTo).toBe(model.state().replyTo);
+  });
+});
+
 describe("the draft", () => {
   test("is in the composer when the conversation opens", async () => {
     const { model, draft } = await open("Ben");

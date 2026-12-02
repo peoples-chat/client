@@ -22,7 +22,7 @@ export interface EmojiOptions {
   scopeId: string;
   accountIdHex: string;
   groupIdHex: string;
-  composing: Pick<ComposerSource, "state" | "availability"> & { model: Pick<ComposerSource["model"], "setText" | "setReply"> };
+  composing: Pick<ComposerSource, "state" | "availability"> & { model: Pick<ComposerSource["model"], "setText" | "setReply" | "state"> };
 }
 
 export interface Emoji {
@@ -104,8 +104,9 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: Emoji
         scopeId={scopeId}
         initialTab={open}
         canSendStickers={canSend}
-        onEmoji={(emoji) => model.setText(edit(state.text, (before, after) => [before + emoji, after]))}
-        onDeleteBackward={() => model.setText(edit(state.text, (before, after) => [lastGrapheme(before), after]))}
+        // The text as it is when the key is pressed: this hook does not follow it.
+        onEmoji={(emoji) => model.setText(edit(model.state().text, (before, after) => [before + emoji, after]))}
+        onDeleteBackward={() => model.setText(edit(model.state().text, (before, after) => [lastGrapheme(before), after]))}
         onSticker={(sticker) => void sendSticker(sticker)}
         onBrowsePacks={() => setBrowsing(true)}
       />

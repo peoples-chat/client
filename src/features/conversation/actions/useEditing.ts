@@ -22,8 +22,35 @@ interface Session {
   original: string;
   /** As it is shown. */
   shown: string;
-  text: MentionText;
+  /** What is typed: the composer follows it by itself, so that a keystroke does not redraw the conversation. */
+  text: EditText;
   saving: boolean;
+}
+
+type EditText = ReturnType<typeof editText>;
+
+function editText(initial: MentionText) {
+  let value = initial;
+  /** While it is saved nothing changes it. */
+  let frozen = false;
+  const listeners = new Set<() => void>();
+  return {
+    state: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    change(update: (text: MentionText) => MentionText) {
+      if (frozen) return;
+      value = update(value);
+      for (const listener of [...listeners]) listener();
+    },
+    freeze(on: boolean) {
+      frozen = on;
+    },
+  };
 }
 
 export interface EditComposer {
@@ -54,31 +81,33 @@ export function useEditing(composing: Composing, model: ActionModel) {
       messageIdHex: row.messageIdHex,
       original: row.plaintext,
       shown: text.text,
-      text,
+      text: editText(text),
       saving: false,
     });
   };
   const cancel = () => setSession(null);
 
-  const change = (update: (text: MentionText) => MentionText) =>
-    setSession((current) => (current && !current.saving ? { ...current, text: update(current.text) } : current));
-
-  const outgoing = session ? canonical(trimmed(session.text), members) : "";
-  const canSave = session !== null && outgoing.trim() !== "" && outgoing !== session.original;
+  // Read when they are needed: the text is not this hook's state.
+  const outgoingOf = (current: Session) => canonical(trimmed(current.text.state()), members);
+  const canSaveOf = (current: Session, outgoing = outgoingOf(current)) =>
+    outgoing.trim() !== "" && outgoing !== current.original;
 
   const save = (canSend: boolean): boolean => {
     if (!session || session.saving || !canSend) return false;
+    const outgoing = outgoingOf(session);
     if (!admitsText(outgoing)) {
       toasts.error(sizeNotice(t, true));
       return false;
     }
-    if (!canSave || editedText(outgoing) === null) return false;
+    if (!canSaveOf(session, outgoing) || editedText(outgoing) === null) return false;
     const { key, messageIdHex, text } = session;
+    text.freeze(true);
     setSession({ ...session, saving: true });
-    void model.edit(messageIdHex, outgoing, plainDocument(trimmed(text).text)).then((saved) =>
+    void model.edit(messageIdHex, outgoing, plainDocument(trimmed(text.state()).text)).then((saved) => {
+      if (!saved) text.freeze(false);
       // Another one may have begun meanwhile.
-      setSession((current) => (current?.key !== key ? current : saved ? null : { ...current, saving: false })),
-    );
+      setSession((current) => (current?.key !== key ? current : saved ? null : { ...current, saving: false }));
+    });
     // The text stays until it is saved.
     return false;
   };
@@ -89,18 +118,20 @@ export function useEditing(composing: Composing, model: ActionModel) {
       availability,
       candidates,
       open,
-      state: { ...composing.state, ...session.text, replyTo: null, draft: "ready", conflicted: false },
+      state: { ...composing.state, replyTo: null, draft: "ready", conflicted: false },
       model: {
+        state: session.text.state,
+        subscribe: session.text.subscribe,
         setText: (text) =>
-          change((before) => ({ text, mentions: reconciled(before.mentions, before.text, text) })),
-        pickMention: (person) => change((before) => picked(before, person)),
+          session.text.change((before) => ({ text, mentions: reconciled(before.mentions, before.text, text) })),
+        pickMention: (person) => session.text.change((before) => picked(before, person)),
         setReply: () => {},
-        overage: () => textOverage(outgoing),
+        overage: () => textOverage(outgoingOf(session)),
         send: save,
         resolveConflict: async () => {},
       },
     },
-    editing: { original: session.shown, canSave, saving: session.saving, onCancel: cancel },
+    editing: { original: session.shown, canSave: () => canSaveOf(session), saving: session.saving, onCancel: cancel },
   };
   return { composer, begin, cancel, editedId: session?.messageIdHex ?? null };
 }

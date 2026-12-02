@@ -4,7 +4,7 @@
 // ConversationViewModel.swift (canAddMediaAttachments, canCreatePolls) and MessageActionsMenu.swift (where the actions of
 // polls and of safety stand among the others)
 // An open conversation, with everything that can be done in it. Each part is its feature's own; this is where they meet.
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import { useConversationAvatars } from "../../backend/avatars";
 import type { PresentedChatRow, RuntimeState, TimelineMessageRecord } from "../../backend/backend";
@@ -45,6 +45,7 @@ import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
 import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
 import { usePruned } from "./timeline/prunes";
+import { sameData } from "./timeline/shown";
 import { type OpenConversation, useConversationWindow } from "./timeline/useConversationWindow";
 
 /** Whether the runtime is starting again, as after the app was in the background: reads wait for it. */
@@ -68,17 +69,26 @@ function useRuntimeWarmingUp(): boolean {
   return phase === "starting";
 }
 
-export function Conversation({
-  scope,
-  chat,
-  heading,
-}: {
+interface ConversationProps {
   scope: ChatScope;
   /** The chat's row in the list. Give the conversation the chat's id as its key: another chat is another conversation. */
   chat: PresentedChatRow;
   /** The title, which gets the focus when what had it goes away. */
   heading: RefObject<HTMLHeadingElement | null>;
-}) {
+}
+
+/**
+ * The list's line under the chat's name (`preview`) is not shown here. It changes with each saved draft, which is while the
+ * user types: the conversation and its timeline are not drawn again for it.
+ */
+const sameConversation = (before: ConversationProps, after: ConversationProps) =>
+  before.scope === after.scope &&
+  before.heading === after.heading &&
+  (before.chat === after.chat || sameData({ ...before.chat, preview: null }, { ...after.chat, preview: null }));
+
+export const Conversation = memo(ConversationScreen, sameConversation);
+
+function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const t = useT();
   const { scopeId, accountIdHex } = scope;
   const { groupIdHex } = chat.row;
