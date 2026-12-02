@@ -18,6 +18,7 @@ import {
   SearchField,
   type IconName,
 } from "../../ui";
+import { AccountHistoryNotices } from "../safety/HistoryNotices";
 import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
@@ -82,6 +83,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
             <SearchField prompt={t("chats.search")} query={text} onChange={setText} data-testid="chat-search" />
           </div>
           <Filters filter={filter} onChange={setFilter} />
+          <AccountHistoryNotices scopeId={scope.scopeId} />
         </>
       )}
       {searching ? (

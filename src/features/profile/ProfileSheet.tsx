@@ -20,6 +20,7 @@ import { ConversationChooser, PromptCard } from "../people/NewChat";
 import { personLines, profileName, usableName } from "../people/identity";
 import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
+import { BlockUserSection } from "../safety/Block";
 import { AddToGroupRow, GroupsInCommonRow } from "./Groups";
 import { Identity } from "./Identity";
 import { currentNicknameOwner, nicknameOf, setNickname, useNicknames } from "./nicknames";
@@ -173,6 +174,7 @@ function PersonActions({
       <GroupsInCommonRow groups={groups} scopeId={scopeId} member={member} name={name} onOpenChat={onOpenChat} />
       <AddToGroupRow groups={groups} scopeId={scopeId} member={member} name={name} />
       <FollowRow scopeId={scopeId} accountIdHex={member.accountIdHex} />
+      <BlockUserSection scopeId={scopeId} accountIdHex={member.accountIdHex} />
     </section>
   );
 }

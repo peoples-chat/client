@@ -101,7 +101,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#243** Safety and network commands
   <br>rust-core, M; needs #213
-- [ ] **#244** Block, report, blocked list, group report queue, history notices, compromise warning
+- [x] **#244** Block, report, blocked list, group report queue, history notices, compromise warning
   <br>frontend, M; needs #226 #243
 - [x] **#245** Linked device commands and monitors
   <br>rust-core, M; needs #213

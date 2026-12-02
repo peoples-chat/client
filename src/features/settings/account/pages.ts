@@ -5,6 +5,7 @@ import type { MessageKey } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
+import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearancePage";
 
@@ -21,5 +22,6 @@ export const settingsPages: SettingsPage[] = [
   { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
   { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage },
   { id: "privacy", icon: "shield", label: "lock.privacy", Page: PrivacyPage, phone: true },
+  { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
 ];

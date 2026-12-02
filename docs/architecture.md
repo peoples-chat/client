@@ -42,7 +42,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/onboarding/` | Signing in with a key: the setup's checks, approvals and recovery, see [account-setup.md](account-setup.md) |
 | `src-tauri/src/devices/` | Linked devices, sign-ins, the compromise warning, see [devices.md](devices.md) |
 | `src-tauri/src/people/` | Finding people, profiles, follows, pictures, see [people.md](people.md) |
-| `src-tauri/src/safety/` | Blocks, reports, notices, the diagnostics consent, see [safety.md](safety.md) |
+| `src-tauri/src/safety/`, `src/features/safety/` | Blocks, reports, notices, the diagnostics consent, see [safety.md](safety.md) |
 | `src-tauri/src/network/` | Relays and key packages, see [network.md](network.md) |
 | `src-tauri/src/storage/` | The space attachments take, see [storage.md](storage.md) |
 | `src-tauri/tests/` | Tests of two back ends over a local relay, see [two-client-tests.md](two-client-tests.md) |

@@ -64,7 +64,32 @@ account's. `acceptanceRequired` with an empty `policyRevision` was never asked; 
 Closing the question without an answer is a "no". This app has no destination and no exporter, whatever was answered
 (`runtime/deployment.rs`).
 
+## Screens
+
+`src/features/safety/` shows all of this, as White Noise does (iOS `Settings/BlockUserSection.swift`, `BlockedUsersView.swift`,
+`Group/GroupModerationView.swift`, `Core/HistoryNotices.swift`; Mac `Features/Safety/`).
+
+| What | Where | Host |
+| --- | --- | --- |
+| The block list of a scope | `blockList.ts`: `useBlockList(scopeId)`, one per scope, shared by every screen | - |
+| Block or Unblock one person | `BlockUserSection` (`Block.tsx`) | The profile sheet |
+| The blocked people | `BlockedUsersPage` | Settings, "Blocked" |
+| Report and Block in a message's menu | `useSafety(…)`: `extraActions` for `useActing`, and `layer` | The conversation, when it is put together |
+| A group's reports | `ModerationSection` opens `GroupReportsSheet` (`GroupReports.tsx`) | Group details, for admins |
+| "History may be incomplete" | `AccountHistoryNotices` | The chat list |
+
+- One change at a time. While a change is uncertain only Retry is offered, and it makes the same change again.
+- Block and Report blocks first and reports (`other`, no explanation, `blockAndReport`) only once the block is confirmed; a
+  Retry that confirms it sends the report then. Blocking is offered without a team; Block and Report is not.
+- A message is reported to its group only in a group, and to the team only when there is one; never one's own, a deleted one
+  or one on its way. When the group has the report and the copy to the team failed, the form stays as it was and the next
+  submit sends only the copy. An explanation is cut at 1,000 characters.
+- Reports are read 100 at a time; dismissed ones are not shown. Only active admins see them (`canReviewReports`). Delete
+  asks first; Dismiss does not. An outcome that is not `published` keeps the report's buttons off until a read says more.
+- The account's notices are shown under the chat list's search until the user dismisses them. A group's notices belong to
+  its recovery card (#233).
+
 ## In tests
 
 `setBlockedUsers`, `receiveReport`, `setModerationReporting` and `setRecoveryStatus` of the fake
-(`src/backend/fake/safety.ts`).
+(`src/backend/fake/safety.ts`). The screens: `tests/browser/safety/` (its address says what is seeded) and `safety.spec.ts`.

@@ -31,6 +31,7 @@ import { normalizedName } from "../new/rules";
 import { useNicknames } from "../../profile/nicknames";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
 import "./details.css";
+import { ModerationSection } from "../../safety/GroupReports";
 import { EditGroupSheet } from "./EditGroupSheet";
 import {
   actionStateOf,
@@ -192,6 +193,8 @@ function Loaded({
           data-testid="group-details-step-down"
         />
       )}
+
+      <ModerationSection scopeId={scope.scopeId} groupIdHex={group.groupIdHex} isAdmin={isAdmin} nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null} />
 
       <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
       <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />
