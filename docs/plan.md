@@ -213,6 +213,24 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs nothing
 - [ ] **#938** Rust formatting checks every source file
   <br>rust-core, S; needs nothing
+- [ ] **#939** Notification settings reach the notifier
+  <br>frontend, M; needs nothing
+- [ ] **#940** The app follows account events
+  <br>frontend, M; needs nothing
+- [ ] **#941** Blocked people are treated as blocked
+  <br>frontend, M; needs nothing
+- [ ] **#942** Remove an account on this device, and a real erase
+  <br>rust-core, M; needs nothing
+- [ ] **#943** Retry after a failed sign-up resumes setup
+  <br>rust-core, M; needs nothing
+- [ ] **#944** Pictures in the chat list and headers, and the app badge
+  <br>frontend, M; needs nothing
+- [ ] **#945** Unlinked device and second-device flows
+  <br>frontend, M; needs nothing
+- [ ] **#946** Help, About and licences
+  <br>frontend, M; needs nothing
+- [ ] **#947** Small fixes from the accounts review
+  <br>frontend, M; needs nothing
 
 ## Later, not planned yet
 
