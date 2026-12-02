@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from whitenoise-ios/whitenoise-ios/Core/GroupChangeNotice.swift
-// The words for what `groupNoticeRaised` tells, and which of it was told already.
+// Translated from whitenoise-ios/whitenoise-ios/Core/GroupChangeNotice.swift and, for telling them,
+// whitenoise-ios/whitenoise-ios/Core/AppState.swift (observeRuntimeEvents, announceRetainedUndeliveredChange,
+// handleRuntimeEvent)
+// The words for what `groupNoticeRaised` tells, which of it was told already, and telling it.
 import type {
+  Backend,
+  ChatListView,
   GroupChangeNotDelivered,
   GroupNotice,
   GroupNoticeRaised,
   QuarantinedGroup,
 } from "../../../backend/backend";
+import { untilListReady } from "../../../backend/chatListQuery";
 import { type MessageKey, t } from "../../../i18n";
+import { toasts as appToasts, type ToastStore } from "../../../ui/toasts";
 
 export interface NoticeText {
   title: string;
@@ -106,3 +112,93 @@ export class NoticeAnnouncements {
     return true;
   }
 }
+
+/** Seconds a notice stays: a failed restore longer, since only a restart helps. */
+export const noticeSeconds = (notice: GroupNotice) => (notice.type === "rewindRestoreFailed" ? 8 : 6);
+
+/** The chat list views that together are every chat of the account, as MDK's list with the archived ones. */
+const everyChat: ChatListView[] = ["chats", "archived", "left"];
+
+export interface NoticeScope {
+  scopeId: string;
+  accountIdHex: string;
+}
+
+const same = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+
+/**
+ * Tells the group notices of an app: each once a session, as a warning toast. A change MDK gave up stays until it was
+ * seen, so it is acknowledged once shown. One for each back end.
+ */
+export function createGroupNotices(backend: Pick<Backend, "commands">, toasts: ToastStore = appToasts) {
+  const { commands } = backend;
+  const announcements = new NoticeAnnouncements();
+  /** The accounts whose given-up changes were all read: once a launch. */
+  const checked = new Set<string>();
+
+  /**
+   * `scope` is the open account's, or null; `signedIn` whether an account is here and signed in. Another account's change
+   * is acknowledged when its scope reads it, without telling it twice.
+   */
+  function raise(raised: GroupNoticeRaised, scope: NoticeScope | null, signedIn: (accountIdHex: string) => boolean) {
+    const { accountIdHex, groupIdHex, notice } = raised;
+    if (!signedIn(accountIdHex)) return;
+    const text = noticeText(notice);
+    if (!text) return;
+    if (announcements.admit(raised)) toasts.warning({ ...text, duration: noticeSeconds(notice) });
+    if (notice.type !== "changeNotDelivered" || !scope || !same(scope.accountIdHex, accountIdHex)) return;
+    commands.acknowledgeChangeNotDelivered(scope.scopeId, groupIdHex, notice.commitIdHex).catch(() => {});
+  }
+
+  /** The given-up changes of every chat that could be read, and whether that was every chat. */
+  async function retained(
+    scopeId: string,
+    live: () => boolean,
+  ): Promise<{ changes: GroupChangeNotDelivered[]; complete: boolean }> {
+    let complete = true;
+    const changes: GroupChangeNotDelivered[] = [];
+    const groupIds = new Set<string>();
+    for (const view of everyChat) {
+      const answer = await untilListReady(() => commands.chatListIds(scopeId, { view, filter: [] }));
+      if (!live()) return { changes, complete: false };
+      if (answer.status === "ok") for (const id of answer.data) groupIds.add(id);
+      else complete = false;
+    }
+    for (const groupIdHex of groupIds) {
+      const answer = await commands.groupChangesNotDelivered(scopeId, groupIdHex).catch(() => null);
+      if (!live()) return { changes, complete: false };
+      if (answer?.status === "ok") changes.push(...answer.data);
+      else complete = false;
+    }
+    return { changes, complete };
+  }
+
+  /**
+   * What happened before anybody listened, when a scope opens: the groups only a restart restores, and once a launch the
+   * newest change that was given up. Nothing is told after `live()` is false.
+   */
+  async function catchUp(
+    scope: NoticeScope,
+    signedIn: (accountIdHex: string) => boolean,
+    live: () => boolean = () => true,
+  ) {
+    const { scopeId, accountIdHex } = scope;
+    const quarantined = await commands.quarantinedGroups(scopeId).catch(() => null);
+    if (!live()) return;
+    if (quarantined?.status === "ok") {
+      for (const raised of rewindRestoreNotices(accountIdHex, quarantined.data)) raise(raised, scope, signedIn);
+    }
+    const key = accountIdHex.toLowerCase();
+    if (checked.has(key)) return;
+    // One that failed or was interrupted reads again with the next scope; the newest is acknowledged, so it won't repeat.
+    const { changes, complete } = await retained(scopeId, live);
+    if (!live()) return;
+    if (complete) checked.add(key);
+    const newest = retainedNotice(accountIdHex, changes);
+    if (newest) raise(newest, scope, signedIn);
+  }
+
+  return { raise, catchUp };
+}
+
+export type GroupNotices = ReturnType<typeof createGroupNotices>;

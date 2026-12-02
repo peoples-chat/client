@@ -391,12 +391,16 @@ describe("searching", () => {
     search("li");
     search("lift");
     await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
-    expect(backend.calls("chatListIds").length).toBe(1);
+    // The app's group notices list every chat once, without a filter.
+    expect(backend.calls("chatListIds").filter(([, { filter }]) => filter.length > 0).length).toBe(1);
   });
 
   it("says when it failed, and tries again", async () => {
-    show(designChats(), { before: () => backend.refuse("chatListIds") });
+    show(designChats());
     await row(1);
+    // After the app's group notices have listed the chats.
+    await waitFor(() => expect(backend.calls("groupChangesNotDelivered").length).toBeGreaterThan(0));
+    backend.refuse("chatListIds");
     search("lift");
     expect((await screen.findByText("Search couldn't be completed.")).closest("[role=alert]")).toBeTruthy();
     press("retry");

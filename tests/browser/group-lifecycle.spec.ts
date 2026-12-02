@@ -203,3 +203,46 @@ test("quarantined groups: none, loading and a failed read", async ({ page }, tes
   await expect(page.getByTestId("quarantined-load-failed")).toBeVisible();
   await shot(page, "quarantined-error", testInfo);
 });
+
+// whitenoise-ios/whitenoise-ios/Core/AppState.swift: a change MDK gave up is a toast, and acknowledged once shown.
+interface Fake {
+  calls(name: string): string[][];
+  emit(name: string, payload: unknown): void;
+}
+const fake = (page: Page) => ({
+  acknowledged: () =>
+    page.evaluate(() =>
+      (window as unknown as { fake: Fake }).fake
+        .calls("acknowledgeChangeNotDelivered")
+        .map(([, group, commit]) => `${group}/${commit}`),
+    ),
+  raise: (groupIdHex: string, commitIdHex: string) =>
+    page.evaluate(
+      ([accountIdHex, group, commit]) =>
+        (window as unknown as { fake: Fake }).fake.emit("groupNoticeRaised", {
+          accountIdHex,
+          groupIdHex: group,
+          notice: { type: "changeNotDelivered", commitIdHex: commit, intentKind: "remove_members", reason: "refused" },
+        }),
+      [self.accountIdHex, groupIdHex, commitIdHex],
+    ),
+});
+
+test("a change that was not delivered, from before the app listened and as it happens", async ({ page }, testInfo) => {
+  const shot959 = (name: string) =>
+    page.screenshot({ path: `evidence/959/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await load(page, "state=notDelivered");
+  await page.getByTestId("chats").waitFor();
+  const toast = page.getByTestId("toast");
+  await expect(toast).toContainText("Invitation not sent");
+  await expect(toast).toContainText("It didn't reach any of the group's relays. Check your connection, then try again.");
+  await fits(page);
+  await shot959("not-delivered-at-start");
+  await expect.poll(fake(page).acknowledged).toEqual([`${trip}/c1`]);
+
+  await fake(page).raise(bookClub, "c2");
+  await expect(toast).toContainText("Member not removed");
+  await expect(toast).toContainText("The group's relays refused it. Check the chat, then try again.");
+  await shot959("not-delivered-live");
+  await expect.poll(fake(page).acknowledged).toEqual([`${trip}/c1`, `${bookClub}/c2`]);
+});

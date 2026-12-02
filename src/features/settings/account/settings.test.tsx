@@ -129,13 +129,17 @@ describe("the home", () => {
 describe("switching", () => {
   /**
    * The accounts switched to, each once. Without the first account's, and without the calls that follow a switch: the
-   * chat list and the pictures of the profiles ask for the scope of the account that is active.
+   * chat list, the pictures of the profiles and the group notices ask for the scope of the account that is active, the
+   * back end keeps it.
    */
-  const switches = (backend: Awaited<ReturnType<typeof open>>) =>
-    backend
-      .calls("activateAccountScope")
-      .filter(([ref]) => ref !== id(0))
-      .filter(([ref], index, calls) => calls[index - 1]?.[0] !== ref);
+  const switches = (backend: Awaited<ReturnType<typeof open>>) => [
+    ...new Set(
+      backend
+        .calls("activateAccountScope")
+        .map(([ref]) => ref)
+        .filter((ref) => ref !== id(0)),
+    ),
+  ].map((ref) => [ref]);
 
   it("activates the account in the back end, and keeps the order while it closes", async () => {
     const backend = await openSettings(3);

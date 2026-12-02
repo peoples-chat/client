@@ -12,7 +12,8 @@ events. What the screens decide with is in `src/features/groups/lifecycle/`. The
 | `features/groups/lifecycle/advisory.ts` | Ask, acknowledge, try again |
 | `features/groups/lifecycle/disband.ts`, `endGroup.ts` | What can be offered for ending a group; doing it |
 | `features/groups/lifecycle/leave.ts` | What can be offered for leaving; the leave; one that cannot finish |
-| `features/groups/lifecycle/notices.ts` | The words for changes that were not made; telling each once |
+| `features/groups/lifecycle/notices.ts` | The words for changes that were not made; telling each once (`createGroupNotices`) |
+| `app/GroupNotices.tsx` | The listener: mounted with the chats, for the active account's scope |
 
 ## Screens
 
@@ -71,6 +72,17 @@ Close a group's windows before it is deleted or forgotten, and clear what keeps 
 A `notice` is `intentRefused`, `changeNotDelivered`, `changeSuperseded` or `rewindRestoreFailed`. `noticeText` gives its
 words, null when nothing was lost, and `NoticeAnnouncements` says whether it was told already. What happened before
 anybody listened: `retainedNotice` (of `groupChangesNotDelivered`) and `rewindRestoreNotices` (of `quarantinedGroups`).
+
+`GroupNotices` (in `src/app/`, shown with the chats) tells them, as White Noise's `AppState` does:
+
+- A notice of an account that is on this device and signed in is a warning toast: 6 seconds, 8 for a restart. Each once
+  a session (`NoticeAnnouncements`); a `changeSuperseded` that was `reissued` is not told.
+- A `changeNotDelivered` is acknowledged once shown, so that MDK forgets it. Commands take the active account's scope:
+  another account's change is told but left, and acknowledged without a second toast when that account's scope reads it.
+- When a scope opens, the groups of `quarantinedGroups` that only a restart restores are told. Once a launch for each
+  account, every chat (`chatListIds` of the chats, archived and left views) is asked for `groupChangesNotDelivered`, and
+  the newest is told: one toast at a time, and the next shows at a later launch. A scan with a failed read goes again
+  with the next scope.
 
 ## Rules
 

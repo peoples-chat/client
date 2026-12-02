@@ -20,7 +20,12 @@ const one = "11".repeat(16);
 const two = "22".repeat(16);
 const three = "33".repeat(16);
 
-async function show(groups: (QuarantinedGroup & { recovers?: boolean })[], prepare?: (fake: FakeBackend) => void) {
+async function show(
+  groups: (QuarantinedGroup & { recovers?: boolean })[],
+  prepare?: (fake: FakeBackend) => void,
+  /** Once the app's group notices have read the list, as they do when the scope opens. */
+  started?: (fake: FakeBackend) => void,
+) {
   backend = createFakeBackend();
   backend.setQuarantinedGroups(self.accountIdHex, groups);
   prepare?.(backend);
@@ -46,6 +51,10 @@ async function show(groups: (QuarantinedGroup & { recovers?: boolean })[], prepa
     </StrictMode>,
   );
   await screen.findByTestId("chats");
+  if (started) {
+    await waitFor(() => expect(backend.calls("quarantinedGroups").length).toBeGreaterThan(0));
+    started(backend);
+  }
   act(() => {
     navigation.showSection("settings");
     navigation.select("quarantined");
@@ -110,7 +119,7 @@ describe("quarantined groups", () => {
   });
 
   it("says when the list could not be read, and reads it again", async () => {
-    await show([{ groupIdHex: one, reason: "openMlsLoadFailed" }], (fake) =>
+    await show([{ groupIdHex: one, reason: "openMlsLoadFailed" }], undefined, (fake) =>
       fake.fail("quarantinedGroups", { code: "Runtime", details: "x" } as never, 2),
     );
     expect(await screen.findByTestId("quarantined-load-failed")).toBeTruthy();

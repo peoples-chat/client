@@ -253,7 +253,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#958** Open chats follow expiry and pruning
   <br>frontend, M; needs nothing
-- [ ] **#959** Show and acknowledge group change notices
+- [x] **#959** Show and acknowledge group change notices
   <br>frontend, M; needs nothing
 - [x] **#960** Mark as read from the chat list
   <br>frontend, M; needs nothing

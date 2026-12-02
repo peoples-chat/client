@@ -12,6 +12,7 @@ import { Shell } from "../shell/Shell";
 import { ErrorBoundary, ErrorState, Icon, LoadingState, Logo, ToastHost } from "../ui";
 import "./App.css";
 import { useOffline } from "./connectivity";
+import { GroupNotices } from "./GroupNotices";
 import { AppProvider, useApp, useNavigation, useSession } from "./context";
 import { appScreens, type Screens } from "./screens";
 import { type AccountsSource, resolvePresentation } from "./session";
@@ -82,6 +83,7 @@ function Root({ screens }: { screens: Screens }) {
           <>
             <Shell key={state.activeAccountRef} screens={screens} />
             <PendingProfile screens={screens} />
+            <GroupNotices />
           </>
         )}
       </div>

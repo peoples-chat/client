@@ -5,6 +5,7 @@
 //   ?state=blockers     "Neighbours": a member's app holds the end back
 //   ?state=recovery     "Neighbours": syncing stopped, a relay refused a change, recovery failed, an offer to rejoin
 //   ?state=quarantined  three groups could not be opened
+//   ?state=notDelivered "Weekend trip": an invitation MDK gave up before the app listened
 // Tests reach the fake back end as `window.fake`.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -64,6 +65,13 @@ function apply(state: string) {
       { groupIdHex: "22".repeat(16), reason: "memberValidationFailed" },
       { groupIdHex: "33".repeat(16), reason: "rewindRestoreFailed" },
     ]);
+  } else if (state === "notDelivered") {
+    const trip = groupId("Weekend trip");
+    backend.setGroupLifecycle(accountIdHex, trip, {
+      notDelivered: [
+        { groupIdHex: trip, commitIdHex: "c1", queuedIntentIdHex: null, intentKind: "invite", reason: "not_delivered", at: 1 },
+      ],
+    });
   }
 }
 for (const state of params.getAll("state")) apply(state);
