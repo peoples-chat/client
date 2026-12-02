@@ -12,6 +12,8 @@ export const timeline = {
   messages: "Messages",
   "new-messages": "New messages",
   "original-unavailable": "Original message is no longer available",
+  "render-failed": "Couldn’t show the messages",
+  "row-failed": "This message can’t be shown",
   "scroll-down": "Scroll down",
   today: "Today",
   yesterday: "Yesterday",

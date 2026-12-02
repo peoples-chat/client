@@ -52,20 +52,25 @@ export function ErrorState({
   message,
   retrying,
   onRetry,
+  retryLabel = t("ui.retry"),
+  "data-testid": testId = "error-state",
 }: {
   title: string;
   message?: string;
   retrying?: boolean;
   onRetry?: () => void;
+  /** When the way out is another one, such as Reload. */
+  retryLabel?: string;
+  "data-testid"?: string;
 }) {
   return (
-    <div className="ui-state ui-state-error" role="alert" data-testid="error-state">
+    <div className="ui-state ui-state-error" role="alert" data-testid={testId}>
       <Icon name="info" size={56} />
       <h2>{title}</h2>
       {message && <p>{message}</p>}
       {onRetry && (
         <Button size="compact" loading={retrying} onClick={onRetry} data-testid="retry">
-          {t("ui.retry")}
+          {retryLabel}
         </Button>
       )}
     </div>

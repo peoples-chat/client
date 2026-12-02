@@ -6,12 +6,13 @@ import "./app/theme/theme";
 import { createBackend } from "./backend/create";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import { renderErrorReports } from "./ui";
 
 const element = document.getElementById("root");
 if (!element) throw new Error("index.html has no #root");
 
 /** For the test that starts the app like this file does. */
-export const root = createRoot(element);
+export const root = createRoot(element, renderErrorReports);
 root.render(
   <StrictMode>
     <ConnectedApp backend={createBackend()} />

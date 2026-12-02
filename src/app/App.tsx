@@ -9,20 +9,51 @@ import { usePushNotices } from "../features/push/push";
 import { t as translate, useT, userFacingError } from "../i18n";
 import { asRuntimeError, runtimeErrorMessage } from "../runtime/runtimeError";
 import { Shell } from "../shell/Shell";
-import { ErrorState, Icon, LoadingState, Logo, ToastHost } from "../ui";
+import { ErrorBoundary, ErrorState, Icon, LoadingState, Logo, ToastHost } from "../ui";
 import "./App.css";
 import { useOffline } from "./connectivity";
 import { AppProvider, useApp, useNavigation, useSession } from "./context";
 import { appScreens, type Screens } from "./screens";
 import { type AccountsSource, resolvePresentation } from "./session";
 
-export function App({ screens = appScreens, accounts }: { screens?: Screens; accounts: AccountsSource }) {
+/** A start from nothing: what threw may have left the stores outside React as they should not be. */
+const reloadWindow = () => window.location.reload();
+
+export function App({
+  screens = appScreens,
+  accounts,
+  reload = reloadWindow,
+}: {
+  screens?: Screens;
+  accounts: AccountsSource;
+  /** The way out of an app that could not be drawn. */
+  reload?: () => void;
+}) {
   return (
-    <AppProvider accounts={accounts}>
-      <Root screens={screens} />
-      {screens.Overlay && <screens.Overlay />}
-      <ToastHost />
-    </AppProvider>
+    <ErrorBoundary fallback={() => <Crashed reload={reload} />}>
+      <AppProvider accounts={accounts}>
+        <Root screens={screens} />
+        {screens.Overlay && <screens.Overlay />}
+        <ToastHost />
+      </AppProvider>
+    </ErrorBoundary>
+  );
+}
+
+/** In place of a blank window. Nothing under the app could be drawn, so this knows no session and no navigation. */
+function Crashed({ reload }: { reload: () => void }) {
+  return (
+    <div className="app">
+      <main className="startup">
+        <ErrorState
+          title={translate("ui.render-failed")}
+          message={translate("app.crashed-hint")}
+          retryLabel={translate("ui.reload")}
+          onRetry={reload}
+          data-testid="app-crashed"
+        />
+      </main>
+    </div>
   );
 }
 

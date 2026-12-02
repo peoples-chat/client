@@ -9,6 +9,7 @@ export { FilterChips, InfoCard, Segments } from "./Choice";
 export { classes } from "./classes";
 export { CopyButton, CopyChip, CopyRow } from "./Copy";
 export { SearchBar, SearchField, TextField } from "./Field";
+export { ErrorBoundary, renderErrorName, renderErrorReports } from "./ErrorBoundary";
 export { Icon, type IconName } from "./Icon";
 export { Logo } from "./Logo";
 export { Menu, type MenuItem } from "./Menu";

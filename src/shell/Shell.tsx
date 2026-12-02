@@ -7,10 +7,11 @@ import { useApp, useNavigation, useSession } from "../app/context";
 import { depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
 import { useT } from "../i18n";
-import { Avatar, BackButton, Icon, type IconName } from "../ui";
+import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName } from "../ui";
 import { createChatListWidth, drawnWidth, isCollapsed } from "./chatListWidth";
+import { DetailsHeader, PaneHeader } from "./headers";
 import { ListResizer } from "./ListResizer";
-import { LayoutContext, layoutFor, useWindowWidth } from "./layout";
+import { LayoutContext, layoutFor, useLayout, useWindowWidth } from "./layout";
 import "./Shell.css";
 import { useHistoryDepth } from "./useHistoryDepth";
 import { useScreenFocus } from "./useScreenFocus";
@@ -114,7 +115,10 @@ export function Shell({ screens }: { screens: Screens }) {
             data-screen="pane"
             data-testid="main"
           >
-            {item !== null && Pane ? <Pane key={`${section}/${item}`} id={item} /> : EmptyPane && <EmptyPane />}
+            {/* Another chat or page starts without the failure of the last one, and the list stays. */}
+            <ErrorBoundary key={`${section}/${item}`} fallback={(retry) => <PaneFailure retry={retry} />}>
+              {item !== null && Pane ? <Pane id={item} /> : EmptyPane && <EmptyPane />}
+            </ErrorBoundary>
           </div>
         )}
 
@@ -128,7 +132,9 @@ export function Shell({ screens }: { screens: Screens }) {
             data-testid="details"
             data-beside={layout.detailsBeside || undefined}
           >
-            <Details key={`${section}/${item}`} id={item} />
+            <ErrorBoundary key={`${section}/${item}`} fallback={(retry) => <DetailsFailure retry={retry} />}>
+              <Details id={item} />
+            </ErrorBoundary>
           </div>
         )}
 
@@ -140,6 +146,40 @@ export function Shell({ screens }: { screens: Screens }) {
         )}
       </div>
     </LayoutContext>
+  );
+}
+
+/** A pane that threw while rendering. Back on a phone, as every pane has it. */
+function PaneFailure({ retry }: { retry: () => void }) {
+  const t = useT();
+  const { columns } = useLayout();
+  return (
+    <>
+      {/* Beside the list there is nothing to go back to, and an empty header is a line across the pane. */}
+      {columns === 1 && <PaneHeader>{null}</PaneHeader>}
+      <ErrorState
+        title={t("ui.render-failed")}
+        message={t("ui.render-failed-hint")}
+        onRetry={retry}
+        data-testid="pane-failed"
+      />
+    </>
+  );
+}
+
+/** Details that threw while rendering: they can still be closed. */
+function DetailsFailure({ retry }: { retry: () => void }) {
+  const t = useT();
+  return (
+    <>
+      <DetailsHeader title={t("nav.details")} />
+      <ErrorState
+        title={t("ui.render-failed")}
+        message={t("ui.render-failed-hint")}
+        onRetry={retry}
+        data-testid="details-failed"
+      />
+    </>
   );
 }
 

@@ -237,7 +237,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#950** Links, GIFs and file drop work in the real app
   <br>frontend, M; needs nothing
-- [ ] **#951** Error boundaries
+- [x] **#951** Error boundaries
   <br>frontend, M; needs nothing
 - [ ] **#952** Typing does not redraw the timeline
   <br>frontend, M; needs nothing

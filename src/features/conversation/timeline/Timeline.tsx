@@ -19,7 +19,7 @@ import {
 import type { ConversationIdentity, ConversationMessage } from "../../../backend/backend";
 import { presentError, t as translate, useLanguage, useT, userFacingError } from "../../../i18n";
 import { asRuntimeError } from "../../../runtime/runtimeError";
-import { EmptyState, ErrorState, IconButton, LoadingState, Spinner, toasts } from "../../../ui";
+import { EmptyState, ErrorBoundary, ErrorState, Icon, IconButton, LoadingState, Spinner, toasts } from "../../../ui";
 import { useDensity } from "../../settings/account/density";
 import { type ClusterPosition, clusterPositions } from "./clusters";
 import { pinnedOpacity } from "./datePinning";
@@ -103,7 +103,49 @@ class KeepPlace extends Component<{ viewport: TimelineViewport; days: DayHeading
   }
 }
 
-export function Timeline({ open, ...props }: TimelineProps) {
+/**
+ * The header and the composer stay when the messages cannot be drawn. Another conversation starts without the failure,
+ * and other messages in this one are tried by themselves.
+ */
+export function Timeline(props: TimelineProps) {
+  const { conversation, state } = props.open;
+  return (
+    <ErrorBoundary
+      key={conversation.key}
+      resetKey={state.window?.messages}
+      fallback={(retry) => <TimelineFailure retry={retry} />}
+    >
+      <Shown {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function TimelineFailure({ retry }: { retry: () => void }) {
+  const t = useT();
+  return (
+    <div className="timeline timeline-without" data-testid="timeline">
+      <ErrorState title={t("timeline.render-failed")} onRetry={retry} data-testid="timeline-failed" />
+    </div>
+  );
+}
+
+/** One message that threw while rendering: the others are still there. It is tried again when it changes. */
+function RowFailure() {
+  const t = useT();
+  return (
+    <p className="timeline-row-failed" data-testid="timeline-row-failed">
+      <Icon name="info" size={16} />
+      <span>{t("timeline.row-failed")}</span>
+    </p>
+  );
+}
+
+/** A component, so that what `render` throws is the row's and not the timeline's. */
+function RowContent({ render, row }: { render: (row: TimelineRow) => ReactNode; row: TimelineRow }) {
+  return render(row);
+}
+
+function Shown({ open, ...props }: TimelineProps) {
   const { conversation, state } = open;
   if (state.window === null || shownMessages(state.window.messages, props.blockedAuthors ?? nobody).length === 0) {
     return <NoMessages open={open} empty={props.empty} />;
@@ -225,13 +267,18 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ref
                       </h3>
                     )}
                     <div className="timeline-row" data-message-id={id} data-testid="timeline-row">
-                      {renderMessage({
-                        message,
-                        cluster,
-                        identities: state.window?.identities ?? new Map(),
-                        blockedAuthors,
-                        showMessage: (target) => void viewport.showMessage(target, id),
-                      })}
+                      <ErrorBoundary resetKey={message} fallback={() => <RowFailure />}>
+                        <RowContent
+                          render={renderMessage}
+                          row={{
+                            message,
+                            cluster,
+                            identities: state.window?.identities ?? new Map(),
+                            blockedAuthors,
+                            showMessage: (target) => void viewport.showMessage(target, id),
+                          }}
+                        />
+                      </ErrorBoundary>
                     </div>
                   </li>
                 );
