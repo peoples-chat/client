@@ -203,12 +203,16 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs nothing
 - [ ] **#933** Connectivity recovery on desktop and iOS
   <br>rust-core, M; needs nothing
-- [ ] **#934** Attachment sources without web-view file paths
+- [ ] **#934** No file paths from the web view: attachments, share out, share in
   <br>rust-core, M; needs nothing
 - [ ] **#935** Runtime owner hardening
   <br>rust-core, M; needs nothing
 - [ ] **#936** Small privacy and correctness fixes in the back end
   <br>rust-core, M; needs nothing
+- [ ] **#937** macOS and iOS bundle keys: microphone, encryption
+  <br>infra, S; needs nothing
+- [ ] **#938** Rust formatting checks every source file
+  <br>rust-core, S; needs nothing
 
 ## Later, not planned yet
 
