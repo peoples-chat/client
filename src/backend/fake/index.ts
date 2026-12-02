@@ -68,6 +68,11 @@ export interface FakeBackend
   setRuntimePhase(phase: RuntimePhase, error?: RuntimeError): void;
   /** Makes the next `startRuntime` fail with `error`. */
   failNextStart(error: RuntimeError): void;
+  /**
+   * Messages of the active account's chat disappear by their timer, as the sweep removes them: the open windows are not
+   * told, and `messagesExpired` names the chat.
+   */
+  expireMessages(groupIdHex: string, messageIdHexes: string[]): void;
   /** While they are held, installs of emoji sets stay under way. They finish when they are no longer held. */
   holdInstalls(held: boolean): void;
 }
@@ -176,6 +181,10 @@ export function createFakeBackend(
     receiveMessage: conversations.receiveMessage,
     receiveEvent: conversations.receiveEvent,
     removeMessage: conversations.removeMessage,
+    expireMessages(groupIdHex, messageIdHexes) {
+      const accountIdHex = conversations.expire(groupIdHex, messageIdHexes);
+      emit("messagesExpired", { accountIdHex, groupIdsHex: [groupIdHex] });
+    },
     setUnread: conversations.setUnread,
     failNextSend: conversations.failNextSend,
     holdDiscards: conversations.holdDiscards,

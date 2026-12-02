@@ -16,6 +16,7 @@ import { useBackend } from "../../../backend/context";
 import type { Loadable } from "../../../backend/hooks";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
+import { noteLocalPrune } from "../../conversation/timeline/prunes";
 import { wasLeft } from "../../people/useDirectChat";
 import { AdvisoryPrompter, Cancelled, GroupChangeAdvisoryDeclined, performGroupChange } from "../lifecycle/advisory";
 import { actionMessage, descriptionForUpdate, type InfoDraft, infoTextChanged, publishMessage, validatedGroupName } from "./rules";
@@ -236,6 +237,8 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
       { progress: t("groupDetails.updating-timer"), failure: t("groupDetails.timer-failed") },
     );
     if (!done) return false;
+    // MDK pruned what the new timer no longer keeps, and an open conversation is not told.
+    noteLocalPrune(scopeId, groupIdHex);
     await published(done.data, t("groupDetails.timer-updated"));
     return true;
   }

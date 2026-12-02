@@ -43,6 +43,7 @@ import { useMessageActions } from "./messages/actions";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
 import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
+import { usePruned } from "./timeline/prunes";
 import { type OpenConversation, useConversationWindow } from "./timeline/useConversationWindow";
 
 /** Whether the runtime is starting again, as after the app was in the background: reads wait for it. */
@@ -164,6 +165,12 @@ export function Conversation({
     exclusions,
   });
   const container = useCallback(() => area.current, []);
+
+  // Messages that expired or were pruned leave at once: the window opens again, and a search reads the history again.
+  usePruned({ scopeId, accountIdHex, groupIdHex }, () => {
+    open.conversation.reopen();
+    search.historyDidChange();
+  });
 
   // "Messages above came from …": over the first message that came by itself after those another device brought.
   const boundary = useMemo(() => {

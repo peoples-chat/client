@@ -63,7 +63,9 @@ for neither.
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | A sweep removed messages of these groups |
 
 MDK does not tell open windows that messages expired: open a window over such a group again when the event comes, and after
-`sweepExpiredRetention` or `secureDeleteExpired` removed something.
+`sweepExpiredRetention` or `secureDeleteExpired` removed something. An open conversation does so in
+`src/features/conversation/timeline/prunes.ts`: on the event, and when this device changed the timer or rejoined the group
+(`noteLocalPrune`).
 
 The presets, the bounds of a custom timer (30 seconds to 365 days in White Noise) and the question before a shorter one are the
 screens'. MDK deletes what is older than a new, shorter timer at once.

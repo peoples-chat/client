@@ -296,9 +296,13 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
             set({ error: answeredError(error) });
             return;
           }
-          // It opens again by itself, and then at the latest message.
+          // It opens again by itself, and then at the latest message. Only the first opening says so: reopened, the
+          // message the reader was at went away by itself.
           targetGone = true;
-          set({ intent: { type: "followingLatest" }, openingTargetUnavailable: true });
+          set({
+            intent: { type: "followingLatest" },
+            openingTargetUnavailable: state.window === null || state.openingTargetUnavailable,
+          });
         },
         onScopeClosed: stop,
       },
@@ -334,6 +338,16 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
     retry() {
       stop();
       set({ error: null });
+      open();
+    },
+    /**
+     * Messages left without the window being told, as when they expired, a shorter timer pruned them, or the group was
+     * rejoined (refreshTimelineWindowAfterLocalPrune): it is opened again where the reader is, at the latest messages when
+     * it follows them. What is shown stays until the new window comes. Nothing happens while it is not open.
+     */
+    reopen() {
+      if (close === null) return;
+      stop();
       open();
     },
 

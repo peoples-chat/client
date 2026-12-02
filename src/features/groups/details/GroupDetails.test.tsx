@@ -470,6 +470,32 @@ describe("the timer", () => {
     expect(toast()?.title).toBe("Disappearing messages updated");
   });
 
+  it("opens the chat's window again once it is set, as MDK pruned at once without telling it, and not when it failed", async () => {
+    await show(neighbours, {
+      prepare: (fake) => fake.fail("updateMessageRetention", { code: "Runtime", details: "down" } as never),
+    });
+    await details();
+    const windows = () => backend.calls("openConversationWindow").filter(([, group]) => group === neighbours).length;
+    await waitFor(() => expect(windows()).toBeGreaterThan(0));
+    const setHour = async () => {
+      fireEvent.click(button("group-details-timer"));
+      fireEvent.click(within(await screen.findByTestId("timer-sheet")).getByRole("radio", { name: "1 hour" }));
+      fireEvent.click(button("timer-save"));
+      fireEvent.click(within(await screen.findByTestId("prune-confirm")).getByText("Set Timer"));
+    };
+    const before = windows();
+    await setHour();
+    await waitFor(() => expect(backend.calls("updateMessageRetention")).toHaveLength(1));
+    await waitFor(() => expect(toast()?.title).toBe("Couldn't update disappearing messages"));
+    expect(windows()).toBe(before);
+    if (screen.queryByTestId("timer-sheet")) fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("timer-sheet")).toBeNull());
+    await setHour();
+    await waitFor(() => expect(screen.getByTestId("group-details-timer").textContent).toContain("1 hour"));
+    expect(windows()).toBe(before + 1);
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
+  });
+
   it("takes a custom time within its bounds, and a longer one without asking", async () => {
     await show(neighbours);
     await details();

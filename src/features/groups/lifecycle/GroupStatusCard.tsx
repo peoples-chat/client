@@ -13,6 +13,7 @@ import { useLoad } from "../../../backend/hooks";
 import { useT } from "../../../i18n";
 import { Button, Icon, InfoCard, Sheet } from "../../../ui";
 import type { ChatScope } from "../../chats/useChats";
+import { noteLocalPrune } from "../../conversation/timeline/prunes";
 import { ChatHistoryReceivingNotice } from "../../devices/ImportedHistory";
 import { HistoryNoticeBanner, useHistoryNotices } from "../../safety/HistoryNotices";
 import { groupNoticeCause, historyMessage } from "../../safety/rules";
@@ -159,7 +160,13 @@ export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow): GroupS
         </div>
       )}
       {reviewing && (
-        <RejoinSheet offer={reviewing} recovery={recovery} onClose={() => setReviewing(null)} />
+        <RejoinSheet
+          offer={reviewing}
+          recovery={recovery}
+          onClose={() => setReviewing(null)}
+          // The group's state was replaced: the window is opened again over it (onRejoined).
+          onRejoined={() => noteLocalPrune(scope.scopeId, groupIdHex)}
+        />
       )}
     </div>
   );
@@ -209,10 +216,12 @@ function RejoinSheet({
   offer,
   recovery,
   onClose,
+  onRejoined,
 }: {
   offer: GroupRejoinInvitation;
   recovery: GroupRecovery;
   onClose: () => void;
+  onRejoined: () => void;
 }) {
   const t = useT();
   const { commands } = useBackend();
@@ -226,8 +235,9 @@ function RejoinSheet({
   const identity = profile?.npub ?? offer.welcomerAccountIdHex;
 
   async function decide(confirm: boolean) {
-    await recovery.decide(offer, confirm);
+    const succeeded = await recovery.decide(offer, confirm);
     onClose();
+    if (succeeded && confirm) onRejoined();
   }
 
   return (

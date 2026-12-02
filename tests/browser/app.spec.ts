@@ -536,4 +536,33 @@ test.describe("a conversation in the app", () => {
     await page.getByTestId("open-profile").click();
     await expect(page.getByTestId("profile-sheet")).toBeVisible();
   });
+
+  test("a message that expires leaves the open chat at once (#958)", async ({ page }, testInfo) => {
+    const errors = watch(page);
+    const shot = (name: string) =>
+      page.screenshot({ path: `evidence/958/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+    await start(page);
+    await openChat(page, "Book club");
+    const expiring = row(page, "The next one is on Friday").first();
+    await expect(expiring).toBeInViewport();
+    await shot("before-expiry");
+    const opened = () =>
+      page.evaluate(() => (window as unknown as WithFake).fake.calls("openConversationWindow").length);
+    const before = await opened();
+    // The sweep removes it and says so (messagesExpired); MDK does not tell the window.
+    await page.evaluate(async (group) => {
+      const { fake } = window as unknown as WithFake;
+      const scopeId = fake.calls("openConversationWindow").at(-1)?.[0] ?? "";
+      const found = await fake.commands.timelineMessages(scopeId, { groupIdHex: group, search: "The next one is on Friday" });
+      const id = found.status === "ok" ? (found.data.messages[0]?.messageIdHex ?? "") : "";
+      fake.expireMessages(group, [id]);
+    }, groupOf("Book club"));
+    await expect(row(page, "The next one is on Friday")).toHaveCount(0);
+    expect(await opened()).toBe(before + 1);
+    await expect(row(page, "chapter 3")).toHaveCount(1);
+    await expect(page.getByTestId("composer-text")).toBeVisible();
+    await fits(page);
+    await shot("after-expiry");
+    expect(errors).toEqual([]);
+  });
 });

@@ -131,6 +131,65 @@ describe("a window that ends", () => {
   });
 });
 
+describe("messages that left without the window being told", () => {
+  it("leave when it is opened again at the latest messages, which stay shown until the new window comes", async () => {
+    const { backend, conversation, ids, state, group, called } = await open("Weekend trip");
+    const [first, last] = [ids()[0] ?? "", ids().at(-1) ?? ""];
+    backend.expireMessages(group, [first, last]);
+    await pass();
+    // MDK does not tell the window.
+    expect(ids()).toContain(last);
+    const gate = backend.hold("openConversationWindow");
+    conversation.reopen();
+    await pass();
+    expect(ids()).toContain(last);
+    gate.release();
+    await pass();
+    expect(ids()).not.toContain(first);
+    expect(ids()).not.toContain(last);
+    expect(called("openConversationWindow")).toBe(2);
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
+    expect(state()).toMatchObject({ intent: { type: "followingLatest" }, error: null, openedAt: { kind: "latest" } });
+    expect(backend.openSubscriptions()).toHaveLength(1);
+  });
+
+  it("leave around the message the reader looks at, which stays where it is", async () => {
+    const { backend, conversation, ids, state, group } = await open("Weekend trip");
+    const place = ids()[10] ?? "";
+    const expired = ids()[9] ?? "";
+    conversation.setVisibleAnchor(place);
+    await pass();
+    backend.expireMessages(group, [expired]);
+    conversation.reopen();
+    await pass();
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "message", messageIdHex: place });
+    expect(ids()).toContain(place);
+    expect(ids()).not.toContain(expired);
+    expect(state().intent).toEqual({ type: "history", messageIdHex: place });
+  });
+
+  it("take the reader to the latest when the message they looked at expired, without calling it unavailable", async () => {
+    const { backend, conversation, ids, state, group } = await open("Weekend trip");
+    const place = ids()[10] ?? "";
+    conversation.setVisibleAnchor(place);
+    await pass();
+    backend.expireMessages(group, [place]);
+    conversation.reopen();
+    await pass(250);
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
+    expect(ids()).not.toContain(place);
+    expect(state()).toMatchObject({ intent: { type: "followingLatest" }, openingTargetUnavailable: false, error: null });
+  });
+
+  it("open nothing once the window ended", async () => {
+    const { conversation, stop, called } = await open("Ana");
+    stop();
+    conversation.reopen();
+    await pass(1000);
+    expect(called("openConversationWindow")).toBe(1);
+  });
+});
+
 describe("pages", () => {
   it("are of 50, one at a time, as long as there are more", async () => {
     const { conversation, backend, state, ids, called } = await open("Weekend trip");

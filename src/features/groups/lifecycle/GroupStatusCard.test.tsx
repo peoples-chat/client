@@ -160,6 +160,37 @@ describe("recovery", () => {
     await waitFor(() => expect(screen.queryByTestId("group-recovery")).toBeNull());
   });
 
+  it("opens the chat's window again after a rejoin, but not after a decline or a refused rejoin", async () => {
+    const windows = () => backend.calls("openConversationWindow").filter(([, group]) => group === neighbours).length;
+    const decide = async (choice: string) => {
+      await waitFor(() => expect(windows()).toBeGreaterThan(0));
+      const before = windows();
+      fireEvent.click(await screen.findByTestId(`review-rejoin-${offer.welcomeIdHex}`));
+      fireEvent.click(await screen.findByTestId(choice));
+      await waitFor(() => expect(screen.queryByTestId("rejoin-sheet")).toBeNull());
+      return before;
+    };
+
+    await open(neighbours, recovery({ rejoinInvitations: [offer] }));
+    let before = await decide("rejoin-confirm");
+    await waitFor(() => expect(windows()).toBe(before + 1));
+    expect(backend.calls("openConversationWindow").at(-1)?.[2]).toEqual({ type: "latest" });
+    cleanup();
+
+    await open(neighbours, recovery({ rejoinInvitations: [offer] }));
+    before = await decide("rejoin-decline");
+    await waitFor(() => expect(backend.calls("declineGroupRejoin")).toHaveLength(1));
+    expect(windows()).toBe(before);
+    cleanup();
+
+    await open(neighbours, recovery({ rejoinInvitations: [offer] }), (fake) =>
+      fake.fail("confirmGroupRejoin", { code: "Runtime", details: "stale" } as never),
+    );
+    before = await decide("rejoin-confirm");
+    await screen.findByTestId("group-recovery-error");
+    expect(windows()).toBe(before);
+  });
+
   it("declines an offer", async () => {
     await open(neighbours, recovery({ rejoinInvitations: [offer] }));
     fireEvent.click(await screen.findByTestId(`review-rejoin-${offer.welcomeIdHex}`));

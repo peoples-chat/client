@@ -101,6 +101,57 @@ describe("an open chat", () => {
   });
 });
 
+describe("messages that expire or are pruned", () => {
+  /** The id of a message of the open chat, by its text. */
+  async function idOf(group: string, text: string) {
+    const scopeId = windows(group)[0]?.[0] ?? "";
+    const found = await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex: group, search: text }));
+    return found.messages[0]?.messageIdHex ?? "";
+  }
+
+  it("leave the open chat at once when the sweep says they expired (messagesExpired)", async () => {
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    const id = await idOf(club, "The next one is on Friday");
+    const opened = windows(club).length;
+    act(() => backend.expireMessages(club, [id]));
+    await waitFor(() => expect(saidNow("The next one is on Friday")).toBeNull());
+    expect(windows(club)).toHaveLength(opened + 1);
+    // The rest stays, and so does the composer.
+    expect(screen.getByTestId("composer-text")).toBeTruthy();
+    expect(within(screen.getByTestId("conversation")).getAllByTestId("message").length).toBeGreaterThan(0);
+  });
+
+  it("are no reason to open the window again when they were of another chat or another account", async () => {
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    const opened = windows(club).length;
+    act(() => {
+      backend.emit("messagesExpired", { accountIdHex: self, groupIdsHex: [trip, direct] });
+      backend.emit("messagesExpired", { accountIdHex: ana, groupIdsHex: [club] });
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(windows(club)).toHaveLength(opened);
+    act(() => backend.emit("messagesExpired", { accountIdHex: self, groupIdsHex: [trip, club.toUpperCase()] }));
+    await waitFor(() => expect(windows(club)).toHaveLength(opened + 1));
+  });
+
+  it("leave the conversation's search too", async () => {
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    fireEvent.click(screen.getByTestId("open-conversation-search"));
+    fireEvent.change(await screen.findByTestId("conversation-search-field"), { target: { value: "The next one is on Friday" } });
+    const status = () => screen.getByTestId("conversation-search-status").textContent;
+    await waitFor(() => expect(status()).toBe("1 of 1"));
+    const id = await idOf(club, "The next one is on Friday");
+    act(() => backend.expireMessages(club, [id]));
+    await waitFor(() => expect(status()).toBe("No matches"), { timeout: 3000 });
+  });
+});
+
 describe("the message a search result or a notification names", () => {
   it("is where the conversation opens, and is asked for once", async () => {
     await show();

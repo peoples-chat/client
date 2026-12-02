@@ -67,6 +67,11 @@ export interface FakeConversationState extends FakeConversations {
   /** Changes a conversation, and the open windows follow. */
   change(accountIdHex: string, groupIdHex: string, change: Partial<FakeConversation>): void;
   removeFrom(accountIdHex: string, groupIdHex: string, messageIdHex: string): void;
+  /**
+   * Messages of the active account's chat expired and are gone. As in MDK, the open windows are not told: they show them
+   * until they are opened again. Answers the account.
+   */
+  expire(groupIdHex: string, messageIdHexes: string[]): string;
   /** The account's conversation whose draft has or had the revision. */
   groupOfDraft(accountIdHex: string, revision: string): string | undefined;
   /** Replaces a conversation's draft, which gives it a new revision. */
@@ -342,6 +347,12 @@ export function createFakeConversations(
       ];
       changed();
       return id;
+    },
+    expire(groupIdHex, messageIdHexes) {
+      const { accountIdHex, conversation } = active(groupIdHex);
+      const gone = new Set(messageIdHexes);
+      conversation.messages = conversation.messages.filter(({ timeline }) => !gone.has(timeline.messageIdHex));
+      return accountIdHex;
     },
     removeMessage(groupIdHex, messageIdHex) {
       const { conversation, changed } = active(groupIdHex);
