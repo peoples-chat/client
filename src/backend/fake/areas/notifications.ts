@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift
-import type { NotificationSettings, PushError, PushStatus } from "../../backend";
+// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift; the notification
+// choices as src-tauri/src/notify/state.rs and preferences.rs answer them.
+import type {
+  ChatNotifyMode,
+  ChatNotifyState,
+  NotificationPreferences,
+  NotificationPreviewMode,
+  NotificationSettings,
+  NotifyError,
+  PushError,
+  PushStatus,
+} from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
-/** As a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. */
-export const notifications = (({ accounts }: FakeContext) => {
+const refused = (error: NotifyError): { status: "error"; error: NotifyError } => ({ status: "error", error });
+
+/** Push as a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. */
+export const notifications = (({ accounts, subscriptions, runtime }: FakeContext) => {
   const choices = new Map<string, { local: boolean; native: boolean }>();
   const unavailable: { status: "error"; error: PushError } = { status: "error", error: { code: "pushUnavailable" } };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
@@ -30,6 +42,35 @@ export const notifications = (({ accounts }: FakeContext) => {
     return ok(settings);
   };
 
+  // The device's choices: what a device that never chose has, as in Rust.
+  const preferences: NotificationPreferences = { previewMode: "generic", mentionsBreakThroughMute: true };
+  // A chat's own mode ("all" is not kept) and its mute, by `account:group`. Rust keeps the mute in MDK, where
+  // `setChatMuted` writes it too; this fake keeps the two apart.
+  const modes = new Map<string, ChatNotifyMode>();
+  const mutes = new Set<string>();
+
+  function inChat(
+    scopeId: string,
+    groupIdHex: string,
+    userAction: boolean,
+    work: (key: string) => ChatNotifyState,
+  ): { status: "ok"; data: ChatNotifyState } | { status: "error"; error: NotifyError } {
+    const group = groupIdHex.trim().toLowerCase();
+    if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+    const { phase } = runtime.state();
+    if (!(phase === "running" || (userAction && phase === "suspended"))) {
+      return refused({ code: "runtimeUnavailable" });
+    }
+    const accountIdHex = subscriptions.accountOf(scopeId);
+    if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+    return ok(work(`${accountIdHex.toLowerCase()}:${group}`));
+  }
+
+  const state = (key: string): ChatNotifyState => {
+    const afterMute = modes.get(key) ?? "all";
+    return { mode: mutes.has(key) ? "nothing" : afterMute, mutedUntilMs: null, afterMute };
+  };
+
   return {
     notificationSettings: async (accountRef: string) => choose(accountRef),
     setLocalNotificationsEnabled: async (accountRef: string, enabled: boolean) => choose(accountRef, { local: enabled }),
@@ -39,5 +80,24 @@ export const notifications = (({ accounts }: FakeContext) => {
     syncPushRegistration: async () => unavailable,
     requestPushToken: async () => unavailable,
     refreshPushToken: async () => unavailable,
+
+    chatNotifyMode: async (scopeId: string, groupIdHex: string) => inChat(scopeId, groupIdHex, false, state),
+    setChatNotifyMode: async (scopeId: string, groupIdHex: string, mode: ChatNotifyMode) =>
+      inChat(scopeId, groupIdHex, true, (key) => {
+        if (mode === "mentionsOnly") modes.set(key, mode);
+        else modes.delete(key);
+        if (mode === "nothing") mutes.add(key);
+        else mutes.delete(key);
+        return state(key);
+      }),
+    notificationPreferences: async () => ok({ ...preferences }),
+    setNotificationPreviewMode: async (mode: NotificationPreviewMode) => {
+      preferences.previewMode = mode;
+      return ok({ ...preferences });
+    },
+    setMentionsBreakThroughMute: async (enabled: boolean) => {
+      preferences.mentionsBreakThroughMute = enabled;
+      return ok({ ...preferences });
+    },
   };
 }) satisfies FakeArea;

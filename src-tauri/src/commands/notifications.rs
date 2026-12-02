@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/push.rs and notification.rs (settings)
-//! Notifications and push. See plugins/push/README.md.
+// Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/push.rs and notification.rs (settings),
+// and whitenoise-ios/Shared/ChatMuteStore.swift, NotificationPreviewStore.swift, MutedChatMentionsStore.swift.
+//! Notifications and push. See plugins/push/README.md and docs/notifications.md.
 
+use marmot_app::MarmotAppRuntime;
 use tauri::State;
 
-use crate::push::{AppPush, NotificationSettings, PushError, PushRegistration, PushStatus};
+use crate::{
+    error::CommandError,
+    ids::group_id_from_hex,
+    ipc::U64Text,
+    notify::{
+        self, ChatNotifyMode, NotificationPreferences, NotificationPreviewMode,
+        state::{ChatNotifyState, NotifyError},
+    },
+    push::{AppPush, NotificationSettings, PushError, PushRegistration, PushStatus},
+    runtime::{AppRuntime, OpenRuntime, RuntimeLease},
+    scope::{ScopeAccount, SessionState},
+};
 
 /// An account's choices about notifications.
 #[tauri::command]
@@ -79,7 +92,133 @@ pub async fn refresh_push_token(push: State<'_, AppPush>) -> Result<(), PushErro
     push.refresh_token().await
 }
 
+/// What notifies from one chat of the scope's account, and until when a mute holds.
+#[tauri::command]
+#[specta::specta]
+pub async fn chat_notify_mode(
+    scope_id: U64Text,
+    group_id_hex: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<ChatNotifyState, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    let group_id_hex = normalized_group(&group_id_hex)?;
+    let lease = runtime.lease()?;
+    blocking(lease, &session, scope_id, move |native, account| {
+        Ok(notify::state::read_state(
+            &store,
+            native,
+            &account.account_ref,
+            &account.account_id_hex,
+            &group_id_hex,
+        )
+        .map_err(CommandError::from)?)
+    })
+    .await
+}
+
+/// Every message, mentions only, or nothing (muted until unmuted). Ends a mute for a while.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_chat_notify_mode(
+    scope_id: U64Text,
+    group_id_hex: String,
+    mode: ChatNotifyMode,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<ChatNotifyState, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    let group_id_hex = normalized_group(&group_id_hex)?;
+    let lease = runtime.lease_for_user().await?;
+    blocking(lease, &session, scope_id, move |native, account| {
+        notify::state::write_mode(
+            &store,
+            native,
+            &account.account_ref,
+            &account.account_id_hex,
+            &group_id_hex,
+            mode,
+        )
+    })
+    .await
+}
+
+/// The device's preview mode and whether mentions get through a mute. For every account.
+#[tauri::command]
+#[specta::specta]
+pub async fn notification_preferences(
+    runtime: State<'_, AppRuntime>,
+) -> Result<NotificationPreferences, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    off_thread(move || Ok(store.preferences())).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_notification_preview_mode(
+    mode: NotificationPreviewMode,
+    runtime: State<'_, AppRuntime>,
+) -> Result<NotificationPreferences, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    off_thread(move || store.set_preview_mode(mode).map_err(|_| NotifyError::UNWRITABLE)).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_mentions_break_through_mute(
+    enabled: bool,
+    runtime: State<'_, AppRuntime>,
+) -> Result<NotificationPreferences, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    off_thread(move || {
+        store
+            .set_mentions_break_through_mute(enabled)
+            .map_err(|_| NotifyError::UNWRITABLE)
+    })
+    .await
+}
+
+fn normalized_group(group_id_hex: &str) -> Result<String, CommandError> {
+    Ok(hex::encode(group_id_from_hex(group_id_hex)?.as_slice()))
+}
+
+async fn off_thread<T: Send + 'static>(
+    call: impl FnOnce() -> Result<T, NotifyError> + Send + 'static,
+) -> Result<T, NotifyError> {
+    tokio::task::spawn_blocking(call)
+        .await
+        .map_err(|_| NotifyError::UNWRITABLE)?
+}
+
+/// MDK's storage and the file are read on a blocking thread, for the scope's account.
+async fn blocking<T: Send + 'static>(
+    lease: RuntimeLease<OpenRuntime>,
+    session: &SessionState,
+    scope_id: U64Text,
+    call: impl FnOnce(&MarmotAppRuntime, &ScopeAccount) -> Result<T, NotifyError> + Send + 'static,
+) -> Result<T, NotifyError> {
+    let scope = session.scope(scope_id.into())?;
+    let native = lease.runtime.clone();
+    let account = scope.account().clone();
+    let answer = tokio::task::spawn_blocking(move || call(&native, &account))
+        .await
+        .map_err(|_| CommandError::Runtime {
+            details: "a notification call stopped".to_owned(),
+        })?;
+    drop(lease);
+    answer
+}
+
+#[cfg(test)]
+#[path = "../notify/command_tests.rs"]
+mod command_tests;
+
 area_commands!($ notifications [
+    chat_notify_mode,
+    set_chat_notify_mode,
+    notification_preferences,
+    set_notification_preview_mode,
+    set_mentions_break_through_mute,
     notification_settings,
     set_local_notifications_enabled,
     push_status,

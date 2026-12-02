@@ -34,6 +34,11 @@ impl MarmotHost {
     pub fn new(app_data: Option<PathBuf>, config: RuntimeConfig) -> Self {
         Self { app_data, config }
     }
+
+    /// The folder that holds MDK's folder.
+    pub fn app_data(&self) -> Option<&Path> {
+        self.app_data.as_deref()
+    }
 }
 
 impl RuntimeHost for MarmotHost {

@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Tests translated from White Noise: whitenoise-ios/whitenoise-iosTests (ChatMuteStore, NotificationPreviewStore and
+// MutedChatMentionsStore tests), over a real runtime and a relay in this process.
+//! The notification-choice commands.
+
+use std::sync::Arc;
+
+use cgka_traits::TransportEndpoint;
+use marmot_app::AccountSetupRequest;
+use tauri::{
+    App, Manager,
+    test::{MockRuntime, mock_builder, mock_context, noop_assets},
+};
+
+use super::*;
+use crate::{
+    chats::EpochMs,
+    commands::chats::command_tests::{TURN, relay},
+    notify::state::{PreferencesErrorCode, PreferencesFailure},
+    runtime::{
+        MarmotHost, RuntimeOwner,
+        testing::{self, MemorySecretStore},
+    },
+    scope::AccountScope,
+    subscriptions::{OpenError, SubscriptionRegistry},
+};
+
+struct Kit {
+    app_data: tempfile::TempDir,
+    _relay: relay::TestRelay,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
+    owner: AppRuntime,
+    app: App<MockRuntime>,
+    scope: Arc<AccountScope>,
+    group: String,
+}
+
+impl Kit {
+    async fn new() -> Self {
+        let turn = TURN.lock().await;
+        let relay = relay::TestRelay::start().await;
+        let url = relay.url().to_owned();
+        let app_data = tempfile::tempdir().expect("temporary directory");
+        let host = MarmotHost::new(
+            Some(app_data.path().to_owned()),
+            testing::config(vec![url.clone()], MemorySecretStore::default()),
+        );
+        let owner = RuntimeOwner::new(host);
+        owner.start().await.expect("start");
+        let runtime = owner.lease().expect("lease").runtime.clone();
+        let relays = vec![TransportEndpoint(url)];
+        let request = AccountSetupRequest {
+            default_relays: relays.clone(),
+            bootstrap_relays: relays.clone(),
+            inbox_relays: relays,
+            publish_missing_relay_lists: true,
+            publish_initial_key_package: true,
+            ..Default::default()
+        };
+        let account = runtime.create_identity(request).await.expect("account").account;
+        let group = runtime
+            .create_group(&account.account_id_hex, "Climbers", &[], None)
+            .await
+            .expect("group");
+        let registry = SubscriptionRegistry::new(owner.subscribe());
+        let session = SessionState::new(registry.clone());
+        let scope = session
+            .activate(
+                session.request(),
+                ScopeAccount {
+                    account_ref: account.label,
+                    account_id_hex: account.account_id_hex,
+                },
+            )
+            .await
+            .expect("activate");
+        let app = mock_builder()
+            .manage(owner.clone())
+            .manage(session)
+            .manage(registry)
+            .build(mock_context(noop_assets()))
+            .expect("build");
+        Self {
+            app_data,
+            _relay: relay,
+            _turn: turn,
+            owner,
+            app,
+            scope,
+            group: hex::encode(group.operation.expect("a group").as_slice()),
+        }
+    }
+
+    fn scope(&self) -> U64Text {
+        self.scope.id().wire()
+    }
+
+    async fn mode(&self) -> ChatNotifyState {
+        chat_notify_mode(
+            self.scope(),
+            self.group.clone(),
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
+        .expect("read")
+    }
+
+    async fn set(&self, mode: ChatNotifyMode) -> ChatNotifyState {
+        set_chat_notify_mode(
+            self.scope(),
+            self.group.clone(),
+            mode,
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
+        .expect("write")
+    }
+
+    fn native(&self) -> marmot_app::MarmotAppRuntime {
+        self.owner.lease().expect("lease").runtime.clone()
+    }
+}
+
+fn state(mode: ChatNotifyMode, after_mute: ChatNotifyMode, muted_until_ms: Option<i64>) -> ChatNotifyState {
+    ChatNotifyState {
+        mode,
+        muted_until_ms: muted_until_ms.map(EpochMs),
+        after_mute,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_notifies_everything_until_set_to_mentions_only_or_muted_and_back() {
+    use ChatNotifyMode::{All, MentionsOnly, Nothing};
+    let kit = Kit::new().await;
+    assert_eq!(kit.mode().await, state(All, All, None));
+
+    assert_eq!(kit.set(MentionsOnly).await, state(MentionsOnly, MentionsOnly, None));
+    assert_eq!(kit.mode().await, state(MentionsOnly, MentionsOnly, None));
+
+    // Muting is MDK's: the chat list and a wake see it.
+    assert_eq!(kit.set(Nothing).await, state(Nothing, All, None));
+    let account = kit.scope.account().account_ref.clone();
+    let mdk = kit
+        .native()
+        .chat_notification_settings(&account, &kit.group)
+        .expect("MDK's mute");
+    assert!(mdk.muted && mdk.muted_until_ms.is_none());
+
+    assert_eq!(kit.set(All).await, state(All, All, None));
+    let mdk = kit
+        .native()
+        .chat_notification_settings(&account, &kit.group)
+        .expect("MDK's mute");
+    assert!(!mdk.muted);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mute_for_a_while_keeps_mentions_only_for_after_it() {
+    use ChatNotifyMode::{MentionsOnly, Nothing};
+    let kit = Kit::new().await;
+    kit.set(MentionsOnly).await;
+    let until = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+        + 3_600_000;
+    let account = kit.scope.account().account_ref.clone();
+    kit.native()
+        .set_chat_muted(&account, &kit.group, Some(until))
+        .expect("mute for an hour");
+    assert_eq!(kit.mode().await, state(Nothing, MentionsOnly, Some(until)));
+
+    // One that ran out is over.
+    kit.native()
+        .set_chat_muted(&account, &kit.group, Some(1))
+        .expect("mute in the past");
+    assert_eq!(kit.mode().await, state(MentionsOnly, MentionsOnly, None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
+    let kit = Kit::new().await;
+    let defaults = notification_preferences(kit.app.state()).await.expect("read");
+    assert_eq!(
+        defaults,
+        NotificationPreferences {
+            preview_mode: NotificationPreviewMode::Generic,
+            mentions_break_through_mute: true
+        }
+    );
+    let changed = set_notification_preview_mode(NotificationPreviewMode::SenderOnly, kit.app.state())
+        .await
+        .expect("write");
+    assert_eq!(changed.preview_mode, NotificationPreviewMode::SenderOnly);
+    let changed = set_mentions_break_through_mute(false, kit.app.state())
+        .await
+        .expect("write");
+    assert!(!changed.mentions_break_through_mute);
+    let wake_reads = crate::notify::PreferencesStore::in_folder(kit.app_data.path()).snapshot();
+    assert_eq!(wake_reads.preview_mode(), NotificationPreviewMode::SenderOnly);
+    assert!(!wake_reads.mentions_break_through_mute());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable() {
+    let kit = Kit::new().await;
+    let bad = chat_notify_mode(
+        kit.scope(),
+        "not hex".to_owned(),
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await;
+    assert!(matches!(bad, Err(NotifyError::Open(OpenError::Command(_)))), "{bad:?}");
+
+    let unknown_scope = chat_notify_mode(
+        U64Text(999_999),
+        kit.group.clone(),
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await;
+    assert_eq!(unknown_scope, Err(NotifyError::Open(OpenError::SCOPE_CLOSED)));
+
+    let no_folder: AppRuntime = RuntimeOwner::new(MarmotHost::new(
+        None,
+        testing::config(Vec::new(), MemorySecretStore::default()),
+    ));
+    let nowhere = mock_builder()
+        .manage(no_folder)
+        .build(mock_context(noop_assets()))
+        .expect("build");
+    let unavailable = notification_preferences(nowhere.state()).await;
+    assert_eq!(
+        unavailable,
+        Err(NotifyError::Preferences(PreferencesFailure {
+            code: PreferencesErrorCode::PreferencesUnavailable
+        }))
+    );
+    assert_eq!(
+        serde_json::to_value(unavailable.unwrap_err()).unwrap(),
+        serde_json::json!({ "code": "preferencesUnavailable" })
+    );
+}

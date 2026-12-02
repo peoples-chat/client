@@ -113,6 +113,11 @@ impl Client {
         self.owner.lease().expect("the runtime is running")
     }
 
+    /// What another process over the same files and secrets opens with, such as a notification wake.
+    pub fn config(&self) -> peoples_chat_lib::runtime::RuntimeConfig {
+        testing::config(vec![self.relay.clone()], self.secrets.clone())
+    }
+
     /// Ends the process, as far as MDK can tell, and starts another one over the same files and secrets.
     pub async fn close_and_reopen(&mut self) {
         self.owner.shut_down().await;

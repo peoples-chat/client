@@ -19,6 +19,7 @@ import { messages } from "./messages";
 import { nav } from "./nav";
 import { newGroup } from "./newGroup";
 import { notifications } from "./notifications";
+import { notificationText } from "./notificationText";
 import { onboarding } from "./onboarding";
 import { people } from "./people";
 import { polls } from "./polls";
@@ -55,6 +56,7 @@ export const en = {
   nav,
   newGroup,
   notifications,
+  notificationText,
   onboarding,
   people,
   polls,

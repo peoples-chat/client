@@ -18,6 +18,7 @@ pub mod media;
 pub mod messages;
 pub mod mutations;
 pub mod network;
+pub mod notify;
 pub mod onboarding;
 pub mod people;
 mod plugins;
@@ -31,6 +32,7 @@ mod smoke;
 pub mod stickers;
 pub mod storage;
 pub mod subscriptions;
+pub mod wake;
 
 use tauri::Manager;
 use tauri_specta::Event;

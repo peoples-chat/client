@@ -152,6 +152,11 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
         self.inner.state.subscribe()
     }
 
+    /// What it opens runtimes with.
+    pub fn host(&self) -> &H {
+        &self.inner.host
+    }
+
     // What these four ask for counts from the call on, not from the first poll, so requests keep the order they were
     // made in whatever threads their futures run on. The future does the work: it must be awaited or spawned.
 

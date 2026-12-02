@@ -1,0 +1,72 @@
+# Notifications: what they say, which are shown, and the wake collector
+
+`src-tauri/src/notify/` decides what a notification of MDK becomes and whether it is shown. `src-tauri/src/wake/` is the
+wake collector the iOS notification extension calls. Nothing here shows a notification: the desktop (task 50) and the
+phone plugins (tasks 53 and 54) do, with what this gives them. Translated from White Noise iOS's `Shared/` folder.
+
+| File | What it holds | White Noise source |
+| --- | --- | --- |
+| `notify/projection.rs` | `make_presentation`: one `NotificationUpdate` becomes a `NotificationPresentation` (title, body, route, thread, category, sender) | `LocalNotificationProjection.swift`, `NotificationActionCategory.swift` |
+| `notify/text.rs` | `NotificationText`: titles and bodies as data, and their English for the wake | the same, and `Localizable.xcstrings` |
+| `notify/sanitize.rs` | One-line previews (240 characters), names (80), group names (100), reactions (8), `https` pictures of public hosts, short npubs, GIF envelopes, `<t:…>` times | `ContentSanitizer.swift`, `IdentityPresentation.swift`, `RemoteGiphyMedia.swift`, `MarkdownTimestampTokenText.swift` |
+| `notify/policy.rs` | `should_present`, the per-chat gate, a wake's decision, ordering, eight additional and eight summaries | `NotificationPresentationPolicy.swift` |
+| `notify/batch.rs` | Two-second windows per chat while the app runs: "3 new messages", taken away on read | `Core/ForegroundNotificationBatch.swift` |
+| `notify/service.rs` | A wake's budget (18 s, waits 8 s, at least 250 ms), archived keys, one read per account | `NotificationServiceProjection.swift` |
+| `notify/preferences.rs` | The device's choices in `notification-preferences.json` beside MDK's folder | `ChatMuteStore.swift`, `NotificationPreviewStore.swift`, `MutedChatMentionsStore.swift` |
+| `notify/state.rs` | The commands' work and errors | `ChatMuteStore.swift` |
+| `wake/mod.rs`, `wake/ffi.rs` | The wake collector and its C functions; header `src-tauri/include/peoples_chat_wake.h` | `NotificationServiceWakeCoordinator.swift` (one session) |
+| `src/features/notifications/text.ts` | `notificationText(text)`: the words of a `NotificationText`; `notifyErrorMessage(error)` | |
+| `src/i18n/en/notificationText.ts` | The English sentences | `Localizable.xcstrings` |
+
+## Commands
+
+| Command | Answers | Fails with |
+| --- | --- | --- |
+| `chatNotifyMode(scopeId, groupIdHex)` | `ChatNotifyState { mode, mutedUntilMs, afterMute }` | `NotifyError` |
+| `setChatNotifyMode(scopeId, groupIdHex, mode)` | the same, after the change. `nothing` mutes until unmuted; `all` and `mentionsOnly` end any mute | `NotifyError` |
+| `notificationPreferences()` | `{ previewMode, mentionsBreakThroughMute }` | `NotifyError` |
+| `setNotificationPreviewMode(mode)` | the same, after the change | `NotifyError` |
+| `setMentionsBreakThroughMute(enabled)` | the same, after the change | `NotifyError` |
+
+`NotifyError` is `{ code: "preferencesUnwritable" }` (the file could not be written; nothing changed),
+`{ code: "preferencesUnavailable" }` (the app has no data folder), or an `OpenError` (`scopeClosed`, a `RuntimeError`, or a
+`CommandError` such as `InvalidHex`). `notifyErrorMessage` words them. A mute for a while stays `setChatMuted` of
+[chats.md](chats.md).
+
+Types for the next tasks, in `bindings.ts`: `NotificationPresentation`, `NotificationText`, `NotificationPlan`,
+`NotificationFocus`, `WakeReport`.
+
+## Rules (as White Noise's)
+
+- **Modes.** `all`; `mentionsOnly` passes mentions only; `nothing` (muted) passes a mention only when the device lets
+  mentions break through a mute (on by default). MDK's mute wins while it holds; when a mute for a while runs out the chat
+  is back to its own mode, so "mentions only" survives it. Unmuting (`setChatNotifyMode(…, "all")`) brings every message back.
+- **Preview modes.** `generic` (the default: nothing is shown until the user asks) is the app's name and "New encrypted
+  message", with no sender, picture or actions, exactly what a wake with nothing shows. `senderOnly` names who wrote, never
+  what. `senderAndMessage` shows the text.
+- **Not shown**: the account's own messages, accounts whose local notifications are off, archived chats, the chat open on
+  screen while the app is in front.
+- **A wake** shows the newest as the alert, adds up to eight more one by one, and when more than nine remain puts the rest in
+  one "N more messages" per chat, at most eight, the last one folding the remaining chats. A wake whose every notification
+  was held back is delivered quietly with the generic words: the alert cannot be dropped.
+- **Fail safe.** A preferences file that cannot be read makes every chat muted, mentions not break through and previews
+  generic. A mute that cannot be read is a mute. A switch that cannot be read is on, and a chat list that cannot be read
+  archives nothing (both are attention, not privacy).
+- **While the app runs**, messages of one chat within two seconds become one notification under one id per chat; from the
+  second on the body is "N new messages" (unless generic) and the newest message's route stays. 32 chats at most are
+  collected at once.
+- Nothing here logs. A `WakeReport` carries message text only in what is to be shown; its outcome is safe to log.
+
+## The wake collector
+
+`pc_wake_collect(app_data_dir, max_wait_ms)` (see the header) opens the app's folder as the app would, but with
+`CursorPersistence::Frozen`: a wake that had a fraction of a second must never move MDK's durable cursor past events it did
+not receive; the app's next catch-up fetches them again and deduplicates. It then calls
+`collect_notifications_after_wake` with what is left of the 18-second budget (8 s at most, 250 ms at least), reads the
+device's choices once, each account's switch once, MDK's mute per chat, the chat lists only of accounts that pass the cheap
+gates, the badge only with six seconds left, decides, and closes the runtime whatever happened. While the app holds the
+folder it answers `runtimeOwnershipContention`; out of budget, `expired`. Both deliver the generic words.
+
+Rust callers use `wake::collect(WakeOptions)`. Tests: `src-tauri/src/wake/tests.rs` (decisions over fake reads, a real
+runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
+relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).

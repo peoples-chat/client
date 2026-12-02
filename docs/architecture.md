@@ -33,6 +33,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
 | `plugins/push/`, `src-tauri/src/push/`, `src/features/push/` | Push tokens and registering them, see [push](../plugins/push/README.md). Not in the app for now: [push.md](push.md) |
+| `src-tauri/src/notify/`, `src-tauri/src/wake/`, `src/features/notifications/` | What a notification says and whether it is shown; the device's choices; the wake collector and its C functions, see [notifications.md](notifications.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
 | `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |
 | `src-tauri/src/media/read/`, `src/backend/attachments.ts` | Attachments: reading, downloads, history, copies, see [attachments.md](attachments.md) |

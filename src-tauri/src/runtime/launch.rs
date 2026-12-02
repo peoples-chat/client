@@ -19,6 +19,14 @@ pub(crate) fn host(app: &AppHandle) -> MarmotHost {
     MarmotHost::new(app_data, config)
 }
 
+/// The folder and configuration a notification wake opens, as the app would: see `crate::wake`.
+pub(crate) fn wake_config(
+    app_data: std::path::PathBuf,
+) -> (std::path::PathBuf, super::RuntimeConfig) {
+    let (chosen, config) = development::opened(Some(app_data.clone()));
+    (chosen.unwrap_or(app_data), config)
+}
+
 /// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.
 pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
     let owner: AppRuntime = RuntimeOwner::new(host);

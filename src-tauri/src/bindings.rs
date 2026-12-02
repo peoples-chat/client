@@ -51,6 +51,11 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .typ::<subscriptions::ChannelId>()
         .typ::<subscriptions::OpenedSubscription<()>>()
         .typ::<subscriptions::SubscriptionMessage<()>>()
+        .typ::<(
+            crate::notify::NotificationPlan,
+            crate::notify::NotificationFocus,
+            crate::wake::WakeReport,
+        )>()
         .constant("errorCodes", CommandError::CODES)
 }
 

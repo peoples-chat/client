@@ -510,6 +510,14 @@ export const commands = {
 	republishKeyPackage: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("republish_key_package", { scopeId }, options)),
 	/**  Asks relays to delete a published key package. `relays` are those it was found on. */
 	deleteAccountKeyPackage: (scopeId: U64Text, eventIdHex: string, relays: string[], options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("delete_account_key_package", { scopeId, eventIdHex, relays }, options)),
+	/**  What notifies from one chat of the scope's account, and until when a mute holds. */
+	chatNotifyMode: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotifyState_Serialize, NotifyError>(__TAURI_INVOKE("chat_notify_mode", { scopeId, groupIdHex }, options)),
+	/**  Every message, mentions only, or nothing (muted until unmuted). Ends a mute for a while. */
+	setChatNotifyMode: (scopeId: U64Text, groupIdHex: string, mode: ChatNotifyMode, options?: InvokeOptions) => typedError<ChatNotifyState_Serialize, NotifyError>(__TAURI_INVOKE("set_chat_notify_mode", { scopeId, groupIdHex, mode }, options)),
+	/**  The device's preview mode and whether mentions get through a mute. For every account. */
+	notificationPreferences: (options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("notification_preferences", undefined, options)),
+	setNotificationPreviewMode: (mode: NotificationPreviewMode, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_notification_preview_mode", { mode }, options)),
+	setMentionsBreakThroughMute: (enabled: boolean, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_mentions_break_through_mute", { enabled }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -1848,6 +1856,38 @@ export type ChatNotificationSettings_Serialize = {
 	/**  Absent while `muted`: until the user unmutes it. */
 	mutedUntilMs: EpochMs | null,
 	updatedAtMs: EpochMs,
+};
+
+/**  Which messages of one chat notify. The names are stored: do not rename them. */
+export type ChatNotifyMode = 
+/**  Every message. */
+"all" | 
+/**  Only messages that mention the account. */
+"mentionsOnly" | 
+/**  None. A muted chat reads as this, whether it is muted for a while or until it is unmuted. */
+"nothing";
+
+/**  One chat's mode, as its settings show it. */
+export type ChatNotifyState = ChatNotifyState_Serialize | ChatNotifyState_Deserialize;
+
+/**  One chat's mode, as its settings show it. */
+export type ChatNotifyState_Deserialize = {
+	/**  What notifies now. */
+	mode: ChatNotifyMode,
+	/**  While muted for a while: until when. After that the chat is back to `afterMute`. */
+	mutedUntilMs?: EpochMs | null,
+	/**  The mode the chat has when no mute holds: `all` or `mentionsOnly`. */
+	afterMute: ChatNotifyMode,
+};
+
+/**  One chat's mode, as its settings show it. */
+export type ChatNotifyState_Serialize = {
+	/**  What notifies now. */
+	mode: ChatNotifyMode,
+	/**  While muted for a while: until when. After that the chat is back to `afterMute`. */
+	mutedUntilMs: EpochMs | null,
+	/**  The mode the chat has when no mute holds: `all` or `mentionsOnly`. */
+	afterMute: ChatNotifyMode,
 };
 
 /**  Every pinned chat of the account, in the order of the list. */
@@ -4209,8 +4249,151 @@ export type Nip05Verification = "verified" |
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
 
+/**  The actions a notification offers. */
+export type NotificationCategory = 
+/**  Reply and mark as read: only a message with an id has them. */
+"message";
+
+/**  The chat the user has open, if the app is in front. */
+export type NotificationFocus = NotificationFocus_Serialize | NotificationFocus_Deserialize;
+
+/**  The chat the user has open, if the app is in front. */
+export type NotificationFocus_Deserialize = {
+	appActive: boolean,
+	accountRef?: string | null,
+	groupIdHex?: string | null,
+};
+
+/**  The chat the user has open, if the app is in front. */
+export type NotificationFocus_Serialize = {
+	appActive: boolean,
+	accountRef: string | null,
+	groupIdHex: string | null,
+};
+
+/**  Who a notification names. */
+export type NotificationName = 
+/**  Their name, already made safe. */
+{ kind: "name"; text: string } | 
+/**  A shortened npub. */
+{ kind: "npub"; text: string } | 
+/**  "Someone". */
+{ kind: "someone" };
+
 /**  Whether the user lets the app notify. */
 export type NotificationPermission = "notDetermined" | "denied" | "granted";
+
+/**  A notification to show, in `delay_ms`, under its chat's id: a later one for the chat replaces it. */
+export type NotificationPlan = NotificationPlan_Serialize | NotificationPlan_Deserialize;
+
+/**  A notification to show, in `delay_ms`, under its chat's id: a later one for the chat replaces it. */
+export type NotificationPlan_Deserialize = {
+	presentation: NotificationPresentation_Deserialize,
+	delayMs: number,
+};
+
+/**  A notification to show, in `delay_ms`, under its chat's id: a later one for the chat replaces it. */
+export type NotificationPlan_Serialize = {
+	presentation: NotificationPresentation_Serialize,
+	delayMs: number,
+};
+
+/**  The device-wide choices, as the settings show them. */
+export type NotificationPreferences = {
+	previewMode: NotificationPreviewMode,
+	/**  Whether a mention still notifies from a muted chat. */
+	mentionsBreakThroughMute: boolean,
+};
+
+/**  A notification ready to be shown. */
+export type NotificationPresentation = NotificationPresentation_Serialize | NotificationPresentation_Deserialize;
+
+/**  A notification ready to be shown. */
+export type NotificationPresentation_Deserialize = {
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	/**  Notifications of one conversation are grouped under this. */
+	threadIdentifier: string,
+	title: NotificationText,
+	body: NotificationText,
+	route: NotificationRoute_Deserialize,
+	timestamp: EpochMs,
+	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
+	isMention: boolean,
+	/**  The receiving account. */
+	accountIdHex: string,
+	category?: NotificationCategory | null,
+	/**  The sender, for a conversation-style notification. None when the preview mode hides who it is from. */
+	senderName?: NotificationName | null,
+	senderAccountIdHex?: string | null,
+	/**  Only a message's sender has a picture, and only a public `https` one. */
+	senderPictureUrl?: string | null,
+	isGroupConversation: boolean,
+};
+
+/**  A notification ready to be shown. */
+export type NotificationPresentation_Serialize = {
+	/**  Shown again under the same id, it replaces the one before. */
+	identifier: string,
+	/**  Notifications of one conversation are grouped under this. */
+	threadIdentifier: string,
+	title: NotificationText,
+	body: NotificationText,
+	route: NotificationRoute_Serialize,
+	timestamp: EpochMs,
+	/**  Whether it mentions the account. A summary mentions it when any of its messages did. */
+	isMention: boolean,
+	/**  The receiving account. */
+	accountIdHex: string,
+	category: NotificationCategory | null,
+	/**  The sender, for a conversation-style notification. None when the preview mode hides who it is from. */
+	senderName: NotificationName | null,
+	senderAccountIdHex: string | null,
+	/**  Only a message's sender has a picture, and only a public `https` one. */
+	senderPictureUrl: string | null,
+	isGroupConversation: boolean,
+};
+
+/**  The part of a message a notification shows. */
+export type NotificationPreview = 
+/**  One line of its text, 240 characters at most. */
+{ kind: "text"; text: string } | 
+/**  "Sticker". */
+{ kind: "sticker" } | 
+/**  "GIF via GIPHY": the address of a GIF is never shown. */
+{ kind: "gif" };
+
+/**  How much of a message a notification may show. The names are stored: do not rename them. */
+export type NotificationPreviewMode = 
+/**  The sender (or the group) and the text. */
+"senderAndMessage" | 
+/**  Who it is from, never what it says. */
+"senderOnly" | 
+/**  Neither: the same text as a notification the app had nothing to show for. */
+"generic";
+
+/**  Where a tap on a notification goes. */
+export type NotificationRoute = NotificationRoute_Serialize | NotificationRoute_Deserialize;
+
+/**  Where a tap on a notification goes. */
+export type NotificationRoute_Deserialize = {
+	accountRef: string,
+	groupIdHex: string,
+	/**  The notification's own id: one that comes again replaces it. */
+	notificationKey: string,
+	/**  The message to open at. None for invites and summaries. */
+	messageIdHex?: string | null,
+};
+
+/**  Where a tap on a notification goes. */
+export type NotificationRoute_Serialize = {
+	accountRef: string,
+	groupIdHex: string,
+	/**  The notification's own id: one that comes again replaces it. */
+	notificationKey: string,
+	/**  The message to open at. None for invites and summaries. */
+	messageIdHex: string | null,
+};
 
 /**  An account's choices about notifications. */
 export type NotificationSettings = {
@@ -4219,6 +4402,56 @@ export type NotificationSettings = {
 	localNotificationsEnabled: boolean,
 	nativePushEnabled: boolean,
 };
+
+/**  A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`. */
+export type NotificationText = 
+/**  The app's name. */
+{ key: "appName" } | 
+/**  "New encrypted message": also what is shown when nothing more may be. */
+{ key: "newEncryptedMessage" } | 
+/**  "Group invite". */
+{ key: "groupInvite" } | 
+/**  "Invitation to {group}". */
+{ key: "invitationTo"; group: string } | 
+/**  "Open peoples.chat to view the invite". */
+{ key: "openToViewInvite" } | 
+/**  "You were removed from this chat." */
+{ key: "removedFromChat" } | 
+/**  "You are now an admin." */
+{ key: "nowAdmin" } | 
+/**  "You are no longer an admin." */
+{ key: "noLongerAdmin" } | 
+/**  "Group message": a group without a name. */
+{ key: "groupMessage" } | 
+/**  A group's name. */
+{ key: "groupName"; name: string } | 
+/**  A person. */
+{ key: "person"; name: NotificationName } | 
+/**  The preview alone, in a direct chat. */
+{ key: "preview"; preview: NotificationPreview } | 
+/**  "{sender} mentioned you: {preview}". */
+{ key: "mentionedYouWith"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} mentioned you". */
+{ key: "mentionedYou"; sender: NotificationName } | 
+/**  "{sender}: {preview}". */
+{ key: "senderSaid"; sender: NotificationName; preview: NotificationPreview } | 
+/**  "{sender} sent a message". */
+{ key: "sentAMessage"; sender: NotificationName } | 
+/**  "Reacted {emoji} to: “{target}”". */
+{ key: "reactedTo"; emoji: string; target: NotificationPreview } | 
+/**  "Reacted {emoji}". */
+{ key: "reacted"; emoji: string } | 
+/**  "{sender} reacted {emoji} to: “{target}”". */
+{ key: "senderReactedTo"; sender: NotificationName; emoji: string; target: NotificationPreview } | 
+/**  "{sender} reacted {emoji}". */
+{ key: "senderReacted"; sender: NotificationName; emoji: string } | 
+/**  "{count} more messages": what a wake had no room to show one by one. */
+{ key: "moreMessages"; count: number } | 
+/**  "{count} new messages": what came into one chat while the app was open. */
+{ key: "newMessages"; count: number };
+
+/**  What a notification-choice command fails with. Carries no path or text of the file. */
+export type NotifyError = PreferencesFailure | OpenError;
 
 export type OnboardingAction = "retry" | "continueWithout" | "useRecommendedRelays" | "editRelays" | "editProfile" | "editFollows" | "approveRepair" | "cancelRepair" | "reconnectSigner" | "editDiscoveryRelays" | "continueAnyway" | "cancelOnboarding" | 
 /**  Advice only: readiness never depends on it. */
@@ -4618,6 +4851,17 @@ export type PollVote = {
 export type PollVotePage = {
 	votes: PollVote[],
 	hasMoreAfter: boolean,
+};
+
+/**  Why the device's notification choices were not saved. */
+export type PreferencesErrorCode = 
+/**  The file could not be written. Nothing changed. */
+"preferencesUnwritable" | 
+/**  The app has no folder to keep them in. */
+"preferencesUnavailable";
+
+export type PreferencesFailure = {
+	code: PreferencesErrorCode,
 };
 
 export type PresentationResolution = "cached" | "lastKnown" | "fallback";
@@ -5864,6 +6108,61 @@ export type UserSearchState_Serialize = {
 	/**  A part of the search ran out of time or room. What was found is right. */
 	isIncomplete: boolean,
 	didFail: boolean,
+};
+
+/**  One notification with its English words, for a caller that has no translation. */
+export type WakeNotification = WakeNotification_Serialize | WakeNotification_Deserialize;
+
+/**  One notification with its English words, for a caller that has no translation. */
+export type WakeNotification_Deserialize = {
+	presentation: NotificationPresentation_Deserialize,
+	title: string,
+	body: string,
+};
+
+/**  One notification with its English words, for a caller that has no translation. */
+export type WakeNotification_Serialize = {
+	presentation: NotificationPresentation_Serialize,
+	title: string,
+	body: string,
+};
+
+/**  How a wake ended, for diagnostics. Never with any text of a message. */
+export type WakeOutcome = "decorated" | "quiet" | "fallback" | "failed" | "runtimeOwnershipContention" | "expired";
+
+/**  What a wake answers. With `primary` absent, the alert shows the generic words; with `quiet`, without sound. */
+export type WakeReport = WakeReport_Serialize | WakeReport_Deserialize;
+
+/**  What a wake answers. With `primary` absent, the alert shows the generic words; with `quiet`, without sound. */
+export type WakeReport_Deserialize = {
+	outcome: WakeOutcome,
+	/**  The alert that woke the app becomes this. */
+	primary?: WakeNotification_Deserialize | null,
+	/**  Added without sound. */
+	additional: WakeNotification_Deserialize[],
+	/**  Deliver the alert with the generic words and no sound: everything was held back. */
+	quiet: boolean,
+	/**  The app icon's number, when there was time to count it. */
+	applicationBadgeCount?: number | null,
+	/**  The generic words, for the alert when `primary` is absent. */
+	fallbackTitle: string,
+	fallbackBody: string,
+};
+
+/**  What a wake answers. With `primary` absent, the alert shows the generic words; with `quiet`, without sound. */
+export type WakeReport_Serialize = {
+	outcome: WakeOutcome,
+	/**  The alert that woke the app becomes this. */
+	primary: WakeNotification_Serialize | null,
+	/**  Added without sound. */
+	additional: WakeNotification_Serialize[],
+	/**  Deliver the alert with the generic words and no sound: everything was held back. */
+	quiet: boolean,
+	/**  The app icon's number, when there was time to count it. */
+	applicationBadgeCount: number | null,
+	/**  The generic words, for the alert when `primary` is absent. */
+	fallbackTitle: string,
+	fallbackBody: string,
 };
 
 /**  What each stage of removing an account's data did. */
