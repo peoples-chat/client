@@ -267,6 +267,8 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#965** Android release build crashes at start: stack overflow in the IPC command thread
   <br>rust-core, M; needs nothing
+- [ ] **#966** Two accounts exchange messages on the iOS simulator; a white screen at first start
+  <br>mobile, M; needs nothing
 
 ## Later, not planned yet
 
