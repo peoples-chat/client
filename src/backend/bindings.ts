@@ -418,6 +418,12 @@ export const commands = {
 	setAttachmentDownloadPolicy: (scopeId: U64Text, policy: AttachmentDownloadPolicy, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_attachment_download_policy", { scopeId, policy }, options)),
 	/**  What the account's user lets the app download by itself. */
 	mediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("media_auto_download", { scopeId }, options)),
+	/**
+	 *  Whether this kind of attachment is downloaded by itself now, by the user's choice and the connection: what decides for
+	 *  a picture that is not an attachment, such as a received sticker. iOS: `MediaAutoDownloadStore.shouldAutoDownload`.
+	 *  It changes with `attachmentPermissionChanged`.
+	 */
+	mediaAutoDownloadsNow: (scopeId: U64Text, mediaType: MediaAutoDownloadType, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("media_auto_downloads_now", { scopeId, mediaType }, options)),
 	/**  Changes that for one kind of attachment. */
 	setMediaAutoDownload: (scopeId: U64Text, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("set_media_auto_download", { scopeId, mediaType, level }, options)),
 	/**  Back to the defaults. */

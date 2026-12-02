@@ -4,6 +4,7 @@
 //   ?chat=Book%20club   the chat the attachments and links are in (the default)
 //   ?media              that chat has pictures of two months, a video, voice messages, files and links
 //   ?blocked            downloads of pictures are not automatic
+//   ?many=60            with ?media: that many more pictures (GIFs), from ten days ago
 // Tests reach the fake back end as `window.fake`, the chat as `window.group` and the attachments' messages as `window.mediaMessages`.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -80,6 +81,9 @@ function seedMedia() {
   add("voice", "audio/ogg", "voice-note.ogg", 2);
   add("file", "application/pdf", "reading-list.pdf", 2);
   for (let index = 0; index < 5; index += 1) add(`photo${index}`, "image/jpeg", `photo-${index}.jpg`, 1);
+  const more = Number(params.get("many") ?? 0);
+  // The fake's GIF is a real raster picture, which a tile draws small; its other pictures are drawings it shows as they are.
+  for (let index = 0; index < more; index += 1) add(`more${index}`, "image/gif", `more-${index}.gif`, 10);
   backend.receiveMessage(groupIdHex, "The schedule is on https://library.example/events, and the map at https://xn--bcher-kva.example");
 }
 

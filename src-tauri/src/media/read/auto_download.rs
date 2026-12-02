@@ -283,6 +283,12 @@ impl AutoDownload {
         changed
     }
 
+    /// Whether this kind comes by itself now, on this connection (iOS `MediaAutoDownloadStore.shouldAutoDownload`).
+    pub(crate) fn allows_now(&self, account_id_hex: &str, kind: MediaAutoDownloadType) -> bool {
+        let state = self.state();
+        state.matrix(account_id_hex).allows(kind, &state.networks)
+    }
+
     pub(crate) fn permission(&self, account_id_hex: &str) -> Permission {
         let state = self.state();
         let matrix = state.matrix(account_id_hex);
@@ -380,6 +386,22 @@ mod tests {
         assert!(MediaNetwork::unknown(false).is_empty());
         #[cfg(desktop)]
         assert_eq!(MediaNetwork::unknown(true), BTreeSet::from([Wifi]));
+    }
+
+    #[test]
+    fn a_kind_comes_by_itself_now_only_where_its_level_and_the_connection_allow() {
+        let store = AutoDownload::open(None);
+        assert!(!store.allows_now("a", Image), "no connection yet");
+        store.set_networks(BTreeSet::from([Wifi]));
+        assert!(store.allows_now("a", Image), "the default");
+        store.set_level("a", Image, Never);
+        assert!(!store.allows_now("a", Image), "never");
+        assert!(store.allows_now("b", Image), "another account's choice");
+        store.set_level("a", Image, WifiOnly);
+        assert!(store.allows_now("a", Image));
+        store.set_networks(BTreeSet::from([Mobile]));
+        assert!(!store.allows_now("a", Image), "Wi-Fi only, on mobile data");
+        assert_eq!(store.allows_now("a", Image), store.permission("a").images);
     }
 
     #[test]

@@ -646,6 +646,9 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     kit.until_state(&image, "ready").await;
     let refused = kit.automatic(video.clone()).await.expect("an answer");
     assert_eq!(refused["newlyQueued"], false, "the user chose never");
+    let now = |kind| media_auto_downloads_now(kit.id(), kind, kit.app.state(), kit.app.state());
+    assert!(now(MediaAutoDownloadType::Image).await.expect("an answer"));
+    assert!(!now(MediaAutoDownloadType::Video).await.expect("an answer"));
     let reference = kit.asset(&image).await["reference"].clone();
     let path = kit.address(&image, reference.as_str().expect("a reference"), "image/png");
     assert_eq!(kit.served(&path).await, (200, b"a picture".to_vec()));
@@ -673,6 +676,10 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
         .await
         .expect("told");
     until(|| async { policy.bridge.is_reconciled() }).await;
+    assert!(
+        !now(MediaAutoDownloadType::Image).await.expect("an answer"),
+        "no connection"
+    );
     let levels = reset_media_auto_download(kit.id(), kit.app.state(), kit.app.state());
     assert_eq!(wire(levels.await)["video"], "wifiOnly");
     let levels = media_auto_download(kit.id(), kit.app.state(), kit.app.state());
@@ -985,6 +992,15 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
         code(page.await),
         code(version.await),
         code(media_auto_download(kit.id(), kit.app.state(), kit.app.state()).await),
+        code(
+            media_auto_downloads_now(
+                kit.id(),
+                MediaAutoDownloadType::Image,
+                kit.app.state(),
+                kit.app.state(),
+            )
+            .await,
+        ),
         code(attachment_download_policy(kit.id(), kit.app.state(), kit.app.state()).await),
         code(attachment_handoff_progress(kit.id(), "a".into(), kit.app.state()).await),
     ] {

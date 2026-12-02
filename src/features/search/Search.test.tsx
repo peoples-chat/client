@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-mac/whitenoise-macTests (ConversationSearchBar, SidebarGlobalSearchView tests) and
 // whitenoise-ios/whitenoise-iosTests (SharedMediaLibraryView tests): the screens with the fake back end
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
@@ -13,6 +13,7 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
+import { imageByteLimit } from "../media/rules";
 import { ConversationSearchBar, ConversationSearchButton } from "./ConversationSearchBar";
 import { takeHandOff } from "./handOff";
 import { SharedMediaLibrary } from "./SharedMediaLibrary";
@@ -396,6 +397,82 @@ describe("the shared media library", () => {
     await waitFor(() => expect(screen.getByTestId(`shared-media-tile-${ids.picture}:0`).querySelector("img")).toBeTruthy());
     // Once it is there the viewer opens on it (GroupSharedMediaThumbnail: load, then onOpen).
     expect(await screen.findByTestId("viewer")).toBeTruthy();
+  });
+
+  describe("asks for a picture only while its tile is on the screen", () => {
+    /** Tiles are off the screen until `show` says otherwise. */
+    function observeTiles() {
+      const watched: { element: Element; report: (seen: boolean) => void }[] = [];
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+          constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {}
+          observe(element: Element) {
+            watched.push({ element, report: (seen) => this.callback([{ isIntersecting: seen }]) });
+          }
+          disconnect() {}
+        },
+      );
+      return (tile: Element) => act(() => watched.filter(({ element }) => element === tile).forEach(({ report }) => report(true)));
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("on the screen it is asked for, and not before (GroupSharedMediaThumbnail's task runs on appear)", async () => {
+      const show = observeTiles();
+      const ids: Record<string, string> = {};
+      const { backend } = await showLibrary(async (backend, group) => {
+        await unwrap(backend.commands.setMediaConnectivity(true));
+        ids.picture = attach(backend, group, "image/png", "photo.png");
+      });
+      const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+      expect(tile.dataset.state).toBe("idle");
+      expect(backend.calls("attachmentLocalAssets")).toHaveLength(0);
+      expect(backend.calls("requestAutomaticAttachment")).toHaveLength(0);
+      show(tile);
+      await waitFor(() => expect(tile.dataset.state).toBe("shown"));
+      const picture = tile.querySelector("img");
+      expect(picture?.getAttribute("loading")).toBe("lazy");
+      expect(picture?.getAttribute("decoding")).toBe("async");
+    });
+
+    it("asks again when images may come by themselves again (keyed on attachmentPolicyRevision)", async () => {
+      const show = observeTiles();
+      const ids: Record<string, string> = {};
+      const { backend, scopeId } = await showLibrary(async (backend, group, scopeId) => {
+        await unwrap(backend.commands.setMediaConnectivity(true));
+        await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
+        ids.picture = attach(backend, group, "image/png", "photo.png");
+      });
+      const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+      show(tile);
+      await waitFor(() => expect(tile.dataset.state).toBe("waiting"));
+      expect(tile.getAttribute("aria-label")).toBe("Load photo.png");
+      await act(async () => {
+        await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
+      });
+      await waitFor(() => expect(tile.dataset.state).toBe("shown"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+    });
+
+    it("never takes a picture larger than a bubble's, imageByteLimit", async () => {
+      const show = observeTiles();
+      const ids: Record<string, string> = {};
+      const { backend } = await showLibrary(async (backend, group) => {
+        await unwrap(backend.commands.setMediaConnectivity(true));
+        ids.picture = attach(backend, group, "image/png", "huge.png");
+        const real = backend.commands.attachmentLocalAssets.bind(backend.commands);
+        vi.spyOn(backend.commands, "attachmentLocalAssets").mockImplementation(async (...args) => {
+          const answer = await real(...args);
+          if (answer.status !== "ok") return answer;
+          return { ...answer, data: answer.data.map((one) => (one.reference ? { ...one, byteCount: imageByteLimit + 1 } : one)) };
+        });
+      });
+      const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+      show(tile);
+      await waitFor(() => expect(tile.dataset.state).toBe("tooLarge"));
+      expect(tile.querySelector("img")).toBeNull();
+      expect(backend.calls("requestAutomaticAttachment").length).toBeGreaterThan(0);
+    });
   });
 
   it("says that shared media could not be loaded, and loads them again", async () => {

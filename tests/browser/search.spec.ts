@@ -205,6 +205,47 @@ test("the shared media library", async ({ page }, testInfo) => {
   await expect(page.getByTestId("timeline")).toBeVisible();
 });
 
+test("the shared media grid asks only for the pictures on the screen, and keeps them at the tile's size", async ({ page }, testInfo) => {
+  await openLibrary(page, "media&many=60");
+  const tiles = page.getByTestId(/^shared-media-tile-/);
+  await expect(tiles).toHaveCount(68);
+  const shown = tiles.filter({ has: page.locator("img") });
+  await expect(shown.first()).toBeVisible();
+  // The ones below the screen were not asked for (GroupSharedMediaThumbnail's task runs as a cell appears).
+  const last = tiles.last();
+  await expect(last).toHaveAttribute("data-state", "idle");
+  expect(await shown.count()).toBeLessThan(68);
+  const asked = () => page.evaluate(() => window.fake.calls("requestAutomaticAttachment").length);
+  const before = await asked();
+  expect(before).toBeLessThan(68);
+
+  // Each is kept at 120 points on this screen at most, not at the picture's size, and is drawn when it is needed.
+  const picture = page.locator(".shared-media-tile img[src^='blob:']").first();
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveAttribute("loading", "lazy");
+  const shorter = () => picture.evaluate((element: HTMLImageElement) => Math.min(element.naturalWidth, element.naturalHeight));
+  await expect.poll(shorter).toBeGreaterThan(0);
+  const most = await page.evaluate(() => Math.ceil(120 * window.devicePixelRatio));
+  expect(await shorter()).toBeLessThanOrEqual(most);
+  // Every tile on the screen comes to show its picture.
+  const onScreenDrawn = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".shared-media-tile")]
+        .filter((tile) => {
+          const { top, bottom } = tile.getBoundingClientRect();
+          return bottom > 0 && top < window.innerHeight;
+        })
+        .every((tile) => (tile.querySelector("img")?.naturalWidth ?? 0) > 0),
+    );
+  await expect.poll(onScreenDrawn, { timeout: 30_000 }).toBe(true);
+  await fits(page);
+  await page.screenshot({ path: `evidence/953/shared-media-grid-${testInfo.project.name}.png` });
+
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-state", "shown");
+  expect(await asked()).toBeGreaterThan(before);
+});
+
 test("the shared media library when empty, loading, failed, or waiting for a tap", async ({ page }, testInfo) => {
   await open(page);
   await openChat(page, "Ana");

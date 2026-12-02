@@ -5,7 +5,7 @@
 // film opens in the viewer, which leads to its message; voice, files and links lead to their message; a link also opens,
 // after the user said so.
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { acquireAttachment, AttachmentReadError, type AttachmentDemand, tapDemand } from "../../backend/attachments";
+import { tapDemand } from "../../backend/attachments";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT } from "../../i18n";
 import {
@@ -24,7 +24,9 @@ import { chatListTime } from "../chats/relativeTime";
 import { openInBrowser } from "../conversation/messages/actions";
 import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
 import { historyItem } from "../media/gallery";
-import type { MediaItem } from "../media/rules";
+import { imageByteLimit, type MediaItem } from "../media/rules";
+import { useThumbnail } from "../media/thumbnail";
+import { useAttachment, useVisible } from "../media/useAttachment";
 import { Viewer } from "../media/Viewer";
 import "./search.css";
 import {
@@ -284,23 +286,15 @@ function GalleryViewer({
   );
 }
 
-type Tile =
-  | { state: "loading" }
-  | { state: "shown"; url: string }
-  /** Not downloaded automatically now: it waits for a tap. */
-  | { state: "waiting" }
-  | { state: "failed" };
-
-/** What a picture's tile asks for; each tap is another ask, also when it asks the same. */
-interface Ask {
-  demand: AttachmentDemand;
-  tap: number;
-}
+/** What a tile shows. `tooLarge`: over `imageByteLimit`, or not a picture; `idle`: not asked for while off the screen. */
+type TileState = "loading" | "shown" | "waiting" | "failed" | "tooLarge" | "idle";
 
 /**
- * A picture's or a film's tile, and a button (GroupSharedMediaThumbnail). Coming on screen only asks for what may be
- * downloaded automatically. A tap on a picture that is not there yet asks for it, and one on a picture that failed is the
- * retry; once it is there the viewer opens on it. A film shows its kind, and a tap opens it in the viewer.
+ * A picture's or a film's tile, and a button (GroupSharedMediaThumbnail). A picture is asked for while its tile is on the
+ * screen, and again when what may be downloaded by itself changed (the task keyed on `attachmentPolicyRevision`); coming on
+ * screen only asks for what may be downloaded automatically, at most `imageByteLimit`, and the picture is kept at the
+ * tile's size. A tap on a picture that is not there yet asks for it, and one on a picture that failed is the retry; once it
+ * is there the viewer opens on it. A film shows its kind, and a tap opens it in the viewer.
  */
 export function Thumbnail({
   item,
@@ -314,73 +308,90 @@ export function Thumbnail({
   onOpen: (item: SharedMediaItem) => void;
 }) {
   const t = useT();
-  const backend = useBackend();
   const image = item.entry.category === "image";
-  const [tile, setTile] = useState<Tile>(image ? { state: "loading" } : { state: "waiting" });
-  const [ask, setAsk] = useState<Ask | null>(image ? { demand: "automatic", tap: 0 } : null);
+  const { attachment } = item.entry;
+  const [visible, ref] = useVisible();
+  const target =
+    image && attachment.type === "accepted"
+      ? {
+          messageIdHex: item.entry.messageIdHex,
+          sourceMessageIdHex: item.entry.sourceMessageIdHex,
+          attachmentIndex: attachment.attachmentIndex,
+        }
+      : null;
+  const picture = useAttachment({
+    scopeId,
+    groupIdHex,
+    target,
+    mediaType: item.mediaType,
+    id: item.id,
+    visible,
+    byteLimit: imageByteLimit,
+  });
+  const small = useThumbnail(picture.source?.url ?? null, imageByteLimit);
   /** A tap asked for the picture: the viewer opens once it is there. */
   const opensWhenShown = useRef(false);
-  const { attachment } = item.entry;
   const name = item.fileName || t("search.attachment");
-  const demand = ask?.demand ?? null;
+  const tile: TileState = !image
+    ? "waiting"
+    : picture.source
+      ? small === null
+        ? "loading"
+        : "shown"
+      : picture.loading !== null
+        ? "loading"
+        : picture.failed
+          ? "failed"
+          : picture.waitsForTap
+            ? "waiting"
+            : picture.unreadable
+              ? "tooLarge"
+              : visible
+                ? "loading"
+                : "idle";
 
   useEffect(() => {
-    if (tile.state === "failed") opensWhenShown.current = false;
-    if (tile.state !== "shown" || !opensWhenShown.current) return;
+    if (picture.failed || picture.unreadable) opensWhenShown.current = false;
+    if (tile !== "shown" || !opensWhenShown.current) return;
     opensWhenShown.current = false;
     onOpen(item);
-  }, [tile.state, item, onOpen]);
-
-  useEffect(() => {
-    if (!image || demand === null || attachment.type !== "accepted") return;
-    const stop = new AbortController();
-    const target = {
-      messageIdHex: item.entry.messageIdHex,
-      sourceMessageIdHex: item.entry.sourceMessageIdHex,
-      attachmentIndex: attachment.attachmentIndex,
-    };
-    setTile({ state: "loading" });
-    acquireAttachment(backend, { scopeId, groupIdHex, target }, item.mediaType, demand, { signal: stop.signal }).then(
-      ({ url }) => !stop.signal.aborted && setTile({ state: "shown", url }),
-      (error) => {
-        if (stop.signal.aborted) return;
-        // An automatic ask that is not allowed now waits for a tap; one the user made shows the retry.
-        const refused = error instanceof AttachmentReadError && error.code === "unavailable";
-        setTile({ state: demand === "automatic" && refused ? "waiting" : "failed" });
-      },
-    );
-    return () => stop.abort();
-  }, [backend, scopeId, groupIdHex, item, attachment, image, ask]);
+  }, [tile, picture.failed, picture.unreadable, item, onOpen]);
 
   const video = item.entry.category === "video";
-  const icon: IconName = tile.state === "failed" || (tile.state === "waiting" && image) ? "download" : "picture";
+  const icon: IconName = tile === "failed" || (tile === "waiting" && image) ? "download" : "picture";
   const label =
-    tile.state === "failed"
-      ? t("search.retry-thumbnail", { name })
-      : tile.state === "waiting" && image
-        ? t("search.load-thumbnail", { name })
-        : name;
+    tile === "failed" ? t("search.retry-thumbnail", { name }) : tile === "waiting" && image ? t("search.load-thumbnail", { name }) : name;
   const press = () => {
-    if (!image || tile.state === "shown") {
+    if (!image || tile === "shown") {
       onOpen(item);
       return;
     }
     opensWhenShown.current = true;
-    setAsk((asked) => ({ demand: tapDemand(tile.state === "failed"), tap: (asked?.tap ?? 0) + 1 }));
+    void picture.load(tapDemand(picture.failed));
   };
   return (
     <button
+      ref={ref}
       type="button"
       className="shared-media-tile"
       aria-label={label}
-      aria-busy={tile.state === "loading" || undefined}
+      aria-busy={tile === "loading" || undefined}
       data-testid={`shared-media-tile-${item.id}`}
-      data-state={tile.state}
+      data-state={tile}
       onClick={press}
     >
-      {tile.state === "shown" ? (
-        <img src={tile.url} alt="" />
-      ) : tile.state === "loading" ? (
+      {tile === "shown" && small !== null ? (
+        <img
+          src={small}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => {
+            opensWhenShown.current = false;
+            picture.broke();
+          }}
+        />
+      ) : tile === "loading" ? (
         <Spinner />
       ) : video ? null : (
         <Icon name={icon} size={22} />

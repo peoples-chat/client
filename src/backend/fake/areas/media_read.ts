@@ -432,6 +432,11 @@ export const media_read = ((context: FakeContext) => {
       return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(levels.get(accountIdHex) ?? defaults);
     },
 
+    async mediaAutoDownloadsNow(scopeId: string, mediaType: MediaAutoDownloadType): Promise<OpenCommandResult<boolean>> {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : ok(allows(accountIdHex, mediaType));
+    },
+
     async setMediaAutoDownload(scopeId: string, mediaType: MediaAutoDownloadType, level: MediaAutoDownloadLevel) {
       return setLevels(scopeId, (now) => ({ ...now, [mediaType]: level }));
     },

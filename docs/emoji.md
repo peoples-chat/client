@@ -37,7 +37,8 @@ custom emoji in a received text. It follows White Noise iOS (`Conversation/Emoji
 - The tray's Stickers tab shows the installed packs as tabs over a grid; a press sends the sticker, as a reply when one is
   being written, and closes the tray. It waits for the first sync before it says there are no stickers.
 - In a bubble, a received sticker loads by itself only from an installed pack while pictures are downloaded by themselves
-  (`attachmentDownloadPolicy`); otherwise on a tap. The user's own always. A picture that failed stays failed until a tap,
+  now: the user's level for images on the connection (`mediaAutoDownloadsNow(scopeId, "image")`, read again on
+  `attachmentPermissionChanged`); otherwise on a tap. The user's own always. A picture that failed stays failed until a tap,
   so scrolling never asks its server again. 96 pictures are kept per scope.
 - The pack browser: add by link (2 KiB at most), the installed packs (with remove), Discover with search (250 ms after
   typing). The relays are read once per scope, or again by "Try Again". A failure keeps what is known; Discover says the

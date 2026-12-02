@@ -377,6 +377,22 @@ pub async fn media_auto_download(
     Ok(attachments.auto_download.levels(account))
 }
 
+/// Whether this kind of attachment is downloaded by itself now, by the user's choice and the connection: what decides for
+/// a picture that is not an attachment, such as a received sticker. iOS: `MediaAutoDownloadStore.shouldAutoDownload`.
+/// It changes with `attachmentPermissionChanged`.
+#[tauri::command]
+#[specta::specta]
+pub async fn media_auto_downloads_now(
+    scope_id: U64Text,
+    media_type: MediaAutoDownloadType,
+    session: State<'_, SessionState>,
+    attachments: State<'_, AttachmentPolicy>,
+) -> Result<bool, OpenError> {
+    let scope = session.scope(scope_id.into())?;
+    let account = &scope.account().account_id_hex;
+    Ok(attachments.auto_download.allows_now(account, media_type))
+}
+
 /// Changes that for one kind of attachment.
 #[tauri::command]
 #[specta::specta]
@@ -459,6 +475,7 @@ area_commands!($ media_read [
     attachment_download_policy,
     set_attachment_download_policy,
     media_auto_download,
+    media_auto_downloads_now,
     set_media_auto_download,
     reset_media_auto_download,
     set_media_connectivity,

@@ -2,7 +2,8 @@
 // A conversation with stickers and custom emoji, the composer's tray and the reaction picker, as the app puts them together.
 // Besides what fromUrl.ts understands, the address says:
 //   ?nopacks     no sticker pack is installed
-// Tests reach the fake back end as `window.fake` and the open chat as `window.group`.
+//   ?noimages    images are never downloaded by themselves
+// Tests reach the fake back end as `window.fake`, the open chat as `window.group` and its scope as `window.scopeId`.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -98,11 +99,13 @@ function Scoped() {
       if (answer.status !== "ok") return;
       const id = answer.data.scopeId;
       await commands.setMediaConnectivity(true);
+      if (params.has("noimages")) await commands.setMediaAutoDownload(id, "image", "never");
       const packs = await commands.stickerPacks(id, false, null, null);
       if (packs.status !== "ok") return;
       if (params.has("nopacks")) {
         for (const pack of packs.data.filter(({ installed }) => installed)) await commands.uninstallStickerPack(id, pack.coordinate);
       }
+      Object.assign(window, { scopeId: id });
       backend.setUnread(groupIdHex, 0);
       for (const event of stickerEvents(packs.data)) backend.receiveEvent(groupIdHex, event);
       setScopeId(id);

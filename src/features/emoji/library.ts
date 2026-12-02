@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: Stickers.swift (StickerLibrary,
 // StickerAssetStore) and EmojiSets.swift (EmojiSetLibrary, EmojiSetImageStore); whitenoise-mac/whitenoise-mac/Features/
-// Stickers/StickerLibrary.swift and EmojiSets/EmojiSetLibrary.swift
+// Stickers/StickerLibrary.swift and EmojiSets/EmojiSetLibrary.swift; whether images come by themselves: whitenoise-ios/
+// whitenoise-ios/Core/MediaAutoDownloadPolicy.swift (MediaAutoDownloadStore.shouldAutoDownload)
 // One account's sticker packs and emoji sets, as the pickers, the browsers and the timeline share them. It lives as long as
 // the scope: another account or a new runtime has another scope id, and so starts empty.
 import { useSyncExternalStore } from "react";
@@ -91,6 +92,8 @@ export class Library {
   private loadingSets: Promise<void> | null = null;
   private setsSynced = false;
   private settingsRead = false;
+  private permissionReads = 0;
+  private unlisten: Promise<(() => void) | null> | null = null;
   private readonly installs = new Map<string, string>();
   private readonly stickerPictures = new Pictures(stickerPictureLimit);
   private readonly setPictures = new Pictures(setPictureLimit);
@@ -121,20 +124,43 @@ export class Library {
   /** Ends with the scope: installs are cancelled and nothing more changes. */
   close() {
     this.closed = true;
+    void this.unlisten?.then((stop) => stop?.());
     for (const installId of this.installs.values()) void this.commands.cancelEmojiSetInstall(this.scopeId, installId);
     this.installs.clear();
   }
 
   // Settings
 
-  /** Whether pictures are downloaded by themselves. Read once; false until known. */
+  /**
+   * Whether pictures are downloaded by themselves now, by the user's choice for images and the connection
+   * (`MediaAutoDownloadStore.shouldAutoDownload(.image)`). Read on first use and again on every change of what may be
+   * downloaded; false until known.
+   */
   readSettings() {
-    if (this.settingsRead) return;
+    if (this.settingsRead || this.closed) return;
     this.settingsRead = true;
-    void unwrap(this.commands.attachmentDownloadPolicy(this.scopeId)).then(
-      ({ automatic }) => this.update({ automaticImages: automatic }),
+    const listening = this.backend.listen("attachmentPermissionChanged", () => this.readImagePermission());
+    this.unlisten = listening.then(
+      (stop) => {
+        if (!this.closed) return stop;
+        stop();
+        return null;
+      },
+      () => null,
+    );
+    this.readImagePermission();
+  }
+
+  private readImagePermission() {
+    if (this.closed) return;
+    this.permissionReads += 1;
+    const read = this.permissionReads;
+    void unwrap(this.commands.mediaAutoDownloadsNow(this.scopeId, "image")).then(
+      (automaticImages) => {
+        if (read === this.permissionReads) this.update({ automaticImages });
+      },
       () => {
-        this.settingsRead = false;
+        // The next change asks again; what is shown stays.
       },
     );
   }

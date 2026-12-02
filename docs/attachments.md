@@ -28,6 +28,7 @@ entry of the history. The index counts the rejected ones too. The quote of an an
 | `releaseAttachmentHandoff(lease)` | Deletes the copy |
 | `attachmentDownloadPolicy(scopeId)`, `setAttachmentDownloadPolicy(scopeId, policy)` | The account's limits |
 | `mediaAutoDownload(scopeId)`, `setMediaAutoDownload(scopeId, mediaType, level)`, `resetMediaAutoDownload(scopeId)` | What the user lets the app download by itself |
+| `mediaAutoDownloadsNow(scopeId, mediaType)` | Whether that kind comes by itself now, on this connection: for pictures that are not attachments, such as stickers |
 | `setMediaConnectivity(online)` | Whether there is a connection. `ConnectedApp` tells |
 
 What the user asks for (the retry, the tap, controls, copies, limits) brings a suspended runtime back. What only looks does not.

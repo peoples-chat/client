@@ -42,6 +42,28 @@ test("stickers in bubbles load by the rules, and a tap loads the others", async 
   await expect(other.getByTestId("sticker-picture")).toHaveAccessibleName("🌱 Sticker");
 });
 
+test("with images set to never, a received sticker of an installed pack waits for a tap too", async ({ page }, testInfo) => {
+  await open(page, "noimages");
+  const installed = stickers(page).nth(0);
+  await expect(installed.getByTestId("sticker-load")).toHaveAccessibleName("Sticker, Tap to load sticker");
+  await expect(stickers(page).nth(1).getByTestId("sticker-load")).toBeVisible();
+  // The user's own comes all the same (StickerLoadPolicy.loadsAutomatically).
+  await expect(stickers(page).nth(2).getByTestId("sticker-picture")).toBeVisible();
+  await installed.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await fits(page);
+  await page.screenshot({ path: `evidence/953/stickers-images-never-${testInfo.project.name}.png` });
+
+  // Images may come by themselves again: what is on the screen is asked again.
+  await page.evaluate(async () => {
+    const { fake, scopeId } = window as unknown as {
+      fake: { commands: { setMediaAutoDownload(scopeId: string, kind: string, level: string): Promise<unknown> } };
+      scopeId: string;
+    };
+    await fake.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular");
+  });
+  await expect(installed.getByTestId("sticker-picture")).toHaveAccessibleName("😹 Sticker");
+});
+
 test("custom emoji are drawn in the text, and a shortcode without its picture stays text", async ({ page }, testInfo) => {
   await open(page);
   const text = page.getByTestId("custom-emoji-text");

@@ -59,6 +59,7 @@ From White Noise Mac (`ConversationSearch*`, `SidebarGlobalSearch*`, `WorkspaceS
   name, the nickname, the published name, or the start and end of the key. ↓ and ↑ choose a result, Return opens it.
 - Shared media: pages of 100, the pictures of custom emoji left out, and up to 20 pages read past when a page holds only
   those. Every 2 seconds the library asks what changed: something added offers Refresh, something gone starts again.
-  Pictures by month as MDK orders them. Voice messages, files (and rejected attachments) and links lead to their
+  Pictures by month as MDK orders them. A tile asks for its picture only while it is on the screen, and again when what may
+  be downloaded by itself changes; at most 50 MiB, kept drawn at 120 points (`media/thumbnail.ts`). Voice messages, files (and rejected attachments) and links lead to their
   message. Links come from the newest 2000 messages, which it says when there are more; a link opens after a question,
   which warns of a host in `xn--`.

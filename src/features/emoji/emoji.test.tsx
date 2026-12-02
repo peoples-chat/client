@@ -233,25 +233,43 @@ describe("a sticker in a message", () => {
     expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("🌱 Sticker");
   });
 
-  it("of an installed pack waits too while pictures are not downloaded by themselves; the user's own never does", async () => {
+  it("of an installed pack waits too while images are set to never; the user's own never does", async () => {
     const { backend, scopeId, packs } = await scope();
     const cats = packs[0] as StickerPack;
-    const policy = await unwrap(backend.commands.attachmentDownloadPolicy(scopeId));
-    expect(policy.automatic).toBe(true);
+    await unwrap(backend.commands.setMediaConnectivity(true));
+    await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
     within_(backend, <StickerMessage scopeId={scopeId} sticker={refOf(cats, 1)} mine={false} />);
-    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 Sticker");
+    const load = await screen.findByTestId("sticker-load");
+    expect(load.getAttribute("aria-label")).toBe("Sticker, Tap to load sticker");
+    expect(backend.calls("fetchStickerAsset")).toHaveLength(0);
+    within_(backend, <StickerMessage scopeId={scopeId} sticker={refOf(cats, 2)} mine />);
+    expect(await screen.findByTestId("sticker-picture")).toBeTruthy();
     cleanup();
 
+    // The same with images allowed: it comes by itself.
     const other = await scope();
-    vi.spyOn(other.backend.commands, "attachmentDownloadPolicy").mockResolvedValue({
-      status: "ok",
-      data: { ...policy, automatic: false },
-    });
+    await unwrap(other.backend.commands.setMediaConnectivity(true));
     within_(other.backend, <StickerMessage scopeId={other.scopeId} sticker={refOf(cats, 1)} mine={false} />);
+    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 Sticker");
+  });
+
+  it("of an installed pack waits without a connection, and comes by itself once images may come again", async () => {
+    const { backend, scopeId, packs } = await scope();
+    const cats = packs[0] as StickerPack;
+    within_(backend, <StickerMessage scopeId={scopeId} sticker={refOf(cats, 1)} mine={false} />);
     expect(await screen.findByTestId("sticker-load")).toBeTruthy();
-    cleanup();
-    within_(other.backend, <StickerMessage scopeId={other.scopeId} sticker={refOf(cats, 2)} mine />);
-    expect(await screen.findByTestId("sticker-picture")).toBeTruthy();
+    await act(async () => {
+      await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
+      await unwrap(backend.commands.setMediaConnectivity(true));
+    });
+    expect(screen.getByTestId("sticker-load")).toBeTruthy();
+    expect(backend.calls("fetchStickerAsset")).toHaveLength(0);
+    // attachmentPermissionChanged: what is on the screen is asked again (MediaAutoDownloadStore.shouldAutoDownload(.image)).
+    await act(async () => {
+      await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiOnly"));
+    });
+    expect((await screen.findByTestId("sticker-picture")).getAttribute("alt")).toBe("😹 Sticker");
+    expect(backend.calls("mediaAutoDownloadsNow").every(([, kind]) => kind === "image")).toBe(true);
   });
 
   it("and custom emoji are drawn in the timeline", async () => {
