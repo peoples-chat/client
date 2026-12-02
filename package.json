@@ -23,6 +23,7 @@
     "bindings": "node scripts/with-tools.ts UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml bindings",
     "cargo": "node scripts/with-tools.ts cargo",
     "icons": "node scripts/icons.ts",
+    "licenses": "node scripts/with-tools.ts node scripts/licenses.ts",
     "tauri": "node scripts/with-tools.ts node node_modules/@tauri-apps/cli/tauri.js",
     "version": "node scripts/version.ts"
   },

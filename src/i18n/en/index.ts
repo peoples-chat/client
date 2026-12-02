@@ -13,6 +13,7 @@ import { emoji } from "./emoji";
 import { errors } from "./errors";
 import { groupDetails } from "./groupDetails";
 import { groupLifecycle } from "./groupLifecycle";
+import { help } from "./help";
 import { lock } from "./lock";
 import { media } from "./media";
 import { messageActions } from "./messageActions";
@@ -51,6 +52,7 @@ export const en = {
   errors,
   groupDetails,
   groupLifecycle,
+  help,
   lock,
   media,
   messageActions,

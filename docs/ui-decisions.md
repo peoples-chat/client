@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **112 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **114 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
 
@@ -121,6 +121,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 111 | Desktop | Badge, keys, Desktop page | Title "(3)", Ctrl keys, Linux words | 251 |
 | 112 | Desktop | Linux and Windows packages, Linux keys | NSIS; deb/rpm/AppImage; Secret Service | 212 |
 | 113 | Notifications | A chat's All / Only mentions / Nothing | WN's picker; row in group details and profile | 939 |
+| 114 | Settings | Help, About & licenses; support chat, AI agents left out | WN Android's Help and About, with licence, notices and source | 946 |
 
 ---
 
@@ -890,6 +891,14 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** not drawn.
 - **Question for Brian:** keep, and should the chat-link texts be replaced with White Noise's exact words?
 - **Where:** #257, `lock-phone-light.png`, `scan-hint-phone-light.png`, `scan-denied-phone-light.png`, `link-accounts-phone-light.png`, `cover-*`.
+
+### 114. Help, About & licenses, and what is left out of White Noise's help
+- **Built:** the design's "Help" row, before Developer Tools. Inside, White Noise Android's Help: "Report a bug" (its page and words, opening `github.com/peoples-chat/client/issues/new`) and "About & licenses" with Version, MDK, the app's License (AGPL-3.0), Notices (NOTICE.md), Open source licenses (every crate and npm package the build ships, with its own licence files) and Source code (`github.com/peoples-chat/client`). LICENSE and NOTICE.md are also files in every bundle.
+- **White Noise:** Android's "Help & support" holds Learn White Noise (an interactive guide), Help (Report a bug; About & licenses with Version, Build, MarmotKit, Open source licenses, Privacy policy; seven taps on Version turn on developer mode), Chat with support, Donate and Developer Tools. iOS has "Chat with support", "AI Agents" and "Donate" rows and no About. Map 3.21.
+- **Left out:** Chat with support (needs a support account and its group), AI Agents (MDK's agent connector, not in this app), Donate, Learn (the guide), Privacy policy (this app has none), the seven-tap developer unlock (Developer Tools is a row already, #97), and a separate Build row (the build number is the version).
+- **Design:** a "Help" row only (`m-settings`, `d-settings`); its page is not drawn.
+- **Question for Brian:** is `github.com/peoples-chat/client` the public source and issue tracker? Do we want support chat, a guide or a privacy policy later?
+- **Where:** #946, `help-*`, `about-*`, `licenses-*`.
 
 ## 16. Notifications
 

@@ -843,6 +843,8 @@ export const ru: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "Marmot обнаружил зависший MLS-коммит, но не смог его восстановить. Повторная попытка заново запускает то же безопасное восстановление без удаления данных.",
   "groupLifecycle.reason-rewindRestoreFailed": "Не удалось восстановить состояние после отката",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Чтение более раннего состояния этой группы не позволило ей вернуться к текущему состоянию. Перезапустите приложение, чтобы восстановить его; повторная попытка здесь не поможет.",
+  "help.app": "Приложение",
+  "help.version": "Версия",
   "lock.locked": "peoples.chat заблокирован",
   "lock.unlock": "Разблокировать",
   "lock.unlock-reason": "Разблокировать peoples.chat",

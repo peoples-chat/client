@@ -840,6 +840,8 @@ export const fi: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "Marmot löysi jumiin jääneen MLS-commitin, mutta ei voinut palauttaa sitä. Uudelleenyritys suorittaa saman tuhoamattoman palautuksen uudelleen.",
   "groupLifecycle.reason-rewindRestoreFailed": "Nykytilan palautus epäonnistui",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Ryhmän aiemman tilan lukemisen jälkeen ryhmä ei pystynyt palaamaan nykyiseen tilaansa. Palauta se käynnistämällä sovellus uudelleen; uudelleenyritys tässä ei korjaa tilannetta.",
+  "help.app": "Sovellus",
+  "help.version": "Versio",
   "lock.locked": "peoples.chat on lukittu",
   "lock.unlock": "Avaa lukitus",
   "lock.privacy": "Yksityisyys",

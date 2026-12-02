@@ -843,6 +843,8 @@ export const zhHans: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "Marmot 发现了一个滞留的 MLS 提交，但无法恢复。重试会再次运行相同的非破坏性恢复流程。",
   "groupLifecycle.reason-rewindRestoreFailed": "回退后恢复失败",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "读取此群组的较早状态后，它无法回到当前状态。请重新启动应用以恢复；在此重试无法解决。",
+  "help.app": "应用",
+  "help.version": "版本",
   "lock.locked": "peoples.chat 已锁定",
   "lock.unlock": "解锁",
   "lock.unlock-reason": "解锁 peoples.chat",

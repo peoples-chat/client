@@ -247,6 +247,15 @@ Measured on a Mac with 16 cores that was busy with other work, so the numbers va
 turns, 161 to 264 s in one process without turns (266 s with four at once), and 34 s with nextest. The 368 s are from before
 the key derivation of `keys_are_exported_raw_and_encrypted` was optimized in `Cargo.toml`, which took a minute of it.
 
+## After a dependency changes
+
+Settings → Help → About & licenses → Open source licenses lists every crate the app links and every npm package its pages
+load, with the licence files each ships. The list is `src/features/settings/about/licenses.json`, written by
+`npm run licenses` (it reads `cargo metadata` and `node_modules`). Run it after changing `Cargo.toml`, `Cargo.lock`,
+`package.json` or `package-lock.json`; `licenses.test.ts` fails when a listed version is no longer locked or a dependency
+the app names is missing (a new crate deep down is not noticed: run it anyway). LICENSE and NOTICE.md go
+into every bundle through `bundle.resources` in `src-tauri/tauri.conf.json` (`packaging/bundle.test.ts`).
+
 ## A real iPhone
 
 Not set up, and `npm run dev:ios` only chooses simulators. It needs, from a person with the Apple account:

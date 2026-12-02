@@ -843,6 +843,8 @@ export const de: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "Marmot hat einen feststeckenden MLS-Commit gefunden, konnte ihn aber nicht wiederherstellen. Ein erneuter Versuch führt dieselbe nicht destruktive Wiederherstellung erneut aus.",
   "groupLifecycle.reason-rewindRestoreFailed": "Wiederherstellung nach Zurückspulen fehlgeschlagen",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Beim Lesen eines früheren Zustands dieser Gruppe konnte sie nicht in ihren aktuellen Zustand zurückkehren. Starte die App neu, um ihn wiederherzustellen; ein erneuter Versuch hier kann das nicht beheben.",
+  "help.app": "App",
+  "help.version": "Version",
   "lock.locked": "peoples.chat ist gesperrt",
   "lock.unlock": "Entsperren",
   "lock.unlock-reason": "peoples.chat entsperren",

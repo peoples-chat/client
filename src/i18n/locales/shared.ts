@@ -38,6 +38,8 @@ export const shared: Shared = {
   "groupDetails.description": ["fr"],
   "groupDetails.minutes": ["fr"],
   "groupLifecycle.ok": ["de","fi","fr","it","pt"],
+  "help.app": ["de","it","zh-Hant"],
+  "help.version": ["de","fr"],
   "media.gif": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.gif-from-giphy": ["fr","pt"],
   "media.image": ["fr"],

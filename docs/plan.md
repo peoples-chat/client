@@ -227,7 +227,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#945** Unlinked device and second-device flows
   <br>frontend, M; needs nothing
-- [ ] **#946** Help, About and licences
+- [x] **#946** Help, About and licences
   <br>frontend, M; needs nothing
 - [ ] **#947** Small fixes from the accounts review
   <br>frontend, M; needs nothing

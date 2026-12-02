@@ -829,6 +829,8 @@ export const tr: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "Marmot takılı kalmış bir MLS commit’i buldu ancak kurtaramadı. Yeniden denemek aynı tahribatsız kurtarma işlemini tekrar çalıştırır.",
   "groupLifecycle.reason-rewindRestoreFailed": "Geri sarma sonrası geri yükleme başarısız oldu",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Bu grubun önceki durumunun okunması, grubun mevcut durumuna dönmesini engelledi. Geri yüklemek için uygulamayı yeniden başlatın; burada yeniden denemek bunu düzeltemez.",
+  "help.app": "Uygulama",
+  "help.version": "Sürüm",
   "lock.locked": "peoples.chat kilitli",
   "lock.unlock": "Kilidi aç",
   "lock.unlock-reason": "peoples.chat kilidini aç",

@@ -843,6 +843,8 @@ export const pt: Translation = {
   "groupLifecycle.reason-pendingCommitRecoveryFailed-guidance": "O Marmot encontrou um commit MLS bloqueado, mas não conseguiu recuperá-lo. Tentar novamente executa de novo a mesma recuperação não destrutiva.",
   "groupLifecycle.reason-rewindRestoreFailed": "Falha ao restaurar após retroceder",
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "A leitura de um estado anterior deste grupo impediu que ele voltasse ao estado atual. Reinicie o app para restaurá-lo; tentar novamente aqui não resolve.",
+  "help.app": "Aplicativo",
+  "help.version": "Versão",
   "lock.locked": "peoples.chat está bloqueado",
   "lock.unlock": "Desbloquear",
   "lock.unlock-reason": "Desbloquear peoples.chat",
