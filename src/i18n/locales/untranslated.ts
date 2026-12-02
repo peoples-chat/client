@@ -272,6 +272,7 @@ export const untranslated: Missing = {
   "onboarding.terms-between": "all",
   "onboarding.acceptable-use": "all",
   "onboarding.choose-photo": "all",
+  "onboarding.take-photo": "all",
   "onboarding.change-photo": "all",
   "onboarding.name-helper": "all",
   "onboarding.privacy-public": "all",

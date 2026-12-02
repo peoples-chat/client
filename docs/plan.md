@@ -359,7 +359,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #976
 - [ ] **#1011** Keyless device linking: research and a protocol description for security review
   <br>infra, M; needs nothing
-- [ ] **#1012** Profile photo: change it later, and take one with the camera
+- [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
 
 ## Later, not planned yet

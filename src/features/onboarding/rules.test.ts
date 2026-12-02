@@ -16,7 +16,7 @@ import {
   resized,
   zoomed,
 } from "./cropper";
-import { browserPhotos, canRetry, PhotoError, photoFailure } from "./photo";
+import { browserPhotos, canRetry, PhotoError, photoFailure, photoMenu } from "./photo";
 import { displayName, imageUrl, multilineText } from "./sanitize";
 import { SetupWaitError, type SetupReadiness, type WaitClock, waitForReadiness } from "./service";
 import {
@@ -141,6 +141,15 @@ describe("a file that is no photo", () => {
     expect(photoFailure(new PhotoStorageError())).toBe("storage");
     expect(photoFailure(new Error("anything"))).toBe("preparation");
     expect((["tooLarge", "unsupported", "preparation", "storage"] as const).map(canRetry)).toEqual([false, false, true, true]);
+  });
+});
+
+describe("the photo menu (WNPhotoMenuAction.available)", () => {
+  it("has the camera where there is one, and Remove only for a photo", () => {
+    expect(photoMenu({ camera: true, hasPhoto: true })).toEqual(["camera", "choose", "remove"]);
+    expect(photoMenu({ camera: true, hasPhoto: false })).toEqual(["camera", "choose"]);
+    expect(photoMenu({ camera: false, hasPhoto: true })).toEqual(["choose", "remove"]);
+    expect(photoMenu({ camera: false, hasPhoto: false })).toEqual(["choose"]);
   });
 });
 

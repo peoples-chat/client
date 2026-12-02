@@ -193,10 +193,6 @@
   flex-shrink: 0;
 }
 
-.own-profile-picture {
-  align-self: center;
-}
-
 .own-profile-centred {
   text-align: center;
 }

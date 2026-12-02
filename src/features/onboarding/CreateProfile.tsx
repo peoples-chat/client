@@ -26,6 +26,7 @@ import {
   type SignUpState,
 } from "./createIdentity";
 import { useSignUp, useSignUpModel } from "./context";
+import { hasCamera } from "./photo";
 import { PrivacyNote } from "./PrivacyNote";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { IdentityAccount } from "./service";
@@ -206,6 +207,7 @@ export function CreateProfile({
                 name={state.displayName}
                 photo={state.photo}
                 disabled={busy || resetPending}
+                camera={hasCamera()}
                 tools={signUp.photos}
                 onChange={model.acceptPhoto}
               />

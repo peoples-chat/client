@@ -23,6 +23,7 @@ export const onboarding = {
   // Create a profile
   "your-profile": "Your profile",
   "choose-photo": "Choose a photo",
+  "take-photo": "Take photo",
   "change-photo": "Change photo",
   "remove-photo": "Remove photo",
   name: "Name",

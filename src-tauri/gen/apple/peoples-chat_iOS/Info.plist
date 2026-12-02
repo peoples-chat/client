@@ -42,7 +42,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>peoples.chat uses the camera to scan profile QR codes and take photos and videos for encrypted chats.</string>
+	<string>peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>peoples.chat uses Face ID to unlock the app.</string>
 	<key>NSMicrophoneUsageDescription</key>

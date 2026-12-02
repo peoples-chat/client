@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Components/PhotoSelectionFailure.swift,
 // whitenoise-ios/whitenoise-ios/Core/AvatarImageCropEditor.swift (AvatarImageCropSource, normalizedImage, croppedJPEG)
-// and whitenoise-mac/whitenoise-mac/Core/AvatarCrop/AvatarImageCropper.swift (croppedJPEG on white)
+// and whitenoise-mac/whitenoise-mac/Core/AvatarCrop/AvatarImageCropper.swift (croppedJPEG on white); the menu's rows from
+// whitenoise-ios/whitenoise-ios/Components/WNPhotoMenu.swift (WNPhotoMenuAction.available)
 import {
   byteCountIsAllowed,
   type Crop,
@@ -116,3 +117,16 @@ export const browserPhotos: PhotoTools = {
 };
 
 export const photoUrl = (photo: ProfilePhoto) => `data:${photo.mediaType};base64,${photo.data}`;
+
+/** Where a new photo comes from: the photos and files, or the camera. */
+export type PhotoSource = "library" | "camera";
+
+export type PhotoMenuAction = "camera" | "choose" | "remove";
+
+/** The rows of the photo menu, as `WNPhotoMenuAction.available`: the camera where there is one, Remove only for a photo. */
+export function photoMenu({ camera, hasPhoto }: { camera: boolean; hasPhoto: boolean }): PhotoMenuAction[] {
+  return [...(camera ? (["camera"] as const) : []), "choose", ...(hasPhoto ? (["remove"] as const) : [])];
+}
+
+/** A phone or tablet: its web view's file field can open the camera. A computer's opens a panel of files only. */
+export const hasCamera = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;

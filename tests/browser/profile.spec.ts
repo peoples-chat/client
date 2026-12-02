@@ -258,6 +258,53 @@ test("the own photo: what is asked, cropped and uploaded", async ({ page }, test
   await shot(page, "photo-upload-failed", testInfo);
 });
 
+test("the own photo is changed on the shown profile: taken on a phone, chosen on a computer, and removed (#1012)", async ({
+  page,
+}, testInfo) => {
+  const phone = !isDesktop(testInfo);
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/1012/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  if (phone) {
+    // A phone's web view: a coarse pointer, as `hasCamera` asks.
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (query) => match(query.includes("pointer: coarse") ? "all" : query);
+    });
+  }
+  await openOwn(page, testInfo, "pictures");
+  await expect(page.getByTestId("shown-name")).toHaveText("Emil Dahl");
+  await fits(page);
+  await evidence("shown");
+  await page.getByTestId("photo").click();
+  const rows = ["Choose a photo", "Remove photo"];
+  await expect(page.getByRole("menuitem")).toHaveText(phone ? ["Take photo", ...rows] : rows);
+  await evidence("menu");
+
+  await page.getByRole("menuitem", { name: phone ? "Take photo" : "Choose a photo" }).click();
+  await expect(page.getByTestId("public-photo")).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("confirm").click();
+  const opened = await chooser;
+  // The camera on a phone; the system's panel of files on a computer.
+  expect(await opened.element().getAttribute("capture")).toBe(phone ? "user" : null);
+  await opened.setFiles(await aPhoto(page));
+  await expect(page.getByTestId("crop-image")).toBeVisible();
+  await evidence("crop");
+  await page.getByTestId("crop-done").click();
+  // Published without the form: the new photo is on the shown profile.
+  await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+  await expect(page.getByTestId("edit-profile")).toBeEnabled();
+  await expect(page.getByTestId("edited-profile")).toHaveCount(0);
+  await fits(page);
+  await evidence("changed");
+
+  await page.getByTestId("photo").click();
+  await page.getByRole("menuitem", { name: "Remove photo" }).click();
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeVisible();
+  await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveCount(0);
+  await evidence("removed");
+});
+
 test("the own code and link", async ({ page, context }, testInfo) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openSettings(page, testInfo);

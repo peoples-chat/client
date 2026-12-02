@@ -691,6 +691,150 @@ describe("the own photo", () => {
   });
 });
 
+describe("the own photo, changed after the profile was made (#1012)", () => {
+  const photo = { data: "AAAA", mediaType: "image/jpeg", dim: "1024x1024" };
+  const source = { url: "blob:x", width: 100, height: 100, image: document.createElement("canvas"), release: () => {} };
+  const uploaded = "https://pictures.example/uploaded.jpg";
+
+  function onPhone(phone: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: phone && query.includes("pointer: coarse"), media: query }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function fromMenu(row: string) {
+    fireEvent.click(await shown("photo"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: row }));
+  }
+
+  async function cropped(input = "photo-file") {
+    vi.spyOn(browserPhotos, "open").mockResolvedValue(source);
+    vi.spyOn(browserPhotos, "crop").mockResolvedValue(photo);
+    fireEvent.change(await shown(input), { target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] } });
+    await press("crop-done");
+    await absent("crop");
+  }
+
+  it("has the photo button on the shown profile, and a chosen photo is uploaded and published at once", async () => {
+    onPhone(false);
+    await openOwn();
+    await shown("shown-name");
+    const clicked = vi.spyOn(HTMLInputElement.prototype, "click");
+    await fromMenu("Choose a photo");
+    expect((await shown("public-photo")).textContent).toContain("The photo is uploaded to a public service");
+    await press("confirm");
+    expect(clicked.mock.contexts).toEqual([screen.getByTestId("photo-file")]);
+    await cropped();
+    await waitFor(() => expect(backend.calls("uploadProfileImage")).toEqual([[self.accountIdHex, "AAAA", "image/jpeg"]]));
+    await waitFor(() =>
+      expect(backend.calls("publishUserProfile")).toEqual([
+        [
+          self.accountIdHex,
+          {
+            name: "Ava Lind", displayName: "Ava Lind", about: null, picture: uploaded,
+            banner: null, nip05: "ava@example.com", lud16: null,
+          },
+        ],
+      ]),
+    );
+    // Still the shown profile: nothing else to save.
+    expect(screen.queryByTestId("edited-profile")).toBeNull();
+    expect(screen.getByTestId("shown-name").textContent).toBe("Ava Lind");
+  });
+
+  it("is removed from the shown profile, and that is published", async () => {
+    onPhone(false);
+    await openOwn();
+    await fromMenu("Remove photo");
+    await waitFor(() => expect(backend.calls("publishUserProfile")[0]?.[1]).toMatchObject({ name: "Ava Lind", picture: null }));
+    expect(backend.calls("uploadProfileImage")).toEqual([]);
+    expect(await screen.findByRole("button", { name: "Choose a photo" })).toBeTruthy();
+  });
+
+  it("offers Take photo on a phone: the front camera, after the same question", async () => {
+    onPhone(true);
+    await openOwn();
+    fireEvent.click(await shown("photo"));
+    const rows = (await screen.findAllByRole("menuitem")).map((row) => row.textContent);
+    expect(rows).toEqual(["Take photo", "Choose a photo", "Remove photo"]);
+    const clicked = vi.spyOn(HTMLInputElement.prototype, "click");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Take photo" }));
+    await press("confirm");
+    const camera = screen.getByTestId<HTMLInputElement>("photo-camera");
+    expect(clicked.mock.contexts).toEqual([camera]);
+    expect(camera.getAttribute("capture")).toBe("user");
+    expect(camera.accept).toBe("image/*");
+    await cropped("photo-camera");
+    await waitFor(() => expect(backend.calls("publishUserProfile")[0]?.[1]).toMatchObject({ picture: uploaded }));
+  });
+
+  it("offers Take photo while editing on a phone too, and no camera row on a computer", async () => {
+    onPhone(true);
+    await edit();
+    fireEvent.click(screen.getByTestId("photo"));
+    expect((await screen.findAllByRole("menuitem")).map((row) => row.textContent)).toEqual([
+      "Take photo", "Choose a photo", "Remove photo",
+    ]);
+    cleanup();
+    onPhone(false);
+    await openOwn();
+    fireEvent.click(await shown("photo"));
+    expect((await screen.findAllByRole("menuitem")).map((row) => row.textContent)).toEqual(["Choose a photo", "Remove photo"]);
+    expect(screen.queryByTestId("photo-camera")).toBeNull();
+  });
+
+  it("is published again with Retry when publishing failed, and the shown photo stays until then", async () => {
+    onPhone(false);
+    let fails = true;
+    const real = createFakeBackend();
+    await openOwn({
+      publishUserProfile: async (ref, profile) =>
+        fails ? { status: "error", error: { code: "StorageBusy", details: "" } } : real.commands.publishUserProfile(ref, profile),
+    });
+    await fromMenu("Remove photo");
+    expect((await shown("save-failure")).textContent).toContain("Couldn’t save your profile details. Please try again.");
+    expect(screen.getByRole("button", { name: "Change photo" })).toBeTruthy();
+    fails = false;
+    await press("confirm");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy());
+    expect(backend.calls("publishUserProfile").map(([, profile]) => profile.picture)).toEqual([null, null]);
+  });
+
+  it("is uploaded again with Retry when the upload failed", async () => {
+    onPhone(false);
+    let first = true;
+    await openOwn({
+      uploadProfileImage: async () => {
+        const answer = first ? { status: "error" as const, error: { code: "StorageBusy" as const, details: "" } } : ok(uploaded);
+        first = false;
+        return answer;
+      },
+    });
+    await cropped();
+    expect((await shown("upload-failure")).textContent).toContain("Couldn’t upload photo");
+    expect(backend.calls("publishUserProfile")).toEqual([]);
+    await press("confirm");
+    await waitFor(() => expect(backend.calls("publishUserProfile")[0]?.[1]).toMatchObject({ picture: uploaded }));
+  });
+
+  it("opens the form with the photo in it when the profile has no name to publish", async () => {
+    onPhone(false);
+    const real = createFakeBackend();
+    await openOwn({
+      personProfile: async (ref) => {
+        const answer = await real.commands.personProfile(ref);
+        return answer.status === "ok" ? ok({ ...answer.data, profile: null, pictureUrl: null }) : answer;
+      },
+    });
+    await cropped();
+    await shown("edited-profile");
+    expect(backend.calls("publishUserProfile")).toEqual([]);
+    expect(screen.getByRole("button", { name: "Change photo" })).toBeTruthy();
+    await type("edit-name", "Emil");
+    await press("save-profile");
+    await waitFor(() => expect(backend.calls("publishUserProfile")[0]?.[1]).toMatchObject({ name: "Emil", picture: uploaded }));
+  });
+});
+
 describe("the own code and link", () => {
   it("are on the profile, and the code opens large", async () => {
     await openOwn();

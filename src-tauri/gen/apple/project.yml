@@ -62,7 +62,7 @@ targets:
             CFBundleURLSchemes: [peopleschat, marmot, nostr]
         LSApplicationCategoryType: public.app-category.social-networking
         LSRequiresIPhoneOS: true
-        NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes and take photos and videos for encrypted chats.
+        NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.
         NSFaceIDUsageDescription: peoples.chat uses Face ID to unlock the app.
         NSMicrophoneUsageDescription: peoples.chat uses the microphone to record encrypted voice messages and chat videos.
         NSPhotoLibraryAddUsageDescription: peoples.chat saves photos and videos to your photo library only when you choose to save them from the share sheet.

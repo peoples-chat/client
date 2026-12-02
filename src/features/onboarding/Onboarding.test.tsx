@@ -513,6 +513,40 @@ describe("the photo", () => {
     expect(service.count("uploadPhoto")).toBe(0);
   });
 
+  it("is taken with the front camera on a phone, chosen, or removed (#1012)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("pointer: coarse"), media: query }));
+    try {
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Choose a photo" }));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Take photo", "Choose a photo"]);
+      const clicked = vi.spyOn(HTMLInputElement.prototype, "click");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Take photo" }));
+      const camera = field("photo-camera");
+      expect(clicked.mock.contexts).toEqual([camera]);
+      expect(camera.getAttribute("capture")).toBe("user");
+      fireEvent.change(camera, { target: { files: [new File(["x"], "camera.jpg", { type: "image/jpeg" })] } });
+      fireEvent.click(await screen.findByTestId("crop-done"));
+      await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
+      expect(opened).toEqual(["camera.jpg"]);
+      fireEvent.click(screen.getByRole("button", { name: "Change photo" }));
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Take photo", "Choose a photo", "Remove photo",
+      ]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Choose a photo" }));
+      expect(clicked.mock.contexts.at(-1)).toBe(field("photo-file"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("has no camera row on a computer", async () => {
+    await openForm();
+    expect(screen.queryByTestId("photo-camera")).toBeNull();
+    const clicked = vi.spyOn(HTMLInputElement.prototype, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Choose a photo" }));
+    expect(clicked.mock.contexts).toEqual([field("photo-file")]);
+  });
+
   it.each([
     ["tooLarge", "This image is too large. Choose an image smaller than 25 MB."],
     ["unsupported", "We couldn’t read this image. Choose another image."],

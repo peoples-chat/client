@@ -205,6 +205,10 @@ describe("permissions", () => {
     ]);
   });
 
+  it("names the profile photo among what the camera is for (#1012)", () => {
+    expect(info.NSCameraUsageDescription).toContain("take your profile photo");
+  });
+
   it("says why in the words of the string catalog", () => {
     expect(catalog.sourceLanguage).toBe("en");
     expect(Object.keys(catalog.strings).sort()).toEqual(purposes.sort());

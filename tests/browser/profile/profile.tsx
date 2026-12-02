@@ -57,8 +57,18 @@ if (params.has("empty")) {
   overrides.groupsWithPerson = async () => ok({ shared: [], addable: [], conversations: [], directChatGroupIdHex: null });
 }
 
+// The photo last uploaded is shown as itself, so a changed photo can be seen.
+let uploaded: string | null = null;
+overrides.uploadProfileImage = async (accountRef, data, mediaType) => {
+  const answer = await real.commands.uploadProfileImage(accountRef, data, mediaType);
+  if (answer.status === "ok") uploaded = `data:${mediaType};base64,${data}`;
+  return answer;
+};
+
 const backend = fakeBackendFromUrl(window.location.search, createFakeBackend(overrides));
-if (!params.has("pictures")) backend.avatarUrl = () => "";
+const avatarUrl = backend.avatarUrl;
+backend.avatarUrl = (path) =>
+  uploaded !== null && path.endsWith("/uploaded.jpg") ? uploaded : params.has("pictures") ? avatarUrl(path) : "";
 backend.setAccounts([fakeAccount(self.accountIdHex, self.npub, params.has("empty") ? null : "Emil Dahl")]);
 
 const who = params.get("person");

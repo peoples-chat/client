@@ -31,6 +31,13 @@ sheet over what is there. The title of a chat with one person does that.
 - It is edited only when it could be read, as publishing replaces all of it. "No profile" is an answer, a failure is none.
 - What the form does not show (`banner`, `lud16`) is published again as it was. `name` and `displayName` are the one name.
 - A photo is uploaded when it was cropped, and published with Done. Cancel leaves what was uploaded where it is.
+- The shown profile has the photo's camera button too (the design's `m-profile`): a photo chosen, taken or removed there is
+  published at once with the rest as it was. When that cannot be published (no name, a wrong address), the form opens with
+  the photo in it.
+- Take photo is offered where the pointer is coarse (`hasCamera`: phones and tablets): the web view's file field with
+  `capture="user"`. Android's web view (Tauri's `RustWebChromeClient`) asks for the camera and opens the system camera;
+  iOS's opens the camera after its own question, with `NSCameraUsageDescription`. A computer has no camera row: Choose
+  opens the system's panel of files.
 - A wrong address is said when its field is left or the form is sent, and until it is right.
 - Leaving the page while editing discards what was typed.
 

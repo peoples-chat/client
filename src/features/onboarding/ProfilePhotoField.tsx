@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Components/WNPhotoMenu.swift, WNPhotoSourcePicker.swift and
-// PhotoSelectionFailureAlert.swift
-import { useEffect, useRef, useState } from "react";
+// PhotoSelectionFailureAlert.swift; Take photo after whitenoise-android/app/src/main/res/values/camera_strings.xml
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { type MessageKey, useT } from "../../i18n";
-import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, Spinner } from "../../ui";
+import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, type MenuItem, Spinner } from "../../ui";
 import { CropEditor } from "./CropEditor";
-import { type CropSource, canRetry, type PhotoFailure, type PhotoTools, photoFailure, photoUrl } from "./photo";
+import {
+  type CropSource,
+  canRetry,
+  type PhotoFailure,
+  type PhotoMenuAction,
+  type PhotoSource,
+  type PhotoTools,
+  photoFailure,
+  photoMenu,
+  photoUrl,
+} from "./photo";
 import type { ProfilePhoto } from "./service";
 
 const failureText: Record<PhotoFailure, MessageKey> = {
@@ -25,6 +35,7 @@ export function ProfilePhotoField({
   busy,
   confirmsPublicUpload = false,
   disabled,
+  camera = false,
   tools,
   onChange,
 }: {
@@ -41,6 +52,8 @@ export function ProfilePhotoField({
   /** Says before a photo is chosen that anybody will be able to see it. */
   confirmsPublicUpload?: boolean;
   disabled: boolean;
+  /** Offers Take photo: the system's camera, through the web view's file field (`hasCamera`). */
+  camera?: boolean;
   tools: PhotoTools;
   /** Throws when the photo, or that there is none, could not be kept. */
   onChange: (photo: ProfilePhoto | null) => void;
@@ -50,8 +63,9 @@ export function ProfilePhotoField({
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<{ kind: PhotoFailure; retry?: () => void } | null>(null);
   const [removalFailed, setRemovalFailed] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<PhotoSource | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const newest = useRef(0);
   const refocus = useRef(false);
@@ -69,14 +83,17 @@ export function ProfilePhotoField({
   // With the photo comes or goes the menu, and the button that had the focus with it.
   const hasPhoto = photo !== null || (published?.exists ?? false);
   const blocked = disabled || opening || busy !== undefined;
+  const hasMenu = hasPhoto || camera;
   useEffect(() => {
     if (!refocus.current || source || blocked) return;
     refocus.current = false;
-    controls.current?.querySelector<HTMLElement>(`button[aria-haspopup="${hasPhoto ? "menu" : "dialog"}"]`)?.focus();
-  }, [hasPhoto, source, blocked]);
+    controls.current?.querySelector<HTMLElement>(`button[aria-haspopup="${hasMenu ? "menu" : "dialog"}"]`)?.focus();
+  }, [hasMenu, source, blocked]);
 
-  const choose = () => input.current?.click();
-  const ask = () => (confirmsPublicUpload ? setConfirming(true) : choose());
+  // The system's picker or camera opens only from the press itself, so the field is pressed in the same task.
+  const pick = (from: PhotoSource) => (from === "camera" ? cameraInput : input).current?.click();
+  const choose = () => pick("library");
+  const ask = (from: PhotoSource) => (confirmsPublicUpload ? setConfirming(from) : pick(from));
 
   const open = async (file: File) => {
     newest.current += 1;
@@ -92,6 +109,19 @@ export function ProfilePhotoField({
     } finally {
       if (isWanted()) setOpening(false);
     }
+  };
+
+  const picked = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // The same file can be chosen again.
+    event.target.value = "";
+    if (file) void open(file);
+  };
+
+  const menuItems: { [Id in PhotoMenuAction]: MenuItem<Id> } = {
+    camera: { id: "camera", label: t("onboarding.take-photo"), icon: "camera" },
+    choose: { id: "choose", label: t("onboarding.choose-photo"), icon: "picture" },
+    remove: { id: "remove", label: t("onboarding.remove-photo"), icon: "trash", danger: true },
   };
 
   const remove = () => {
@@ -121,15 +151,12 @@ export function ProfilePhotoField({
         </span>
       )}
       <div className="profile-photo-button">
-        {hasPhoto && !blocked ? (
+        {hasMenu && !blocked ? (
           <Menu
             label={label}
             icon="camera"
-            items={[
-              { id: "choose", label: t("onboarding.choose-photo"), icon: "picture" },
-              { id: "remove", label: t("onboarding.remove-photo"), icon: "trash", danger: true },
-            ]}
-            onSelect={(id) => (id === "choose" ? ask() : remove())}
+            items={photoMenu({ camera, hasPhoto }).map((id) => menuItems[id])}
+            onSelect={(id) => (id === "remove" ? remove() : ask(id === "camera" ? "camera" : "library"))}
             data-testid="photo"
           />
         ) : (
@@ -139,7 +166,7 @@ export function ProfilePhotoField({
             label={label}
             popup="dialog"
             disabled={blocked}
-            onClick={ask}
+            onClick={() => ask("library")}
             data-testid="photo"
           />
         )}
@@ -151,21 +178,29 @@ export function ProfilePhotoField({
         hidden
         aria-label={label}
         data-testid="photo-file"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          // The same file can be chosen again.
-          event.target.value = "";
-          if (file) void open(file);
-        }}
+        onChange={picked}
       />
+      {camera && (
+        <input
+          ref={cameraInput}
+          type="file"
+          accept="image/*"
+          // The front camera: a photo of oneself.
+          capture="user"
+          hidden
+          aria-label={t("onboarding.take-photo")}
+          data-testid="photo-camera"
+          onChange={picked}
+        />
+      )}
 
       {confirming && (
         <ConfirmDialog
           title={t("profile.public-photo")}
           message={t("profile.public-photo-message")}
           action={{ label: t("profile.continue") }}
-          onConfirm={choose}
-          onClose={() => setConfirming(false)}
+          onConfirm={() => pick(confirming)}
+          onClose={() => setConfirming(null)}
           data-testid="public-photo"
         />
       )}

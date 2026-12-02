@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ProfileEditView.swift, ProfileEditForm.swift and
-// Components/WNProfileFormSections.swift. Layout: m-profile
+// Components/WNProfileFormSections.swift; the camera button on the shown profile after whitenoise-android's
+// ui/profile/ProfileEditScreen.kt (ProfileHeroHeader, onEditPicture). Layout: m-profile
 // The own profile among the settings: shown, and edited on request.
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Avatar, Button, ConfirmDialog, ErrorState, LoadingState, TextField } from "../../ui";
+import { Button, ConfirmDialog, ErrorState, LoadingState, TextField } from "../../ui";
 import { useChatScope } from "../chats/useChats";
 import "../onboarding/onboarding.css";
 import { PrivacyNote } from "../onboarding/PrivacyNote";
-import { browserPhotos } from "../onboarding/photo";
+import { browserPhotos, hasCamera } from "../onboarding/photo";
 import { ProfilePhotoField } from "../onboarding/ProfilePhotoField";
 import { imageUrl } from "../onboarding/sanitize";
 import { nameOf } from "../settings/account/rules";
@@ -80,9 +81,9 @@ function ShownProfile({ account, editor, wasEdited }: ProfileProps & { wasEdited
   ];
   return (
     <div className="own-profile" data-testid="own-profile">
-      <span className="own-profile-picture">
-        <Avatar name={name} publicKey={account.accountIdHex} src={src} size={88} />
-      </span>
+      {/* The design's camera button (m-profile): the photo changes without the form, and is published at once. */}
+      <PhotoField account={account} editor={editor} name={name} src={src} />
+      <PhotoDialogs editor={editor} />
       <dl className="own-profile-fields">
         {fields.map(({ id, label, text, placeholder }) => (
           <div key={id} className="ui-field">
@@ -93,7 +94,15 @@ function ShownProfile({ account, editor, wasEdited }: ProfileProps & { wasEdited
           </div>
         ))}
       </dl>
-      <Button ref={edit} size="standard" emphasis="secondary" icon="pencil" data-testid="edit-profile" onClick={editor.begin}>
+      <Button
+        ref={edit}
+        size="standard"
+        emphasis="secondary"
+        icon="pencil"
+        disabled={editor.publishing || editor.uploading}
+        data-testid="edit-profile"
+        onClick={editor.begin}
+      >
         {t("profile.edit")}
       </Button>
       {account.npub && <CodeAndLink npub={account.npub} onOpen={() => setSharing(true)} />}
@@ -126,18 +135,7 @@ function EditedProfile({ account, editor }: ProfileProps) {
         save();
       }}
     >
-      <ProfilePhotoField
-        name={draft.displayName || nameOf(account)}
-        photo={null}
-        published={{ src, exists: draft.picture !== "" }}
-        publicKey={account.accountIdHex}
-        size={88}
-        busy={uploading ? t("profile.uploading-photo") : undefined}
-        confirmsPublicUpload
-        disabled={publishing}
-        tools={browserPhotos}
-        onChange={editor.setPhoto}
-      />
+      <PhotoField account={account} editor={editor} name={draft.displayName || nameOf(account)} src={src} />
       {editor.invalidPicture && (
         <p className="ui-field-error own-profile-centred" role="alert" data-testid="invalid-picture">
           {t("profile.invalid-picture")}
@@ -206,6 +204,36 @@ function EditedProfile({ account, editor }: ProfileProps) {
           {t("ui.cancel")}
         </Button>
       </div>
+      <PhotoDialogs editor={editor} onRetrySave={save} />
+    </form>
+  );
+}
+
+function PhotoField({ account, editor, name, src }: ProfileProps & { name: string; src: string | null }) {
+  const t = useT();
+  return (
+    <ProfilePhotoField
+      name={name}
+      photo={null}
+      published={{ src, exists: editor.draft.picture !== "" }}
+      publicKey={account.accountIdHex}
+      size={88}
+      busy={editor.uploading ? t("profile.uploading-photo") : editor.publishing && !editor.editing ? t("profile.publishing") : undefined}
+      confirmsPublicUpload
+      disabled={editor.publishing}
+      camera={hasCamera()}
+      tools={browserPhotos}
+      onChange={editor.setPhoto}
+    />
+  );
+}
+
+/** What went wrong with the photo or the profile; Retry of a failed save is the form's own while it is edited. */
+function PhotoDialogs({ editor, onRetrySave = editor.retryShown }: { editor: ProfileProps["editor"]; onRetrySave?: () => void }) {
+  const t = useT();
+  const { publishing } = editor;
+  return (
+    <>
       <p className="ui-visually-hidden" role="status">
         {publishing ? t("profile.publishing") : ""}
       </p>
@@ -213,9 +241,13 @@ function EditedProfile({ account, editor }: ProfileProps) {
         <ConfirmDialog
           title={t("profile.save-failed")}
           message={t(editor.failure === "tooLarge" ? "errors.too-large-other" : "profile.save-failed-message")}
-          action={editor.failure === "tooLarge" ? undefined : { label: t("ui.retry"), disabled: editor.cannotSave }}
+          action={
+            editor.failure === "tooLarge"
+              ? undefined
+              : { label: t("ui.retry"), disabled: editor.editing ? editor.cannotSave : editor.uploading }
+          }
           cancelLabel={t("ui.close")}
-          onConfirm={save}
+          onConfirm={onRetrySave}
           onClose={editor.forgetFailure}
           data-testid="save-failure"
         />
@@ -230,6 +262,6 @@ function EditedProfile({ account, editor }: ProfileProps) {
           data-testid="upload-failure"
         />
       )}
-    </form>
+    </>
   );
 }

@@ -229,6 +229,38 @@ test("a photo is cropped to a small square JPEG", async ({ page }, testInfo) => 
   await expect(page.getByTestId("shell")).toBeVisible();
 });
 
+test("a photo is taken with the camera on a phone, and chosen as a file on a computer (#1012)", async ({ page }, testInfo) => {
+  const phone = !isDesktop(testInfo);
+  if (phone) {
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (query) => match(query.includes("pointer: coarse") ? "all" : query);
+    });
+  }
+  await openForm(page);
+  let chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("photo").click();
+  if (phone) {
+    await expect(page.getByRole("menuitem")).toHaveText(["Take photo", "Choose a photo"]);
+    await page.screenshot({ path: `evidence/1012/create-profile-menu-${testInfo.project.name}.png`, animations: "disabled" });
+    await page.getByRole("menuitem", { name: "Take photo" }).click();
+  } else {
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+  let opened = await chooser;
+  expect(await opened.element().getAttribute("capture")).toBe(phone ? "user" : null);
+  await opened.setFiles(await picture(page, 600, 400));
+  await page.getByTestId("crop-done").click();
+  await expect(page.locator(".ui-avatar img")).toHaveAttribute("src", /^data:image\/jpeg/);
+  await page.getByTestId("photo").click();
+  await expect(page.getByRole("menuitem")).toHaveText(phone ? ["Take photo", "Choose a photo", "Remove photo"] : ["Choose a photo", "Remove photo"]);
+  await page.screenshot({ path: `evidence/1012/create-profile-photo-${testInfo.project.name}.png`, animations: "disabled" });
+  chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Choose a photo" }).click();
+  opened = await chooser;
+  expect(await opened.element().getAttribute("capture")).toBeNull();
+});
+
 test("a transparent picture is put on white", async ({ page }) => {
   await openForm(page);
   const data = await page.evaluate(() => {

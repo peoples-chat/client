@@ -4,7 +4,7 @@
 // The own profile and its editing, of one account: use it below a `key` of that account.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
-import type { AccountItem } from "../../backend/backend";
+import type { AccountItem, UserProfile } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { displayName, imageUrl } from "../onboarding/sanitize";
@@ -29,6 +29,8 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
   const shown = useRef(true);
   const running = useRef(false);
   const ticket = useRef(0);
+  /** What the shown profile published last, to try again when that failed. */
+  const retried = useRef<UserProfile | null>(null);
 
   const load = useCallback(() => {
     ticket.current += 1;
@@ -68,21 +70,82 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
     if (invalidField(next) !== "nip05") setShowsAddressError(false);
   };
 
+  /** While the profile is only shown, `draft` stays what was published until this is. */
+  const publish = (profile: UserProfile) => {
+    running.current = true;
+    setPublishing(true);
+    setFailure(null);
+    unwrap(commands.publishUserProfile(label, profile))
+      .then(
+        (published) => {
+          if (!shown.current) return;
+          // Done with the form leaving, so the Edit button it focuses is not disabled any more.
+          running.current = false;
+          setPublishing(false);
+          setDraft(draftOf(published));
+          setBefore(null);
+          retried.current = null;
+          // The name is in other places as well.
+          session.refreshAccounts().catch(() => {});
+        },
+        (error: unknown) => {
+          if (shown.current) setFailure(saveFailure(error));
+        },
+      )
+      .finally(() => {
+        running.current = false;
+        if (shown.current) setPublishing(false);
+      });
+  };
+
+  /**
+   * A photo changed on the shown profile is published at once with the rest as it was. What could not be published so,
+   * such as a profile without a name or with a wrong address, opens the form with the change in it.
+   */
+  const publishShown = (next: ProfileDraft) => {
+    const profile = displayName(next.displayName) === null ? null : publishedProfile(next);
+    if (!profile) {
+      setBefore(draft);
+      setDraft(next);
+      setShowsAddressError(invalidField(next) === "nip05");
+      return;
+    }
+    retried.current = profile;
+    publish(profile);
+  };
+
   const upload = async (photo: ProfilePhoto) => {
-    if (!editing || busy || running.current) return;
+    if (phase !== "ready" || busy || running.current) return;
+    const into = editing ? "draft" : "published";
     running.current = true;
     setFailedPhoto(null);
     setUploading(true);
+    let picture: string | null = null;
     try {
-      const picture = imageUrl(await unwrap(commands.uploadProfileImage(label, photo.data, photo.mediaType)));
+      picture = imageUrl(await unwrap(commands.uploadProfileImage(label, photo.data, photo.mediaType)));
       if (picture === null) throw new Error("the server answered with an address that cannot be used");
-      if (shown.current) setDraft((current) => ({ ...current, picture }));
     } catch {
       if (shown.current) setFailedPhoto(photo);
     } finally {
       running.current = false;
       if (shown.current) setUploading(false);
     }
+    if (picture === null || !shown.current) return;
+    const uploaded = picture;
+    if (into === "draft") setDraft((current) => ({ ...current, picture: uploaded }));
+    else publishShown({ ...draft, picture: uploaded });
+  };
+
+  /** Answers whether there is an address to repair first. */
+  const save = (): boolean => {
+    if (!editing || cannotSave || running.current) return false;
+    const profile = publishedProfile(draft);
+    if (!profile) {
+      setShowsAddressError(true);
+      return true;
+    }
+    publish(profile);
+    return false;
   };
 
   return {
@@ -114,41 +177,18 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
     },
     checkAddress: () => setShowsAddressError(invalid === "nip05"),
 
-    /** Answers whether there is an address to repair first. */
-    save(): boolean {
-      if (!editing || cannotSave || running.current) return false;
-      const profile = publishedProfile(draft);
-      if (!profile) {
-        setShowsAddressError(true);
-        return true;
-      }
-      running.current = true;
-      setPublishing(true);
-      setFailure(null);
-      unwrap(commands.publishUserProfile(label, profile))
-        .then(
-          (published) => {
-            if (!shown.current) return;
-            setDraft(draftOf(published));
-            setBefore(null);
-            // The name is in other places as well.
-            session.refreshAccounts().catch(() => {});
-          },
-          (error: unknown) => {
-            if (shown.current) setFailure(saveFailure(error));
-          },
-        )
-        .finally(() => {
-          running.current = false;
-          if (shown.current) setPublishing(false);
-        });
-      return false;
+    save,
+    /** The photo that was changed on the shown profile, published again. */
+    retryShown() {
+      if (!editing && retried.current && !busy && !running.current) publish(retried.current);
     },
     forgetFailure: () => setFailure(null),
 
+    /** While editing, into the form; on the shown profile, published at once. */
     setPhoto(photo: ProfilePhoto | null) {
       if (photo) void upload(photo);
-      else edit({ picture: "" });
+      else if (editing) edit({ picture: "" });
+      else if (phase === "ready" && !busy && !running.current) publishShown({ ...draft, picture: "" });
     },
     retryPhoto: () => void (failedPhoto && upload(failedPhoto)),
     forgetPhoto: () => setFailedPhoto(null),

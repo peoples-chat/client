@@ -193,6 +193,15 @@ describe("components", () => {
     expect(paths.map((path) => [path.tagName, path.getAttribute("path")])).toEqual([["external-files-path", "Pictures/"]]);
   });
 
+  it("let the web view's file field take a photo with the camera (#1012)", () => {
+    // Tauri's RustWebChromeClient asks for CAMERA, then hands ACTION_IMAGE_CAPTURE a file of
+    // `<package>.fileprovider` in Pictures/ of the app's external files.
+    expect(names(manifest, "uses-permission")).toContain("android.permission.CAMERA");
+    const provider = all(manifest, "provider")[0];
+    expect(provider && attribute(provider, "authorities")).toBe("${applicationId}.fileprovider");
+    expect(provider && attribute(provider, "grantUriPermissions")).toBe("true");
+  });
+
   it("open once, from the launcher and from links, and not on televisions", () => {
     expect(attribute(activity, "launchMode")).toBe("singleTask");
     const [launcher, ...others] = all(activity, "intent-filter");

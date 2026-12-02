@@ -8,7 +8,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "peoples.chat uses the camera to scan profile QR codes and take photos and videos for encrypted chats."
+            "value" : "peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats."
           }
         }
       }
