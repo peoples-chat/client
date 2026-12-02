@@ -34,6 +34,8 @@ there: one that is not the current one is `MessageDraftRevisionConflict`.
 | `draftTransferProgress(scopeId, transferId)` | `{ processedBytes, fraction }`, or null when nothing of that name is under way |
 | `cancelDraftTransfer(scopeId, transferId)` | Cancels a copy or an upload |
 | `readDraftAttachment(scopeId, revision, attachmentId, offset, limit)` | Up to 1 MiB of a draft's attachment as base64, for its preview. Null when there is none; empty at the end |
+| `chooseAttachmentFiles(kind, filterName)` | A computer's open panel for the + menu (no scope): `chosen` with `{ handle, fileName, mediaType, byteCount }` for each file and how many `failed`, `unsupported` on a phone, or `failed` |
+| `releaseChosenFile(handle)` | Gives back a handle the draft will not take; the file stays where it is |
 
 Adding, uploading and sending are what the user asks for, and bring a suspended runtime back.
 
@@ -57,8 +59,16 @@ recording. `attachmentRefusalText(refusal)` (`src/i18n/attachmentRefusal.ts`) gi
 ## What an attachment becomes
 
 `request` is `{ attachmentId, source, fileName?, mediaType?, quality?, voice?, durationSeconds?, waveformSamples? }`. The
-source is a file the user picked (`{ type: "file", path }`, up to 512 MiB) or bytes from the web view (`{ type: "bytes",
-base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's extension.
+source is a copy the phone's photo picker made (`{ type: "file", path }`, up to 512 MiB), a file of a computer's open panel
+(`{ type: "chosen", handle }`, up to 512 MiB), or bytes from the web view (`{ type: "bytes", base64 }`, up to 50 MiB). The
+kind comes from `mediaType`, else from the name's extension.
+
+The open panel (`src-tauri/src/media/write/chosen.rs`) is the Mac's `.fileImporter`: several files; Photos and Videos offers
+pictures and films (`jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`, `heif`, `bmp`, `tif`, `tiff`, `svg`, `mov`, `mp4`, `m4v`),
+Files those and sound (`m4a`, `mp3`, `wav`, `aac`) and the documents above. The back end opens it and keeps each regular file
+that can be opened under a handle; a folder or a file that cannot be read counts as `failed`. The page names only the handle,
+never a path. Staging takes the handle back once, whatever comes of it; a handle it did not give, one taken already, or a path
+in its place is `sourceUnavailable`.
 
 | Kind | What is sent |
 | --- | --- |
@@ -102,4 +112,6 @@ It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG
 has no `dim`.
 `readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A file
 has 48 000 bytes. A copy takes one step and an upload four, of 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and
-cancelling can be seen. A send adds the message with its attachments, which count as kept here.
+cancelling can be seen. A send adds the message with its attachments, which count as kept here. Its open panel
+(`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or a PDF and keeps each opening; without it
+the fake is a plain browser, whose + has the web view's file field.

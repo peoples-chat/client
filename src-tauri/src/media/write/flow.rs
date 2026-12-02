@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::{
+    chosen::{self, ChosenFiles},
     limits::{self, MAX_DRAFT_ATTACHMENT_BYTES, MAX_FILE_MEDIA_CIPHERTEXT_BYTES},
     prepare::{
         self, AttachmentRefusal, AttachmentSource, Described, PreparedBytes, Source,
@@ -141,15 +142,21 @@ fn stopped() -> CommandError {
     }
 }
 
-/// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it.
+/// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A chosen file's
+/// handle is taken back from `chosen` first, whatever comes of it.
 pub(crate) async fn stage(
     scope: Arc<AccountScope>,
     open: OpenRuntime,
     staging: StagingDirectory,
+    chosen: &ChosenFiles,
     revision: app::MessageDraftRevision,
     request: DraftAttachmentRequest,
     transfer_id: String,
 ) -> Result<DraftAttachmentStaging, OpenError> {
+    let request = match chosen::resolved(request.source.clone(), chosen) {
+        Ok(source) => DraftAttachmentRequest { source, ..request },
+        Err(refusal) => return Ok(DraftAttachmentStaging::Refused { refusal }),
+    };
     let uploads = scope.attachments().uploads.clone();
     uploads.bind(&scope);
     let transfer = uploads.start(transfer_id, Phase::Copy, Vec::new())?;
@@ -167,7 +174,7 @@ pub(crate) async fn stage(
                 Err(_) => return refused(AttachmentRefusal::SourceUnavailable),
             }
         }
-        AttachmentSource::File { .. } => None,
+        AttachmentSource::File { .. } | AttachmentSource::Chosen { .. } => None,
     };
     let existing = draft_sizes(&open, &account, revision.group_id_hex(), None).await?;
 
@@ -188,7 +195,10 @@ pub(crate) async fn stage(
             (AttachmentSource::Bytes { .. }, Some(bytes)) => {
                 prepare::prepare(Source::Bytes(bytes), &described, now_seconds())
             }
-            (AttachmentSource::Bytes { .. }, None) => Err(AttachmentRefusal::SourceUnavailable),
+            // A handle is made a file by the command, before this.
+            (AttachmentSource::Bytes { .. }, None) | (AttachmentSource::Chosen { .. }, _) => {
+                Err(AttachmentRefusal::SourceUnavailable)
+            }
         };
         (prepared, bytes)
     })
@@ -228,7 +238,7 @@ pub(crate) async fn stage(
     let source_path = match (&staged, &request.source) {
         (Some(staged), _) => staged.path().to_string_lossy().into_owned(),
         (None, AttachmentSource::File { path }) => path.clone(),
-        (None, AttachmentSource::Bytes { .. }) => {
+        (None, AttachmentSource::Bytes { .. } | AttachmentSource::Chosen { .. }) => {
             return refused(AttachmentRefusal::SourceUnavailable);
         }
     };

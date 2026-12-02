@@ -35,6 +35,7 @@ export const untranslated: Missing = {
   "app.crashed-hint": "all",
   "app.offline": "all",
   "app.starting": "all",
+  "attach.chooser-failed": "all",
   "attach.limit-reached": "all",
   "attach.pasted-image": "all",
   "attach.retry-upload": "all",

@@ -10,8 +10,10 @@ use tauri::{AppHandle, Manager, State};
 
 use super::messages::for_user;
 use crate::{
+    error::CommandError,
     ipc::U64Text,
     media::write::{
+        chosen::{ChooseOutcome, ChooserKind, ChosenFiles, allowed_extensions},
         DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits, TransferProgress,
         flow, limits, prepare::StagingDirectory,
     },
@@ -56,7 +58,9 @@ pub async fn stage_draft_attachment(
         .app_cache_dir()
         .map(|dir| dir.join(STAGING_DIRECTORY))
         .unwrap_or_else(|_| std::env::temp_dir().join(STAGING_DIRECTORY));
-    flow::stage(scope, open, StagingDirectory(directory), revision, request, transfer_id).await
+    let staging = StagingDirectory(directory);
+    let chosen = app.state::<ChosenFiles>();
+    flow::stage(scope, open, staging, &chosen, revision, request, transfer_id).await
 }
 
 /// Uploads the draft's attachments `attachmentIds` names, in that order, when the user sends. The answer names the upload:
@@ -154,8 +158,45 @@ pub async fn read_draft_attachment(
     flow::read(&scope, open, revision, attachment_id, offset.0, limit).await
 }
 
+/// The computer's open panel for the + menu's Photos and Videos or Files: several files, filtered as White Noise filters
+/// them. Each is answered with a handle for `stageDraftAttachment` (source `chosen`); the page never names their paths.
+/// `filterName` is what Windows and Linux show for the filter. A phone answers `unsupported`.
+#[tauri::command]
+#[specta::specta]
+pub async fn choose_attachment_files(
+    kind: ChooserKind,
+    filter_name: String,
+    app: AppHandle,
+    chosen: State<'_, ChosenFiles>,
+) -> Result<ChooseOutcome, CommandError> {
+    #[cfg(desktop)]
+    {
+        let Some(paths) =
+            crate::desktop::choose_attachments(&app, filter_name, allowed_extensions(kind)).await
+        else {
+            return Ok(ChooseOutcome::Failed);
+        };
+        let (files, failed) = chosen.keep(paths);
+        Ok(ChooseOutcome::Chosen { files, failed })
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (kind, filter_name, app, chosen, allowed_extensions);
+        Ok(ChooseOutcome::Unsupported)
+    }
+}
+
+/// Forgets a chosen file the draft will not take. The file stays where it is. False when the handle names nothing.
+#[tauri::command]
+#[specta::specta]
+pub fn release_chosen_file(handle: String, chosen: State<'_, ChosenFiles>) -> bool {
+    chosen.release(&handle)
+}
+
 area_commands!($ media_write [
     media_upload_limits,
+    choose_attachment_files,
+    release_chosen_file,
     stage_draft_attachment,
     upload_draft_attachments,
     send_message_draft_with_uploads,

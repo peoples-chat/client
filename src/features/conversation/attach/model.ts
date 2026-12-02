@@ -15,6 +15,13 @@ import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia"
 import { type ComposerModel, newToken } from "../composer/model";
 import { sizeNotice } from "../composer/sizeLimit";
 import { admit, budgetCost, type Candidate, type RejectionReason } from "./admission";
+import { type ChosenFile, isChosen, releaseChosen } from "./chooseFiles";
+
+/** What can be added: the web view's files, the phone picker's copies, and the files of a computer's open panel. */
+export type AddedFile = File | PickedFile | ChosenFile;
+
+/** The picker's copies and the open panel's files go into the draft as files, not through the web view. */
+const outsideThePage = (file: AddedFile): file is PickedFile | ChosenFile => isPicked(file) || isChosen(file);
 
 /** A file on its way into the draft. */
 export interface Staging {
@@ -82,6 +89,18 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
     for (const listener of [...listeners]) listener();
   }
 
+  /** Deletes the picker's copy, or gives the open panel's handle back. */
+  const release = (file: AddedFile) => {
+    if (isPicked(file)) releasePicked(backend, file);
+    else if (isChosen(file)) releaseChosen(backend, file);
+  };
+
+  const sourceOf = async (file: AddedFile) => {
+    if (isChosen(file)) return { type: "chosen", handle: file.handle } as const;
+    if (isPicked(file)) return { type: "file", path: file.path } as const;
+    return bytesSource(file);
+  };
+
   const uploadLimits = () => {
     limits ??= commands.mediaUploadLimits();
     return limits;
@@ -96,15 +115,15 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
   }
 
   /** Into the draft, after what it has. */
-  async function stage(file: File | PickedFile, origin: Origin, item: Staging) {
+  async function stage(file: AddedFile, origin: Origin, item: Staging) {
     const name = nameOf(file, origin);
     try {
       const outcome = await composer.changeDraft(async (current) => {
         if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
         const request = {
           attachmentId: crypto.randomUUID(),
-          // The photo picker's copy goes by its path; MDK copies it.
-          source: isPicked(file) ? ({ type: "file", path: file.path } as const) : await bytesSource(file),
+          // The photo picker's copy goes by its path and the open panel's file by its handle; MDK copies them.
+          source: await sourceOf(file),
           fileName: name,
           mediaType: file.type || null,
           quality: "standard" as const,
@@ -125,7 +144,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
     } catch (error) {
       set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: userFacingError(error) })] });
     } finally {
-      if (isPicked(file)) releasePicked(backend, file);
+      release(file);
       transfers.delete(item.id);
       withdrawn.delete(item.id);
       set({ staging: state.staging.filter(({ id }) => id !== item.id) });
@@ -145,9 +164,9 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
      * Adds files in this order. What does not fit is refused at once, the rest is read and added one after the other, and
      * refused by the back end as it says. The refusals of earlier files are dismissed.
      */
-    async add(files: readonly (File | PickedFile)[], origin: Origin): Promise<void> {
+    async add(files: readonly AddedFile[], origin: Origin): Promise<void> {
       if (files.length === 0 || state.sending) {
-        for (const file of files) if (isPicked(file)) releasePicked(backend, file);
+        for (const file of files) release(file);
         return;
       }
       const known = await uploadLimits();
@@ -158,17 +177,17 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
       }));
       const adding = state.staging.map(({ cost }) => cost);
       const existing = composer.state().attachments.map(({ plaintextSize }) => plaintextSize);
-      // Files from the picker are not carried by the web view.
-      const inlineOnly = !files.every(isPicked);
+      // Files from the picker and the open panel are not carried by the web view.
+      const inlineOnly = !files.every(outsideThePage);
       const admission = admit(candidates, { limits: known, existing, adding, inlineOnly });
       const rejections = admission.rejected.map(({ index, reason }) => {
-        const file = files[index] as File | PickedFile;
-        if (isPicked(file)) releasePicked(backend, file);
+        const file = files[index] as AddedFile;
+        release(file);
         const candidate = candidates[index] as Candidate;
         return rejected(candidate.name, candidate.type, reason);
       });
-      const items = admission.admitted.map((index): [File | PickedFile, Staging] => {
-        const file = files[index] as File | PickedFile;
+      const items = admission.admitted.map((index): [AddedFile, Staging] => {
+        const file = files[index] as AddedFile;
         const candidate = candidates[index] as Candidate;
         const kind = candidate.name === null ? "image" : kindOf(candidate.type, candidate.name);
         const cost = budgetCost(candidate, known);

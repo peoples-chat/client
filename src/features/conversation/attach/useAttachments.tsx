@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (ComposerPasteInterceptingTextView.paste,
 // handleMediaPaste: files on the pasteboard are attached, anything else is pasted as text), whitenoise-ios/whitenoise-ios/
-// Conversation/ComposerBar.swift (onPasteImage, the + and its options) and ComposerAttachmentCapabilities.swift
+// Conversation/ComposerBar.swift (onPasteImage, the + and its options), ComposerAttachmentCapabilities.swift and
+// whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (the `.fileImporter` of +)
 // The attachments of an open conversation, for its screen: the + button, the tray in the composer, paste, and dropping files.
 import { type ClipboardEvent, type DragEvent, type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../../../backend/context";
 import { t as translate, useT } from "../../../i18n";
 import { Icon, toasts } from "../../../ui";
 import { dropShare, takeHandedOver } from "../../share/incoming";
-import { type PickedFile, pickMedia, releasePicked } from "../../share/pickMedia";
+import { pickMedia, releasePicked } from "../../share/pickMedia";
 import { useShareCapability } from "../../share/useShareCapability";
 import type { ComposerAttachments } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
 import { AttachButton } from "./AttachButton";
-import { attachmentsOf, type AttachModel, type AttachState } from "./model";
+import { chooseFiles, releaseChosen } from "./chooseFiles";
+import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
 import { Tray } from "./Tray";
 
@@ -61,7 +63,7 @@ function DropOverlay() {
   );
 }
 
-/** A phone has a camera and a photo library; a desktop's file picker takes photos and videos (the Mac's menu). */
+/** A phone has a camera and a photo library; a desktop has its open panel for photos and videos, and for files. */
 const isPhone = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
 const hasFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
@@ -80,10 +82,12 @@ export function useAttachments({
   const state = useSyncExternalStore(model.subscribe, model.state);
   const [dragDepth, setDragDepth] = useState(0);
   const capability = useShareCapability();
+  // The app on a computer: Photos and Videos and Files open the system's open panel through the back end.
+  const openPanel = !phone && capability.chooseFiles;
 
   const options = availableOptions({
     camera: phone,
-    photoLibrary: phone,
+    photoLibrary: phone || openPanel,
     gifs: handlers.gifs !== undefined,
     stickers: handlers.stickers !== undefined,
     customEmoji: handlers.customEmoji !== undefined,
@@ -94,7 +98,7 @@ export function useAttachments({
   const canSend = availability?.canSend === true;
   const accepts = mediaEnabled && availability !== null && availability.inactive === null;
 
-  const add = (files: (File | PickedFile)[], origin: "picked" | "pasted" | "dropped") => {
+  const add = (files: AddedFile[], origin: "picked" | "pasted" | "dropped") => {
     if (accepts) void model.add(files, origin);
   };
 
@@ -122,6 +126,16 @@ export function useAttachments({
     }
   };
 
+  // The computer's open panel gives handles, not bytes: what was chosen is added like dropped files, without the web view's
+  // limit.
+  const choose = async (kind: "photosAndVideos" | "files") => {
+    const chosen = await chooseFiles(backend, kind);
+    if (chosen && chosen.length > 0) {
+      if (accepts) void model.add(chosen, "picked");
+      else for (const file of chosen) releaseChosen(backend, file);
+    }
+  };
+
   const button = (
     <AttachButton
       options={options}
@@ -129,6 +143,7 @@ export function useAttachments({
       onFiles={(files) => add(files, "picked")}
       onOption={(option) => handlers[option as keyof OptionHandlers]?.()}
       onPickPhotos={capability.pickMedia ? () => void pickPhotos() : undefined}
+      onChooseFiles={openPanel ? (kind) => void choose(kind) : undefined}
     />
   );
 

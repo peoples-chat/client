@@ -33,6 +33,7 @@ import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fakeAccount } from "./accounts";
+export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone } from "./areas/phone";
 export { fail, ok } from "./context";
 export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
@@ -81,7 +82,11 @@ type Call = (...args: unknown[]) => Promise<unknown>;
 
 export function createFakeBackend(
   overrides: Partial<Commands> = {},
-  { seedChats = usualChats, phone = null }: Partial<Pick<FakeContext, "seedChats" | "phone">> = {},
+  {
+    seedChats = usualChats,
+    phone = null,
+    fileDialog = null,
+  }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog">> = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const calls = new Map<CommandName, unknown[][]>();
@@ -143,6 +148,7 @@ export function createFakeBackend(
     storage,
     installs,
     phone,
+    fileDialog: phone === null ? fileDialog : null,
     seedChats,
   };
   const commands = Object.fromEntries(

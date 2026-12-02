@@ -4,6 +4,9 @@
 // The fake decodes nothing: a picture keeps its bytes, but is named and typed as the JPEG it would become.
 import type {
   AttachmentRefusal,
+  ChooseOutcome,
+  ChooserKind,
+  ChosenFile,
   DraftAttachmentRequest,
   DraftAttachmentStaging,
   DraftAttachmentUpload,
@@ -142,6 +145,38 @@ function prepare(request: DraftAttachmentRequest, size: number, now: number): Pr
   };
 }
 
+/** A file the fake open panel gives. */
+export type FakeChosen = Omit<ChosenFile, "handle">;
+
+/** The computer's open panel, as `chooseAttachmentFiles` opens it. */
+export interface FakeFileDialog {
+  /** What it gives for each entry of the menu, in order; none is a cancel. */
+  gives: Record<ChooserKind, FakeChosen[]>;
+  /** Chosen, but not readable. */
+  unreadable: number;
+  /** `failed`: the panel does not open. */
+  answer: "chosen" | "failed";
+  /** Each opening: the entry, and the name of its filter. */
+  opened: { kind: ChooserKind; filterName: string }[];
+  /** The handles given back unused. */
+  released: string[];
+}
+
+export const fakeFileDialog = (changes: Partial<FakeFileDialog> = {}): FakeFileDialog => ({
+  gives: {
+    photosAndVideos: [
+      { fileName: "Harbour.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
+      { fileName: "Ferry.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
+    ],
+    files: [{ fileName: "Plan.pdf", mediaType: "application/pdf", byteCount: 320_000 }],
+  },
+  unreadable: 0,
+  answer: "chosen",
+  opened: [],
+  released: [],
+  ...changes,
+});
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const hex = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -155,6 +190,9 @@ export const media_write = ((context: FakeContext) => {
   const kept = new Map<string, string>();
   const sends = new Map<string, string>();
   let lastUpload = 0;
+  /** What the open panel gave, by handle, until it is staged or given back. */
+  const chosen = new Map<string, FakeChosen>();
+  let lastChosen = 0;
 
   /** The conversation whose draft has the revision now, or the conflict. */
   function current(accountIdHex: string, revision: string) {
@@ -185,6 +223,26 @@ export const media_write = ((context: FakeContext) => {
   return {
     mediaUploadLimits: async () => FAKE_UPLOAD_LIMITS,
 
+    async chooseAttachmentFiles(kind: ChooserKind, filterName: string) {
+      const dialog = context.fileDialog;
+      if (!dialog) return ok<ChooseOutcome>({ type: "unsupported" });
+      dialog.opened.push({ kind, filterName });
+      if (dialog.answer === "failed") return ok<ChooseOutcome>({ type: "failed" });
+      const files = (dialog.gives[kind] ?? []).map((file) => {
+        lastChosen += 1;
+        const handle = `chosen-${lastChosen}`;
+        chosen.set(handle, file);
+        return { ...file, handle };
+      });
+      return ok<ChooseOutcome>({ type: "chosen", files, failed: dialog.unreadable });
+    },
+
+    async releaseChosenFile(handle: string) {
+      if (!chosen.delete(handle)) return false;
+      context.fileDialog?.released.push(handle);
+      return true;
+    },
+
     async stageDraftAttachment(scopeId: string, revision: string, request: DraftAttachmentRequest, transferId: string) {
       const accountIdHex = context.subscriptions.accountOf(scopeId);
       const checked: OpenCommandResult<null> = inScope(scopeId, true, () => ok(null));
@@ -193,6 +251,13 @@ export const media_write = ((context: FakeContext) => {
       const refusedWith = (refusal: AttachmentRefusal): OpenCommandResult<DraftAttachmentStaging> =>
         ok({ type: "refused", refusal });
       let size = FAKE_ATTACHMENT_BYTES;
+      if (request.source.type === "chosen") {
+        // Taken once, whatever comes of it; a handle never given names nothing.
+        const file = chosen.get(request.source.handle);
+        chosen.delete(request.source.handle);
+        if (!file) return refusedWith({ reason: "sourceUnavailable" });
+        size = file.byteCount;
+      }
       if (request.source.type === "bytes") {
         const { base64 } = request.source;
         if ((base64.length / 4) * 3 > FAKE_UPLOAD_LIMITS.maxInlineBytes + 3) return refusedWith({ reason: "attachmentTooLarge" });

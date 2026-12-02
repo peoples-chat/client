@@ -620,6 +620,26 @@ pub(crate) async fn choose_folder(
         .and_then(|path| path.into_path().ok())
 }
 
+/// The open panel of the + menu: several files of the kinds `extensions` names (the Mac's `.fileImporter`). None when the panel
+/// did not answer; no file when the user cancelled.
+pub(crate) async fn choose_attachments(
+    app: &AppHandle,
+    filter_name: String,
+    extensions: Vec<&'static str>,
+) -> Option<Vec<PathBuf>> {
+    let dialog = app.dialog().file().add_filter(filter_name, &extensions);
+    let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_files())
+        .await
+        .ok()?;
+    Some(
+        chosen
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|path| path.into_path().ok())
+            .collect(),
+    )
+}
+
 async fn choose_file(app: &AppHandle, name: String, open_in: Option<PathBuf>) -> Option<PathBuf> {
     let mut dialog = app
         .dialog()

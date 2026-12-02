@@ -13,7 +13,7 @@ use tokio::net::TcpListener;
 use super::{attachments::MediaServer, *};
 use crate::{
     commands::{media_read::attachment_history_page, media_write::*, messages::selected_message_draft},
-    media::write::{flow, prepare::StagingDirectory},
+    media::write::{chosen::ChosenFiles, flow, prepare::StagingDirectory},
     runtime::OpenRuntime,
 };
 
@@ -60,6 +60,17 @@ async fn stage_with(
     request: Value,
     transfer: &str,
 ) -> Result<Value, OpenError> {
+    stage_chosen(kit, staging, &ChosenFiles::default(), revision, request, transfer).await
+}
+
+async fn stage_chosen(
+    kit: &Kit,
+    staging: &Path,
+    chosen: &ChosenFiles,
+    revision: U64Text,
+    request: Value,
+    transfer: &str,
+) -> Result<Value, OpenError> {
     let open = OpenRuntime::clone(&kit.owner.lease().expect("lease"));
     let revision = kit.scope.drafts().get(revision)?;
     let request = serde_json::from_value(request).expect("a request");
@@ -67,6 +78,7 @@ async fn stage_with(
         kit.scope.clone(),
         open,
         StagingDirectory(staging.to_owned()),
+        chosen,
         revision,
         request,
         transfer.to_owned(),
@@ -219,6 +231,95 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
     });
     let refused = stage_with(&kit, staging.path(), current, too_large, "copy-big").await.expect("an answer");
     assert_eq!(refused["refusal"]["reason"], "attachmentTooLarge");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_from_the_open_panel_go_in_by_their_handle_once_and_a_path_is_no_handle() {
+    let kit = Kit::new(0).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let folder = tempfile::tempdir().expect("dir");
+    let photo = folder.path().join("Harbour.png");
+    std::fs::write(&photo, png_with_text()).expect("write");
+    let clip = folder.path().join("Clip.mov");
+    std::fs::write(&clip, b"\0\0\0\x14ftypqt  \0\0\0\0qt  ").expect("write");
+    let pdf = folder.path().join("Plan.pdf");
+    std::fs::write(&pdf, b"%PDF-1.7 a plan").expect("write");
+
+    let chosen = ChosenFiles::default();
+    let (files, failed) = chosen.keep(vec![photo.clone(), clip.clone(), pdf.clone()]);
+    assert_eq!(failed, 0);
+    let request = |id: &str, handle: &str, name: &str, media_type: &str| {
+        json!({
+            "attachmentId": id,
+            "source": { "type": "chosen", "handle": handle },
+            "fileName": name,
+            "mediaType": media_type,
+            "durationSeconds": null,
+        })
+    };
+    for (index, file) in files.iter().enumerate() {
+        let (revision, _) = current_draft(&kit).await;
+        let id = format!("c{index}");
+        let staged = stage_chosen(
+            &kit,
+            staging.path(),
+            &chosen,
+            revision,
+            request(&id, &file.handle, &file.file_name, &file.media_type),
+            &format!("copy-{index}"),
+        )
+        .await
+        .expect("staged");
+        assert_eq!(staged["type"], "staged", "{}", file.file_name);
+    }
+    let (revision, draft) = current_draft(&kit).await;
+    let types: Vec<_> = draft["draft"]["mediaAttachments"]
+        .as_array()
+        .expect("attachments")
+        .iter()
+        .map(|attachment| attachment["mediaType"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(types, ["image/jpeg", "video/quicktime", "application/pdf"]);
+    assert!(photo.exists() && clip.exists() && pdf.exists(), "the user's files stay");
+
+    // Taken once: the same handle again, a handle never given, and a path in its place are refused.
+    let unavailable = json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } });
+    for handle in [
+        files[2].handle.clone(),
+        "chosen-404".to_owned(),
+        pdf.to_string_lossy().into_owned(),
+    ] {
+        let refused = stage_chosen(
+            &kit,
+            staging.path(),
+            &chosen,
+            revision,
+            request("again", &handle, "Plan.pdf", "application/pdf"),
+            "copy-again",
+        )
+        .await
+        .expect("an answer");
+        assert_eq!(refused, unavailable, "{handle}");
+    }
+}
+
+#[test]
+fn a_chosen_file_that_is_not_wanted_is_forgotten_and_stays() {
+    let app = tauri::test::mock_builder()
+        .manage(ChosenFiles::default())
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .expect("app");
+    let folder = tempfile::tempdir().expect("dir");
+    let pdf = folder.path().join("Plan.pdf");
+    std::fs::write(&pdf, b"%PDF").expect("write");
+    let (files, _) = app.state::<ChosenFiles>().keep(vec![pdf.clone()]);
+
+    assert!(!release_chosen_file("chosen-404".into(), app.state()));
+    assert!(!release_chosen_file(pdf.to_string_lossy().into_owned(), app.state()));
+    assert!(release_chosen_file(files[0].handle.clone(), app.state()));
+    assert!(!release_chosen_file(files[0].handle.clone(), app.state()), "once");
+    assert!(pdf.exists(), "the user's file stays");
+    assert_eq!(app.state::<ChosenFiles>().take(&files[0].handle), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -7,6 +7,7 @@ export const attach = {
   add: "Add attachment",
   attachments: "Attachments",
   cancelled: "Cancelled",
+  "chooser-failed": "Couldn’t open the file picker",
   dismiss: "Dismiss",
   "exceeds-batch-limit": "These attachments are too large to send together.",
   "limit-reached": { one: "You can send up to {count} attachment at once", other: "You can send up to {count} attachments at once" },

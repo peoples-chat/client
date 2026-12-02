@@ -65,6 +65,8 @@ pub enum AttachmentRefusal {
 pub enum AttachmentSource {
     /// A file the user picked, by its path. Up to 512 MiB.
     File { path: String },
+    /// A file a computer's open panel gave, by the handle `chooseAttachmentFiles` answered with. Taken once; up to 512 MiB.
+    Chosen { handle: String },
     /// Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB.
     Bytes { base64: String },
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A computer has no share sheet and no photo picker; the fake phone (`phone`) has both, and keeps what it was given.
+// A computer has no share sheet and no photo picker; the fake phone (`phone`) has both, and keeps what it was given. The app on a
+// computer has its open panel (`fileDialog`, in media_write.ts); a plain browser has the web view's file field.
 import type { IncomingShare, PickedMediaFile, PickOutcome, ShareOutcome, ShareRequest } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 
@@ -34,11 +35,11 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   ...changes,
 });
 
-export const share = (({ phone }: FakeContext) => {
+export const share = (({ phone, fileDialog }: FakeContext) => {
   const own = phone?.share ?? null;
   const given = new Set<string>();
   return {
-    shareCapability: async () => ({ share: own !== null, pickMedia: own !== null }),
+    shareCapability: async () => ({ share: own !== null, pickMedia: own !== null, chooseFiles: fileDialog !== null }),
     shareOut: async (request: ShareRequest): Promise<ShareOutcome> => {
       const visible = (request.text ?? "").trim() !== "" || request.files.length > 0;
       if (!own || !visible) return { type: "unsupported" };

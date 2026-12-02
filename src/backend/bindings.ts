@@ -438,6 +438,14 @@ export const commands = {
 	/**  What the screens refuse before reading a file: sizes and counts. */
 	mediaUploadLimits: (options?: InvokeOptions) => __TAURI_INVOKE<MediaUploadLimits>("media_upload_limits", undefined, options),
 	/**
+	 *  The computer's open panel for the + menu's Photos and Videos or Files: several files, filtered as White Noise filters
+	 *  them. Each is answered with a handle for `stageDraftAttachment` (source `chosen`); the page never names their paths.
+	 *  `filterName` is what Windows and Linux show for the filter. A phone answers `unsupported`.
+	 */
+	chooseAttachmentFiles: (kind: ChooserKind, filterName: string, options?: InvokeOptions) => typedError<ChooseOutcome, CommandError>(__TAURI_INVOKE("choose_attachment_files", { kind, filterName }, options)),
+	/**  Forgets a chosen file the draft will not take. The file stays where it is. False when the handle names nothing. */
+	releaseChosenFile: (handle: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("release_chosen_file", { handle }, options),
+	/**
 	 *  Prepares an attachment and adds it to the draft with this revision, after its others. A picture is made smaller and
 	 *  loses its metadata; sound gets its waveform. Answers with the draft's new revision, or why nothing was added.
 	 *  `transferId` is a name of its own, to follow and cancel the copy.
@@ -1442,6 +1450,8 @@ export type AttachmentRole = "shared" |
 export type AttachmentSource = 
 /**  A file the user picked, by its path. Up to 512 MiB. */
 { type: "file"; path: string } | 
+/**  A file a computer's open panel gave, by the handle `chooseAttachmentFiles` answered with. Taken once; up to 512 MiB. */
+{ type: "chosen"; handle: string } | 
 /**  Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB. */
 { type: "bytes"; base64: string };
 
@@ -2095,6 +2105,30 @@ export type ChatStoragePage_Deserialize = {
 export type ChatStoragePage_Serialize = {
 	chats: ChatAttachmentUsage[],
 	nextCursor: ChatStorageCursor | null,
+};
+
+export type ChooseOutcome = 
+/**  In the order chosen; none when the user cancelled. `failed`: chosen, but not a file that can be read. */
+{ type: "chosen"; files: ChosenFile[]; failed: number } | 
+/**  No open panel here: a phone. */
+{ type: "unsupported" } | 
+/**  The panel did not open. */
+{ type: "failed" };
+
+/**  Which entry of the + menu opened the panel. */
+export type ChooserKind = 
+/**  Pictures and films (the system's `image` and `movie`). */
+"photosAndVideos" | 
+/**  What the Mac's importer allows: pictures, films, sound and documents. */
+"files";
+
+/**  A chosen file, for the page: what it tells about itself, and the handle that names it. */
+export type ChosenFile = {
+	handle: string,
+	fileName: string,
+	/**  What its extension says; empty when it says nothing. */
+	mediaType: string,
+	byteCount: number,
 };
 
 /**  What a command failed with. */
@@ -5935,6 +5969,8 @@ export type ShareCapability = {
 	share: boolean,
 	/**  The system's picker of photos and videos, which gives files instead of bytes. */
 	pickMedia: boolean,
+	/**  The computer's open panel for attachments, `chooseAttachmentFiles`, in place of the web view's file field. */
+	chooseFiles: boolean,
 };
 
 export type ShareOutcome = 

@@ -21,6 +21,8 @@ pub struct ShareCapability {
     pub share: bool,
     /// The system's picker of photos and videos, which gives files instead of bytes.
     pub pick_media: bool,
+    /// The computer's open panel for attachments, `chooseAttachmentFiles`, in place of the web view's file field.
+    pub choose_files: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
@@ -56,6 +58,7 @@ pub fn share_capability() -> ShareCapability {
     ShareCapability {
         share: cfg!(mobile),
         pick_media: cfg!(mobile),
+        choose_files: cfg!(desktop),
     }
 }
 
@@ -131,12 +134,13 @@ mod tests {
     }
 
     #[test]
-    fn a_desktop_system_has_neither() {
+    fn a_desktop_system_has_no_share_sheet_or_photo_picker_but_its_open_panel() {
         assert_eq!(
             share_capability(),
             ShareCapability {
                 share: false,
-                pick_media: false
+                pick_media: false,
+                choose_files: true,
             }
         );
     }

@@ -19,7 +19,7 @@ export interface PickedFile {
   readonly size: number;
 }
 
-export const isPicked = (file: File | PickedFile): file is PickedFile => "picked" in file && file.picked === true;
+export const isPicked = (file: object): file is PickedFile => "picked" in file && file.picked === true;
 
 const asFile = ({ path, fileName, mediaType, byteCount }: PickedMediaFile): PickedFile => ({
   picked: true,

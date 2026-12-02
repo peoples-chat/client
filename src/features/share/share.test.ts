@@ -120,7 +120,7 @@ describe("sharing a text", () => {
 
   test("a computer has no share sheet", async () => {
     const backend = createFakeBackend();
-    expect(await shareCapability(backend)).toEqual({ share: false, pickMedia: false });
+    expect(await shareCapability(backend)).toEqual({ share: false, pickMedia: false, chooseFiles: false });
     expect(await shareText(backend, "x")).toEqual({ type: "failed", failure: "failed" });
   });
 });
@@ -128,7 +128,7 @@ describe("sharing a text", () => {
 describe("the photo picker", () => {
   test("gives the files in the order picked, as many as are asked for, at least one", async () => {
     const { backend, share } = phone();
-    expect(await shareCapability(backend)).toEqual({ share: true, pickMedia: true });
+    expect(await shareCapability(backend)).toEqual({ share: true, pickMedia: true, chooseFiles: false });
     const files = (await pickMedia(backend, 10)) ?? [];
     expect(files.map(({ name, type, size }) => [name, type, size])).toEqual([
       ["IMG_0001.jpg", "image/jpeg", 2_400_000],

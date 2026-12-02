@@ -7,6 +7,7 @@
 //   /?new                                  a new install: no accounts, and no chats in those that are made
 //   /?phone                                an iPhone; /?phone=android an Android phone
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
+//   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
 import {
   type CommandError,
   type CommandName,
@@ -14,7 +15,7 @@ import {
   type FallibleCommandName,
   type NotificationPermission,
 } from "../backend";
-import { createFakeBackend, type FakeBackend, fakePhone } from ".";
+import { createFakeBackend, type FakeBackend, fakeFileDialog, fakePhone } from ".";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 
@@ -28,7 +29,8 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const phone = params.has("phone")
     ? fakePhone({ ...(params.get("phone") === "android" && android), notificationPermission })
     : null;
-  const backend = given ?? createFakeBackend({}, { phone, ...(isNew && { seedChats: () => [] }) });
+  const fileDialog = params.has("dialog") ? fakeFileDialog() : null;
+  const backend = given ?? createFakeBackend({}, { phone, fileDialog, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);

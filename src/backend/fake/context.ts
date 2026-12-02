@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeFileDialog } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
@@ -35,6 +36,8 @@ export interface FakeContext {
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The phone it runs on; `null` is a computer. */
   phone: FakePhone | null;
+  /** The app's open panel on a computer; `null` is a plain browser, which has the web view's file field. */
+  fileDialog: FakeFileDialog | null;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

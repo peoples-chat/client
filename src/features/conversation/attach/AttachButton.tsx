@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift (attachmentButton,
 // selectAttachmentOption, ComposerAttachmentUnavailableTooltip) and whitenoise-mac/whitenoise-mac/Views/ComposerAttachmentMenu.swift
 // The composer's +: a sheet of options on a phone, as the design draws it, and a menu on a desktop, as the Mac has. Where media
-// cannot be sent it says so instead.
+// cannot be sent it says so instead. Photos and Videos opens the phone's picker, Photos and Videos and Files the computer's
+// open panel in the app; elsewhere they open the web view's file field.
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
@@ -23,13 +24,23 @@ export interface AttachButtonProps {
   onOption: (option: AttachmentOption) => void;
   /** The phone's own photo picker, in place of the web view's, where there is one. */
   onPickPhotos?: () => void;
+  /** The computer's open panel for Photos and Videos and Files, in place of the web view's file field, where there is one. */
+  onChooseFiles?: (kind: "photosAndVideos" | "files") => void;
 }
 
 type Picker = keyof typeof pickerAccept;
 const pickers: readonly Picker[] = ["files", "photosAndVideos", "camera"];
 const isPicker = (option: AttachmentOption): option is Picker => (pickers as readonly string[]).includes(option);
 
-export function AttachButton({ options, mediaEnabled, hasVoiceDraft = false, onFiles, onOption, onPickPhotos }: AttachButtonProps) {
+export function AttachButton({
+  options,
+  mediaEnabled,
+  hasVoiceDraft = false,
+  onFiles,
+  onOption,
+  onPickPhotos,
+  onChooseFiles,
+}: AttachButtonProps) {
   const t = useT();
   const { columns } = useLayout();
   const [sheet, setSheet] = useState(false);
@@ -58,6 +69,7 @@ export function AttachButton({ options, mediaEnabled, hasVoiceDraft = false, onF
     setSheet(false);
     // The system's picker needs the press itself, so it opens now; what other features open comes once the sheet is gone.
     if (option === "photosAndVideos" && onPickPhotos) onPickPhotos();
+    else if ((option === "photosAndVideos" || option === "files") && onChooseFiles) onChooseFiles(option);
     else if (isPicker(option)) inputs.current[option]?.click();
     else onOption(option);
   };

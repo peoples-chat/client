@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Whether the system offers a share sheet and a photo picker: on phones, in the app. It does not change while the app runs.
+// Whether the system offers a share sheet and a photo picker (on phones, in the app) and an open panel for attachments (on
+// computers, in the app). It does not change while the app runs.
 import { useEffect, useState } from "react";
 import type { Backend, ShareCapability } from "../../backend/backend";
 import { useOptionalBackend } from "../../backend/context";
 
-const none: ShareCapability = { share: false, pickMedia: false };
+const none: ShareCapability = { share: false, pickMedia: false, chooseFiles: false };
 const asked = new WeakMap<Backend, Promise<ShareCapability>>();
 
 export function shareCapability(backend: Backend): Promise<ShareCapability> {
