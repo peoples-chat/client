@@ -524,6 +524,24 @@ pub(crate) async fn setup_readiness(
     blocking(move || Ok(runtime.account_setup_readiness(&account.label)?.into())).await
 }
 
+/// Starts MDK again when the account's setup is still `localReady` or `publishing`: its start resumes journaled setup
+/// after its bounded tries have stopped. Creating the identity again could make a second account if setup has just
+/// finished. True when it started MDK. As `waitForIdentityProfileSetup` in whitenoise-ios Core/AppState.swift.
+pub(crate) async fn resume_setup(
+    open: &OpenRuntime,
+    account_ref: String,
+) -> Result<bool, CommandError> {
+    let readiness = setup_readiness(open, account_ref).await?;
+    if !matches!(
+        readiness,
+        AccountSetupReadiness::LocalReady | AccountSetupReadiness::Publishing
+    ) {
+        return Ok(false);
+    }
+    open.runtime.start().await?;
+    Ok(true)
+}
+
 /// The raw private key. MDK logs that it was revealed, and marks the key as handled insecurely for good.
 pub(crate) async fn reveal_nsec(
     open: &OpenRuntime,

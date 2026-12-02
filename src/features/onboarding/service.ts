@@ -42,7 +42,10 @@ export interface IdentityService {
   removeAccount(account: IdentityAccount): Promise<void>;
   suggestName(): Promise<string>;
   createIdentity(profile: ProfileMetadata | null): Promise<CreatedIdentity>;
-  /** Until the account can be invited: `waitForReadiness`. `retry` when an earlier attempt was cut short. */
+  /**
+   * Until the account can be invited: `waitForReadiness`. `retry` when an earlier attempt was cut short: then MDK is
+   * started again first when the setup is still `localReady` or `publishing`, which resumes it.
+   */
   waitForSetup(accountRef: string, options: { retry: boolean; signal: AbortSignal }): Promise<void>;
   /** The address of the uploaded photo. */
   uploadPhoto(accountRef: string, photo: ProfilePhoto): Promise<string>;

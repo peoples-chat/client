@@ -65,6 +65,9 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
       }),
     accountSetupReadiness: async (accountRef: string) =>
       whileOpen(() => (state.find(accountRef) ? ok("networkReady" as const) : unknown(accountRef))),
+    // The fake's setups are always finished, so there is nothing to resume.
+    resumeAccountSetup: async (accountRef: string) =>
+      whileOpen(() => (state.find(accountRef) ? ok(false) : unknown(accountRef))),
     loginRecoveringIncompleteSetup: async (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean) =>
       acknowledgePossibleKeyPackageOrphan ? enterWithKey(nsec) : fail({ code: "AccountSetupRecoveryRequired" }),
     signOut: async (accountRef: string) =>

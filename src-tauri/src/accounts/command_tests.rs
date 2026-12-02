@@ -61,6 +61,7 @@ fn accounts_are_driven_by_commands() {
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,
             account_setup_readiness,
+            resume_account_setup,
             sign_out,
             remove_account,
             reveal_nsec,
@@ -99,6 +100,13 @@ fn accounts_are_driven_by_commands() {
         Err(json!({ "code": "EmptyPassphrase" }))
     );
     assert_eq!(call("account_setup_readiness", account("x")), unknown("x"));
+    assert_eq!(call("resume_account_setup", account("x")), unknown("x"));
+    let ready = call("account_setup_readiness", account("alice")).expect("readiness");
+    let waiting = ready == json!("localReady") || ready == json!("publishing");
+    assert_eq!(
+        call("resume_account_setup", account("alice")),
+        Ok(json!(waiting))
+    );
 
     // With the feature, signing out takes push from the account, which MDK keeps otherwise.
     let push = |enabled| {

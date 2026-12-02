@@ -54,6 +54,28 @@ describe("the sign-up's service", () => {
     expect(backend.calls("accountSetupReadiness")).toEqual([["ava"], ["ava"], ["ava"]]);
   });
 
+  it("resumes MDK's setup first on a retry, and only then", async () => {
+    const answers = ["publishing", "networkReady"] as const;
+    let asked = 0;
+    const { backend, service } = open({
+      accountSetupReadiness: async () => ok(answers[asked++] ?? "networkReady"),
+      resumeAccountSetup: async () => ok(true),
+    });
+    await service.waitForSetup("ava", { retry: false, signal: signal() });
+    expect(backend.calls("resumeAccountSetup")).toEqual([]);
+    asked = 0;
+    await service.waitForSetup("ava", { retry: true, signal: signal() });
+    expect(backend.calls("resumeAccountSetup")).toEqual([["ava"]]);
+
+    backend.fail("resumeAccountSetup", { code: "StorageBusy", details: "" });
+    await expect(service.waitForSetup("ava", { retry: true, signal: signal() })).rejects.toMatchObject({
+      answered: { code: "StorageBusy" },
+    });
+    const gone = AbortSignal.abort(new Error("gone"));
+    await expect(service.waitForSetup("ava", { retry: true, signal: gone })).rejects.toThrow("gone");
+    expect(backend.calls("resumeAccountSetup")).toHaveLength(2);
+  });
+
   it("gives up waiting when the setup needs a recovery, or the form is gone", async () => {
     const { service } = open({ accountSetupReadiness: async () => ok("recoveryRequired" as const) });
     await expect(service.waitForSetup("ava", { retry: true, signal: signal() })).rejects.toThrow("recoveryRequired");

@@ -52,7 +52,7 @@ is then acknowledged without a screen. A setup that was under way when the app e
 | Call | Command |
 | --- | --- |
 | `listAccounts`, `removeAccount`, `createIdentity`, `readiness` | #213: `listAccounts`, `removeAccount` (throw when `removed` is false), `createIdentity`, `accountSetupReadiness` |
-| `waitForSetup` | `waitForReadiness(() => readiness(accountRef), { signal })`. `retry` does nothing more yet: MDK's bounded tries may have ended, no command resumes them, and they go on at the app's next start |
+| `waitForSetup` | `waitForReadiness(() => readiness(accountRef), { signal })`. With `retry`, `resumeAccountSetup` first: MDK's bounded tries may have ended, and its start resumes the journaled setup (#943) |
 | `suggestName` | `randomProfilePseudonym` |
 | `loadProfile`, `uploadPhoto`, `publishProfile` | `personProfile` (its `profile`), `uploadProfileImage`, `publishUserProfile`: see [people.md](people.md) |
 

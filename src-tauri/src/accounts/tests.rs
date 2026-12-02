@@ -714,6 +714,56 @@ async fn a_created_identity_is_active_with_the_chosen_profile() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_retry_starts_mdk_again_only_while_the_setup_is_unfinished() {
+    let fixture = Fixture::new(&[NOBODY]).await;
+    let created = fixture
+        .accounts
+        .create(&fixture.runtime, &fixture.session, None)
+        .await
+        .expect("create");
+    let id = created.account.account_id_hex;
+    let lease = fixture.runtime.lease().expect("lease");
+    let before = setup_readiness(&lease, id.clone())
+        .await
+        .expect("readiness");
+    assert!(
+        matches!(
+            before,
+            AccountSetupReadiness::LocalReady | AccountSetupReadiness::Publishing
+        ),
+        "{before:?}"
+    );
+    assert!(resume_setup(&lease, id.clone()).await.expect("resume"));
+    // A second start leaves the runtime and the account as they were: no new identity, no error.
+    assert!(resume_setup(&lease, id.clone()).await.expect("again"));
+    let after = setup_readiness(&lease, id.clone())
+        .await
+        .expect("readiness");
+    assert_ne!(after, AccountSetupReadiness::NetworkReady);
+    drop(lease);
+    assert_eq!(fixture.list().await.accounts.len(), 1);
+    assert_eq!(fixture.active(), Some(id));
+
+    // An account whose setup is not waiting is not started again; an unknown one is an error.
+    let alice = fixture.add("alice");
+    let lease = fixture.runtime.lease().expect("lease");
+    let readiness = setup_readiness(&lease, alice.clone())
+        .await
+        .expect("readiness");
+    assert!(!matches!(
+        readiness,
+        AccountSetupReadiness::LocalReady | AccountSetupReadiness::Publishing
+    ));
+    assert!(!resume_setup(&lease, alice).await.expect("resume"));
+    assert!(matches!(
+        resume_setup(&lease, "nobody".to_owned()).await,
+        Err(CommandError::UnknownAccount { .. })
+    ));
+    drop(lease);
+    fixture.runtime.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refused_login_leaves_the_active_account() {
     let fixture = Fixture::new(&[NOBODY]).await;
     let alice = fixture.add("alice");

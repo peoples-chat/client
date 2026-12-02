@@ -21,6 +21,7 @@ another account meanwhile, or the page was replaced.
 | `listAccounts()` | `{ revision, accounts }` |
 | `createIdentity(profile)` | A new identity with that profile, or one MDK makes up: `{ account, scope, profile, readiness }`. MDK publishes it in the background |
 | `accountSetupReadiness(accountRef)` | How far that is. Only `networkReady` can be invited |
+| `resumeAccountSetup(accountRef)` | For a retry: starts MDK again while the setup is `localReady` or `publishing`, which resumes it after its bounded tries ended. `true` when it did |
 | `loginRecoveringIncompleteSetup(nsec, acknowledge)` | Signs in with a private key after the setup answered `AccountSetupRecoveryRequired`, with the user's consent: `{ account, scope }`. Signing in is otherwise the setup's: [account-setup.md](account-setup.md) |
 | `signOut(accountRef)` | Signs out and keeps the data: `{ outcome, next }` |
 | `removeAccount(accountRef)` | Removes the account and its data: `{ removed, outcome, next }`. Can take a minute. Ask the user first |

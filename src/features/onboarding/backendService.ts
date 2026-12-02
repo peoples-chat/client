@@ -28,8 +28,14 @@ export function createIdentityService({ commands }: Backend): IdentityService {
       const { account, profile } = await unwrap(commands.createIdentity(initial));
       return { account: asIdentity(account), profile };
     },
-    // White Noise starts MDK again for `retry`. No command does that yet; MDK itself goes on at the app's next start.
-    waitForSetup: (accountRef, { signal }) => waitForReadiness(() => readiness(accountRef), { signal }),
+    async waitForSetup(accountRef, { retry, signal }) {
+      // MDK's start resumes a journaled setup after its bounded tries stop; creating again could make a second account.
+      if (retry) {
+        signal.throwIfAborted();
+        await unwrap(commands.resumeAccountSetup(accountRef));
+      }
+      await waitForReadiness(() => readiness(accountRef), { signal });
+    },
     uploadPhoto: (accountRef, { data, mediaType }) => unwrap(commands.uploadProfileImage(accountRef, data, mediaType)),
     async publishProfile(accountRef, profile) {
       await unwrap(commands.publishUserProfile(accountRef, profile));

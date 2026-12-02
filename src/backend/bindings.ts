@@ -12,6 +12,11 @@ export const commands = {
 	createIdentity: (profile: UserProfile_Deserialize | null, options?: InvokeOptions) => typedError<CreatedIdentity_Serialize, OpenError>(__TAURI_INVOKE("create_identity", { profile }, options)),
 	/**  How far an account's setup is. Reads local state only. */
 	accountSetupReadiness: (accountRef: string, options?: InvokeOptions) => typedError<AccountSetupReadiness, OpenError>(__TAURI_INVOKE("account_setup_readiness", { accountRef }, options)),
+	/**
+	 *  For a retry after a sign-up's setup did not finish: starts MDK again when the setup is `localReady` or
+	 *  `publishing`, which resumes it. True when it did. Then wait with `account_setup_readiness`.
+	 */
+	resumeAccountSetup: (accountRef: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("resume_account_setup", { accountRef }, options)),
 	/**  The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays. */
 	loginRecoveringIncompleteSetup: (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("login_recovering_incomplete_setup", { nsec, acknowledgePossibleKeyPackageOrphan }, options)),
 	/**  Signs an account out, and keeps its data here. */

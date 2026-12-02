@@ -55,6 +55,18 @@ pub async fn account_setup_readiness(
     Ok(accounts::setup_readiness(&lease, account_ref).await?)
 }
 
+/// For a retry after a sign-up's setup did not finish: starts MDK again when the setup is `localReady` or
+/// `publishing`, which resumes it. True when it did. Then wait with `account_setup_readiness`.
+#[tauri::command]
+#[specta::specta]
+pub async fn resume_account_setup(
+    account_ref: String,
+    runtime: State<'_, AppRuntime>,
+) -> Result<bool, OpenError> {
+    let lease = runtime.lease_for_user().await?;
+    Ok(accounts::resume_setup(&lease, account_ref).await?)
+}
+
 /// The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays.
 #[tauri::command]
 #[specta::specta]
@@ -169,6 +181,7 @@ area_commands!($ accounts [
     list_accounts,
     create_identity,
     account_setup_readiness,
+    resume_account_setup,
     login_recovering_incomplete_setup,
     sign_out,
     remove_account,
