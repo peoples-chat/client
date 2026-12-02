@@ -284,8 +284,11 @@ describe("the list", () => {
       backend.emit("accountScopeChanged", { scope: { scopeId: "x", accountIdHex: account(1).accountIdHex } }),
     );
     expect(backend.calls("activateAccountScope").length).toBe(before);
+    expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "x")).toBe(false);
+    // The scope the event names is taken as it is: nothing is activated again.
     await act(async () => backend.emit("accountScopeChanged", { scope: { scopeId: "y", accountIdHex: self.accountIdHex } }));
-    expect(backend.calls("activateAccountScope").length).toBeGreaterThan(before);
+    await waitFor(() => expect(backend.calls("openChatListWindow").some(([scopeId]) => scopeId === "y")).toBe(true));
+    expect(backend.calls("activateAccountScope").length).toBe(before);
   });
 });
 

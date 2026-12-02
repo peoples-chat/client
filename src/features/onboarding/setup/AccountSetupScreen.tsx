@@ -2,8 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/AccountSetupView.swift and
 // whitenoise-mac/whitenoise-mac/Views/Onboarding/AccountSetupView.swift
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useApp, useSession } from "../../../app/context";
-import { useBackend } from "../../../backend/context";
+import { useApp } from "../../../app/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import type { OnboardingStepState } from "../../../backend/backend";
 import { useT } from "../../../i18n";
@@ -27,9 +26,7 @@ import { SetupStepScreen } from "./SetupStepScreen";
 
 export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { setup: AccountSetup }) {
   const signIn = useSignIn();
-  const backend = useBackend();
-  const { session } = useApp();
-  const { accounts, activeAccountRef } = useSession();
+  const { session, scope } = useApp();
   const state = useSyncExternalStore(setup.subscribe, setup.state);
 
   useEffect(() => {
@@ -57,11 +54,8 @@ export function AccountSetupScreen({ setup, enter, onClose }: SignInProps & { se
     const next = cancelled ? null : await setup.cancel();
     if (!cancelled && !next) return;
     signIn.close();
-    if (next?.type === "choose") {
-      // Another account is open meanwhile, when a profile is being added.
-      const active = accounts.find((account) => account.accountRef === activeAccountRef);
-      if (active) await backend.commands.activateAccountScope(active.accountIdHex).catch(() => {});
-    }
+    // Another account is open meanwhile, when a profile is being added: its screens get their scope back at once.
+    if (next?.type === "choose") await scope.restore();
     await session.refreshAccounts().catch(() => {});
     onClose();
   };

@@ -186,6 +186,66 @@ describe("the app as it starts", () => {
     expect(latest).toBe(1);
   });
 
+  it.each([
+    ["dismissed", false],
+    ["cancelled, then dismissed", true],
+  ])("keeps the shown account's chats live after an Add Profile %s half way (#949)", async (_, cancelsSetup) => {
+    const [ava] = fakePeople;
+    if (!ava) throw new Error("The fake has no people");
+    backend.setAccounts([fakeAccount(ava.accountIdHex, ava.npub, "Ava Lind")]);
+    await start();
+    await shown("chats");
+    const shownAccount = [localStorage.getItem("marmot.activeAccountRef")];
+    const lastActivated = () => backend.calls("activateAccountScope").at(-1);
+
+    await press("rail-settings");
+    await press("add-profile");
+    const sheet = await shown("add-profile-sheet");
+    fireEvent.click(within(sheet).getByTestId("sign-in"));
+    await type("key", exampleNsec);
+    await press("submit-key");
+    await shown("account-setup");
+    // The setup moved the back end to the new account; the screens still show Ava.
+    expect(backend.calls("beginOnboarding")).toEqual([[exampleNsec]]);
+    await waitFor(() => expect(called("openOnboarding")).toBe(true));
+    expect(lastActivated()).not.toEqual(shownAccount);
+    if (cancelsSetup) {
+      await press("setup-close");
+      await within(sheet).findByTestId("welcome");
+      await waitFor(() => expect(lastActivated()).toEqual(shownAccount));
+    }
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => absent("add-profile-sheet"));
+    await waitFor(() => expect(lastActivated()).toEqual(shownAccount));
+
+    await press("rail-chats");
+    const row = (await screen.findByText("See you at eight")).closest<HTMLElement>("[data-testid^='chat-']");
+    if (!row) throw new Error("The chat is not in the list");
+    const groupIdHex = row.dataset.testid?.slice("chat-".length) ?? "";
+    fireEvent.click(row);
+    const conversation = await shown("conversation");
+    await within(conversation).findByText("See you at eight");
+    act(() => void backend.receiveMessage(groupIdHex, "Still here after the sheet"));
+    expect(await within(conversation).findByText("Still here after the sheet")).toBeTruthy();
+    expect(within(conversation).queryByRole("alert")).toBeNull();
+  });
+
+  it("opens a tapped chat with the row the list drew, and one scope serves list, pane and details (#949)", async () => {
+    backend = createFakeBackend();
+    await start();
+    const row = (await screen.findByText("The next one is on Friday")).closest<HTMLElement>("[data-testid^='chat-']");
+    if (!row) throw new Error("The chat is not in the list");
+    // Nothing more is read for its row: the conversation opens while the list's windows wait.
+    const held = backend.hold("openChatListWindow");
+    fireEvent.click(row);
+    await shown("conversation");
+    expect(backend.calls("openConversationWindow").length).toBeGreaterThan(0);
+    held.release();
+    await press("open-group-details");
+    await shown("details");
+    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+  });
+
   it("tells of a push registration that failed", async () => {
     backend = createFakeBackend();
     await start();

@@ -39,6 +39,7 @@ import {
   useChatSearch,
   useChatWindow,
   useHasChats,
+  useRememberRows,
 } from "./useChats";
 
 interface ListProps {
@@ -176,6 +177,7 @@ function WindowOf({
   const t = useT();
   const chats = useChatWindow(scope.scopeId, query, initialRows);
   const { list, error } = chats;
+  useRememberRows(scope.scopeId, list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
 

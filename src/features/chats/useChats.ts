@@ -2,10 +2,9 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListViewModel.swift (the window's states) and
 // whitenoise-mac/whitenoise-mac/Features/ChatList/ChatListSearchViewModel.swift
 // The active account's chats, as the screens load and follow them.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSession } from "../../app/context";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useApp } from "../../app/context";
 import type {
-  Backend,
   ChatListCondition,
   ChatListPageDirection,
   ChatListView,
@@ -23,46 +22,15 @@ import {
   untilListReady,
 } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
-import { useBackendEvent, useLoad } from "../../backend/hooks";
+import type { Loadable } from "../../backend/hooks";
+import type { ChatScope } from "./scope";
 
-export interface ChatScope {
-  scopeId: string;
-  accountIdHex: string;
-}
+export type { ChatScope };
 
-const activating = new WeakMap<Backend, { accountRef: string; scope: Promise<ChatScope> }>();
-
-/**
- * Activates an account, once for all who ask for the same one meanwhile, as the list and the pane do: of two calls the back
- * end answers the first with `scopeClosed`.
- */
-function activate(backend: Backend, accountRef: string): Promise<ChatScope> {
-  const underWay = activating.get(backend);
-  if (underWay?.accountRef === accountRef) return underWay.scope;
-  const own = { accountRef, scope: unwrap(backend.commands.activateAccountScope(accountRef)) };
-  activating.set(backend, own);
-  const done = () => {
-    if (activating.get(backend) === own) activating.delete(backend);
-  };
-  own.scope.then(done, done);
-  return own.scope;
-}
-
-/** The active account's scope; `null` when no account is active. */
-export function useChatScope() {
-  const backend = useBackend();
-  const { activeAccountRef } = useSession();
-  const load = useCallback(
-    async (): Promise<ChatScope | null> => (activeAccountRef === null ? null : activate(backend, activeAccountRef)),
-    [backend, activeAccountRef],
-  );
-  const { state, reload } = useLoad(load);
-  const accountIdHex = state.status === "ready" ? state.data?.accountIdHex : undefined;
-  // A failed sign-out activates the account again in a new scope. Another account's scope is not for this screen.
-  useBackendEvent("accountScopeChanged", ({ scope }) => {
-    if (scope && scope.accountIdHex === accountIdHex) reload();
-  });
-  return { state, reload };
+/** The active account's scope; `null` when no account is active. One owner holds it for every screen. */
+export function useChatScope(): { state: Loadable<ChatScope | null>; reload: () => void } {
+  const { scope } = useApp();
+  return { state: useSyncExternalStore(scope.subscribe, scope.state), reload: scope.reload };
 }
 
 export interface ChatWindow {
@@ -235,26 +203,23 @@ export function useHasChats(scopeId: string): boolean | null {
   return known.some.includes(null) ? null : false;
 }
 
-/** One chat's row, kept up to date while it is in the list's views. `undefined` while it is not known. */
+/**
+ * One chat's row, kept up to date while it is in the list's views. The row the list drew is there at once. `undefined` while
+ * it is not known.
+ */
 export function useChatRow(scopeId: string, groupIdHex: string): PresentedChatRow | undefined {
-  const query = useMemo(
-    (): ChatListViewQuery[] =>
-      (["chats", "archived", "left"] as const).map((view) => ({
-        view,
-        filter: [{ type: "groupIds", groupIds: [groupIdHex] }],
-      })),
-    [groupIdHex],
+  const { scope } = useApp();
+  const subscribe = useCallback(
+    (listener: () => void) => scope.followRow(scopeId, groupIdHex, listener),
+    [scope, scopeId, groupIdHex],
   );
-  const backend = useBackend();
-  const [row, setRow] = useState<PresentedChatRow>();
+  return useSyncExternalStore(subscribe, () => scope.rowOf(scopeId, groupIdHex));
+}
+
+/** Keeps the rows the list draws, so that a tapped chat opens with its row. */
+export function useRememberRows(scopeId: string, rows: readonly PresentedChatRow[] | undefined) {
+  const { scope } = useApp();
   useEffect(() => {
-    // A chat that moves between the views leaves one before it is in the other: the last row stays meanwhile.
-    const windows = query.map((asked) =>
-      followChatList(backend, scopeId, asked, { onChange: ({ rows }) => rows[0] && setRow(rows[0]) }, 1),
-    );
-    return () => {
-      for (const window of windows) window.stop();
-    };
-  }, [backend, scopeId, query]);
-  return row;
+    if (rows) scope.remember(scopeId, rows);
+  }, [scope, scopeId, rows]);
 }

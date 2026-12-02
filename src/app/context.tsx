@@ -3,6 +3,7 @@
 // whitenoise-ios/whitenoise-ios/Core/AppState+Routing.swift
 import { createContext, type ReactNode, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../backend/context";
+import { createScopeOwner, type ScopeOwner } from "../features/chats/scope";
 import { useBackendEvent } from "../backend/hooks";
 import { type ChatRequest, createNavigation, type Navigation, type NavigationState } from "./navigation";
 import { type AccountsSource, createSession, type Session, type SessionState } from "./session";
@@ -15,6 +16,8 @@ export interface AppContextValue {
    * that is not on this device or is signed out.
    */
   presentChat(request: ChatRequest): void;
+  /** The active account's scope, for every screen. */
+  scope: ScopeOwner;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -27,6 +30,7 @@ export function AppProvider({ accounts, children }: { accounts: AccountsSource; 
     return {
       session,
       navigation,
+      scope: createScopeOwner(backend, session),
       presentChat(request) {
         const accountRef = request.accountRef?.trim();
         if (accountRef && !session.canActivate(accountRef)) return;

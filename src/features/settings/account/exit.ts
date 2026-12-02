@@ -42,6 +42,7 @@ export interface ExitOptions {
   backend: Backend;
   session: AppContextValue["session"];
   navigation: AppContextValue["navigation"];
+  scope: Pick<AppContextValue["scope"], "restore">;
   storage?: SessionStorage;
   /** Removes what the app stored on this device, but for the keys in `keep`. */
   clearPreferences?: (keep: string[]) => void;
@@ -58,6 +59,7 @@ export function createAccountExit({
   backend,
   session,
   navigation,
+  scope,
   storage = deviceStorage(),
   clearPreferences = clearLocalStorage,
 }: ExitOptions) {
@@ -185,7 +187,14 @@ export function createAccountExit({
     addProfile() {
       if (!working()) set({ adding: true });
     },
-    closeAddProfile: () => set({ adding: false }),
+    /**
+     * Its setup moves the back end to the new account while the screens show this one. However it ends, the account that is
+     * shown, the new one when it was entered, has the back end's scope again.
+     */
+    closeAddProfile() {
+      set({ adding: false });
+      void scope.restore();
+    },
 
     askErase() {
       if (!working()) set({ erase: { ...noErasure, open: true } });
@@ -241,7 +250,7 @@ export function useAccountExit(): { exit: AccountExit; state: ExitState } {
   const backend = useBackend();
   let exit = exits.get(app);
   if (!exit) {
-    exit = createAccountExit({ backend, session: app.session, navigation: app.navigation });
+    exit = createAccountExit({ backend, session: app.session, navigation: app.navigation, scope: app.scope });
     exits.set(app, exit);
   }
   return { exit, state: useSyncExternalStore(exit.subscribe, exit.state) };
