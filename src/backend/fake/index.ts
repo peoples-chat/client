@@ -26,6 +26,7 @@ import { createFakeGroups, type FakeGroups } from "./groups";
 import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
+import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
@@ -38,6 +39,7 @@ export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
+export { fakeNip46Permissions, fakeRemoteSignerStatus } from "./remoteSigners";
 
 export interface FakeBackend
   extends Backend,
@@ -50,6 +52,7 @@ export interface FakeBackend
     FakeOnboarding,
     FakeSafety,
     FakeNetwork,
+    FakeRemoteSigners,
     FakeStorage {
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
@@ -98,6 +101,7 @@ export function createFakeBackend(
   const safety = createFakeSafety(subscriptions);
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
+  const remoteSigners = createFakeRemoteSigners();
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -127,6 +131,7 @@ export function createFakeBackend(
     conversations,
     groups,
     devices,
+    remoteSigners,
     attachments,
     safety,
     network,
@@ -193,6 +198,9 @@ export function createFakeBackend(
     setModerationReporting: safety.setModerationReporting,
     setRecoveryStatus: safety.setRecoveryStatus,
     setRelayStatus: network.setRelayStatus,
+    setRemoteSignerUser: remoteSigners.setRemoteSignerUser,
+    askRemoteSignerApproval: remoteSigners.askRemoteSignerApproval,
+    setRemoteSignerStatus: remoteSigners.setRemoteSignerStatus,
     setRetainedAttachments: storage.setRetainedAttachments,
     setStorageUsage: storage.setStorageUsage,
     channel: subscriptions.channel,

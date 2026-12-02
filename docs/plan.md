@@ -161,7 +161,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, S; needs nothing
 - [x] **#912** A flaky browser test: the media viewer while it loads
   <br>frontend, S; needs nothing
-- [ ] **#913** Remote signer (NIP-46): core commands
+- [x] **#913** Remote signer (NIP-46): core commands
   <br>rust-core, M; needs nothing
 - [ ] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913

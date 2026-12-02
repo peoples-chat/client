@@ -57,6 +57,7 @@ areas! {
     messages,
     mutations,
     network,
+    nip46,
     notifications,
     onboarding,
     people,

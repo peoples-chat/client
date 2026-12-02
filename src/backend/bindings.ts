@@ -524,6 +524,50 @@ export const commands = {
 	republishKeyPackage: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("republish_key_package", { scopeId }, options)),
 	/**  Asks relays to delete a published key package. `relays` are those it was found on. */
 	deleteAccountKeyPackage: (scopeId: U64Text, eventIdHex: string, relays: string[], options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("delete_account_key_package", { scopeId, eventIdHex, relays }, options)),
+	/**
+	 *  Starts a pairing, offline. Show `permissions`, then approve exactly them. A link that is not `bunker://` is
+	 *  `invalid`, as is one MDK cannot use.
+	 */
+	startRemoteSignerPairing: (method: RemoteSignerMethod, options?: InvokeOptions) => typedError<RemoteSignerPairing, OpenError>(__TAURI_INVOKE("start_remote_signer_pairing", { method }, options)),
+	/**  Approves the grants the user reviewed. Any other set is `permissionApprovalRequired`. */
+	approveRemoteSignerPairing: (pairingId: number, permissions: Nip46Permissions, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("approve_remote_signer_pairing", { pairingId, permissions }, options)),
+	/**
+	 *  For a connection code: the `nostrconnect://` link to show as a QR code, once MDK listens for the signer. It holds the
+	 *  pairing's secret: never log it, and show it only while the pairing is under way.
+	 */
+	remoteSignerPairingOffer: (pairingId: number, options?: InvokeOptions) => typedError<SecretText, OpenError>(__TAURI_INVOKE("remote_signer_pairing_offer", { pairingId }, options)),
+	/**
+	 *  Pairs and checks the signer's account; answers its hex id. Takes up to 90 seconds; read the status meanwhile for a
+	 *  browser check. Changes no account.
+	 */
+	connectRemoteSignerPairing: (pairingId: number, options?: InvokeOptions) => typedError<string, OpenError>(__TAURI_INVOKE("connect_remote_signer_pairing", { pairingId }, options)),
+	/**  The pairing's status, read locally. Read it every half second while `connect` runs. */
+	remoteSignerPairingStatus: (pairingId: number, options?: InvokeOptions) => typedError<Nip46Status_Serialize, OpenError>(__TAURI_INVOKE("remote_signer_pairing_status", { pairingId }, options)),
+	/**  The user is back from the signer's page. The signer's own answer still completes the request. */
+	completeRemoteSignerPairingApproval: (pairingId: number, requestId: string, options?: InvokeOptions) => typedError<Nip46Status_Serialize, OpenError>(__TAURI_INVOKE("complete_remote_signer_pairing_approval", { pairingId, requestId }, options)),
+	/**  Ends a pairing that was not handed to an account. Interrupts its `connect`. */
+	cancelRemoteSignerPairing: (pairingId: number, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_remote_signer_pairing", { pairingId }, options)),
+	/**  Signs in with the account of a connected pairing, and makes it the active one. The account keeps the session. */
+	signInWithRemoteSigner: (pairingId: number, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_in_with_remote_signer", { pairingId }, options)),
+	/**  Gives an account the session of a connected pairing with its signer, in place of the one it had. */
+	pairRemoteSignerAgain: (pairingId: number, accountRef: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("pair_remote_signer_again", { pairingId, accountRef }, options)),
+	/**
+	 *  The status of an account's signer, read locally; none for an account that does not sign with one. Read it every two
+	 *  seconds while it is shown.
+	 */
+	remoteSignerStatus: (accountRef: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize | null, OpenError>(__TAURI_INVOKE("remote_signer_status", { accountRef }, options)),
+	/**  Connects the account's signer again. The status tells how that went. */
+	reconnectRemoteSigner: (accountRef: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("reconnect_remote_signer", { accountRef }, options)),
+	/**  The grants to review again, for an account in `permissionReview`. */
+	reviewRemoteSignerPermissions: (accountRef: string, options?: InvokeOptions) => typedError<Nip46Permissions, OpenError>(__TAURI_INVOKE("review_remote_signer_permissions", { accountRef }, options)),
+	/**  Approves the grants the user reviewed, then reconnects so that signing resumes. */
+	approveRemoteSignerPermissions: (accountRef: string, permissions: Nip46Permissions, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("approve_remote_signer_permissions", { accountRef, permissions }, options)),
+	/**  The user is back from the signer's page, for an account in `approvalNeeded`. */
+	completeRemoteSignerApproval: (accountRef: string, requestId: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("complete_remote_signer_approval", { accountRef, requestId }, options)),
+	/**  Ends this device's pairing and keeps the account: the signer is asked to forget this device. `pairingEnded` after. */
+	disconnectRemoteSigner: (accountRef: string, options?: InvokeOptions) => typedError<RemoteSignerAccountStatus_Serialize, OpenError>(__TAURI_INVOKE("disconnect_remote_signer", { accountRef }, options)),
+	/**  Removes the account's pairing here only, without asking the signer. The account and its history stay. */
+	removeRemoteSigner: (accountRef: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("remove_remote_signer", { accountRef }, options)),
 	/**  What notifies from one chat of the scope's account, and until when a mute holds. */
 	chatNotifyMode: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatNotifyState_Serialize, NotifyError>(__TAURI_INVOKE("chat_notify_mode", { scopeId, groupIdHex }, options)),
 	/**  Every message, mentions only, or nothing (muted until unmuted). Ends a mute for a while. */
@@ -4332,8 +4376,68 @@ export type Nip05Verification = "verified" |
 /**  Nothing is known; it may be tried again. */
 "lookupFailed";
 
+/**  The signer's request for a check in the browser. */
+export type Nip46Approval = Nip46Approval_Serialize | Nip46Approval_Deserialize;
+
+/**  The signer's request for a check in the browser. */
+export type Nip46Approval_Deserialize = {
+	url: string,
+	/**  The host of an `https` page, which is the only kind ever opened. None: refuse it and never open it. */
+	host?: string | null,
+	/**  What `completeRemoteSigner…Approval` takes once the user is back. */
+	requestId: string,
+};
+
+/**  The signer's request for a check in the browser. */
+export type Nip46Approval_Serialize = {
+	url: string,
+	/**  The host of an `https` page, which is the only kind ever opened. None: refuse it and never open it. */
+	host: string | null,
+	/**  What `completeRemoteSigner…Approval` takes once the user is back. */
+	requestId: string,
+};
+
 /**  Remote signer failures. They carry nothing private. */
 export type Nip46Error = "invalid" | "proxyConfig" | "unavailable" | "relayPublish" | "rejected" | "mismatch" | "timeout" | "cancelled" | "loggedOut" | "unsupported" | "permissionApprovalRequired" | "storage" | "busy" | "disconnected" | "requestNotFound";
+
+/**  The grants MDK asks the signer for, and their version. Approve exactly what was reviewed. */
+export type Nip46Permissions = {
+	version: number,
+	/**  In MDK's order, such as `sign_event:13` or `nip44_encrypt`. */
+	grants: string[],
+};
+
+/**  Where a session is, as MDK says. */
+export type Nip46State = 
+/**  Idle, or stopped by `lastError`. */
+"unavailable" | 
+/**  The grants have to be reviewed and approved first. */
+"permissionApproval" | "connecting" | "ready" | 
+/**  The signer asked for a check in the browser. */
+"approval" | "disconnected" | "cancelled" | "loggedOut" | "reconnecting" | 
+/**  The connection code is out, and the signer has not answered yet. */
+"listening";
+
+/**  A pairing's status. No keys, pairing links or request payloads. */
+export type Nip46Status = Nip46Status_Serialize | Nip46Status_Deserialize;
+
+/**  A pairing's status. No keys, pairing links or request payloads. */
+export type Nip46Status_Deserialize = {
+	state: Nip46State,
+	lastError?: Nip46Error | null,
+	approval?: Nip46Approval_Deserialize | null,
+	/**  Goes up with every new connection. An approval belongs to its generation only. */
+	generation: U64Text,
+};
+
+/**  A pairing's status. No keys, pairing links or request payloads. */
+export type Nip46Status_Serialize = {
+	state: Nip46State,
+	lastError: Nip46Error | null,
+	approval: Nip46Approval_Serialize | null,
+	/**  Goes up with every new connection. An approval belongs to its generation only. */
+	generation: U64Text,
+};
 
 /**  The actions a notification offers. */
 export type NotificationCategory = 
@@ -5220,6 +5324,61 @@ export type RelayLiveness_Serialize = {
 export type RelayStatus = 
 /**  Not contacted in this run of the app. */
 "unknown" | "connecting" | "connected" | "offline";
+
+/**  One account's signer status. */
+export type RemoteSignerAccountStatus = RemoteSignerAccountStatus_Serialize | RemoteSignerAccountStatus_Deserialize;
+
+/**  One account's signer status. */
+export type RemoteSignerAccountStatus_Deserialize = {
+	health: RemoteSignerHealth,
+	needsAttention: boolean,
+	canDisconnect: boolean,
+	/**  With `approvalNeeded` only. */
+	approval?: Nip46Approval_Deserialize | null,
+	generation: U64Text,
+};
+
+/**  One account's signer status. */
+export type RemoteSignerAccountStatus_Serialize = {
+	health: RemoteSignerHealth,
+	needsAttention: boolean,
+	canDisconnect: boolean,
+	/**  With `approvalNeeded` only. */
+	approval: Nip46Approval_Serialize | null,
+	generation: U64Text,
+};
+
+/**  What the app shows for an account that signs with a remote signer: a projection of MDK's local status. */
+export type RemoteSignerHealth = 
+/**  Paired and either connected or idle until the next signing request. */
+"paired" | "connecting" | "reconnecting" | 
+/**  The signer asked for an extra approval step in the browser. */
+"approvalNeeded" | 
+/**  The required permission set changed; the user must review it again before signing resumes. */
+"permissionReview" | 
+/**  The signer or its relays did not answer. */
+"unreachable" | 
+/**  The signer declined the last request. */
+"declined" | 
+/**  The connection was interrupted; reconnecting or pairing again restores signing. */
+"disconnected" | 
+/**  This device's pairing was revoked or ended; pairing again restores signing. */
+"pairingEnded";
+
+/**  How the user pairs a signer. */
+export type RemoteSignerMethod = 
+/**  A `bunker://` link from the signer, pasted or scanned. */
+{ type: "bunkerLink"; link: string } | 
+/**  A `nostrconnect://` code this app makes, for the signer to scan. */
+{ type: "connectionCode" };
+
+/**  A pairing under way, before an account has its session. */
+export type RemoteSignerPairing = {
+	/**  What the pairing commands take. Of this run of the app only. */
+	pairingId: number,
+	/**  What the user reviews. MDK records that it was shown. */
+	permissions: Nip46Permissions,
+};
 
 export type RemovedAccount = RemovedAccount_Serialize | RemovedAccount_Deserialize;
 

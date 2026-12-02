@@ -18,6 +18,7 @@ import { media_write } from "./media_write";
 import { messages } from "./messages";
 import { mutations } from "./mutations";
 import { network } from "./network";
+import { nip46 } from "./nip46";
 import { notifications } from "./notifications";
 import { onboarding } from "./onboarding";
 import { people } from "./people";
@@ -46,6 +47,7 @@ const areas = {
   messages,
   mutations,
   network,
+  nip46,
   notifications,
   onboarding,
   people,

@@ -18,6 +18,7 @@ pub mod media;
 pub mod messages;
 pub mod mutations;
 pub mod network;
+pub mod nip46;
 pub mod notify;
 pub mod onboarding;
 pub mod people;
@@ -85,6 +86,7 @@ pub fn run() {
             mutations::sweep::launch(app.handle());
             groups::lifecycle::events::launch(app.handle());
             devices::events::launch(app.handle());
+            nip46::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

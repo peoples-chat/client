@@ -10,6 +10,7 @@ import type { FakeDevicesState } from "./devices";
 import type { FakeGroupState } from "./groups";
 import type { FakeNetworkState } from "./network";
 import type { FakeOnboardingState } from "./onboarding";
+import type { FakeRemoteSignerState } from "./remoteSigners";
 import type { FakeRuntime } from "./runtime";
 import type { FakeSafetyState } from "./safety";
 import type { FakeStorageState } from "./storage";
@@ -25,6 +26,7 @@ export interface FakeContext {
   conversations: FakeConversationState;
   groups: FakeGroupState;
   devices: FakeDevicesState;
+  remoteSigners: FakeRemoteSignerState;
   attachments: FakeAttachmentState;
   safety: FakeSafetyState;
   network: FakeNetworkState;

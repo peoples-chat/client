@@ -28,6 +28,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `media_read` | Attachments: reading, downloads, history, copies: see [attachments.md](attachments.md) |
 | `media_write` | Attachments: into the draft, uploads with progress and cancelling, the send with them: see [uploads.md](uploads.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
+| `nip46` | Remote signers: pairing, signing in, an account's session: see [remote-signer.md](remote-signer.md) |
 | `mutations`, `polls` | Edits, deletions, reactions, search, disappearing messages; polls: see [mutations.md](mutations.md) |
 | `stickers`, `emoji` | Sticker packs; emoji sets and custom emoji: see [stickers.md](stickers.md) |
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md), and [push.md](push.md) for what the app answers now. `chatNotifyMode(scopeId, groupIdHex)`, `setChatNotifyMode(…, mode)`, `notificationPreferences()`, `setNotificationPreviewMode(mode)`, `setMentionsBreakThroughMute(enabled)`, which fail with a `NotifyError`: see [notifications.md](notifications.md) |
