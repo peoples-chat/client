@@ -13,12 +13,15 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   reporter: "list",
-  // A scenario's steps wait for messages to cross the relay; one step can take seconds on a busy machine.
-  timeout: 300_000,
-  expect: { timeout: 30_000 },
+  // A scenario's steps wait for messages to cross the relay and MLS: seconds, and on a machine that is busy with other
+  // work a minute. Every wait is for something the app shows, so patience costs nothing when it comes at once.
+  timeout: 1_200_000,
+  expect: { timeout: 120_000 },
   use: {
     channel: systemChrome ? "chrome" : undefined,
     viewport: { width: 1280, height: 800 },
     colorScheme: "light",
+    // A press on something that is not there fails here, and not at the end of the test.
+    actionTimeout: 120_000,
   },
 });

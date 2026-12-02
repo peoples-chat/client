@@ -36,13 +36,16 @@ export interface GroupStatus {
   group: GroupConversationSnapshot["details"]["group"] | null;
 }
 
-/** What is wrong with being in step with the group of an open conversation, for its screen to place. */
-export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow): GroupStatus {
+/**
+ * What is wrong with being in step with the group of an open conversation, for its screen to place. `epoch` is the
+ * conversation's: when it moves, the group is read again.
+ */
+export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow, epoch: string | null = null): GroupStatus {
   const t = useT();
   const { groupIdHex } = chat.row;
   // An invitation that was not answered shows the invitation, and its group is not read for this.
   const answered = !chat.row.pendingConfirmation;
-  const recovery = useGroupRecovery(scope.scopeId, scope.accountIdHex, groupIdHex, answered);
+  const recovery = useGroupRecovery(scope.scopeId, scope.accountIdHex, groupIdHex, answered, epoch);
   const cancelLeave = useCancelLeave(scope.scopeId, groupIdHex, recovery.refresh);
   const history = useHistoryNotices(scope.scopeId);
   const [reviewing, setReviewing] = useState<GroupRejoinInvitation | null>(null);

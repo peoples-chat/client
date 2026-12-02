@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Steps that scenarios share: what a person does in their app, and what they then see. See docs/e2e.md.
 import { type Locator, type Page, expect } from "@playwright/test";
-import type { Person } from "./fixtures.ts";
+import { type Person, START_TIMEOUT_MS } from "./fixtures.ts";
 
 /** Welcome, then Create profile with the person's name, until the chat list is there. */
 export async function createAccount(person: Person) {
@@ -9,8 +9,55 @@ export async function createAccount(person: Person) {
   await page.getByTestId("create-account").click();
   await page.getByTestId("name").fill(person.name);
   await page.getByTestId("continue").click();
-  await expect(page.getByTestId("shell")).toBeVisible();
+  // Keys are made, and the profile, the relay lists and a key package are published: seconds, more on a busy machine.
+  await expect(page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
   await expect(page.getByTestId("new-chat")).toBeVisible();
+}
+
+/** The account's key, as Settings > Account copies it after its question. */
+export async function copyKey(person: Person): Promise<string> {
+  const { page } = person;
+  await openSettings(person, "account");
+  await page.getByTestId("copy-private-key").click();
+  await page.getByTestId("key-consent").getByTestId("confirm").click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^nsec1[0-9a-z]+$/);
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+/**
+ * From Welcome: Sign in with a key, through the checks of the account, to the chat list. An account that is in use on
+ * another device asks to be told so ("Chats on this device"); that is acknowledged.
+ */
+export async function signIn(person: Person, key: string) {
+  const { page } = person;
+  await page.getByTestId("sign-in").click();
+  // An app that has a signed-out profile offers it first, "Ready to sign in"; its Sign In asks for the key.
+  const field = page.getByTestId("key");
+  const recovery = page.getByTestId("recovery-ready");
+  await expect(field.or(recovery)).toBeVisible();
+  if (await recovery.isVisible()) await recovery.getByTestId("ready-sign-in").click();
+  await field.fill(key);
+  await page.getByTestId("submit-key").click();
+  const shell = page.getByTestId("shell");
+  const open = page.getByTestId("open-chats");
+  const review = page.getByTestId("review");
+  const acknowledge = page.getByTestId("acknowledge");
+  for (;;) {
+    await expect(shell.or(open).or(review).or(acknowledge)).toBeVisible({ timeout: START_TIMEOUT_MS });
+    if (await shell.isVisible()) return;
+    if (await acknowledge.isVisible()) {
+      await acknowledge.click();
+      await expect(acknowledge).toBeHidden();
+    } else if (await review.isVisible()) {
+      await review.click();
+      await expect(review).toBeHidden();
+    } else {
+      await expect(open).toBeEnabled();
+      await open.click();
+      await expect(shell).toBeVisible();
+      return;
+    }
+  }
 }
 
 /** The person's npub, from Settings > Account as they would copy it to give it to somebody. */
@@ -54,7 +101,7 @@ export async function waitUntilReachable(person: Person) {
   const accountRef = accounts.accounts[0]?.label;
   expect(accountRef, `${person.name} has an account`).toBeTruthy();
   await expect
-    .poll(() => command<string>(person, "account_setup_readiness", { accountRef }), { timeout: 60_000 })
+    .poll(() => command<string>(person, "account_setup_readiness", { accountRef }))
     .toBe("networkReady");
 }
 
@@ -75,11 +122,11 @@ export async function groupIdOf(person: Person, name: string): Promise<string> {
 /** Opens an invitation from the chat list and accepts it. */
 export async function acceptInvitation(person: Person, name: string) {
   const { page } = person;
-  await expect(chatRow(page, name)).toBeVisible({ timeout: 60_000 });
+  await expect(chatRow(page, name)).toBeVisible();
   await chatRow(page, name).click();
   await expect(page.getByTestId("invitation")).toBeVisible();
   await page.getByTestId("accept-invitation").click();
-  await expect(page.getByTestId("invitation")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("invitation")).toHaveCount(0);
 }
 
 export interface Message {
@@ -114,10 +161,153 @@ export async function waitForMessage(
         found = (await messages(person, groupIdHex)).find(fits);
         return found !== undefined;
       },
-      { message: `${person.name} gets ${what}`, timeout: 60_000 },
+      { message: `${person.name} gets ${what}` },
     )
     .toBe(true);
   return found as Message;
+}
+
+// The conversation screen
+
+/** The messages on the screen of the open chat. */
+export const rows = (page: Page): Locator => page.getByTestId("action-row");
+/** The message with this text. */
+export const row = (page: Page, text: string): Locator => rows(page).filter({ hasText: text });
+/** Any row of the open chat with this text: also a system row, which has no actions. */
+export const timelineRow = (page: Page, text: string): Locator => page.getByTestId("timeline-row").filter({ hasText: text });
+
+/** Opens a chat from the list, by the name its row shows. */
+export async function openChat(person: Person, name: string) {
+  await chatRow(person.page, name).click();
+  await expect(person.page.getByTestId("chat-title")).toHaveText(name);
+}
+
+let lastSendSecond = 0;
+
+/**
+ * Not in the second of the last send. A message's time is in whole seconds (Nostr's `created_at`), and two messages of one
+ * second were seen in the wrong order: in the sender's timeline, as the list's preview, and in the unread count (docs/e2e.md › "Bugs found"). The apps run on this machine's clock, so a new second here is one there.
+ */
+async function nextSecond() {
+  const wait = (lastSendSecond + 1) * 1000 - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait + 50));
+}
+
+/**
+ * Writes in the composer of the open chat and sends with Enter; the message is then on the sender's screen, as `shown`
+ * where formatting makes that differ from what was typed.
+ */
+export async function send(person: Person, text: string, shown = text) {
+  const field = person.page.getByTestId("composer-text");
+  await field.fill(text);
+  // Not while the chat is still getting ready: Send is disabled until then, and Enter does nothing.
+  await expect(person.page.getByTestId("composer-send")).toBeEnabled();
+  await nextSecond();
+  await field.press("Enter");
+  lastSendSecond = Math.floor(Date.now() / 1000);
+  await expect(row(person.page, shown).last()).toBeVisible();
+  await expect(field).toHaveValue("");
+}
+
+/** Waits until the message is on the person's screen, in the chat they have open. */
+export async function sees(person: Person, text: string): Promise<Locator> {
+  const message = row(person.page, text);
+  await expect(message, `${person.name} sees "${text}"`).toBeVisible();
+  return message;
+}
+
+/** The menu of a message: a right click on its bubble. */
+export async function openMenu(page: Page, message: Locator) {
+  await message.getByTestId("bubble").click({ button: "right" });
+  await expect(page.getByTestId("action-menu")).toBeVisible();
+}
+
+/** An action of a message's menu (`reply`, `edit`, `copy`, `delete`, …). */
+export async function choose(page: Page, message: Locator, id: string) {
+  await openMenu(page, message);
+  await page.getByTestId("action-menu").getByTestId(`action-${id}`).click();
+  await expect(page.getByTestId("action-menu")).toBeHidden();
+}
+
+// Chats
+
+/** From New chat: finds the other by their npub and starts a direct chat, which is then open. Returns its group id. */
+export async function startChat(from: Person, to: Person): Promise<string> {
+  const npub = await ownNpub(to);
+  await waitUntilReachable(to);
+  const { page } = from;
+  await page.getByTestId("new-chat").click();
+  const sheet = page.getByTestId("new-chat-sheet");
+  await sheet.getByTestId("people-search").fill(npub);
+  const found = sheet.locator('[data-testid^="person-"]').filter({ hasText: to.name });
+  await expect(found).toBeVisible();
+  await found.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("chat-title")).toHaveText(to.name);
+  return groupIdOf(from, to.name);
+}
+
+/**
+ * Two people with accounts and a direct chat that both have open: the first invites, the second accepts, and the
+ * first's greeting has arrived (it brings the inviter's name to the invitee, see docs/e2e.md). Returns the group id.
+ */
+export async function directChat(inviter: Person, invitee: Person): Promise<string> {
+  await Promise.all([createAccount(inviter), createAccount(invitee)]);
+  const group = await startChat(inviter, invitee);
+  const invited = invitee.page.getByTestId(`chat-${group}`);
+  await expect(invited).toBeVisible();
+  await invited.click();
+  await invitee.page.getByTestId("accept-invitation").click();
+  await expect(invitee.page.getByTestId("invitation")).toHaveCount(0);
+  const greeting = `Hello ${invitee.name}`;
+  await send(inviter, greeting);
+  await sees(invitee, greeting);
+  await expect(invitee.page.getByTestId("chat-title")).toHaveText(inviter.name);
+  return group;
+}
+
+/**
+ * A group that its creator made in New group with the others as members, and that they all accepted and have open.
+ * Everybody has an account already. Returns the group id.
+ */
+export async function createGroup(creator: Person, members: Person[], name: string): Promise<string> {
+  const npubs: string[] = [];
+  for (const member of members) {
+    npubs.push(await ownNpub(member));
+    await waitUntilReachable(member);
+  }
+  const { page } = creator;
+  await page.getByTestId("new-chat").click();
+  await page.getByTestId("new-chat-new-group").click();
+  const sheet = page.getByTestId("new-group-sheet");
+  for (const [index, npub] of npubs.entries()) {
+    // A pasted npub is chosen at once.
+    await sheet.getByTestId("people-search").fill(npub);
+    await expect(sheet.locator('[data-testid^="chosen-"]')).toHaveCount(index + 1);
+  }
+  await sheet.getByTestId("new-group-next").click();
+  await sheet.getByTestId("group-name").fill(name);
+  await sheet.getByTestId("create-group").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("chat-title")).toHaveText(name);
+  for (const member of members) {
+    await acceptInvitation(member, name);
+    await expect(member.page.getByTestId("chat-title")).toHaveText(name);
+  }
+  return groupIdOf(creator, name);
+}
+
+// Settings
+
+/** Opens a page of the settings (`profile`, `blocked`, `devices`, …). */
+export async function openSettings(person: Person, id: string) {
+  await person.page.getByTestId("rail-settings").click();
+  await person.page.getByTestId(`settings-${id}`).click();
+}
+
+/** Back to the chats. */
+export async function openChats(person: Person) {
+  await person.page.getByTestId("rail-chats").click();
 }
 
 let tokens = 0;

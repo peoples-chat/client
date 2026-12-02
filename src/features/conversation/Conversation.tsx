@@ -104,7 +104,7 @@ export function Conversation({
   const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex: opening });
   useConversationAvatars(scopeId, open.state.window?.header, open.state.window?.identities);
   const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
-  const status = useGroupStatus(scope, chat);
+  const status = useGroupStatus(scope, chat, open.state.window?.header.epoch ?? null);
   const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });
   const blockList = useBlockList(scopeId);
   const safety = useSafety({ scopeId, accountIdHex, groupIdHex, group });

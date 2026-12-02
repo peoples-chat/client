@@ -73,24 +73,88 @@ test("Alice starts a chat", async ({ alice, bob }) => {
 - An account can be invited once its key package is on the relay: `waitUntilReachable`.
 - Each test's logs (the relay, each app) are in `.factory/e2e/<test>/`.
 
+## Scenarios by area
+
+One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.spec.ts`). Each scenario checks what the
+*other* app shows, not only the acting one. Screenshots of the first run go to `evidence/923/`.
+
+| Area | Spec | What the other app is seen to show |
+| --- | --- | --- |
+| Onboarding and sign-in | `accounts.spec.ts` | a new account is found by its name; a second account in the same app gets its own chats; after sign-out and sign-in with the key, the chat and an answer arrive |
+| Profiles and nicknames | `profiles.spec.ts` | a changed name and about reach the other app; a nickname is only the giver's |
+| Chat list states | `chats.spec.ts` | the other's messages make a chat unread; marked unread, pinned, muted and archived, at phone width |
+| Requests | `requests.spec.ts` | an invitation can be read before answering; accepted, the inviter gets the answer; declined, the inviter sees who is left |
+| Direct chats | `messages.spec.ts` | started by npub, accepted, messages both ways |
+| Message types and actions | `messages.spec.ts` | reply, reaction, edit, delete, copy, as the other app shows them |
+| Groups | `groups.spec.ts` | invitations, sender names, a new name, an admin, a removal, a member who leaves, disappearing messages, the group ended |
+| Polls | `polls.spec.ts` | a poll asked in one app, answered in both, a changed vote, with counts |
+| Stickers and emoji | `emoji.spec.ts` | an emoji from the picker as a message and as a reaction |
+| Search | `search.spec.ts` | what the other wrote is found in the chat and in all messages, and opens at the message |
+| Safety | `safety.spec.ts` | blocking hides the blocked person's messages, unblocking brings them back; a report reaches the admin, who deletes the message for everyone |
+| Linked devices | `devices.spec.ts` | a second app of one account is linked with the code; both have the chats, and a third person sees one sender |
+| Settings | `settings.spec.ts` | language and theme stay this app's own; a deleted profile is seen by the other person |
+
+## Not shown this way
+
+| What | Why |
+| --- | --- |
+| Media: photos, files, video, avatars | The app's own URL schemes (`avatar:`, `attachment:`) are not served to Chromium, a call with bytes in it (an upload) is refused by the bridge, and there is no local Blossom server: with `PEOPLES_CHAT_RELAY` the app turns its media servers off (#922). |
+| Voice messages | A recording is an upload to a media server, as above; and Chromium's microphone is not the app's. |
+| The poll composer | It is under the composer's +, which is offered only where the group takes media, as in White Noise (`ComposerBar.swift`); without a media server no group does. `polls.spec.ts` sends the poll with the command the composer's Send calls (`create_poll`); voting and the results are on the screens. |
+| Stickers and custom emoji | They are pictures from a media server (`sticker:`), as above. Plain emoji are covered. |
+| Forward | Not in the app yet (#915). |
+| Push and the system's notifications | No push server (#909); notifications are the operating system's, outside the web view. |
+| Phone-only features | This runs the desktop app: on-screen keyboard, Android back, share sheets, app badge. The phone width is covered as a layout (`chats.spec.ts`). |
+| What only the app's window has | Its focus (`appFocusChanged` never comes), menus, the clipboard as the app sees it, deep links. |
+
 ## Seen by the scenarios
 
 - After accepting a direct chat, the invitee's app calls the inviter "Unknown user" until the inviter's first message
   brings their profile.
-- Two messages in the same second, one each way: the chat list's preview may keep the older one (times are in seconds).
-  The scenarios check arrival with `timeline_messages`, and the preview only for the first message.
+- Two messages in the same second can come out of order: the chat list's preview may keep the older one, and once (run 1
+  of #923's last series) the sender's own timeline put the newer above both older messages and the other app's unread
+  count did not grow. Waiting until the other app showed the first was not enough, since both apps are fast on one
+  machine: `send` in `steps.ts` now starts each message in a new second.
+- A declined invitation is the invitee's own: MDK publishes nothing for it, so the inviter's app still counts the invitee
+  as a member until an admin removes them.
+- A group's member count has the account itself in it: alone in a group, the header says "1 member".
+- A direct chat whose every message came from somebody now blocked says "No messages yet" in the list, not "You blocked
+  this user", as White Noise's `ChatRow.previewPresentation` does.
+- A request to link a device opens its sheet on the other device by itself, wherever that app is.
+- On a machine busy with other work an app's start and an account's setup can take minutes: those two waits are five
+  minutes (`START_TIMEOUT_MS`), every other wait two.
+
+## Runs (#923)
+
+On a shared Mac with other agents' builds and tests, load average 25 to 240 (60 to 240 during each of #923's runs of the
+whole set). All 20 scenarios, one worker:
+
+| Run | Result | Time |
+| --- | --- | --- |
+| Whole set, before the fixes of #923 | 9 passed, 11 failed (wrong expectations, one app bug, setup over two minutes at load ~190) | 32.2 min |
+| The 10 failed, after the fixes | 9 passed (11 to 66 s each); the linked devices failed on the laptop's "Unknown user", fixed after | 5.5 min |
+| `requests.spec.ts` and `devices.spec.ts`, after the last fixes | 3 passed (14 s to 3.3 min, at load ~160) | 5.7 min |
+| Whole set again, three times in a row | stopped in the first: at load 240 an account's setup took over five minutes, and one scenario 13 min | — |
+| Whole set, three times in a row (second try, 2026-12-02 19:46) | stopped in the first after 5 scenarios: 2 passed (23 and 33 s); 2 failed on an app's start of over five minutes at load 115 to 205 (one of them 10.1 min); `chats.spec.ts` failed on two messages of one second out of order, fixed in the scenarios after (see "Bugs found") | 23 min for 5 |
+
+Not yet shown: three passes of the whole set in a row. On a quiet machine a scenario takes 10 to 70 seconds, so the
+whole set should take about 10 minutes; run `npm run test:e2e` three times when the machine is not shared.
+
+## Bugs found
+
+| Bug | What was done |
+| --- | --- |
+| A disappearing-message timer that another member set reached the timeline but not the open conversation's header (nor its group details): the group was read again only on `groupStateUpdated`, which MDK does not send for a received commit. | Fixed: the open group is read again when the conversation's epoch moves (`useGroupRecovery.ts`), with a unit test (`useGroupRecovery.test.tsx`). |
+| Two apps could not run side by side: the second launch was handed to the first by the single-instance plugin and ended. | Fixed in the harness (#922's): no single instance for an app the tests drive (`desktop/shell.rs`), tested in `src/e2e.test.ts`. |
+| macOS slowed the hidden apps down (App Nap) until each call took seconds. | Fixed in the harness: the apps start with `-NSAppSleepDisabled YES`, and their web view is never throttled (`e2e.rs`), both tested. |
+| For the foreman: two messages sent in the same second can come out of order: the chat list's preview keeps the older one; once the sender's timeline showed the newer above both older ones, and the other app's unread count stayed at 1 (`chats.spec.ts`, screenshot in its test output). | Not fixed here: message times are in whole seconds, and the row's order and last message come from MDK; where the tie is broken was not traced. The scenarios send each message in a new second (`send` in `steps.ts`). |
+| For the foreman: a newly linked device calls the other person of a direct chat it brought "Unknown user" in its list, though their profile is on the relay. | Not fixed here: which lookup of profiles should cover chats a link brings was not traced. `devices.spec.ts` finds the row by its id. |
+| For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not fixed here: MDK sends nothing on a decline; whether it should is a protocol question. |
 
 ## Not covered
 
-- **The conversation screen.** The app does not show a conversation yet (`ChatPane.tsx`: "The conversation goes here").
-  The scenarios send, reply, react, edit and delete through the commands the composer and the message actions call, and
-  check what arrived through `timeline_messages`, `message_reactions` and the chat list. When the conversation is in the
-  app (#925), these steps move to its screens (#923).
-- **Media, avatars, stickers.** The app's own URL schemes (`avatar:`, `sticker:`, `attachment:`) are not served to
-  Chromium, and a call with bytes in it (an upload's body) is refused by the bridge. There is no local Blossom server, and
-  with `PEOPLES_CHAT_RELAY` the app turns its media servers off. Media scenarios wait for both.
-- **What only the app's window has:** its focus (`appFocusChanged` never comes), the system's notifications, menus,
-  the clipboard as the app sees it, deep links. And phones: this runs the desktop app.
+Besides the table above:
+
 - **The app's web view itself.** The front end runs in Chromium, not in WKWebView or WebView2: a difference in how they
   render is not seen. `npm run test:browser` and the smoke open of packages cover other parts of that.
 - **Windows and Linux.** Written for them (process groups aside on Windows), run on macOS only. On Linux WebKitGTK needs a

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { carriesBytes, hostArguments, mapChannels } from "../tests/e2e/bridge/protocol.ts";
 import { Hub } from "../tests/e2e/harness/hub.ts";
+import { appArguments } from "../tests/e2e/harness/processes.ts";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -138,6 +139,20 @@ describe("the hub", () => {
 
   it("says so when the app's page never comes", async () => {
     await expect(hub.waitForHost(50)).rejects.toThrow(/did not open/);
+  });
+});
+
+describe("the apps of a test", () => {
+  it("are started awake on a Mac, where an app without a window on the screen is slowed down", () => {
+    expect(appArguments("darwin")).toEqual(["-NSAppSleepDisabled", "YES"]);
+    expect(appArguments("linux")).toEqual([]);
+    expect(appArguments("win32")).toEqual([]);
+  });
+
+  it("run side by side: a second one is not the first asked to come to the front", () => {
+    const shell = read("src-tauri/src/desktop/shell.rs");
+    expect(shell).toContain("let builder = if one_instance() {");
+    expect(shell).toMatch(/fn one_instance\(\) -> bool \{\s+#\[cfg\(feature = "e2e"\)\]\s+if crate::e2e::driven\(\) \{\s+return false;/);
   });
 });
 

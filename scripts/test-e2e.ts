@@ -23,6 +23,8 @@ const node = process.execPath;
 const tools = join(root, "scripts/with-tools.ts");
 const playwright = join(root, "node_modules/@playwright/test/cli.js");
 
+// The Odin compiler MDK needs, into .tools/: a clean checkout has none. Does nothing when it is there.
+run("bash", join(root, "scripts/setup.sh"));
 // The same front end as a release (`vite build`), into dist/.
 run(node, join(root, "node_modules/vite/bin/vite.js"), "build", "--logLevel", "warn");
 // The app as `npm run dev:desktop` builds it, with the bridge.

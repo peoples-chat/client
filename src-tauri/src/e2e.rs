@@ -15,7 +15,10 @@ compile_error!("the feature `e2e` is for debug builds only: see docs/e2e.md");
 
 use std::{env, ffi::OsString, path::PathBuf};
 
-use tauri::{Context, Runtime, utils::config::WebviewUrl};
+use tauri::{
+    Context, Runtime,
+    utils::config::{BackgroundThrottlingPolicy, WebviewUrl, WindowConfig},
+};
 use url::{Host, Url};
 
 use crate::runtime::MarmotHost;
@@ -38,10 +41,18 @@ pub(crate) fn configure<R: Runtime>(context: &mut Context<R>) {
     let config = context.config_mut();
     config.build.dev_url = Some(hub);
     for window in &mut config.app.windows {
-        window.url = WebviewUrl::App(HOST_PAGE.into());
-        window.visible = false;
-        window.focus = false;
+        drive(window);
     }
+}
+
+/// A window whose web view runs the hub's host page: not seen, and awake all the same.
+fn drive(window: &mut WindowConfig) {
+    window.url = WebviewUrl::App(HOST_PAGE.into());
+    window.visible = false;
+    window.focus = false;
+    // A web view that is not seen is suspended by the system after a few seconds, and the calls of the test with it:
+    // an app waits for the others for longer than that.
+    window.background_throttling = Some(BackgroundThrottlingPolicy::Disabled);
 }
 
 /// Ends the app when the test that started it is gone, even when that ended without stopping it.
@@ -69,6 +80,12 @@ pub(crate) fn host() -> Option<MarmotHost> {
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| panic!("{DATA_VARIABLE}: needed with {VARIABLE}"));
     Some(crate::runtime::launch::host_in(PathBuf::from(folder)))
+}
+
+/// Whether a test drives this app. Several such apps run on one machine, each a person of its own: a second launch is
+/// then not the first one asked to come to the front (`desktop::shell::plugins`).
+pub(crate) fn driven() -> bool {
+    requested().is_some()
 }
 
 /// The hub, when the environment names one. Ends the app when it names something else, or no local relay.
@@ -124,6 +141,27 @@ mod tests {
         }
         assert_eq!(hub(None, Some(RELAY.into())), Ok(None));
         assert_eq!(hub(Some("".into()), None), Ok(None));
+    }
+
+    #[test]
+    fn a_driven_window_is_hidden_and_never_suspended() {
+        let mut window = WindowConfig::default();
+        drive(&mut window);
+        assert!(!window.visible);
+        assert!(!window.focus);
+        assert_eq!(window.url, WebviewUrl::App(HOST_PAGE.into()));
+        // Hidden web views are suspended otherwise: the first of two apps then answers no call while the second starts.
+        assert_eq!(
+            window.background_throttling,
+            Some(BackgroundThrottlingPolicy::Disabled)
+        );
+    }
+
+    #[test]
+    fn an_app_is_driven_only_when_a_hub_is_named() {
+        // The tests of this crate are not started by a hub.
+        assert!(env::var_os(VARIABLE).is_none());
+        assert!(!driven());
     }
 
     #[test]

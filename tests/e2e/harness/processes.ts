@@ -103,6 +103,15 @@ export class Relay {
   }
 }
 
+/**
+ * What the app is started with. macOS slows an app without a window on the screen down ("App Nap") until each of its
+ * calls takes many seconds, and the tests' apps have none. The argument is a default of Cocoa for this one process;
+ * nothing is written anywhere.
+ */
+export function appArguments(platform: NodeJS.Platform): string[] {
+  return platform === "darwin" ? ["-NSAppSleepDisabled", "YES"] : [];
+}
+
 /** One installation of the app: its process, its own data and keys, and its hub. */
 export class App {
   private constructor(
@@ -118,7 +127,7 @@ export class App {
     const data = mkdtempSync(join(tmpdir(), `peoples-chat-e2e-${name}-`));
     const program = launch(
       BUILT.app,
-      [],
+      appArguments(process.platform),
       { PEOPLES_CHAT_E2E: hub.url, PEOPLES_CHAT_E2E_DATA: data, PEOPLES_CHAT_RELAY: relay.url },
       log,
     );

@@ -49,15 +49,29 @@ const TRAY_ID: &str = "main";
 const MAX_WAITING: usize = 16;
 
 pub(super) fn plugins<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder
-        // A second launch brings the running app to the front; with the feature `deep-link` its link goes to
-        // `on_open_url` below.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    // A second launch brings the running app to the front; with the feature `deep-link` its link goes to
+    // `on_open_url` below.
+    let builder = if one_instance() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main(app);
         }))
+    } else {
+        builder
+    };
+    builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+}
+
+/// Whether a second launch is the same app. Not for the end-to-end tests, which run several apps on one machine
+/// (docs/e2e.md): there the second would end at its start.
+fn one_instance() -> bool {
+    #[cfg(feature = "e2e")]
+    if crate::e2e::driven() {
+        return false;
+    }
+    true
 }
 
 pub(super) fn launch(app: &AppHandle) {

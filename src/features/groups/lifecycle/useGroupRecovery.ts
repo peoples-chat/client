@@ -36,8 +36,17 @@ export interface GroupRecovery {
   decide: (offer: GroupRejoinInvitation, confirm: boolean) => Promise<boolean>;
 }
 
-/** `reads` is false for a group that is not read, such as one the account is only invited to. */
-export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdHex: string, reads = true): GroupRecovery {
+/**
+ * `reads` is false for a group that is not read, such as one the account is only invited to. `epoch` is the group's epoch
+ * as the open conversation shows it, when there is one.
+ */
+export function useGroupRecovery(
+  scopeId: string,
+  accountIdHex: string,
+  groupIdHex: string,
+  reads = true,
+  epoch: string | null = null,
+): GroupRecovery {
   const { commands } = useBackend();
   const [status, setStatus] = useState<GroupRecoveryStatus | null>(null);
   const [snapshot, setSnapshot] = useState<GroupConversationSnapshot | null>(null);
@@ -105,6 +114,17 @@ export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdH
   useBackendEvent("groupStateUpdated", (event) => {
     if (event.accountIdHex === accountIdHex && event.groupIdHex === groupIdHex) void refresh();
   });
+
+  // A change another member made (a timer, a name, the end of the group) comes as a commit, which moves the epoch and
+  // brings no `groupStateUpdated`: the group is read again then. The first epoch comes as the conversation opens, when the
+  // group was just read.
+  const seenEpoch = useRef(epoch);
+  useEffect(() => {
+    if (seenEpoch.current === epoch) return;
+    const moved = seenEpoch.current !== null && epoch !== null;
+    seenEpoch.current = epoch;
+    if (moved) void refresh();
+  }, [epoch, refresh]);
 
   /** Runs an action of the user, and reads again after it. False when the screen moved on meanwhile. */
   async function act(work: () => Promise<unknown>, onError: (error: unknown) => void): Promise<boolean> {
