@@ -18,6 +18,8 @@ interface RowProps {
   scopeId: string;
   member: MemberRef;
   name: string;
+  /** Nobody adds somebody they blocked to a group; the groups both are in stay open. */
+  blocked: boolean;
 }
 
 const isGroup = ({ isDirectMessage }: SharedGroup) => !isDirectMessage;
@@ -104,10 +106,11 @@ export function AddToGroupRow({ another = false, ...row }: RowProps & { another?
       <ListRow
         icon="plus"
         label={t(another ? "profile.add-to-another" : "profile.add-to-group")}
+        disabled={row.blocked}
         data-testid={another ? "add-to-another" : "add-to-group"}
         onClick={() => setOpen(true)}
       />
-      {open && <AddToGroupSheet {...row} onClose={() => setOpen(false)} />}
+      {open && !row.blocked && <AddToGroupSheet {...row} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -345,6 +345,54 @@ describe("groups", () => {
   });
 });
 
+// ProfileContentView.swift: Message is not offered, Add to Group and Follow are disabled, the rest stays (isBlockedPeer).
+describe("somebody blocked", () => {
+  it("is offered no chat, no group and no follow, and gets them back when unblocked", async () => {
+    await openPerson(bo.npub);
+    await waitFor(() => expect(isDisabled("follow")).toBe(false));
+    expect(screen.getByTestId("profile-message")).toBeTruthy();
+    expect(isDisabled("add-to-group")).toBe(false);
+    await waitFor(() => expect(isDisabled("block-toggle")).toBe(false));
+
+    await press("block-toggle");
+    await press("block-confirm");
+    await absent("profile-message");
+    await waitFor(() => expect(isDisabled("follow")).toBe(true));
+    expect(isDisabled("add-to-group")).toBe(true);
+    expect(isDisabled("nickname")).toBe(false);
+    expect(screen.getByTestId("block-toggle").textContent).toBe("Unblock");
+
+    // The groups both are in stay open; only adding to another one is not offered.
+    await waitFor(() => expect(screen.getByTestId("groups").textContent).toMatch(/\d+ groups? in common/));
+    await press("groups");
+    const sheet = await shown("groups-sheet");
+    expect(within(sheet).getByTestId<HTMLButtonElement>("add-to-another").disabled).toBe(true);
+    expect(within(sheet).getAllByTestId(/^group-/)[0]?.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(within(sheet).getByTestId("add-to-another"));
+    expect(screen.queryByTestId("add-to-group-sheet")).toBeNull();
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await absent("groups-sheet");
+
+    await press("block-toggle");
+    await press("unblock-confirm");
+    await shown("profile-message");
+    await waitFor(() => expect(isDisabled("follow")).toBe(false));
+    expect(isDisabled("add-to-group")).toBe(false);
+  });
+
+  it("is known from the block list the profile opens with", async () => {
+    show();
+    await shown("chats");
+    act(() => backend.setBlockedUsers([bo.accountIdHex]));
+    act(() => navigation.presentProfile(bo.npub));
+    await shown("profile-sheet");
+    await waitFor(() => expect(screen.getByTestId("block-toggle").textContent).toBe("Unblock"));
+    expect(screen.queryByTestId("profile-message")).toBeNull();
+    expect(isDisabled("follow")).toBe(true);
+    expect(isDisabled("add-to-group")).toBe(true);
+  });
+});
+
 describe("the own profile", () => {
   it("is shown, and edited only on request", async () => {
     await openOwn();

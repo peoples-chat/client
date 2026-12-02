@@ -19,6 +19,7 @@ import {
   type IconName,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
+import { useBlockedAccountIds } from "../safety/blockList";
 import { AccountHistoryNotices } from "../safety/HistoryNotices";
 import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
@@ -226,7 +227,9 @@ function useRowContext(scope: ChatScope, rows: PresentedChatRow[]): RowContext {
     const timer = setTimeout(() => setNow(new Date()), Math.max(0, next - Date.now()));
     return () => clearTimeout(timer);
   }, [next]);
-  return { ownAccountIdHex: scope.accountIdHex, now, locale, t };
+  // A direct chat with somebody blocked does not show their last message.
+  const blockedAccountIds = useBlockedAccountIds(scope.scopeId);
+  return { ownAccountIdHex: scope.accountIdHex, now, locale, t, blockedAccountIds };
 }
 
 function useRowActions({

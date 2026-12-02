@@ -1469,6 +1469,7 @@ export const tr: Translation = {
   "safety.blocked": "Engellendi",
   "safety.blocked-users": "Engellenen Kullanıcılar",
   "safety.no-blocked": "Engellenen kullanıcı yok",
+  "safety.you-blocked": "Bu kullanıcıyı engellediniz",
   "safety.report": "Bildir",
   "safety.report-message": "Mesajı Bildir",
   "safety.reason": "Neden",

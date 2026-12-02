@@ -361,3 +361,17 @@ test("the narrow list", async ({ page }, testInfo) => {
   await chat(page, 2).click();
   await expect(page.getByTestId("chat-title")).toHaveText("Familien");
 });
+
+// #941: a direct chat with somebody blocked does not show their last message.
+test("a direct chat with somebody blocked", async ({ page }, testInfo) => {
+  await open(page);
+  await expect(chat(page, 1)).toContainText("Astrid Holm");
+  const peer = (1).toString(16).padStart(64, "0");
+  await page.evaluate(
+    (key) => (window as unknown as { fake: { setBlockedUsers(ids: string[]): void } }).fake.setBlockedUsers([key]),
+    peer,
+  );
+  await expect(chat(page, 1)).toContainText("You blocked this user");
+  await fits(page);
+  await page.screenshot({ path: `evidence/941/chats-blocked-${testInfo.project.name}.png` });
+});

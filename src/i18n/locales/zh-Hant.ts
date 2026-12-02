@@ -1502,6 +1502,7 @@ export const zhHant: Translation = {
   "safety.blocked": "已封鎖",
   "safety.blocked-users": "已封鎖使用者",
   "safety.no-blocked": "沒有已封鎖的使用者",
+  "safety.you-blocked": "你已封鎖此使用者",
   "safety.report": "檢舉",
   "safety.report-message": "檢舉訊息",
   "safety.reason": "原因",

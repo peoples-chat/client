@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatRow.swift (previewPresentation),
 // SelectedChatPresentation.swift, ChatDeparturePresentation.swift, ChatRowStatusPresentation.swift and
 // ChatPreviewRetention.swift in the same folder, Core/MessagePreview.swift (the chat list's previews) and
-// Core/AgentEventPresentation.swift (previewText)
+// Core/AgentEventPresentation.swift (previewText), with ChatsListViewModel.swift (Item.init: a blocked peer's preview) and
+// Core/BlockedUsersModel.swift (showsBlockedPeerPreview)
 // What a row says, from what MDK selected for it.
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
@@ -18,6 +19,8 @@ export interface RowContext {
   now: Date;
   locale: string;
   t: Translate;
+  /** The account's block list, in lower case. */
+  blockedAccountIds: ReadonlySet<string>;
 }
 
 const kinds = { chat: 9, comment: 1111, poll: 1068, agentActivity: 1201, agentOperation: 1202, groupSystem: 1210 };
@@ -115,6 +118,15 @@ export interface Preview {
 
 const plain = (text: string): Preview => ({ prefix: null, text, icon: null });
 
+/**
+ * A direct chat with somebody the user blocked says so in place of their last message: the chat list is the one place
+ * their words would still be shown. A group's row stays the group's.
+ */
+export function showsBlockedPeer({ row, presentation }: PresentedChatRow, blocked: ReadonlySet<string>): boolean {
+  const peer = presentation.peerId?.toLowerCase();
+  return row.conversationKind === "direct" && !!peer && blocked.has(peer);
+}
+
 export function previewOf(chat: PresentedChatRow, context: RowContext): Preview {
   const { t, now, ownAccountIdHex } = context;
   const { row, preview } = chat;
@@ -138,9 +150,10 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
   const message = row.lastMessage;
   if (preview.type === "empty" || !message) return plain(t("chats.no-messages"));
 
-  const text = previewLine(messageText(message, context)) ?? "";
+  const blocked = showsBlockedPeer(chat, context.blockedAccountIds);
+  const text = blocked ? t("safety.you-blocked") : (previewLine(messageText(message, context)) ?? "");
   if (message.kind === kinds.groupSystem) return plain(text || t("chats.membership-updated"));
-  const icon = text ? attachmentIcon(message) : null;
+  const icon = text && !blocked ? attachmentIcon(message) : null;
   if (message.sender === ownAccountIdHex) {
     return text ? { prefix: t("chats.you"), text, icon } : plain(t("chats.you-sent"));
   }

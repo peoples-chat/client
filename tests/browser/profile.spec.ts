@@ -336,3 +336,19 @@ test("New chat leads to the own code and link", async ({ page, context }, testIn
   await page.getByTestId("new-chat-show-code").click();
   await expect(page.getByTestId("share-profile")).toBeVisible();
 });
+
+// #941: the profile of somebody blocked offers what White Noise offers, and nothing else.
+test("somebody blocked", async ({ page }, testInfo) => {
+  await openPerson(page);
+  await expect(page.getByTestId("follow")).toBeEnabled();
+  await expect(page.getByTestId("block-toggle")).toBeEnabled();
+  await page.getByTestId("block-toggle").click();
+  await page.getByTestId("block-confirm").click();
+  await expect(page.getByTestId("block-toggle")).toHaveText("Unblock");
+  await expect(page.getByTestId("profile-message")).toHaveCount(0);
+  await expect(page.getByTestId("follow")).toBeDisabled();
+  await expect(page.getByTestId("add-to-group")).toBeDisabled();
+  await expect(page.getByTestId("nickname")).toBeEnabled();
+  await fits(page);
+  await page.screenshot({ path: `evidence/941/profile-blocked-${testInfo.project.name}.png`, animations: "disabled" });
+});

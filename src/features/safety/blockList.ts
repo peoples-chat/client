@@ -190,6 +190,15 @@ export function useBlockList(scopeId: string): { list: BlockList; state: BlockLi
   return { list, state };
 }
 
+/**
+ * The keys of everybody the account blocked, in lower case, as BlockedUsersModel.blockedAccountIds: what the chat list
+ * and a conversation leave out. The last list stays while it is read again.
+ */
+export function useBlockedAccountIds(scopeId: string): ReadonlySet<string> {
+  const { users } = useBlockList(scopeId).state;
+  return useMemo(() => new Set(users.map(({ publicKey }) => publicKey.toLowerCase())), [users]);
+}
+
 /** Whether there is a team to report to. Asked once for each screen; it is the build's. */
 export function useTeamReporting(): boolean {
   const { commands } = useBackend();

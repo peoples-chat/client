@@ -1502,6 +1502,7 @@ export const ru: Translation = {
   "safety.blocked": "Заблокирован",
   "safety.blocked-users": "Заблокированные пользователи",
   "safety.no-blocked": "Нет заблокированных пользователей",
+  "safety.you-blocked": "Вы заблокировали этого пользователя",
   "safety.report": "Пожаловаться",
   "safety.report-message": "Пожаловаться на сообщение",
   "safety.reason": "Причина",

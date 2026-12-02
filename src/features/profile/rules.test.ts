@@ -108,7 +108,7 @@ describe("a nickname", () => {
     const direct = presented(fakeChat({ title: "Real Name", direct: true, presentation: { peerId: peer } }, 1));
     const named = presented(fakeChat({ title: "Boat", direct: true, presentation: { peerId: peer, titleSource: "group" } }, 1));
     const group = presented(fakeChat({ title: "Family", message: { plaintext: "Hi", sender: peer, senderDisplayName: "Real Name" } }, 1));
-    const context = { ownAccountIdHex: id("a"), now: new Date(), locale: "en", t };
+    const context = { ownAccountIdHex: id("a"), now: new Date(), locale: "en", t, blockedAccountIds: new Set<string>() };
     const mention = { hrp: "npub", bech32: npubOf(peer) } as const;
     const all = () => [
       titleOf(direct, t),

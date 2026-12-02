@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (timeline, emptyTimeline,
-// scrollToBottomButton), TimelinePinnedDate.swift and whitenoise-mac/whitenoise-mac/Views/UnreadMessagesDivider.swift
+// scrollToBottomButton), TimelinePinnedDate.swift and whitenoise-mac/whitenoise-mac/Views/UnreadMessagesDivider.swift, with
+// whitenoise-ios/whitenoise-ios/Conversation/TimelineStore.swift (setBlockedAuthorIds, visibleTimelineItem: blocked authors)
 // The messages of a conversation, in days, with the place the reader is at kept.
 import {
   Component,
@@ -32,6 +33,8 @@ export interface TimelineRow {
   cluster: ClusterPosition;
   /** Everybody the messages refer to, by account id. An absent one is unknown. */
   identities: ReadonlyMap<string, ConversationIdentity>;
+  /** Whom the account blocked, in lower case: a quote of theirs is not shown. */
+  blockedAuthors?: ReadonlySet<string>;
   /** Shows another message, such as the one this one quotes. The down arrow then leads back to this one. */
   showMessage(messageIdHex: string): void;
 }
@@ -49,7 +52,20 @@ export interface TimelineProps {
   empty?: ReactNode;
   /** The messages on the screen, once the opening position is reached, and whether the end is among them. */
   onVisible?: (messageIds: string[], isTail: boolean) => void;
+  /**
+   * Whom the account blocked, in lower case (`useBlockedAccountIds`). Their messages of every kind are left out, in a group
+   * as in a direct chat, and come back on an unblock; nothing is removed from the window.
+   */
+  blockedAuthors?: ReadonlySet<string>;
   ref?: Ref<TimelineHandle>;
+}
+
+const nobody: ReadonlySet<string> = new Set();
+
+/** The messages the reader sees: not those of somebody blocked. */
+export function shownMessages(messages: readonly ConversationMessage[], blocked: ReadonlySet<string>): ConversationMessage[] {
+  if (blocked.size === 0) return [...messages];
+  return messages.filter(({ timeline }) => !blocked.has(timeline.sender.toLowerCase()));
 }
 
 /** The start of today, also after midnight. */
@@ -89,7 +105,7 @@ class KeepPlace extends Component<{ viewport: TimelineViewport; days: DayHeading
 
 export function Timeline({ open, ...props }: TimelineProps) {
   const { conversation, state } = open;
-  if (state.window === null || state.window.messages.length === 0) {
+  if (state.window === null || shownMessages(state.window.messages, props.blockedAuthors ?? nobody).length === 0) {
     return <NoMessages open={open} empty={props.empty} />;
   }
   // Another conversation starts with nothing of this one's place.
@@ -123,13 +139,14 @@ function NoMessages({ open: { conversation, state }, empty }: { open: OpenConver
   );
 }
 
-function Messages({ open, renderMessage, onVisible, ref }: Omit<TimelineProps, "empty">) {
+function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();
   const { locale } = useLanguage();
   const { metrics } = useDensity();
   const today = useToday();
   const { conversation, state } = open;
-  const messages = state.window?.messages ?? [];
+  const all = state.window?.messages;
+  const messages = useMemo(() => shownMessages(all ?? [], blockedAuthors), [all, blockedAuthors]);
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
 
@@ -212,6 +229,7 @@ function Messages({ open, renderMessage, onVisible, ref }: Omit<TimelineProps, "
                         message,
                         cluster,
                         identities: state.window?.identities ?? new Map(),
+                        blockedAuthors,
                         showMessage: (target) => void viewport.showMessage(target, id),
                       })}
                     </div>

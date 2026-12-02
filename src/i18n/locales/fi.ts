@@ -1486,6 +1486,7 @@ export const fi: Translation = {
   "safety.blocked": "Estetty",
   "safety.blocked-users": "Estetyt käyttäjät",
   "safety.no-blocked": "Ei estettyjä käyttäjiä",
+  "safety.you-blocked": "Olet estänyt tämän käyttäjän",
   "safety.report": "Ilmianna",
   "safety.report-message": "Ilmianna viesti",
   "safety.reason": "Syy",

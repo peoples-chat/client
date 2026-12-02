@@ -26,7 +26,7 @@ import { drawnRange, restoredScroll, visibleAnchor, visibleRange } from "./viewp
 const own = "ab".repeat(32);
 const other = "cd".repeat(32);
 const now = new Date(2026, 10, 18, 14, 8);
-const context: RowContext = { ownAccountIdHex: own, now, locale: "en", t };
+const context: RowContext = { ownAccountIdHex: own, now, locale: "en", t, blockedAccountIds: new Set() };
 const preview = (seed: Omit<ChatSeed, "title">) => previewOf(shownChat({ title: "Familien", ...seed }), context);
 const text = (message: Partial<ChatListMessagePreview>) => preview({ direct: true, message }).text;
 
@@ -191,6 +191,40 @@ describe("the preview", () => {
     const sticker = { plaintext: "", sticker: {} as ChatListMessagePreview["sticker"] };
     expect(text(sticker)).toBe("Sticker");
     expect(text({ kind: 1210, plaintext: "{}" })).toBe("Group membership updated");
+  });
+
+  // ChatsListViewModel.Item.init, BlockedUsersModel.showsBlockedPeerPreview and ChatRow.previewPresentation.
+  describe("of a direct chat with somebody blocked", () => {
+    const peer = (1).toString(16).padStart(64, "0");
+    const blocking = { ...context, blockedAccountIds: new Set([peer]) };
+    const shown = (seed: Omit<ChatSeed, "title">) => previewOf(shownChat({ title: "Astrid", ...seed }), blocking);
+
+    it("says so in place of their last message, without its kind", () => {
+      expect(shown({ direct: true, message: "Call me" })).toEqual({ prefix: null, text: "You blocked this user", icon: null });
+      const photo = { plaintext: "The mast", attachmentKind: "photo", attachmentCount: 1 } as const;
+      expect(shown({ direct: true, message: photo })).toEqual({ prefix: null, text: "You blocked this user", icon: null });
+      expect(shown({ direct: true, message: { plaintext: "", deleted: true } }).text).toBe("You blocked this user");
+    });
+
+    it("compares keys in any case", () => {
+      const upper = { ...context, blockedAccountIds: new Set([peer]) };
+      const chat = shownChat({ title: "Astrid", direct: true, message: "Hi", presentation: { peerId: peer.toUpperCase() } });
+      expect(previewOf(chat, upper).text).toBe("You blocked this user");
+    });
+
+    it("leaves a group's row, a person who is not blocked, and what comes before a message", () => {
+      expect(shown({ message: { plaintext: "Dinner?", sender: peer } })).toEqual({ prefix: "Mor", text: "Dinner?", icon: null });
+      expect(previewOf(shownChat({ title: "B", direct: true, message: "Hi" }, 2), blocking).text).toBe("Hi");
+      expect(shown({ direct: true }).text).toBe("No messages yet");
+      const draft = { text: "Sorry", textTruncated: false, attachmentCount: 0, attachmentKind: null };
+      expect(shown({ direct: true, message: "Hi", preview: { type: "draft", draft } }).text).toBe("Draft: Sorry");
+      expect(shown({ direct: true, message: "Hi", row: { selfMembership: "left" } }).text).toBe("You left this chat.");
+    });
+
+    it("keeps the time of the message", () => {
+      const chat = shownChat({ title: "Astrid", direct: true, message: "Hi" });
+      expect(shownMessage(chat, now)).not.toBeNull();
+    });
   });
 });
 

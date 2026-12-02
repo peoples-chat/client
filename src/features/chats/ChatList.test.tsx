@@ -255,6 +255,21 @@ describe("the list", () => {
     await waitFor(async () => expect((await row(1)).textContent).toContain("Message expired"), { timeout: 9000 });
   }, 12_000);
 
+  // ChatsListViewModel.Item.init with BlockedUsersModel.showsBlockedPeerPreview.
+  it("does not show a blocked person's last message in a direct chat, and shows it again when unblocked", async () => {
+    const peer = (1).toString(16).padStart(64, "0");
+    const group = { plaintext: "Dinner on Friday", sender: peer, senderDisplayName: "Astrid" };
+    show([fakeChat({ title: "Astrid", direct: true, message: "Call me tonight" }, 1), fakeChat({ title: "Familien", message: group }, 2)]);
+    expect((await row(1)).textContent).toContain("Call me tonight");
+    act(() => backend.setBlockedUsers([peer]));
+    await waitFor(async () => expect((await row(1)).textContent).toContain("You blocked this user"));
+    expect((await row(1)).textContent).not.toContain("Call me tonight");
+    // A group stays the group's.
+    expect((await row(2)).textContent).toContain("Dinner on Friday");
+    act(() => backend.setBlockedUsers([]));
+    await waitFor(async () => expect((await row(1)).textContent).toContain("Call me tonight"));
+  });
+
   it("is of the active account", async () => {
     show(designChats(), { accounts: [self, account(1)] });
     await row(1);

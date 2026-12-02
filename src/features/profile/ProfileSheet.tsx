@@ -21,6 +21,7 @@ import { personLines, profileName, usableName } from "../people/identity";
 import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
 import { BlockUserSection } from "../safety/Block";
+import { useBlockList } from "../safety/blockList";
 import { AddToGroupRow, GroupsInCommonRow } from "./Groups";
 import { Identity } from "./Identity";
 import { currentNicknameOwner, nicknameOf, setNickname, useNicknames } from "./nicknames";
@@ -90,6 +91,9 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
   const { address, verified } = useDeclaredAddress(id, person.profile?.nip05);
   const about = multilineText(person.profile?.about ?? "");
   const isSelf = id.toLowerCase() === own.toLowerCase();
+  // As White Noise: once the list came. A blocked person is not offered a chat, a group or a follow; the rows stay.
+  const blocks = useBlockList(scopeId);
+  const blocked = !isSelf && blocks.state.loaded && blocks.list.isBlocked(id);
 
   const openChat = useCallback(
     (groupIdHex: string) => {
@@ -117,7 +121,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
         address={address}
         verified={verified}
       />
-      {!isSelf && (
+      {!isSelf && !blocked && (
         <div className="profile-buttons">
           <button
             type="button"
@@ -147,7 +151,16 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
           {about}
         </p>
       )}
-      {!isSelf && <PersonActions scopeId={scopeId} member={member} name={title} published={published} onOpenChat={openChat} />}
+      {!isSelf && (
+        <PersonActions
+          scopeId={scopeId}
+          member={member}
+          name={title}
+          published={published}
+          blocked={blocked}
+          onOpenChat={openChat}
+        />
+      )}
       {chat.chooser && <ConversationChooser chooser={chat.chooser} chat={chat} />}
     </>
   );
@@ -158,28 +171,31 @@ function PersonActions({
   member,
   name,
   published,
+  blocked,
   onOpenChat,
 }: {
   scopeId: string;
   member: MemberRef;
   name: string;
   published: string | null;
+  blocked: boolean;
   onOpenChat: (groupIdHex: string) => void;
 }) {
   const t = useT();
   const groups = useGroupsWith(scopeId, member.memberRef);
+  const row = { groups, scopeId, member, name, blocked };
   return (
     <section aria-label={t("profile.actions")}>
       <NicknameRow accountIdHex={member.accountIdHex} published={published} />
-      <GroupsInCommonRow groups={groups} scopeId={scopeId} member={member} name={name} onOpenChat={onOpenChat} />
-      <AddToGroupRow groups={groups} scopeId={scopeId} member={member} name={name} />
-      <FollowRow scopeId={scopeId} accountIdHex={member.accountIdHex} />
+      <GroupsInCommonRow {...row} onOpenChat={onOpenChat} />
+      <AddToGroupRow {...row} />
+      <FollowRow scopeId={scopeId} accountIdHex={member.accountIdHex} blocked={blocked} />
       <BlockUserSection scopeId={scopeId} accountIdHex={member.accountIdHex} />
     </section>
   );
 }
 
-function FollowRow({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: string }) {
+function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accountIdHex: string; blocked: boolean }) {
   const t = useT();
   const { accounts } = useSession();
   // For one of this device's own accounts the row is there, and does nothing.
@@ -192,7 +208,7 @@ function FollowRow({ scopeId, accountIdHex }: { scopeId: string; accountIdHex: s
       icon={follow.isFollowing ? "user" : "user-plus"}
       label={label}
       trailing={busy && <Spinner />}
-      disabled={!allowed || follow.loading || (follow.isFollowing === null && !follow.failed)}
+      disabled={blocked || !allowed || follow.loading || (follow.isFollowing === null && !follow.failed)}
       data-testid="follow"
       onClick={follow.failed ? follow.reload : follow.toggle}
     />

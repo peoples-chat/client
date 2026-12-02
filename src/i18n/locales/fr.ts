@@ -1502,6 +1502,7 @@ export const fr: Translation = {
   "safety.blocked": "Bloqué",
   "safety.blocked-users": "Utilisateurs bloqués",
   "safety.no-blocked": "Aucun utilisateur bloqué",
+  "safety.you-blocked": "Vous avez bloqué cet utilisateur",
   "safety.report": "Signaler",
   "safety.report-message": "Signaler le message",
   "safety.reason": "Motif",

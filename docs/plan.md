@@ -217,7 +217,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#940** The app follows account events
   <br>frontend, M; needs nothing
-- [ ] **#941** Blocked people are treated as blocked
+- [x] **#941** Blocked people are treated as blocked
   <br>frontend, M; needs nothing
 - [ ] **#942** Remove an account on this device, and a real erase
   <br>rust-core, M; needs nothing

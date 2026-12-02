@@ -30,6 +30,8 @@ export const safety = {
   "blocked-users": "Blocked Users",
   "no-blocked": "No blocked users",
   "unblock-of": "Unblock {name}",
+  /** A direct chat's row, in place of the blocked person's last message. */
+  "you-blocked": "You blocked this user",
   // Reports
   report: "Report",
   "report-message": "Report Message",

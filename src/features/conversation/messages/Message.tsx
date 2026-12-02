@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: MessageBubble.swift, ChatSurfacePresentation.swift
-// (MessageMetadataFooter, MessageFailureNotice), GroupSystemEventRow.swift and AgentEventRow.swift. Drawn as m-chat and
-// m-group-chat.
+// (MessageMetadataFooter, MessageFailureNotice), GroupSystemEventRow.swift, AgentEventRow.swift and TimelineStore.swift
+// (replyPreview: no quote of somebody blocked). Drawn as m-chat and m-group-chat.
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
 import type { TimelineMessageRecord } from "../../../backend/backend";
@@ -110,6 +110,7 @@ function Bubble({
   message,
   cluster,
   identities,
+  blockedAuthors,
   showMessage,
   ownAccountIdHex,
   group,
@@ -126,7 +127,9 @@ function Bubble({
   if (kind === "agentActivity" && !agent && !row.deleted) return null;
 
   const name = nameOf(row.sender, identities, t);
-  const quote = row.deleted ? null : quoteOf(row, identities, markdown.context, t, loaded);
+  // As TimelineStore.replyPreview: a reply to somebody blocked stays, without their words.
+  const quotesBlocked = !!row.replyPreview && !!blockedAuthors?.has(row.replyPreview.sender.toLowerCase());
+  const quote = row.deleted || quotesBlocked ? null : quoteOf(row, identities, markdown.context, t, loaded);
   const reactions = row.deleted ? null : message.references.reactions;
   const failed = state === "failed" && !row.deleted;
   const onFailed = failed ? actions.showFailed : undefined;

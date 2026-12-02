@@ -1502,6 +1502,7 @@ export const zhHans: Translation = {
   "safety.blocked": "已屏蔽",
   "safety.blocked-users": "已屏蔽用户",
   "safety.no-blocked": "没有已屏蔽的用户",
+  "safety.you-blocked": "你已屏蔽此用户",
   "safety.report": "举报",
   "safety.report-message": "举报消息",
   "safety.reason": "原因",
