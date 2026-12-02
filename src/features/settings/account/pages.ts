@@ -7,6 +7,7 @@ import { QuarantinedGroupsPage } from "../../groups/lifecycle/QuarantinedGroupsP
 import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
+import { systemSettingsPages } from "../system/pages";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearancePage";
 
@@ -26,4 +27,5 @@ export const settingsPages: SettingsPage[] = [
   { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: "quarantined", icon: "shield-check", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
+  ...systemSettingsPages,
 ];

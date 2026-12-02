@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The system settings at both widths, light and dark: relays, key packages, notifications, chats and storage, diagnostics
+// and developer tools, with their loading, empty and failed states.
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+
+declare global {
+  interface Window {
+    chats: Record<string, string>;
+  }
+}
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/248/${name}-${project.name}.png`, animations: "disabled" });
+
+test.use({ timezoneId: "UTC", locale: "en-US" });
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+/** Nothing sticks out of the screen, or of the sheet that is open. */
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll(".ui-modal-body, .settings-pane")].every((box) => box.scrollWidth <= box.clientWidth),
+    ),
+  ).toBe(true);
+}
+
+type Command = Parameters<Window["fake"]["calls"]>[0];
+const calls = (page: Page, name: Command) => page.evaluate((command) => window.fake.calls(command), name);
+const toast = (page: Page) => page.getByTestId("toast");
+
+async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
+  await page.goto(`/tests/browser/system-settings/index.html?${search}`);
+  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(`settings-${id}`).click();
+  await expect(page.getByTestId(`page-${id}`)).toBeVisible();
+}
+
+test.describe("relays", () => {
+  test("both lists, adding, a refused address, and the last relay", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "relays");
+    const nip65 = page.getByTestId("relays-nip65");
+    await expect(nip65.getByTestId("relay-row")).toHaveCount(3);
+    await expect(page.getByTestId("relays-inbox").getByTestId("relay-row")).toHaveCount(2);
+    await expect(page.getByTestId("page-relays")).toContainText("All relay lists are published.");
+    await fits(page);
+    await shot(page, "relays", testInfo);
+
+    // The sheet adds only an address that is new and could be a relay's.
+    await page.getByTestId("add-relay-nip65").click();
+    const sheet = page.getByTestId("add-relay-sheet");
+    await expect(sheet.getByTestId("relay-url")).toBeFocused();
+    await expect(sheet.getByTestId("add-relay")).toBeDisabled();
+    await sheet.getByTestId("relay-url").fill("wss://relay.one.example");
+    await expect(sheet.getByTestId("add-relay")).toBeDisabled();
+    await sheet.getByTestId("relay-url").fill("wss://relay.four.example");
+    await fits(page);
+    await shot(page, "relays-add", testInfo);
+    await sheet.getByTestId("add-relay").click();
+    await expect(toast(page)).toContainText("Relay lists updated");
+    await expect(nip65.getByTestId("relay-row")).toHaveCount(4);
+    expect((await calls(page, "setAccountNip65Relays")).at(-1)?.[1]).toContain("wss://relay.four.example");
+
+    // The back end says it is retired: nothing is published.
+    await page.getByTestId("add-relay-inbox").click();
+    await page.getByTestId("relay-url").fill("wss://relay.retired.example");
+    await page.getByTestId("add-relay").click();
+    await expect(toast(page)).toContainText("wss://relay.retired.example is a retired relay.");
+    expect(await calls(page, "setAccountInboxRelays")).toEqual([]);
+
+    // The last relay of a list stays.
+    const inbox = page.getByTestId("relays-inbox");
+    await inbox.getByTestId("remove-relay").first().click();
+    await expect(inbox.getByTestId("relay-row")).toHaveCount(1);
+    await inbox.getByTestId("remove-relay").click();
+    await expect(inbox.getByTestId("keep-one")).toHaveText("Keep at least one relay.");
+    await expect(inbox.getByTestId("relay-row")).toHaveCount(1);
+    await fits(page);
+    await shot(page, "relays-keep-one", testInfo);
+  });
+
+  test("the published lists open by the keyboard", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "relays");
+    const published = page.getByTestId("published-inbox");
+    await published.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(published).toHaveAttribute("open", "");
+    await expect(published.getByRole("listitem")).toHaveCount(2);
+  });
+
+  test("loading, and lists that cannot be read", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "relays", "hold=accountRelayLists");
+    await expect(page.getByTestId("page-relays").getByRole("status")).toContainText("Loading relays");
+    await shot(page, "relays-loading", testInfo);
+
+    await openPage(page, testInfo, "relays", "fail=accountRelayLists:RuntimeBusy");
+    await expect(page.getByTestId("page-relays")).toContainText("Couldn't load this screen");
+    await expect(page.getByTestId("retry")).toHaveText("Retry");
+    await fits(page);
+    await shot(page, "relays-failed", testInfo);
+  });
+});
+
+test.describe("developer tools and key packages", () => {
+  test("off, on, and the key packages", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "developer");
+    await expect(page.getByTestId("developer-mode")).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("open-key-packages")).toHaveCount(0);
+    await fits(page);
+    await shot(page, "developer-off", testInfo);
+
+    await page.getByTestId("developer-mode").click();
+    await expect(page.getByTestId("exporter-summary")).toHaveText(
+      "Usage: Unavailable in this build. Diagnostics: Unavailable in this build.",
+    );
+    await expect(page.getByTestId("relay-health")).toContainText("Connected");
+    await fits(page);
+    await shot(page, "developer-on", testInfo);
+
+    await page.getByTestId("open-key-packages").click();
+    await expect(page.getByTestId("subpage-key-packages").getByRole("heading", { name: "Key Packages" })).toBeFocused();
+    await expect(page.getByTestId("current-key-package")).toBeVisible();
+    await expect(page.getByTestId("history-event")).toHaveCount(1);
+    await page.getByTestId("publish-key-package").click();
+    await expect(toast(page)).toContainText("New key package published");
+    await expect(page.getByTestId("history-event")).toHaveCount(2);
+    await expect(page.getByTestId("history-event").first()).toContainText("Current");
+    await expect(page.getByTestId("history-event").nth(1)).toContainText("Superseded");
+    await fits(page);
+    await shot(page, "key-packages", testInfo);
+
+    await page.getByTestId("subpage-back").click();
+    await expect(page.getByTestId("developer-mode")).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("other key packages on the relays, and deleting one", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "developer", "developer&packages");
+    await page.getByTestId("open-key-packages").click();
+    const others = page.getByTestId("other-key-package");
+    await expect(others).toHaveCount(2);
+    await expect(others.first()).toContainText("Retained on this device");
+    await expect(others.nth(1)).toContainText("Observed on relays");
+    await expect(others.first().getByTestId("delete-key-package")).toHaveAccessibleName(/^Delete key package bbbbbbbb…bbbbbb$/);
+    await fits(page);
+    await shot(page, "key-packages-others", testInfo);
+    await others.first().getByTestId("delete-key-package").click();
+    await expect(toast(page)).toContainText("Key package deleted");
+    const [deleted] = await calls(page, "deleteAccountKeyPackage");
+    expect(deleted?.[1]).toBe("b".repeat(64));
+    expect(deleted?.[2]).toEqual(["wss://relay.one.example", "wss://relay.two.example"]);
+  });
+
+  test("key packages loading, and failing", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "developer", "developer&hold=localAccountKeyPackages");
+    await page.getByTestId("open-key-packages").click();
+    await expect(page.getByTestId("key-packages").getByRole("status")).toContainText("Loading key packages");
+    await shot(page, "key-packages-loading", testInfo);
+
+    await openPage(page, testInfo, "developer", "developer&fail=localAccountKeyPackages:RuntimeBusy");
+    await page.getByTestId("open-key-packages").click();
+    await expect(page.getByTestId("key-packages")).toContainText("Couldn't load this screen");
+    await fits(page);
+    await shot(page, "key-packages-failed", testInfo);
+  });
+});
+
+test.describe("notifications", () => {
+  test("the profile's switch, and the device's preview and mentions", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "notifications");
+    await expect(page.getByTestId("local-notifications")).toHaveAttribute("aria-checked", "true");
+    // Nothing is revealed until the user asks for more.
+    await expect(page.getByTestId("preview-mode").getByRole("radio", { name: "Generic" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(page.getByTestId("preview-example")).toHaveText("New encrypted message");
+    await expect(page.getByTestId("mentions-in-muted")).toHaveAttribute("aria-checked", "true");
+    await fits(page);
+    await shot(page, "notifications", testInfo);
+
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).click();
+    await expect(page.getByTestId("preview-example")).toHaveText("Mom sent a message");
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).press("ArrowUp");
+    await expect(page.getByTestId("preview-example")).toHaveText("Mom: Good morning!");
+
+    // Off for the profile: the device's choices shape nothing, so they rest.
+    await page.getByTestId("local-notifications").click();
+    await expect(page.getByTestId("local-notifications")).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("preview-mode").getByRole("radio").first()).toBeDisabled();
+    await expect(page.getByTestId("mentions-in-muted")).toBeDisabled();
+    await fits(page);
+    await shot(page, "notifications-off", testInfo);
+
+    // The device's choice outlives the page.
+    await page.reload();
+    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+    await page.getByTestId("settings-notifications").click();
+    await expect(page.getByTestId("preview-example")).toHaveText("Mom: Good morning!");
+  });
+
+  test("loading, and settings that cannot be read", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "notifications", "hold=notificationSettings");
+    await expect(page.getByTestId("page-notifications").getByRole("status").first()).toBeVisible();
+    await shot(page, "notifications-loading", testInfo);
+
+    await openPage(page, testInfo, "notifications", "fail=notificationSettings:RuntimeBusy");
+    await expect(page.getByTestId("page-notifications")).toContainText("Couldn't load notification settings");
+    await expect(page.getByTestId("local-notifications")).toBeDisabled();
+    await fits(page);
+    await shot(page, "notifications-failed", testInfo);
+  });
+});
+
+test.describe("chats and storage", () => {
+  test("auto-download, its levels, and resetting them", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "storage");
+    await expect(page.getByTestId("auto-download-image")).toContainText("Wi-Fi and Cellular");
+    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi Only");
+    await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
+    await expect(page.getByTestId("remote-gifs")).toHaveAttribute("aria-checked", "false");
+    await fits(page);
+    await shot(page, "storage", testInfo);
+
+    await page.getByTestId("auto-download-video").click();
+    const levels = page.getByTestId("auto-download-levels");
+    await expect(levels).toContainText(
+      "Choose when videos download automatically. Wi-Fi Only excludes personal hotspots and connections using Low Data Mode.",
+    );
+    await levels.getByRole("radio", { name: "Never" }).click();
+    await expect(levels.getByRole("radio", { name: "Never" })).toHaveAttribute("aria-checked", "true");
+    await fits(page);
+    await shot(page, "storage-levels", testInfo);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("auto-download-video")).toContainText("Never");
+    expect(await calls(page, "setMediaAutoDownload")).toEqual([[expect.any(String), "video", "never"]]);
+
+    await page.getByTestId("reset-auto-download").click();
+    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi Only");
+    await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
+
+    await page.getByTestId("remote-gifs").click();
+    expect(await page.evaluate(() => localStorage.getItem("media.automaticallyLoadRemoteGIFs"))).toBe("true");
+  });
+
+  test("manage storage: figures, chats, a chat, the largest, removing", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "storage", "storage");
+    await page.getByTestId("manage-storage-row").click();
+    const manage = page.getByTestId("manage-storage");
+    await expect(manage.getByTestId("usage-attachments")).toContainText("4 attachments");
+    await expect(manage.getByTestId("usage-unused")).toContainText("Unused Database Space");
+    await expect(manage.getByTestId("storage-chat")).toHaveCount(2);
+    await expect(manage.getByTestId("storage-chat").first()).toContainText("Weekend trip");
+    await fits(page);
+    await shot(page, "manage-storage", testInfo);
+
+    // A shorter time asks first, and says what it removed.
+    await manage.getByTestId("keep-media").getByRole("radio", { name: "30 Days" }).click();
+    const keep = page.getByTestId("keep-confirm");
+    await expect(keep).toContainText("Keep Media for 30 Days?");
+    await fits(page);
+    await shot(page, "manage-storage-keep", testInfo);
+    await keep.getByTestId("confirm").click();
+    await expect(toast(page)).toContainText("Removed 2 attachments");
+    await expect(manage.getByTestId("storage-chat")).toHaveCount(2);
+
+    // Longer again: no question, and nothing to say.
+    await manage.getByTestId("keep-media").getByRole("radio", { name: "Forever" }).click();
+    await expect(page.getByTestId("keep-confirm")).toHaveCount(0);
+    await expect(manage.getByTestId("keep-media").getByRole("radio", { name: "Forever" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+
+    await manage.getByTestId("largest-attachments").click();
+    await expect(page.getByTestId("attachment-row")).toHaveCount(2);
+    await expect(page.getByTestId("attachment-row").first()).toContainText("Trailhead.mov");
+    await expect(page.getByTestId("attachment-row").first()).toContainText("Weekend trip");
+    await fits(page);
+    await shot(page, "largest-attachments", testInfo);
+    await page.getByTestId("subpage-back").click();
+
+    await manage.getByTestId("storage-chat").first().click();
+    const chat = page.getByTestId("chat-storage");
+    await expect(page.getByTestId("subpage-chat").getByRole("heading", { name: "Weekend trip" })).toBeVisible();
+    await expect(chat.getByTestId("attachment-row")).toHaveCount(1);
+    await fits(page);
+    await shot(page, "chat-storage", testInfo);
+    await chat.getByTestId("remove-all").click();
+    await expect(page.getByTestId("remove-all-confirm")).toContainText("Remove all attachments in “Weekend trip”?");
+    await page.getByTestId("confirm").click();
+    await expect(chat.getByTestId("no-attachments")).toHaveText("No downloaded attachments");
+    expect(await calls(page, "removeChatAttachments")).toHaveLength(1);
+  });
+
+  test("removing older attachments names the day", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "storage", "storage");
+    await page.getByTestId("manage-storage-row").click();
+    await page.getByTestId("remove-older").click();
+    await page.getByTestId("older-oneMonth").click();
+    const confirm = page.getByTestId("remove-older-confirm");
+    await expect(confirm).toContainText(
+      "Attachments received before February 2, 2026 are removed from this device in every chat.",
+    );
+    await fits(page);
+    await shot(page, "remove-older", testInfo);
+    await confirm.getByTestId("confirm").click();
+    await expect(page.getByTestId("storage-chat")).toHaveCount(2);
+    const [removal] = await calls(page, "removeAttachmentsOlderThan");
+    expect(removal?.[1]).toBe(Date.UTC(2026, 1, 2) / 1000);
+    expect(removal?.[2]).toBeNull();
+  });
+
+  test("an empty profile, a paused move, loading and failing", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "storage");
+    await page.getByTestId("manage-storage-row").click();
+    await expect(page.getByTestId("no-chats")).toHaveText("No downloaded attachments");
+    await expect(page.getByTestId("clear-cache")).toBeDisabled();
+    await fits(page);
+    await shot(page, "manage-storage-empty", testInfo);
+
+    await openPage(page, testInfo, "storage", "storage&migration=paused");
+    await page.getByTestId("manage-storage-row").click();
+    await expect(page.getByTestId("migration-notice")).toContainText("Attachment Storage Update Paused");
+    await expect(page.getByTestId("migration-notice")).toContainText("Needs 640 MB free");
+    await fits(page);
+    await shot(page, "manage-storage-paused", testInfo);
+
+    await openPage(page, testInfo, "storage", "hold=attachmentStorageUsage");
+    await page.getByTestId("manage-storage-row").click();
+    await expect(page.getByTestId("manage-storage").getByRole("status").first()).toBeVisible();
+    await shot(page, "manage-storage-loading", testInfo);
+
+    await openPage(page, testInfo, "storage", "fail=attachmentStorageUsage:RuntimeBusy&fail=attachmentStorageByChat:RuntimeBusy");
+    await page.getByTestId("manage-storage-row").click();
+    await expect(page.getByTestId("manage-storage")).toContainText("Couldn't load storage usage");
+    await expect(page.getByTestId("manage-storage")).toContainText("Couldn't load chats");
+    await fits(page);
+    await shot(page, "manage-storage-failed", testInfo);
+  });
+});
+
+test.describe("diagnostics", () => {
+  test("the question, the answer, and what is shared", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "diagnostics");
+    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("sharing-unavailable")).toHaveCount(0);
+    await fits(page);
+    await shot(page, "diagnostics", testInfo);
+
+    await page.getByTestId("share-usage").click();
+    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("sharing-unavailable")).toHaveText(
+      "Usage and performance sharing isn’t available in this build. Your preference is saved.",
+    );
+    expect(await calls(page, "setUsageDiagnosticsConsent")).toEqual([[true]]);
+    await fits(page);
+    await shot(page, "diagnostics-on", testInfo);
+
+    await page.getByTestId("whats-shared").click();
+    await expect(page.getByTestId("sharing-details")).toContainText("Usage and telemetry");
+    await fits(page);
+    await shot(page, "diagnostics-details", testInfo);
+  });
+
+  test("loading, and an answer that cannot be read or saved", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "diagnostics", "hold=usageDiagnosticsSettings");
+    await expect(page.getByTestId("page-diagnostics").getByRole("status")).toBeVisible();
+    await shot(page, "diagnostics-loading", testInfo);
+
+    await openPage(page, testInfo, "diagnostics", "fail=usageDiagnosticsSettings:RuntimeBusy");
+    await expect(page.getByTestId("page-diagnostics")).toContainText("Couldn’t load sharing settings. Try again.");
+    await expect(page.getByTestId("share-usage")).toBeDisabled();
+    await fits(page);
+    await shot(page, "diagnostics-failed", testInfo);
+
+    await openPage(page, testInfo, "diagnostics", "fail=setUsageDiagnosticsConsent:RuntimeBusy");
+    await page.getByTestId("share-usage").click();
+    await expect(page.getByTestId("page-diagnostics")).toContainText(
+      "Couldn’t save sharing settings. Your change was not confirmed. Try again.",
+    );
+    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
+  });
+});

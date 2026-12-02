@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift,
+// NotificationSettingsViewModel.swift, NotificationPreviewRows.swift and NotificationPreviewModeLabels.swift;
+// whitenoise-ios/Shared/NotificationPreviewStore.swift and MutedChatMentionsStore.swift. Layout: m-notifications
+// The account's choice of notifications on this device, and the device's choices for every account. This build has no push
+// (docs/push.md), so Native Push and its developer rows are not offered.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSession } from "../../../app/context";
+import { deviceStorage } from "../../../app/session";
+import type { NotificationSettings } from "../../../backend/backend";
+import { useBackend } from "../../../backend/context";
+import { useT } from "../../../i18n";
+import { pushErrorMessage } from "../../push/push";
+import { Icon, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
+import {
+  mentionsBreakThroughMute,
+  mentionsKey,
+  type PreviewMode,
+  previewExample,
+  previewMode,
+  previewModeKey,
+  previewModes,
+} from "./rules";
+import { RetryRow } from "./Subpage";
+import "./system.css";
+
+/** The settings, or the error the command answered, thrown as it is: push's errors have their own text. */
+async function answered<Data>(call: Promise<{ status: "ok"; data: Data } | { status: "error"; error: unknown }>) {
+  const answer = await call;
+  if (answer.status === "error") throw answer.error;
+  return answer.data;
+}
+
+export function NotificationsPage() {
+  const { activeAccountRef } = useSession();
+  return <Notifications key={activeAccountRef ?? ""} accountRef={activeAccountRef} />;
+}
+
+function Notifications({ accountRef }: { accountRef: string | null }) {
+  const t = useT();
+  const { commands } = useBackend();
+  const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState<unknown>(null);
+  const [mode, setMode] = useState<PreviewMode>(() => previewMode());
+  const [mentions, setMentions] = useState(() => mentionsBreakThroughMute());
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+    };
+  }, []);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    // The device's choices can have been changed from another window.
+    setMode(previewMode());
+    setMentions(mentionsBreakThroughMute());
+    try {
+      const loaded = accountRef === null ? null : await answered(commands.notificationSettings(accountRef));
+      if (current.current) setSettings(loaded);
+    } catch {
+      if (current.current) setSettings(null);
+    } finally {
+      if (current.current) setLoading(false);
+    }
+  }, [commands, accountRef]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  async function setLocal(enabled: boolean) {
+    if (accountRef === null || saving) return;
+    setSaving(true);
+    setActionError(null);
+    try {
+      const saved = await answered(commands.setLocalNotificationsEnabled(accountRef, enabled));
+      if (current.current) setSettings(saved);
+    } catch (error) {
+      if (current.current) setActionError(error);
+    } finally {
+      if (current.current) setSaving(false);
+    }
+  }
+
+  /** What is shown is what was stored: storage that keeps nothing keeps showing the choice still in force. */
+  function choosePreview(next: PreviewMode) {
+    const storage = deviceStorage();
+    storage.setItem(previewModeKey, next);
+    setMode(previewMode(storage));
+  }
+
+  function chooseMentions(next: boolean) {
+    const storage = deviceStorage();
+    storage.setItem(mentionsKey, String(next));
+    setMentions(mentionsBreakThroughMute(storage));
+  }
+
+  // The device's choices only shape notifications this device shows.
+  const deviceControls = settings?.localNotificationsEnabled === true;
+
+  return (
+    <div className="system-page" data-testid="notifications" aria-busy={loading || saving}>
+      {loading && settings === null ? (
+        <LoadingState />
+      ) : (
+        settings === null && (
+          <RetryRow
+            message={t("systemSettings.could-not-load-notifications")}
+            label={t("systemSettings.retry")}
+            onRetry={() => void reload()}
+          />
+        )
+      )}
+
+      <SectionHeading>{t("systemSettings.current-profile")}</SectionHeading>
+      <SwitchRow
+        label={t("systemSettings.local-notifications")}
+        subtitle={t("systemSettings.local-notifications-hint")}
+        checked={settings?.localNotificationsEnabled ?? false}
+        disabled={settings === null || saving}
+        data-testid="local-notifications"
+        onChange={(enabled) => void setLocal(enabled)}
+      />
+      {actionError !== null && (
+        <p className="system-error" role="alert" data-testid="local-notifications-error">
+          <Icon name="info" size={16} />
+          {pushErrorMessage(actionError, "apns")}
+        </p>
+      )}
+
+      <SectionHeading>{t("systemSettings.all-profiles")}</SectionHeading>
+      <div className="system-label">
+        <span>{t("systemSettings.notification-preview")}</span>
+        <span className="system-small system-muted">{t("systemSettings.notification-preview-hint")}</span>
+      </div>
+      <RadioGroup
+        label={t("systemSettings.notification-preview")}
+        value={mode}
+        options={previewModes.map((value) => ({ value, label: t(`systemSettings.preview-${value}`) }))}
+        disabled={!deviceControls}
+        onChange={choosePreview}
+        data-testid="preview-mode"
+      />
+      <p
+        className={deviceControls ? "system-example" : "system-example system-disabled"}
+        aria-label={t("systemSettings.example-label", { text: previewExample(mode, t) })}
+        data-testid="preview-example"
+      >
+        <Icon name="bell" size={18} />
+        <span aria-hidden="true">{previewExample(mode, t)}</span>
+      </p>
+
+      <SwitchRow
+        label={t("systemSettings.mentions-in-muted")}
+        subtitle={t("systemSettings.mentions-in-muted-hint")}
+        checked={mentions}
+        disabled={!deviceControls}
+        data-testid="mentions-in-muted"
+        onChange={chooseMentions}
+      />
+    </div>
+  );
+}

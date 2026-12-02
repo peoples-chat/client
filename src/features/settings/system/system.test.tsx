@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The system settings over the fake back end. After whitenoise-ios: RelaysViewModelTests, KeyPackagesViewModelTests,
+// NotificationSettingsViewModelTests, DeviceDiagnosticsConsentTests.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { App } from "../../../app/App";
+import type { CommandError } from "../../../backend/backend";
+import { BackendProvider } from "../../../backend/context";
+import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
+import { setLanguage } from "../../../i18n";
+import { translations } from "../../../i18n/language";
+import { toasts } from "../../../ui";
+import { SignUpProvider } from "../../onboarding/context";
+import { createFakeIdentityService } from "../../onboarding/fakeService";
+import { createSignUp } from "../../onboarding/signUp";
+import { backendAccounts } from "../account/rules";
+
+const names = ["Emil Dahl", "Astrid Holm"];
+const busy = { code: "RuntimeBusy" } as CommandError;
+
+async function open(page: string, { backend = createFakeBackend(), accounts = 1 } = {}) {
+  backend.setAccounts(
+    names
+      .slice(0, accounts)
+      .map((name, index) => fakeAccount(fakePeople[index]?.accountIdHex ?? "", fakePeople[index]?.npub ?? "", name)),
+  );
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <App accounts={backendAccounts(backend)} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+  fireEvent.click(await screen.findByTestId("rail-settings"));
+  fireEvent.click(await screen.findByTestId(`settings-${page}`));
+  return backend;
+}
+
+const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+const toastText = async () => (await screen.findByTestId("toast")).textContent;
+const disabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
+const checked = (element: HTMLElement) => element.getAttribute("aria-checked");
+
+beforeEach(() => {
+  localStorage.clear();
+  window.innerWidth = 1280;
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => toasts.dismiss());
+  act(() => setLanguage("system"));
+  delete translations.de;
+});
+
+describe("relays", () => {
+  it("publishes one list with the back end's spelling, and says so", async () => {
+    const backend = await open("relays");
+    await screen.findByTestId("relays");
+    press("add-relay-inbox");
+    fireEvent.change(screen.getByTestId("relay-url"), { target: { value: " wss://Relay.Four.example/ " } });
+    press("add-relay");
+    expect(await toastText()).toContain("Relay lists updated");
+    expect(backend.calls("setAccountInboxRelays")[0]?.[1]).toEqual([
+      "wss://relay.one.example",
+      "wss://relay.two.example",
+      "wss://relay.four.example",
+    ]);
+    expect(backend.calls("setAccountNip65Relays")).toEqual([]);
+    expect(within(screen.getByTestId("relays-inbox")).getAllByTestId("relay-row")).toHaveLength(3);
+  });
+
+  it("says why a publication failed, and keeps the list", async () => {
+    const backend = await open("relays");
+    await screen.findByTestId("relays");
+    backend.fail("setAccountNip65Relays", busy);
+    const reads = backend.calls("accountRelayLists").length;
+    const [first] = within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay");
+    if (first) fireEvent.click(first);
+    expect(await toastText()).toContain("Relay update failed");
+    expect(within(screen.getByTestId("relays-nip65")).getAllByTestId("relay-row")).toHaveLength(3);
+    // A relay may have the change: the lists are read again.
+    await waitFor(() => expect(backend.calls("accountRelayLists").length).toBeGreaterThan(reads));
+  });
+
+  it("refuses a second change while one is published", async () => {
+    const backend = await open("relays");
+    await screen.findByTestId("relays");
+    const gate = backend.hold("setAccountNip65Relays");
+    const [first] = within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay");
+    if (first) fireEvent.click(first);
+    await waitFor(() => expect(disabled(screen.getByTestId("add-relay-inbox"))).toBe(true));
+    for (const button of screen.getAllByTestId("remove-relay")) expect(disabled(button)).toBe(true);
+    gate.release();
+    await waitFor(() => expect(within(screen.getByTestId("relays-nip65")).getAllByTestId("relay-row")).toHaveLength(2));
+    expect(backend.calls("setAccountNip65Relays")).toHaveLength(1);
+  });
+
+  it("says which lists are missing", async () => {
+    const backend = createFakeBackend();
+    const read = backend.commands.accountRelayLists;
+    backend.commands.accountRelayLists = async (scopeId) => {
+      const answer = await read(scopeId);
+      if (answer.status !== "ok") return answer;
+      const inbox = { kind: 10050, relays: [] };
+      return { status: "ok", data: { ...answer.data, complete: false, missing: ["inbox"], inbox } };
+    };
+    await open("relays", { backend });
+    expect(await screen.findByText("Missing: Inbox. Add a relay to publish them.")).toBeTruthy();
+    expect(within(screen.getByTestId("relays-inbox")).getByText("No relays published")).toBeTruthy();
+    expect(within(screen.getByTestId("published-inbox")).getByText("Not published")).toBeTruthy();
+  });
+});
+
+describe("key packages", () => {
+  async function openKeyPackages(backend = createFakeBackend()) {
+    await open("developer", { backend });
+    press("developer-mode");
+    fireEvent.click(await screen.findByTestId("open-key-packages"));
+    await screen.findByTestId("key-packages");
+    return backend;
+  }
+
+  it("keeps the current one when the history cannot be read, and says why", async () => {
+    const backend = createFakeBackend();
+    backend.fail("accountKeyPackageRelayEvents", busy);
+    await openKeyPackages(backend);
+    expect(await screen.findByTestId("current-key-package")).toBeTruthy();
+    expect((await screen.findByTestId("history-error")).textContent).toMatch(/\S/);
+  });
+
+  it("asks the relays again on Refresh", async () => {
+    const backend = await openKeyPackages();
+    await screen.findByTestId("current-key-package");
+    expect(backend.calls("refreshAccountKeyPackages")).toEqual([]);
+    await waitFor(() => expect(screen.queryByTestId("refresh-key-packages")).not.toBeNull());
+    press("refresh-key-packages");
+    await waitFor(() => expect(backend.calls("refreshAccountKeyPackages")).toHaveLength(1));
+  });
+
+  it("says when publishing failed, and offers it again", async () => {
+    const backend = await openKeyPackages();
+    await screen.findByTestId("current-key-package");
+    backend.fail("rotateKeyPackage", busy);
+    press("publish-key-package");
+    expect(await toastText()).toContain("Publish failed");
+    await waitFor(() => expect(disabled(screen.getByTestId("publish-key-package"))).toBe(false));
+  });
+});
+
+describe("notifications", () => {
+  it("says why the switch could not change", async () => {
+    const backend = createFakeBackend({
+      setLocalNotificationsEnabled: async () => ({ status: "error", error: { code: "permissionDenied" } }),
+    });
+    await open("notifications", { backend });
+    const toggle = await screen.findByTestId("local-notifications");
+    await waitFor(() => expect(disabled(toggle)).toBe(false));
+    fireEvent.click(toggle);
+    expect((await screen.findByTestId("local-notifications-error")).textContent).toContain(
+      "Notifications are disabled in system settings.",
+    );
+    expect(checked(toggle)).toBe("true");
+  });
+
+  it("is the active profile's", async () => {
+    const backend = await open("notifications", { accounts: 2 });
+    const toggle = await screen.findByTestId("local-notifications");
+    await waitFor(() => expect(disabled(toggle)).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(checked(toggle)).toBe("false"));
+    const [[accountRef] = []] = backend.calls("setLocalNotificationsEnabled");
+    expect(accountRef).toBe(backend.calls("notificationSettings")[0]?.[0]);
+  });
+});
+
+describe("diagnostics", () => {
+  it("says why the question is asked again", async () => {
+    const backend = createFakeBackend({
+      usageDiagnosticsSettings: async () => ({
+        status: "ok",
+        data: {
+          decision: "acceptanceRequired",
+          policyRevision: "2",
+          registryRevision: "2",
+          updatedAtMs: 0,
+          previouslyEnabled: false,
+        },
+      }),
+    });
+    await open("diagnostics", { backend });
+    expect(
+      await screen.findByText(
+        "The scope of usage and diagnostics has changed. Review the updated information before sharing again.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("turns sharing off again", async () => {
+    const backend = await open("diagnostics");
+    const toggle = await screen.findByTestId("share-usage");
+    await waitFor(() => expect(disabled(toggle)).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(checked(toggle)).toBe("true"));
+    await waitFor(() => expect(disabled(toggle)).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(checked(toggle)).toBe("false"));
+    expect(backend.calls("setUsageDiagnosticsConsent")).toEqual([[true], [false]]);
+    expect(screen.queryByTestId("sharing-unavailable")).toBeNull();
+  });
+});
+
+describe("developer tools", () => {
+  it("are each profile's own", async () => {
+    await open("developer", { accounts: 2 });
+    press("developer-mode");
+    expect(checked(screen.getByTestId("developer-mode"))).toBe("true");
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("developer.enabled."))).toHaveLength(1);
+  });
+});
+
+describe("text", () => {
+  it("comes from the translation layer", async () => {
+    translations.de = { "systemSettings.notifications": "Mitteilungen", "systemSettings.local-notifications": "Lokal" };
+    act(() => setLanguage("de"));
+    await open("notifications");
+    expect(await screen.findByText("Lokal")).toBeTruthy();
+    expect(screen.getAllByText("Mitteilungen").length).toBeGreaterThan(0);
+  });
+});

@@ -109,7 +109,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #245
 - [x] **#247** Settings home, account switcher, appearance, language, keys export, sign out, wipe, erase
   <br>frontend, M; needs #208 #213
-- [ ] **#248** Settings: notifications, privacy, network, storage
+- [x] **#248** Settings: notifications, privacy, network, storage
   <br>frontend, M; needs #243 #247
 - [ ] **#249** Import 11-language catalogue from `Localizable.xcstrings`, plurals, missing-key check
   <br>frontend, M; needs 23 other tasks
