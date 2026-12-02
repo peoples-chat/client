@@ -19,6 +19,9 @@ export const safety = {
   unblocking: "Unblocking user…",
   "block-explained":
     "Blocking hides this person’s messages and prevents sending to them in direct chats. Existing history is retained.",
+  // In the composer's place of a chat with a blocked person (Conversation/BlockedConversationNotice.swift)
+  "blocked-conversation": "You blocked this user. Unblock them to send messages.",
+  "view-profile": "View Profile",
   "block-failed": "Couldn't block user",
   "try-again": "Please try again.",
   retry: "Retry",

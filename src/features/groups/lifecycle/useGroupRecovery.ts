@@ -36,7 +36,8 @@ export interface GroupRecovery {
   decide: (offer: GroupRejoinInvitation, confirm: boolean) => Promise<boolean>;
 }
 
-export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdHex: string): GroupRecovery {
+/** `reads` is false for a group that is not read, such as one the account is only invited to. */
+export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdHex: string, reads = true): GroupRecovery {
   const { commands } = useBackend();
   const [status, setStatus] = useState<GroupRecoveryStatus | null>(null);
   const [snapshot, setSnapshot] = useState<GroupConversationSnapshot | null>(null);
@@ -55,6 +56,7 @@ export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdH
   statusRef.current = status;
 
   const refresh = useCallback(async () => {
+    if (!reads) return;
     const context = generation.current;
     const mine = ++ticket.current;
     const [recovery, group, delivery] = await Promise.allSettled([
@@ -79,7 +81,7 @@ export function useGroupRecovery(scopeId: string, accountIdHex: string, groupIdH
       // An offer that is shown stays to be looked at; MDK checks every decision again.
       setErrorMessage(t("groupLifecycle.recovery-check-failed"));
     }
-  }, [commands, scopeId, groupIdHex]);
+  }, [commands, scopeId, groupIdHex, reads]);
 
   useEffect(() => {
     generation.current += 1;

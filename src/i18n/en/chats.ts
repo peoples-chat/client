@@ -43,6 +43,12 @@ export const chats = {
   image: "Image",
   images: { one: "{count} image", other: "{count} images" },
   invitation: "Chat invitation",
+  // Under the title of an open chat (whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift,
+  // ConversationChromePresentation and conversationHeaderSecondary)
+  "header-disappearing": "Disappearing messages: {duration}",
+  "header-just-you": "Just you",
+  "header-members": { one: "{count} member", other: "{count} members" },
+  "header-members-disappearing": "{members}, Disappearing messages: {duration}",
   "invited-by": "{name} has invited you to a secure chat",
   "load-failed": "Couldn't load chats",
   "load-more": "Load more chats",

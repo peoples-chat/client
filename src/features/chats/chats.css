@@ -370,6 +370,32 @@
   white-space: nowrap;
 }
 
+/* The title over the members or the timer, as m-group-chat. */
+.chat-pane-names {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.chat-pane-secondary,
+.chat-pane-secondary-shown {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chat-pane-secondary > span:not(.ui-visually-hidden):not(.chat-pane-secondary-shown) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (min-width: 900px) {
   .chat-search {
     /* Room for the focus ring. */

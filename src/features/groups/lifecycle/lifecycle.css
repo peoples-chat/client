@@ -112,3 +112,26 @@
 .quarantined-row .ui-button {
   align-self: flex-start;
 }
+
+/* In the composer's place: nothing can be written any more. */
+.lifecycle-composer {
+  flex-shrink: 0;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+.lifecycle-composer-notice {
+  margin: 0;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+  text-align: center;
+}
+.lifecycle-composer-notice svg {
+  flex-shrink: 0;
+}

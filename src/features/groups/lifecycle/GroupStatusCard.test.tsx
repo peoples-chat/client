@@ -208,13 +208,51 @@ describe("the group's own state", () => {
     await waitFor(() =>
       expect(screen.getByTestId("group-ending-notice").textContent).toBe("This group has ended. New messages are disabled."),
     );
+    // In the composer's place, not above the messages with the composer under them.
+    expect(screen.getByTestId("composer").contains(screen.getByTestId("group-ending-notice"))).toBe(true);
+    expect(screen.getByTestId("group-status").contains(screen.getByTestId("group-ending-notice"))).toBe(false);
+    expect(screen.queryByTestId("composer-text")).toBeNull();
   });
 
-  it("shows a leave that cannot finish, with its cancel", async () => {
+  it("shows a leave that cannot finish in the composer's place, with its cancel", async () => {
     await open(trip, { leaveRequestedAtMs: Date.now(), leaveBlocked: true });
     expect((await screen.findByTestId("chat-blocked-leave")).textContent).toContain("Can't leave: you're the only admin");
+    expect(screen.getByTestId("composer").contains(screen.getByTestId("chat-blocked-leave"))).toBe(true);
+    expect(screen.queryByTestId("composer-text")).toBeNull();
     fireEvent.click(screen.getByTestId("chat-blocked-leave-cancel"));
     await waitFor(() => expect(screen.queryByTestId("chat-blocked-leave")).toBeNull());
     expect(backend.calls("cancelLeave")).toHaveLength(1);
+    // The composer is back.
+    expect(await screen.findByTestId("composer-text")).toBeTruthy();
+  });
+
+  it("says that the group's history may be incomplete, and Dismiss dismisses each of its notices", async () => {
+    const [first, second] = ["a".repeat(48), "b".repeat(48)];
+    await open(neighbours, recovery({ historyMayBeIncomplete: true, historyNoticeIds: [first, second] }));
+    const notice = await screen.findByTestId("group-history-notice");
+    act(() =>
+      backend.setRecoveryStatus({
+        notices: [{ noticeId: second, cause: "beforeRejoin", groupIdHex: neighbours, parkedAtMs: null }],
+      }),
+    );
+    await waitFor(() =>
+      expect(notice.textContent).toContain("You rejoined this chat. Messages from before you rejoined may be missing."),
+    );
+    expect(screen.getByTestId("group-status").contains(notice)).toBe(true);
+    fireEvent.click(within(notice).getByTestId("history-dismiss"));
+    await waitFor(() => expect(backend.calls("dismissHistoryNotice").map(([, id]) => id)).toEqual([first, second]));
+  });
+
+  it("says of a notice the account's list does not have that messages may be missing", async () => {
+    await open(neighbours, recovery({ historyMayBeIncomplete: true, historyNoticeIds: ["c".repeat(48)] }));
+    expect((await screen.findByTestId("group-history-notice")).textContent).toContain(
+      "Some messages in this chat may be missing.",
+    );
+  });
+
+  it("has no history notice while the group has none", async () => {
+    await open(neighbours, recovery({ historyMayBeIncomplete: true, historyNoticeIds: [] }));
+    await waitFor(() => expect(backend.calls("groupRecoveryStatus").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("group-history-notice")).toBeNull();
   });
 });

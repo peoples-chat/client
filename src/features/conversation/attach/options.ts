@@ -104,6 +104,18 @@ export function attachButtonBehaviour({
   return hasVoiceDraft ? "disabled" : "showOptions";
 }
 
+/**
+ * Whether a group can take media (ConversationViewModel.groupSupportsEncryptedMedia): it asks for encrypted media, of a
+ * version this app knows, kept where this app can put it.
+ */
+export function supportsMedia(media: {
+  required: boolean;
+  version?: string | null;
+  allowedLocatorKinds: readonly string[];
+}): boolean {
+  return media.required && (media.version ?? null) !== null && media.allowedLocatorKinds.includes("blossom-v1");
+}
+
 /** The file types the files option asks for: any. Photos and videos asks for those, the camera for a new one. */
 export const pickerAccept = {
   files: undefined,

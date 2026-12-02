@@ -4,7 +4,13 @@ import type { Backend } from "./backend";
 import { fakeBackendFromUrl } from "./fake/fromUrl";
 import { createTauriBackend } from "./tauri";
 
-/** The Rust back end inside the app; the fake one in a plain browser. */
+/**
+ * The Rust back end inside the app; the fake one in a plain browser, where it is `window.fake` for whoever tries a state
+ * out (a person, a browser test).
+ */
 export function createBackend(): Backend {
-  return isTauri() ? createTauriBackend() : fakeBackendFromUrl(window.location.search);
+  if (isTauri()) return createTauriBackend();
+  const fake = fakeBackendFromUrl(window.location.search);
+  Object.assign(window, { fake });
+  return fake;
 }

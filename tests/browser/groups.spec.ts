@@ -19,7 +19,7 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
   const wide = await page.evaluate(() =>
-    [...document.querySelectorAll(".new-chat-list, .invitation, .ui-modal")].some((box) => box.scrollWidth > box.clientWidth),
+    [...document.querySelectorAll(".new-chat-list, .conversation, .invitation-answer, .ui-modal")].some((box) => box.scrollWidth > box.clientWidth),
   );
   expect(wide).toBe(false);
 }
@@ -224,7 +224,9 @@ test("an invitation with messages", async ({ page }, testInfo) => {
 
 test("an invitation that is loading, failed or being answered", async ({ page }, testInfo) => {
   await openInvitation(page, "hold=openConversationWindow&hold=groupConversationSnapshot");
-  await expect(page.getByTestId("invitation").getByTestId("loading-state")).toBeVisible();
+  // The messages load in the conversation, over the answer.
+  await expect(page.getByTestId("conversation").getByTestId("loading-state")).toBeVisible();
+  await expect(page.getByTestId("invitation")).toBeVisible();
   await shot(page, "invitation-loading", testInfo);
   await openInvitation(page, "fail=openConversationWindow:StorageBusy");
   await expect(page.getByText("Couldn't load conversation")).toBeVisible();

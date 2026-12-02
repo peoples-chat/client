@@ -14,6 +14,7 @@ export type TrayTab = "emoji" | "stickers";
 
 export function ComposerTray({
   scopeId,
+  initialTab = "emoji",
   canSendStickers,
   onEmoji,
   onDeleteBackward,
@@ -21,6 +22,8 @@ export function ComposerTray({
   onBrowsePacks,
 }: {
   scopeId: string;
+  /** The tab it opens on: the stickers when the menu of attachments asked for them. */
+  initialTab?: TrayTab;
   /** False while nothing can be sent: the stickers tab is not offered. */
   canSendStickers: boolean;
   onEmoji: (emoji: string) => void;
@@ -30,7 +33,7 @@ export function ComposerTray({
 }) {
   const t = useT();
   const { columns } = useLayout();
-  const [tab, setTab] = useState<TrayTab>("emoji");
+  const [tab, setTab] = useState<TrayTab>(initialTab);
   const shown = canSendStickers ? tab : "emoji";
   const tabs: { id: TrayTab; label: string }[] = [
     { id: "emoji", label: t("emoji.emoji") },

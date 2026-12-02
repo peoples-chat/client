@@ -18,7 +18,8 @@ custom emoji in a received text. It follows White Noise iOS (`Conversation/Emoji
 | `attachments` | Before the media's: `emoji.attachments(row) ?? media.attachments(row)`, so a custom emoji is not shown again as a picture |
 | `layer` | The sticker pack browser |
 
-`tests/browser/emoji/` puts it together the way the app will.
+`openStickers` is for the Stickers of the menu of attachments: the tray, on its stickers; undefined while none can be sent.
+`src/features/conversation/Conversation.tsx` puts it together in the app, `tests/browser/emoji/` alone.
 
 ## The picker
 

@@ -14,6 +14,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/chats/` | The chat list, see [chats.md](chats.md) |
 | `src/features/people/` | New chat and the people picker, see [new-chat.md](new-chat.md) |
 | `src/features/profile/` | Profiles, nicknames, the own code and link, see [profile.md](profile.md) |
+| `src/features/conversation/Conversation.tsx` | The conversation of an open chat: the one place where the parts below, the polls, media, voice, emoji, safety and search meet. `ChatPane` mounts it |
 | `src/features/conversation/timeline/` | The messages of an open conversation and the reader's place in them, see [timeline.md](timeline.md) |
 | `src/features/conversation/composer/` | Writing and sending, what is on its way, drafts and what is read, see [composer.md](composer.md) |
 | `src/features/conversation/attach/` | The composer's +, its tray, paste and drop, see [attach.md](attach.md) |

@@ -23,9 +23,10 @@ const acting = useActing({ …, extraActions: polls.extraActions });
 {polls.layer}
 ```
 
-- The menu of attachments (#236) takes the place of the button: an entry with `polls.openComposer`, where `polls.canCreate`.
-- `blocked` is for #244: the keys of who is blocked, in lower case.
-- The whole of it is put together in `tests/browser/polls/polls.tsx`.
+- In the app the menu of attachments has the entry, in place of the button: `polls.openComposer`, where `polls.canCreate`
+  (`src/features/conversation/Conversation.tsx`). There View Votes is in one menu with the safety actions.
+- `blocked` is `useSafety`'s: the keys of who is blocked, in lower case.
+- `tests/browser/polls/polls.tsx` puts the polls together alone, with the button.
 
 ## Rules
 

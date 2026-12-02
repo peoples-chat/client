@@ -92,10 +92,11 @@ describe("opening", () => {
     expect(screen.queryByTestId("open-group-details")).toBeNull();
     act(() => navigation.select(neighbours));
     fireEvent.click(await screen.findByTestId("open-group-details"));
-    await details();
+    // The conversation's header counts the members too.
+    const shown = within(await details());
     expect(screen.getByTestId("group-details-name").textContent).toBe("Neighbours");
-    expect(screen.getByText("Group · 4 members")).toBeTruthy();
-    expect(screen.getByText("4 members")).toBeTruthy();
+    expect(shown.getByText("Group · 4 members")).toBeTruthy();
+    expect(shown.getByText("4 members")).toBeTruthy();
   });
 
   it("lists you first, then admins, then the others", async () => {

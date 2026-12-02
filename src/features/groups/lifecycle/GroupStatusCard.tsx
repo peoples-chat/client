@@ -2,15 +2,20 @@
 // Translated from whitenoise-ios/whitenoise-ios/Conversation/GroupRecoveryView.swift (GroupRecoveryView,
 // GroupSyncParkedBanner, GroupCommitRefusalBanner, the rejoin sheet), with the blocked leave of
 // whitenoise-mac/whitenoise-mac/Views/BlockedLeaveViews.swift and the end of the group of Core/GroupDisband.swift
-// Above an open conversation: what is wrong with being in step with its group, and what the user can do about it.
-import { useCallback, useState } from "react";
-import type { GroupRejoinInvitation, PresentedChatRow } from "../../../backend/backend";
+// and whitenoise-ios/whitenoise-ios/Core/HistoryNotices.swift (the notice of a group)
+// Above an open conversation: what is wrong with being in step with its group, and what the user can do about it. In the
+// composer's place: that nothing can be written any more.
+import { type ReactNode, useCallback, useState } from "react";
+import type { GroupConversationSnapshot, GroupRejoinInvitation, PresentedChatRow } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useLoad } from "../../../backend/hooks";
 import { useT } from "../../../i18n";
-import { Button, InfoCard, Sheet } from "../../../ui";
+import { Button, Icon, InfoCard, Sheet } from "../../../ui";
 import type { ChatScope } from "../../chats/useChats";
+import { ChatHistoryReceivingNotice } from "../../devices/ImportedHistory";
+import { HistoryNoticeBanner, useHistoryNotices } from "../../safety/HistoryNotices";
+import { groupNoticeCause, historyMessage } from "../../safety/rules";
 import { BlockedLeaveNotice, useCancelLeave } from "./BlockedLeaveNotice";
 import { composerNotice, disbandState } from "./disband";
 import { isLeaveBlocked, offersCancelLeave } from "./leave";
@@ -18,29 +23,47 @@ import { recoveryNeedsAttention, refusalMessage } from "./presentation";
 import { type GroupRecovery, useGroupRecovery } from "./useGroupRecovery";
 import "./lifecycle.css";
 
-/** Nothing for an invitation that was not answered: the invitation is shown in its place. */
-export function GroupStatusCard({ scope, chat }: { scope: ChatScope; chat: PresentedChatRow | undefined }) {
-  if (!chat || chat.row.pendingConfirmation) return null;
-  return <StatusOf key={chat.row.groupIdHex} scope={scope} groupIdHex={chat.row.groupIdHex} />;
+export interface GroupStatus {
+  /** Above the messages, as White Noise's GroupRecoveryView. Nothing for an invitation that was not answered. */
+  banners: ReactNode;
+  /**
+   * In the composer's place (ConversationViewModel.inactiveGroupMessage, cancelBlockedLeave): that the group is ending or
+   * has ended, or a leave that cannot finish with its Cancel. Null where the composer stands.
+   */
+  inPlaceOfComposer: ReactNode;
+  /** The group as it was read last. */
+  group: GroupConversationSnapshot["details"]["group"] | null;
 }
 
-function StatusOf({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string }) {
+/** What is wrong with being in step with the group of an open conversation, for its screen to place. */
+export function useGroupStatus(scope: ChatScope, chat: PresentedChatRow): GroupStatus {
   const t = useT();
-  const recovery = useGroupRecovery(scope.scopeId, scope.accountIdHex, groupIdHex);
+  const { groupIdHex } = chat.row;
+  // An invitation that was not answered shows the invitation, and its group is not read for this.
+  const answered = !chat.row.pendingConfirmation;
+  const recovery = useGroupRecovery(scope.scopeId, scope.accountIdHex, groupIdHex, answered);
   const cancelLeave = useCancelLeave(scope.scopeId, groupIdHex, recovery.refresh);
+  const history = useHistoryNotices(scope.scopeId);
   const [reviewing, setReviewing] = useState<GroupRejoinInvitation | null>(null);
   const { status, snapshot } = recovery;
+  if (!answered) return { banners: null, inPlaceOfComposer: null, group: null };
   const state = snapshot?.managementState;
   const notice = snapshot ? composerNotice(disbandState(snapshot.managementState, snapshot.details.group).lifecycle) : null;
+  const noticeIds = status?.historyMayBeIncomplete ? status.historyNoticeIds : [];
 
-  return (
-    <div className="lifecycle-cards" data-testid="group-status">
-      {notice && (
-        <div role="status" data-testid="group-ending-notice">
-          <InfoCard icon="info">{notice}</InfoCard>
-        </div>
-      )}
-      {state && isLeaveBlocked(state) && (
+  let inPlaceOfComposer: ReactNode = null;
+  if (notice) {
+    inPlaceOfComposer = (
+      <footer className="lifecycle-composer" data-testid="composer">
+        <p className="lifecycle-composer-notice" role="status" data-testid="group-ending-notice">
+          <Icon name="info" size={18} />
+          <span>{notice}</span>
+        </p>
+      </footer>
+    );
+  } else if (state && isLeaveBlocked(state)) {
+    inPlaceOfComposer = (
+      <footer className="lifecycle-composer" data-testid="composer">
         <BlockedLeaveNotice
           canCancel={offersCancelLeave(state)}
           cancelling={cancelLeave.cancelling}
@@ -48,7 +71,13 @@ function StatusOf({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string 
           onCancel={() => void cancelLeave.cancel()}
           data-testid="chat-blocked-leave"
         />
-      )}
+      </footer>
+    );
+  }
+
+  const banners = (
+    <div className="lifecycle-cards" data-testid="group-status">
+      <ChatHistoryReceivingNotice groupIdHex={groupIdHex} />
       {recovery.syncParked && (
         <Banner
           title={t("groupLifecycle.sync-parked-title")}
@@ -70,6 +99,20 @@ function StatusOf({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string 
           onAction={() => void recovery.dismissRefusal()}
           data-testid="commit-refused"
         />
+      )}
+      {noticeIds.length > 0 && (
+        <div data-testid="group-history-notice">
+          <HistoryNoticeBanner
+            message={historyMessage(groupNoticeCause(noticeIds, history.notices), t)}
+            dismissing={noticeIds.some((id) => history.dismissing.has(id))}
+            onDismiss={() => {
+              void (async () => {
+                for (const id of noticeIds) await history.dismiss(id);
+                await recovery.refresh();
+              })();
+            }}
+          />
+        </div>
       )}
       {status && recoveryNeedsAttention(status) && (
         <div data-testid="group-recovery">
@@ -120,6 +163,7 @@ function StatusOf({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string 
       )}
     </div>
   );
+  return { banners, inPlaceOfComposer, group: snapshot?.details.group ?? null };
 }
 
 function Banner({

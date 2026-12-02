@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (the screen: the header, the
+// search bar and GroupRecoveryView above the timeline, composerArea below it, the sheets, initialTargetMessageIdHex),
+// ConversationViewModel.swift (canAddMediaAttachments, canCreatePolls) and MessageActionsMenu.swift (where the actions of
+// polls and of safety stand among the others)
+// An open conversation, with everything that can be done in it. Each part is its feature's own; this is where they meet.
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useApp, useNavigation } from "../../app/context";
+import type { PresentedChatRow, RuntimeState, TimelineMessageRecord } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
+import { useBackendEvent } from "../../backend/hooks";
+import { useT } from "../../i18n";
+import { PaneHeader } from "../../shell/headers";
+import { ChatHeading } from "../chats/ChatHeading";
+import { isDirect } from "../chats/preview";
+import type { ChatScope } from "../chats/useChats";
+import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHistory";
+import { useEmoji } from "../emoji/useEmoji";
+import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
+import { useGroupStatus } from "../groups/lifecycle/GroupStatusCard";
+import { useInvitationParts } from "../groups/requests/Invitation";
+import { useMedia } from "../media/useMedia";
+import { usePolls } from "../polls/usePolls";
+import { withoutBlockedAuthors } from "../safety/blockedAuthors";
+import { BlockedConversationNotice } from "../safety/BlockedConversationNotice";
+import { useBlockList } from "../safety/blockList";
+import { useSafety } from "../safety/useSafety";
+import { ConversationSearchBar, ConversationSearchButton } from "../search/ConversationSearchBar";
+import type { ConversationSearchExclusions } from "../search/engine";
+import { useConversationSearch } from "../search/useConversationSearch";
+import { useVoice } from "../voice/useVoice";
+import { ActionFooter, ActionLayer } from "./actions/ActionLayer";
+import { ActionRow } from "./actions/ActionRow";
+import { hiddenMessages } from "./actions/hiddenMessages";
+import { type ExtraAction, useActing } from "./actions/useActing";
+import { supportsMedia } from "./attach/options";
+import { useAttachments } from "./attach/useAttachments";
+import { Composer } from "./composer/Composer";
+import { useComposer } from "./composer/useComposer";
+import "./conversation.css";
+import { headerSecondary, memberSubtitle } from "./header";
+import { useMessageActions } from "./messages/actions";
+import { Message } from "./messages/Message";
+import { loadedIn } from "./messages/rules";
+import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
+import { type OpenConversation, useConversationWindow } from "./timeline/useConversationWindow";
+
+/** Whether the runtime is starting again, as after the app was in the background: reads wait for it. */
+function useRuntimeWarmingUp(): boolean {
+  const { commands } = useBackend();
+  const [phase, setPhase] = useState<RuntimeState["phase"] | null>(null);
+  useEffect(() => {
+    let current = true;
+    commands.runtimeState().then(
+      (state) => {
+        // What an event said meanwhile is newer.
+        if (current) setPhase((known) => known ?? state.phase);
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [commands]);
+  useBackendEvent("runtimeStateChanged", ({ state }) => setPhase(state.phase));
+  return phase === "starting";
+}
+
+export function Conversation({
+  scope,
+  chat,
+  heading,
+}: {
+  scope: ChatScope;
+  /** The chat's row in the list. Give the conversation the chat's id as its key: another chat is another conversation. */
+  chat: PresentedChatRow;
+  /** The title, which gets the focus when what had it goes away. */
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
+  const t = useT();
+  const { scopeId, accountIdHex } = scope;
+  const { groupIdHex } = chat.row;
+  const group = !isDirect(chat);
+  const { navigation } = useApp();
+  const { messageTarget } = useNavigation();
+  const timeline = useRef<TimelineHandle>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const showLatest = () => timeline.current?.showLatest();
+  const showMessage = (messageIdHex: string) => timeline.current?.showMessage(messageIdHex);
+
+  // The message a search result or a notification opens the chat at (initialTargetMessageIdHex): the window opens there.
+  const [opening] = useState(() => (messageTarget?.groupIdHex === groupIdHex ? messageTarget.messageIdHex : null));
+  const openedAt = useRef(opening);
+  useEffect(() => {
+    if (messageTarget?.groupIdHex !== groupIdHex) return;
+    // One asked for while the chat is open is brought on screen.
+    if (openedAt.current === messageTarget.messageIdHex) openedAt.current = null;
+    else timeline.current?.showMessage(messageTarget.messageIdHex);
+    navigation.clearMessageTarget();
+  }, [messageTarget, groupIdHex, navigation]);
+
+  const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex: opening });
+  const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
+  const status = useGroupStatus(scope, chat);
+  const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });
+  const blockList = useBlockList(scopeId);
+  const safety = useSafety({ scopeId, accountIdHex, groupIdHex, group });
+  const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing });
+  const acting = useActing({
+    composing,
+    scopeId,
+    accountIdHex,
+    groupIdHex,
+    group,
+    emojiPicker: emoji.emojiPicker,
+    // Two features have actions of their own: View Votes after the edit history, Report and Block before Delete. It is
+    // asked for when a menu opens, when the polls below are there.
+    extraActions: (row: TimelineMessageRecord): ExtraAction[] => [...polls.extraActions(row), ...safety.extraActions(row)],
+  });
+  const editing = acting.edit !== null;
+  const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
+
+  // Until the group is read nothing is known against media: what another app shared is not thrown away for that.
+  const mediaEnabled = status.group === null || supportsMedia(status.group.encryptedMedia);
+  const attachments = useAttachments({
+    composing,
+    scopeId,
+    groupIdHex,
+    mediaEnabled,
+    // The + has the entries of the features that are there; the composer has one place before its text.
+    handlers: {
+      ...(emoji.openStickers && { stickers: emoji.openStickers }),
+      ...(polls.canCreate && { poll: polls.openComposer }),
+    },
+  });
+  const voice = useVoice({ composing, attachments, scopeId, mediaEnabled, editing, onSent: showLatest });
+
+  // What is shown: with what was done to the messages, and without those of the people the account blocked.
+  const blockedKey = [...safety.blocked].sort().join();
+  const visible = useMemo((): OpenConversation => {
+    const { window } = acting.open.state;
+    const blocked = new Set(blockedKey === "" ? [] : blockedKey.split(","));
+    const without = window && withoutBlockedAuthors(window, blocked);
+    return without === window ? acting.open : { ...acting.open, state: { ...acting.open.state, window: without } };
+  }, [acting.open, blockedKey]);
+  const media = useMedia({ open: visible, scopeId, accountIdHex, groupIdHex, blocked: safety.blocked, showMessage });
+  // An invitation is read, and nothing is done in it.
+  const actions = useMessageActions(invitation.pending ? undefined : acting.bubble);
+
+  const shown = visible.state.window?.messages;
+  const exclusions = useMemo(
+    (): ConversationSearchExclusions => ({
+      blockedSenders: new Set(blockedKey === "" ? [] : blockedKey.split(",")),
+      hiddenMessageIds: hiddenMessages(accountIdHex, groupIdHex),
+    }),
+    // What is hidden changes with the messages that are shown.
+    [blockedKey, accountIdHex, groupIdHex, shown],
+  );
+  const { search, state: searching } = useConversationSearch({
+    scopeId,
+    groupIdHex,
+    navigate: showMessage,
+    latestMessageId: shown?.at(-1)?.timeline.messageIdHex ?? null,
+    exclusions,
+  });
+  const container = useCallback(() => area.current, []);
+
+  // "Messages above came from …": over the first message that came by itself after those another device brought.
+  const boundary = useMemo(() => {
+    const found = importBoundary((shown ?? []).map(({ timeline: row }) => row));
+    const first = found && shown?.[found.index];
+    return found && first ? { messageIdHex: first.timeline.messageIdHex, source: found.source } : null;
+  }, [shown]);
+
+  const loaded = loadedIn(shown);
+  const message = (row: TimelineRow) => (
+    <Message
+      {...row}
+      ownAccountIdHex={accountIdHex}
+      group={group}
+      actions={actions}
+      parts={{
+        // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
+        attachments: (one) => emoji.attachments(one) ?? media.attachments(one),
+        sticker: emoji.sticker,
+        poll: polls.part,
+        text: (one) => media.text(one) ?? emoji.text(one),
+      }}
+      loaded={loaded}
+    />
+  );
+
+  const warmingUp = useRuntimeWarmingUp();
+  const header = open.state.window?.header;
+  const secondary = headerSecondary({
+    warmingUp,
+    subtitle: memberSubtitle(header?.memberCount ?? null, !group, t),
+    retentionSeconds: status.group?.disappearingMessageSecs ?? 0,
+  });
+
+  // In the composer's place, the first that applies (composerArea).
+  const { peerId } = chat.presentation;
+  let footer: ReactNode;
+  if (invitation.pending) footer = invitation.answer;
+  else if (!group && peerId && blockList.list.isBlocked(peerId)) {
+    footer = <BlockedConversationNotice peerId={peerId} list={blockList.list} state={blockList.state} />;
+  } else if (status.inPlaceOfComposer) footer = status.inPlaceOfComposer;
+  else {
+    footer = (
+      <>
+        <Composer
+          composing={composing}
+          onSent={showLatest}
+          onEditLast={acting.editLast}
+          leading={attachments.button}
+          attachments={attachments.composer}
+          // After the text: the emoji and stickers, then the mic of a desktop. A phone's mic is where Send comes.
+          trailing={
+            <>
+              {emoji.button}
+              {voice.trailing}
+            </>
+          }
+          idle={voice.idle}
+          takeover={voice.takeover}
+        />
+        {emoji.tray}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PaneHeader
+        actions={
+          <>
+            <ConversationSearchButton search={search} />
+            <GroupDetailsButton chat={chat} />
+          </>
+        }
+      >
+        <ChatHeading chat={chat} heading={heading} secondary={secondary} />
+      </PaneHeader>
+      <ConversationSearchBar search={search} state={searching} container={container} />
+      {status.banners}
+      <div ref={area} className="conversation attach-drop-target" data-testid="conversation" {...attachments.dropTarget}>
+        {invitation.prompt ?? (
+          <Timeline
+            ref={timeline}
+            open={visible}
+            renderMessage={(row) => (
+              <>
+                {boundary?.messageIdHex === row.message.timeline.messageIdHex && (
+                  <ImportedHistoryDivider source={boundary.source} />
+                )}
+                {invitation.pending ? (
+                  message(row)
+                ) : (
+                  <ActionRow acting={acting} row={row}>
+                    {message(row)}
+                  </ActionRow>
+                )}
+              </>
+            )}
+            onVisible={invitation.pending ? undefined : composing.onVisible}
+          />
+        )}
+        <ActionFooter acting={acting}>{footer}</ActionFooter>
+        {attachments.dropOverlay}
+      </div>
+      <ActionLayer acting={acting} renderMessage={message} />
+      {media.layer}
+      {emoji.layer}
+      {polls.layer}
+      {safety.layer}
+    </>
+  );
+}

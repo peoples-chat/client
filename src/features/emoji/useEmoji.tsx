@@ -9,7 +9,7 @@ import { presentError, useT } from "../../i18n";
 import { IconButton, toasts } from "../../ui";
 import type { ComposerSource } from "../conversation/composer/Composer";
 import { isMine } from "../conversation/messages/rules";
-import { ComposerTray } from "./ComposerTray";
+import { ComposerTray, type TrayTab } from "./ComposerTray";
 import { customEmojiText, inlineEmojiIndices } from "./CustomEmojiText";
 import { EmojiPickerSheet } from "./EmojiPicker";
 import "./emoji.css";
@@ -30,6 +30,8 @@ export interface Emoji {
   button: ReactNode;
   /** Under the composer while it is open. */
   tray: ReactNode;
+  /** For the Stickers of the menu of attachments: the tray, on its stickers. Undefined while no sticker can be sent. */
+  openStickers: (() => void) | undefined;
   /** For `useActing`'s `emojiPicker`. */
   emojiPicker: (picker: { onPick: (emoji: string) => void; onClose: () => void }) => ReactNode;
   /** For the bubbles' `parts`. */
@@ -68,15 +70,15 @@ const lastGrapheme = (text: string) => {
 export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: EmojiOptions): Emoji {
   const t = useT();
   const backend = useBackend();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<TrayTab | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const { availability, state, model } = composing;
   const canSend = availability?.canSend === true && !availability.inactive;
   // Another conversation starts with the tray closed.
-  useEffect(() => () => setOpen(false), [scopeId, groupIdHex]);
+  useEffect(() => () => setOpen(null), [scopeId, groupIdHex]);
 
   const sendSticker = async (sticker: Sticker) => {
-    setOpen(false);
+    setOpen(null);
     const { packCoordinate, shortcode, plaintextSha256 } = sticker;
     try {
       await libraryOf(backend, scopeId).sendSticker(groupIdHex, { packCoordinate, shortcode, plaintextSha256 }, state.replyTo);
@@ -91,14 +93,16 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: Emoji
       <IconButton
         icon="smile"
         label={open ? t("emoji.close-tray") : t("emoji.open-tray")}
-        expanded={open}
+        expanded={open !== null}
         data-testid="emoji-button"
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => setOpen((was) => (was ? null : "emoji"))}
       />
     ),
     tray: open && availability && !availability.inactive && (
       <ComposerTray
+        key={open}
         scopeId={scopeId}
+        initialTab={open}
         canSendStickers={canSend}
         onEmoji={(emoji) => model.setText(edit(state.text, (before, after) => [before + emoji, after]))}
         onDeleteBackward={() => model.setText(edit(state.text, (before, after) => [lastGrapheme(before), after]))}
@@ -106,6 +110,7 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: Emoji
         onBrowsePacks={() => setBrowsing(true)}
       />
     ),
+    openStickers: canSend ? () => setOpen("stickers") : undefined,
     emojiPicker: ({ onPick, onClose }) => <EmojiPickerSheet scopeId={scopeId} onPick={onPick} onClose={onClose} />,
     sticker: (row) =>
       row.sticker && <StickerMessage key={row.messageIdHex} scopeId={scopeId} sticker={row.sticker} mine={isMine(row, accountIdHex)} />,

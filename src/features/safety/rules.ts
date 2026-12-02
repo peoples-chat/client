@@ -188,6 +188,13 @@ export function teamFailure(group: string | null, failure: string, t: Translate)
 
 export const historyMessage = (cause: HistoryNoticeCause, t: Translate) => t(`safety.history-${cause}`);
 
+/**
+ * What a group's notice is about (HistoryNoticePresentation.groupMessage): the first of its notices the account's list
+ * has. One the list does not have still comes from an epoch gap.
+ */
+export const groupNoticeCause = (noticeIds: readonly string[], notices: readonly HistoryNotice[]): HistoryNoticeCause =>
+  notices.find(({ noticeId }) => noticeIds.includes(noticeId))?.cause ?? "epochGap";
+
 /** Only active admins review a group's reports. */
 export const canReviewReports = ({
   isSelfAdmin,

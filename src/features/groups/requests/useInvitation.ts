@@ -15,9 +15,11 @@ import { personLines, profileName, usableName } from "../../people/identity";
 import { declinePlan, inviterId } from "./rules";
 
 /** The name of who invited; null while it is not known, or when nobody is recorded. */
-export function useInviter(scopeId: string, groupIdHex: string) {
+export function useInviter(scopeId: string, groupIdHex: string, invited = true) {
   const { commands } = useBackend();
   const load = useCallback(async (): Promise<string | null> => {
+    // A chat that is no invitation has nobody to name.
+    if (!invited) return null;
     const { details } = await unwrap(commands.groupConversationSnapshot(scopeId, groupIdHex));
     const id = inviterId(details.group.welcomerAccountIdHex);
     if (id === null) return null;
@@ -27,7 +29,7 @@ export function useInviter(scopeId: string, groupIdHex: string) {
     // They may have left, or have no name in the group.
     const profile = await unwrap(commands.personProfile(member?.npub || id));
     return usableName(profile.displayName) ?? profileName(profile.profile) ?? personLines(null, profile.npub).title;
-  }, [commands, scopeId, groupIdHex]);
+  }, [commands, scopeId, groupIdHex, invited]);
   const { state } = useLoad(load);
   return { loading: state.status === "loading", name: state.status === "ready" ? state.data : null };
 }

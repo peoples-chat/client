@@ -251,3 +251,41 @@
   flex-shrink: 0;
   margin-top: -6px;
 }
+
+/* In the composer's place of a chat with a blocked person, as the answer to an invitation. */
+.blocked-conversation {
+  flex-shrink: 0;
+  padding: 10px 16px calc(12px + max(8px, env(safe-area-inset-bottom)));
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.blocked-conversation p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.blocked-conversation p .ui-icon {
+  flex-shrink: 0;
+}
+
+.blocked-conversation-buttons {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  gap: 8px;
+}
+
+.blocked-conversation-buttons .ui-button {
+  flex: 1;
+}
