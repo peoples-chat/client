@@ -19,12 +19,17 @@ const target: AttachmentLocalTarget = {
   sourceMessageIdHex: "a".repeat(64),
   attachmentIndex: 0,
 } as AttachmentLocalTarget;
-const handoff = { lease: "lease-1", path: "/handoff/1/Plan.pdf", byteCount: 10, mediaType: "application/pdf", fileName: "Plan.pdf" };
+const handoff = { lease: "lease-1", byteCount: 10, mediaType: "application/pdf", fileName: "Plan.pdf" };
 const opened: AttachmentHandoffOpening = { type: "opened", handoff };
 
+/** A phone whose back end lends `opening`'s copy, as `openAttachmentHandoff` would. */
 function phone(opening: AttachmentHandoffOpening = opened, overrides: Partial<Commands> = {}) {
   const own = fakePhone({ share: fakeShare() });
-  const backend = createFakeBackend({ openAttachmentHandoff: async () => ok(opening), ...overrides }, { phone: own });
+  const open = async () => {
+    if (opening.type === "opened") backend.lendHandoff(opening.handoff);
+    return ok(opening);
+  };
+  const backend = createFakeBackend({ openAttachmentHandoff: open, ...overrides }, { phone: own });
   return { backend, share: own.share };
 }
 
@@ -35,12 +40,32 @@ describe("sharing an attachment", () => {
     const { backend, share } = phone();
     const result = await shareAttachment(backend, place);
     expect(result).toEqual({ type: "shared", completed: true });
+    // By its lease alone: the back end finds the copy, its name and its type.
+    expect(backend.calls("shareOut")).toEqual([[{ text: null, leases: ["lease-1"], title: "Share" }]]);
     expect(share.shared).toEqual([
-      { text: null, files: [{ path: handoff.path, mediaType: "application/pdf", fileName: "Plan.pdf" }], title: "Share" },
+      { text: null, leases: ["lease-1"], files: [{ mediaType: "application/pdf", fileName: "Plan.pdf" }], title: "Share" },
     ]);
     const [opening] = backend.calls("openAttachmentHandoff");
     expect(opening?.slice(0, 3)).toEqual([place.scopeId, place.groupIdHex, target]);
     expect(backend.calls("releaseAttachmentHandoff")).toEqual([["lease-1"]]);
+  });
+
+  test("a lease the back end did not lend shares nothing, and the user is told it could not be read", async () => {
+    const { backend, share } = phone();
+    expect(await backend.commands.shareOut({ text: null, leases: ["/etc/passwd"], title: "Share" })).toEqual({ type: "notLent" });
+    expect(await backend.commands.shareOut({ text: "x", leases: ["lease-1", "forged"], title: "Share" })).toEqual({
+      type: "notLent",
+    });
+    expect(share.shared).toEqual([]);
+
+    // An opening whose lease the back end does not hold (released meanwhile, or never lent).
+    const unlent: AttachmentHandoffOpening = { type: "opened", handoff: { ...handoff, lease: "lease-2" } };
+    const { backend: late, share: none } = phone(opened, { openAttachmentHandoff: async () => ok(unlent) });
+    const result = await shareAttachment(late, place);
+    expect(result).toEqual({ type: "failed", failure: "unreadable" });
+    reportShare(result);
+    expect(toasts.active()?.title).toBe("Attachment couldn’t be read");
+    expect(none.shared).toEqual([]);
   });
 
   test("releases the copy also when the sheet did not open, and when the call was refused", async () => {
@@ -104,7 +129,7 @@ describe("sharing a text", () => {
   test("goes to the sheet as text", async () => {
     const { backend, share } = phone();
     expect(await shareText(backend, "https://on.peoples.chat/npub1x")).toEqual({ type: "shared", completed: true });
-    expect(share.shared).toEqual([{ text: "https://on.peoples.chat/npub1x", files: [], title: "Share" }]);
+    expect(share.shared).toEqual([{ text: "https://on.peoples.chat/npub1x", leases: [], files: [], title: "Share" }]);
   });
 
   test("the own profile link goes to the share sheet where there is one, and a failure is told", async () => {
@@ -168,8 +193,8 @@ describe("the photo picker", () => {
     const [first] = (await pickMedia(backend, 1)) ?? [];
     if (!first) throw new Error("picked");
     releasePicked(backend, first);
-    releasePicked(backend, { ...first, path: "/elsewhere" });
+    releasePicked(backend, { ...first, handle: "/picked/1/IMG_0001.jpg" });
     await Promise.resolve();
-    expect(share.released).toEqual(["/picked/1/IMG_0001.jpg"]);
+    expect(share.released).toEqual(["picked-1"]);
   });
 });

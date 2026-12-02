@@ -59,14 +59,17 @@ pub enum AttachmentRefusal {
     SourceUnavailable,
 }
 
-/// What an attachment is made from.
+/// What an attachment is made from. The page never names a path: a file comes by the handle the back end gave it.
 #[derive(Clone, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AttachmentSource {
-    /// A file the user picked, by its path. Up to 512 MiB.
-    File { path: String },
+    /// A copy the photo picker made, or another app shared, by the handle `pickMedia` or `takeIncomingShare` gave. Up to
+    /// 512 MiB. A handle the back end did not give, or released, is refused as `sourceUnavailable`.
+    Picked { handle: String },
     /// A file a computer's open panel gave, by the handle `chooseAttachmentFiles` answered with. Taken once; up to 512 MiB.
+    /// A handle the back end did not give, or took back, is refused as `sourceUnavailable`.
     Chosen { handle: String },
+
     /// Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB.
     Bytes { base64: String },
 }

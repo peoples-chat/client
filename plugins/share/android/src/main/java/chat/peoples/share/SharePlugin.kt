@@ -57,6 +57,78 @@ internal class ListenArgs {
 /** A file larger than any attachment is not copied. */
 private const val MAX_COPY_BYTES = 512L * 1024 * 1024
 
+/**
+ * What another app shares is copied within White Noise's intake bounds (ShareFileImporter.kt, ShareImportLimits.kt,
+ * PrivateShareFiles.kt, ShareStaging.kt, FileBackedPicks.kt), before the user has chosen a chat.
+ */
+internal object ShareIntake {
+    /** The composer's limit of attachments (`SHARE_STREAM_MAX_ITEMS`); the rest count as not readable. */
+    const val MAX_ITEMS = 10
+
+    /** The AEAD tag MDK adds to each attachment, which the batch budget counts. */
+    const val TAG_BYTES = 16L
+
+    /** MDK's `MAX_FILE_MEDIA_CIPHERTEXT_BYTES`: all copies of one share, with their tags. */
+    const val BATCH_CIPHERTEXT_BYTES = 900L * 1024 * 1024
+
+    /** One file that is not a picture (`FILE_BACKED_ATTACHMENT_MAX_BYTES`). */
+    const val DOCUMENT_BYTES = 512L * 1024 * 1024 - TAG_BYTES
+
+    /** One picture (`PRIVATE_SHARE_MAX_BYTES`). */
+    const val IMAGE_BYTES = 64L * 1024 * 1024
+
+    /** Left free for the database and the rest of the app (`FILE_BACKED_DISK_RESERVE_BYTES`). */
+    const val DISK_RESERVE_BYTES = 64L * 1024 * 1024
+
+    /** 60 s for each 256 MiB of the batch budget, as `importTimeoutMs`: four minutes. */
+    const val TIMEOUT_MS = 60_000L * (1 + (BATCH_CIPHERTEXT_BYTES - 1) / (256L * 1024 * 1024))
+
+    /** `MAX_SHARE_FILENAME_CHARS`. */
+    const val MAX_NAME_CHARS = 120
+
+    /** What one more copy may take: what is left of the batch after its tag, and of the disk after the reserve. */
+    fun budget(
+        usedCiphertextBytes: Long,
+        usableDiskBytes: Long,
+    ): Long =
+        minOf(
+            BATCH_CIPHERTEXT_BYTES - usedCiphertextBytes - TAG_BYTES,
+            usableDiskBytes - DISK_RESERVE_BYTES,
+        ).coerceAtLeast(0L)
+
+    /** The most one file may be: a picture less than another file. */
+    fun fileBytes(mediaType: String): Long = if (mediaType.startsWith("image/")) IMAGE_BYTES else DOCUMENT_BYTES
+
+    /**
+     * White Noise's `sanitizeShareFilename`: no path or control characters, no leading or trailing dots, at most 120
+     * characters with a short extension kept. Null when nothing usable is left.
+     */
+    fun safeName(name: String?): String? {
+        val safe =
+            (name ?: "file")
+                .map { char ->
+                    when {
+                        char == '/' || char == '\\' -> '_'
+                        char.isISOControl() || Character.getType(char) == Character.FORMAT.toInt() -> '_'
+                        else -> char
+                    }
+                }.joinToString("")
+                .trim()
+                .trim('.')
+        if (safe.isBlank()) return null
+        val dot = safe.lastIndexOf('.')
+        val extension = if (dot in 1 until safe.lastIndex && safe.length - dot <= 16) safe.substring(dot) else ""
+        val stem = if (extension.isEmpty()) safe else safe.dropLast(extension.length)
+        return stem.take(MAX_NAME_CHARS - extension.length) + extension
+    }
+}
+
+/** How much a shared file's copy may take, and until when. */
+private class CopyBounds(
+    val maxBytes: Long,
+    val deadlineNanos: Long,
+)
+
 @TauriPlugin
 class SharePlugin(
     private val activity: Activity,
@@ -108,7 +180,9 @@ class SharePlugin(
 
     /**
      * Takes nonblank text and the streams of `ACTION_SEND` and `ACTION_SEND_MULTIPLE` (SharePayload.kt), copies what other
-     * apps lend (`content:` only, and none of this app's own), and hands it on. Runs off the main thread.
+     * apps lend (`content:` only, and none of this app's own), and hands it on. Runs off the main thread. As White Noise's
+     * `ShareFileImporter`: at most the composer's ten, one batch budget with free space kept, one deadline; what is left
+     * out counts as not readable.
      */
     private fun receive(intent: Intent?) {
         if (!isShare(intent) || intent == null) return
@@ -116,11 +190,20 @@ class SharePlugin(
         val streams = streams(intent)
         if (text == null && streams.isEmpty()) return
         val files = JSArray()
-        var failed = 0
-        for (uri in streams) {
+        var failed = (streams.size - ShareIntake.MAX_ITEMS).coerceAtLeast(0)
+        val deadline = System.nanoTime() + ShareIntake.TIMEOUT_MS * 1_000_000
+        var used = 0L
+        for (uri in streams.take(ShareIntake.MAX_ITEMS)) {
             val foreign = uri.scheme == "content" && uri.authority?.startsWith(activity.packageName) != true
-            val file = if (foreign) keep(uri) else null
-            if (file == null) failed += 1 else files.put(file)
+            val budget = ShareIntake.budget(used, activity.cacheDir.usableSpace)
+            val inTime = System.nanoTime() < deadline
+            val file = if (foreign && budget > 0 && inTime) keep(uri, CopyBounds(budget, deadline)) else null
+            if (file == null) {
+                failed += 1
+            } else {
+                files.put(file)
+                used += file.getLong("byteCount") + ShareIntake.TAG_BYTES
+            }
         }
         val received = JSObject().put("files", files).put("failed", failed)
         if (text != null) received.put("text", text)
@@ -253,17 +336,29 @@ class SharePlugin(
 
     private fun pickedRoot() = File(activity.cacheDir, "picked")
 
-    /** A copy in a folder of its own, as the system's grant ends with the activity. */
-    private fun keep(uri: Uri): JSObject? {
+    /**
+     * A copy in a folder of its own, as the system's grant ends with the activity. The picker's copies are bounded by the
+     * largest attachment; a share's by `bounds`.
+     */
+    private fun keep(
+        uri: Uri,
+        bounds: CopyBounds? = null,
+    ): JSObject? {
         val resolver = activity.contentResolver
         val mediaType = resolver.getType(uri) ?: ""
         var name =
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
-        name = name?.replace('/', '_')?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "media"
+        name =
+            if (bounds != null) {
+                ShareIntake.safeName(name) ?: "file"
+            } else {
+                name?.replace('/', '_')?.takeIf { it.isNotBlank() && it != "." && it != ".." } ?: "media"
+            }
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mediaType)
         if (extension != null && !name.contains('.')) name = "$name.$extension"
+        val most = bounds?.let { minOf(it.maxBytes, ShareIntake.fileBytes(mediaType)) } ?: MAX_COPY_BYTES
         val folder = File(pickedRoot(), UUID.randomUUID().toString())
         val target = File(folder, name)
         return try {
@@ -277,9 +372,12 @@ class SharePlugin(
                         val read = from.read(buffer)
                         if (read < 0) break
                         copied += read
-                        if (copied > MAX_COPY_BYTES) throw IllegalStateException("too large")
+                        if (copied > most) throw IllegalStateException("too large")
+                        if (bounds != null && System.nanoTime() > bounds.deadlineNanos) throw IllegalStateException("too late")
                         to.write(buffer, 0, read)
                     }
+                    // White Noise refuses an empty share (`ShareImportError.Empty`).
+                    if (bounds != null && copied == 0L) throw IllegalStateException("empty")
                 }
             }
             JSObject()

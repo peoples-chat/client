@@ -39,7 +39,7 @@ async function open() {
 }
 
 describe("files from the photo picker", () => {
-  test("go into the draft by their path, also a video larger than the web view carries, and their copies are deleted", async () => {
+  test("go into the draft by their handle, also a video larger than the web view carries, and their copies are deleted", async () => {
     const { backend, share, composer, attach } = await open();
     const picked = (await pickMedia(backend, await attach.room())) ?? [];
     expect(share.limits).toEqual([10]);
@@ -54,11 +54,29 @@ describe("files from the photo picker", () => {
     await adding;
     const sources = backend.calls("stageDraftAttachment").map(([, , request]) => [request.source, request.fileName, request.mediaType]);
     expect(sources).toEqual([
-      [{ type: "file", path: "/picked/1/IMG_0001.jpg" }, "IMG_0001.jpg", "image/jpeg"],
-      [{ type: "file", path: "/picked/2/IMG_0002.mov" }, "IMG_0002.mov", "video/quicktime"],
+      [{ type: "picked", handle: "picked-1" }, "IMG_0001.jpg", "image/jpeg"],
+      [{ type: "picked", handle: "picked-2" }, "IMG_0002.mov", "video/quicktime"],
     ]);
     expect(composer.state().attachments).toHaveLength(2);
-    expect(share.released).toEqual(["/picked/1/IMG_0001.jpg", "/picked/2/IMG_0002.mov"]);
+    expect(share.released).toEqual(["picked-1", "picked-2"]);
+  });
+
+  test("a handle the back end did not give, or released, adds nothing (#934)", async () => {
+    const { backend, composer, attach } = await open();
+    const [first] = (await pickMedia(backend, 1)) ?? [];
+    if (!first) throw new Error("picked");
+    const forged = { ...first, handle: "/data/data/chat.peoples/shared_prefs/keys.xml" };
+    const adding = attach.add([forged], "picked");
+    await settle();
+    await adding;
+    expect(composer.state().attachments).toEqual([]);
+    expect(attach.state().rejections.map(({ name }) => name)).toEqual(["IMG_0001.jpg"]);
+
+    await backend.commands.releasePickedMedia(first.handle);
+    const again = attach.add([first], "picked");
+    await settle();
+    await again;
+    expect(composer.state().attachments).toEqual([]);
   });
 
   test("the picker is opened for the room that is left, and what does not fit is refused and its copy deleted", async () => {
@@ -79,7 +97,7 @@ describe("files from the photo picker", () => {
     await adding;
     expect(composer.state().attachments).toHaveLength(10);
     expect(attach.state().rejections.map(({ name }) => name)).toEqual(["IMG_0002.mov"]);
-    expect(share.released.sort()).toEqual(["/picked/1/IMG_0001.jpg", "/picked/2/IMG_0002.mov"]);
+    expect(share.released.sort()).toEqual(["picked-1", "picked-2"]);
     expect(await attach.room()).toBe(1);
   });
 });

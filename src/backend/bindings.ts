@@ -446,7 +446,9 @@ export const commands = {
 	/**  Forgets a chosen file the draft will not take. The file stays where it is. False when the handle names nothing. */
 	releaseChosenFile: (handle: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("release_chosen_file", { handle }, options),
 	/**
-	 *  Prepares an attachment and adds it to the draft with this revision, after its others. A picture is made smaller and
+	 *  Prepares an attachment and adds it to the draft with this revision, after its others. A file comes by the handle the
+	 *  picker or the open panel gave (`pickMedia`, `takeIncomingShare`, `chooseAttachmentFiles`), never by a path. A picture is
+	 *  made smaller and
 	 *  loses its metadata; sound gets its waveform. Answers with the draft's new revision, or why nothing was added.
 	 *  `transferId` is a name of its own, to follow and cancel the copy.
 	 */
@@ -853,15 +855,21 @@ export const commands = {
 	usageDiagnosticsStatus: (options?: InvokeOptions) => typedError<UsageDiagnosticsStatus, OpenError>(__TAURI_INVOKE("usage_diagnostics_status", undefined, options)),
 	/**  What the system offers: a share sheet and a photo picker on phones, neither on a desktop system. */
 	shareCapability: (options?: InvokeOptions) => __TAURI_INVOKE<ShareCapability>("share_capability", undefined, options),
-	/**  Opens the share sheet with text, files, or both, and answers when it is gone. The files must stay until then. */
+	/**
+	 *  Opens the share sheet with text, attachment copies, or both, and answers when it is gone. The copies are named by the
+	 *  leases `openAttachmentHandoff` gave, which must stay until then; where they are is the back end's to know.
+	 */
 	shareOut: (request: ShareRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareOutcome>("share_out", { request }, options),
 	/**
 	 *  The system's picker of photos and videos, for at most `limit` (at least one). Each is copied into the app; release it
 	 *  with `releasePickedMedia` once it is in a draft or not wanted.
 	 */
 	pickMedia: (limit: number, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_media", { limit }, options)),
-	/**  Deletes a picked copy. False when it is none the picker gave, or was released already. */
-	releasePickedMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("release_picked_media", { path }, options),
+	/**
+	 *  Deletes a picked copy, by the handle the picker's answer gave. False when it is none the picker gave, or was released
+	 *  already.
+	 */
+	releasePickedMedia: (handle: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("release_picked_media", { handle }, options),
 	/**
 	 *  What another app shared and waits, once (Android). `shareReceived` says there is one. Its files are released as the
 	 *  picker's are.
@@ -1302,10 +1310,8 @@ export type AttachmentEntry_Serialize = {
 
 /**  A copy of an attachment for something outside the app. */
 export type AttachmentHandoff = {
-	/**  For `releaseAttachmentHandoff`. */
+	/**  For `releaseAttachmentHandoff`, and for `shareOut`, which finds the copy by it. */
 	lease: string,
-	/**  Not to be used after the release. */
-	path: string,
 	byteCount: number,
 	mediaType: string,
 	/**  The attachment's name made safe. */
@@ -1446,11 +1452,17 @@ export type AttachmentRole = "shared" |
 /**  A custom emoji's picture: not for a gallery. */
 "inlineEmoji";
 
-/**  What an attachment is made from. */
+/**  What an attachment is made from. The page never names a path: a file comes by the handle the back end gave it. */
 export type AttachmentSource = 
-/**  A file the user picked, by its path. Up to 512 MiB. */
-{ type: "file"; path: string } | 
-/**  A file a computer's open panel gave, by the handle `chooseAttachmentFiles` answered with. Taken once; up to 512 MiB. */
+/**
+ *  A copy the photo picker made, or another app shared, by the handle `pickMedia` or `takeIncomingShare` gave. Up to
+ *  512 MiB. A handle the back end did not give, or released, is refused as `sourceUnavailable`.
+ */
+{ type: "picked"; handle: string } | 
+/**
+ *  A file a computer's open panel gave, by the handle `chooseAttachmentFiles` answered with. Taken once; up to 512 MiB.
+ *  A handle the back end did not give, or took back, is refused as `sourceUnavailable`.
+ */
 { type: "chosen"; handle: string } | 
 /**  Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB. */
 { type: "bytes"; base64: string };
@@ -5232,9 +5244,12 @@ export type PickOutcome =
 /**  In the order picked; none when the user cancelled. `failed`: picked, but not readable. */
 { type: "picked"; files: PickedMediaFile[]; failed: number } | { type: "unsupported" } | { type: "failed" };
 
-/**  A photo or video from the picker, copied into the app. `releasePickedMedia` deletes it. */
+/**
+ *  A photo or video from the picker, copied into the app. `releasePickedMedia` deletes it. The page knows it by a handle,
+ *  not by where it is: a draft takes it by that handle (`AttachmentSource::Picked`).
+ */
 export type PickedMediaFile = {
-	path: string,
+	handle: string,
 	fileName: string,
 	/**  Empty when the system did not say. */
 	mediaType: string,
@@ -5981,35 +5996,32 @@ export type ShareOutcome =
 /**  No share sheet here, or nothing to see in the request. */
 { type: "unsupported" } | 
 /**  The sheet did not open. */
-{ type: "failed" };
+{ type: "failed" } | 
+/**  A lease is none the back end lent, or it was released: nothing was shared. */
+{ type: "notLent" };
 
 /**  Another app shared something with this one (Android). `takeIncomingShare` has it. */
 export type ShareReceived = Record<string, never>;
 
-/**  What goes to the share sheet: text, files, or both. */
+/**  What goes to the share sheet: text, attachment copies by their handoff lease, or both. */
 export type ShareRequest = ShareRequest_Serialize | ShareRequest_Deserialize;
 
-/**  What goes to the share sheet: text, files, or both. */
+/**  What goes to the share sheet: text, attachment copies by their handoff lease, or both. */
 export type ShareRequest_Deserialize = {
 	text?: string | null,
-	files: SharedFile[],
+	/**  Leases `openAttachmentHandoff` gave and that are not released. Any other is refused, and nothing is shared. */
+	leases: string[],
 	/**  Android's chooser shows it; iOS's sheet has none. */
 	title: string,
 };
 
-/**  What goes to the share sheet: text, files, or both. */
+/**  What goes to the share sheet: text, attachment copies by their handoff lease, or both. */
 export type ShareRequest_Serialize = {
 	text: string | null,
-	files: SharedFile[],
+	/**  Leases `openAttachmentHandoff` gave and that are not released. Any other is refused, and nothing is shared. */
+	leases: string[],
 	/**  Android's chooser shows it; iOS's sheet has none. */
 	title: string,
-};
-
-/**  A file for the share sheet: an attachment's copy (`openAttachmentHandoff`), kept until the share answers. */
-export type SharedFile = {
-	path: string,
-	mediaType: string,
-	fileName: string,
 };
 
 /**  A chat with somebody. */

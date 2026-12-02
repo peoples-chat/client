@@ -5,7 +5,7 @@
 // (stage_message_draft_attachment_file, read_message_draft_attachment)
 //! The way of an attachment: into the draft, to the media servers, and out with the draft.
 
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use marmot_app::{self as app, AppError, MessageDraftAttachmentFileRequest};
@@ -27,6 +27,7 @@ use crate::{
     error::CommandError,
     ids::group_id_from_hex,
     ipc::{U64Text, redact},
+    plugins::share::PickedFiles,
     runtime::OpenRuntime,
     scope::AccountScope,
     subscriptions::OpenError,
@@ -142,26 +143,36 @@ fn stopped() -> CommandError {
     }
 }
 
-/// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A chosen file's
-/// handle is taken back from `chosen` first, whatever comes of it.
+/// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A file comes from
+/// `picked` or `chosen`, by the handle the back end gave (a chosen one is taken back first, whatever comes of it); no other
+/// file is read.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn stage(
     scope: Arc<AccountScope>,
     open: OpenRuntime,
     staging: StagingDirectory,
+    picked: &PickedFiles,
     chosen: &ChosenFiles,
     revision: app::MessageDraftRevision,
     request: DraftAttachmentRequest,
     transfer_id: String,
 ) -> Result<DraftAttachmentStaging, OpenError> {
-    let request = match chosen::resolved(request.source.clone(), chosen) {
-        Ok(source) => DraftAttachmentRequest { source, ..request },
-        Err(refusal) => return Ok(DraftAttachmentStaging::Refused { refusal }),
+    let refused = |refusal| Ok(DraftAttachmentStaging::Refused { refusal });
+    let picked_path = match &request.source {
+        AttachmentSource::Picked { handle } => match picked.path(handle) {
+            Some(path) => Some(path),
+            None => return refused(AttachmentRefusal::SourceUnavailable),
+        },
+        AttachmentSource::Chosen { handle } => match chosen::resolved(handle, chosen) {
+            Ok(path) => Some(path),
+            Err(refusal) => return refused(refusal),
+        },
+        AttachmentSource::Bytes { .. } => None,
     };
     let uploads = scope.attachments().uploads.clone();
     uploads.bind(&scope);
     let transfer = uploads.start(transfer_id, Phase::Copy, Vec::new())?;
     let account = scope.account().account_ref.clone();
-    let refused = |refusal| Ok(DraftAttachmentStaging::Refused { refusal });
 
     let bytes = match &request.source {
         AttachmentSource::Bytes { base64 } => {
@@ -174,7 +185,7 @@ pub(crate) async fn stage(
                 Err(_) => return refused(AttachmentRefusal::SourceUnavailable),
             }
         }
-        AttachmentSource::File { .. } | AttachmentSource::Chosen { .. } => None,
+        AttachmentSource::Picked { .. } | AttachmentSource::Chosen { .. } => None,
     };
     let existing = draft_sizes(&open, &account, revision.group_id_hex(), None).await?;
 
@@ -186,19 +197,14 @@ pub(crate) async fn stage(
         duration_seconds: request.duration_seconds,
         waveform_samples: request.waveform_samples.clone(),
     };
-    let source = request.source.clone();
+    let file = picked_path.clone();
     let (prepared, bytes) = tokio::task::spawn_blocking(move || {
-        let prepared = match (&source, &bytes) {
-            (AttachmentSource::File { path }, _) => {
-                prepare::prepare(Source::File(Path::new(path)), &described, now_seconds())
-            }
-            (AttachmentSource::Bytes { .. }, Some(bytes)) => {
+        let prepared = match (&file, &bytes) {
+            (Some(path), _) => prepare::prepare(Source::File(path), &described, now_seconds()),
+            (None, Some(bytes)) => {
                 prepare::prepare(Source::Bytes(bytes), &described, now_seconds())
             }
-            // A handle is made a file by the command, before this.
-            (AttachmentSource::Bytes { .. }, None) | (AttachmentSource::Chosen { .. }, _) => {
-                Err(AttachmentRefusal::SourceUnavailable)
-            }
+            (None, None) => Err(AttachmentRefusal::SourceUnavailable),
         };
         (prepared, bytes)
     })
@@ -235,12 +241,10 @@ pub(crate) async fn stage(
         },
         None => None,
     };
-    let source_path = match (&staged, &request.source) {
+    let source_path = match (&staged, picked_path) {
         (Some(staged), _) => staged.path().to_string_lossy().into_owned(),
-        (None, AttachmentSource::File { path }) => path.clone(),
-        (None, AttachmentSource::Bytes { .. } | AttachmentSource::Chosen { .. }) => {
-            return refused(AttachmentRefusal::SourceUnavailable);
-        }
+        (None, Some(path)) => path.to_string_lossy().into_owned(),
+        (None, None) => return refused(AttachmentRefusal::SourceUnavailable),
     };
     let file = MessageDraftAttachmentFileRequest {
         id: request.attachment_id,

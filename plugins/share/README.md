@@ -34,7 +34,10 @@ other apps share with this one.
   share under way, and only until the app is in front again. Then the copy is released. Android cannot tell whether the user
   chose an app; it answers `completed`.
 - Android 11 and later show an app only the apps it names: the manifest names those that take `SEND`.
-- The page gives the paths of the copies; the back end does not check them against the leases.
+- The page names a copy by its lease only (#934), as White Noise's `PrivateShareLeases.kt` serves only leased files. The back
+  end looks each up among the leases the active account's scope lent and has not taken back, and gives the native side the
+  copy's path, name and type from there. A lease it did not lend, or a path, answers `notLent` and opens no sheet: "Attachment
+  couldn’t be read". The page is never told where a copy is.
 
 ## The photo picker
 
@@ -43,10 +46,11 @@ other apps share with this one.
 - It is opened for the room the message has left (10 attachments in all), at least one, in the order picked. iOS:
   `PHPickerViewController` (images and videos, `compatible`: a HEIC picture comes as JPEG). Android: the photo picker
   (`PickVisualMedia`), which falls back to the system's document picker before Android 13.
-- Each is copied into the app's caches (`picked/<uuid>/<name>`) and goes into the draft by its path (`{ type: "file", path }`),
-  so it is not read into the page and can be as large as any file (512 MiB) instead of the 50 MiB the web view carries. The copy
-  is deleted once it is in the draft, refused, or not wanted; what is left is deleted at the next launch. Only the picker's
-  copies can be deleted through `releasePickedMedia`.
+- Each is copied into the app's caches (`picked/<uuid>/<name>`). The page gets a handle for it (`picked-<n>`), not its path,
+  and it goes into the draft by that handle (`{ type: "picked", handle }`), so it is not read into the page and can be as large
+  as any file (512 MiB) instead of the 50 MiB the web view carries. A handle the back end did not give is refused (#934). The
+  copy is deleted once it is in the draft, refused, or not wanted; what is left is deleted at the next launch. Only the
+  picker's copies can be deleted through `releasePickedMedia`.
 - What was picked but could not be read: "Couldn't read this file. Select it again." The rest is added. When the picker did not
   open: "Couldn’t open the photo library".
 
@@ -54,8 +58,16 @@ other apps share with this one.
 
 - The main activity takes `SEND` and `SEND_MULTIPLE` of any type (`src-tauri/gen/android/.../AndroidManifest.xml`). The text
   (when not blank) and the streams (`EXTRA_STREAM`, else `ClipData`, without blanks and repeats) are read as White Noise's
-  `SharePayload.kt` reads them. Only `content:` streams of other apps are copied, once, into the picker's folder, each up to
-  512 MiB; the others count as unreadable. A share is handled once: a recreated activity does not share it again.
+  `SharePayload.kt` reads them. Only `content:` streams of other apps are copied, once, into the picker's folder; the others
+  count as unreadable. A share is handled once: a recreated activity does not share it again.
+- The copies keep White Noise's bounds (`ShareFileImporter.kt`, `ShareImportLimits.kt`, `PrivateShareFiles.kt`), because they
+  are made before the user has unlocked the app or chosen a chat (#934):
+  - at most the composer's 10 streams; the rest count as unreadable;
+  - a picture up to 64 MiB, any other file up to 512 MiB less 16; an empty one is unreadable;
+  - all of them, each with its 16 bytes of tag, within MDK's 900 MiB, and never into the last 64 MiB of free space;
+  - one deadline of four minutes for the whole share (60 s for each 256 MiB of the budget); a copy still running then is
+    dropped;
+  - names without path or control characters, at most 120 characters, a short extension kept (`sanitizeShareFilename`).
 - The share waits in Rust (`IncomingShares`) until the page takes it (`takeIncomingShare`, told by `shareReceived`); a newer
   one replaces it and deletes the older copies. Its files are then the picker's: `releasePickedMedia` deletes them.
 - The page (`src/features/share/IncomingShare.tsx`) waits until somebody is signed in and the app is unlocked, then shows
@@ -69,9 +81,9 @@ other apps share with this one.
 | Command | What it does |
 | --- | --- |
 | `shareCapability()` | `{ share, pickMedia }`: both on phones, neither on a computer |
-| `shareOut({ text, files, title })` | The sheet: `shared` (`completed`), `noTarget`, `unsupported` (also blank text and no file), `failed` |
-| `pickMedia(limit)` | `picked` (`files`, `failed`), `unsupported` or `failed`. No files: the user cancelled |
-| `releasePickedMedia(path)` | Deletes a picked copy. False when it is none of the picker's |
+| `shareOut({ text, leases, title })` | The sheet: `shared` (`completed`), `noTarget`, `unsupported` (also blank text and no lease), `failed`, `notLent` (a lease the back end did not lend; nothing shared) |
+| `pickMedia(limit)` | `picked` (`files`: `{ handle, fileName, mediaType, byteCount }`, `failed`), `unsupported` or `failed`. No files: the user cancelled |
+| `releasePickedMedia(handle)` | Deletes a picked copy. False when it is none of the picker's |
 | `takeIncomingShare()` | What another app shared and waits, once: `{ text, files, failed }`, or null |
 
 Event: `shareReceived` (`{}`), on Android.

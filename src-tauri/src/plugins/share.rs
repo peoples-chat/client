@@ -6,10 +6,13 @@
 //! See plugins/share/README.md.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
-    path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    path::PathBuf,
+    sync::{
+        Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -20,9 +23,9 @@ use tauri_specta::Event;
 
 use crate::{events::ShareReceived, ipc::redact};
 
-/// A file for the share sheet: an attachment's copy (`openAttachmentHandoff`), kept until the share answers.
-#[derive(Clone, PartialEq, Eq, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
+/// A file for the share sheet: an attachment's copy (`openAttachmentHandoff`), kept until the share answers. The page names
+/// it by its lease only; where it is, its name and its type come from the lease the back end holds.
+#[derive(Clone, PartialEq, Eq)]
 pub struct SharedFile {
     pub path: String,
     pub media_type: String,
@@ -30,22 +33,24 @@ pub struct SharedFile {
 }
 redact!(SharedFile);
 
-/// What goes to the share sheet: text, files, or both.
+/// What goes to the share sheet: text, attachment copies by their handoff lease, or both.
 #[derive(Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareRequest {
     pub text: Option<String>,
-    pub files: Vec<SharedFile>,
+    /// Leases `openAttachmentHandoff` gave and that are not released. Any other is refused, and nothing is shared.
+    pub leases: Vec<String>,
     /// Android's chooser shows it; iOS's sheet has none.
     pub title: String,
 }
 redact!(ShareRequest);
 
-/// A photo or video from the picker, copied into the app. `releasePickedMedia` deletes it.
+/// A photo or video from the picker, copied into the app. `releasePickedMedia` deletes it. The page knows it by a handle,
+/// not by where it is: a draft takes it by that handle (`AttachmentSource::Picked`).
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PickedMediaFile {
-    pub path: String,
+    pub handle: String,
     pub file_name: String,
     /// Empty when the system did not say.
     pub media_type: String,
@@ -54,20 +59,20 @@ pub struct PickedMediaFile {
 }
 redact!(PickedMediaFile);
 
-/// What the send intent needs, or none when there is nothing to see: blank text and no file.
-pub(crate) fn outbound(request: ShareRequest) -> Option<Outbound> {
-    let text = request.text.filter(|text| !text.trim().is_empty());
-    if text.is_none() && request.files.is_empty() {
+/// What the send intent needs, or none when there is nothing to see: blank text and no file. `files` are the request's
+/// leases as the back end resolved them.
+pub(crate) fn outbound(
+    text: Option<String>,
+    files: Vec<SharedFile>,
+    title: String,
+) -> Option<Outbound> {
+    let text = text.filter(|text| !text.trim().is_empty());
+    if text.is_none() && files.is_empty() {
         return None;
     }
-    let types: Vec<&str> = request
-        .files
-        .iter()
-        .map(|file| file.media_type.as_str())
-        .collect();
+    let types: Vec<&str> = files.iter().map(|file| file.media_type.as_str()).collect();
     let media_type = outbound_media_type(&types);
-    let files = request
-        .files
+    let files = files
         .into_iter()
         .map(|file| OutboundFile {
             path: file.path,
@@ -79,7 +84,7 @@ pub(crate) fn outbound(request: ShareRequest) -> Option<Outbound> {
         text,
         files,
         media_type,
-        title: request.title,
+        title,
     })
 }
 
@@ -120,20 +125,30 @@ pub(crate) fn normalized_media_type(media_type: &str) -> String {
     }
 }
 
-/// The copies the picker made, until they are added to a draft or dropped. Only these can be deleted through
-/// `releasePickedMedia`; the native side deletes what is left at the next launch.
+/// The copies the picker made, until they are added to a draft or dropped, by the handle the page knows each by. Only these
+/// go into a draft by a handle, and only these can be deleted through `releasePickedMedia`; the native side deletes what is
+/// left at the next launch. The page never names a path.
 #[derive(Default)]
-pub struct PickedFiles(Mutex<HashSet<PathBuf>>);
+pub struct PickedFiles {
+    kept: Mutex<HashMap<String, PathBuf>>,
+    issued: AtomicU64,
+}
 
 impl PickedFiles {
+    fn kept(&self) -> MutexGuard<'_, HashMap<String, PathBuf>> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(crate) fn keep(&self, picked: Vec<Picked>) -> Vec<PickedMediaFile> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         picked
             .into_iter()
             .map(|file| {
-                kept.insert(PathBuf::from(&file.path));
+                let number = self.issued.fetch_add(1, Ordering::Relaxed) + 1;
+                let handle = format!("picked-{number}");
+                self.kept()
+                    .insert(handle.clone(), PathBuf::from(&file.path));
                 PickedMediaFile {
-                    path: file.path,
+                    handle,
                     file_name: file.file_name,
                     media_type: file.media_type,
                     byte_count: file.byte_count,
@@ -142,18 +157,17 @@ impl PickedFiles {
             .collect()
     }
 
+    /// Where the copy of `handle` is; none when the back end gave no such handle, or it was released.
+    pub(crate) fn path(&self, handle: &str) -> Option<PathBuf> {
+        self.kept().get(handle).cloned()
+    }
+
     /// Deletes a copy, and the folder the picker made for it. False when it is none of the picker's.
-    pub(crate) fn release(&self, path: &str) -> bool {
-        let path = Path::new(path);
-        if !self
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(path)
-        {
+    pub(crate) fn release(&self, handle: &str) -> bool {
+        let Some(path) = self.kept().remove(handle) else {
             return false;
-        }
-        let _ = fs::remove_file(path);
+        };
+        let _ = fs::remove_file(&path);
         // Each copy has a folder of its own; it is removed only when empty.
         if let Some(folder) = path.parent() {
             let _ = fs::remove_dir(folder);
@@ -192,7 +206,7 @@ impl IncomingShares {
             .unwrap_or_else(PoisonError::into_inner)
             .replace(shared);
         for file in older.into_iter().flat_map(|older| older.files) {
-            picked.release(&file.path);
+            picked.release(&file.handle);
         }
     }
 
@@ -275,20 +289,17 @@ mod tests {
 
     #[test]
     fn a_share_needs_visible_text_or_a_file() {
-        let request = |text: Option<&str>, files: Vec<SharedFile>| ShareRequest {
-            text: text.map(Into::into),
-            files,
-            title: "Share".into(),
+        let request = |text: Option<&str>, files: Vec<SharedFile>| {
+            outbound(text.map(Into::into), files, "Share".into())
         };
-        assert!(outbound(request(None, vec![])).is_none());
-        assert!(outbound(request(Some(" \n"), vec![])).is_none());
+        assert!(request(None, vec![]).is_none());
+        assert!(request(Some(" \n"), vec![]).is_none());
 
-        let text = outbound(request(Some("npub1"), vec![])).expect("text");
+        let text = request(Some("npub1"), vec![]).expect("text");
         assert_eq!(text.text.as_deref(), Some("npub1"));
         assert_eq!(text.media_type, "text/plain");
 
-        let files =
-            outbound(request(Some("  "), vec![file("Image/PNG"), file("x")])).expect("files");
+        let files = request(Some("  "), vec![file("Image/PNG"), file("x")]).expect("files");
         assert_eq!(files.text, None, "blank text is left out");
         assert_eq!(files.media_type, "*/*");
         assert_eq!(files.files[0].media_type, "image/png");
@@ -315,13 +326,46 @@ mod tests {
         }]);
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].byte_count, 4);
+        assert!(
+            !kept[0].handle.contains("photo") && !kept[0].handle.contains('/'),
+            "the page is not told where the copy is"
+        );
+        assert_eq!(files.path(&kept[0].handle), Some(picked.clone()));
 
+        // A path is no handle, though it names a file that exists.
         assert!(!files.release(&other.to_string_lossy()));
+        assert!(!files.release(&picked.to_string_lossy()));
+        assert_eq!(files.path(&other.to_string_lossy()), None);
         assert!(other.exists(), "not the picker's");
-        assert!(files.release(&kept[0].path));
+        assert!(picked.exists(), "named by its path, not by its handle");
+        assert!(files.release(&kept[0].handle));
         assert!(!picked.exists());
         assert!(!folder.exists(), "its folder went with it");
-        assert!(!files.release(&kept[0].path), "once");
+        assert!(!files.release(&kept[0].handle), "once");
+        assert_eq!(
+            files.path(&kept[0].handle),
+            None,
+            "a released handle names nothing"
+        );
+    }
+
+    #[test]
+    fn every_picked_copy_has_a_handle_of_its_own() {
+        let files = PickedFiles::default();
+        let picked = |path: &str| Picked {
+            path: path.into(),
+            file_name: "same.jpg".into(),
+            media_type: String::new(),
+            byte_count: 1,
+        };
+        let kept = files.keep(vec![picked("/a/same.jpg"), picked("/b/same.jpg")]);
+        let again = files.keep(vec![picked("/c/same.jpg")]);
+        assert_ne!(kept[0].handle, kept[1].handle);
+        assert_ne!(kept[1].handle, again[0].handle);
+        assert_eq!(
+            files.path(&again[0].handle),
+            Some(PathBuf::from("/c/same.jpg"))
+        );
     }
 
     #[test]
@@ -369,23 +413,24 @@ mod tests {
         assert_eq!(waiting.files.len(), 1);
         assert!(shares.take().is_none(), "once");
         // Its files are released as the picker's are.
-        assert!(picked.release(&waiting.files[0].path));
-        assert!(!Path::new(&waiting.files[0].path).exists());
+        let second = picked.path(&waiting.files[0].handle).expect("kept");
+        assert!(picked.release(&waiting.files[0].handle));
+        assert!(!second.exists());
     }
 
     #[test]
     fn the_files_name_nothing_in_debug_output() {
         let picked = PickedMediaFile {
-            path: "PRIVATE".into(),
+            handle: "PRIVATE".into(),
             file_name: "PRIVATE".into(),
             media_type: "PRIVATE".into(),
             byte_count: 1,
         };
         let request = ShareRequest {
             text: Some("PRIVATE".into()),
-            files: vec![file("PRIVATE")],
+            leases: vec!["PRIVATE".into()],
             title: String::new(),
         };
-        assert!(!format!("{picked:?} {request:?} {:?}", request.files[0]).contains("PRIVATE"));
+        assert!(!format!("{picked:?} {request:?} {:?}", file("PRIVATE")).contains("PRIVATE"));
     }
 }

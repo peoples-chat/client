@@ -30,6 +30,9 @@ function outcome(answer: ShareOutcome): ShareResult {
       return { type: "shared", completed: answer.completed };
     case "noTarget":
       return { type: "failed", failure: "noTarget" };
+    // The copy was released before the sheet opened: "Attachment couldn’t be read".
+    case "notLent":
+      return { type: "failed", failure: "unreadable" };
     case "unsupported":
     case "failed":
       return { type: "failed", failure: "failed" };
@@ -66,11 +69,8 @@ export async function shareAttachment(backend: Backend, { scopeId, groupIdHex, t
   if (opening.type === "notHeld") return { type: "failed", failure: "notReady" };
   const { handoff } = opening;
   try {
-    const answer = await commands.shareOut({
-      text: null,
-      files: [{ path: handoff.path, mediaType: handoff.mediaType, fileName: handoff.fileName }],
-      title: t("share.chooser-title"),
-    });
+    // By its lease: the back end finds the copy, its name and its type, and shares nothing it did not lend.
+    const answer = await commands.shareOut({ text: null, leases: [handoff.lease], title: t("share.chooser-title") });
     return outcome(answer);
   } catch {
     return { type: "failed", failure: "failed" };
@@ -83,7 +83,7 @@ export async function shareAttachment(backend: Backend, { scopeId, groupIdHex, t
 /** A text, such as a link, to the share sheet. */
 export async function shareText(backend: Backend, text: string): Promise<ShareResult> {
   try {
-    return outcome(await backend.commands.shareOut({ text, files: [], title: t("share.chooser-title") }));
+    return outcome(await backend.commands.shareOut({ text, leases: [], title: t("share.chooser-title") }));
   } catch {
     return { type: "failed", failure: "failed" };
   }

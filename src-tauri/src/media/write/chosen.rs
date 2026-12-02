@@ -20,7 +20,7 @@ use specta::Type;
 
 use super::{
     kinds::{SUPPORTED_DOCUMENT_EXTENSIONS, media_type_for_extension},
-    prepare::{AttachmentRefusal, AttachmentSource},
+    prepare::AttachmentRefusal,
 };
 use crate::ipc::redact;
 
@@ -131,21 +131,12 @@ impl ChosenFiles {
     }
 }
 
-/// The source to stage: a handle becomes the file it names, taken once; any other source is as it was. A handle this did not
-/// give, or gave and took back, is refused as a file that cannot be read.
-pub fn resolved(
-    source: AttachmentSource,
-    chosen: &ChosenFiles,
-) -> Result<AttachmentSource, AttachmentRefusal> {
-    match source {
-        AttachmentSource::Chosen { handle } => chosen
-            .take(&handle)
-            .map(|path| AttachmentSource::File {
-                path: path.to_string_lossy().into_owned(),
-            })
-            .ok_or(AttachmentRefusal::SourceUnavailable),
-        other => Ok(other),
-    }
+/// The file to stage for a chosen handle, taken once. A handle this did not give, or gave and took back, is refused as a file
+/// that cannot be read.
+pub fn resolved(handle: &str, chosen: &ChosenFiles) -> Result<PathBuf, AttachmentRefusal> {
+    chosen
+        .take(handle)
+        .ok_or(AttachmentRefusal::SourceUnavailable)
 }
 
 /// Its name, the type its extension says, and its size: none unless it is a regular file that can be opened.
@@ -276,38 +267,19 @@ mod tests {
         fs::write(&path, b"%PDF").expect("file");
         let chosen = ChosenFiles::default();
         let (files, _) = chosen.keep(vec![path.clone()]);
-        let source = || AttachmentSource::Chosen {
-            handle: files[0].handle.clone(),
-        };
+        let handle = files[0].handle.clone();
 
-        match resolved(source(), &chosen) {
-            Ok(AttachmentSource::File { path: resolved }) => {
-                assert_eq!(PathBuf::from(resolved), path);
-            }
-            _ => panic!("the chosen file"),
-        }
+        assert_eq!(resolved(&handle, &chosen), Ok(path.clone()));
         assert_eq!(
-            resolved(source(), &chosen).err(),
-            Some(AttachmentRefusal::SourceUnavailable),
+            resolved(&handle, &chosen),
+            Err(AttachmentRefusal::SourceUnavailable),
             "a handle is taken once"
         );
-        let forged = AttachmentSource::Chosen {
-            handle: path.to_string_lossy().into_owned(),
-        };
         assert_eq!(
-            resolved(forged, &chosen).err(),
-            Some(AttachmentRefusal::SourceUnavailable),
+            resolved(&path.to_string_lossy(), &chosen),
+            Err(AttachmentRefusal::SourceUnavailable),
             "a path is no handle"
         );
-        assert!(matches!(
-            resolved(
-                AttachmentSource::Bytes {
-                    base64: "AA==".into()
-                },
-                &chosen
-            ),
-            Ok(AttachmentSource::Bytes { .. })
-        ));
     }
 
     #[test]

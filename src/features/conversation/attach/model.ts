@@ -97,7 +97,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
 
   const sourceOf = async (file: AddedFile) => {
     if (isChosen(file)) return { type: "chosen", handle: file.handle } as const;
-    if (isPicked(file)) return { type: "file", path: file.path } as const;
+    if (isPicked(file)) return { type: "picked", handle: file.handle } as const;
     return bytesSource(file);
   };
 
@@ -122,7 +122,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
         if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
         const request = {
           attachmentId: crypto.randomUUID(),
-          // The photo picker's copy goes by its path and the open panel's file by its handle; MDK copies them.
+          // The photo picker's copy and the open panel's file go by the back end's handle; MDK copies them.
           source: await sourceOf(file),
           fileName: name,
           mediaType: file.type || null,

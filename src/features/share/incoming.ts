@@ -3,7 +3,7 @@
 // ImportedShareShelf.kt (what was shared waits for the chat it was meant for, which takes it into its composer)
 // What another app shared, handed over to the chat the user chose, until its composer takes it.
 import type { Backend, IncomingShare } from "../../backend/backend";
-import { type PickedFile, releasePicked } from "./pickMedia";
+import { asPickedFile, type PickedFile, releasePicked } from "./pickMedia";
 
 export interface HandedOver {
   text: string | null;
@@ -12,13 +12,7 @@ export interface HandedOver {
 
 export const asPicked = (share: IncomingShare): HandedOver => ({
   text: share.text,
-  files: share.files.map(({ path, fileName, mediaType, byteCount }) => ({
-    picked: true,
-    path,
-    name: fileName,
-    type: mediaType,
-    size: byteCount,
-  })),
+  files: share.files.map(asPickedFile),
 });
 
 const waiting = new WeakMap<Backend, Map<string, HandedOver>>();

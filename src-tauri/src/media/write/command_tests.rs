@@ -13,9 +13,11 @@ use tokio::net::TcpListener;
 use super::{attachments::MediaServer, *};
 use crate::{
     commands::{media_read::attachment_history_page, media_write::*, messages::selected_message_draft},
-    media::write::{chosen::ChosenFiles, flow, prepare::StagingDirectory},
+    media::write::{DraftAttachmentRequest, chosen::ChosenFiles, flow, prepare::StagingDirectory},
+    plugins::share::PickedFiles,
     runtime::OpenRuntime,
 };
+use tauri_plugin_share::Picked;
 
 const PRIVATE: &[u8] = b"PRIVATE-EXIF-NOTE";
 
@@ -60,13 +62,39 @@ async fn stage_with(
     request: Value,
     transfer: &str,
 ) -> Result<Value, OpenError> {
-    stage_chosen(kit, staging, &ChosenFiles::default(), revision, request, transfer).await
+    let (picked, chosen) = (PickedFiles::default(), ChosenFiles::default());
+    stage_from(kit, staging, (&picked, &chosen), revision, request, transfer).await
+}
+
+async fn stage_picked(
+    kit: &Kit,
+    staging: &Path,
+    picked: &PickedFiles,
+    revision: U64Text,
+    request: Value,
+    transfer: &str,
+) -> Result<Value, OpenError> {
+    let chosen = ChosenFiles::default();
+    stage_from(kit, staging, (picked, &chosen), revision, request, transfer).await
 }
 
 async fn stage_chosen(
     kit: &Kit,
     staging: &Path,
     chosen: &ChosenFiles,
+    revision: U64Text,
+    request: Value,
+    transfer: &str,
+) -> Result<Value, OpenError> {
+    let picked = PickedFiles::default();
+    stage_from(kit, staging, (&picked, chosen), revision, request, transfer).await
+}
+
+/// Stages `request` with the picker's copies and the open panel's files the back end holds.
+async fn stage_from(
+    kit: &Kit,
+    staging: &Path,
+    (picked, chosen): (&PickedFiles, &ChosenFiles),
     revision: U64Text,
     request: Value,
     transfer: &str,
@@ -78,12 +106,26 @@ async fn stage_chosen(
         kit.scope.clone(),
         open,
         StagingDirectory(staging.to_owned()),
+        picked,
         chosen,
         revision,
         request,
         transfer.to_owned(),
     );
     staged.await.map(json)
+}
+
+/// The picker's copy of `path`, as `pickMedia` answers it: by a handle.
+fn pick(picked: &PickedFiles, path: &Path) -> String {
+    let kept = picked.keep(vec![Picked {
+        path: path.to_string_lossy().into_owned(),
+        file_name: path.file_name().expect("a name").to_string_lossy().into_owned(),
+        media_type: String::new(),
+        byte_count: std::fs::metadata(path).map_or(0, |meta| meta.len()),
+    }]);
+    let shown = json(&kept[0]);
+    assert!(shown.get("path").is_none(), "the page is not told where it is: {shown}");
+    kept[0].handle.clone()
 }
 
 fn picture_request(id: &str) -> Value {
@@ -180,16 +222,18 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
     let picked = tempfile::tempdir().expect("dir");
     let pdf = picked.path().join("Report 2026.pdf");
     std::fs::write(&pdf, b"%PDF-1.7 private").expect("write");
+    let copies = PickedFiles::default();
+    let handle = pick(&copies, &pdf);
 
     let (first, _) = current_draft(&kit).await;
     let document = json!({
         "attachmentId": "d1",
-        "source": { "type": "file", "path": pdf.to_string_lossy() },
+        "source": { "type": "picked", "handle": handle },
         "fileName": "Report 2026.pdf",
         "mediaType": null,
         "durationSeconds": null,
     });
-    let staged = stage_with(&kit, staging.path(), first, document, "copy").await.expect("staged");
+    let staged = stage_picked(&kit, staging.path(), &copies, first, document, "copy").await.expect("staged");
     let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
     assert_eq!(attachment["fileName"], "Report-2026.pdf");
     assert_eq!(attachment["mediaType"], "application/pdf");
@@ -231,6 +275,71 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
     });
     let refused = stage_with(&kit, staging.path(), current, too_large, "copy-big").await.expect("an answer");
     assert_eq!(refused["refusal"]["reason"], "attachmentTooLarge");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_the_back_end_did_not_issue_is_refused() {
+    let kit = Kit::new(0).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let outside = tempfile::tempdir().expect("dir");
+    let secret = outside.path().join("secret.pdf");
+    std::fs::write(&secret, b"%PDF-1.7 not the user's pick").expect("write");
+    let copies = PickedFiles::default();
+    let released = pick(&copies, &outside.path().join("secret.pdf"));
+    assert!(copies.release(&released));
+    let (first, before) = current_draft(&kit).await;
+
+    // The old way in, a path, is no request at all: the page cannot name one.
+    let by_path = json!({
+        "attachmentId": "p",
+        "source": { "type": "file", "path": secret.to_string_lossy() },
+        "durationSeconds": null,
+    });
+    assert!(serde_json::from_value::<DraftAttachmentRequest>(by_path).is_err());
+
+    // A handle the back end did not give, a path in its place, or one it took back, is refused before anything is read.
+    for handle in [
+        "picked-999".to_owned(),
+        secret.to_string_lossy().into_owned(),
+        String::new(),
+        released.clone(),
+    ] {
+        let request = json!({
+            "attachmentId": "h",
+            "source": { "type": "picked", "handle": handle },
+            "fileName": "secret.pdf",
+            "durationSeconds": null,
+        });
+        let answer = stage_picked(&kit, staging.path(), &copies, first, request, "copy-h").await.expect("an answer");
+        assert_eq!(
+            answer,
+            json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } }),
+            "{handle:?}"
+        );
+    }
+    let (now, after) = current_draft(&kit).await;
+    assert_eq!(now, first, "the draft is as it was");
+    assert_eq!(after, before);
+    assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0, "nothing was copied");
+
+    // Nor is a chosen handle the open panel did not give, or a path in its place.
+    let chosen = ChosenFiles::default();
+    for handle in ["chosen-999".to_owned(), secret.to_string_lossy().into_owned()] {
+        let request = json!({
+            "attachmentId": "c",
+            "source": { "type": "chosen", "handle": handle },
+            "fileName": "secret.pdf",
+            "durationSeconds": null,
+        });
+        let answer = stage_chosen(&kit, staging.path(), &chosen, first, request, "copy-c").await.expect("an answer");
+        assert_eq!(
+            answer,
+            json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } }),
+            "{handle:?}"
+        );
+    }
+    assert_eq!(current_draft(&kit).await.1, before, "the draft is as it was");
+    assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0, "nothing was copied");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -387,14 +496,15 @@ async fn a_sent_video_carries_its_size() {
     // A phone held upright: stored 1280 by 720, shown 720 by 1280.
     let path = picked.path().join("IMG_0002.MOV");
     std::fs::write(&path, video(0, QUARTER_TURN, 1280, 720)).expect("write");
+    let copies = PickedFiles::default();
     let request = json!({
         "attachmentId": "m1",
-        "source": { "type": "file", "path": path.to_str().expect("a path") },
+        "source": { "type": "picked", "handle": pick(&copies, &path) },
         "fileName": "IMG_0002.MOV",
         "durationSeconds": null,
     });
     let (first, _) = current_draft(&kit).await;
-    let staged = stage_with(&kit, staging.path(), first, request, "copy-m").await.expect("staged");
+    let staged = stage_picked(&kit, staging.path(), &copies, first, request, "copy-m").await.expect("staged");
     assert_eq!(staged["type"], "staged", "{staged}");
     let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
     assert_eq!(attachment["mediaType"], "video/quicktime");

@@ -906,10 +906,16 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
     let handoff = &opened["handoff"];
     assert_eq!(handoff["fileName"], "PRIVATE name.bin");
     assert_eq!(handoff["byteCount"], held_bytes);
-    let path = std::path::PathBuf::from(handoff["path"].as_str().expect("a path"));
+    let lease = handoff["lease"].as_str().expect("a lease");
+    // The page is not told where the copy is (#934); the back end finds it by the lease.
+    assert!(handoff.get("path").is_none(), "{handoff}");
+    let lent = |lease: &str| {
+        let copy = kit.scope.attachments().handoffs.lent(lease).expect("lent");
+        std::path::PathBuf::from(copy.path)
+    };
+    let path = lent(lease);
     let copied = std::fs::metadata(&path).expect("the copy").len();
     assert_eq!(copied, held_bytes);
-    let lease = handoff["lease"].as_str().expect("a lease");
     let progress = attachment_handoff_progress(kit.id(), "a".to_owned(), kit.app.state());
     assert_eq!(wire(progress.await), Value::Null, "it is made");
     let cancel = |name: &str| cancel_attachment_handoff(kit.id(), name.to_owned(), kit.app.state());
@@ -925,7 +931,7 @@ async fn a_copy_is_lent_released_and_taken_back_when_the_account_goes() {
     assert_eq!(kit.release("not a lease").await, "rejected");
 
     let left = kit.handoff(target.clone(), "b").await.expect("opened");
-    let left = std::path::PathBuf::from(left["handoff"]["path"].as_str().expect("a path"));
+    let left = lent(left["handoff"]["lease"].as_str().expect("a lease"));
     assert!(left.exists());
     kit.app.state::<SessionState>().deactivate().await;
     until(|| async { !left.exists() }).await;

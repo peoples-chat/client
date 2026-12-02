@@ -307,7 +307,6 @@ export type {
   ChooserKind,
   ChosenFile,
   ShareCapability,
-  SharedFile,
   ShareOutcome,
   ShareRequest_Deserialize as ShareRequest,
   SharedGroup_Serialize as SharedGroup,

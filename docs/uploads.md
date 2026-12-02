@@ -59,9 +59,10 @@ recording. `attachmentRefusalText(refusal)` (`src/i18n/attachmentRefusal.ts`) gi
 ## What an attachment becomes
 
 `request` is `{ attachmentId, source, fileName?, mediaType?, quality?, voice?, durationSeconds?, waveformSamples? }`. The
-source is a copy the phone's photo picker made (`{ type: "file", path }`, up to 512 MiB), a file of a computer's open panel
-(`{ type: "chosen", handle }`, up to 512 MiB), or bytes from the web view (`{ type: "bytes", base64 }`, up to 50 MiB). The
-kind comes from `mediaType`, else from the name's extension.
+source is a copy the photo picker made or another app shared, by the handle `pickMedia` or `takeIncomingShare` gave
+(`{ type: "picked", handle }`, up to 512 MiB), a file of a computer's open panel, by the handle `chooseAttachmentFiles` gave
+(`{ type: "chosen", handle }`, up to 512 MiB), or bytes from the web view: a paste, a drop, a recording (`{ type: "bytes",
+base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's extension.
 
 The open panel (`src-tauri/src/media/write/chosen.rs`) is the Mac's `.fileImporter`: several files; Photos and Videos offers
 pictures and films (`jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`, `heif`, `bmp`, `tif`, `tiff`, `svg`, `mov`, `mp4`, `m4v`),
@@ -69,6 +70,11 @@ Files those and sound (`m4a`, `mp3`, `wav`, `aac`) and the documents above. The 
 that can be opened under a handle; a folder or a file that cannot be read counts as `failed`. The page names only the handle,
 never a path. Staging takes the handle back once, whatever comes of it; a handle it did not give, one taken already, or a path
 in its place is `sourceUnavailable`.
+
+The page never names a path (#934). A handle is looked up in the back end's table of picked copies (`PickedFiles`) or of the
+open panel's files (`ChosenFiles`); one it did not give, or that was released, is `refused` as `sourceUnavailable` before
+anything is read. So a script in the web view
+cannot make the back end read, stage and send a file of its choosing.
 
 | Kind | What is sent |
 | --- | --- |
@@ -97,7 +103,7 @@ sound. MDK itself takes 64.
 
 ## Files
 
-A file the user picked is read where it is; MDK copies it and refuses a link or a file that changes while it is copied. New
+A picked copy is read where the picker put it; MDK copies it and refuses a link or a file that changes while it is copied. New
 bytes (a re-encoded picture, or what came as base64) are written to `MediaUploads` in the app's cache directory, readable by
 this user only, and removed once MDK has its copy. What is older than a day there is a leftover and is removed.
 
@@ -110,8 +116,8 @@ gets an upload's names, types, sizes, `dim` and `thumbhash`, never its keys or a
 
 It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`; a video
 has no `dim`.
-`readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A file
-has 48 000 bytes. A copy takes one step and an upload four, of 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and
-cancelling can be seen. A send adds the message with its attachments, which count as kept here. Its open panel
-(`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or a PDF and keeps each opening; without it
-the fake is a plain browser, whose + has the web view's file field.
+`readDraftAttachment` answers the bytes an attachment came with, so a preview shows them. A picked file
+has 48 000 bytes, and only a handle the fake picker or open panel gave is taken. A copy takes one step and an upload four, of
+100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and cancelling can be seen. A send adds the message with its attachments,
+which count as kept here. Its open panel (`fakeFileDialog`, `/?dialog` in the browser build) gives a photo, a 180 MB video or
+a PDF and keeps each opening; without it the fake is a plain browser, whose + has the web view's file field.

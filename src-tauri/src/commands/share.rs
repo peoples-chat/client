@@ -6,12 +6,18 @@
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_share::{Error, ShareExt};
 
-use crate::error::CommandError;
-use crate::plugins::share::{
-    IncomingShare, IncomingShares,PickedFiles, PickedMediaFile, ShareRequest, outbound};
+use crate::{
+    error::CommandError,
+    media::read::handoff::Handoffs,
+    plugins::share::{
+        IncomingShare, IncomingShares, PickedFiles, PickedMediaFile, ShareRequest, SharedFile,
+        outbound,
+    },
+    scope::SessionState,
+};
 
 /// What the system offers here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -36,6 +42,8 @@ pub enum ShareOutcome {
     Unsupported,
     /// The sheet did not open.
     Failed,
+    /// A lease is none the back end lent, or it was released: nothing was shared.
+    NotLent,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
@@ -62,18 +70,46 @@ pub fn share_capability() -> ShareCapability {
     }
 }
 
-/// Opens the share sheet with text, files, or both, and answers when it is gone. The files must stay until then.
+/// Opens the share sheet with text, attachment copies, or both, and answers when it is gone. The copies are named by the
+/// leases `openAttachmentHandoff` gave, which must stay until then; where they are is the back end's to know.
 #[tauri::command]
 #[specta::specta]
 pub async fn share_out(request: ShareRequest, app: AppHandle) -> ShareOutcome {
-    share_via(&app, request).await
+    let handoffs = app
+        .try_state::<SessionState>()
+        .and_then(|session| session.active_scope())
+        .map(|scope| scope.attachments().handoffs.clone());
+    share_via(&app, handoffs.as_ref(), request).await
 }
 
-async fn share_via<R: Runtime>(app: &AppHandle<R>, request: ShareRequest) -> ShareOutcome {
-    let Some(outbound) = outbound(request) else {
+async fn share_via<R: Runtime>(
+    app: &AppHandle<R>,
+    handoffs: Option<&Handoffs>,
+    request: ShareRequest,
+) -> ShareOutcome {
+    let Some(files) = lent(handoffs, &request.leases) else {
+        return ShareOutcome::NotLent;
+    };
+    let Some(outbound) = outbound(request.text, files, request.title) else {
         return ShareOutcome::Unsupported;
     };
     shared(app.share().share(outbound).await)
+}
+
+/// The copies the leases lent, in their order; none when one of them is no lease that is lent now. As White Noise's
+/// `PrivateShareLeases`, nothing but a lent copy goes out.
+fn lent(handoffs: Option<&Handoffs>, leases: &[String]) -> Option<Vec<SharedFile>> {
+    leases
+        .iter()
+        .map(|lease| {
+            let handoff = handoffs?.lent(lease)?;
+            Some(SharedFile {
+                path: handoff.path,
+                media_type: handoff.media_type,
+                file_name: handoff.file_name,
+            })
+        })
+        .collect()
 }
 
 fn shared(answer: Result<bool, Error>) -> ShareOutcome {
@@ -100,11 +136,12 @@ pub async fn pick_media(limit: u32, app: AppHandle, picked: State<'_, PickedFile
     })
 }
 
-/// Deletes a picked copy. False when it is none the picker gave, or was released already.
+/// Deletes a picked copy, by the handle the picker's answer gave. False when it is none the picker gave, or was released
+/// already.
 #[tauri::command]
 #[specta::specta]
-pub fn release_picked_media(path: String, picked: State<'_, PickedFiles>) -> bool {
-    picked.release(&path)
+pub fn release_picked_media(handle: String, picked: State<'_, PickedFiles>) -> bool {
+    picked.release(&handle)
 }
 
 /// What another app shared and waits, once (Android). `shareReceived` says there is one. Its files are released as the
@@ -120,6 +157,7 @@ area_commands!($ share [share_capability, share_out, pick_media, release_picked_
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::read::handoff::AttachmentHandoff;
 
     #[test]
     fn what_the_system_answered_is_told_as_it_was() {
@@ -154,21 +192,91 @@ mod tests {
             .expect("app");
         let request = ShareRequest {
             text: Some("npub1".into()),
-            files: vec![],
+            leases: vec![],
             title: String::new(),
         };
         assert_eq!(
-            share_via(app.handle(), request).await,
+            share_via(app.handle(), None, request).await,
             ShareOutcome::Unsupported
         );
         let empty = ShareRequest {
             text: None,
-            files: vec![],
+            leases: vec![],
             title: String::new(),
         };
         assert_eq!(
-            share_via(app.handle(), empty).await,
+            share_via(app.handle(), None, empty).await,
             ShareOutcome::Unsupported
+        );
+    }
+
+    fn handoff(lease: &str, path: &str) -> AttachmentHandoff {
+        AttachmentHandoff {
+            lease: lease.into(),
+            path: path.into(),
+            byte_count: 4,
+            media_type: "application/pdf".into(),
+            file_name: "Report.pdf".into(),
+        }
+    }
+
+    #[test]
+    fn a_lease_gives_the_copy_the_back_end_lent() {
+        let handoffs = Handoffs::default();
+        handoffs.lend(handoff("one", "/handoffs/one/Report.pdf"));
+        handoffs.lend(handoff("two", "/handoffs/two/Report.pdf"));
+        let files = lent(Some(&handoffs), &["two".into(), "one".into()]).expect("lent");
+        assert_eq!(
+            files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(),
+            ["/handoffs/two/Report.pdf", "/handoffs/one/Report.pdf"],
+            "in the order named, from where the back end put them"
+        );
+        assert_eq!(files[0].file_name, "Report.pdf");
+        assert_eq!(files[0].media_type, "application/pdf");
+        assert_eq!(lent(None, &[]), Some(vec![]), "text alone needs no lease");
+    }
+
+    #[test]
+    fn a_path_or_a_lease_the_back_end_did_not_lend_shares_nothing() {
+        let handoffs = Handoffs::default();
+        handoffs.lend(handoff("one", "/handoffs/one/Report.pdf"));
+        for named in [
+            vec!["/handoffs/one/Report.pdf".to_owned()],
+            vec!["/Users/me/Library/secret.key".to_owned()],
+            vec!["one".to_owned(), "forged".to_owned()],
+            vec![String::new()],
+        ] {
+            assert_eq!(lent(Some(&handoffs), &named), None, "{named:?}");
+        }
+        assert_eq!(lent(None, &["one".into()]), None, "no account, no lease");
+    }
+
+    #[tokio::test]
+    async fn a_share_naming_what_was_not_lent_never_reaches_the_sheet() {
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_share::init())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("app");
+        let handoffs = Handoffs::default();
+        handoffs.lend(handoff("one", "/handoffs/one/Report.pdf"));
+        let request = |leases: &[&str]| ShareRequest {
+            text: Some("look".into()),
+            leases: leases.iter().map(|lease| (*lease).to_owned()).collect(),
+            title: String::new(),
+        };
+        assert_eq!(
+            share_via(app.handle(), Some(&handoffs), request(&["/etc/passwd"])).await,
+            ShareOutcome::NotLent,
+            "refused before the sheet, which would say unsupported here"
+        );
+        assert_eq!(
+            share_via(app.handle(), None, request(&["one"])).await,
+            ShareOutcome::NotLent
+        );
+        assert_eq!(
+            share_via(app.handle(), Some(&handoffs), request(&["one"])).await,
+            ShareOutcome::Unsupported,
+            "a lent copy goes on to the sheet, which a desktop system has not"
         );
     }
 }

@@ -251,6 +251,10 @@ export const media_write = ((context: FakeContext) => {
       const refusedWith = (refusal: AttachmentRefusal): OpenCommandResult<DraftAttachmentStaging> =>
         ok({ type: "refused", refusal });
       let size = FAKE_ATTACHMENT_BYTES;
+      // A file comes only by a handle the picker or the open panel gave, as in the back end.
+      if (request.source.type === "picked" && !context.attachments.picked.has(request.source.handle)) {
+        return refusedWith({ reason: "sourceUnavailable" });
+      }
       if (request.source.type === "chosen") {
         // Taken once, whatever comes of it; a handle never given names nothing.
         const file = chosen.get(request.source.handle);

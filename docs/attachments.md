@@ -95,7 +95,8 @@ gets the focus.
 
 For a share sheet, "open with" or "save as". Show and play from the address instead.
 
-- `{ type: "opened", handoff }` has the path and the lease; `notHeld`: download it first; `cancelled`. `StorageFull`: no room.
+- `{ type: "opened", handoff }` has the lease, name, type and size; the path stays in the back end, and `shareOut` takes the
+  lease (#934). `notHeld`: download it first; `cancelled`. `StorageFull`: no room.
 - Cancel only with `cancelAttachmentHandoff`. `handoffId` is a name of its own.
 - Always release. It is tried again for about 90 seconds, also while the app is suspended, and need not be waited for:
   `released`, `rejected` (no lease) or `abandoned` (MDK deletes it in the next start). The end of the account's scope releases

@@ -49,8 +49,10 @@ test("the viewer shares the picture that is shown, and releases its copy", async
   await share.click();
   await expect.poll(() => shared(page)).toHaveLength(1);
   const [request] = await shared(page);
-  expect(request?.files.map(({ fileName, mediaType }) => [fileName, mediaType])).toEqual([["mast.jpg", "image/jpeg"]]);
-  expect(request?.files[0]?.path).toMatch(/^\/handoff\//);
+  // The copy goes by the lease the back end lent; the page names no path, and the back end shares nothing else (#934).
+  expect(request?.leases).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/)]);
+  expect(Object.keys(request ?? {}).sort()).toEqual(["leases", "text", "title"]);
+  expect(await page.evaluate(() => window.fake.calls("openAttachmentHandoff").length)).toBe(1);
   expect(request?.title).toBe("Share");
   await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(1);
   // Save is still there.
@@ -80,13 +82,15 @@ test("a file is shared: from its preview, and directly when the app cannot show 
   await shot(page, "document-share", testInfo);
   await sheet.getByTestId("document-share").click();
   await expect.poll(() => shared(page)).toHaveLength(1);
-  expect((await shared(page))[0]?.files[0]?.fileName).toBe("shopping.txt");
+  expect((await shared(page))[0]?.leases).toHaveLength(1);
   await sheet.getByTestId("document-done").click();
 
   // A PDF goes to the share sheet, as White Noise hands what it cannot show.
   await files.nth(2).click();
   await expect.poll(() => shared(page)).toHaveLength(2);
-  expect((await shared(page))[1]?.files[0]?.fileName).toBe("plan.pdf");
+  const [first, second] = await shared(page);
+  expect(second?.leases).toHaveLength(1);
+  expect(second?.leases[0]).not.toBe(first?.leases[0]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(2);
 });
@@ -119,9 +123,11 @@ test("Android: what another app shared goes to the chat the user chooses, into i
   await expect
     .poll(() => page.evaluate(() => window.backend.calls("stageDraftAttachment").map(([, , request]) => request.source)))
     .toEqual([
-      { type: "file", path: "/picked/in-1/cabin.jpg" },
-      { type: "file", path: "/picked/in-2/route.pdf" },
+      { type: "picked", handle: "picked-in-1" },
+      { type: "picked", handle: "picked-in-2" },
     ]);
+  // Both were taken: the handles are the ones the back end gave (#934).
+  await expect(page.getByTestId("attach-rejected")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.share.released.length)).toBe(2);
   await fits(page);
   await shot(page, "shared-into-chat", testInfo);
@@ -134,7 +140,7 @@ test("Android: a share that is dismissed is dropped, and what could not be read 
   await expect(page.getByText("Couldn't read this file. Select it again.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => window.share.released.sort())).toEqual(["/picked/in-1/cabin.jpg", "/picked/in-2/route.pdf"]);
+  await expect.poll(() => page.evaluate(() => window.share.released.sort())).toEqual(["picked-in-1", "picked-in-2"]);
   expect(await page.evaluate(() => window.backend.calls("stageDraftAttachment").length)).toBe(0);
 });
 
@@ -145,7 +151,7 @@ test("Android: a shared text alone goes into the composer", async ({ page }) => 
   await expect(page.getByTestId("attach-tile")).toHaveCount(0);
 });
 
-test("Photos and Videos opens the phone's picker, and what it gives goes into the draft by its path", async ({ page }, testInfo) => {
+test("Photos and Videos opens the phone's picker, and what it gives goes into the draft by its handle", async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
   await page.goto("/tests/browser/attach/index.html?chat=Weekend%20trip&phone&phone-media");
   await page.getByTestId("chat-Weekend trip").click();
@@ -162,9 +168,11 @@ test("Photos and Videos opens the phone's picker, and what it gives goes into th
   await expect
     .poll(() => page.evaluate(() => window.fake.calls("stageDraftAttachment").map(([, , request]) => request.source)))
     .toEqual([
-      { type: "file", path: "/picked/1/IMG_0001.jpg" },
-      { type: "file", path: "/picked/2/IMG_0002.mov" },
+      { type: "picked", handle: "picked-1" },
+      { type: "picked", handle: "picked-2" },
     ]);
+  // The fake back end took both: none was refused as a handle it did not give.
+  await expect(page.getByTestId("attach-rejected")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.fake.calls("releasePickedMedia").length)).toBe(2);
   await fits(page);
   await shot(page, "picked", testInfo);

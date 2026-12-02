@@ -18,6 +18,7 @@ use crate::{
         flow, limits, prepare::StagingDirectory,
     },
     messages::LocalSendAcceptance,
+    plugins::share::PickedFiles,
     runtime::{AppRuntime, OpenRuntime},
     scope::SessionState,
     subscriptions::OpenError,
@@ -33,7 +34,9 @@ pub fn media_upload_limits() -> MediaUploadLimits {
     limits::LIMITS
 }
 
-/// Prepares an attachment and adds it to the draft with this revision, after its others. A picture is made smaller and
+/// Prepares an attachment and adds it to the draft with this revision, after its others. A file comes by the handle the
+/// picker or the open panel gave (`pickMedia`, `takeIncomingShare`, `chooseAttachmentFiles`), never by a path. A picture is
+/// made smaller and
 /// loses its metadata; sound gets its waveform. Answers with the draft's new revision, or why nothing was added.
 /// `transferId` is a name of its own, to follow and cancel the copy.
 #[tauri::command]
@@ -47,6 +50,7 @@ pub async fn stage_draft_attachment(
     app: AppHandle,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
+    picked: State<'_, PickedFiles>,
 ) -> Result<DraftAttachmentStaging, OpenError> {
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let revision = scope.drafts().get(revision)?;
@@ -60,7 +64,17 @@ pub async fn stage_draft_attachment(
         .unwrap_or_else(|_| std::env::temp_dir().join(STAGING_DIRECTORY));
     let staging = StagingDirectory(directory);
     let chosen = app.state::<ChosenFiles>();
-    flow::stage(scope, open, staging, &chosen, revision, request, transfer_id).await
+    flow::stage(
+        scope,
+        open,
+        staging,
+        &picked,
+        &chosen,
+        revision,
+        request,
+        transfer_id,
+    )
+    .await
 }
 
 /// Uploads the draft's attachments `attachmentIds` names, in that order, when the user sends. The answer names the upload:

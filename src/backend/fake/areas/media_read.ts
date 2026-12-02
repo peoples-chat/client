@@ -386,15 +386,19 @@ export const media_read = ((context: FakeContext) => {
         leases += 1;
         const lease = leases.toString(16).padStart(32, "0");
         const { fileName, mediaType } = reference;
-        const path = `/handoff/${lease}/${fileName}`;
-        return ok({ type: "opened", handoff: { lease, path, byteCount: FAKE_ATTACHMENT_BYTES, mediaType, fileName } });
+        attachments.lent.set(lease, { fileName, mediaType });
+        return ok({ type: "opened", handoff: { lease, byteCount: FAKE_ATTACHMENT_BYTES, mediaType, fileName } });
       });
       const copy = { scopeId, cancelled: false };
       copies.set(handoffId, copy);
       await new Promise((resolve) => setTimeout(resolve, 0));
       copies.delete(handoffId);
       const gone = copy.cancelled || (read.status === "ok" && subscriptions.accountOf(scopeId) === undefined);
-      return gone && read.status === "ok" && read.data.type === "opened" ? ok({ type: "cancelled" }) : read;
+      if (gone && read.status === "ok" && read.data.type === "opened") {
+        attachments.lent.delete(read.data.handoff.lease);
+        return ok({ type: "cancelled" });
+      }
+      return read;
     },
 
     async attachmentHandoffProgress(scopeId: string, handoffId: string): Promise<OpenCommandResult<AttachmentHandoffProgress | null>> {
@@ -410,6 +414,7 @@ export const media_read = ((context: FakeContext) => {
     },
 
     async releaseAttachmentHandoff(lease: string) {
+      attachments.lent.delete(lease);
       return ok(/^[0-9a-fA-F]{32}$/.test(lease) ? ("released" as const) : ("rejected" as const));
     },
 

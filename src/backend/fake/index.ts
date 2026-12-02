@@ -204,6 +204,7 @@ export function createFakeBackend(
     setGroupAdmins: groups.setGroupAdmins,
     setAttachment: attachments.setAttachment,
     holdDownloads: attachments.holdDownloads,
+    lendHandoff: attachments.lendHandoff,
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
     setDevices: devices.setDevices,

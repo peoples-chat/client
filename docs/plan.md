@@ -203,7 +203,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs nothing
 - [ ] **#933** Connectivity recovery on desktop and iOS
   <br>rust-core, M; needs nothing
-- [ ] **#934** No file paths from the web view: attachments, share out, share in
+- [x] **#934** No file paths from the web view: attachments, share out, share in
   <br>rust-core, M; needs nothing
 - [ ] **#935** Runtime owner hardening
   <br>rust-core, M; needs nothing

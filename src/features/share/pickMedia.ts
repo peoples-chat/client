@@ -2,17 +2,18 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift (WNPhotoLibraryCropFlow: the
 // system's own picker of the photo library, which needs no access to it) and whitenoise-android's
 // res/values/strings.xml (media_file_unreadable)
-// The phone's photo picker: photos and videos as files the app copied, which go into a draft by their path, so they are not
-// read into the page and may be as large as any file (512 MiB) instead of the 50 MiB the web view carries.
+// The phone's photo picker: photos and videos as files the app copied, which go into a draft by the handle the back end gave
+// them, so they are not read into the page and may be as large as any file (512 MiB) instead of the 50 MiB the web view
+// carries. The page never learns or names a path.
 import type { Backend, PickedMediaFile, PickOutcome } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
 
-/** A photo or video from the picker: what a `File` tells about itself, and where the copy is. */
+/** A photo or video from the picker: what a `File` tells about itself, and the back end's handle of the copy. */
 export interface PickedFile {
   readonly picked: true;
-  readonly path: string;
+  readonly handle: string;
   readonly name: string;
   /** Empty when the system did not say: the name's extension tells then. */
   readonly type: string;
@@ -21,9 +22,9 @@ export interface PickedFile {
 
 export const isPicked = (file: object): file is PickedFile => "picked" in file && file.picked === true;
 
-const asFile = ({ path, fileName, mediaType, byteCount }: PickedMediaFile): PickedFile => ({
+export const asPickedFile = ({ handle, fileName, mediaType, byteCount }: PickedMediaFile): PickedFile => ({
   picked: true,
-  path,
+  handle,
   name: fileName,
   type: mediaType,
   size: byteCount,
@@ -45,10 +46,10 @@ export async function pickMedia(backend: Backend, limit: number): Promise<Picked
     return null;
   }
   if (answer.failed > 0) toasts.error({ title: t("share.picked-unreadable") });
-  return answer.files.map(asFile);
+  return answer.files.map(asPickedFile);
 }
 
 /** Deletes the app's copy; it need not be waited for. */
 export function releasePicked(backend: Backend, file: PickedFile) {
-  void backend.commands.releasePickedMedia(file.path).catch(() => {});
+  void backend.commands.releasePickedMedia(file.handle).catch(() => {});
 }

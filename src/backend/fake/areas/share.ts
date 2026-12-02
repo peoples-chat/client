@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A computer has no share sheet and no photo picker; the fake phone (`phone`) has both, and keeps what it was given. The app on a
-// computer has its open panel (`fileDialog`, in media_write.ts); a plain browser has the web view's file field.
+// A computer has no share sheet and no photo picker; the fake phone (`phone`) has both, and keeps what it was given. As the
+// back end, it shares only copies it lent (by their handoff lease), and knows picked copies by the handles it gave. The app on
+// a computer has its open panel (`fileDialog`, in media_write.ts); a plain browser has the web view's file field.
 import type { IncomingShare, PickedMediaFile, PickOutcome, ShareOutcome, ShareRequest } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 
+/** What went to the share sheet: the request, and the copies its leases named, as the back end resolves them. */
+export type SharedOut = ShareRequest & { files: { fileName: string; mediaType: string }[] };
+
 export interface FakeShare {
   /** What went to the share sheet, in order. */
-  shared: ShareRequest[];
+  shared: SharedOut[];
   /** What the sheet answers. */
   answer: ShareOutcome;
   /** What the photo picker gives; it is asked for at most `limit`. */
@@ -15,7 +19,7 @@ export interface FakeShare {
   unreadable: number;
   /** The limits the picker was opened with. */
   limits: number[];
-  /** The picked copies that were deleted. */
+  /** The handles of the picked copies that were deleted. */
   released: string[];
   /** What another app shared and waits; emit `shareReceived` to tell. */
   incoming: IncomingShare | null;
@@ -25,8 +29,8 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   shared: [],
   answer: { type: "shared", completed: true },
   picks: [
-    { path: "/picked/1/IMG_0001.jpg", fileName: "IMG_0001.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
-    { path: "/picked/2/IMG_0002.mov", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
+    { handle: "picked-1", fileName: "IMG_0001.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
+    { handle: "picked-2", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
   ],
   unreadable: 0,
   limits: [],
@@ -35,15 +39,17 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   ...changes,
 });
 
-export const share = (({ phone, fileDialog }: FakeContext) => {
+export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
   const own = phone?.share ?? null;
-  const given = new Set<string>();
+  const given = attachments.picked;
   return {
     shareCapability: async () => ({ share: own !== null, pickMedia: own !== null, chooseFiles: fileDialog !== null }),
     shareOut: async (request: ShareRequest): Promise<ShareOutcome> => {
-      const visible = (request.text ?? "").trim() !== "" || request.files.length > 0;
+      const files = request.leases.map((lease) => attachments.lent.get(lease));
+      if (!files.every((file) => file !== undefined)) return { type: "notLent" };
+      const visible = (request.text ?? "").trim() !== "" || files.length > 0;
       if (!own || !visible) return { type: "unsupported" };
-      own.shared.push(request);
+      own.shared.push({ ...request, files });
       return own.answer;
     },
     pickMedia: async (limit: number) => {
@@ -51,18 +57,18 @@ export const share = (({ phone, fileDialog }: FakeContext) => {
       const most = Math.max(1, limit);
       own.limits.push(most);
       const files = own.picks.slice(0, most);
-      for (const { path } of files) given.add(path);
+      for (const { handle } of files) given.add(handle);
       return ok<PickOutcome>({ type: "picked", files, failed: own.unreadable });
     },
     takeIncomingShare: async () => {
       const incoming = own?.incoming ?? null;
       if (own) own.incoming = null;
-      for (const { path } of incoming?.files ?? []) given.add(path);
+      for (const { handle } of incoming?.files ?? []) given.add(handle);
       return incoming;
     },
-    releasePickedMedia: async (path: string) => {
-      if (!own || !given.delete(path)) return false;
-      own.released.push(path);
+    releasePickedMedia: async (handle: string) => {
+      if (!own || !given.delete(handle)) return false;
+      own.released.push(handle);
       return true;
     },
   };

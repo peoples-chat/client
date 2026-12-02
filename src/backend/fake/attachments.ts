@@ -11,6 +11,8 @@ export interface FakeAttachments {
   setAttachment(groupIdHex: string, target: AttachmentLocalTarget, status: Partial<AttachmentTransferStatus>): void;
   /** While they are held, downloads stay under way. They finish when they are no longer held. */
   holdDownloads(held: boolean): void;
+  /** Lends a copy as `openAttachmentHandoff` does, for a test that answers that command itself. */
+  lendHandoff(handoff: { lease: string; fileName: string; mediaType: string }): void;
 }
 
 export interface FakeAttachmentState extends FakeAttachments {
@@ -22,6 +24,10 @@ export interface FakeAttachmentState extends FakeAttachments {
   /** Whose attachment a reference is. */
   ofReference(accountIdHex: string, reference: string): { groupIdHex: string; target: AttachmentLocalTarget } | undefined;
   onChange(handler: () => void): void;
+  /** The handoff leases lent and not released: only these go to the share sheet. */
+  lent: Map<string, { fileName: string; mediaType: string }>;
+  /** The handles of the picked copies given and not released: only these go into a draft. */
+  picked: Set<string>;
 }
 
 /** How long every attachment of the fake is. */
@@ -83,10 +89,14 @@ export function createFakeAttachments(
     for (const handler of handlers) handler();
   };
 
+  const lent: FakeAttachmentState["lent"] = new Map();
   return {
     find,
     status,
     change,
+    lent,
+    lendHandoff: ({ lease, fileName, mediaType }) => void lent.set(lease, { fileName, mediaType }),
+    picked: new Set(),
     onChange: (handler) => void handlers.push(handler),
     ofReference(accountIdHex, reference) {
       const known = references.get(reference);

@@ -6,7 +6,7 @@
 //! when the account's scope ends.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     future::Future,
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -30,9 +30,10 @@ use crate::{
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentHandoff {
-    /// For `releaseAttachmentHandoff`.
+    /// For `releaseAttachmentHandoff`, and for `shareOut`, which finds the copy by it.
     pub lease: String,
-    /// Not to be used after the release.
+    /// Where the copy is. It stays in the back end: the page names the copy by its lease.
+    #[serde(skip)]
     pub path: String,
     #[specta(type = u32)]
     pub byte_count: u64,
@@ -93,7 +94,8 @@ struct State {
     /// Whether the scope's end is asked to end these.
     bound: bool,
     copying: HashMap<String, Arc<MediaFileTransferControl>>,
-    leases: HashSet<String>,
+    /// The copies lent, by their lease: only these go to the share sheet.
+    leases: HashMap<String, AttachmentHandoff>,
 }
 
 impl Handoffs {
@@ -118,6 +120,17 @@ impl Handoffs {
         self.state().leases.remove(lease);
     }
 
+    /// Lends a copy as `open` does once MDK made it.
+    #[cfg(test)]
+    pub(crate) fn lend(&self, handoff: AttachmentHandoff) {
+        self.state().leases.insert(handoff.lease.clone(), handoff);
+    }
+
+    /// The copy a lease lent, while it is lent; none for anything the back end did not give, or took back.
+    pub(crate) fn lent(&self, lease: &str) -> Option<AttachmentHandoff> {
+        self.state().leases.get(lease).cloned()
+    }
+
     /// The copy is being made until what is answered is dropped.
     fn start(&self, handoff_id: String) -> Result<Copying, CommandError> {
         let mut state = self.state();
@@ -140,11 +153,11 @@ impl Handoffs {
     }
 
     /// Takes a lease that arrived. False when nobody wants it any more.
-    fn keep(&self, control: &MediaFileTransferControl, lease: &str) -> bool {
+    fn keep(&self, control: &MediaFileTransferControl, handoff: &AttachmentHandoff) -> bool {
         let mut state = self.state();
         let wanted = !state.ended && !control.is_cancelled();
         if wanted {
-            state.leases.insert(lease.to_owned());
+            state.leases.insert(handoff.lease.clone(), handoff.clone());
         }
         wanted
     }
@@ -156,7 +169,7 @@ impl Handoffs {
         for control in state.copying.values() {
             control.cancel();
         }
-        state.leases.drain().collect()
+        state.leases.drain().map(|(lease, _)| lease).collect()
     }
 
     /// The scope's end releases what is left.
@@ -214,7 +227,7 @@ pub(crate) async fn open(
             Err(error) => return Err(OpenError::from(error)),
         };
         let shown = AttachmentHandoff::from(handoff);
-        if !copying.handoffs.keep(&control, &shown.lease) {
+        if !copying.handoffs.keep(&control, &shown) {
             release_with(runtime, shown.lease).await;
             return Ok(AttachmentHandoffOpening::Cancelled);
         }
@@ -447,7 +460,11 @@ mod tests {
         handoffs.cancel("unknown");
         handoffs.cancel("a");
         assert!(first.control.is_cancelled());
-        assert!(!handoffs.keep(&first.control, "late"), "nobody wants it");
+        assert!(
+            !handoffs.keep(&first.control, &lent("late")),
+            "nobody wants it"
+        );
+        assert_eq!(handoffs.lent("late"), None);
         drop(first);
         assert_eq!(handoffs.progress("a"), None);
     }
@@ -456,16 +473,50 @@ mod tests {
     fn the_scopes_end_cancels_what_is_copied_and_releases_what_is_lent() {
         let handoffs = Handoffs::default();
         let done = handoffs.start("done".into()).expect("started");
-        assert!(handoffs.keep(&done.control, "lease"));
-        assert!(handoffs.keep(&done.control, "returned"));
+        assert!(handoffs.keep(&done.control, &lent("lease")));
+        assert!(handoffs.keep(&done.control, &lent("returned")));
         handoffs.forget("returned");
         let under_way = handoffs.start("under way".into()).expect("started");
         assert_eq!(handoffs.end(), ["lease"]);
         assert!(under_way.control.is_cancelled());
-        assert!(!handoffs.keep(&under_way.control, "late"));
+        assert!(!handoffs.keep(&under_way.control, &lent("late")));
+        assert_eq!(handoffs.lent("lease"), None, "the scope's end took it back");
         let next = handoffs.start("next".into()).expect("started");
         assert!(next.control.is_cancelled(), "too late");
         assert!(handoffs.end().is_empty());
+    }
+
+    #[test]
+    fn only_a_lease_that_is_lent_names_a_copy() {
+        let handoffs = Handoffs::default();
+        let copying = handoffs.start("copy".into()).expect("started");
+        let handoff = lent("lease");
+        assert!(handoffs.keep(&copying.control, &handoff));
+        assert_eq!(handoffs.lent("lease"), Some(handoff.clone()));
+        // A path is no lease, not even the copy's own.
+        assert_eq!(handoffs.lent(&handoff.path), None);
+        assert_eq!(handoffs.lent("/etc/passwd"), None);
+        assert_eq!(handoffs.lent(""), None);
+        handoffs.forget("lease");
+        assert_eq!(handoffs.lent("lease"), None, "released");
+    }
+
+    #[test]
+    fn the_page_is_not_told_where_a_copy_is() {
+        let shown = serde_json::to_value(lent("lease")).expect("serialise");
+        assert_eq!(shown["lease"], "lease");
+        assert_eq!(shown["fileName"], "Report.pdf");
+        assert!(shown.get("path").is_none(), "{shown}");
+    }
+
+    fn lent(lease: &str) -> AttachmentHandoff {
+        AttachmentHandoff {
+            lease: lease.into(),
+            path: format!("/handoffs/{lease}/Report.pdf"),
+            byte_count: 4,
+            media_type: "application/pdf".into(),
+            file_name: "Report.pdf".into(),
+        }
     }
 
     #[test]

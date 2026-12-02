@@ -41,8 +41,8 @@ const share = fakeShare({
     files: textOnly
       ? []
       : [
-          { path: "/picked/in-1/cabin.jpg", fileName: "cabin.jpg", mediaType: "image/jpeg", byteCount: 1_800_000 },
-          { path: "/picked/in-2/route.pdf", fileName: "route.pdf", mediaType: "application/pdf", byteCount: 240_000 },
+          { handle: "picked-in-1", fileName: "cabin.jpg", mediaType: "image/jpeg", byteCount: 1_800_000 },
+          { handle: "picked-in-2", fileName: "route.pdf", mediaType: "application/pdf", byteCount: 240_000 },
         ],
     failed: params.has("unreadable") ? 1 : 0,
   },
