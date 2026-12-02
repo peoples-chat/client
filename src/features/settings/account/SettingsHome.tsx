@@ -30,7 +30,7 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
     <div className="settings-home" data-testid="settings-home">
       <Profile saysTrouble={columns === 1 || open !== "account"} />
       <nav aria-label={t("accountSettings.pages")} className="settings-pages">
-        {settingsPages.filter((page) => !page.phone || phone).map(({ id, icon, label }) => (
+        {settingsPages.filter((page) => (!page.phone || phone) && (!page.desktop || !phone)).map(({ id, icon, label }) => (
           <ListRow
             key={id}
             icon={icon}

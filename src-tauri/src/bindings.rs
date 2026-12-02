@@ -4,8 +4,8 @@
 use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
 use crate::{
-    accounts, commands, devices, error::CommandError, events, groups, ipc, media, mutations, push,
-    runtime, subscriptions,
+    accounts, commands, desktop, devices, error::CommandError, events, groups, ipc, media,
+    mutations, push, runtime, subscriptions,
 };
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
@@ -31,6 +31,9 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
         .events(collect_events![
             accounts::AccountsChanged,
             accounts::AccountScopeChanged,
+            desktop::DesktopNotificationDue,
+            desktop::MenuCommandChosen,
+            desktop::DesktopNotificationOpened,
             devices::events::DevicesChanged,
             devices::events::DeviceUnlinked,
             events::AppFocusChanged,

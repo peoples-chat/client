@@ -56,7 +56,7 @@ its Info.plist.
 - The system hands links to Tauri (`RunEvent::Opened`); `project.yml` and `AndroidManifest.xml` name the schemes. For the web
   address there has to be `apple-app-site-association` and `assetlinks.json` on the domain, and on iOS the
   `com.apple.developer.associated-domains` entitlement.
-- Desktop systems get no links yet.
+- On a computer the same schemes come as a launch's argument or the system's event, and a second launch hands its link to the running app: see [desktop.md](../../docs/desktop.md).
 
 ## Commands
 

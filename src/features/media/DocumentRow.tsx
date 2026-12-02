@@ -176,9 +176,14 @@ function ContactCard({ contact: { name, emails, phones } }: { contact: Contact }
   );
 }
 
-/** Where the user keeps their files, or they are told that it could not be. */
-export function saveMedia({ url }: AttachmentSource, item: MediaItem, t: ReturnType<typeof useT>): boolean {
-  const saved = saveExternal(url, item.name ?? t("media.attachment"));
-  if (!saved) toasts.error({ title: t("media.save-failed") });
-  return saved;
+/** Where the user keeps their files, or they are told that it could not be. A computer says where it went. */
+export async function saveMedia({ url }: AttachmentSource, item: MediaItem, t: ReturnType<typeof useT>): Promise<boolean> {
+  const name = item.name ?? t("media.attachment");
+  const result = await saveExternal(url, name, {
+    mediaType: item.reference.mediaType,
+    folderTitle: t("desktop.save-folder-change"),
+  });
+  if (result.saved && result.fileName !== null) toasts.success({ title: t("desktop.saved", { name: result.fileName }) });
+  if (!result.saved && !result.cancelled) toasts.error({ title: t("media.save-failed") });
+  return result.saved;
 }

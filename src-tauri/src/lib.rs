@@ -6,6 +6,7 @@ mod bindings;
 pub mod chats;
 mod commands;
 pub mod conversation;
+pub mod desktop;
 pub mod devices;
 pub mod emoji;
 pub mod error;
@@ -45,7 +46,8 @@ use crate::events::AppFocusChanged;
 pub fn run() {
     executor::install();
     let bindings = bindings::builder();
-    let builder = tauri::Builder::default()
+    // The computer's plugins first: a second launch hands over to the running app before anything else starts.
+    let builder = desktop::plugins(tauri::Builder::default())
         .plugin(tauri_plugin_phone::init())
         .plugin(tauri_plugin_background::init())
         .plugin(tauri_plugin_share::init())
@@ -86,6 +88,7 @@ pub fn run() {
             mutations::sweep::launch(app.handle());
             groups::lifecycle::events::launch(app.handle());
             devices::events::launch(app.handle());
+            desktop::launch(app.handle());
             nip46::launch(app.handle());
             Ok(())
         })
@@ -104,6 +107,8 @@ pub fn run() {
         .expect("start peoples.chat")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => runtime::launch::exit(app),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => desktop::reopen(app),
             #[cfg(mobile)]
             tauri::RunEvent::Opened { urls } => {
                 if let Some(url) = urls.into_iter().next_back() {

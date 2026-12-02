@@ -97,6 +97,33 @@ export const commands = {
 	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
 	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
 	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
+	/**  Which computer this is; none on a phone. */
+	desktopSystem: (options?: InvokeOptions) => __TAURI_INVOKE<DesktopSystem | null>("desktop_system", undefined, options),
+	/**  The chat the user has open, or none. A notification of it is not shown while the window has the focus. */
+	setDesktopNotificationFocus: (visible: VisibleChat | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_desktop_notification_focus", { visible }, options),
+	/**  Shows a notification that `desktopNotificationDue` brought, in the page's words. */
+	showDesktopNotification: (notification: ShownNotification, options?: InvokeOptions) => typedError<null, DesktopError>(__TAURI_INVOKE("show_desktop_notification", { notification }, options)),
+	/**  Where the last click on a notification goes, once. */
+	takeOpenedNotification: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize | null>("take_opened_notification", undefined, options),
+	/**  The words of the menus and the tray, in the user's language. */
+	setDesktopLabels: (labels: DesktopLabels, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_desktop_labels", { labels }, options),
+	/**  What the page has on screen, which decides what the menu bar offers. */
+	setMenuState: (state: MenuState, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_menu_state", { state }, options),
+	/**  The computer's choices. */
+	desktopPreferences: (options?: InvokeOptions) => typedError<DesktopPreferences_Serialize, DesktopError>(__TAURI_INVOKE("desktop_preferences", undefined, options)),
+	/**  Close to tray: closing the window hides it while the tray is there. */
+	setCloseToTray: (enabled: boolean, options?: InvokeOptions) => typedError<DesktopPreferences_Serialize, DesktopError>(__TAURI_INVOKE("set_close_to_tray", { enabled }, options)),
+	/**  Start minimized to tray: from the next launch. */
+	setStartInTray: (enabled: boolean, options?: InvokeOptions) => typedError<DesktopPreferences_Serialize, DesktopError>(__TAURI_INVOKE("set_start_in_tray", { enabled }, options)),
+	/**  Whether every download asks where it goes. Off at first. */
+	setAlwaysAskWhereToSave: (enabled: boolean, options?: InvokeOptions) => typedError<DesktopPreferences_Serialize, DesktopError>(__TAURI_INVOKE("set_always_ask_where_to_save", { enabled }, options)),
+	/**  Asks for the folder downloads go to. Cancelled, nothing changes. */
+	chooseSaveFolder: (title: string, options?: InvokeOptions) => typedError<DesktopPreferences_Serialize, DesktopError>(__TAURI_INVOKE("choose_save_folder", { title }, options)),
+	/**  Saves an attachment from its `attachment:` address. `folderTitle` is the panel's title when a folder has to be chosen. */
+	saveAttachment: (url: string, fileName: string, mediaType: string, folderTitle: string, options?: InvokeOptions) => typedError<SaveOutcome, DesktopError>(__TAURI_INVOKE("save_attachment", { url, fileName, mediaType, folderTitle }, options)),
+	/**  Whether the app starts when the user logs in. */
+	launchAtLogin: (options?: InvokeOptions) => typedError<LaunchAtLoginState, DesktopError>(__TAURI_INVOKE("launch_at_login", undefined, options)),
+	setLaunchAtLogin: (enabled: boolean, options?: InvokeOptions) => typedError<LaunchAtLoginState, DesktopError>(__TAURI_INVOKE("set_launch_at_login", { enabled }, options)),
 	/**  Linking as this device shows it now. Read it again after `devicesChanged`. */
 	deviceLinkSnapshot: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("device_link_snapshot", { scopeId }, options)),
 	/**  The signed-in accounts, not just the active one, to which other devices ask to be linked. */
@@ -868,11 +895,14 @@ export const events = {
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
+	desktopNotificationDue: makeEvent<DesktopNotificationDue_Serialize, DesktopNotificationDue_Deserialize>("desktop-notification-due"),
+	desktopNotificationOpened: makeEvent<DesktopNotificationOpened, DesktopNotificationOpened>("desktop-notification-opened"),
 	deviceUnlinked: makeEvent<DeviceUnlinked, DeviceUnlinked>("device-unlinked"),
 	devicesChanged: makeEvent<DevicesChanged, DevicesChanged>("devices-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
+	menuCommandChosen: makeEvent<MenuCommandChosen, MenuCommandChosen>("menu-command-chosen"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	notificationOpened: makeEvent<NotificationOpened, NotificationOpened>("notification-opened"),
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
@@ -2588,6 +2618,85 @@ export type DefaultRelayLists = {
 /**  Who deleted a message. Means something only for a deleted one. */
 export type DeletionSource = "unknown" | "author" | "admin";
 
+export type DesktopError = {
+	code: DesktopErrorCode,
+};
+
+/**  Why a desktop command failed. */
+export type DesktopErrorCode = 
+/**  Not on a phone. */
+"unsupported" | 
+/**  The choice could not be written. Nothing changed. */
+"preferencesUnwritable" | 
+/**  The attachment is not there any more, or cannot be read. */
+"attachmentUnreadable" | 
+/**  The file could not be written where it was to go. */
+"saveFailed" | 
+/**  The system did not show the notification. */
+"notificationFailed";
+
+/**  The words of the menus and the tray, in the user's language. Until the page gives them, English. */
+export type DesktopLabels = {
+	show: string,
+	quit: string,
+	/**  The tray's tooltip with unread messages: `{app}` and `{count}` are filled in. */
+	trayUnread: string,
+	settings: string,
+	newChat: string,
+	file: string,
+	edit: string,
+	view: string,
+	window: string,
+	conversation: string,
+	toggleSidebar: string,
+	info: string,
+	hideInfo: string,
+};
+
+/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+export type DesktopNotificationDue = DesktopNotificationDue_Serialize | DesktopNotificationDue_Deserialize;
+
+/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+export type DesktopNotificationDue_Deserialize = {
+	presentation: NotificationPresentation_Deserialize,
+};
+
+/**  A notification is due: the page words it in the user's language and gives it back with `showDesktopNotification`. */
+export type DesktopNotificationDue_Serialize = {
+	presentation: NotificationPresentation_Serialize,
+};
+
+/**  The user clicked a notification. `takeOpenedNotification` has where it goes. */
+export type DesktopNotificationOpened = Record<string, never>;
+
+/**  The choices as the settings show them. */
+export type DesktopPreferences = DesktopPreferences_Serialize | DesktopPreferences_Deserialize;
+
+/**  The choices as the settings show them. */
+export type DesktopPreferences_Deserialize = {
+	closeToTray: boolean,
+	startInTray: boolean,
+	/**  Where downloads go now: the chosen folder, else Downloads. None when neither is there. */
+	saveFolder?: string | null,
+	/**  Whether that is a folder the user chose. */
+	saveFolderChosen: boolean,
+	alwaysAskWhereToSave: boolean,
+};
+
+/**  The choices as the settings show them. */
+export type DesktopPreferences_Serialize = {
+	closeToTray: boolean,
+	startInTray: boolean,
+	/**  Where downloads go now: the chosen folder, else Downloads. None when neither is there. */
+	saveFolder: string | null,
+	/**  Whether that is a folder the user chose. */
+	saveFolderChosen: boolean,
+	alwaysAskWhereToSave: boolean,
+};
+
+/**  Which computer the app runs on. None on a phone. */
+export type DesktopSystem = "macos" | "windows" | "linux";
+
 /**  A device of the group this one moved from, to help the user recognize it. No reason to trust it. */
 export type DeviceGroupMoveSibling = {
 	slotIdHex: string,
@@ -3957,6 +4066,13 @@ export type KnownPerson_Serialize = {
 	pictureUrl: string | null,
 };
 
+/**  What the setting shows. */
+export type LaunchAtLoginState = {
+	enabled: boolean,
+	/**  The last change failed, or the state could not be read. */
+	failed: boolean,
+};
+
 /**  How many of the chats a linked device is to be added to are left. On the new device: those it has yet to join. */
 export type LinkChatProgress = {
 	slotIdHex: string,
@@ -4307,6 +4423,34 @@ export type MemberResolutionStatus = "selected" | "missingKeyPackage" |
 "missingInboxRoute" | 
 /**  The relays did not answer. It can be tried again. */
 "incomplete";
+
+/**  What a menu item asks the page to do. */
+export type MenuCommand = 
+/**  ⌘, on a Mac. */
+"settings" | 
+/**  ⌘N. */
+"newChat" | 
+/**  ⌃⌘S. */
+"toggleSidebar" | 
+/**  The open chat's details. */
+"toggleInfo";
+
+/**  The user chose an item of the menu bar. */
+export type MenuCommandChosen = {
+	command: MenuCommand,
+};
+
+/**  What the page has on screen, which decides what the menu offers. */
+export type MenuState = {
+	/**  The chats are on screen: somebody is signed in and nothing covers them. */
+	messenger: boolean,
+	/**  New chat is open already. */
+	newChatOpen: boolean,
+	/**  A chat is open. */
+	chatOpen: boolean,
+	/**  Its details are open. */
+	infoOpen: boolean,
+};
 
 /**
  *  What a save does with one attachment the draft has. One it does not name stays. A save makes no new ones: their bytes
@@ -5575,6 +5719,13 @@ export type RuntimeState_Serialize = {
 	error: RuntimeError | null,
 };
 
+/**  What became of a save. */
+export type SaveOutcome = 
+/**  Under this name, in the folder or the place chosen. */
+{ type: "saved"; fileName: string } | 
+/**  The user closed the panel. */
+{ type: "cancelled" };
+
 /**  The app came or went. */
 export type SceneChange = {
 	phase: ScenePhase,
@@ -5809,6 +5960,13 @@ export type SharedGroup_Serialize = {
 	imageHashHex: string | null,
 	memberCount: number,
 	isDirectMessage: boolean,
+};
+
+/**  The notification the page asks to show, in its own words. */
+export type ShownNotification = {
+	identifier: string,
+	title: string,
+	body: string,
 };
 
 /**  The user's answer about a sign-in. */
@@ -6427,6 +6585,12 @@ export type UserSearchState_Serialize = {
 	/**  A part of the search ran out of time or room. What was found is right. */
 	isIncomplete: boolean,
 	didFail: boolean,
+};
+
+/**  The chat the user has open in the page. Whether the app is in front is the window's. */
+export type VisibleChat = {
+	accountRef: string,
+	groupIdHex: string,
 };
 
 /**  One notification with its English words, for a caller that has no translation. */

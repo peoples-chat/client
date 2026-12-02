@@ -7,6 +7,7 @@ import { app } from "./app";
 import { background } from "./background";
 import { chats } from "./chats";
 import { conversation } from "./conversation";
+import { desktop } from "./desktop";
 import { devices } from "./devices";
 import { emoji } from "./emoji";
 import { group_lifecycle } from "./group_lifecycle";
@@ -36,6 +37,7 @@ const areas = {
   background,
   chats,
   conversation,
+  desktop,
   devices,
   emoji,
   group_lifecycle,

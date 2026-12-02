@@ -46,6 +46,7 @@ areas! {
     background,
     chats,
     conversation,
+    desktop,
     devices,
     emoji,
     group_lifecycle,

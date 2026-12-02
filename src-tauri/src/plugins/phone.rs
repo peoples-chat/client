@@ -26,7 +26,6 @@ impl OpenedLink {
 }
 
 /// Keeps the link for the page, and tells it. It can come before the app's setup. Links are not logged: they name people.
-#[cfg_attr(desktop, allow(dead_code))] // A desktop system gives the app no links yet.
 pub(crate) fn opened(app: &AppHandle, link: String) {
     app.state::<OpenedLink>().put(link);
     // The only failure is a window that is closing, which needs no event.

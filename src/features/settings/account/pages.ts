@@ -8,6 +8,7 @@ import { QuarantinedGroupsPage } from "../../groups/lifecycle/QuarantinedGroupsP
 import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
+import { DesktopPage } from "../../desktop/DesktopPage";
 import { systemSettingsPages } from "../system/pages";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearancePage";
@@ -19,6 +20,8 @@ export interface SettingsPage {
   Page: ComponentType;
   /** Only on a phone. */
   phone?: boolean;
+  /** Only on a computer. */
+  desktop?: boolean;
 }
 
 export const settingsPages: SettingsPage[] = [
@@ -29,5 +32,6 @@ export const settingsPages: SettingsPage[] = [
   { id: "devices", icon: "smartphone", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: "quarantined", icon: "shield-check", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
+  { id: "desktop", icon: "computer", label: "desktop.page", Page: DesktopPage, desktop: true },
   ...systemSettingsPages,
 ];

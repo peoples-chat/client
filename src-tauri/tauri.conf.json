@@ -26,6 +26,9 @@
       "devCsp": null
     }
   },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["peopleschat", "marmot"] } }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

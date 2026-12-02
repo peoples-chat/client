@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isTauri } from "@tauri-apps/api/core";
+import { commands } from "./bindings";
 
 /**
  * Opens `url` outside the app; `false` when it cannot. A plain browser does it in a new window, which is not told where it
@@ -15,15 +16,29 @@ export function openExternal(url: string): boolean {
   return true;
 }
 
+/** What became of a save: the name it has where it went (`null`: the browser's own download), or that it did not happen. */
+export type SavedExternally = { saved: true; fileName: string | null } | { saved: false; cancelled: boolean };
+
 /**
- * Puts what is at `url`, an attachment's address, where the user keeps their files; `false` when it cannot. A plain browser
- * downloads it. The app has no place to save to yet, and its web view drops downloads.
+ * Puts what is at `url`, an attachment's address, where the user keeps their files. A plain browser downloads it. On a
+ * computer the back end writes it to the download folder (see docs/desktop.md); `folderTitle` is the panel's title when it
+ * has to ask for one. A phone has no place to save to yet, and its web view drops downloads.
  */
-export function saveExternal(url: string, fileName: string): boolean {
-  if (isTauri()) return false;
+export async function saveExternal(
+  url: string,
+  fileName: string,
+  { mediaType = "", folderTitle = "" }: { mediaType?: string; folderTitle?: string } = {},
+): Promise<SavedExternally> {
+  if (isTauri()) {
+    const answer = await commands.saveAttachment(url, fileName, mediaType, folderTitle).catch(() => null);
+    if (answer?.status !== "ok") return { saved: false, cancelled: false };
+    return answer.data.type === "saved"
+      ? { saved: true, fileName: answer.data.fileName }
+      : { saved: false, cancelled: true };
+  }
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
   link.click();
-  return true;
+  return { saved: true, fileName: null };
 }

@@ -27,6 +27,7 @@ import "./people.css";
 import { PeopleList, StartingMark } from "./PeopleList";
 import { type Chooser, type ConversationChoice, type DirectChat, type StartPrompt, useDirectChat } from "./useDirectChat";
 import { usePeople } from "./usePeople";
+import { useMenuCommand } from "../desktop/menu";
 
 /** What the rows above the people lead to. A row without its feature is not shown. */
 export interface NewChatActions {
@@ -53,6 +54,7 @@ export function NewChatButton({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  useMenuCommand("newChat", () => setOpen(true));
   return (
     <>
       <IconButton
