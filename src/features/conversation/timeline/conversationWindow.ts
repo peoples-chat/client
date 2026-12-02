@@ -108,6 +108,10 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
    */
   let commandFailure: unknown = null;
   let queue: Promise<unknown> = Promise.resolve();
+  /** The chat's read state, made once before the first window opens. */
+  let readState: Promise<void> | null = null;
+  /** Counts up with each start and its end: an opening that waited for the read state is void after either. */
+  let starts = 0;
 
   function set(change: Partial<ConversationWindowState>) {
     state = { ...state, ...change };
@@ -328,11 +332,25 @@ export function createConversationWindow({ backend, scopeId, groupIdHex, message
       };
     },
 
-    /** Opens the window and keeps it open until the returned function is called. */
+    /**
+     * Opens the window and keeps it open until the returned function is called. First the chat's read state is made, once
+     * (WorkspaceState+Timeline.swift, performTimelineLoad): without it MDK counts nothing that comes later as unread. It
+     * is best-effort; the window opens anyway.
+     */
     start() {
       stop();
-      open();
-      return stop;
+      const ticket = ++starts;
+      readState ??= backend.commands.initializeChatReadState(scopeId, groupIdHex).then(
+        () => undefined,
+        () => undefined,
+      );
+      void readState.then(() => {
+        if (ticket === starts && close === null) open();
+      });
+      return () => {
+        starts += 1;
+        stop();
+      };
     },
     /** The reader's Retry: opens it again at once. */
     retry() {

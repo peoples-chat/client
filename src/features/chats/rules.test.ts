@@ -343,11 +343,17 @@ describe("the actions", () => {
   });
 
   it("leave out what has no command", () => {
-    expect(isBuilt("leave", chat({}))).toBe(false);
-    expect(isBuilt("delete", chat({}))).toBe(false);
-    expect(isBuilt("read", chat({}, { hasUnread: true, unreadCount: 2, manuallyMarkedUnread: true }))).toBe(false);
-    expect(isBuilt("read", chat({}, { manuallyMarkedUnread: true }))).toBe(true);
-    expect(isBuilt("archive", chat({}))).toBe(true);
+    expect(isBuilt("leave")).toBe(false);
+    expect(isBuilt("delete")).toBe(false);
+    expect(isBuilt("read")).toBe(true);
+    expect(isBuilt("archive")).toBe(true);
+  });
+
+  it("offer to mark a chat with unread messages as read first, as MDK allows it (ChatListSwipeAction.swift)", () => {
+    const unread = chat({ canMarkRead: true, canPin: true }, { hasUnread: true, unreadCount: 2 });
+    expect(leadingActions(unread)[0]).toBe("read");
+    expect(menuActions(unread).filter(isBuilt)).toContain("read");
+    expect(leadingActions(chat({ canMarkUnread: true }))).toEqual(["unread"]);
   });
 });
 

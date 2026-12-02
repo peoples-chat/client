@@ -4,7 +4,7 @@
 // (mutes are MDK's, not the device's)
 // Doing something to a chat. The windows bring the result; here is what is under way and what failed.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { answeredError } from "../../backend/backend";
+import { answeredError, type ChatListRow } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { type MuteDuration, mutedUntilMs } from "../../backend/chatListQuery";
 import { useBackend } from "../../backend/context";
@@ -50,14 +50,25 @@ export function useChatActions(scopeId: string) {
 
   /** Everything but muting, which asks for how long, and leaving and deleting, which have no command yet. */
   const perform = useCallback(
-    async (action: Exclude<ChatAction, "mute" | "leave" | "delete">, id: string) => {
+    async (action: Exclude<ChatAction, "mute" | "leave" | "delete">, row: ChatListRow) => {
+      const id = row.groupIdHex;
       switch (action) {
-        case "read":
-        case "unread": {
-          const unread = action === "unread";
-          const title = t(unread ? "chats.unread-failed" : "chats.read-failed");
-          return run(id, () => unwrap(commands.setChatManuallyUnread(scopeId, id, unread)), tryAgain(title));
+        case "read": {
+          // Reading the newest message reads all before it, and clears the user's own mark too.
+          const messageIdHex = row.lastMessage?.messageIdHex;
+          const work = async () => {
+            if (messageIdHex) await unwrap(commands.markTimelineMessageRead(scopeId, id, messageIdHex));
+            else if (row.manuallyMarkedUnread) await unwrap(commands.setChatManuallyUnread(scopeId, id, false));
+            else throw new Error("nothing to mark as read");
+          };
+          return run(id, work, tryAgain(t("chats.read-failed")));
         }
+        case "unread":
+          return run(
+            id,
+            () => unwrap(commands.setChatManuallyUnread(scopeId, id, true)),
+            tryAgain(t("chats.unread-failed")),
+          );
         case "pin":
         case "unpin": {
           // The order of all pins changes with each.

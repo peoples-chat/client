@@ -80,11 +80,7 @@ export function menuActions(chat: PresentedChatRow): ChatAction[] {
   return menuOrder.filter((action) => offered.includes(action));
 }
 
-/**
- * Whether the app can do it yet. There is no command to read messages from here, to leave, or to delete; a mark the user
- * made can be cleared when nothing else is unread.
- */
-export function isBuilt(action: ChatAction, { row }: PresentedChatRow): boolean {
-  if (action === "leave" || action === "delete") return false;
-  return action !== "read" || (row.manuallyMarkedUnread && row.unreadCount === 0);
+/** Whether the app can do it yet. There is no command to leave or to delete from here. */
+export function isBuilt(action: ChatAction): boolean {
+  return action !== "leave" && action !== "delete";
 }

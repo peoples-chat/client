@@ -102,7 +102,12 @@ upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture 
 
 - Every row has the same height, so a row's place is known without drawing it. The rows are positioned; the one with the
   focus is always drawn.
-- `isBuilt` in `actions.ts` hides an action whose command does not exist: reading messages, leaving, deleting.
+- `isBuilt` in `actions.ts` hides an action whose command does not exist: leaving, deleting.
+- Mark as read (offered when MDK's `canMarkRead`: unread messages or the user's own mark) is
+  `markTimelineMessageRead` with the row's `lastMessage`, which reads all before it and clears the mark too; a chat without
+  messages only has its mark cleared (`ChatsListView.swift`, `markRead`).
+- Opening a chat first calls `initializeChatReadState`, once for each `createConversationWindow`, and opens the window
+  when it answered or failed (`WorkspaceState+Timeline.swift`). Without a read state MDK counts nothing as unread.
 - `<ChatList firstSteps={{ invite, linkDevice }} />`: a first step without a function is not shown.
 - The conversation goes under the header in `ChatPane`, where an invitation is ([new-group.md](new-group.md)), and New chat into `ListActions` (`src/app/screens.tsx`).
 - `tests/browser/chats/` shows the list on chats of its own: `?chats=none`, `?chats=500`, `?first`.
@@ -110,5 +115,6 @@ upload secret stay in Rust. `avatar` of type `remoteImage` is where the picture 
 ## The fake
 
 Every account of the fake has the same eight chats (`src/backend/fake/chats.ts`): one of each kind the list shows. The
-commands change them, and open windows follow. `createFakeBackend({}, { seedChats })` has others. Of messages it knows each chat's last one, and it only approximates what
-MDK decides in `actions`.
+commands change them, and open windows follow. `createFakeBackend({}, { seedChats })` has others, for the list and the
+conversations alike. Of messages it knows each chat's last one, and it only approximates what MDK decides in `actions`.
+A chat has one read state: what a conversation marks as read, the list shows, and the list's mark is the conversation's.

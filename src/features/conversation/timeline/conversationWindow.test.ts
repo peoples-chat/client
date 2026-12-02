@@ -69,6 +69,41 @@ describe("opening", () => {
     expect(ids()).toHaveLength(50);
   });
 
+  it("makes the chat's read state first, once (WorkspaceState+Timeline.swift)", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    const { called, conversation, backend, group, state } = await open("Ana", {
+      before: (fake) => void (gate = fake.hold("initializeChatReadState")),
+    });
+    expect(backend.calls("initializeChatReadState")).toEqual([[expect.any(String), group]]);
+    expect(called("openConversationWindow")).toBe(0);
+    gate?.release();
+    await pass();
+    expect(called("openConversationWindow")).toBe(1);
+    expect(state().window).not.toBeNull();
+    conversation.retry();
+    conversation.reopen();
+    conversation.start();
+    await pass();
+    expect(called("initializeChatReadState")).toBe(1);
+    expect(called("openConversationWindow")).toBe(4);
+  });
+
+  it("opens all the same when the read state could not be made", async () => {
+    const { called, state } = await open("Ana", { before: (fake) => fake.fail("initializeChatReadState", busy) });
+    expect(called("initializeChatReadState")).toBe(1);
+    expect(state().window).not.toBeNull();
+    expect(state().error).toBeNull();
+  });
+
+  it("opens nothing when it ended while the read state was made", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    const { called, stop } = await open("Ana", { before: (fake) => void (gate = fake.hold("initializeChatReadState")) });
+    stop();
+    gate?.release();
+    await pass();
+    expect(called("openConversationWindow")).toBe(0);
+  });
+
   it("is tried again, and at once when the reader asks", async () => {
     const { state, conversation, called } = await open("Ana", { before: (fake) => fake.fail("openConversationWindow", busy, 2) });
     expect(state()).toMatchObject({ window: null, error: busy });

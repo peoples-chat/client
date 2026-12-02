@@ -96,6 +96,46 @@ test("the menu of a chat", async ({ page }, testInfo) => {
   await expect(chat(page, 1).getByLabel("Muted")).toBeVisible();
 });
 
+test("a chat with unread messages is marked as read from the list (#960)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/960/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await open(page);
+  await expect(chat(page, 2).getByRole("img", { name: "2 unread messages" })).toBeVisible();
+  if (isDesktop(testInfo)) {
+    await chat(page, 2).click({ button: "right" });
+    await expect(page.getByTestId("chat-menu").getByRole("menuitem")).toContainText([
+      "Pin",
+      "Mute notifications",
+      "Mark as read",
+      "Archive",
+    ]);
+    await fits(page);
+    await evidence("mark-read-menu");
+    await page.getByTestId("action-read").click();
+  } else {
+    // A swipe from the start shows it first, nearest the edge.
+    await chat(page, 2).evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      const send = (type: string, at: number) =>
+        row.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX: at, clientY: y }),
+        );
+      send("pointerdown", x);
+      for (let step = 1; step <= 8; step += 1) send("pointermove", x + (130 * step) / 8);
+      send("pointerup", x + 130);
+    });
+    await expect(page.getByTestId("swipe-read")).toBeVisible();
+    await expect(page.getByTestId("swipe-read")).toHaveAccessibleName("Mark as read");
+    await fits(page);
+    await evidence("mark-read-swipe");
+    await page.getByTestId("swipe-read").click();
+  }
+  await expect(chat(page, 2).getByRole("img", { name: /unread/i })).toHaveCount(0);
+  await expect(chat(page, 2)).toContainText("Dinner at ours on Sunday?");
+  await evidence("mark-read-done");
+});
+
 test("with the keyboard", async ({ page }, testInfo) => {
   await open(page);
   await chat(page, 1).focus();

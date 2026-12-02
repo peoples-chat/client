@@ -16,7 +16,7 @@ import type {
   TimelineEditVersion,
   TimelineReplyPreview,
 } from "../backend";
-import { type FakeChat, isLeft, seedChats } from "./chats";
+import { type FakeChat, isLeft, seedChats as usualChats } from "./chats";
 import { fakePeople } from "./fixtures";
 import { applyChange, type FakeGroupState } from "./groups";
 import type { FakeSubscriptionState } from "./subscriptions";
@@ -122,6 +122,8 @@ const earlier = ["Morning!", "Did you see the plan?", "Yes, looks good", "Thanks
 export function createFakeConversations(
   subscriptions: FakeSubscriptionState,
   groups: FakeGroupState,
+  /** The chats an account has at first: the same as the chat list's. */
+  seedChats: (accountIdHex: string) => FakeChat[] = usualChats,
 ): FakeConversationState {
   const accounts = new Map<string, Map<string, FakeConversation>>();
   let received = 0;

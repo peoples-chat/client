@@ -100,7 +100,7 @@ export function createFakeBackend(
   const accounts = createFakeAccounts(emit, subscriptions);
   const groups = createFakeGroups((updated) => emit("groupStateUpdated", updated));
   const devices = createFakeDevices(emit, accounts, subscriptions);
-  const conversations = createFakeConversations(subscriptions, groups);
+  const conversations = createFakeConversations(subscriptions, groups, seedChats);
   const attachments = createFakeAttachments(subscriptions, conversations);
   const onboarding = createFakeOnboarding(subscriptions);
   const safety = createFakeSafety(subscriptions);

@@ -255,7 +255,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#959** Show and acknowledge group change notices
   <br>frontend, M; needs nothing
-- [ ] **#960** Mark as read from the chat list
+- [x] **#960** Mark as read from the chat list
   <br>frontend, M; needs nothing
 - [ ] **#961** Video dimensions on send
   <br>rust-core, M; needs nothing

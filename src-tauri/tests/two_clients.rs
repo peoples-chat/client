@@ -253,6 +253,50 @@ async fn removing_one_reaction_keeps_the_others_on_both_sides() {
     .await;
 }
 
+/// Issue #960. White Noise opens a chat with `initializeChatReadState` (whitenoise-mac WorkspaceState+Timeline.swift);
+/// without it MDK counts nothing as unread. The chat list marks a chat read through its last message
+/// (whitenoise-ios ChatsListView.swift, markRead).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_opened_once_counts_what_comes_later_as_unread_until_its_last_message_is_read() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let group_hex = hex::encode(group.as_slice());
+        let unread = |client: &Client| {
+            let row = client.chat(&group).expect("the chat");
+            (row.unread_count, row.has_unread)
+        };
+
+        // Alice opens the new chat while it is empty.
+        let lease = alice.lease();
+        let opened = lease
+            .runtime
+            .initialize_chat_read_state(alice.account(), &group_hex)
+            .expect("initialise the read state")
+            .expect("Alice's chat");
+        drop(lease);
+        assert_eq!((opened.unread_count, opened.has_unread), (0, false));
+
+        bob.send(&group, "after").await;
+        let last = alice.receive(&bob, &group, "after").await;
+        wait_until("the chat counts it", || unread(&alice) == (1, true)).await;
+
+        // Mark as read from the list.
+        let lease = alice.lease();
+        let read = lease
+            .runtime
+            .mark_timeline_message_read(alice.account(), &group_hex, &last)
+            .expect("mark read")
+            .expect("Alice's chat");
+        drop(lease);
+        assert_eq!((read.unread_count, read.has_unread), (0, false));
+        assert_eq!(unread(&alice), (0, false));
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_member_that_is_no_identity_is_refused_and_creates_nothing() {
     scenario(async {

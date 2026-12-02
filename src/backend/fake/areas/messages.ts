@@ -250,8 +250,13 @@ export const messages = ((context: FakeContext) => {
         if (!known) return ok(null);
         const place = (wanted: string | null) => known.messages.findIndex(({ timeline }) => timeline.messageIdHex === wanted);
         const seen = known.messages[place(id)];
-        // It never goes back, and a message that is gone changes nothing.
-        if (!seen || place(id) < place(known.row.lastReadMessageIdHex)) return ok(known.row);
+        // It never goes back, and a message that is gone moves nothing; the user's own mark is cleared all the same.
+        if (!seen || place(id) < place(known.row.lastReadMessageIdHex)) {
+          if (known.row.manuallyMarkedUnread) {
+            conversations.change(accountIdHex, group, { row: { ...known.row, manuallyMarkedUnread: false } });
+          }
+          return ok(known.row);
+        }
         const later = known.messages.slice(place(id) + 1).filter(({ timeline }) => timeline.direction === "received");
         const unreadCount = Math.min(known.row.unreadCount, later.length);
         const unreadMentionCount = Math.min(known.row.unreadMentionCount, unreadCount);

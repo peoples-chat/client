@@ -462,6 +462,41 @@ describe("the actions", () => {
     await waitFor(() => expect(titles()).not.toContain(chatId(4)));
   });
 
+  it("mark the unread messages of a chat as read, through its last message", async () => {
+    show(designChats());
+    const familien = await row(2);
+    expect(within(familien).getByRole("img", { name: "2 unread messages" })).toBeTruthy();
+    await openMenu(2);
+    press("action-read");
+    await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: /unread/i })).toBeNull());
+    const lastMessage = designChats()[1]?.row.lastMessage?.messageIdHex;
+    expect(lastMessage).toBeTruthy();
+    expect(backend.calls("markTimelineMessageRead")).toEqual([[expect.any(String), chatId(2), lastMessage]]);
+    expect(backend.calls("setChatManuallyUnread")).toEqual([]);
+    // Read, it offers the mark again.
+    await openMenu(2);
+    expect(screen.getByTestId("action-unread")).toBeTruthy();
+    expect(screen.queryByTestId("action-read")).toBeNull();
+  });
+
+  it("clear the user's own mark of a chat without messages", async () => {
+    const empty = fakeChat({ title: "Quiet", message: null, row: { manuallyMarkedUnread: true } }, 1);
+    show([empty]);
+    await openMenu(1);
+    press("action-read");
+    await waitFor(() => expect(backend.calls("setChatManuallyUnread")).toEqual([[expect.any(String), chatId(1), false]]));
+    expect(backend.calls("markTimelineMessageRead")).toEqual([]);
+  });
+
+  it("say when marking as read failed", async () => {
+    show(designChats(), { before: () => backend.refuse("markTimelineMessageRead") });
+    await openMenu(2);
+    press("action-read");
+    expect(await screen.findByText("Couldn't mark as read")).toBeTruthy();
+    expect(screen.getByText("Try again.")).toBeTruthy();
+    expect(within(await row(2)).getByRole("img", { name: "2 unread messages" })).toBeTruthy();
+  });
+
   it("mute for a time, and unmute", async () => {
     show(designChats());
     await openMenu(2);
@@ -558,11 +593,11 @@ describe("the actions", () => {
     fireEvent.click(more);
     const menu = screen.getByRole("menu", { name: "Familien" });
     const items = within(menu).getAllByRole("menuitem");
-    // Two unread messages: reading them is the conversation's, so the chat offers neither mark.
-    expect(items.map((item) => item.textContent)).toEqual(["Pin", "Mute notifications", "Archive"]);
+    // Two unread messages: they can be marked as read from here (ChatsListView.swift, markRead).
+    expect(items.map((item) => item.textContent)).toEqual(["Pin", "Mute notifications", "Mark as read", "Archive"]);
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(menu, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(items[2]);
+    expect(document.activeElement).toBe(items[3]);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(more);
@@ -636,6 +671,19 @@ describe("a finger", () => {
     fireEvent.click(screen.getByTestId("swipe-pin"));
     await waitFor(() => expect(titles()[0]).toBe(chatId(5)));
     expect(screen.queryByTestId("swipe-unread")).toBeNull();
+  });
+
+  it("swipes in Mark as read first for a chat with unread messages", async () => {
+    show(designChats());
+    const element = await row(2);
+    send(element, "pointerdown", 200);
+    send(element, "pointermove", 250);
+    send(element, "pointermove", 300);
+    send(element, "pointerup", 300);
+    expect(screen.getByTestId("swipe-read").getAttribute("aria-label")).toBe("Mark as read");
+    fireEvent.click(screen.getByTestId("swipe-read"));
+    await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: /unread/i })).toBeNull());
+    expect(backend.calls("markTimelineMessageRead").length).toBe(1);
   });
 
   it("scrolls without swiping", async () => {

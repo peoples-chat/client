@@ -46,7 +46,19 @@ interface Shown {
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
 
-export const chats = (({ subscriptions, runtime, groups, seedChats }: FakeContext) => {
+/** What a chat's read state is in its row. */
+const readFields = [
+  "unreadCount",
+  "hasUnread",
+  "manuallyMarkedUnread",
+  "unreadMentionCount",
+  "unreadMention",
+  "firstUnreadMessageIdHex",
+  "lastReadMessageIdHex",
+  "lastReadTimelineAt",
+] as const satisfies readonly (keyof ChatListRow)[];
+
+export const chats = (({ subscriptions, runtime, groups, conversations, seedChats }: FakeContext) => {
   const accounts = new Map<string, FakeChat[]>();
   const windows = new Map<string, Window>();
   let generations = 0;
@@ -146,6 +158,15 @@ export const chats = (({ subscriptions, runtime, groups, seedChats }: FakeContex
       const answered = known.preview.type === "invitation" && !known.row.pendingConfirmation;
       if (answered) known.preview = { type: known.row.lastMessage ? "message" : "empty" };
     }
+    refresh(accountIdHex);
+  });
+
+  // MDK keeps one read state for a chat: what its conversation marked as read shows in the list too.
+  conversations.onChange((accountIdHex, groupIdHex) => {
+    const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === groupIdHex);
+    const read = conversations.of(accountIdHex, groupIdHex)?.row;
+    if (!known || !read || readFields.every((field) => known.row[field] === read[field])) return;
+    known.row = { ...known.row, ...Object.fromEntries(readFields.map((field) => [field, read[field]])) };
     refresh(accountIdHex);
   });
 
@@ -368,9 +389,16 @@ export const chats = (({ subscriptions, runtime, groups, seedChats }: FakeContex
     },
 
     async setChatManuallyUnread(scopeId: string, groupIdHex: string, manuallyUnread: boolean) {
-      return maybeChat<ChatListRow | null>(scopeId, groupIdHex, true, (known) => {
+      return maybeChat<ChatListRow | null>(scopeId, groupIdHex, true, (known, accountIdHex) => {
         if (!known) return ok(null);
         set(known, { manuallyMarkedUnread: manuallyUnread });
+        // The conversation keeps the same read state.
+        const conversation = conversations.of(accountIdHex, known.row.groupIdHex);
+        if (conversation) {
+          conversations.change(accountIdHex, known.row.groupIdHex, {
+            row: { ...conversation.row, manuallyMarkedUnread: manuallyUnread },
+          });
+        }
         return ok(known.row);
       });
     },

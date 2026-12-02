@@ -260,14 +260,14 @@ function useRowActions({
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
-    else if (action !== "leave" && action !== "delete") void perform(action, id);
+    else if (action !== "leave" && action !== "delete") void perform(action, chat.row);
   };
 
   const render = (chat: PresentedChatRow) => {
     const id = chat.row.groupIdHex;
     const title = titleOf(chat, t);
     const working = busy.has(id);
-    const built = (actions: ChatAction[]) => actions.filter((action) => isBuilt(action, chat));
+    const built = (actions: ChatAction[]) => actions.filter(isBuilt);
     const selected = items.chats === id;
     const showMenu = (at: { x: number; y: number }) => {
       if (working || built(menuActions(chat)).length === 0) return;
@@ -334,7 +334,7 @@ function useRowActions({
   const target = menu && find(menu.id);
   const shared = target && {
     title: titleOf(target, t),
-    actions: menuActions(target).filter((action) => isBuilt(action, target)),
+    actions: menuActions(target).filter(isBuilt),
     onAction: (action: ChatAction) => act(target, action),
     onClose: () => setMenu(null),
   };
