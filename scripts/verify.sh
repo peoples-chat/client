@@ -5,6 +5,7 @@
 # scripts/verify.sh --plan   only says which layers would run
 # VERIFY_BASE=<ref> (set for factory workers and the merge check): leaves out the layers that no file changed since <ref> can
 # affect. CI and the nightly check of the branch never set it: they run every layer.
+# VERIFY_BROWSER=lean (factory workers only): the browser tests in two of their four projects.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 quick=0; [[ "${1:-}" == "--quick" ]] && quick=1
@@ -28,13 +29,19 @@ if [[ "${1:-}" == "--plan" ]]; then echo "rust=$rust browser=$browser"; exit 0; 
 step "Rust format";     cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
 if (( rust )); then
   step "Rust clippy";     cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-  step "Rust tests";      cargo test --manifest-path src-tauri/Cargo.toml
+  step "Rust tests";      npm run test:rust
 fi
 step "Type check";      npm run check
 step "Front-end tests"; npm run test
 if (( quick == 0 && browser )); then
   step "Front-end build"; npm run build
-  step "Browser tests (fake back end, both widths, light and dark)"; npm run test:browser
+  if [[ "${VERIFY_BROWSER:-}" == "lean" ]]; then
+    # The factory's workers: two of the four width and theme projects; the merge check and CI run all four.
+    step "Browser tests (fake back end, phone light and desktop dark only: VERIFY_BROWSER=lean)"
+    npm run test:browser -- --project=phone-light --project=desktop-dark
+  else
+    step "Browser tests (fake back end, both widths, light and dark)"; npm run test:browser
+  fi
 fi
 mkdir -p .factory
 if (( quick == 0 )); then git rev-parse HEAD > .factory/verified; fi
