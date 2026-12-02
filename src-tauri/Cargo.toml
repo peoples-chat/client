@@ -14,6 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [features]
 # Push: off until there is a push server and what docs/push.md names is fixed.
 push = ["dep:tauri-plugin-push"]
+# The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
+e2e = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

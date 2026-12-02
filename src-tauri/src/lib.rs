@@ -8,6 +8,10 @@ mod commands;
 pub mod conversation;
 pub mod desktop;
 pub mod devices;
+// The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
+#[cfg(any(feature = "e2e", test))]
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+mod e2e;
 pub mod emoji;
 pub mod error;
 mod events;
@@ -71,6 +75,8 @@ pub fn run() {
             let host = runtime::launch::host(app.handle());
             #[cfg(desktop)]
             let host = smoke::start(app.handle()).unwrap_or(host);
+            #[cfg(feature = "e2e")]
+            let host = e2e::host().unwrap_or(host);
             runtime::launch::launch(app.handle(), host);
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
@@ -103,7 +109,7 @@ pub fn run() {
                 let _ = AppFocusChanged { focused: *focused }.emit(window);
             }
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("start peoples.chat")
         .run(|app, event| match event {
             tauri::RunEvent::Exit => runtime::launch::exit(app),
@@ -117,4 +123,13 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+/// The app's configuration. With the feature `e2e` the end-to-end tests can point it at their hub.
+fn context() -> tauri::Context<tauri::Wry> {
+    #[cfg_attr(not(feature = "e2e"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "e2e")]
+    e2e::configure(&mut context);
+    context
 }

@@ -18,6 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  BRIDGE_MARKER,
+  bridgeProblems,
   checkPackage,
   excluded,
   isolated,
@@ -25,6 +27,7 @@ import {
   launchCommand,
   layout,
   linuxProblems,
+  programOf,
   reportProblems,
   smoke,
   treeProblems,
@@ -167,6 +170,27 @@ describe("a Linux package", () => {
   });
 });
 
+describe("the end-to-end tests' bridge", () => {
+  it("is looked for in the app's own program, also in an AppImage", () => {
+    expect(programOf("appimage", "/w/squashfs-root", "/w/squashfs-root/AppRun")).toBe(
+      join("/w/squashfs-root", "usr", "bin", "peoples-chat"),
+    );
+    expect(programOf("deb", "/w", "/w/usr/bin/peoples-chat")).toBe("/w/usr/bin/peoples-chat");
+  });
+
+  it("fails a program that has it, and passes one without", () => {
+    put("with", `binary ${BRIDGE_MARKER} binary`);
+    put("without", "binary PEOPLES_CHAT_RELAY binary");
+    expect(bridgeProblems(join(root, "with"))).toEqual(["with: has the end-to-end tests' bridge"]);
+    expect(bridgeProblems(join(root, "without"))).toEqual([]);
+  });
+
+  it("is the name the bridge reads", () => {
+    const bridge = readFileSync("src-tauri/src/e2e.rs", "utf8");
+    expect(bridge).toContain(`const VARIABLE: &str = "${BRIDGE_MARKER}";`);
+  });
+});
+
 describe("the report", () => {
   it("passes when all worked", () => expect(reportProblems(JSON.stringify(good), "0.1.0")).toEqual([]));
 
@@ -228,6 +252,11 @@ describe("the check of a whole package", () => {
   it.runIf(canRun)("fails on a Linux package without its metadata", async () => {
     const problems = await checkPackage(appImage({ "usr/share/metainfo/chat.peoples.app.metainfo.xml": null }), "0.1.0");
     expect(problems).toEqual(["no metainfo file"]);
+  });
+
+  it.runIf(canRun)("fails on a program with the end-to-end tests' bridge", async () => {
+    const problems = await checkPackage(appImage({ "usr/bin/peoples-chat": `\0${BRIDGE_MARKER}_DATA\0` }), "0.1.0");
+    expect(problems).toEqual(["peoples-chat: has the end-to-end tests' bridge"]);
   });
 
   it.runIf(canRun)("fails when the app in the package does, and removes the folder", async () => {

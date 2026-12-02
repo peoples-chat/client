@@ -179,7 +179,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, S; needs #254
 - [ ] **#921** Installable builds for macOS and Android, without a dev server
   <br>infra, M; needs nothing
-- [ ] **#922** End-to-end tests: two apps talking over a real relay
+- [x] **#922** End-to-end tests: two apps talking over a real relay
   <br>infra, M; needs nothing
 - [ ] **#923** End-to-end scenarios for every migrated feature
   <br>infra, M; needs #922 #925

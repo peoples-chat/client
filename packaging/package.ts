@@ -98,6 +98,20 @@ function files(folder: string): string[] {
   return existsSync(folder) ? readdirSync(folder) : [];
 }
 
+/** The name the end-to-end tests' bridge reads (src-tauri/src/e2e.rs): only a debug build with the feature `e2e` has it. */
+export const BRIDGE_MARKER = "PEOPLES_CHAT_E2E";
+
+/** The app's own program in an unpacked package: an AppImage starts it through AppRun. */
+export function programOf(kind: Kind, root: string, executable: string): string {
+  return kind === "appimage" ? join(root, "usr", "bin", BINARY) : executable;
+}
+
+/** A package whose program has the end-to-end tests' bridge in it, which no release may. */
+export function bridgeProblems(program: string): string[] {
+  if (!existsSync(program)) return [];
+  return readFileSync(program).includes(BRIDGE_MARKER) ? [`${basename(program)}: has the end-to-end tests' bridge`] : [];
+}
+
 /** What is wrong with the desktop entry, icon and metadata of an unpacked Linux package. */
 export function linuxProblems(root: string): string[] {
   const entries = files(join(root, "usr/share/applications")).filter((name) => name.endsWith(".desktop"));
@@ -237,6 +251,7 @@ export async function checkPackage(file: string, version: string, timeout: numbe
     if (!existsSync(executable)) return [`${relative(folder, executable) || executable}: not in the package`];
     const problems = kind === "executable" ? [] : treeProblems(root);
     if (kind === "deb" || kind === "rpm" || kind === "appimage") problems.push(...linuxProblems(root));
+    problems.push(...bridgeProblems(programOf(kind, root, executable)));
     problems.push(...(await smoke(executable, version, work, timeout)));
     if (kind === "nsis") spawnSync(join(root, "uninstall.exe"), ["/S"]);
     return problems;

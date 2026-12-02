@@ -194,6 +194,35 @@ quoting.
 - The version is given without `v`. The first release is the version in `package.json`, not always `v0.1.0`.
 - `CHANGELOG.md` is made when it is missing, and the entry goes above the newest one instead of after line 6.
 
+## End-to-end tests
+
+`npm run test:e2e` runs two apps against a relay on the runner ([e2e.md](../e2e.md)). It is not part of `npm run verify`:
+a cold run builds the app twice over (with and without the test-only dependencies) and takes about twenty minutes, a warm
+one a few. A proposal for CI, not installed (`.github/` is guarded): a job of its own, beside the others, so that a slow or
+failed run holds up no build.
+
+```yaml
+e2e:
+  runs-on: macos-latest # or ubuntu-24.04 with the packages of desktop.md and `xvfb-run -a npm run test:e2e`
+  timeout-minutes: 45
+  steps:
+    - uses: actions/checkout@v6 # pinned as the other jobs
+    - run: scripts/install-node.sh
+    - run: npm ci && scripts/setup.sh
+    - uses: swatinem/rust-cache@v2 # pinned as the other jobs; keeps both builds
+      with: { workspaces: src-tauri }
+    - run: npm run test:e2e
+    - if: failure()
+      uses: actions/upload-artifact@v7 # pinned as the other jobs
+      with: { name: e2e, path: .factory/e2e }
+```
+
+- On Linux the app's window is hidden, but WebKitGTK still needs a display: `xvfb-run`, as `packaging/smoke.ts` does.
+- `.factory/e2e/` has each test's logs (the relay, each app) and Playwright's traces when one fails.
+- Nightly or on `noise-migration` only is enough at first: a run per pull request costs the runner minutes of the build.
+- Packages are checked for the bridge by `packaging/smoke.ts`, which the Linux and Windows builds of
+  [desktop-builds.yml](desktop-builds.yml) run: a package whose program has it fails.
+
 ## What was run
 
 On this Mac (Apple silicon, 2026-12-01). Unless a row says "with npm", it ran before #904, when
