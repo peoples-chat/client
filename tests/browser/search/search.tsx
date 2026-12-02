@@ -26,7 +26,7 @@ import { SharedMediaLibrary } from "../../../src/features/search/SharedMediaLibr
 import { useConversationSearch } from "../../../src/features/search/useConversationSearch";
 import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { useT } from "../../../src/i18n";
-import { PaneHeader } from "../../../src/shell/headers";
+import { DetailsHeader, PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 import { Avatar, IconButton } from "../../../src/ui";
@@ -109,15 +109,17 @@ function Conversation({ scopeId, id }: { scopeId: string; id: string }) {
 
   if (library) {
     return (
-      <SharedMediaLibrary
-        scopeId={scopeId}
-        groupIdHex={id}
-        onBack={() => setLibrary(false)}
-        onGoToMessage={(messageId) => {
-          setLibrary(false);
-          requestAnimationFrame(() => timeline.current?.showMessage(messageId));
-        }}
-      />
+      <>
+        <DetailsHeader title={t("search.shared-media")} onBack={() => setLibrary(false)} />
+        <SharedMediaLibrary
+          scopeId={scopeId}
+          groupIdHex={id}
+          onGoToMessage={(messageId) => {
+            setLibrary(false);
+            requestAnimationFrame(() => timeline.current?.showMessage(messageId));
+          }}
+        />
+      </>
     );
   }
   return (

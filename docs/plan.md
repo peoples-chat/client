@@ -187,7 +187,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#925** The conversation screen in the app
   <br>frontend, M; needs nothing
-- [ ] **#926** Shared media and in-chat search reachable
+- [x] **#926** Shared media and in-chat search reachable
   <br>frontend, M; needs #925
 - [ ] **#927** One search on the chat list, readable colours
   <br>frontend, M; needs nothing

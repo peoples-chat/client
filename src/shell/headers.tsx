@@ -19,15 +19,22 @@ export function PaneHeader({ children, actions }: { children: ReactNode; actions
   );
 }
 
-/** Close beside the pane, back in its place. */
-export function DetailsHeader({ title }: { title: string }) {
+/**
+ * Close beside the pane, back in its place. A page opened inside the details, such as the shared media of a group's, has
+ * `onBack`: back leads to the details, and Close beside the pane still closes them.
+ */
+export function DetailsHeader({ title, onBack }: { title: string; onBack?: () => void }) {
   const t = useT();
   const { navigation } = useApp();
   const { detailsBeside } = useLayout();
   const close = () => navigation.setDetails(false);
   return (
     <header className="details-header">
-      {!detailsBeside && <BackButton data-testid="details-back" onClick={close} />}
+      {onBack ? (
+        <BackButton data-testid="details-page-back" onClick={onBack} />
+      ) : (
+        !detailsBeside && <BackButton data-testid="details-back" onClick={close} />
+      )}
       <h2>{title}</h2>
       {detailsBeside && <IconButton icon="close" label={t("ui.close")} data-testid="details-close" onClick={close} />}
     </header>

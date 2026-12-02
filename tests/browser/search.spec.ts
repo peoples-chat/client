@@ -174,7 +174,7 @@ test("the shared media library", async ({ page }, testInfo) => {
   const months = page.locator(".shared-media-month");
   await expect(months).toHaveText(["November 2026", "October 2026"]);
   await expect(page.locator(".shared-media-tile img")).toHaveCount(7);
-  await expect(page.getByRole("img", { name: "walk.mp4" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "walk.mp4" })).toBeVisible();
   await fits(page);
   await shot(page, "media", testInfo);
 

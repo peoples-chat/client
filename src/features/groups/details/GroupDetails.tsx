@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift (groupIdentitySection,
-// settingsSection, membersSection, technicalDetailsSection, destructiveActionRows, swipeActions, confirmations), drawn as
+// sharedMediaSection, showMediaLibrary, settingsSection, membersSection, technicalDetailsSection, destructiveActionRows,
+// swipeActions, confirmations), drawn as
 // m-group-details and the details column of d-group
 // A group's details beside or over its conversation.
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useApp } from "../../../app/context";
 import type { GroupConversationSnapshot, GroupMemberDetails } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
@@ -48,24 +49,48 @@ import {
   timerLabel,
   visibleMembers,
 } from "./rules";
+import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
+import { SharedMediaSection } from "../../search/SharedMediaSection";
 import { TimerSheet } from "./TimerSheet";
 import { type GroupDetailsModel, useGroupDetails } from "./useGroupDetails";
 
 export function GroupDetails({ id }: { id: string }) {
   const t = useT();
   const { state, reload } = useChatScope();
+  const { presentChat } = useApp();
+  // The shared media library, pushed over the details in their column (GroupDetailsView's showMediaLibrary).
+  const [library, setLibrary] = useState(false);
+  // Reopens the conversation at the message; the details and the library go with it (jumpToMessage).
+  const goToMessage = useCallback(
+    (messageIdHex: string) => presentChat({ groupIdHex: id, messageIdHex }),
+    [presentChat, id],
+  );
+  const scope = state.status === "ready" ? state.data : null;
+  if (library && scope) {
+    return (
+      <>
+        <DetailsHeader title={t("search.shared-media")} onBack={() => setLibrary(false)} />
+        <SharedMediaLibrary scopeId={scope.scopeId} groupIdHex={id} onGoToMessage={goToMessage} />
+      </>
+    );
+  }
   return (
     <>
       <DetailsHeader title={t("groupDetails.title")} />
       {state.status === "failed" ? (
         <ErrorState title={userFacingError(state.error)} onRetry={reload} />
-      ) : state.status === "ready" && state.data ? (
-        <Details scope={state.data} groupIdHex={id} />
+      ) : scope ? (
+        <Details scope={scope} groupIdHex={id} onOpenLibrary={() => setLibrary(true)} onGoToMessage={goToMessage} />
       ) : (
         <LoadingState />
       )}
     </>
   );
+}
+
+interface LibraryLinks {
+  onOpenLibrary: () => void;
+  onGoToMessage: (messageIdHex: string) => void;
 }
 
 type Dialog =
@@ -74,7 +99,7 @@ type Dialog =
   | { type: "remove"; member: GroupMemberDetails }
   | { type: "selfDemote" };
 
-function Details({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string }) {
+function Details({ scope, groupIdHex, ...links }: { scope: ChatScope; groupIdHex: string } & LibraryLinks) {
   const model = useGroupDetails(scope.scopeId, groupIdHex);
   const chat = useChatRow(scope.scopeId, groupIdHex);
   const { refresh } = model;
@@ -88,18 +113,20 @@ function Details({ scope, groupIdHex }: { scope: ChatScope; groupIdHex: string }
   if (state.status === "failed") {
     return <ErrorState title={userFacingError(state.error)} onRetry={model.reload} />;
   }
-  return <Loaded scope={scope} snapshot={state.data} model={model} />;
+  return <Loaded scope={scope} snapshot={state.data} model={model} {...links} />;
 }
 
 function Loaded({
   scope,
   snapshot,
   model,
+  onOpenLibrary,
+  onGoToMessage,
 }: {
   scope: ChatScope;
   snapshot: GroupConversationSnapshot;
   model: GroupDetailsModel;
-}) {
+} & LibraryLinks) {
   const t = useT();
   const backend = useBackend();
   const { group, members } = snapshot.details;
@@ -163,6 +190,13 @@ function Loaded({
           </Button>
         )}
       </section>
+
+      <SharedMediaSection
+        scopeId={scope.scopeId}
+        groupIdHex={group.groupIdHex}
+        onSeeAll={onOpenLibrary}
+        onGoToMessage={onGoToMessage}
+      />
 
       <ListRow
         icon="timer"

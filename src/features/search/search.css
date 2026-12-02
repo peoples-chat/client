@@ -195,29 +195,36 @@
   background: var(--color-bg);
 }
 
-.shared-media-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 60px;
-  padding: 0 8px 0 4px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.shared-media-header h2 {
-  margin: 0 0 0 12px;
-  font-size: var(--text-title-pane);
-  font-weight: 600;
-}
-
-.shared-media-header > button + h2 {
-  margin-inline-start: 0;
-}
-
+/* Under the details' header, which m-media divides from what scrolls. */
 .shared-media-segments {
   flex-shrink: 0;
   padding: 10px 16px 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+/* In a group's details: the newest in a row that scrolls sideways (GroupSharedMediaSection). */
+.shared-media-strip {
+  margin: 0;
+  padding: 4px 20px 6px;
+  list-style: none;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.shared-media-strip > li {
+  flex: 0 0 92px;
+}
+
+.shared-media-strip .shared-media-tile {
+  border-radius: 10px;
+}
+
+.shared-media-strip-state {
+  display: flex;
+  justify-content: center;
+  padding: 20px;
 }
 
 .shared-media-body {

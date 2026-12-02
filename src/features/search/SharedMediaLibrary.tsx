@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/SharedMediaLibraryView.swift and
 // whitenoise-ios/whitenoise-ios/Group/GroupSharedMediaSection.swift (GroupSharedMediaThumbnail), drawn as m-media
-// A chat's shared media: pictures and videos by month, voice messages, files, and the links of its messages. Voice, files
-// and links lead to their message; a link also opens, after the user said so.
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+// A chat's shared media: pictures and videos by month, voice messages, files, and the links of its messages. A picture or
+// film opens in the viewer, which leads to its message; voice, files and links lead to their message; a link also opens,
+// after the user said so.
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { acquireAttachment, AttachmentReadError, type AttachmentDemand, tapDemand } from "../../backend/attachments";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT } from "../../i18n";
 import {
-  BackButton,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -22,6 +22,10 @@ import {
 } from "../../ui";
 import { chatListTime } from "../chats/relativeTime";
 import { openInBrowser } from "../conversation/messages/actions";
+import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
+import { historyItem } from "../media/gallery";
+import type { MediaItem } from "../media/rules";
+import { Viewer } from "../media/Viewer";
 import "./search.css";
 import {
   type Category,
@@ -49,17 +53,13 @@ export interface SharedMediaLibraryProps {
   groupIdHex: string;
   /** Brings the conversation to a message: the library goes, as the chat opens there. */
   onGoToMessage: (messageIdHex: string) => void;
-  /** Back to where it was opened from. Without it there is no back button. */
-  onBack?: () => void;
   initialCategory?: Category;
 }
 
-export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, onBack, initialCategory = "media" }: SharedMediaLibraryProps) {
-  const t = useT();
+/** A chat's shared media, read a page at a time while it is shown, and asked every 2 s whether something was added. */
+export function useSharedMediaModel(scopeId: string, groupIdHex: string): SharedMediaLibraryModel | null {
   const backend = useBackend();
   const [model, setModel] = useState<SharedMediaLibraryModel | null>(null);
-  const [category, setCategory] = useState<Category>(initialCategory);
-
   useEffect(() => {
     const created = createSharedMediaLibrary(backend, scopeId, groupIdHex);
     setModel(created);
@@ -70,6 +70,14 @@ export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, onBack,
       created.dispose();
     };
   }, [backend, scopeId, groupIdHex]);
+  return model;
+}
+
+/** The library's page. Its header is the one of where it is opened: the details of the group (`DetailsHeader`). */
+export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, initialCategory = "media" }: SharedMediaLibraryProps) {
+  const t = useT();
+  const model = useSharedMediaModel(scopeId, groupIdHex);
+  const [category, setCategory] = useState<Category>(initialCategory);
 
   useEffect(() => {
     if (category === "links") void model?.loadLinks();
@@ -77,10 +85,6 @@ export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, onBack,
 
   return (
     <div className="shared-media" data-testid="shared-media">
-      <header className="shared-media-header">
-        {onBack && <BackButton data-testid="shared-media-back" onClick={onBack} />}
-        <h2>{t("search.shared-media")}</h2>
-      </header>
       <div className="shared-media-segments">
         <Segments
           label={t("search.media-type")}
@@ -115,7 +119,9 @@ function Content({ model, category, scopeId, groupIdHex, onGoToMessage }: Conten
   };
   return (
     <div className="shared-media-body" data-testid={`shared-media-${category}`}>
-      {category === "media" && <Media state={state} model={model} scopeId={scopeId} groupIdHex={groupIdHex} />}
+      {category === "media" && (
+        <Media state={state} model={model} scopeId={scopeId} groupIdHex={groupIdHex} onGoToMessage={onGoToMessage} />
+      )}
       {category === "voice" && (
         <Rows state={state} model={model} items={voiceItems(state.items)} kind="voice" onGoToMessage={onGoToMessage} />
       )}
@@ -165,11 +171,24 @@ function Empty({ icon, title }: { icon: IconName; title: string }) {
   );
 }
 
-function Media({ state, model, scopeId, groupIdHex }: { state: SharedMediaState; model: SharedMediaLibraryModel; scopeId: string; groupIdHex: string }) {
+function Media({
+  state,
+  model,
+  scopeId,
+  groupIdHex,
+  onGoToMessage,
+}: {
+  state: SharedMediaState;
+  model: SharedMediaLibraryModel;
+  scopeId: string;
+  groupIdHex: string;
+  onGoToMessage: (messageIdHex: string) => void;
+}) {
   const t = useT();
   const { locale } = useLanguage();
-  const visual = visualItems(state.items);
+  const visual = useMemo(() => visualItems(state.items), [state.items]);
   const sections = useMemo(() => monthSections(visual, locale, t), [visual, locale, t]);
+  const viewer = useGalleryViewer({ visual, scopeId, groupIdHex, onGoToMessage });
   if (waitingForFirstPage(state)) return <LoadingState />;
   if (state.loadError && state.items.length === 0) {
     return <LoadFailed message={t("search.media-load-failed")} onRetry={() => void model.load({ force: true })} />;
@@ -183,13 +202,85 @@ function Media({ state, model, scopeId, groupIdHex }: { state: SharedMediaState;
           <ul className="shared-media-grid">
             {section.items.map((item) => (
               <li key={item.id}>
-                <Thumbnail item={item} scopeId={scopeId} groupIdHex={groupIdHex} />
+                <Thumbnail item={item} scopeId={scopeId} groupIdHex={groupIdHex} onOpen={viewer.open} />
               </li>
             ))}
           </ul>
         </section>
       ))}
+      {viewer.layer}
     </div>
+  );
+}
+
+const noneHidden = () => false;
+
+/**
+ * The viewer over the pictures and films that are loaded, from the one that was tapped. Go to message leaves
+ * for the conversation (SharedMediaLibraryView's gallery, GroupDetailsView's sharedMediaGallery).
+ */
+export function useGalleryViewer({
+  visual,
+  scopeId,
+  groupIdHex,
+  onGoToMessage,
+}: {
+  visual: readonly SharedMediaItem[];
+  scopeId: string;
+  groupIdHex: string;
+  onGoToMessage: (messageIdHex: string) => void;
+}): { open: (item: SharedMediaItem) => void; layer: ReactNode } {
+  const [opening, setOpening] = useState<MediaItem | null>(null);
+  // In the library's order, newest first, as White Noise gives the gallery its `visual` items.
+  const gallery = useMemo(() => visual.flatMap((item) => historyItem(item.entry) ?? []), [visual]);
+  const open = useCallback((item: SharedMediaItem) => setOpening(historyItem(item.entry)), []);
+  return {
+    open,
+    layer: opening && (
+      <GalleryViewer
+        key={opening.id}
+        scopeId={scopeId}
+        groupIdHex={groupIdHex}
+        opening={opening}
+        gallery={gallery}
+        onGoToMessage={onGoToMessage}
+        onClose={() => setOpening(null)}
+      />
+    ),
+  };
+}
+
+/**
+ * The viewer reads the conversation, as White Noise's gallery has the conversation's view model: who sent what is shown,
+ * and a caption of a message that is among the newest. Its window is open only while the viewer is.
+ */
+function GalleryViewer({
+  scopeId,
+  groupIdHex,
+  opening,
+  gallery,
+  onGoToMessage,
+  onClose,
+}: {
+  scopeId: string;
+  groupIdHex: string;
+  opening: MediaItem;
+  gallery: readonly MediaItem[];
+  onGoToMessage: (messageIdHex: string) => void;
+  onClose: () => void;
+}) {
+  const open = useConversationWindow({ scopeId, groupIdHex });
+  return (
+    <Viewer
+      scopeId={scopeId}
+      groupIdHex={groupIdHex}
+      opening={opening}
+      window={open.state.window}
+      isHidden={noneHidden}
+      gallery={gallery}
+      showMessage={onGoToMessage}
+      onClose={onClose}
+    />
   );
 }
 
@@ -200,18 +291,45 @@ type Tile =
   | { state: "waiting" }
   | { state: "failed" };
 
+/** What a picture's tile asks for; each tap is another ask, also when it asks the same. */
+interface Ask {
+  demand: AttachmentDemand;
+  tap: number;
+}
+
 /**
- * A picture's tile. Coming on screen only asks for what may be downloaded automatically; a tap asks for it, and a tap on
- * one that failed is the retry. A video shows its kind until it is played in its message.
+ * A picture's or a film's tile, and a button (GroupSharedMediaThumbnail). Coming on screen only asks for what may be
+ * downloaded automatically. A tap on a picture that is not there yet asks for it, and one on a picture that failed is the
+ * retry; once it is there the viewer opens on it. A film shows its kind, and a tap opens it in the viewer.
  */
-function Thumbnail({ item, scopeId, groupIdHex }: { item: SharedMediaItem; scopeId: string; groupIdHex: string }) {
+export function Thumbnail({
+  item,
+  scopeId,
+  groupIdHex,
+  onOpen,
+}: {
+  item: SharedMediaItem;
+  scopeId: string;
+  groupIdHex: string;
+  onOpen: (item: SharedMediaItem) => void;
+}) {
   const t = useT();
   const backend = useBackend();
   const image = item.entry.category === "image";
   const [tile, setTile] = useState<Tile>(image ? { state: "loading" } : { state: "waiting" });
-  const [demand, setDemand] = useState<AttachmentDemand | null>(image ? "automatic" : null);
+  const [ask, setAsk] = useState<Ask | null>(image ? { demand: "automatic", tap: 0 } : null);
+  /** A tap asked for the picture: the viewer opens once it is there. */
+  const opensWhenShown = useRef(false);
   const { attachment } = item.entry;
   const name = item.fileName || t("search.attachment");
+  const demand = ask?.demand ?? null;
+
+  useEffect(() => {
+    if (tile.state === "failed") opensWhenShown.current = false;
+    if (tile.state !== "shown" || !opensWhenShown.current) return;
+    opensWhenShown.current = false;
+    onOpen(item);
+  }, [tile.state, item, onOpen]);
 
   useEffect(() => {
     if (!image || demand === null || attachment.type !== "accepted") return;
@@ -232,7 +350,7 @@ function Thumbnail({ item, scopeId, groupIdHex }: { item: SharedMediaItem; scope
       },
     );
     return () => stop.abort();
-  }, [backend, scopeId, groupIdHex, item, attachment, image, demand]);
+  }, [backend, scopeId, groupIdHex, item, attachment, image, ask]);
 
   const video = item.entry.category === "video";
   const icon: IconName = tile.state === "failed" || (tile.state === "waiting" && image) ? "download" : "picture";
@@ -242,9 +360,24 @@ function Thumbnail({ item, scopeId, groupIdHex }: { item: SharedMediaItem; scope
       : tile.state === "waiting" && image
         ? t("search.load-thumbnail", { name })
         : name;
-  const tappable = image && (tile.state === "waiting" || tile.state === "failed");
-  const content = (
-    <>
+  const press = () => {
+    if (!image || tile.state === "shown") {
+      onOpen(item);
+      return;
+    }
+    opensWhenShown.current = true;
+    setAsk((asked) => ({ demand: tapDemand(tile.state === "failed"), tap: (asked?.tap ?? 0) + 1 }));
+  };
+  return (
+    <button
+      type="button"
+      className="shared-media-tile"
+      aria-label={label}
+      aria-busy={tile.state === "loading" || undefined}
+      data-testid={`shared-media-tile-${item.id}`}
+      data-state={tile.state}
+      onClick={press}
+    >
       {tile.state === "shown" ? (
         <img src={tile.url} alt="" />
       ) : tile.state === "loading" ? (
@@ -252,31 +385,12 @@ function Thumbnail({ item, scopeId, groupIdHex }: { item: SharedMediaItem; scope
       ) : video ? null : (
         <Icon name={icon} size={22} />
       )}
-      {video && <span className="shared-media-play"><Icon name="play" size={18} /></span>}
-    </>
-  );
-  return tappable ? (
-    <button
-      type="button"
-      className="shared-media-tile"
-      aria-label={label}
-      data-testid={`shared-media-tile-${item.id}`}
-      data-state={tile.state}
-      onClick={() => setDemand(tapDemand(tile.state === "failed"))}
-    >
-      {content}
+      {video && (
+        <span className="shared-media-play">
+          <Icon name="play" size={18} />
+        </span>
+      )}
     </button>
-  ) : (
-    <div
-      className="shared-media-tile"
-      role="img"
-      aria-label={label}
-      aria-busy={tile.state === "loading" || undefined}
-      data-testid={`shared-media-tile-${item.id}`}
-      data-state={tile.state}
-    >
-      {content}
-    </div>
   );
 }
 

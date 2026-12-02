@@ -11,6 +11,9 @@ const shot = (page: Page, name: string, { project }: TestInfo) =>
 /** Of the conversation as the app shows it (#925). */
 const shotOfChat = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/925/${name}-${project.name}.png`, animations: "disabled" });
+/** Of the shared media and the search as the app shows them (#926). */
+const shotOfMedia = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/926/${name}-${project.name}.png`, animations: "disabled" });
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const ana = fakePeople[1]?.accountIdHex ?? "";
@@ -398,6 +401,127 @@ test.describe("a conversation in the app", () => {
     await shotOfChat(page, "blocked-person", testInfo);
     await page.getByTestId("blocked-unblock").click();
     await expect(page.getByTestId("composer-text")).toBeVisible();
+  });
+
+  // #926: the shared media from the group's details, and the viewer from its tiles (GroupDetailsView, SharedMediaLibraryView).
+  test("the group's details show its shared media; a tile opens the viewer, which goes to the message", async ({ page }, testInfo) => {
+    const errors = watch(page);
+    await start(page);
+    await openChat(page, "Book club");
+    const ids = await page.evaluate(
+      ([group, sender]) => {
+        const { fake } = window as unknown as WithFake;
+        const now = Math.floor(Date.now() / 1000);
+        const attach = (fileName: string, mediaType: string, minutesAgo: number) =>
+          fake.receiveEvent(group ?? "", {
+            timeline: {
+              sender,
+              plaintext: `Shared ${fileName}`,
+              timelineAt: now - minutesAgo * 60,
+              media: [
+                {
+                  type: "accepted",
+                  attachmentIndex: 0,
+                  reference: {
+                    locators: [{ kind: "blossom-v1", value: `https://media.example/${fileName}` }],
+                    ciphertextSha256: "11".repeat(32),
+                    plaintextSha256: "22".repeat(32),
+                    nonceHex: "33".repeat(12),
+                    fileName,
+                    mediaType,
+                    version: "v2",
+                    sourceEpoch: "1",
+                    sourceEpochIdentity: null,
+                    dim: null,
+                    thumbhash: null,
+                  },
+                },
+              ],
+            },
+          });
+        return { harbour: attach("harbour.jpg", "image/jpeg", 30), walk: attach("walk.mp4", "video/mp4", 20), mast: attach("mast.jpg", "image/jpeg", 10) };
+      },
+      [groupOf("Book club"), ana],
+    );
+
+    const sender = await row(page, "Shared harbour.jpg").getByTestId("sender").textContent();
+    expect(sender).not.toBe("Unknown user");
+
+    // The details have a Shared Media section: the newest in a strip, and the way into the library.
+    await page.getByTestId("open-group-details").click();
+    const section = page.getByTestId("group-shared-media");
+    await expect(section.getByRole("heading", { name: "Shared Media" })).toBeVisible();
+    const strip = page.getByTestId("group-shared-media-strip");
+    await expect(strip.getByRole("button")).toHaveCount(3);
+    await expect(strip.locator(".shared-media-tile img")).toHaveCount(2);
+    await expect(section.getByTestId("open-shared-media")).toHaveText(/View Shared Media/);
+    await fits(page);
+    await shotOfMedia(page, "details-shared-media", testInfo);
+
+    // A tile of the strip opens the viewer on it.
+    await strip.getByRole("button", { name: "harbour.jpg" }).click();
+    const viewer = page.getByTestId("viewer");
+    await expect(viewer).toBeVisible();
+    // The newest first, as the strip shows them: the oldest is the last.
+    await expect(viewer.getByTestId("viewer-page")).toHaveText("3 of 3");
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+
+    // The library opens in the details' column, under their header with Back.
+    await section.getByTestId("open-shared-media").click();
+    const library = page.getByTestId("shared-media");
+    await expect(library).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Shared Media", exact: true })).toBeVisible();
+    await expect(page.getByTestId("group-details")).toHaveCount(0);
+    // The conversation stays beside it on a desktop.
+    await expect(page.getByTestId("conversation")).toBeVisible({ visible: isDesktop(testInfo) });
+    // Each picture and film is a button.
+    await expect(library.locator(".shared-media-tile")).toHaveCount(3);
+    await expect(library.locator("div.shared-media-tile, [role=img].shared-media-tile")).toHaveCount(0);
+    await expect(library.locator(".shared-media-tile img")).toHaveCount(2);
+    await fits(page);
+    await shotOfMedia(page, "library", testInfo);
+    await page.getByTestId("details-page-back").click();
+    await expect(page.getByTestId("group-details")).toBeVisible();
+    await section.getByTestId("open-shared-media").click();
+
+    // A film opens in the viewer too.
+    await library.getByRole("button", { name: "walk.mp4" }).click();
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByTestId("viewer-page")).toHaveText("2 of 3");
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+
+    // A picture: the viewer, and from it Go to message, which closes the details and shows the message.
+    await library.getByRole("button", { name: "harbour.jpg" }).click();
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByTestId("viewer-page")).toHaveText("3 of 3");
+    // Who sent it and what they wrote, as the conversation has them.
+    await expect(viewer.getByTestId("viewer-title")).toHaveText(sender ?? "");
+    await expect(viewer.getByTestId("viewer-caption")).toHaveText("Shared harbour.jpg");
+    await fits(page);
+    await shotOfMedia(page, "library-viewer", testInfo);
+    await viewer.getByTestId("viewer-more").click();
+    await page.getByRole("menuitem", { name: "Go to message" }).click();
+    await expect(viewer).toHaveCount(0);
+    await expect(library).toHaveCount(0);
+    await expect(page.getByTestId("group-details")).toHaveCount(0);
+    await expect(page.getByTestId("chat-title")).toHaveText("Book club");
+    await expect(page.locator(`[data-message-id="${ids.harbour}"]`)).toBeInViewport();
+    await fits(page);
+    await shotOfMedia(page, "went-to-message", testInfo);
+    expect(errors).toEqual([]);
+  });
+
+  test("the search of a chat opens from its header, and stays with the conversation", async ({ page }, testInfo) => {
+    await start(page);
+    await openChat(page, "Weekend trip");
+    await page.getByRole("button", { name: "Search messages" }).click();
+    await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
+    await expect(page.getByTestId("conversation-search-status")).toHaveText(/^\d+ of \d+$/);
+    await expect(page.getByTestId("composer-text")).toBeVisible();
+    await fits(page);
+    await shotOfMedia(page, "conversation-search", testInfo);
   });
 
   test("a chat of two has no line under the name, and its header opens the profile", async ({ page }, testInfo) => {

@@ -2,7 +2,7 @@
 // After whitenoise-mac/whitenoise-macTests (ConversationSearchBar, SidebarGlobalSearchView tests) and
 // whitenoise-ios/whitenoise-iosTests (SharedMediaLibraryView tests): the screens with the fake back end
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { StrictMode, useRef, useState } from "react";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { useApp, useNavigation } from "../../app/context";
@@ -296,18 +296,9 @@ describe("the shared media library", () => {
     const group = groupOf("Book club");
     await prepare(backend, group, scopeId);
     const went: string[] = [];
-    function Host() {
-      const [open, setOpen] = useState(true);
-      const back = useRef(() => setOpen(false));
-      return open ? (
-        <SharedMediaLibrary scopeId={scopeId} groupIdHex={group} onGoToMessage={(id) => went.push(id)} onBack={back.current} />
-      ) : (
-        <p data-testid="closed" />
-      );
-    }
     render(
       <BackendProvider backend={backend}>
-        <Host />
+        <SharedMediaLibrary scopeId={scopeId} groupIdHex={group} onGoToMessage={(id) => went.push(id)} />
       </BackendProvider>,
     );
     return { backend, scopeId, group, went };
@@ -319,14 +310,43 @@ describe("the shared media library", () => {
     });
   const segment = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-  it("has a title, a back button and the four kinds as one control", async () => {
+  it("has the four kinds as one control, and no header of its own", async () => {
     await showLibrary();
-    expect(screen.getByRole("heading", { name: "Shared Media" })).toBeTruthy();
+    // The header is the details' (DetailsHeader), where the library is opened.
+    expect(screen.queryByRole("heading", { name: "Shared Media" })).toBeNull();
     const kinds = screen.getByRole("group", { name: "Shared media type" });
     expect(within(kinds).getAllByRole("button").map((button) => button.textContent)).toEqual(["Media", "Voice", "Files", "Links"]);
     expect(within(kinds).getByRole("button", { name: "Media" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByTestId("shared-media-back"));
-    expect(screen.getByTestId("closed")).toBeTruthy();
+  });
+
+  it("opens a picture that is there in the viewer, over the pictures and films of the library", async () => {
+    const ids: Record<string, string> = {};
+    await showLibrary(async (backend, group, scopeId) => {
+      await unwrap(backend.commands.setMediaConnectivity(true));
+      await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
+      ids.picture = attach(backend, group, "image/png", "photo.png");
+      ids.video = attach(backend, group, "video/mp4", "walk.mp4");
+    });
+    const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+    await waitFor(() => expect(tile.querySelector("img")).toBeTruthy());
+    expect(tile.tagName).toBe("BUTTON");
+    fireEvent.click(tile);
+    const viewer = await screen.findByTestId("viewer");
+    // Two to page through in the library's order, newest first: the film, then the picture.
+    expect(within(viewer).getByTestId("viewer-page").textContent).toBe("2 of 2");
+    fireEvent.click(within(viewer).getByTestId("viewer-close"));
+    await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
+  });
+
+  it("opens a film in the viewer with a tap", async () => {
+    const ids: Record<string, string> = {};
+    await showLibrary((backend, group) => {
+      ids.video = attach(backend, group, "video/mp4", "walk.mp4");
+    });
+    const tile = await screen.findByRole("button", { name: "walk.mp4" });
+    expect(tile.dataset.testid).toBe(`shared-media-tile-${ids.video}:0`);
+    fireEvent.click(tile);
+    expect(await screen.findByTestId("viewer")).toBeTruthy();
   });
 
   it("says each kind is empty", async () => {
@@ -363,7 +383,7 @@ describe("the shared media library", () => {
     expect(went).toEqual([ids.voice, ids.file]);
   });
 
-  it("waits for a tap on a picture that is not downloaded automatically now, then shows it", async () => {
+  it("waits for a tap on a picture that is not downloaded automatically now, then shows it and opens it", async () => {
     const ids: Record<string, string> = {};
     await showLibrary(async (backend, group, scopeId) => {
       await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "never"));
@@ -371,8 +391,11 @@ describe("the shared media library", () => {
     });
     const tile = await screen.findByRole("button", { name: "Load photo.png" });
     expect(tile.dataset.state).toBe("waiting");
+    expect(screen.queryByTestId("viewer")).toBeNull();
     fireEvent.click(tile);
     await waitFor(() => expect(screen.getByTestId(`shared-media-tile-${ids.picture}:0`).querySelector("img")).toBeTruthy());
+    // Once it is there the viewer opens on it (GroupSharedMediaThumbnail: load, then onOpen).
+    expect(await screen.findByTestId("viewer")).toBeTruthy();
   });
 
   it("says that shared media could not be loaded, and loads them again", async () => {
@@ -384,7 +407,7 @@ describe("the shared media library", () => {
     expect(failed.textContent).toContain("Shared media unavailable");
     expect(failed.textContent).toContain("Couldn't load shared media.");
     fireEvent.click(within(failed).getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("img", { name: "photo.png" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "photo.png" })).toBeTruthy();
   });
 
   it("lists the links, leads to their message, and opens one after asking, warning of a host that may mislead", async () => {

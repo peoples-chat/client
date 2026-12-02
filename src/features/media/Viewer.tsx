@@ -34,11 +34,25 @@ export interface ViewerProps {
   isHidden: (item: MediaItem) => boolean;
   showMessage: (messageIdHex: string) => void;
   onClose: () => void;
+  /**
+   * What is paged through, when it is not the conversation's: the shared media library's pictures and films, as far as
+   * it loaded them (SharedMediaLibraryView's MessageMediaGallery). The history of the chat is not read then.
+   */
+  gallery?: readonly MediaItem[];
 }
 
 const panStep = 60;
 
-export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isHidden, showMessage, onClose }: ViewerProps) {
+export function Viewer({
+  scopeId,
+  groupIdHex,
+  opening,
+  window: conversation,
+  isHidden,
+  showMessage,
+  onClose,
+  gallery,
+}: ViewerProps) {
   const t = useT();
   const { locale } = useLanguage();
   const backend = useBackend();
@@ -56,20 +70,26 @@ export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isH
   const history = useMemo(() => createHistory(backend, scopeId, groupIdHex), [backend, scopeId, groupIdHex]);
   const past = useSyncExternalStore(history.subscribe, history.state);
   const shown = useAppShown();
-  useEffect(() => void history.load(), [history]);
+  const fixed = gallery !== undefined;
+  useEffect(() => {
+    if (!fixed) void history.load();
+  }, [history, fixed]);
   // What is not among the loaded messages is checked again: it can be gone.
   const revision = conversation && `${conversation.revision.generation} ${conversation.revision.sequence}`;
   useEffect(() => {
-    if (shown) void history.validate();
-  }, [history, revision, selectedId, shown]);
-  useBackendEvent("messagesExpired", () => void history.validate());
+    if (shown && !fixed) void history.validate();
+  }, [history, revision, selectedId, shown, fixed]);
+  useBackendEvent("messagesExpired", () => {
+    if (!fixed) void history.validate();
+  });
 
   const messages = conversation?.messages;
   const fromWindow = useMemo(() => windowItems(messages ?? []), [messages]);
   const items = useMemo(() => {
+    if (gallery) return gallery.filter((item) => !isHidden(item));
     const ids = new Set((messages ?? []).map(({ timeline }) => timeline.messageIdHex));
     return joined(fromWindow, past.items, ids, selectedId).filter((item) => !isHidden(item));
-  }, [messages, fromWindow, past.items, selectedId, isHidden]);
+  }, [gallery, messages, fromWindow, past.items, selectedId, isHidden]);
 
   const index = items.findIndex(({ id }) => id === selectedId);
   const item = items[index];
@@ -86,7 +106,7 @@ export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isH
     setChrome(true);
     setZoomed(false);
     setPrepared(null);
-    if (id === items[0]?.id) void history.load();
+    if (id === items[0]?.id && !fixed) void history.load();
   };
 
   // What is shown is gone. In the history it may only not be known, or be looked for.
@@ -154,8 +174,9 @@ export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isH
 
   type Command = "refresh" | "more" | "message" | "in" | "out";
   const menu: { id: Command; label: string }[] = [];
-  if (past.hasAdditions && !past.loading) menu.push({ id: "refresh", label: t("media.refresh") });
-  if (past.hasMore && !past.loading) menu.push({ id: "more", label: t("media.load-more") });
+  // The library's own Refresh and Load more are where it was opened.
+  if (!fixed && past.hasAdditions && !past.loading) menu.push({ id: "refresh", label: t("media.refresh") });
+  if (!fixed && past.hasMore && !past.loading) menu.push({ id: "more", label: t("media.load-more") });
   if (item?.kind === "image" && prepared === item.id) {
     menu.push({ id: "in", label: t("media.zoom-in") }, { id: "out", label: t("media.zoom-out") });
   }

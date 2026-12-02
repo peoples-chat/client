@@ -13,6 +13,7 @@ The commands are `timelineMessages` ([mutations.md](mutations.md)) and `attachme
 | `useGlobalSearch.ts`, `GlobalSearch.tsx` | Search all messages: the button above the chat list and its dialog (a page on a phone) |
 | `handOff.ts` | A result opens its chat with the same query |
 | `sharedMedia.ts`, `libraryModel.ts`, `SharedMediaLibrary.tsx` | The shared media library: kinds, months, links; its pages; the screen |
+| `SharedMediaSection.tsx` | In a group's details: the newest 12 pictures and films in a strip, and View Shared Media |
 
 ## Using it
 
@@ -27,14 +28,18 @@ const { search, state } = useConversationSearch({
 <PaneHeader actions={<ConversationSearchButton search={search} />}>…</PaneHeader>
 <ConversationSearchBar search={search} state={state} container={() => timelineArea.current} />
 
-<SharedMediaLibrary scopeId={scopeId} groupIdHex={groupIdHex} onGoToMessage={…} onBack={…} />
+<DetailsHeader title={t("search.shared-media")} onBack={…} />
+<SharedMediaLibrary scopeId={scopeId} groupIdHex={groupIdHex} onGoToMessage={…} />
 ```
 
 - The search of all messages is in the app: `withGlobalSearch` puts its button before New chat (`src/app/screens.tsx`).
   A result opens its chat with `navigation.presentChat({ groupIdHex, messageIdHex })`; the conversation's search takes the
   query from `handOff.ts` when it starts.
-- The conversation is not in `ChatPane` yet, and group details (#232) are not built: both are put together in
-  `tests/browser/search/search.tsx`. Group details link the library as "View Shared Media".
+- The search of a conversation is its header's magnifier (`Conversation.tsx`).
+- Group details have the Shared Media section (#926); View Shared Media opens the library in the details' column, with
+  the details' header and Back. Every tile is a button: a picture that is not there yet is asked for, and opens once it
+  is; a film opens. The viewer pages through the library's loaded pictures and films, newest first, and its Go to message
+  is `presentChat({ groupIdHex, messageIdHex })`, which closes the details.
 
 ## Rules
 
