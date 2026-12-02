@@ -10,3 +10,5 @@ mise.local.toml
 src-tauri/gen/*
 !src-tauri/gen/apple
 !src-tauri/gen/android
+# TypeScript's incremental build cache
+*.tsbuildinfo
