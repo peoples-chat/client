@@ -9,6 +9,8 @@ import { type Message, messageKeys, translator } from "./translate";
 
 const german = { "chats.title": "Unterhaltungen", "settings.version": "Fassung {version}, MDK {mdkVersion}" };
 
+const imported = translations.de;
+
 function system(...languages: string[]) {
   vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
   act(() => {
@@ -26,7 +28,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   act(() => setLanguage("system"));
   localStorage.clear();
-  delete translations.de;
+  translations.de = imported;
 });
 
 /** A key with `message` as its German text. */
@@ -153,7 +155,7 @@ describe("the language", () => {
   });
 
   it("is offered when the app has text in it, after the system's", () => {
-    expect(languageChoices()).toEqual(["system", "en", "de"]);
+    expect(languageChoices()).toEqual(["system", ...Object.keys(languageNames)]);
   });
 
   it("changes what is on the screen, and keeps the screen", () => {

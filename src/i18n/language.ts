@@ -2,6 +2,7 @@
 // Translated from White Noise: whitenoise-ios/Shared/AppLanguage.swift.
 // The language in use: the user's choice, or the system's. It is a preference of this device.
 import { useSyncExternalStore } from "react";
+import { locales } from "./locales";
 import { type Translate, type Translation, translator } from "./translate";
 
 /** The languages, each by its own name. */
@@ -24,7 +25,7 @@ export type LanguageChoice = Language | "system";
 export type Translations = Partial<Record<Language, Translation>>;
 
 /** The languages the app has text in. English is the text itself. */
-export const translations: Translations = { en: {} };
+export const translations: Translations = { en: {}, ...locales };
 
 export const storageKey = "appearance.language";
 

@@ -18,6 +18,5 @@ export const ui = {
   "scan-qr-code": "Scan QR Code",
   "toast-details": "Details",
   unread: "Unread",
-  "unread-one": "{count} unread message",
-  "unread-other": "{count} unread messages",
+  "unread-messages": { one: "{shown} unread message", other: "{shown} unread messages" },
 } as const;

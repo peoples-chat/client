@@ -38,6 +38,6 @@ export function unreadLabel(count: number): string {
 /** A chat marked unread by hand has no unread messages; it shows a dot. */
 export function UnreadBadge({ count }: { count: number }) {
   if (count === 0) return <span className="ui-badge ui-badge-dot" role="img" aria-label={t("ui.unread")} />;
-  const label = t(count === 1 ? "ui.unread-one" : "ui.unread-other", { count: decimal(count) });
+  const label = t("ui.unread-messages", { count, shown: decimal(count) });
   return <Badge text={unreadLabel(count)} label={label} />;
 }

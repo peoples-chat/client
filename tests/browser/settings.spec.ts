@@ -313,7 +313,10 @@ test("appearance", async ({ page }, testInfo) => {
   await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(253, 253, 251)" : "rgb(18, 26, 21)");
   await page.getByRole("radio", { name: "System" }).click();
   await page.getByTestId("language").click();
-  await expect(page.getByTestId("languages").getByRole("radio")).toHaveText(["System", "English"]);
+  await expect(page.getByTestId("languages").getByRole("radio")).toHaveText([
+    "System", "English", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
+    "简体中文", "繁體中文",
+  ]);
   await shot(page, "language", testInfo);
   await page.keyboard.press("Escape");
 

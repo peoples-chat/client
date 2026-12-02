@@ -115,7 +115,13 @@ Two checks keep both sides in step: the Rust test `typescript_bindings_are_in_st
   the language changes. Elsewhere: `t` from `src/i18n`, at the moment the text is needed, not kept.
 - A text that depends on a number is `{ one: "{count} chat", other: "{count} chats" }` (the categories are
   `Intl.PluralRules`'); pass `count`. Numbers are written as the language does. Pass what is not an amount as text.
-- Another language is a `Translation` in `translations` (`src/i18n/language.ts`). What it lacks shows in English.
+- The other ten languages are in `src/i18n/locales/`, taken from White Noise with
+  `node src/i18n/locales/run-import.ts <whitenoise-ios>/Shared/Localizable.xcstrings`. What a language lacks shows in English.
+- `src/i18n/locales/untranslated.ts` lists what is lacking. A new English key goes in there (`"chats.new-key": "all",`) or
+  into every language, or the test of the languages fails. The import matches by the English text, keeps translations of
+  our own strings, and rewrites the list.
+- `src/i18n/locales/shared.ts` lists the translations spelled as the English ("OK", "GIF", "npub"); any other English text
+  in a language fails the test. The import writes White Noise's there; add ours by hand.
 - `setLanguage`, `useLanguage` and `languageChoices` are for the language picker.
 
 ### Errors

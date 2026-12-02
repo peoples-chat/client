@@ -111,7 +111,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #208 #213
 - [x] **#248** Settings: notifications, privacy, network, storage
   <br>frontend, M; needs #243 #247
-- [ ] **#249** Import 11-language catalogue from `Localizable.xcstrings`, plurals, missing-key check
+- [x] **#249** Import 11-language catalogue from `Localizable.xcstrings`, plurals, missing-key check
   <br>frontend, M; needs 23 other tasks
 - [x] **#250** Notification projection and policy  and wake collector with a C ABI
   <br>rust-core, M; needs #213 #218

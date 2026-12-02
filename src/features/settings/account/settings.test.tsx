@@ -9,7 +9,6 @@ import type { AccountItem } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
-import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
 import { hiddenMessages, hideMessage } from "../../conversation/actions/hiddenMessages";
 import { SignUpProvider } from "../../onboarding/context";
@@ -75,7 +74,6 @@ afterEach(() => {
   act(() => toasts.dismiss());
   act(() => setLanguage("system"));
   act(() => setDensity("standard"));
-  delete translations.de;
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");
 });
@@ -717,12 +715,12 @@ describe("the appearance", () => {
   });
 
   it("has the language, and changes the screen at once", async () => {
-    translations.de = { "accountSettings.theme": "Design" };
     await openSettings(1);
     press("settings-appearance");
     press("language");
     expect(within(screen.getByTestId("languages")).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "System", "English", "Deutsch",
+      "System", "English", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
+      "简体中文", "繁體中文",
     ]);
     fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
     expect(screen.getByText("Design")).toBeTruthy();

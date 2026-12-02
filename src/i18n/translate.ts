@@ -26,7 +26,10 @@ const english = new Map<string, Message>(
   ),
 );
 
-/** Every key, for checks of a language's file. */
+/** The English text by key, for checks of a language's file. */
+export const englishMessages: ReadonlyMap<string, Message> = english;
+
+/** Every key. */
 export const messageKeys = [...english.keys()] as MessageKey[];
 
 /** The texts of `translation`, with plurals and numbers as `locale` writes them. */
