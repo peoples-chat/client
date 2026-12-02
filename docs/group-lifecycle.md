@@ -14,6 +14,22 @@ events. What the screens decide with is in `src/features/groups/lifecycle/`. The
 | `features/groups/lifecycle/leave.ts` | What can be offered for leaving; the leave; one that cannot finish |
 | `features/groups/lifecycle/notices.ts` | The words for changes that were not made; telling each once |
 
+## Screens
+
+| File | Where | What it shows |
+| --- | --- | --- |
+| `LeaveSection.tsx`, `useLeaveFlow.ts` | Foot of the group's details | Where ending the group stands; a leave that cannot finish; Leave (or Remove From This Device); End Group; why either is not possible |
+| `AdminHandoffSheet.tsx` | From Leave, for the only admin | Who takes over. Make Admin & Leave promotes, then leaves, with one advisory question for both |
+| `BlockedLeaveNotice.tsx` | Details and conversation | A leave that cannot finish, and MDK's Cancel on this device |
+| `GroupStatusCard.tsx`, `useGroupRecovery.ts` | Above an open conversation | The group ending or ended; syncing that stopped (Retry); relays that refused a change (Dismiss); recovery that failed, invitations retried or lost; offers to rejoin, each reviewed in a sheet that says who invites |
+| `QuarantinedGroupsPage.tsx` | Settings, Quarantined Groups | The groups that could not be opened, why, and Retry Recovery (not for a failed rewind) |
+| `presentation.ts` | | The words: how a dialog names the chat, refusals, quarantine reasons |
+
+Leave is pressed, then the group is read again: a pending leave reads again, the only admin with somebody to promote
+gets the hand-over, one alone gets the deletion, and the rest an alert with the reason. A finished leave closes the
+details; a deletion also closes the chat. Neither says more: the list follows the group. Nothing here deletes without
+asking.
+
 ## Commands
 
 | Command | What it does |

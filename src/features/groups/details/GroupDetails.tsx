@@ -29,6 +29,7 @@ import { titleOf } from "../../chats/preview";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { normalizedName } from "../new/rules";
 import { useNicknames } from "../../profile/nicknames";
+import { LeaveSection } from "../lifecycle/LeaveSection";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
 import "./details.css";
 import { ModerationSection } from "../../safety/GroupReports";
@@ -195,6 +196,7 @@ function Loaded({
       )}
 
       <ModerationSection scopeId={scope.scopeId} groupIdHex={group.groupIdHex} isAdmin={isAdmin} nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null} />
+      <LeaveSection scopeId={scope.scopeId} snapshot={snapshot} busy={busy} prompter={model.prompter} refresh={model.refresh} />
 
       <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
       <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />

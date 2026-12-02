@@ -9,6 +9,7 @@ import { useT, userFacingError } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { Button, EmptyState, ErrorState, LoadingState } from "../../ui";
 import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
+import { GroupStatusCard } from "../groups/lifecycle/GroupStatusCard";
 import { Invitation } from "../groups/requests/Invitation";
 import { ChatAvatar } from "./ChatRow";
 import { departureOf, isDirect, titleOf } from "./preview";
@@ -98,6 +99,7 @@ function OpenChat({ scope, id }: { scope: ChatScope; id: string }) {
           onAccepted={() => title.current?.focus()}
         />
       )}
+      <GroupStatusCard scope={scope} chat={chat} />
       {/* The conversation goes here. */}
       {missing &&
         (waited ? (

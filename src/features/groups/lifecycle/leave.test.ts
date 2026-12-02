@@ -102,10 +102,19 @@ describe("leaving", () => {
     expect(await leaveChat(steps([{}, new Error("read")], { leave }))).toEqual({ type: "failed" });
   });
 
+  it("takes a leave that was asked for already as pending, also when the state does not say so", async () => {
+    const leave = () => Promise.reject(new BackendError({ code: "LeaveAlreadyRequested", groupIdHex: "aa" }));
+    expect(await leaveChat(steps([{}, {}], { leave }))).toEqual({ type: "pending" });
+  });
+
   it("notes that the user waits with the step down", async () => {
     const selfDemote = () => Promise.reject(new GroupChangeAdvisoryDeclined("catchingUp"));
     const result = await leaveChat(steps([{ requiresSelfDemotion: true }], { selfDemote }));
-    expect(result).toEqual({ type: "waited", message: "Group not changed. Try again once this chat has synced." });
+    expect(result).toEqual({
+      type: "waited",
+      title: "This chat may be out of date",
+      message: "Group not changed. Try again once this chat has synced.",
+    });
   });
 
   it("stops after a switch of accounts", async () => {

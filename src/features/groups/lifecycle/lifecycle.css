@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Leaving, ending and recovering a group. No design screen draws them: the design's cards, rows and dialogs do. */
+.lifecycle-cards {
+  padding: 8px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lifecycle-cards:empty {
+  display: none;
+}
+.lifecycle-card-body {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-card-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.lifecycle-card-error {
+  margin: 6px 0 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-note {
+  margin: 0;
+  padding: 6px var(--gutter-row) 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-sheet {
+  padding: 4px 0 calc(16px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lifecycle-sheet > p {
+  margin: 0 var(--gutter-form);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.lifecycle-sheet-candidates {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.lifecycle-sheet-actions {
+  margin: 4px var(--gutter-form) 0;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lifecycle-identity {
+  margin: 0 var(--gutter-form);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lifecycle-identity-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lifecycle-identity-key {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+.quarantined-row {
+  padding: 10px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+.quarantined-id {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-secondary);
+}
+.quarantined-reason {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-radio-text);
+  font-weight: 600;
+}
+.quarantined-reason .ui-icon {
+  flex-shrink: 0;
+}
+.quarantined-guidance {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.quarantined-status {
+  margin: 0;
+  color: var(--color-radio-text);
+  font-size: var(--text-caption);
+}
+.quarantined-status-failed {
+  color: var(--color-danger-text);
+}
+.quarantined-row .ui-button {
+  align-self: flex-start;
+}

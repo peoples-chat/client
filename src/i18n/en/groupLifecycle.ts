@@ -66,4 +66,115 @@ export const groupLifecycle = {
     "It didn't reach any of the group's relays. Check your connection, then try again.",
   "notice-reason-refused": "The group's relays refused it. Check the chat, then try again.",
   "notice-reason-changed": "The group changed while this was waiting to send. Check the chat, then try again.",
+
+  // whitenoise-mac/whitenoise-mac/Core/ChatDestructiveActions.swift, Views/GroupDetails/GroupDetailsLeaveSection.swift
+  "leave-group": "Leave Group",
+  "leave-chat": "Leave Chat",
+  leaving: "Leaving...",
+  "leave-title-named": "Leave “{name}”?",
+  "leave-title-group": "Leave this group?",
+  "leave-title-direct": "Leave your chat with {name}?",
+  "leave-title-chat": "Leave this chat?",
+  "leave-message-group": "You will no longer receive messages from this group on this account.",
+  "leave-message-group-demote": "You'll step down as admin first, then stop receiving messages from this group.",
+  "leave-message-chat": "You will no longer receive messages from this chat on this account.",
+  "leave-message-chat-demote": "You'll step down as admin first, then stop receiving messages from this chat.",
+  "leave-failed": "Couldn't leave chat",
+  "try-again": "Try again.",
+  "remove-local": "Remove From This Device",
+  removing: "Removing...",
+  "remove-local-help": "Delete this conversation locally without notifying the group",
+  "delete-title-named": "Delete “{name}” from this device?",
+  "delete-title-direct": "Delete your chat with {name} from this device?",
+  "delete-title-other": "Remove this conversation from this device?",
+  "delete-message-active":
+    "This deletes the local copy only. Other members are not notified, and you can be re-added later.",
+  "delete-message-ended": "Deletes this chat's local history from this device.",
+  "delete-failed": "Couldn't delete chat",
+  ok: "OK",
+
+  // whitenoise-mac/whitenoise-mac/Views/ChatAdminHandoffSheet.swift
+  "handoff-title": "Choose a new admin",
+  "handoff-named": "You're the only admin of “{name}”. Pick who takes over, and you'll leave once they're admin.",
+  "handoff-other": "You're the only admin of this chat. Pick who takes over, and you'll leave once they're admin.",
+  "handoff-confirm": "Make Admin & Leave",
+  "handoff-failed": "Couldn't hand over admin",
+
+  // whitenoise-mac/whitenoise-mac/Views/GroupDetails/GroupDisbandStatusSection.swift and GroupDetailsLeaveSection.swift
+  "end-group": "End Group",
+  "ending-group": "Ending group…",
+  "group-status": "Group Status",
+  "ending-detail":
+    "Everyone is being removed. Messaging and group changes are disabled while the final update is processed.",
+  "ended-detail": "This group was permanently disbanded. No one can send new messages or make group changes.",
+  dismiss: "Dismiss",
+
+  // whitenoise-ios/whitenoise-ios/Conversation/GroupRecoveryView.swift and GroupRecoveryModel.swift
+  "sync-parked-title": "This chat stopped syncing",
+  "sync-parked-detail": "Messages you send will wait until it catches up.",
+  retrying: "Retrying",
+  "sync-retry-failed": "Couldn’t retry syncing. Try again.",
+  "refused-title": "Group change refused",
+  "refused-one": "{host} refused a group change you made. Members who use only that relay may not get it.",
+  "refused-one-large":
+    "{host} refused a group change you made because it was too large. Members who use only that relay may not get it.",
+  "refused-many": {
+    one: "{count} relay refused a group change you made. Members who use only those relays may not get it.",
+    other: "{count} relays refused a group change you made. Members who use only those relays may not get it.",
+  },
+  "refused-many-large": {
+    one: "{count} relay refused a group change you made because it was too large. Members who use only those relays may not get it.",
+    other:
+      "{count} relays refused a group change you made because it was too large. Members who use only those relays may not get it.",
+  },
+  "refusal-dismiss-failed": "Couldn’t dismiss this warning. Try again.",
+  "recovery-failed": "Unable to restore group synchronization.",
+  "reinvites-pending": "Some invitations are being retried automatically.",
+  "reinvites-failed": "Some invitations could not be restored. Invite those people again from Group Details.",
+  "review-rejoin": "Review Rejoin Invitation",
+  "recovery-check-failed": "Couldn’t check group recovery. Try again.",
+  "rejoin-title": "Rejoin Group?",
+  "rejoin-invited-by": "Invited by",
+  "rejoin-replaces":
+    "Rejoining replaces this device’s current group state with the invited copy. Your saved message history is kept.",
+  "rejoin-trust": "Only rejoin if you trust this invitation. A newer group version alone does not make it trustworthy.",
+  "rejoin-confirm": "Rejoin Group",
+  "rejoin-decline": "Decline Invitation",
+  "rejoin-failed": "Couldn’t apply this invitation. Review the latest offer and try again.",
+
+  // whitenoise-ios/whitenoise-ios/Settings/QuarantinedGroupsView.swift and QuarantinedGroupsViewModel.swift
+  quarantined: "Quarantined Groups",
+  "quarantined-loading": "Loading quarantined groups",
+  "quarantined-empty": "No Quarantined Groups",
+  "quarantined-empty-detail": "Every stored group for this profile hydrated successfully.",
+  "quarantined-groups": "Groups",
+  "quarantined-explainer":
+    "Marmot quarantines a stored group when it cannot safely hydrate its MLS state. Retrying is non-destructive: it does not delete history, bypass validation, or rejoin the group.",
+  "quarantined-load-failed": "Load Failed",
+  "quarantined-retry-loading": "Retry Loading",
+  "group-id": "Group ID",
+  "retry-recovery": "Retry Recovery",
+  "retrying-recovery": "Retrying Recovery…",
+  "still-quarantined-detail": "Recovery did not succeed. The group remains quarantined.",
+  "retry-failed": "Recovery retry failed",
+  recovered: "Group recovered",
+  "still-quarantined": "Group is still quarantined",
+  "reason-openMlsLoadFailed": "OpenMLS load failed",
+  "reason-openMlsLoadFailed-guidance":
+    "The stored MLS session could not be opened. Retry may help if storage was temporarily unavailable.",
+  "reason-openMlsGroupMissing": "OpenMLS group missing",
+  "reason-openMlsGroupMissing-guidance":
+    "Marmot has group metadata, but the corresponding OpenMLS state is missing. Retry only helps if that state becomes available.",
+  "reason-memberValidationFailed": "Member validation failed",
+  "reason-memberValidationFailed-guidance":
+    "Loaded member credentials or ratchet-tree state failed validation. Retry does not bypass that validation.",
+  "reason-groupRecordLoadFailed": "Group record load failed",
+  "reason-groupRecordLoadFailed-guidance":
+    "The stored Marmot group record could not be read or refreshed. Retry may help after a transient storage failure.",
+  "reason-pendingCommitRecoveryFailed": "Pending commit recovery failed",
+  "reason-pendingCommitRecoveryFailed-guidance":
+    "Marmot found a stranded MLS commit but could not recover it. Retry re-runs the same non-destructive recovery.",
+  "reason-rewindRestoreFailed": "Rewind restore failed",
+  "reason-rewindRestoreFailed-guidance":
+    "Reading this group's earlier state left it unable to return to its current state. Restart the app to restore it; retrying here can't clear it.",
 } as const;

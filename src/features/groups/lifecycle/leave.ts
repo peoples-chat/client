@@ -5,7 +5,7 @@
 import type { GroupManagementState, SelfMembership } from "../../../backend/backend";
 import { hasCode } from "../../../backend/call";
 import { t } from "../../../i18n";
-import { advisoryDeclinedMessage, GroupChangeAdvisoryDeclined } from "./advisory";
+import { advisoryDeclinedMessage, advisoryTitle, GroupChangeAdvisoryDeclined } from "./advisory";
 import type { GroupLifecycle } from "./disband";
 
 /** What is accepted: the account became the last admin after it asked to leave. MDK never retries or reverses it itself. */
@@ -52,7 +52,7 @@ export type LeaveResult =
   | { type: "left" | "pending" | "failed" | "cancelled" }
   | { type: "blocked"; message: string }
   /** The user chose to wait when the step down was refused. Nothing was published. */
-  | { type: "waited"; message: string };
+  | { type: "waited"; title: string; message: string };
 
 function settledResult(state: LeaveState): LeaveResult | null {
   if (state.membershipEnded) return { type: "left" };
@@ -101,8 +101,11 @@ export async function leaveChat({ isCurrent, readState, selfDemote, leave }: Lea
   } catch (error) {
     if (!isCurrent()) return { type: "cancelled" };
     if (error instanceof GroupChangeAdvisoryDeclined) {
-      return { type: "waited", message: advisoryDeclinedMessage(error.advisory) };
+      return { type: "waited", title: advisoryTitle(error.advisory), message: advisoryDeclinedMessage(error.advisory) };
     }
+    // A leave that every relay refused is recorded, yet the state does not say so: only this answer does
+    // (whitenoise-mac WorkspaceState+Groups.swift, leaveIsAlreadyPending).
+    if (hasCode(error, "LeaveAlreadyRequested")) return { type: "pending" };
     const state = await readState().catch(() => null);
     if (!isCurrent()) return { type: "cancelled" };
     return (state && settledResult(state)) ?? { type: "failed" };
