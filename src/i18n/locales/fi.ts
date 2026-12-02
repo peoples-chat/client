@@ -462,6 +462,8 @@ export const fi: Translation = {
   "devices.continue-other": "Jatka toisella laitteellasi.",
   "devices.compare-before-linking": "Vertaa molempien laitteiden emojeja ennen kuin yhdistät sen.",
   "devices.show": "Näytä",
+  "devices.offer-title": "Kirjauduttu toisella laitteella?",
+  "devices.offer-action": "Yhdistä tämä laite",
   "devices.later": "Myöhemmin",
   "devices.from-backup": "Yllä olevat viestit palautettiin varmuuskopiosta",
   "devices.from-device": "Yllä olevat viestit tulivat laitteelta {name}",

@@ -464,6 +464,8 @@ export const it: Translation = {
   "devices.continue-other": "Continua sull’altro dispositivo.",
   "devices.compare-before-linking": "Confronta le emoji su entrambi i dispositivi prima di collegarlo.",
   "devices.show": "Mostra",
+  "devices.offer-title": "Hai effettuato l’accesso su un altro dispositivo?",
+  "devices.offer-action": "Collega questo dispositivo",
   "devices.later": "Più tardi",
   "devices.from-backup": "I messaggi sopra sono stati ripristinati da un backup",
   "devices.from-device": "I messaggi sopra provengono da {name}",

@@ -25,6 +25,7 @@ import {
   type OtherProfileRequest,
   pendingPrompts,
   promptToPresent,
+  shouldOfferNewDeviceLink,
   unlinkedAccounts,
   warnsAboutPendingLink,
 } from "./presentation";
@@ -70,9 +71,15 @@ export interface DeviceLinksState {
    * MDK about them. Only then is its scope opened for this store.
    */
   wanted: string | null;
+  /** The account whose setup finished on this device in this launch: this is its new device. */
+  setupFinished: string | null;
+  /** "Signed in on another device?" was answered. */
+  newDeviceOfferDismissed: boolean;
 }
 
-const empty: Omit<DeviceLinksState, "sheet" | "otherRequests" | "unlinked" | "wanted"> = {
+type Kept = "sheet" | "otherRequests" | "unlinked" | "wanted" | "setupFinished" | "newDeviceOfferDismissed";
+
+const empty: Omit<DeviceLinksState, Kept> = {
   scope: null,
   available: false,
   snapshot: null,
@@ -104,7 +111,17 @@ const isBusy = (error: unknown) => {
 
 export function createDeviceLinks(backend: Backend) {
   const { commands } = backend;
-  let state: DeviceLinksState = { ...empty, sheet: null, otherRequests: [], unlinked: null, wanted: null };
+  let state: DeviceLinksState = {
+    ...empty,
+    sheet: null,
+    otherRequests: [],
+    unlinked: null,
+    wanted: null,
+    setupFinished: null,
+    newDeviceOfferDismissed: false,
+  };
+  /** The flow opened from the offer starts the link itself, once. */
+  let startsLinkOnPresent = false;
   /** The active account, and the signed-in accounts in their order. */
   let active: string | null = null;
   let order: string[] = [];
@@ -308,6 +325,7 @@ export function createDeviceLinks(backend: Backend) {
       if (!sameAccount) {
         dismissedPromptIds = new Set();
         pendingOwnLabel = null;
+        startsLinkOnPresent = false;
       }
       tickets.clear();
       set({
@@ -345,9 +363,32 @@ export function createDeviceLinks(backend: Backend) {
       if (part === "link") await readRequests();
     },
 
-    /** The accounts changed: requests come and go with them. */
+    /** The accounts changed: requests come and go with them, and a profile may have been unlinked meanwhile. */
     async accountsChanged() {
-      await readRequests();
+      await Promise.all([readRequests(), links.remindUnlinked()]);
+    },
+
+    // The new device, after its setup
+
+    /** The setup of that account finished on this device: it is the new one, and is offered linking. */
+    noteSetupFinished(accountIdHex: string) {
+      set({ setupFinished: accountIdHex, newDeviceOfferDismissed: false });
+      links.want(accountIdHex);
+    },
+    dismissNewDeviceOffer() {
+      if (!state.newDeviceOfferDismissed) set({ newDeviceOfferDismissed: true });
+    },
+    /** "Link This Device" on the offer: opens the flow, which starts the link. */
+    linkFromNewDeviceOffer() {
+      startsLinkOnPresent = true;
+      set({ newDeviceOfferDismissed: true });
+      present({ type: "linkThisDevice" });
+    },
+    /** Whether the flow just opened should start the link itself, once. */
+    consumeStartsLinkOnPresent() {
+      const starts = startsLinkOnPresent;
+      startsLinkOnPresent = false;
+      return starts;
     },
 
     // The sheets
@@ -465,6 +506,10 @@ export function createDeviceLinks(backend: Backend) {
         // Reminded of at the next change of the accounts.
       }
     },
+    /** Raises the notice again, even if it was put off in this launch: deleting the profile did not go through. */
+    presentUnlinked(accountIdHex: string) {
+      raiseUnlinked(accountIdHex.toLowerCase());
+    },
     /** The notice was answered: the next one, if any. */
     unlinkedAnswered() {
       const [next = null, ...rest] = unlinkedQueue;
@@ -492,6 +537,19 @@ export const pendingOf = (state: DeviceLinksState) => pendingPrompts(state.snaps
 export const stalledOf = (state: DeviceLinksState) => state.snapshot?.deviceGroupStalled ?? false;
 export const warnsBeforeMove = (state: DeviceLinksState) =>
   warnsAboutPendingLink(hasDeviceGroup(state), state.snapshot?.prompts ?? []);
+
+/** "Signed in on another device?": only on the device whose setup just finished, while nothing else is open. */
+export const offersNewDeviceLink = (state: DeviceLinksState) =>
+  state.available &&
+  state.sheet === null &&
+  shouldOfferNewDeviceLink({
+    finishedSetupThisLaunch: state.setupFinished !== null && state.setupFinished === state.scope?.accountIdHex,
+    dismissed: state.newDeviceOfferDismissed,
+    signIns: state.signIns ?? [],
+    hasDeviceGroup: hasDeviceGroup(state),
+    startedFresh: state.startedFresh,
+    newDeviceState: state.snapshot?.newDevice ?? null,
+  });
 
 /** The one device item above the chats. */
 export function bannerOf(links: DeviceLinks): AttentionBanner | null {

@@ -29,9 +29,11 @@ export interface SignInOptions {
   backend: Backend;
   /** Whether devices can be linked after a setup. */
   linksDevices?: boolean;
+  /** The chats of an account whose setup finished here were opened: this is its new device (`noteSetupFinished`). */
+  onSetupFinished?: (accountIdHex: string) => void;
 }
 
-export function createSignIn({ backend, linksDevices = false }: SignInOptions) {
+export function createSignIn({ backend, linksDevices = false, onSetupFinished }: SignInOptions) {
   const { commands } = backend;
   let setup: AccountSetup | null = null;
   /** The chats are being opened with the account of `setup`. */
@@ -149,6 +151,7 @@ export function createSignIn({ backend, linksDevices = false }: SignInOptions) {
         try {
           await enter(account);
           if (setup === opened) replace(null);
+          onSetupFinished?.(opened.accountIdHex);
         } finally {
           opening = false;
         }

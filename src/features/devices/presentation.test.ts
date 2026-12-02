@@ -31,6 +31,7 @@ import {
   promptSummary,
   promptToPresent,
   relativeTime,
+  shouldOfferNewDeviceLink,
   siblingMessage,
   signInDetail,
   signInTitle,
@@ -240,6 +241,25 @@ describe("sign-ins", () => {
     expect(offersStartFresh(earlier, false, true)).toBe(false);
     expect(offersStartFresh([fakeSignIn("a")], false, false)).toBe(false);
     expect(offersStartFresh([fakeSignIn("a", { beforeThisDevice: true, state: "notNow" })], false, false)).toBe(false);
+  });
+
+  // NewDeviceLinkOffer.shouldOffer
+  it("offer linking only on the device that just finished setup, not put away, with no link under way", () => {
+    const offer = {
+      finishedSetupThisLaunch: true,
+      dismissed: false,
+      signIns: [fakeSignIn("a", { beforeThisDevice: true })],
+      hasDeviceGroup: false,
+      startedFresh: false,
+      newDeviceState: null,
+    };
+    expect(shouldOfferNewDeviceLink(offer)).toBe(true);
+    expect(shouldOfferNewDeviceLink({ ...offer, finishedSetupThisLaunch: false })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...offer, dismissed: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...offer, newDeviceState: { type: "waitingForAnswer" } })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...offer, hasDeviceGroup: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...offer, startedFresh: true })).toBe(false);
+    expect(shouldOfferNewDeviceLink({ ...offer, signIns: [fakeSignIn("a")] })).toBe(false);
   });
 });
 

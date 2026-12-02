@@ -453,6 +453,8 @@ export const tr: Translation = {
   "devices.continue-other": "Diğer cihazınızda devam edin.",
   "devices.compare-before-linking": "Bağlamadan önce iki cihazdaki emojileri karşılaştırın.",
   "devices.show": "Göster",
+  "devices.offer-title": "Başka bir cihazda oturum açtınız mı?",
+  "devices.offer-action": "Bu Cihazı Bağla",
   "devices.later": "Daha sonra",
   "devices.from-backup": "Yukarıdaki mesajlar bir yedekten geri yüklendi",
   "devices.from-device": "Yukarıdaki mesajlar {name} cihazından geldi",

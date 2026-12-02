@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkPresentation.swift (DeviceLinkEndPresentation,
 // NewDeviceLinkStep, DeviceLinkPromptPresentation, DeviceLinkPromptPolicy, DeviceLabelInput, LinkedDevicePresentation,
 // UnrecognizedSignInPresentation, CompromiseWarningPresentation, DeviceTimePresentation, DeviceAttentionBanner,
-// DeviceGroupMovePresentation, UnlinkedProfileReminder), and whitenoise-mac/whitenoise-mac/Features/Devices/
+// DeviceGroupMovePresentation, UnlinkedProfileReminder, NewDeviceLinkOffer), and whitenoise-mac/whitenoise-mac/Features/Devices/
 // DeviceUnlinkMonitor.swift (DeviceUnlinkPresentation)
 // What the device screens say, from what MDK says. MDK decides everything; these only word it.
 import type {
@@ -258,6 +258,34 @@ export function offersStartFresh(
   startedFresh: boolean,
 ): boolean {
   return !hasDeviceGroup && !startedFresh && signIns.some((signIn) => signIn.beforeThisDevice && signIn.state === "prompt");
+}
+
+/**
+ * "Signed in on another device?" after setup: offered only on the device that just finished setup in this launch, so it is
+ * the new one. An established device's first sign-in check sees every other installation as earlier, and would otherwise be
+ * pointed at the wrong side of the link.
+ */
+export function shouldOfferNewDeviceLink({
+  finishedSetupThisLaunch,
+  dismissed,
+  signIns,
+  hasDeviceGroup,
+  startedFresh,
+  newDeviceState,
+}: {
+  finishedSetupThisLaunch: boolean;
+  dismissed: boolean;
+  signIns: readonly UnrecognizedSignIn[];
+  hasDeviceGroup: boolean;
+  startedFresh: boolean;
+  newDeviceState: NewDeviceLinkState | null;
+}): boolean {
+  return (
+    finishedSetupThisLaunch &&
+    !dismissed &&
+    newDeviceState === null &&
+    offersStartFresh(signIns, hasDeviceGroup, startedFresh)
+  );
 }
 
 export function compromiseDetail(item: CompromiseWarningItem, t: Translate, now: Date, locale: string): string {

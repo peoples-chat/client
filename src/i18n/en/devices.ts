@@ -216,6 +216,10 @@ export const devices = {
   "continue-other": "Continue on your other device.",
   "compare-before-linking": "Compare the emoji on both devices before linking it.",
   show: "Show",
+  // After setup, on the new device
+  "offer-title": "Signed in on another device?",
+  "offer-message": "Link this device to your other device to bring your chats here.",
+  "offer-action": "Link This Device",
   // Unlinked
   "unlinked-title": "This Device Was Unlinked",
   "unlinked-message":

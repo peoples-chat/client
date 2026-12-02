@@ -7,6 +7,7 @@ import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { Button, Icon, type IconName } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
+import { NewDeviceOffer } from "./NewDeviceOffer";
 import { bannerOf } from "./store";
 import { useDeviceLinks } from "./useDeviceLinks";
 import "./devices.css";
@@ -14,7 +15,17 @@ import "./devices.css";
 /** Where the settings keep the devices. */
 export const devicesPage = "devices";
 
+/** The banner, and on a device whose setup just finished, the offer to link it. */
 export function DeviceBanner() {
+  return (
+    <>
+      <AttentionBanner />
+      <NewDeviceOffer />
+    </>
+  );
+}
+
+function AttentionBanner() {
   const t = useT();
   const { links } = useDeviceLinks();
   const { navigation } = useApp();

@@ -464,6 +464,8 @@ export const zhHant: Translation = {
   "devices.continue-other": "請在你的另一台裝置上繼續。",
   "devices.compare-before-linking": "連結前請比對兩台裝置上的表情符號。",
   "devices.show": "顯示",
+  "devices.offer-title": "已在其他裝置上登入？",
+  "devices.offer-action": "連結此裝置",
   "devices.later": "稍後",
   "devices.from-backup": "以上訊息已從備份還原",
   "devices.from-device": "以上訊息來自 {name}",

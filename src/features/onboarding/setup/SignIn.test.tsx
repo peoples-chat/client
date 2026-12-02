@@ -456,6 +456,18 @@ describe("the checklist", () => {
     await waitFor(() => expect(title()).toBe("You’re ready to chat"));
     expect(screen.queryByTestId("check-singleDevice")).toBeNull();
   });
+
+  // whitenoise-ios AppState.finishAccountSetup: deviceLinks.noteSetupFinished once the new identity is active.
+  it("says the setup finished here once its chats are open, and not before", async () => {
+    const onSetupFinished = vi.fn();
+    signIn = createSignIn({ backend, linksDevices: true, onSetupFinished });
+    await resume(waitingFor("keyPackage", { status: "pending" }));
+    await waitFor(() => expect(title()).toBe("You’re ready to chat"));
+    expect(onSetupFinished).not.toHaveBeenCalled();
+    await press("open-chats");
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(onSetupFinished.mock.calls).toEqual([[id]]);
+  });
 });
 
 describe("adding a profile", () => {

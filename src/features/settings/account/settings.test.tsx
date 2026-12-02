@@ -459,7 +459,8 @@ describe("signing out", () => {
   it("is finished when only the list could not be read, and says so", async () => {
     const backend = await openSettings(3);
     press("sign-out");
-    backend.refuse("listAccounts", 3);
+    // The session's tries, and the device store's reminder of unlinked profiles on `accountsChanged` (#945).
+    backend.refuse("listAccounts", 4);
     press("leave-confirm");
     const report = await screen.findByTestId("wipe-report");
     expect(report.textContent).toContain("Couldn’t refresh profiles");

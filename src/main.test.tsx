@@ -105,13 +105,15 @@ describe("the app as it starts", () => {
   });
 
   it("imports a key through the setup check to the chats, also over a restart", async () => {
+    // The setup waits on MDK until the app starts again.
+    const advancing = backend.hold("advanceOnboarding");
     await start();
     await press("sign-in");
     await type("key", exampleNsec);
     await press("submit-key");
     await shown("account-setup");
     expect(backend.calls("beginOnboarding")).toEqual([[exampleNsec]]);
-    await waitFor(() => expect(called("advanceOnboarding")).toBe(true));
+    await act(() => advancing.reached);
     absent("shell");
 
     // It is not opened half made.
@@ -119,9 +121,11 @@ describe("the app as it starts", () => {
     await shown("account-setup");
     absent("shell");
     await waitFor(() => expect(called("openOnboarding")).toBe(true));
-    await press("review");
-    await press("acknowledge");
+    act(() => advancing.release());
+    // Devices can be linked afterwards: the notice about this device is acknowledged without a screen (#945).
     await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("open-chats").disabled).toBe(false));
+    absent("check-singleDevice");
+    expect(backend.calls("advanceOnboarding").some(([, acknowledges]) => acknowledges === true)).toBe(true);
     await press("open-chats");
     await shown("chats");
     expect(backend.calls("activateAccountScope").at(-1)).toEqual([localStorage.getItem("marmot.activeAccountRef")]);

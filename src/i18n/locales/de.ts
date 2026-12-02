@@ -464,6 +464,8 @@ export const de: Translation = {
   "devices.continue-other": "Fahre auf deinem anderen Gerät fort.",
   "devices.compare-before-linking": "Vergleiche die Emojis auf beiden Geräten, bevor du es verknüpfst.",
   "devices.show": "Anzeigen",
+  "devices.offer-title": "Auf einem anderen Gerät angemeldet?",
+  "devices.offer-action": "Dieses Gerät verknüpfen",
   "devices.later": "Später",
   "devices.from-backup": "Nachrichten oberhalb wurden aus einem Backup wiederhergestellt",
   "devices.from-device": "Nachrichten oberhalb stammen von {name}",

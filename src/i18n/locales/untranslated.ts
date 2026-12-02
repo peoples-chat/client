@@ -111,6 +111,7 @@ export const untranslated: Missing = {
   "devices.prompt-linking": ["tr"],
   "devices.add-step-1": ["tr"],
   "devices.up-to-date": ["fi","tr"],
+  "devices.offer-message": "all",
   "devices.unlinked-title": "all",
   "devices.unlinked-message": "all",
   "devices.unlinked-message-named": "all",

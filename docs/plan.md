@@ -225,7 +225,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#944** Pictures in the chat list and headers, and the app badge
   <br>frontend, M; needs nothing
-- [ ] **#945** Unlinked device and second-device flows
+- [x] **#945** Unlinked device and second-device flows
   <br>frontend, M; needs nothing
 - [ ] **#946** Help, About and licences
   <br>frontend, M; needs nothing

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AccountItem, DeviceLinkPrompt } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { createFakeBackend, fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../backend/fake";
-import { bannerOf, createDeviceLinks, hasDeviceGroup, stepOf } from "./store";
+import { bannerOf, createDeviceLinks, hasDeviceGroup, offersNewDeviceLink, stepOf } from "./store";
 
 const [ava, bo] = fakePeople;
 if (!ava || !bo) throw new Error("the fake knows too few people");
@@ -250,6 +250,53 @@ describe("the new device", () => {
     expect(bannerOf(links)).toEqual({ type: "linkingThisDevice" });
   });
 
+  // DeviceLinkStore.swift (offersNewDeviceLink, noteSetupFinished, linkFromNewDeviceOffer).
+  it("is offered linking once its setup finished here and an earlier sign-in is found", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    // An established device's check also sees earlier sign-ins: without a setup here, nothing is offered.
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+
+    links.noteSetupFinished(account);
+    expect(links.state().wanted).toBe(account);
+    expect(offersNewDeviceLink(links.state())).toBe(true);
+    // Not over another sheet.
+    links.present({ type: "addDevice" });
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+    links.sheetDismissed();
+
+    links.linkFromNewDeviceOffer();
+    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
+    expect(links.consumeStartsLinkOnPresent()).toBe(true);
+    expect(links.consumeStartsLinkOnPresent()).toBe(false);
+    links.sheetDismissed();
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+  });
+
+  it("is offered nothing once put away, nor for another account, nor once it has a device group or started fresh", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { signIns: [fakeSignIn(phone, { beforeThisDevice: true })] });
+    await links.bind(scope);
+    links.noteSetupFinished(account);
+    links.dismissNewDeviceOffer();
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+
+    links.noteSetupFinished(bo.accountIdHex);
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+
+    links.noteSetupFinished(account);
+    backend.setDevices(account, { linkedDevices: [fakeLinkedDevice(here, { isThisDevice: true })] });
+    await settled(() => expect(hasDeviceGroup(links.state())).toBe(true));
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+
+    backend.setDevices(account, { linkedDevices: [] });
+    await settled(() => expect(hasDeviceGroup(links.state())).toBe(false));
+    expect(offersNewDeviceLink(links.state())).toBe(true);
+    await links.startFresh();
+    expect(offersNewDeviceLink(links.state())).toBe(false);
+  });
+
   it("that is out of sync is reset, then links again", async () => {
     const { backend, links, scope } = await open();
     backend.setDevices(account, {
@@ -333,6 +380,27 @@ describe("the unlinked notice", () => {
     links.heardUnlink(account);
     await settled(() => expect(links.state().scope).toBeNull());
     expect(links.state().sheet).toBeNull();
+  });
+
+  // whitenoise-mac ContentView.swift (onRemove): a profile left behind raises the notice again.
+  it("comes back when deleting the profile did not go through, even after Later", async () => {
+    const { links } = await open();
+    links.heardUnlink("aa");
+    links.unlinkedAnswered();
+    links.presentUnlinked("AA");
+    expect(links.state().unlinked).toBe("aa");
+  });
+
+  // The comment promised it: a profile unlinked while the app ran is reminded of at the next change of the accounts.
+  it("is reminded of when the accounts change", async () => {
+    const { backend, links } = await open();
+    expect(links.state().unlinked).toBeNull();
+    backend.setAccounts([
+      fakeAccount(account, ava.npub, "Ava"),
+      { ...fakeAccount(bo.accountIdHex, bo.npub, "Bo"), signedOut: true, unlinked: true },
+    ]);
+    await links.accountsChanged();
+    expect(links.state().unlinked).toBe(bo.accountIdHex);
   });
 
   it("goes when its profile is removed", async () => {

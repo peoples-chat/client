@@ -3,7 +3,7 @@
 // NameThisDeviceField) and LinkThisDeviceCopy.swift. Layout: m-device-link, d-link
 // On a new device: ask a device that is signed in to this profile to link this one, compare the emoji, and wait for the
 // other device to add it.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LinkedDevice, PhoneSystem } from "../../backend/backend";
 import { type Translate, useT } from "../../i18n";
 import { Button, InfoCard, Sheet, TextField } from "../../ui";
@@ -37,6 +37,12 @@ export function NewDeviceLinkSheet() {
       await links.startLink();
       setStarted(true);
     });
+
+  // Opened from "Signed in on another device?": the link starts at once.
+  const startOnOpen = useRef(start);
+  useEffect(() => {
+    if (links.consumeStartsLinkOnPresent()) startOnOpen.current();
+  }, [links]);
 
   return (
     <Sheet title={t("devices.link-this-title")} onClose={() => links.sheetDismissed()} data-testid="new-device-link">
@@ -172,6 +178,8 @@ function NameThisDevice({ device }: { device: LinkedDevice }) {
   // The approving device's default says nothing about this one: offer what it is instead.
   const initial = device.label.trim() === "" || device.label.trim() === t("devices.new-device") ? fallback : device.label;
   const [draft, setDraft] = useState<string | null>(null);
+  // The draft as it is now, not as it was when Save was pressed: the answer can come after another edit.
+  const liveDraft = useRef<string | null>(null);
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useRun();
   const text = draft ?? initial;
@@ -183,7 +191,8 @@ function NameThisDevice({ device }: { device: LinkedDevice }) {
     run("save", async () => {
       await links.rename(device.slotIdHex, label);
       // Only the name that was sent is saved; a newer edit still needs Save.
-      setSaved(validLabel(text) === label);
+      const now = liveDraft.current;
+      setSaved(now === null || validLabel(now) === label);
     });
   };
 
@@ -198,6 +207,7 @@ function NameThisDevice({ device }: { device: LinkedDevice }) {
         autoCapitalize="words"
         error={tooLong ? t("devices.label-too-long") : (error ?? undefined)}
         onChange={(value) => {
+          liveDraft.current = value;
           setDraft(value);
           setSaved(false);
         }}

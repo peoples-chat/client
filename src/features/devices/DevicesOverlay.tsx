@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: the device sheets and the unlinked alert of whitenoise-ios/whitenoise-ios/MainView.swift
 // (as DeviceLinkStore.Sheet says them), and whitenoise-mac/whitenoise-mac/Features/Devices/DeviceUnlinkMonitor.swift
-// (deviceUnlinkAlert)
+// (deviceUnlinkAlert), with Delete Everything as whitenoise-mac/whitenoise-mac/ContentView.swift (onRemove) and
+// Core/AccountExit.swift (removeUnlinkedAccount) do it
 // Over every screen: follows the active account for the store, presents a request to link wherever the user is, and says
 // when another device unlinked this one.
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useApp, useSession } from "../../app/context";
 import { resolvePresentation } from "../../app/session";
 import { unwrap } from "../../backend/call";
@@ -15,6 +16,8 @@ import { ConfirmDialog, toasts } from "../../ui";
 import { useChatScope } from "../chats/useChats";
 import { forgetHiddenMessages } from "../conversation/actions/hiddenMessages";
 import { clearNicknames } from "../profile/nicknames";
+import { useAccountExit } from "../settings/account/exit";
+import { wipeReport } from "../settings/account/wipeReport";
 import { AddDeviceSheet } from "./AddDeviceSheet";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { NewDeviceLinkSheet } from "./NewDeviceLinkSheet";
@@ -88,7 +91,9 @@ function Unlinked() {
   const { session } = useApp();
   const { accounts } = useSession();
   const { links, state } = useDeviceLinks();
-  const [deleting, setDeleting] = useState(false);
+  const { exit } = useAccountExit();
+  /** The profiles being deleted: a second press waits for the first answer. */
+  const deleting = useRef(new Set<string>());
 
   useBackendEvent("deviceUnlinked", ({ accountIdHex }) => links.heardUnlink(accountIdHex));
   useBackendEvent("accountsChanged", () => void links.accountsChanged());
@@ -99,20 +104,38 @@ function Unlinked() {
   // MDK's account label is an id; the name is the account list's.
   const account = accounts.find(({ accountIdHex }) => accountIdHex.toLowerCase() === id);
 
-  const remove = async () => {
-    if (!account || deleting) return;
-    setDeleting(true);
+  /**
+   * The notice is gone while this runs. When the profile did not go, it says why and the notice comes back, so Delete
+   * Everything can be tried again; when it went, the wipe's report says what was left undone.
+   */
+  const remove = async (accountIdHex: string) => {
+    if (deleting.current.has(accountIdHex)) return;
+    deleting.current.add(accountIdHex);
     try {
-      const { removed } = await unwrap(backend.commands.removeAccount(account.accountRef));
-      if (removed) {
-        forgetHiddenMessages(account.accountIdHex);
-        clearNicknames(account.accountIdHex);
+      // As the back end has it now: the session's list may be older.
+      const { accounts: listed } = await unwrap(backend.commands.listAccounts());
+      const item = listed.find((it) => it.accountIdHex.toLowerCase() === accountIdHex);
+      // Already gone: there is nothing left to delete.
+      if (!item) return;
+      const { removed, outcome } = await unwrap(backend.commands.removeAccount(item.label));
+      if (!removed) {
+        toasts.error({ title: t("devices.could-not-delete"), message: t("accountSettings.data-remains") });
+        links.presentUnlinked(accountIdHex);
+        return;
       }
-      await session.refreshAccounts().catch(() => {});
+      forgetHiddenMessages(item.accountIdHex);
+      clearNicknames(item.accountIdHex);
+      links.retireUnlinked(accountIdHex);
+      const refreshed = await session.refreshAccounts().then(
+        () => [],
+        () => [{ subject: null, kind: "accountRefresh" } as const],
+      );
+      exit.showReport(wipeReport(outcome, refreshed));
     } catch (error) {
       toasts.error(presentError(t("devices.could-not-delete"), error));
+      links.presentUnlinked(accountIdHex);
     } finally {
-      setDeleting(false);
+      deleting.current.delete(accountIdHex);
     }
   };
 
@@ -121,10 +144,10 @@ function Unlinked() {
       key={id}
       title={t("devices.unlinked-title")}
       message={unlinkedMessage(account?.displayName ?? null, t)}
-      action={{ label: t("devices.delete-everything"), destructive: true, disabled: !account }}
+      action={{ label: t("devices.delete-everything"), destructive: true }}
       cancelLabel={t("devices.later")}
       data-testid="unlinked-notice"
-      onConfirm={() => void remove()}
+      onConfirm={() => void remove(id)}
       onClose={() => links.unlinkedAnswered()}
     />
   );

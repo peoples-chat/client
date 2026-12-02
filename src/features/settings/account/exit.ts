@@ -150,6 +150,10 @@ export function createAccountExit({
       }
     },
     closeReport: () => set({ report: null }),
+    /** A wipe begun elsewhere (the unlinked notice's Delete Everything): its report, when it has something to say. */
+    showReport(report: WipeReport) {
+      if (!isClean(report)) set({ report });
+    },
 
     /** Answers whether the account is the active one now. */
     async activate(account: AccountItem): Promise<boolean> {

@@ -464,6 +464,8 @@ export const ru: Translation = {
   "devices.continue-other": "Продолжите на другом устройстве.",
   "devices.compare-before-linking": "Сравните эмодзи на обоих устройствах, прежде чем привязывать его.",
   "devices.show": "Показать",
+  "devices.offer-title": "Вы вошли на другом устройстве?",
+  "devices.offer-action": "Привязать это устройство",
   "devices.later": "Позже",
   "devices.from-backup": "Сообщения выше восстановлены из резервной копии",
   "devices.from-device": "Сообщения выше получены с устройства {name}",

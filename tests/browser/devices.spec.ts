@@ -490,6 +490,62 @@ test.describe("the unlinked notice", () => {
   });
 });
 
+// #945: what the unlinked notice and a new device show, in evidence/945/.
+const shot945 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/945/${name}-${project.name}.png`, animations: "disabled" });
+
+test.describe("#945 the unlinked notice's Delete Everything", () => {
+  test("says why it did not delete the profile, and the notice comes back", async ({ page }, testInfo) => {
+    await goto(page, "unlinked");
+    const notice = page.getByTestId("unlinked-notice");
+    await expect(notice).toContainText("removed this device from Work profile");
+    await page.evaluate(() => window.fake.fail("removeAccount", { code: "RuntimeBusy" }));
+    await notice.getByTestId("confirm").click();
+    await expect(page.getByText("Couldn’t delete this profile")).toBeVisible();
+    await expect(notice).toContainText("removed this device from Work profile");
+    await fits(page);
+    await shot945(page, "unlinked-failed", testInfo);
+    // Tried again, it goes.
+    await notice.getByTestId("confirm").click();
+    await expect(notice).toHaveCount(0);
+    await expect.poll(async () => (await calls(page, "removeAccount")).length).toBe(2);
+  });
+});
+
+test.describe("#945 a second device", () => {
+  test("is offered linking after its setup, and Link This Device starts the link", async ({ page }, testInfo) => {
+    await goto(page, "signins&setup");
+    const offer = page.getByTestId("new-device-offer");
+    await expect(offer).toContainText("Signed in on another device?");
+    await expect(offer).toContainText("Link this device to your other device to bring your chats here.");
+    await fits(page);
+    await shot945(page, "new-device-offer", testInfo);
+    await offer.getByTestId("confirm").click();
+    const sheet = page.getByTestId("new-device-link");
+    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for Your Other Device");
+    await expect.poll(async () => (await calls(page, "startDeviceLink")).length).toBe(1);
+    await fits(page);
+    await shot945(page, "new-device-linking", testInfo);
+  });
+
+  test("put away with Not Now is not offered again", async ({ page }) => {
+    await goto(page, "signins&setup");
+    const offer = page.getByTestId("new-device-offer");
+    await offer.getByTestId("cancel").click();
+    await expect(offer).toHaveCount(0);
+    await expect(page.getByTestId("chats")).toBeVisible();
+    await expect(page.getByTestId("new-device-link")).toHaveCount(0);
+  });
+
+  test("is not offered on a device that was signed in before", async ({ page }) => {
+    await goto(page, "signins");
+    await expect(page.getByTestId("chats")).toBeVisible();
+    await page.evaluate(() => window.fake.emit("devicesChanged", { accountIdHex: window.account, part: "signIns" }));
+    await expect.poll(async () => (await calls(page, "unrecognizedSignIns")).length).toBeGreaterThan(0);
+    await expect(page.getByTestId("new-device-offer")).toHaveCount(0);
+  });
+});
+
 test.describe("imported history", () => {
   test("says where earlier messages came from, and while more come", async ({ page }, testInfo) => {
     await goto(page, "devices&history");

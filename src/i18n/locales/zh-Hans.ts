@@ -464,6 +464,8 @@ export const zhHans: Translation = {
   "devices.continue-other": "请在你的另一台设备上继续。",
   "devices.compare-before-linking": "关联前请比对两台设备上的表情符号。",
   "devices.show": "显示",
+  "devices.offer-title": "已在其他设备上登录？",
+  "devices.offer-action": "关联此设备",
   "devices.later": "稍后",
   "devices.from-backup": "以上消息已从备份恢复",
   "devices.from-device": "以上消息来自 {name}",

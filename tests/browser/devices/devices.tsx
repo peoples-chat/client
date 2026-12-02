@@ -12,6 +12,7 @@
 //   ?progress      a newly linked device is being added to chats
 //   ?other         a second profile, Bo, to which a device asks to be linked
 //   ?unlinked      a second profile, Bo, that another device unlinked this one from
+//   ?setup         this device's setup just finished: it is the new one (with ?signins, it is offered linking)
 //   ?history       the chat "Neighbours" holds history from another device, and more is coming
 //   ?long          long names
 // Tests reach the fake back end as `window.fake`, the account as `window.account`, the second as `window.bo`, and the chat
@@ -32,6 +33,7 @@ import {
   importBoundary,
   type ImportedRow,
 } from "../../../src/features/devices/ImportedHistory";
+import { deviceLinksOf } from "../../../src/features/devices/useDeviceLinks";
 import { createIdentityService } from "../../../src/features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
@@ -185,6 +187,8 @@ function Seeded() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
+    // As a sign-in's setup tells the store once its chats are open.
+    if (params.has("setup")) deviceLinksOf(backend).noteSetupFinished(self);
     setReady(true);
   }, []);
   return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;
@@ -192,7 +196,11 @@ function Seeded() {
 
 // As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.
 const signUp = createSignUp({ service: createIdentityService(backend) });
-const signIn = createSignIn({ backend });
+const signIn = createSignIn({
+  backend,
+  linksDevices: true,
+  onSetupFinished: (accountIdHex) => deviceLinksOf(backend).noteSetupFinished(accountIdHex),
+});
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>

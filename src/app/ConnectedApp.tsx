@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { reportConnectivity } from "../backend/attachments";
 import type { Backend } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
+import { deviceLinksOf } from "../features/devices/useDeviceLinks";
 import { createIdentityService } from "../features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
 import { createSignIn } from "../features/onboarding/setup/signIn";
@@ -13,7 +14,13 @@ import { App } from "./App";
 
 function connect(backend: Backend) {
   const signUp = createSignUp({ service: createIdentityService(backend) });
-  const signIn = createSignIn({ backend });
+  // Devices can be linked: the setup acknowledges the single-device notice itself, and the new device is offered linking.
+  const devices = deviceLinksOf(backend);
+  const signIn = createSignIn({
+    backend,
+    linksDevices: true,
+    onSetupFinished: (accountIdHex) => devices.noteSetupFinished(accountIdHex),
+  });
   // An account is not opened half made: not before its sign-up or its setup is finished.
   return { signUp, signIn, accounts: signUp.accounts(signIn.accounts(backendAccounts(backend))) };
 }
