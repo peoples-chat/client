@@ -36,6 +36,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `network` | Relay lists, relay connections, key packages: see [network.md](network.md) |
 | `phone` | The lock, screen privacy, the camera's permission, opened links: see [phone](../plugins/phone/README.md) |
 | `safety` | Blocks, reports, notices, the diagnostics consent: see [safety.md](safety.md) |
+| `share` | The share sheet and the photo picker: see [share](../plugins/share/README.md) |
 | `storage` | The space attachments take: see [storage.md](storage.md) |
 | `subscriptions` | `activateAccountScope(accountRef)`, `deactivateAccountScope()`, `closeSubscription(subId)`, `ackSubscription(subId)`: see [subscriptions.md](subscriptions.md) |
 | The others | none yet |
@@ -55,6 +56,7 @@ main thread.
 | `devicesChanged`, `deviceUnlinked` | `{ accountIdHex, … }` | See [devices.md](devices.md) |
 | `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
 | `linkOpened`, `scenePhaseChanged` | `{}`, `{ change }` | On phones: see [phone](../plugins/phone/README.md) |
+| `shareReceived` | `{}` | On Android: see [share](../plugins/share/README.md) |
 | `messagesExpired` | `{ accountIdHex, groupIdsHex }` | Messages disappeared: see [mutations.md](mutations.md) |
 | `notificationOpened`, `notificationProblem` | `{}`, `{ kind }` | On phones: see [notify](../plugins/notify/README.md) |
 | `pushRegistrationFailed`, `pushStatusChanged` | `{}` | See [push](../plugins/push/README.md) |

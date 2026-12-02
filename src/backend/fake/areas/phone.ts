@@ -9,6 +9,7 @@ import type {
   ScreenPrivacy,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
+import { type FakeShare, fakeShare } from "./share";
 
 export interface FakePhone {
   system: PhoneSystem;
@@ -28,6 +29,8 @@ export interface FakePhone {
   notificationRoutes: NotificationRoute[];
   /** The chat on screen, as the page last told. */
   notificationFocus: NotificationFocus | null;
+  /** Its share sheet and photo picker. */
+  share: FakeShare;
 }
 
 export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
@@ -41,6 +44,7 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   privacy: null,
   notificationRoutes: [],
   notificationFocus: null,
+  share: fakeShare(),
   ...changes,
 });
 

@@ -61,6 +61,6 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
 ## What is not there yet
 
 - In the app, saving and GIFs at GIPHY need Rust: `saveExternal` (`src/backend/external.ts`) answers false, and
-  `backend.remoteGif` fails, until #251 (a folder to save to), #258 (the share sheet) and a pinned fetch of GIPHY's GIFs exist.
-  The user is told.
+  `backend.remoteGif` fails, until #251 (a folder to save to) and a pinned fetch of GIPHY's GIFs exist. The user is told. On
+  phones Share hands the picture, film or file to the system's share sheet instead ([share](../plugins/share/README.md)).
 - PDF has no reader in the web view that the app may use. It is saved.

@@ -14,6 +14,8 @@ import { Button, classes, ConfirmDialog, Dialog, Icon, IconButton, LoadingState,
 import { messageBody } from "../conversation/messages/sanitize";
 import { nameOf } from "../conversation/messages/rules";
 import { dayLabel } from "../conversation/timeline/days";
+import { reportShare, shareAttachment } from "../share/shareOut";
+import { useShareCapability } from "../share/useShareCapability";
 import { saveMedia } from "./DocumentRow";
 import { createHistory, joined, windowItems } from "./gallery";
 import { Placeholder } from "./MediaAttachments";
@@ -116,6 +118,19 @@ export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isH
       setProblem(t("media.unreadable"));
     } finally {
       setSaving(false);
+    }
+  };
+
+  // The bottom bar's Share (TranscriptMediaSheet): the shown picture or film to the system's share sheet.
+  const capability = useShareCapability();
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    if (!item?.target || sharing) return;
+    setSharing(true);
+    try {
+      reportShare(await shareAttachment(backend, { scopeId, groupIdHex, target: item.target }));
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -272,6 +287,16 @@ export function Viewer({ scopeId, groupIdHex, opening, window: conversation, isH
                   {t("media.next")}
                 </button>
               </span>
+            )}
+            {capability.share && (
+              <IconButton
+                icon="share"
+                label={t("share.share")}
+                disabled={!item || prepared !== item.id}
+                loading={sharing}
+                data-testid="viewer-share"
+                onClick={() => void share()}
+              />
             )}
             <IconButton
               icon="download"

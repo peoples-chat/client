@@ -3,10 +3,13 @@
 // handleMediaPaste: files on the pasteboard are attached, anything else is pasted as text), whitenoise-ios/whitenoise-ios/
 // Conversation/ComposerBar.swift (onPasteImage, the + and its options) and ComposerAttachmentCapabilities.swift
 // The attachments of an open conversation, for its screen: the + button, the tray in the composer, paste, and dropping files.
-import { type ClipboardEvent, type DragEvent, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
+import { type ClipboardEvent, type DragEvent, type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../../../backend/context";
-import { useT } from "../../../i18n";
-import { Icon } from "../../../ui";
+import { t as translate, useT } from "../../../i18n";
+import { Icon, toasts } from "../../../ui";
+import { dropShare, takeHandedOver } from "../../share/incoming";
+import { type PickedFile, pickMedia, releasePicked } from "../../share/pickMedia";
+import { useShareCapability } from "../../share/useShareCapability";
 import type { ComposerAttachments } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
 import { AttachButton } from "./AttachButton";
@@ -76,6 +79,7 @@ export function useAttachments({
   const model = useMemo(() => attachmentsOf({ backend, scopeId, groupIdHex, composer }), [backend, scopeId, groupIdHex, composer]);
   const state = useSyncExternalStore(model.subscribe, model.state);
   const [dragDepth, setDragDepth] = useState(0);
+  const capability = useShareCapability();
 
   const options = availableOptions({
     camera: phone,
@@ -90,8 +94,32 @@ export function useAttachments({
   const canSend = availability?.canSend === true;
   const accepts = mediaEnabled && availability !== null && availability.inactive === null;
 
-  const add = (files: File[], origin: "picked" | "pasted" | "dropped") => {
+  const add = (files: (File | PickedFile)[], origin: "picked" | "pasted" | "dropped") => {
     if (accepts) void model.add(files, origin);
+  };
+
+  // What another app shared and the user sent here: its text into an empty field, its files as the picker's.
+  const draftRead = composerState.draft === "ready" && availability !== null;
+  useEffect(() => {
+    if (!draftRead) return;
+    const shared = takeHandedOver(backend, groupIdHex);
+    if (!shared) return;
+    if (shared.text !== null && composer.state().text.trim() === "") composer.setText(shared.text);
+    if (shared.files.length === 0) return;
+    if (accepts) void model.add(shared.files, "picked");
+    else {
+      dropShare(backend, shared);
+      toasts.error({ title: translate("attach.unavailable") });
+    }
+  }, [draftRead, backend, groupIdHex, composer, model, accepts]);
+
+  // The phone's own picker gives files, not bytes: videos as large as any file.
+  const pickPhotos = async () => {
+    const picked = await pickMedia(backend, await model.room());
+    if (picked && picked.length > 0) {
+      if (accepts) void model.add(picked, "picked");
+      else for (const file of picked) releasePicked(backend, file);
+    }
   };
 
   const button = (
@@ -100,6 +128,7 @@ export function useAttachments({
       mediaEnabled={mediaEnabled}
       onFiles={(files) => add(files, "picked")}
       onOption={(option) => handlers[option as keyof OptionHandlers]?.()}
+      onPickPhotos={capability.pickMedia ? () => void pickPhotos() : undefined}
     />
   );
 

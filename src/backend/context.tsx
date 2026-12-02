@@ -8,6 +8,11 @@ export function BackendProvider({ backend, children }: { backend: Backend; child
   return <BackendContext value={backend}>{children}</BackendContext>;
 }
 
+/** For what works without a back end too, such as a component shown on its own. */
+export function useOptionalBackend(): Backend | null {
+  return useContext(BackendContext);
+}
+
 export function useBackend(): Backend {
   const backend = useContext(BackendContext);
   if (!backend) throw new Error("useBackend needs a BackendProvider above it");

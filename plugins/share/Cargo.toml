@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-share"
+version = "0.1.0"
+description = "The system's share sheet and photo picker for peoples.chat"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+links = "tauri-plugin-share"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+thiserror = "2"

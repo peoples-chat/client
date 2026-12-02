@@ -11,6 +11,7 @@ import { attachmentRefusalText } from "../../../i18n/attachmentRefusal";
 import { presentError, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { kindOf, type MediaKind } from "../../media/rules";
+import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia";
 import { type ComposerModel, newToken } from "../composer/model";
 import { sizeNotice } from "../composer/sizeLimit";
 import { admit, budgetCost, type Candidate, type RejectionReason } from "./admission";
@@ -95,14 +96,15 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
   }
 
   /** Into the draft, after what it has. */
-  async function stage(file: File, origin: Origin, item: Staging) {
+  async function stage(file: File | PickedFile, origin: Origin, item: Staging) {
     const name = nameOf(file, origin);
     try {
       const outcome = await composer.changeDraft(async (current) => {
         if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
         const request = {
           attachmentId: crypto.randomUUID(),
-          source: await bytesSource(file),
+          // The photo picker's copy goes by its path; MDK copies it.
+          source: isPicked(file) ? ({ type: "file", path: file.path } as const) : await bytesSource(file),
           fileName: name,
           mediaType: file.type || null,
           quality: "standard" as const,
@@ -123,6 +125,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
     } catch (error) {
       set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: userFacingError(error) })] });
     } finally {
+      if (isPicked(file)) releasePicked(backend, file);
       transfers.delete(item.id);
       withdrawn.delete(item.id);
       set({ staging: state.staging.filter(({ id }) => id !== item.id) });
@@ -142,8 +145,11 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
      * Adds files in this order. What does not fit is refused at once, the rest is read and added one after the other, and
      * refused by the back end as it says. The refusals of earlier files are dismissed.
      */
-    async add(files: readonly File[], origin: Origin): Promise<void> {
-      if (files.length === 0 || state.sending) return;
+    async add(files: readonly (File | PickedFile)[], origin: Origin): Promise<void> {
+      if (files.length === 0 || state.sending) {
+        for (const file of files) if (isPicked(file)) releasePicked(backend, file);
+        return;
+      }
       const known = await uploadLimits();
       const candidates: Candidate[] = files.map((file) => ({
         name: nameOf(file, origin),
@@ -152,13 +158,17 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
       }));
       const adding = state.staging.map(({ cost }) => cost);
       const existing = composer.state().attachments.map(({ plaintextSize }) => plaintextSize);
-      const admission = admit(candidates, { limits: known, existing, adding, inlineOnly: true });
+      // Files from the picker are not carried by the web view.
+      const inlineOnly = !files.every(isPicked);
+      const admission = admit(candidates, { limits: known, existing, adding, inlineOnly });
       const rejections = admission.rejected.map(({ index, reason }) => {
+        const file = files[index] as File | PickedFile;
+        if (isPicked(file)) releasePicked(backend, file);
         const candidate = candidates[index] as Candidate;
         return rejected(candidate.name, candidate.type, reason);
       });
-      const items = admission.admitted.map((index): [File, Staging] => {
-        const file = files[index] as File;
+      const items = admission.admitted.map((index): [File | PickedFile, Staging] => {
+        const file = files[index] as File | PickedFile;
         const candidate = candidates[index] as Candidate;
         const kind = candidate.name === null ? "image" : kindOf(candidate.type, candidate.name);
         const cost = budgetCost(candidate, known);
@@ -198,6 +208,12 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
 
     dismiss(id: string) {
       set({ rejections: state.rejections.filter((item) => item.id !== id) });
+    },
+
+    /** How many more the message can take, at least one: what the photo picker is opened for. */
+    async room(): Promise<number> {
+      const known = await uploadLimits();
+      return Math.max(1, known.maxAttachmentCount - composer.state().attachments.length - state.staging.length);
     },
 
     /** Whether Send can take the attachments now: none is on its way in, and none is sent already. */

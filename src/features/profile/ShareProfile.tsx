@@ -16,6 +16,7 @@ import { NewChatButton, type NewChatSheetProps } from "../people/NewChat";
 import { usableName } from "../people/identity";
 import { nameOf } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
+import { useShareText } from "../share/useShareText";
 import { Identity } from "./Identity";
 import "./profile.css";
 import { qrPath } from "./qrCode";
@@ -45,6 +46,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
 /** Of m-profile: a small code, which opens the large one, and the link. */
 export function CodeAndLink({ npub, onOpen }: { npub: string; onOpen: () => void }) {
   const t = useT();
+  const native = useShareText();
   return (
     <section className="code-and-link" aria-label={t("profile.code-and-link")} data-testid="code-and-link">
       <button
@@ -61,7 +63,7 @@ export function CodeAndLink({ npub, onOpen }: { npub: string; onOpen: () => void
         <h3>{t("profile.code-and-link")}</h3>
         <p>{t("profile.code-and-link-hint")}</p>
         <div className="code-and-link-buttons">
-          <Button size="compact" data-testid="share-link" onClick={() => void shareProfileLink(npub)}>
+          <Button size="compact" data-testid="share-link" onClick={() => void shareProfileLink(npub, native)}>
             {t("profile.share")}
           </Button>
           <Button size="compact" emphasis="secondary" data-testid="copy-link" onClick={() => void copyProfileLink(npub)}>
@@ -116,6 +118,7 @@ function OwnCode({ account, onClose }: { account: AccountItem; onClose: () => vo
 
 export function CodeToShow({ npub, name }: { npub: string; name: string }) {
   const t = useT();
+  const native = useShareText();
   const [preparing, setPreparing] = useState(false);
   const [failed, setFailed] = useState(false);
   const available = qrPath(profileLink(npub)) !== null;
@@ -141,7 +144,7 @@ export function CodeToShow({ npub, name }: { npub: string; name: string }) {
       </div>
       {available && <p className="profile-line">{t("profile.scan-to-connect")}</p>}
       <div className="own-code-buttons">
-        <Button icon="share" data-testid="share-own-link" onClick={() => void shareProfileLink(npub)}>
+        <Button icon="share" data-testid="share-own-link" onClick={() => void shareProfileLink(npub, native)}>
           {t("profile.share")}
         </Button>
         <Button icon="copy" emphasis="secondary" data-testid="copy-own-link" onClick={() => void copyProfileLink(npub)}>
@@ -181,7 +184,8 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
   // New chat is closed by being another one.
   const [visit, setVisit] = useState(0);
   const scanner = useScanner(() => setVisit((count) => count + 1));
-  const sharing = npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub) } : {};
+  const native = useShareText();
+  const sharing = npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub, native) } : {};
   return (
     <>
       <NewChatButton key={visit} Flow={Flow} actions={{ ...sharing, scan: scanner?.open }} />

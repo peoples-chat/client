@@ -4,7 +4,10 @@
 // A file in a bubble, and what is in it when the app can read it.
 import { useEffect, useRef, useState } from "react";
 import { attachmentBytes, type AttachmentSource, tapDemand } from "../../backend/attachments";
+import { useBackend } from "../../backend/context";
 import { saveExternal } from "../../backend/external";
+import { reportShare, shareAttachment } from "../share/shareOut";
+import { useShareCapability } from "../share/useShareCapability";
 import { useLanguage, useT } from "../../i18n";
 import { Button, Icon, Sheet, Spinner, toasts } from "../../ui";
 import { type Contact, documentFormat, documentLimits, type DocumentContent, parseDocument } from "./documents";
@@ -52,6 +55,19 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
   }, [format, source]);
 
   const save = (from: AttachmentSource) => saveMedia(from, item, t);
+  // Where there is a share sheet, a file goes to it, as White Noise iOS hands a document that it cannot show to it.
+  const backend = useBackend();
+  const capability = useShareCapability();
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    if (!item.target || sharing) return;
+    setSharing(true);
+    try {
+      reportShare(await shareAttachment(backend, { scopeId, groupIdHex, target: item.target }));
+    } finally {
+      if (mounted.current) setSharing(false);
+    }
+  };
 
   const open = async () => {
     if (opening) return;
@@ -72,6 +88,7 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
       }
       if (!isCurrent()) return;
       if (content) setPreview({ content, source: got });
+      else if (capability.share) await share();
       else save(got);
     } finally {
       if (mounted.current) setOpening(false);
@@ -113,9 +130,22 @@ export function DocumentRow({ item, place, extent }: { item: MediaItem; place: M
             )}
           </div>
           <div className="media-document-foot">
-            <Button size="standard" emphasis="secondary" icon="download" data-testid="document-save" onClick={() => save(preview.source)}>
-              {t("media.save")}
-            </Button>
+            {capability.share ? (
+              <Button
+                size="standard"
+                emphasis="secondary"
+                icon="share"
+                loading={sharing}
+                data-testid="document-share"
+                onClick={() => void share()}
+              >
+                {t("share.share")}
+              </Button>
+            ) : (
+              <Button size="standard" emphasis="secondary" icon="download" data-testid="document-save" onClick={() => save(preview.source)}>
+                {t("media.save")}
+              </Button>
+            )}
             <Button size="standard" data-testid="document-done" onClick={() => setPreview(null)}>
               {t("media.done")}
             </Button>

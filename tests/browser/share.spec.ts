@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Sharing out and the photo picker on a phone (#258), over the fake (`?phone`), at both widths, light and dark. The media
+// and attach pages are those of #237 and #236.
+import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
+
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/258/${name}-${project.name}.png` });
+
+test.use({ timezoneId: "UTC", locale: "en-US" });
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+async function openMedia(page: Page, search = "phone") {
+  await page.goto(`/tests/browser/media/index.html?${search}`);
+  await page.getByTestId("open-chat").click();
+  await expect(page.getByTestId("media-file").last()).toBeAttached();
+}
+
+const row = (page: Page, index: number) =>
+  page.locator(`[data-message-id]`).filter({ has: page.locator("[data-testid=media], [data-testid=remote-gif]") }).nth(index);
+
+async function into(locator: Locator) {
+  await locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+}
+
+/** What went to the share sheet. */
+const shared = (page: Page) => page.evaluate(() => window.fake.calls("shareOut").map(([request]) => request));
+
+test("the viewer shares the picture that is shown, and releases its copy", async ({ page }, testInfo) => {
+  await openMedia(page);
+  const photo = row(page, 0).getByTestId("media-tile");
+  await into(photo);
+  await photo.click();
+  const viewer = page.getByTestId("viewer");
+  await expect(viewer.getByTestId("viewer-image")).toHaveAttribute("data-loaded", "true");
+  const share = viewer.getByTestId("viewer-share");
+  await expect(share).toBeEnabled();
+  await expect(share).toHaveAccessibleName("Share");
+  await fits(page);
+  await shot(page, "viewer-share", testInfo);
+
+  await share.click();
+  await expect.poll(() => shared(page)).toHaveLength(1);
+  const [request] = await shared(page);
+  expect(request?.files.map(({ fileName, mediaType }) => [fileName, mediaType])).toEqual([["mast.jpg", "image/jpeg"]]);
+  expect(request?.files[0]?.path).toMatch(/^\/handoff\//);
+  expect(request?.title).toBe("Share");
+  await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(1);
+  // Save is still there.
+  await expect(viewer.getByTestId("viewer-save")).toBeVisible();
+});
+
+test("a computer has no Share in the viewer", async ({ page }) => {
+  await openMedia(page, "");
+  const photo = row(page, 0).getByTestId("media-tile");
+  await into(photo);
+  await photo.click();
+  await expect(page.getByTestId("viewer-image")).toHaveAttribute("data-loaded", "true");
+  await expect(page.getByTestId("viewer-save")).toBeVisible();
+  await expect(page.getByTestId("viewer-share")).toHaveCount(0);
+});
+
+test("a file is shared: from its preview, and directly when the app cannot show it", async ({ page }, testInfo) => {
+  await openMedia(page);
+  const files = row(page, 6).getByTestId("media-file");
+  await into(files.first());
+  await files.first().click();
+  const sheet = page.getByRole("dialog", { name: "shopping.txt" });
+  await expect(sheet).toContainText("Bread");
+  await expect(sheet.getByTestId("document-save")).toHaveCount(0);
+  await expect(sheet.getByTestId("document-share")).toHaveText("Share");
+  await fits(page);
+  await shot(page, "document-share", testInfo);
+  await sheet.getByTestId("document-share").click();
+  await expect.poll(() => shared(page)).toHaveLength(1);
+  expect((await shared(page))[0]?.files[0]?.fileName).toBe("shopping.txt");
+  await sheet.getByTestId("document-done").click();
+
+  // A PDF goes to the share sheet, as White Noise hands what it cannot show.
+  await files.nth(2).click();
+  await expect.poll(() => shared(page)).toHaveLength(2);
+  expect((await shared(page))[1]?.files[0]?.fileName).toBe("plan.pdf");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(2);
+});
+
+/** The chat of that title, in the "Share to" sheet. */
+const destination = (page: Page, title: string) => page.getByTestId("share-to").getByRole("button", { name: title });
+
+test("Android: what another app shared goes to the chat the user chooses, into its composer", async ({ page }, testInfo) => {
+  await page.goto("/tests/browser/share/index.html?phone=android");
+  const sheet = page.getByTestId("share-to");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Share to" })).toBeVisible();
+  await expect(destination(page, "Weekend trip")).toBeVisible();
+  await expect(destination(page, "Book club")).toBeVisible();
+  // An invitation cannot take a message.
+  await expect(destination(page, "Choir")).toHaveCount(0);
+  await fits(page);
+  await shot(page, "share-to", testInfo);
+
+  // Search narrows the chats.
+  await sheet.getByRole("searchbox").fill("book");
+  await expect(destination(page, "Book club")).toBeVisible();
+  await expect(destination(page, "Weekend trip")).toHaveCount(0);
+  await shot(page, "share-to-search", testInfo);
+  await destination(page, "Book club").click();
+
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId("composer-text")).toHaveValue("Look at this place https://example.com/cabin");
+  await expect(page.getByTestId("attach-tile")).toHaveCount(2);
+  await expect
+    .poll(() => page.evaluate(() => window.backend.calls("stageDraftAttachment").map(([, , request]) => request.source)))
+    .toEqual([
+      { type: "file", path: "/picked/in-1/cabin.jpg" },
+      { type: "file", path: "/picked/in-2/route.pdf" },
+    ]);
+  await expect.poll(() => page.evaluate(() => window.share.released.length)).toBe(2);
+  await fits(page);
+  await shot(page, "shared-into-chat", testInfo);
+});
+
+test("Android: a share that is dismissed is dropped, and what could not be read is said", async ({ page }) => {
+  await page.goto("/tests/browser/share/index.html?phone=android&unreadable");
+  const sheet = page.getByTestId("share-to");
+  await expect(sheet).toBeVisible();
+  await expect(page.getByText("Couldn't read this file. Select it again.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.share.released.sort())).toEqual(["/picked/in-1/cabin.jpg", "/picked/in-2/route.pdf"]);
+  expect(await page.evaluate(() => window.backend.calls("stageDraftAttachment").length)).toBe(0);
+});
+
+test("Android: a shared text alone goes into the composer", async ({ page }) => {
+  await page.goto("/tests/browser/share/index.html?phone=android&shared=text");
+  await destination(page, "Weekend trip").click();
+  await expect(page.getByTestId("composer-text")).toHaveValue("Look at this place https://example.com/cabin");
+  await expect(page.getByTestId("attach-tile")).toHaveCount(0);
+});
+
+test("Photos and Videos opens the phone's picker, and what it gives goes into the draft by its path", async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
+  await page.goto("/tests/browser/attach/index.html?chat=Weekend%20trip&phone&phone-media");
+  await page.getByTestId("chat-Weekend trip").click();
+  await expect(page.getByTestId("bubble").first()).toBeAttached();
+  await page.getByRole("button", { name: "Add attachment" }).click();
+  if (testInfo.project.name.startsWith("desktop")) await page.getByRole("menuitem", { name: "Photos and Videos" }).click();
+  else await page.getByTestId("attach-option-photosAndVideos").click();
+
+  const tiles = page.getByTestId("attach-tile");
+  await expect(tiles).toHaveCount(2);
+  await expect(page.getByTestId("attach-rejected")).toHaveCount(0);
+  const limits = await page.evaluate(() => window.fake.calls("pickMedia").map(([limit]) => limit));
+  expect(limits).toEqual([10]);
+  await expect
+    .poll(() => page.evaluate(() => window.fake.calls("stageDraftAttachment").map(([, , request]) => request.source)))
+    .toEqual([
+      { type: "file", path: "/picked/1/IMG_0001.jpg" },
+      { type: "file", path: "/picked/2/IMG_0002.mov" },
+    ]);
+  await expect.poll(() => page.evaluate(() => window.fake.calls("releasePickedMedia").length)).toBe(2);
+  await fits(page);
+  await shot(page, "picked", testInfo);
+});

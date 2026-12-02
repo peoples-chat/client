@@ -4782,6 +4782,7 @@ dependencies = [
  "tauri-plugin-notify",
  "tauri-plugin-phone",
  "tauri-plugin-push",
+ "tauri-plugin-share",
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
@@ -6588,6 +6589,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-push"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tauri-plugin-share"
 version = "0.1.0"
 dependencies = [
  "serde",

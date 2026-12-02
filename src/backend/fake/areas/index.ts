@@ -24,6 +24,7 @@ import { people } from "./people";
 import { phone } from "./phone";
 import { polls } from "./polls";
 import { safety } from "./safety";
+import { share } from "./share";
 import { stickers } from "./stickers";
 import { storage } from "./storage";
 import { subscriptions } from "./subscriptions";
@@ -51,6 +52,7 @@ const areas = {
   phone,
   polls,
   safety,
+  share,
   stickers,
   storage,
   subscriptions,

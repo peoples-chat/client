@@ -21,13 +21,15 @@ export interface AttachButtonProps {
   onFiles: (files: File[]) => void;
   /** The options other features open. */
   onOption: (option: AttachmentOption) => void;
+  /** The phone's own photo picker, in place of the web view's, where there is one. */
+  onPickPhotos?: () => void;
 }
 
 type Picker = keyof typeof pickerAccept;
 const pickers: readonly Picker[] = ["files", "photosAndVideos", "camera"];
 const isPicker = (option: AttachmentOption): option is Picker => (pickers as readonly string[]).includes(option);
 
-export function AttachButton({ options, mediaEnabled, hasVoiceDraft = false, onFiles, onOption }: AttachButtonProps) {
+export function AttachButton({ options, mediaEnabled, hasVoiceDraft = false, onFiles, onOption, onPickPhotos }: AttachButtonProps) {
   const t = useT();
   const { columns } = useLayout();
   const [sheet, setSheet] = useState(false);
@@ -55,7 +57,8 @@ export function AttachButton({ options, mediaEnabled, hasVoiceDraft = false, onF
   const choose = (option: AttachmentOption) => {
     setSheet(false);
     // The system's picker needs the press itself, so it opens now; what other features open comes once the sheet is gone.
-    if (isPicker(option)) inputs.current[option]?.click();
+    if (option === "photosAndVideos" && onPickPhotos) onPickPhotos();
+    else if (isPicker(option)) inputs.current[option]?.click();
     else onOption(option);
   };
 

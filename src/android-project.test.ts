@@ -195,9 +195,18 @@ describe("components", () => {
 
   it("open once, from the launcher and from links, and not on televisions", () => {
     expect(attribute(activity, "launchMode")).toBe("singleTask");
-    const [launcher, ...links] = all(activity, "intent-filter");
+    const [launcher, ...others] = all(activity, "intent-filter");
     expect(names(launcher!, "action")).toEqual(["android.intent.action.MAIN"]);
     expect(names(launcher!, "category")).toEqual(["android.intent.category.LAUNCHER"]);
+    // And what other apps share, of any type (plugins/share/README.md).
+    const isShare = (filter: Element) => names(filter, "action")[0]?.startsWith("android.intent.action.SEND") ?? false;
+    const shares = others.filter(isShare);
+    expect(shares.map((share) => names(share, "action"))).toEqual([["android.intent.action.SEND"], ["android.intent.action.SEND_MULTIPLE"]]);
+    for (const share of shares) {
+      expect(names(share, "category")).toEqual(["android.intent.category.DEFAULT"]);
+      expect(all(share, "data").map((data) => attribute(data, "mimeType"))).toEqual(["*/*"]);
+    }
+    const links = others.filter((filter) => !isShare(filter));
     expect(links).toHaveLength(2);
     for (const link of links) {
       expect(names(link, "action")).toEqual(["android.intent.action.VIEW"]);

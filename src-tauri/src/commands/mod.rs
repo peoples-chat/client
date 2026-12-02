@@ -63,6 +63,7 @@ areas! {
     phone,
     polls,
     safety,
+    share,
     stickers,
     storage,
     subscriptions,

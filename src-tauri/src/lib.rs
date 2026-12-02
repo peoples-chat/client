@@ -47,6 +47,9 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_phone::init())
         .plugin(tauri_plugin_background::init())
+        .plugin(tauri_plugin_share::init())
+        .manage(plugins::share::PickedFiles::default())
+        .manage(plugins::share::IncomingShares::default())
         // Before the setup: a link that starts the app can come first.
         .manage(plugins::phone::OpenedLink::default())
         // Before the setup too: a tap can start the app.
@@ -69,6 +72,7 @@ pub fn run() {
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             plugins::notify::launch(app.handle());
+            plugins::share::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());

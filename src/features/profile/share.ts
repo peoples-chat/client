@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { initials, initialsSize } from "../../ui/Avatar";
 import { logoShapes } from "../../ui/Logo";
 import { toasts } from "../../ui";
+import { reportShare, type ShareResult } from "../share/shareOut";
 import { qrPath } from "./qrCode";
 import { profileLink } from "./rules";
 
@@ -20,7 +21,12 @@ export async function copyProfileLink(npub: string) {
   }
 }
 
-export async function shareProfileLink(npub: string) {
+/** `native`: the system's share sheet, where the app has one (Android's web view has no `navigator.share`). */
+export async function shareProfileLink(npub: string, native?: (text: string) => Promise<ShareResult>) {
+  if (native) {
+    reportShare(await native(profileLink(npub)));
+    return;
+  }
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ text: profileLink(npub) });

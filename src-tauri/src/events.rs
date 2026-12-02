@@ -17,6 +17,11 @@ pub struct AppFocusChanged {
 #[serde(rename_all = "camelCase")]
 pub struct LinkOpened {}
 
+/// Another app shared something with this one (Android). `takeIncomingShare` has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareReceived {}
+
 /// The app came or went, on a phone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
 #[serde(rename_all = "camelCase")]

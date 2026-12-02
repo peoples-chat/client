@@ -82,7 +82,9 @@ describe("the links that open the app", () => {
 
   it("are the decided schemes on both, and the web address on Android", () => {
     const manifest = new DOMParser().parseFromString(read("src-tauri/gen/android/app/src/main/AndroidManifest.xml"), "application/xml");
-    const data = [...manifest.getElementsByTagName("data")].map((element) =>
+    // A share's `data` names a type, not a link.
+    const linkData = [...manifest.getElementsByTagName("data")].filter((element) => !element.hasAttribute("android:mimeType"));
+    const data = linkData.map((element) =>
       ["scheme", "host", "pathPrefix"].map((name) => element.getAttribute(`android:${name}`)).filter(Boolean).join(" "),
     );
     expect(data).toEqual([...schemes, "https on.peoples.chat /npub1", "https on.peoples.chat /nprofile1"]);

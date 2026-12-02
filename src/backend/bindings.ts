@@ -748,6 +748,22 @@ export const commands = {
 	setUsageDiagnosticsConsent: (enabled: boolean, options?: InvokeOptions) => typedError<UsageDiagnosticsSettings, OpenError>(__TAURI_INVOKE("set_usage_diagnostics_consent", { enabled }, options)),
 	/**  What the exporters do. This app has no destination for them, whatever was answered. */
 	usageDiagnosticsStatus: (options?: InvokeOptions) => typedError<UsageDiagnosticsStatus, OpenError>(__TAURI_INVOKE("usage_diagnostics_status", undefined, options)),
+	/**  What the system offers: a share sheet and a photo picker on phones, neither on a desktop system. */
+	shareCapability: (options?: InvokeOptions) => __TAURI_INVOKE<ShareCapability>("share_capability", undefined, options),
+	/**  Opens the share sheet with text, files, or both, and answers when it is gone. The files must stay until then. */
+	shareOut: (request: ShareRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareOutcome>("share_out", { request }, options),
+	/**
+	 *  The system's picker of photos and videos, for at most `limit` (at least one). Each is copied into the app; release it
+	 *  with `releasePickedMedia` once it is in a draft or not wanted.
+	 */
+	pickMedia: (limit: number, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_media", { limit }, options)),
+	/**  Deletes a picked copy. False when it is none the picker gave, or was released already. */
+	releasePickedMedia: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("release_picked_media", { path }, options),
+	/**
+	 *  What another app shared and waits, once (Android). `shareReceived` says there is one. Its files are released as the
+	 *  picker's are.
+	 */
+	takeIncomingShare: (options?: InvokeOptions) => __TAURI_INVOKE<IncomingShare_Serialize | null>("take_incoming_share", undefined, options),
 	/**  Sends a sticker of a pack this device knows. `messageTags` are others, such as a reply's `e`. */
 	sendSticker: (scopeId: U64Text, groupIdHex: string, stickerRef: StickerRef, messageTags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_sticker", { scopeId, groupIdHex, stickerRef, messageTags }, options)),
 	/**  The packs this device knows, or only the installed ones; 50 when no limit is said. */
@@ -820,6 +836,7 @@ export const events = {
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
+	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
 };
 
 /* Constants */
@@ -3729,6 +3746,25 @@ export type HistoryNotice_Serialize = {
 	parkedAtMs: number | null,
 };
 
+/**  What another app shared (Android), for the page: its text, and its files as the picker gives them. */
+export type IncomingShare = IncomingShare_Serialize | IncomingShare_Deserialize;
+
+/**  What another app shared (Android), for the page: its text, and its files as the picker gives them. */
+export type IncomingShare_Deserialize = {
+	text?: string | null,
+	files: PickedMediaFile[],
+	/**  Shared, but not readable. */
+	failed: number,
+};
+
+/**  What another app shared (Android), for the page: its text, and its files as the picker gives them. */
+export type IncomingShare_Serialize = {
+	text: string | null,
+	files: PickedMediaFile[],
+	/**  Shared, but not readable. */
+	failed: number,
+};
+
 /**
  *  A picture for a new group. MDK encrypts it, and uses `sourceUrl` only when a member's app knows pictures at an address
  *  but no encrypted ones.
@@ -4870,6 +4906,19 @@ export type PersonProfile_Serialize = {
 /**  A phone's system. */
 export type PhoneSystem = "ios" | "android";
 
+export type PickOutcome = 
+/**  In the order picked; none when the user cancelled. `failed`: picked, but not readable. */
+{ type: "picked"; files: PickedMediaFile[]; failed: number } | { type: "unsupported" } | { type: "failed" };
+
+/**  A photo or video from the picker, copied into the app. `releasePickedMedia` deletes it. */
+export type PickedMediaFile = {
+	path: string,
+	fileName: string,
+	/**  Empty when the system did not say. */
+	mediaType: string,
+	byteCount: number,
+};
+
 export type PollOptionResult = {
 	id: string,
 	label: string,
@@ -5529,6 +5578,53 @@ export type SendSummary = {
 	messageIds: string[],
 	acceptDisposition: SendAcceptDisposition,
 	maintenanceDisposition: SendMaintenanceDisposition,
+};
+
+/**  What the system offers here. */
+export type ShareCapability = {
+	/**  The system's share sheet. */
+	share: boolean,
+	/**  The system's picker of photos and videos, which gives files instead of bytes. */
+	pickMedia: boolean,
+};
+
+export type ShareOutcome = 
+/**  The sheet is gone. `completed`: the user chose where it went (iOS); Android cannot say, and answers true. */
+{ type: "shared"; completed: boolean } | 
+/**  Android: no other app takes it. */
+{ type: "noTarget" } | 
+/**  No share sheet here, or nothing to see in the request. */
+{ type: "unsupported" } | 
+/**  The sheet did not open. */
+{ type: "failed" };
+
+/**  Another app shared something with this one (Android). `takeIncomingShare` has it. */
+export type ShareReceived = Record<string, never>;
+
+/**  What goes to the share sheet: text, files, or both. */
+export type ShareRequest = ShareRequest_Serialize | ShareRequest_Deserialize;
+
+/**  What goes to the share sheet: text, files, or both. */
+export type ShareRequest_Deserialize = {
+	text?: string | null,
+	files: SharedFile[],
+	/**  Android's chooser shows it; iOS's sheet has none. */
+	title: string,
+};
+
+/**  What goes to the share sheet: text, files, or both. */
+export type ShareRequest_Serialize = {
+	text: string | null,
+	files: SharedFile[],
+	/**  Android's chooser shows it; iOS's sheet has none. */
+	title: string,
+};
+
+/**  A file for the share sheet: an attachment's copy (`openAttachmentHandoff`), kept until the share answers. */
+export type SharedFile = {
+	path: string,
+	mediaType: string,
+	fileName: string,
 };
 
 /**  A chat with somebody. */

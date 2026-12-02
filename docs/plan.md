@@ -132,7 +132,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs #210 #211 #213
 - [x] **#257** QR scan, mobile deep links, biometric app lock, screen privacy
   <br>mobile, M; needs #210 #211 #242
-- [ ] **#258** Share out and photo picker plugin
+- [x] **#258** Share out and photo picker plugin
   <br>mobile, M; needs #211 #236
 
 ## Upkeep

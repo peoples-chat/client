@@ -71,6 +71,21 @@
                 <data android:scheme="marmot" />
                 <data android:scheme="nostr" />
             </intent-filter>
+            <!-- What other apps share, of any type: plugins/share/README.md. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
             <!-- On the web. Android opens the app by itself once the domain names it. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

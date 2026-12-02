@@ -51,6 +51,8 @@ tauri-plugin-phone = { path = "../plugins/phone" }
 tauri-plugin-background = { path = "../plugins/background" }
 # Only with the feature `push`: see docs/push.md.
 tauri-plugin-push = { path = "../plugins/push", optional = true }
+# The share sheet and the photo picker on phones: see plugins/share/README.md.
+tauri-plugin-share = { path = "../plugins/share" }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
