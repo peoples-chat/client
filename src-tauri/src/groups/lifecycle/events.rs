@@ -163,6 +163,16 @@ pub(crate) fn launch(app: &AppHandle) {
 
 /// Follows every runtime the app opens, one after the other.
 pub(crate) async fn follow(runtime: AppRuntime, tell: impl Fn(Told)) {
+    let hear = |event| {
+        if let Some(told) = told(event) {
+            tell(told);
+        }
+    };
+    follow_events(runtime, hear).await;
+}
+
+/// The same for what another area is told.
+pub(crate) async fn follow_events(runtime: AppRuntime, hear: impl Fn(MarmotAppEvent)) {
     let mut states = runtime.subscribe();
     loop {
         states.borrow_and_update();
@@ -173,9 +183,7 @@ pub(crate) async fn follow(runtime: AppRuntime, tell: impl Fn(Told)) {
             .map(|lease| lease.runtime.subscribe_events());
         if let Some(mut events) = events {
             while let Some(event) = events.recv().await {
-                if let Some(told) = told(event) {
-                    tell(told);
-                }
+                hear(event);
             }
         }
         if states.changed().await.is_err() {

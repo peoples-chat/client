@@ -90,6 +90,67 @@ export const commands = {
 	returnConversationWindowToLatest: (subId: U64Text, revision: ConversationWindowRevision, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("return_conversation_window_to_latest", { subId, revision, timeoutMs }, options)),
 	/**  Moves the window to a message, or refuses and stays when it is no longer there. */
 	jumpConversationWindowToMessage: (subId: U64Text, revision: ConversationWindowRevision, messageIdHex: string, timeoutMs: number, options?: InvokeOptions) => typedError<ConversationWindowRevision, CommandError>(__TAURI_INVOKE("jump_conversation_window_to_message", { subId, revision, messageIdHex, timeoutMs }, options)),
+	/**  Linking as this device shows it now. Read it again after `devicesChanged`. */
+	deviceLinkSnapshot: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("device_link_snapshot", { scopeId }, options)),
+	/**  The signed-in accounts, not just the active one, to which other devices ask to be linked. */
+	deviceLinkRequests: (options?: InvokeOptions) => typedError<DeviceLinkRequests[], OpenError>(__TAURI_INVOKE("device_link_requests", undefined, options)),
+	/**
+	 *  On a new device: asks a device that is signed in to link this one. One that is linked already moves to the other's
+	 *  group, and `moves` says how far that is.
+	 */
+	startDeviceLink: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("start_device_link", { scopeId }, options)),
+	/**
+	 *  Discards this device's copy of a device group it cannot catch up with, and publishes the key package a new link needs.
+	 *  Chats, messages and keys stay. The reset stands when publishing fails: read the snapshot again after an error.
+	 */
+	resetDeviceGroupForRepair: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("reset_device_group_for_repair", { scopeId }, options)),
+	/**  On the new device: both screens show the same emoji. */
+	confirmDeviceLinkMatch: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("confirm_device_link_match", { scopeId }, options)),
+	/**  On the new device: cancels the link, also when the emoji differ. */
+	cancelDeviceLink: (scopeId: U64Text, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("cancel_device_link", { scopeId }, options)),
+	/**  On a device that is signed in: links the one that asked. */
+	linkDevice: (scopeId: U64Text, promptId: string, choices: DeviceLinkChoices, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("link_device", { scopeId, promptId, choices }, options)),
+	/**  On a device that is signed in: not now. The sign-in stays listed. */
+	declineDeviceLink: (scopeId: U64Text, promptId: string, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("decline_device_link", { scopeId, promptId }, options)),
+	/**  Stops showing one of a move's old devices, on this device only. It neither links nor rejects it. */
+	dismissDeviceGroupMoveSibling: (scopeId: U64Text, moveId: string, slotIdHex: string, options?: InvokeOptions) => typedError<DeviceLinkSnapshot_Serialize, OpenError>(__TAURI_INVOKE("dismiss_device_group_move_sibling", { scopeId, moveId, slotIdHex }, options)),
+	/**  The account's own devices, this one first. Empty until this device is linked. */
+	linkedDevices: (scopeId: U64Text, options?: InvokeOptions) => typedError<LinkedDevice_Serialize[], OpenError>(__TAURI_INVOKE("linked_devices", { scopeId }, options)),
+	/**  Whether the other devices hold back this one's new key package. Warn then: after 30 days it cannot be added to chats. */
+	keyPackageRefreshOverdue: (scopeId: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("key_package_refresh_overdue", { scopeId }, options)),
+	/**  Names one of the devices, of at most 64 bytes. Blank takes its name away. */
+	renameLinkedDevice: (scopeId: U64Text, slotIdHex: string, label: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("rename_linked_device", { scopeId, slotIdHex, label }, options)),
+	updateLinkedDeviceSettings: (scopeId: U64Text, slotIdHex: string, settings: LinkedDeviceSettings_Deserialize, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("update_linked_device_settings", { scopeId, slotIdHex, settings }, options)),
+	/**
+	 *  Removes another of the devices from the account's chats. It is recorded at once, and done when the device group takes
+	 *  it: `removalPending` until then.
+	 */
+	removeLinkedDevice: (scopeId: U64Text, slotIdHex: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("remove_linked_device", { scopeId, slotIdHex }, options)),
+	/**  How many chats still hold a device the account no longer has. An admin there can remove it. No event says it changed. */
+	removedDeviceLeftoverChats: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("removed_device_leftover_chats", { scopeId }, options)),
+	/**  How many chats take no other device of the account. No event says it changed. */
+	chatsClosedToLinkedDevices: (scopeId: U64Text, options?: InvokeOptions) => typedError<number, OpenError>(__TAURI_INVOKE("chats_closed_to_linked_devices", { scopeId }, options)),
+	/**  The sign-ins this device does not know, the earliest first. */
+	unrecognizedSignIns: (scopeId: U64Text, options?: InvokeOptions) => typedError<UnrecognizedSignIn_Serialize[], OpenError>(__TAURI_INVOKE("unrecognized_sign_ins", { scopeId }, options)),
+	answerSignIn: (scopeId: U64Text, slotIdHex: string, response: SignInResponse, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("answer_sign_in", { scopeId, slotIdHex, response }, options)),
+	/**  Looks for new sign-ins now, and answers the list after that. Fails when no relay was reached. */
+	checkSignIns: (scopeId: U64Text, options?: InvokeOptions) => typedError<UnrecognizedSignIn_Serialize[], OpenError>(__TAURI_INVOKE("check_sign_ins", { scopeId }, options)),
+	/**
+	 *  Starts without the devices that were there before this one: each is answered not now. It rejects none, and one of them
+	 *  can still link this device.
+	 */
+	startFresh: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("start_fresh", { scopeId }, options)),
+	/**  Whether this device started fresh and is not linked since: only chats it is invited to from then on are here. */
+	startedFresh: (scopeId: U64Text, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("started_fresh", { scopeId }, options)),
+	/**  The chats whose history another device brings, or brought. */
+	chatHistoryImports: (scopeId: U64Text, options?: InvokeOptions) => typedError<ChatHistoryImport[], OpenError>(__TAURI_INVOKE("chat_history_imports", { scopeId }, options)),
+	/**
+	 *  What says that somebody else has the account's key, and was not dismissed here, the earliest first. Never tell the user
+	 *  that their devices stopped it.
+	 */
+	compromiseWarning: (scopeId: U64Text, options?: InvokeOptions) => typedError<CompromiseWarningItem_Serialize[], OpenError>(__TAURI_INVOKE("compromise_warning", { scopeId }, options)),
+	/**  Closes the warning on this device, until something new comes. */
+	dismissCompromiseWarning: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("dismiss_compromise_warning", { scopeId }, options)),
 	/**
 	 *  The sets this device knows, or only the installed ones in the order they were installed; 50 when no limit is said.
 	 *  `search` looks in titles, descriptions, authors and shortcodes.
@@ -724,6 +785,8 @@ export const events = {
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
+	deviceUnlinked: makeEvent<DeviceUnlinked, DeviceUnlinked>("device-unlinked"),
+	devicesChanged: makeEvent<DevicesChanged, DevicesChanged>("devices-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
@@ -1437,6 +1500,20 @@ export type ChatAttachmentUsage = {
 
 export type ChatConversationKind = "unknown" | "direct" | "group";
 
+export type ChatHistoryImport = {
+	groupIdHex: string,
+	state: ChatHistoryImportState,
+};
+
+/**  Where a chat's history from another device stands. */
+export type ChatHistoryImportState = 
+/**  It is on its way. `retrying`: an attempt failed, and MDK tries again. */
+{ type: "receiving"; retrying: boolean } | { type: "imported"; deviceSlotIdHex: string; 
+/**  Empty when the device has no name or is not linked any more: show "another device". */
+deviceLabel: string; 
+/**  In Unix seconds. */
+at: number };
+
 /**  Where the row the user is looking at is in the new window. `index` is its place in `order`. */
 export type ChatListAnchorOutcome = 
 /**  No anchor: the window starts at the top of the list. */
@@ -1914,6 +1991,35 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 /**  No such reaction here; nothing was published. After a refresh this may be treated as done. */
 { code: "ReactionNotFound" };
 
+/**  Something that says that somebody else has the account's key. */
+export type CompromiseWarningItem = CompromiseWarningItem_Serialize | CompromiseWarningItem_Deserialize;
+
+/**  Something that says that somebody else has the account's key. */
+export type CompromiseWarningItem_Deserialize = {
+	reason: CompromiseWarningReason,
+	slotIdHex: string,
+	/**  For `foreignOwnSlotKeyPackage`. */
+	keyPackageRefHex?: string | null,
+	/**  In Unix seconds. */
+	occurredAt: number,
+};
+
+/**  Something that says that somebody else has the account's key. */
+export type CompromiseWarningItem_Serialize = {
+	reason: CompromiseWarningReason,
+	slotIdHex: string,
+	/**  For `foreignOwnSlotKeyPackage`. */
+	keyPackageRefHex: string | null,
+	/**  In Unix seconds. */
+	occurredAt: number,
+};
+
+export type CompromiseWarningReason = 
+/**  A sign-in the user said was not them, on any device. */
+"rejectedSignIn" | 
+/**  A key package in this device's place that it did not make. It has replaced it. */
+"foreignOwnSlotKeyPackage";
+
 /**  One person's report of one message. */
 export type ContentReport = {
 	reportIdHex: string,
@@ -2330,6 +2436,158 @@ export type DefaultRelayLists = {
 
 /**  Who deleted a message. Means something only for a deleted one. */
 export type DeletionSource = "unknown" | "author" | "admin";
+
+/**  A device of the group this one moved from, to help the user recognize it. No reason to trust it. */
+export type DeviceGroupMoveSibling = {
+	slotIdHex: string,
+	label: string,
+	/**  The user is not asked whether its sign-in was them. */
+	questionSuppressed: boolean,
+};
+
+/**  How far this device's move to another device group is. Only `made` is done. */
+export type DeviceGroupMoveState = "waitingForWelcome" | "joining" | "made" | "failed";
+
+export type DeviceGroupMoveView = {
+	moveId: string,
+	state: DeviceGroupMoveState,
+	oldSiblings: DeviceGroupMoveSibling[],
+	/**  Slots that were rejected here and are devices in the group it moved to. */
+	overriddenRejectionSlots: string[],
+};
+
+/**  What the user chose for a device that is linked. Offer both settings on. */
+export type DeviceLinkChoices = {
+	/**  At most 64 bytes, and not blank. */
+	label: string,
+	/**  Adds it to the chats of the account's devices. */
+	addToAllChats: boolean,
+	/**  Brings it the history of those. */
+	bringHistory: boolean,
+};
+
+/**  One emoji of the code both screens show. */
+export type DeviceLinkEmoji = {
+	emoji: string,
+	/**  In English, for screen readers. Users compare the pictures. */
+	description: string,
+};
+
+/**  Why a link ended. */
+export type DeviceLinkEndReason = "cancelled" | 
+/**  The other device cancelled, or its user chose not now. */
+"cancelledElsewhere" | "codesDiffer" | 
+/**  The exchange failed a check, so the code cannot be trusted. */
+"verificationFailed" | "timedOut" | 
+/**  Another device of the account is linking the sign-in. */
+"answeredElsewhere" | 
+/**  The sign-in's client cannot join the device group. */
+"cannotLink" | 
+/**  The sign-in was rejected on one of the account's devices. */
+"rejected" | 
+/**  Both users confirmed, but the new device was not added. What was begun may still have to be cleaned up. */
+"linkFailed";
+
+/**  Another device's request to be linked. */
+export type DeviceLinkPrompt = DeviceLinkPrompt_Serialize | DeviceLinkPrompt_Deserialize;
+
+/**  Where another device's request to be linked stands. */
+export type DeviceLinkPromptState = 
+/**  The code is not there yet. */
+{ type: "preparing" } | 
+/**  Both screens show the code. */
+{ type: "comparing"; code: DeviceLinkEmoji[] } | 
+/**  Several devices asked at once, so none can be linked. */
+{ type: "competingRequests" } | 
+/**  This device answered too many requests. It tries again at `retryAt`, in Unix seconds. */
+{ type: "rateLimited"; retryAt: number } | 
+/**  The other client lacks what `missing` names. For diagnostics, not for the screen. */
+{ type: "cannotLink"; missing: string[] } | 
+/**  The account has 20 devices. */
+{ type: "tooManyDevices" } | 
+/**  The user chose to link it. It has up to an hour to confirm and join. */
+{ type: "linking" } | { type: "linked" } | 
+/**  Another device added it. A name that is not known is empty. */
+{ type: "addedElsewhere"; deviceLabel: string; addedByLabel: string } | { type: "ended"; reason: DeviceLinkEndReason };
+
+/**  Another device's request to be linked. */
+export type DeviceLinkPrompt_Deserialize = {
+	/**  What `linkDevice` and `declineDeviceLink` take. Of this run of the app only. */
+	promptId: string,
+	/**  The device's slot, once its key package was found. */
+	slotIdHex?: string | null,
+	requestedAt: number,
+	state: DeviceLinkPromptState,
+};
+
+/**  Another device's request to be linked. */
+export type DeviceLinkPrompt_Serialize = {
+	/**  What `linkDevice` and `declineDeviceLink` take. Of this run of the app only. */
+	promptId: string,
+	/**  The device's slot, once its key package was found. */
+	slotIdHex: string | null,
+	requestedAt: number,
+	state: DeviceLinkPromptState,
+};
+
+/**  A signed-in account to which other devices ask to be linked. */
+export type DeviceLinkRequests = {
+	accountIdHex: string,
+	/**  The prompts that wait for the user. Never empty. */
+	promptIds: string[],
+};
+
+/**  Linking as this device shows it. */
+export type DeviceLinkSnapshot = DeviceLinkSnapshot_Serialize | DeviceLinkSnapshot_Deserialize;
+
+/**  Linking as this device shows it. */
+export type DeviceLinkSnapshot_Deserialize = {
+	newDevice?: NewDeviceLinkState | null,
+	prompts: DeviceLinkPrompt_Deserialize[],
+	moves: DeviceGroupMoveView[],
+	/**  This device cannot catch up with the others: offer `resetDeviceGroupForRepair` and a new link. */
+	deviceGroupStalled: boolean,
+	chatProgress: LinkChatProgress[],
+};
+
+/**  Linking as this device shows it. */
+export type DeviceLinkSnapshot_Serialize = {
+	newDevice: NewDeviceLinkState | null,
+	prompts: DeviceLinkPrompt_Serialize[],
+	moves: DeviceGroupMoveView[],
+	/**  This device cannot catch up with the others: offer `resetDeviceGroupForRepair` and a new link. */
+	deviceGroupStalled: boolean,
+	chatProgress: LinkChatProgress[],
+};
+
+/**
+ *  Another device of the account removed this one. MDK has signed the account out here, for good, and the app has left
+ *  it.
+ */
+export type DeviceUnlinked = {
+	accountIdHex: string,
+};
+
+/**  Of any signed-in account. It may come without a visible change. */
+export type DevicesChanged = {
+	accountIdHex: string,
+	part: DevicesPart,
+};
+
+/**  What has to be read again, whole: no event says which device it is about. */
+export type DevicesPart = 
+/**  `deviceLinkSnapshot`, and `deviceLinkRequests`. */
+"link" | 
+/**  `linkedDevices`, and what is read with it. */
+"devices" | 
+/**  `unrecognizedSignIns`. */
+"signIns" | 
+/**  `compromiseWarning`. */
+"compromise" | 
+/**  `keyPackageRefreshOverdue`. */
+"keyPackage" | 
+/**  `chatHistoryImports`. */
+"historyImports";
 
 export type DiagnosticsExporterStatus = "disabled" | "consentRequired" | "unconfigured" | "unsupportedBuild" | "ready" | "configurationRejected";
 
@@ -3529,8 +3787,94 @@ export type KnownPerson_Serialize = {
 	pictureUrl: string | null,
 };
 
+/**  How many of the chats a linked device is to be added to are left. On the new device: those it has yet to join. */
+export type LinkChatProgress = {
+	slotIdHex: string,
+	onNewDevice: boolean,
+	total: number,
+	remaining: number,
+};
+
 /**  The system opened the app with a link. `takeOpenedLink` has it. */
 export type LinkOpened = Record<string, never>;
+
+/**  One of the account's own devices. Never another account's. Times are Unix seconds. */
+export type LinkedDevice = LinkedDevice_Serialize | LinkedDevice_Deserialize;
+
+/**  The settings of a device that change. What is absent stays. */
+export type LinkedDeviceSettings = LinkedDeviceSettings_Serialize | LinkedDeviceSettings_Deserialize;
+
+/**  The settings of a device that change. What is absent stays. */
+export type LinkedDeviceSettings_Deserialize = {
+	addToAllChats?: boolean | null,
+	bringHistory?: boolean | null,
+	keepWhileInactive?: boolean | null,
+};
+
+/**  The settings of a device that change. What is absent stays. */
+export type LinkedDeviceSettings_Serialize = {
+	addToAllChats: boolean | null,
+	bringHistory: boolean | null,
+	keepWhileInactive: boolean | null,
+};
+
+export type LinkedDeviceStatus = "active" | 
+/**  The other devices marked it. */
+"inactive" | 
+/**  It is signing out. */
+"leaving" | 
+/**  It moved to another device group. */
+"moved";
+
+/**  One of the account's own devices. Never another account's. Times are Unix seconds. */
+export type LinkedDevice_Deserialize = {
+	/**  What the commands about it take. */
+	slotIdHex: string,
+	isThisDevice: boolean,
+	/**  The name the user gave it. This, the client and the platform are empty until set. */
+	label: string,
+	client: string,
+	platform: string,
+	linkedAt: number,
+	/**  None for the first. */
+	linkedBySlotIdHex?: string | null,
+	status: LinkedDeviceStatus,
+	addToAllChats: boolean,
+	bringHistory: boolean,
+	/**  Inactivity never removes it. */
+	keepWhileInactive: boolean,
+	/**  None for this device, and until another was heard. */
+	lastActiveAt?: number | null,
+	/**  This device has not heard it for 30 days. `status` has what the devices agreed on. */
+	inactive: boolean,
+	/**  Removed here, and the others have not taken that yet. */
+	removalPending: boolean,
+};
+
+/**  One of the account's own devices. Never another account's. Times are Unix seconds. */
+export type LinkedDevice_Serialize = {
+	/**  What the commands about it take. */
+	slotIdHex: string,
+	isThisDevice: boolean,
+	/**  The name the user gave it. This, the client and the platform are empty until set. */
+	label: string,
+	client: string,
+	platform: string,
+	linkedAt: number,
+	/**  None for the first. */
+	linkedBySlotIdHex: string | null,
+	status: LinkedDeviceStatus,
+	addToAllChats: boolean,
+	bringHistory: boolean,
+	/**  Inactivity never removes it. */
+	keepWhileInactive: boolean,
+	/**  None for this device, and until another was heard. */
+	lastActiveAt: number | null,
+	/**  This device has not heard it for 30 days. `status` has what the devices agreed on. */
+	inactive: boolean,
+	/**  Removed here, and the others have not taken that yet. */
+	removalPending: boolean,
+};
 
 export type LocalCleanupReport = LocalCleanupReport_Serialize | LocalCleanupReport_Deserialize;
 
@@ -3843,6 +4187,17 @@ export type ModerationReportOutcome = {
 	reportId: string,
 	acceptDisposition: SendAcceptDisposition,
 };
+
+/**  This device's own link, as a new device. */
+export type NewDeviceLinkState = 
+/**  Nobody answered yet: the user opens the app on a device that is signed in. */
+{ type: "waitingForAnswer" } | 
+/**  Both screens show the code. */
+{ type: "comparing"; code: DeviceLinkEmoji[] } | 
+/**  Confirmed here; the other device's user has not yet. */
+{ type: "waitingForOtherDevice" } | 
+/**  Both confirmed. The other device is adding this one. */
+{ type: "joining" } | { type: "linked" } | { type: "ended"; reason: DeviceLinkEndReason };
 
 /**  Whether the address in a profile is that person's. */
 export type Nip05Verification = "verified" | 
@@ -4893,6 +5248,15 @@ export type SharedGroup_Serialize = {
 	isDirectMessage: boolean,
 };
 
+/**  The user's answer about a sign-in. */
+export type SignInResponse = 
+/**  Keeps it listed, without a question. */
+"notNow" | 
+/**  It was not the user. */
+"reject" | 
+/**  Ends a question another device answered. */
+"dismiss";
+
 /**  What signing out did. Failures are final: MDK does not try them again. */
 export type SignOutOutcome = SignOutOutcome_Serialize | SignOutOutcome_Deserialize;
 
@@ -5299,6 +5663,57 @@ export type TransferProgress_Serialize = {
 
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
 export type U64Text = string;
+
+/**  A sign-in of the account that this device does not know. Times are Unix seconds. */
+export type UnrecognizedSignIn = UnrecognizedSignIn_Serialize | UnrecognizedSignIn_Deserialize;
+
+export type UnrecognizedSignInState = 
+/**  Waiting for an answer. */
+"prompt" | 
+/**  Listed, without a question. */
+"notNow" | 
+/**  Another device linked it. `dismiss` ends the question here. */
+"linkedElsewhere" | 
+/**  Another device rejected it. `dismiss` ends the question here. */
+"rejectedElsewhere";
+
+/**  A sign-in of the account that this device does not know. Times are Unix seconds. */
+export type UnrecognizedSignIn_Deserialize = {
+	/**  What `answerSignIn` takes. */
+	slotIdHex: string,
+	/**  What it says it is; empty when it says nothing. */
+	client: string,
+	appearedAt: number,
+	lastSeenAt: number,
+	/**  It was there before this device: ask whether the user still has it, not whether it was them. */
+	beforeThisDevice: boolean,
+	/**  It stays listed after it signed out. */
+	signedIn: boolean,
+	state: UnrecognizedSignInState,
+	/**  For `linkedElsewhere`, when it is known. */
+	linkedBySlotIdHex?: string | null,
+	/**  A device this one linked is missing from the list. False says nothing. */
+	previouslyLinkedHere: boolean,
+};
+
+/**  A sign-in of the account that this device does not know. Times are Unix seconds. */
+export type UnrecognizedSignIn_Serialize = {
+	/**  What `answerSignIn` takes. */
+	slotIdHex: string,
+	/**  What it says it is; empty when it says nothing. */
+	client: string,
+	appearedAt: number,
+	lastSeenAt: number,
+	/**  It was there before this device: ask whether the user still has it, not whether it was them. */
+	beforeThisDevice: boolean,
+	/**  It stays listed after it signed out. */
+	signedIn: boolean,
+	state: UnrecognizedSignInState,
+	/**  For `linkedElsewhere`, when it is known. */
+	linkedBySlotIdHex: string | null,
+	/**  A device this one linked is missing from the list. False says nothing. */
+	previouslyLinkedHere: boolean,
+};
 
 /**  What a draft's attachments became on the media servers. The references stay in Rust, under `uploadId`. */
 export type UploadedAttachment = UploadedAttachment_Serialize | UploadedAttachment_Deserialize;

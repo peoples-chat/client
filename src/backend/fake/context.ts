@@ -6,6 +6,7 @@ import type { FakePhone } from "./areas/phone";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
+import type { FakeDevicesState } from "./devices";
 import type { FakeGroupState } from "./groups";
 import type { FakeNetworkState } from "./network";
 import type { FakeOnboardingState } from "./onboarding";
@@ -23,6 +24,7 @@ export interface FakeContext {
   subscriptions: FakeSubscriptionState;
   conversations: FakeConversationState;
   groups: FakeGroupState;
+  devices: FakeDevicesState;
   attachments: FakeAttachmentState;
   safety: FakeSafetyState;
   network: FakeNetworkState;

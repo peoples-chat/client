@@ -673,6 +673,43 @@ async fn an_unlinked_account_is_left_cannot_sign_in_and_can_be_removed() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_unlink_that_is_heard_leaves_that_account_only() {
+    let fixture = Fixture::new(&[]).await;
+    let alice = fixture.add("alice");
+    let bob = fixture.add("bob");
+    fixture.activate(&alice).await;
+    let leave = async |id: &str| {
+        fixture
+            .accounts
+            .leave_unlinked(&fixture.runtime, &fixture.session, id)
+            .await
+    };
+    fixture.unlink("bob");
+    leave(&bob).await;
+    assert_eq!(fixture.active().as_ref(), Some(&alice));
+    assert_eq!(fixture.take_notices(), ["2 accounts, 1 signed in"]);
+
+    // Without an active account nothing is chosen for the user.
+    fixture.session.deactivate().await;
+    leave(&bob).await;
+    assert_eq!(fixture.active(), None);
+    fixture.take_notices();
+
+    fixture.activate(&alice).await;
+    fixture.unlink("alice");
+    leave(&alice).await;
+    assert_eq!(fixture.active(), None);
+    assert_eq!(
+        fixture.take_notices(),
+        ["2 accounts, 0 signed in", "none active"]
+    );
+
+    fixture.runtime.shut_down().await;
+    leave(&alice).await;
+    assert!(fixture.take_notices().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn restoring_activates_the_preferred_account_and_then_keeps_the_active_one() {
     let fixture = Fixture::new(&[]).await;
     assert_eq!(fixture.restore(None).await, AccountNext::Onboarding);

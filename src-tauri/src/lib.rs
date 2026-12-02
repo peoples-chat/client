@@ -6,6 +6,7 @@ mod bindings;
 pub mod chats;
 mod commands;
 pub mod conversation;
+pub mod devices;
 pub mod emoji;
 pub mod error;
 mod events;
@@ -71,6 +72,7 @@ pub fn run() {
             push::leave_out(app.handle());
             mutations::sweep::launch(app.handle());
             groups::lifecycle::events::launch(app.handle());
+            devices::events::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {

@@ -393,6 +393,26 @@ impl Accounts {
         }
     }
 
+    /// MDK says that another device unlinked this account, and has signed it out. While the runtime is not open nothing is
+    /// done: the next `list` leaves it.
+    pub(crate) async fn leave_unlinked(
+        &self,
+        runtime: &AppRuntime,
+        session: &SessionState,
+        account_id_hex: &str,
+    ) {
+        let Ok(lease) = runtime.lease() else { return };
+        let Ok(list) = self.roster.reload(&lease).await else {
+            return;
+        };
+        let active = session.active_scope();
+        if active.is_some_and(|scope| scope.account().account_id_hex == account_id_hex) {
+            self.finish(session, &list).await;
+        } else {
+            (self.notify)(Notice::Accounts(list));
+        }
+    }
+
     /// Reads the list, and goes on from it. Call it while a `change` is held.
     pub(crate) async fn reconsider(
         &self,
@@ -525,6 +545,13 @@ fn choice(list: &AccountList) -> AccountNext {
 
 fn info(scope: &AccountScope) -> AccountScopeInfo {
     AccountScopeInfo::from(scope)
+}
+
+/// The accounts that are signed in, as they are now.
+pub(crate) async fn signed_in(open: &OpenRuntime) -> Result<Vec<AccountItem>, CommandError> {
+    let mut accounts = roster::read(open).await?;
+    accounts.retain(|account| !account.signed_out);
+    Ok(accounts)
 }
 
 /// The account with that label, hex id or `npub`, as it is now.

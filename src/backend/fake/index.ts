@@ -20,6 +20,7 @@ import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl, fakeGif
 import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
+import { createFakeDevices, type FakeDevices } from "./devices";
 import { type Gate, openGate } from "./gate";
 import { createFakeGroups, type FakeGroups } from "./groups";
 import { createFakeNetwork, type FakeNetwork } from "./network";
@@ -33,6 +34,7 @@ import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions
 export { fakeAccount } from "./accounts";
 export { fakePhone } from "./areas/phone";
 export { fail, ok } from "./context";
+export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
 export { fakePeople } from "./fixtures";
 export type { Gate } from "./gate";
 export { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep } from "./onboarding";
@@ -44,6 +46,7 @@ export interface FakeBackend
     FakeAttachments,
     FakeConversations,
     FakeGroups,
+    FakeDevices,
     FakeOnboarding,
     FakeSafety,
     FakeNetwork,
@@ -88,6 +91,7 @@ export function createFakeBackend(
   const subscriptions = createFakeSubscriptions(runtime);
   const accounts = createFakeAccounts(emit, subscriptions);
   const groups = createFakeGroups((updated) => emit("groupStateUpdated", updated));
+  const devices = createFakeDevices(emit, accounts, subscriptions);
   const conversations = createFakeConversations(subscriptions, groups);
   const attachments = createFakeAttachments(subscriptions, conversations);
   const onboarding = createFakeOnboarding(subscriptions);
@@ -122,6 +126,7 @@ export function createFakeBackend(
     subscriptions,
     conversations,
     groups,
+    devices,
     attachments,
     safety,
     network,
@@ -180,6 +185,8 @@ export function createFakeBackend(
     holdDownloads: attachments.holdDownloads,
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
+    setDevices: devices.setDevices,
+    hearUnlink: devices.hearUnlink,
     setOnboarding: onboarding.setOnboarding,
     setBlockedUsers: safety.setBlockedUsers,
     receiveReport: safety.receiveReport,

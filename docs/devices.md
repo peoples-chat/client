@@ -1,0 +1,80 @@
+# Linked devices
+
+`src-tauri/src/commands/devices.rs` has the commands, `src-tauri/src/devices/` their types and what watches. MDK owns all of
+it: the code, the account's device group, the sign-ins, the warning.
+
+| File | What it holds |
+| --- | --- |
+| `devices/mod.rs` | What crosses the boundary |
+| `devices/events.rs` | What MDK says about devices, and leaving an account that was unlinked |
+| `devices/requests.rs` | The requests to be linked, of every signed-in account |
+
+## Commands
+
+All but `deviceLinkRequests` take the scope's id. They fail with an `OpenError`.
+
+| Command | What it does |
+| --- | --- |
+| `deviceLinkSnapshot(scopeId)` | Linking as this device shows it: its own link, the requests of others, moves, progress |
+| `deviceLinkRequests()` | `[{ accountIdHex, promptIds }]`: the signed-in accounts with requests that wait for the user |
+| `startDeviceLink(scopeId)` | On a new device: asks to be linked. Publishes a key package first when MDK needs one |
+| `confirmDeviceLinkMatch(scopeId)` | On the new device: the emoji are the same |
+| `cancelDeviceLink(scopeId)` | On the new device: cancels, also when the emoji differ |
+| `linkDevice(scopeId, promptId, { label, addToAllChats, bringHistory })` | On a device that is signed in: links the one that asked |
+| `declineDeviceLink(scopeId, promptId)` | Not now. The sign-in stays listed |
+| `dismissDeviceGroupMoveSibling(scopeId, moveId, slotIdHex)` | Stops showing an old device of a move, here only |
+| `resetDeviceGroupForRepair(scopeId)` | When `deviceGroupStalled`: discards this device's copy and publishes a key package. Linking again is the user's next step |
+| `linkedDevices(scopeId)` | The account's devices, this one first. Empty until it is linked |
+| `renameLinkedDevice(scopeId, slotIdHex, label)` | At most 64 bytes; blank takes the name away. The device group answers before others see it |
+| `updateLinkedDeviceSettings(scopeId, slotIdHex, settings)` | `addToAllChats`, `bringHistory`, `keepWhileInactive`. What is absent stays |
+| `removeLinkedDevice(scopeId, slotIdHex)` | Removes another device. `removalPending` until the device group takes it |
+| `removedDeviceLeftoverChats(scopeId)` | How many chats still hold a device that was removed |
+| `chatsClosedToLinkedDevices(scopeId)` | How many chats take no other device |
+| `keyPackageRefreshOverdue(scopeId)` | Whether to warn that this device may soon not be added to chats |
+| `unrecognizedSignIns(scopeId)` | The sign-ins this device does not know, the earliest first |
+| `checkSignIns(scopeId)` | The same after looking now. Fails when no relay was reached |
+| `answerSignIn(scopeId, slotIdHex, response)` | `notNow`, `reject` (it was not the user), `dismiss` (another device answered) |
+| `startFresh(scopeId)`, `startedFresh(scopeId)` | Goes on without the devices that were there before; whether it did, and is not linked since |
+| `chatHistoryImports(scopeId)` | The chats whose history another device brings, or brought |
+| `compromiseWarning(scopeId)`, `dismissCompromiseWarning(scopeId)` | What says that somebody else has the key; closing that here |
+
+Reads do not bring a suspended runtime back, what the user does brings it back.
+
+## Events
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `devicesChanged` | `{ accountIdHex, part }` | Read `part` again: `link`, `devices`, `signIns`, `compromise`, `keyPackage` or `historyImports` |
+| `deviceUnlinked` | `{ accountIdHex }` | Another device removed this one. The account is signed out for good, and was left before this comes |
+
+Both are of any account. `devicesChanged` names no device, comes for every part when an account goes online, and can come
+without a visible change. Listen before the first read.
+
+## Rules
+
+- Show what is read after a command, not what the command answered: an event may have brought something newer.
+- A read that fails says nothing. Keep what was shown.
+- `removedDeviceLeftoverChats`, `chatsClosedToLinkedDevices` and `startedFresh` have no event: read them with the devices.
+- Read `deviceLinkRequests` when the app starts, after `accountsChanged`, and after `devicesChanged` with `link`. An account
+  that cannot be read keeps the requests it had. Its requests are compared and answered in its own scope: switch to it.
+- A prompt's id is of this run of the app. MDK keeps a finished one listed, but not a declined one.
+- Offer both choices of `linkDevice` on. Names are trimmed here.
+- An event of an unlink comes once. Afterwards `unlinked` in the account list says it ([accounts.md](accounts.md)): remind the
+  user of it at each start. `removeAccount` is what is left to do.
+- `beforeThisDevice`: ask whether the user still has that device, not whether it was them.
+- Never say that the account's devices stopped whoever `compromiseWarning` is about.
+
+## Refusals
+
+MDK's refusals are `Runtime` with `device group refused: <reason>`. `deviceGroupRefusal(error)` gives the reason and
+`userFacingError` the text (`src/i18n/userFacingError.ts`). `device_group_busy` passes: try again later.
+
+## Privacy
+
+Types with ids, names or the code have a `Debug` that shows their name only, and nothing here is logged.
+
+## The fake
+
+`setDevices(accountIdHex, change)` sets what an account's devices are and emits `devicesChanged`; `hearUnlink(accountIdHex)`
+unlinks this device as MDK tells it. `fakeLinkedDevice`, `fakeSignIn` and `fakeLinkCode` make the parts. Nobody answers a link
+on their own: tests say when it goes on.
