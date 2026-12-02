@@ -37,7 +37,7 @@ const versions = {
   documentedNode: () => /\[Node\]\(https:\/\/nodejs\.org\) (\d+) or later/.exec(read("docs/development.md"))?.[1],
   java: () => [
     ...[...read("docs/release/README.md").matchAll(/Temurin (\d+)/g)].map((match) => match[1]),
-    ...[...read("docs/release/build.yml").matchAll(/Temurin (\d+)|JAVA_HOME_(\d+)_/g)].map((match) => match[1] ?? match[2]),
+    ...[...read(".github/workflows/build.yml").matchAll(/Temurin (\d+)|JAVA_HOME_(\d+)_/g)].map((match) => match[1] ?? match[2]),
   ],
   oldestJava: () => ["docs/development.md", "src-tauri/gen/android/README.md", "scripts/dev.ts"].map((file) => /JDK (\d+) or later/.exec(read(file))?.[1]),
 };

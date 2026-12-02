@@ -242,13 +242,13 @@ describe("build", () => {
   it("uses the NDK the release workflow installs, 29", () => {
     const ndk = /ndkVersion = "(.+)"/.exec(gradle)?.[1];
     expect(ndk).toMatch(/^29\./);
-    const workflow = read("docs/release/build.yml");
+    const workflow = read(".github/workflows/build.yml");
     expect([...workflow.matchAll(/ndk[;/](\d[\d.]+)/g)].map(([, version]) => version)).toEqual([ndk, ndk]);
     expect(read(`${android}/README.md`)).toContain(`ndk/${ndk}`);
   });
 
   it("builds the committed project: nothing replaces it", () => {
-    expect(read("docs/release/build.yml")).not.toMatch(/android init|rm -rf src-tauri\/gen/);
+    expect(read(".github/workflows/build.yml")).not.toMatch(/android init|rm -rf src-tauri\/gen/);
     const ignored = execFileSync("git", ["ls-files", "-ci", "--exclude-standard", "--", android], { encoding: "utf8" });
     expect(ignored).toBe("");
   });

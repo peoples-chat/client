@@ -4,8 +4,8 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 
 | File | Goes to |
 | --- | --- |
-| [build.yml](build.yml) | `.github/workflows/build.yml` |
-| [release-skill.md](release-skill.md) | `.claude/skills/release/SKILL.md` |
+| [.github/workflows/build.yml](../../.github/workflows/build.yml) | installed |
+| [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
@@ -94,7 +94,7 @@ They build on their own system; [desktop.md](desktop.md) says how, with the pack
 | Keys | A Secret Service (GNOME Keyring, KWallet, KeePassXC) when the app runs | The system's credential store, nothing to install |
 
 The `--config` removes the dev server's address, which Tauri would otherwise build into the app with the rest of
-`tauri.conf.json`; every release build in [build.yml](build.yml) has it. Unsigned: SmartScreen warns on Windows. The `build-desktop` job of [build.yml](build.yml) runs the same on GitHub's runners.
+`tauri.conf.json`; every release build in [build.yml](../../.github/workflows/build.yml) has it. Unsigned: SmartScreen warns on Windows. The `build-desktop` job of [build.yml](../../.github/workflows/build.yml) runs the same on GitHub's runners.
 
 ## The version
 

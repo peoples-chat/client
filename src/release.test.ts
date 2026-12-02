@@ -1,6 +1,6 @@
 // @vitest-environment node
 // SPDX-License-Identifier: AGPL-3.0-only
-// The version script, the release workflow (docs/release/build.yml) and its helper scripts.
+// The version script, the release workflow (.github/workflows/build.yml) and its helper scripts.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -97,7 +97,7 @@ interface Workflow {
 }
 
 describe("build.yml", () => {
-  const source = read("docs/release/build.yml");
+  const source = read(".github/workflows/build.yml");
   const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
@@ -231,7 +231,7 @@ describe("build.yml", () => {
 });
 
 it("the release skill asks before it commits, pushes or tags, and uses the version script", () => {
-  const skill = read("docs/release/release-skill.md");
+  const skill = read(".claude/skills/release/SKILL.md");
   expect(skill).toMatch(/^---\nname: release\n/);
   for (const text of ["npm run version", "CHANGELOG.md", "RELEASE_NOTES.txt", "noise-migration"]) expect(skill).toContain(text);
   // A question stands between the preparation and each push.

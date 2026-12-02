@@ -1,4 +1,4 @@
-# Build and release. A proposal: the foreman installs it as .github/workflows/build.yml.
+# Build and release (installed 2026-12-02, Brian's go).
 #
 # Follows .github/workflows/build.yml of eddie.chat (https://github.com/eddiechat/client), MIT, copyright its authors.
 # Differences, secrets and variables: docs/release/README.md. Checked by src/release.test.ts.

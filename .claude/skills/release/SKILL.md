@@ -3,8 +3,7 @@ name: release
 description: Create a new release by bumping the version, generating a changelog, and pushing a version tag
 ---
 
-<!-- Follows the release skill of eddie.chat (https://github.com/eddiechat/client), MIT, copyright its authors.
-A proposal: the foreman installs it as .claude/skills/release/SKILL.md. -->
+<!-- Follows the release skill of eddie.chat (https://github.com/eddiechat/client), MIT, copyright its authors. -->
 
 # Release Skill
 

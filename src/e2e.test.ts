@@ -155,7 +155,7 @@ describe("the bridge in builds", () => {
   });
 
   it("is turned on only by the end-to-end tests", () => {
-    const builds = ["scripts/dev.ts", "scripts/cargo.sh", "docs/release/build.yml", "docs/release/desktop-builds.yml", "src-tauri/tauri.conf.json"];
+    const builds = ["scripts/dev.ts", "scripts/cargo.sh", ".github/workflows/build.yml", "docs/release/desktop-builds.yml", "src-tauri/tauri.conf.json"];
     for (const file of builds) expect([file, /features[ =,"']+e2e|--features e2e/.test(read(file))]).toEqual([file, false]);
     expect(read("scripts/test-e2e.ts")).toContain('"--features", "e2e"');
   });

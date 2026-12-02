@@ -167,7 +167,7 @@ describe("no dev server in a release build", () => {
   });
 
   it("leaves it out of every release build of the CI workflow too, and only debug builds keep it", () => {
-    const builds = read("docs/release/build.yml").split("\n").filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
+    const builds = read(".github/workflows/build.yml").split("\n").filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
     expect(builds.length).toBe(6);
     for (const line of builds) {
       const patched = line.includes(`--config '${JSON.stringify(NO_DEV_URL)}'`);
