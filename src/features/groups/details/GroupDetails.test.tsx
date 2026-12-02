@@ -147,6 +147,60 @@ describe("opening", () => {
 });
 
 describe("members", () => {
+  it("count one fewer once the leave of who declined the invitation is committed, with the details open", async () => {
+    await show(neighbours);
+    const shown = within(await details());
+    expect(shown.getByText("Group · 4 members")).toBeTruthy();
+    expect(row(dani)).toBeTruthy();
+    // Dani declined: MDK commits the leave that the decline published, and the account's group no longer has them.
+    act(() => backend.commitLeave(self.accountIdHex, neighbours, dani.accountIdHex));
+    await waitFor(() => expect(shown.getByText("Group · 3 members")).toBeTruthy());
+    expect(within(screen.getByTestId("group-members")).getByText("3 members")).toBeTruthy();
+    expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull();
+    // The conversation's header, from the window, counts as MDK does.
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toContain("3 members"));
+  });
+
+  it("are named as the conversation names them when the details have no name: this device's profile, then the relays', then the key", async () => {
+    const nameless = new Set([bo.accountIdHex, cy.accountIdHex, dani.accountIdHex]);
+    const asked: string[] = [];
+    await show(neighbours, {
+      snapshot: (real) => async (scopeId, id) => {
+        const answer = await real(scopeId, id);
+        if (answer.status !== "ok") return answer;
+        const { details: read } = answer.data;
+        const members = read.members.map((member) =>
+          nameless.has(member.memberIdHex) ? { ...member, displayName: null } : member,
+        );
+        return { status: "ok", data: { ...answer.data, details: { ...read, members } } };
+      },
+      prepare: (fake) => {
+        const local = fake.commands.personProfile;
+        const relays = fake.commands.refreshProfile;
+        const bare = async (ref: string) => {
+          const answer = await local(ref);
+          return answer.status === "ok" ? { ...answer, data: { ...answer.data, displayName: null, profile: null } } : answer;
+        };
+        // Bo is known on this device; Cy only on the relays; Dani nowhere.
+        fake.commands.personProfile = async (ref) => (ref === bo.accountIdHex ? local(ref) : bare(ref));
+        fake.commands.refreshProfile = async (ref) => {
+          asked.push(ref);
+          if (ref !== cy.accountIdHex) return bare(ref);
+          const answer = await relays(ref);
+          return answer.status === "ok" ? { ...answer, data: { ...answer.data, displayName: "Cy From Relays" } } : answer;
+        };
+      },
+    });
+    await details();
+    const boName = await backend.commands.personProfile(bo.accountIdHex);
+    if (boName.status !== "ok" || !boName.data.displayName) throw new Error("Bo has no name in the fake");
+    await waitFor(() => expect(row(bo).textContent).toContain(boName.data.displayName));
+    await waitFor(() => expect(row(cy).textContent).toContain("Cy From Relays"));
+    expect(row(dani).textContent).toMatch(/npub1\w+…\w+/);
+    // Only who this device knew nothing of was asked of the relays, and only once.
+    await waitFor(() => expect(asked.sort()).toEqual([cy.accountIdHex, dani.accountIdHex].sort()));
+  });
+
   it("have the picture the conversation or their direct chat shows, and initials without one", async () => {
     await show(neighbours);
     await details();

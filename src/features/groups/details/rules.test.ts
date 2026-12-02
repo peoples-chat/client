@@ -86,6 +86,15 @@ describe("members", () => {
     expect(memberName({ memberIdHex: "a".repeat(64), displayName: "b".repeat(64), npub })).toBe("npub1qyf…un6hhm");
     expect(memberName({ memberIdHex: "a".repeat(64), displayName: null, npub })).toMatch(/^npub1qyf.*…/);
   });
+
+  it("falls back to the name this device knows before the npub, after the directory's", () => {
+    const npub = "npub1qyfnnuy0ycpl8c3q4jg2mqcgc7ce0kxxlvvwrjy5fs8vvxhj9snsun6hhm";
+    const known = new Map([["a".repeat(64), "Alice"]]);
+    const member = { memberIdHex: "A".repeat(64), npub };
+    expect(memberName({ ...member, displayName: null }, known)).toBe("Alice");
+    expect(memberName({ ...member, displayName: "Bo" }, known)).toBe("Bo");
+    expect(memberName({ ...member, displayName: null }, new Map([["a".repeat(64), "c".repeat(64)]]))).toBe("npub1qyf…un6hhm");
+  });
 });
 
 const action = (more: Partial<GroupMemberActionState>): GroupMemberActionState => ({

@@ -53,6 +53,8 @@ interface Window {
   shown: Shown;
   /** What the front end was sent last: an update that waited goes out as the change from it. */
   sent: ConversationMessage[];
+  /** How many members the header counted when the window was read last. */
+  members?: number;
 }
 
 const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
@@ -75,7 +77,7 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     const group = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex);
     return {
       revision: { generation: window.generation, sequence: String(window.sequence) },
-      header: headerOf(known, live, group ? managementOf(group, window.accountIdHex) : null),
+      header: headerOf(known, live, group ? managementOf(group, window.accountIdHex) : null, group?.memberIds.length),
       order,
       upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
       removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),
@@ -107,7 +109,11 @@ export const conversation = (({ subscriptions, runtime, conversations, groups }:
     if (shown === null) return;
     const moved = JSON.stringify(position) !== JSON.stringify(window.position);
     window.position = retained(position, shown);
-    if (!commanded && JSON.stringify(shown) === JSON.stringify(before)) return;
+    // The header counts the members: a committed leave changes it, with no message.
+    const members = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex)?.memberIds.length;
+    const recounted = window.members !== undefined && members !== window.members;
+    window.members = members;
+    if (!commanded && !recounted && JSON.stringify(shown) === JSON.stringify(before)) return;
     window.shown = shown;
     window.sequence += 1;
     if (moved) window.viewport = window.sequence;

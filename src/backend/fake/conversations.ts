@@ -564,18 +564,22 @@ export function identitiesOf(messages: ConversationMessage[]): ConversationIdent
     }));
 }
 
-/** The header, before the group's live state is there and after. Who is an admin is known after. */
+/**
+ * The header, before the group's live state is there and after. Who is an admin is known after. `memberCount`: the
+ * group's roster, as MDK counts it with the account in it; without one, a direct chat's two or a group's four.
+ */
 export function headerOf(
   { row, presentation }: FakeConversation,
   live: boolean,
   management: GroupManagementState | null,
+  memberCount?: number,
 ): ConversationHeader {
   const left = isLeft(row);
   const admin = live && !left ? management : null;
   const usable = live && !left && !row.pendingConfirmation;
   return {
     selected: presentation,
-    memberCount: presentation.peerId ? 2 : 4,
+    memberCount: memberCount ?? (presentation.peerId ? 2 : 4),
     archived: row.archived,
     epoch: live ? "1" : null,
     lifecycle: live ? row.lifecycleState : "recovering",

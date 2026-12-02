@@ -103,6 +103,39 @@ test("many members: search and See all", async ({ page }, testInfo) => {
   await shot(page, "members-no-match", testInfo);
 });
 
+test("members named as the timeline names them, and one fewer after a decline (#972)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/972/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await open(page, neighbours, "names=none");
+  await expect(page.getByTestId("group-details-name")).toHaveText("Neighbours");
+  // The details had no names: each is found on this device, none is a key.
+  for (const person of [bo, cy, dani]) {
+    const name = await page.evaluate(
+      async (id) => {
+        const answer = await (window as unknown as { fake: { commands: { personProfile(id: string): Promise<{ status: string; data?: { displayName?: string | null } }> } } }).fake.commands.personProfile(id);
+        return answer.data?.displayName ?? null;
+      },
+      person.accountIdHex,
+    );
+    expect(name).not.toBeNull();
+    await expect(member(page, person)).toContainText(name ?? "");
+  }
+  await expect(details(page)).toContainText("Group · 4 members");
+  await fits(page);
+  await evidence("details-names");
+  // Dani declined: the leave is committed, and the details count three.
+  await page.evaluate(
+    ({ account, group, leaver }) =>
+      (window as unknown as { fake: { commitLeave(a: string, g: string, m: string): void } }).fake.commitLeave(account, group, leaver),
+    { account: self.accountIdHex, group: neighbours, leaver: dani.accountIdHex },
+  );
+  await expect(details(page)).toContainText("Group · 3 members");
+  await expect(member(page, dani)).toHaveCount(0);
+  if (isDesktop(testInfo)) await expect(page.getByTestId("chat-secondary")).toContainText("3 members");
+  await fits(page);
+  await evidence("details-after-decline");
+});
+
 test("loading and failing", async ({ page }, testInfo) => {
   await open(page, neighbours, "hold=groupConversationSnapshot");
   await expect(page.getByTestId("details").getByTestId("loading-state")).toBeVisible();

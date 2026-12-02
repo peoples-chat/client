@@ -53,6 +53,9 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
     await sheet.getByTestId("group-name").fill("Bakers");
     await sheet.getByTestId("create-group").click();
     await expect(sheet).toHaveCount(0);
+    // The count has the account itself in it: Carol is a member from the invitation on.
+    await expect(alice.page.getByTestId("chat-title")).toHaveText("Bakers");
+    await expect(alice.page.getByTestId("chat-secondary")).toContainText("2 members");
 
     await expect(chatRow(carol.page, "Bakers")).toBeVisible();
     await chatRow(carol.page, "Bakers").click();
@@ -62,14 +65,19 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
     await carol.shot("requests-4-declined");
   });
 
-  await test.step("a decline is Carol's own: Alice's app still counts her, and nothing reaches Carol", async () => {
-    // MDK publishes nothing for a declined welcome (docs/e2e.md): Carol is a member of the group's MLS state until an
-    // admin removes her.
+  await test.step("a decline is a leave: Alice's app no longer counts Carol, and nothing reaches Carol", async () => {
+    // Declining publishes Carol's leave, which Alice's app commits by itself (MDK's auto-committer), as in White Noise.
     await expect(alice.page.getByTestId("chat-title")).toHaveText("Bakers");
     await expect(alice.page.getByTestId("chat-secondary")).toContainText("1 member");
     await send(alice, "Anyone baking?");
     await expect(chatRow(carol.page, "Bakers")).toHaveCount(0);
     await alice.shot("requests-4-declined");
+    // The group's details, too: Alice alone.
+    await alice.page.getByTestId("open-group-details").click();
+    const details = alice.page.getByTestId("group-details");
+    await expect(details).toContainText("Group · 1 member");
+    await expect(details.getByTestId("group-members").locator('[data-testid^="member-"]')).toHaveCount(1);
+    await alice.shot("requests-4-declined-details");
   });
 
   await test.step("the group Bob accepted is untouched", async () => {

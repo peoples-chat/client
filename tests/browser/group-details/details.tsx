@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app's own screens, for the tests of a group's details. Besides what fakeBackendFromUrl takes:
 //   ?members=many   the groups have eight more members, for the search and See all
+//   ?names=none     the group's details name no member: the screen finds the names itself
 // Tests reach the fake back end as `window.fake`.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -37,6 +38,17 @@ if (params.get("members") === "many") {
     if (answer.status !== "ok") return answer;
     const { details } = answer.data;
     return { status: "ok", data: { ...answer.data, details: { ...details, members: [...details.members, ...many] } } };
+  };
+}
+
+if (params.get("names") === "none") {
+  const real = backend.commands.groupConversationSnapshot;
+  backend.commands.groupConversationSnapshot = async (scopeId, groupIdHex) => {
+    const answer = await real(scopeId, groupIdHex);
+    if (answer.status !== "ok") return answer;
+    const { details } = answer.data;
+    const members = details.members.map((member) => (member.isSelf ? member : { ...member, displayName: null }));
+    return { status: "ok", data: { ...answer.data, details: { ...details, members } } };
   };
 }
 

@@ -26,9 +26,18 @@ import { advisoryDeclinedMessage, GroupChangeAdvisoryDeclined } from "../lifecyc
 /** So many are shown before See all. */
 export const previewCount = 6;
 
-/** What a member is called: the directory's name, then what the account calls them, then a short key. */
-export function memberName(member: Pick<GroupMemberDetails, "displayName" | "npub" | "memberIdHex">): string {
-  const name = usableName(member.displayName, nicknameOf(member.memberIdHex.toLowerCase()));
+type Named = Pick<GroupMemberDetails, "displayName" | "npub" | "memberIdHex">;
+
+/** The name the group's details have, or what the account calls them; null when neither is known. */
+export const ownName = (member: Pick<GroupMemberDetails, "displayName" | "memberIdHex">) =>
+  usableName(member.displayName, nicknameOf(member.memberIdHex.toLowerCase()));
+
+/**
+ * What a member is called: the directory's name, then what the account calls them, then the profile this device knows
+ * (`known`, by lowercase id), then a short key.
+ */
+export function memberName(member: Named, known?: ReadonlyMap<string, string>): string {
+  const name = ownName(member) ?? usableName(known?.get(member.memberIdHex.toLowerCase()));
   return personLines(name, member.npub).title;
 }
 

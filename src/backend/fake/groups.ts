@@ -104,6 +104,11 @@ export interface FakeGroups {
   setGroupLifecycle(accountIdHex: string, groupIdHex: string, change: Partial<FakeGroupLifecycle>): void;
   /** The groups of an account that could not be opened, and whether a retry opens one. */
   setQuarantinedGroups(accountIdHex: string, groups: (QuarantinedGroup & { recovers?: boolean })[]): void;
+  /**
+   * Another member's leave reaches an account's group as a commit, as MDK makes one by itself for somebody who declined
+   * the invitation: they are no longer a member, the epoch moves, and the front end is told the group's new state.
+   */
+  commitLeave(accountIdHex: string, groupIdHex: string, memberIdHex: string): void;
 }
 
 export interface FakeGroupState extends FakeGroups {
@@ -172,6 +177,17 @@ export function createFakeGroups(
       emitUpdated({ accountIdHex, groupIdHex });
     },
     setQuarantinedGroups: (accountIdHex, groups) => void quarantined.set(accountIdHex, groups),
+    commitLeave(accountIdHex, groupIdHex, memberIdHex) {
+      const group = of(accountIdHex).find((known) => known.groupIdHex === groupIdHex);
+      if (!group) throw new Error("the account has no such group");
+      const others = (ids: string[]) => ids.filter((id) => id !== memberIdHex);
+      state.change(accountIdHex, groupIdHex, {
+        memberIds: others(group.memberIds),
+        adminIds: others(group.adminIds),
+        epoch: group.epoch + 1,
+      });
+      emitUpdated({ accountIdHex, groupIdHex });
+    },
     quarantined: (accountIdHex) => quarantined.get(accountIdHex) ?? [],
     remove(accountIdHex, groupIdHex) {
       accounts.set(

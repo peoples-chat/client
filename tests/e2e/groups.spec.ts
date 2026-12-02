@@ -138,6 +138,8 @@ test("a group: disappearing messages, and the group is ended for everyone", asyn
     await expect(bob.page.getByTestId("chat-timer")).toBeVisible();
     await openDetails(bob);
     await expect(bob.page.getByTestId("group-details-timer")).toContainText("30 seconds");
+    // Alice by her name, as the timeline calls her, not by her key.
+    await expect(member(bob, "Alice")).toBeVisible();
     await bob.shot("groups-7-timer");
   });
 

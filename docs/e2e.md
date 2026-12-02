@@ -114,8 +114,8 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 - Two messages in the same second came out of order: the chat list's preview kept the older one, and once (run 1 of #923's
   last series) the sender's own timeline put the newer above both older messages and the other app's unread count did not
   grow. Fixed in #970 (see "Bugs found"); `send` in `steps.ts` no longer waits for a new second.
-- A declined invitation is the invitee's own: MDK publishes nothing for it, so the inviter's app still counts the invitee
-  as a member until an admin removes them.
+- A declined invitation is a leave: the decline publishes the invitee's leave, and the inviter's app commits it by itself
+  (MDK's auto-committer, for any member but an admin), so the inviter's app counts the invitee no longer (#972).
 - A group's member count has the account itself in it: alone in a group, the header says "1 member".
 - A direct chat whose every message came from somebody now blocked says "No messages yet" in the list, not "You blocked
   this user", as White Noise's `ChatRow.previewPresentation` does.
@@ -148,7 +148,8 @@ whole set should take about 10 minutes; run `npm run test:e2e` three times when 
 | macOS slowed the hidden apps down (App Nap) until each call took seconds. | Fixed in the harness: the apps start with `-NSAppSleepDisabled YES`, and their web view is never throttled (`e2e.rs`), both tested. |
 | Two messages sent in the same second could come out of order: the chat list's preview kept the older one; once the sender's timeline showed the newer above both older ones, and the other app's unread count stayed at 1 (`chats.spec.ts`). | Fixed in #970: message times are whole seconds, and MDK orders the messages of one second by their event id. An account's sends to a group now never share a second (`messages/order.rs`, see [messages.md](messages.md)), tested in `order_tests.rs` and `messages_sent_at_once_keep_their_order_on_both_sides`. `chats.spec.ts` sends two at once and checks their order in both apps. |
 | For the foreman: a newly linked device calls the other person of a direct chat it brought "Unknown user" in its list, though their profile is on the relay. | Not fixed here: which lookup of profiles should cover chats a link brings was not traced. `devices.spec.ts` finds the row by its id. |
-| For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not fixed here: MDK sends nothing on a decline; whether it should is a protocol question. |
+| For the foreman: a declined group invitation leaves the invitee in the inviter's member list. | Not a bug in the count (#972): the decline is a leave that the inviter's app commits, and `requests.spec.ts` now sees the header go from 2 members to 1 and the details list Alice alone. The details now also read the group again on `groupStateUpdated`, as White Noise's do. |
+| A group's details named a member by their key where the timeline had their name (`groups-7-timer-bob.png`): MDK's group snapshot can have no name where the timeline's identities have one (they read the directory differently). | Fixed (#972): the details look the member up as White Noise's `GroupMemberDetailsPresentation.displayName` does (this device's profile, then once from the relays, then the key); `groups.spec.ts` checks Bob sees Alice by name. |
 
 ## Not covered
 

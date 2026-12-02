@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useApp } from "../../../app/context";
 import type { GroupConversationSnapshot, GroupMemberDetails } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
+import { useBackendEvent } from "../../../backend/hooks";
 import { avatarSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { DetailsHeader } from "../../../shell/headers";
@@ -50,11 +51,13 @@ import {
   memberActions,
   memberName,
   orderedMembers,
+  ownName,
   previewCount,
   showsSelfDemote,
   timerLabel,
   visibleMembers,
 } from "./rules";
+import { useKnownNames } from "./useKnownNames";
 import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
 import { SharedMediaSection } from "../../search/SharedMediaSection";
 import { TimerSheet } from "./TimerSheet";
@@ -114,6 +117,11 @@ function Details({ scope, groupIdHex, ...links }: { scope: ChatScope; groupIdHex
   useEffect(() => {
     if (chat) void refresh();
   }, [chat, refresh]);
+  // And when MDK tells of the group's new state, as a member's committed leave (applyGroupUpdate, refreshMembers): one
+  // who declined the invitation is no longer counted.
+  useBackendEvent("groupStateUpdated", (event) => {
+    if (event.accountIdHex === scope.accountIdHex && event.groupIdHex === groupIdHex) void refresh();
+  });
 
   const { state } = model;
   if (state.status === "loading") return <LoadingState />;
@@ -325,8 +333,13 @@ function Members({
   const { members } = snapshot.details;
   const management = snapshot.managementState;
   void nicknames;
-  const ordered = orderedMembers(members, memberName);
-  const filtered = filteredMembers(ordered, query, memberName);
+  // Those the group's details name nothing for are looked up as the conversation looks up who wrote.
+  const known = useKnownNames(
+    members.filter((member) => !member.isSelf && ownName(member) === null).map((member) => member.memberIdHex),
+  );
+  const nameOf = (member: GroupMemberDetails) => memberName(member, known);
+  const ordered = orderedMembers(members, nameOf);
+  const filtered = filteredMembers(ordered, query, nameOf);
   const searching = query.trim() !== "";
   const visible = visibleMembers(filtered, { searching, expanded });
   const actionsOf = (member: GroupMemberDetails) =>
@@ -359,6 +372,7 @@ function Members({
             <li key={member.memberIdHex}>
               <MemberRow
                 member={member}
+                name={nameOf(member)}
                 actions={actionsOf(member)}
                 busy={busy}
                 reserve={reserve}
@@ -394,12 +408,14 @@ function Members({
 
 function MemberRow({
   member,
+  name,
   actions,
   busy,
   reserve,
   onAction,
 }: {
   member: GroupMemberDetails;
+  name: string;
   actions: MemberAction[];
   busy: boolean;
   /** Others have a menu: the row keeps its place, so that every Admin is in one column. */
@@ -408,7 +424,6 @@ function MemberRow({
 }) {
   const t = useT();
   const { navigation } = useApp();
-  const name = memberName(member);
   const label = member.isSelf ? t("groupDetails.you") : name;
   const items: MenuItem<MemberAction>[] = actions.map((action) => ({
     id: action,

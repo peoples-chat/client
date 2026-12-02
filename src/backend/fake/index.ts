@@ -207,6 +207,7 @@ export function createFakeBackend(
     lendHandoff: attachments.lendHandoff,
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
+    commitLeave: groups.commitLeave,
     setDevices: devices.setDevices,
     hearUnlink: devices.hearUnlink,
     setOnboarding: onboarding.setOnboarding,

@@ -279,7 +279,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, S; needs #923
 - [ ] **#971** A linked device shows "Unknown user"
   <br>frontend, S; needs #923
-- [ ] **#972** A declined invitation still counts as a member
+- [x] **#972** A declined invitation still counts as a member
   <br>frontend, S; needs #923
 - [ ] **#973** First-run card and "Link your computer" reach the app
   <br>frontend, S; needs nothing
