@@ -368,6 +368,7 @@ export const untranslated: Missing = {
   "share.share-to": "all",
   "systemSettings.storage": "all",
   "systemSettings.delete-key-package": "all",
+  "systemSettings.notifications-off-android": "all",
   "systemSettings.local-notifications-hint": "all",
   "systemSettings.example-label": "all",
   "systemSettings.auto-download-failed": "all",

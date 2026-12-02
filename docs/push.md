@@ -9,7 +9,9 @@ is behind the Cargo feature `push` of `src-tauri`, which is off by default and w
 | At launch | `push::leave_out`: the commands' state, and nothing that runs | `push::launch` |
 | `pushStatus()` | `unavailable`: `notConfigured` on phones, `unsupported` on desktop systems | As the device is |
 | The other commands about push | Fail with `pushUnavailable` | As in the README |
-| `notificationSettings`, `setLocalNotificationsEnabled` | Read and write the choice. The user is not asked: the plugin does that | As in the README |
+| `notificationSettings`, `setLocalNotificationsEnabled` | Read and write the choice. Turning it on asks the user first, on phones, through the notify plugin | As in the README |
+| `pushStatus().permission` | The system's, read by the notify plugin | The push plugin's |
+| A new account here | The user is asked; the account's local notifications follow the answer ([notifications.md](notifications.md#asking-to-notify)) | As in the README |
 | Signing out, removing an account | Takes no push back: no build that could register was released | Takes push back first |
 
 No screen offers push. `npm run verify` checks that the default build does not have the plugin in its dependency tree

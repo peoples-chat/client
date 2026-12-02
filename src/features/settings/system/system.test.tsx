@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
 import type { CommandError } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
-import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
+import { createFakeBackend, fakeAccount, fakePeople, fakePhone } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
@@ -215,6 +215,82 @@ describe("notifications", () => {
     await waitFor(() => expect(checked(toggle)).toBe("false"));
     const [[accountRef] = []] = backend.calls("setLocalNotificationsEnabled");
     expect(accountRef).toBe(backend.calls("notificationSettings")[0]?.[0]);
+  });
+
+  describe("the system's permission", () => {
+    const permission = () => screen.queryByTestId("notification-permission")?.getAttribute("data-permission") ?? null;
+
+    it("is asked for on a phone that was never asked, and lets the choices work once given", async () => {
+      const phone = fakePhone();
+      const backend = await open("notifications", { backend: createFakeBackend({}, { phone }) });
+      await waitFor(() => expect(permission()).toBe("notDetermined"));
+      expect(screen.getByTestId("notification-permission").textContent).toContain(
+        "Allow notifications to use these options.",
+      );
+      // Nothing this device shows can be chosen yet.
+      expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(true);
+
+      press("allow-notifications");
+      await waitFor(() => expect(permission()).toBeNull());
+      expect(backend.calls("setLocalNotificationsEnabled")).toEqual([[backend.calls("notificationSettings")[0]?.[0], true]]);
+      expect(phone.notificationPermission).toBe("granted");
+      expect(checked(screen.getByTestId("local-notifications"))).toBe("true");
+      expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(false);
+    });
+
+    it("remembers a refusal as the system has it, and offers the system's settings", async () => {
+      const phone = fakePhone({ notificationAnswer: "denied" });
+      const backend = await open("notifications", { backend: createFakeBackend({}, { phone }) });
+      const toggle = await screen.findByTestId("local-notifications");
+      await waitFor(() => expect(disabled(toggle)).toBe(false));
+      fireEvent.click(toggle);
+      await waitFor(() => expect(checked(toggle)).toBe("false"));
+      expect(backend.calls("notificationPermission").length).toBeGreaterThan(0);
+
+      // Turning them on asks; the user refuses.
+      fireEvent.click(toggle);
+      expect((await screen.findByTestId("local-notifications-error")).textContent).toContain(
+        "Notifications are disabled in system settings.",
+      );
+      await waitFor(() => expect(permission()).toBe("denied"));
+      expect(checked(toggle)).toBe("false");
+      const shown = screen.getByTestId("notification-permission").textContent;
+      expect(shown).toContain("Notifications are off");
+      expect(shown).toContain("Turn them on in iOS Settings to use these options.");
+      expect(phone.notificationPermission).toBe("denied");
+
+      press("open-notification-settings");
+      await waitFor(() => expect(backend.calls("openNotificationSettings")).toHaveLength(1));
+
+      // The user allows them there and comes back: the refusal is no longer shown.
+      phone.notificationPermission = "granted";
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      await waitFor(() => expect(permission()).toBeNull());
+      expect(screen.queryByTestId("local-notifications-error")).toBeNull();
+    });
+
+    it("names Android's settings on an Android phone", async () => {
+      const phone = fakePhone({ system: "android", notificationPermission: "denied" });
+      await open("notifications", { backend: createFakeBackend({}, { phone }) });
+      await waitFor(() => expect(permission()).toBe("denied"));
+      expect(screen.getByTestId("notification-permission").textContent).toContain(
+        "Turn them on in Android Settings to use these options.",
+      );
+    });
+
+    it("is not shown or asked for on a computer", async () => {
+      const backend = await open("notifications");
+      const toggle = await screen.findByTestId("local-notifications");
+      await waitFor(() => expect(disabled(toggle)).toBe(false));
+      await waitFor(() => expect(backend.calls("notificationPermission").length).toBeGreaterThan(0));
+      expect(permission()).toBeNull();
+      expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(false);
+      fireEvent.click(toggle);
+      await waitFor(() => expect(checked(toggle)).toBe("false"));
+      fireEvent.click(toggle);
+      await waitFor(() => expect(checked(toggle)).toBe("true"));
+      expect(permission()).toBeNull();
+    });
   });
 });
 

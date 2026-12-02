@@ -36,12 +36,23 @@ const PLATFORM: PushPlatform = if cfg!(target_os = "android") {
     PushPlatform::Apns
 };
 
-/// Puts what a build without push has in the app's hands. The runtime has to be there. Nothing runs.
+/// Puts what a build without push has in the app's hands. The runtime and the accounts have to be there. Nothing runs
+/// until an account is new here: then the user is asked to allow notifications, on phones.
 #[cfg(not(feature = "push"))]
 pub(crate) fn leave_out(app: &tauri::AppHandle) {
     use tauri::Manager;
-    let push: AppPush = off::NoPush::new(app.state::<AppRuntime>().inner().clone());
+    use tauri_plugin_notify::NotifyExt;
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    let push: AppPush = off::NoPush::new(runtime, Some(app.notify()));
     app.manage(push);
+    let handle = app.clone();
+    app.state::<crate::accounts::Accounts>()
+        .on_added(std::sync::Arc::new(move |account| {
+            let handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                handle.state::<AppPush>().enable_by_default(&account).await;
+            });
+        }));
 }
 
 /// For command tests: no device, the real runtime.
@@ -50,5 +61,5 @@ pub(crate) fn without_device(runtime: AppRuntime) -> AppPush {
     #[cfg(feature = "push")]
     return native::without_device(runtime);
     #[cfg(not(feature = "push"))]
-    return off::NoPush::new(runtime);
+    return off::NoPush::new(runtime, None);
 }

@@ -15,8 +15,15 @@ channels from its `LocalNotificationPresenter*`.
 | `src-tauri/src/commands/local_notifications.rs` | The commands |
 | `src/features/notifications/LocalNotifications.tsx` | Opens a tapped notification's chat, tells the back end which chat is on screen, the toasts |
 
-The page cannot call the plugin. Nothing here asks the user for permission: the push plugin does, when an account wants
-notifications ([push](../push/README.md)).
+The page cannot call the plugin. It also asks the user to allow notifications, and says whether they are: where and why the
+app asks is in [notifications.md](../../docs/notifications.md#asking-to-notify). In a build with push the push plugin asks
+instead ([push](../push/README.md)).
+
+| Call | iOS | Android | Desktop |
+| --- | --- | --- | --- |
+| `permission()` | `getNotificationSettings`: `granted` (also provisional and ephemeral), `notDetermined`, `denied` | `granted` when notifications are on (and on 13 and later `POST_NOTIFICATIONS` is given); `notDetermined` while the system would still ask; else `denied` | `Unsupported` |
+| `request_permission()` | `requestAuthorization([.alert, .badge, .sound])`, then what holds | On 13 and later the system's question for `POST_NOTIFICATIONS` when it is not given; then what holds | `Unsupported` |
+| `open_settings()` | The app's notification settings (`openNotificationSettingsURLString`) | `ACTION_APP_NOTIFICATION_SETTINGS` | `Unsupported` |
 
 ## Rules (as White Noise's)
 
@@ -67,6 +74,8 @@ page's translation.
 | --- | --- |
 | `takeNotificationRoutes()` | The routes of the notifications opened since the last call, oldest first. Empty on a desktop system |
 | `setNotificationFocus({ appActive, accountRef, groupIdHex })` | Which chat is on screen, and whether the app is |
+| `notificationPermission()` | `notDetermined`, `denied` or `granted`, as the system says now, without asking. None on a desktop system |
+| `openNotificationSettings()` | Opens the system's notification settings of the app. False on a desktop system or when refused |
 
 `notificationOpened` (`{}`): take the routes. `notificationProblem` (`{ kind: "unavailable" | "failed" }`): tell it.
 

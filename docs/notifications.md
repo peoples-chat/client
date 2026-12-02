@@ -75,3 +75,28 @@ folder it answers `runtimeOwnershipContention`; out of budget, `expired`. Both d
 Rust callers use `wake::collect(WakeOptions)`. Tests: `src-tauri/src/wake/tests.rs` (decisions over fake reads, a real
 runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
 relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).
+
+## Asking to notify
+
+A phone shows nothing until the user allows the app to notify. The app asks, through the plugin
+[notify](../plugins/notify/README.md) (`UNUserNotificationCenter.requestAuthorization` on iOS, `POST_NOTIFICATIONS` on Android
+13 and later), in the places where White Noise iOS does, and nowhere else (`NotificationCoordinator.swift`):
+
+| Where | Why | What follows | Code |
+| --- | --- | --- | --- |
+| An account is new here: made here (also a further profile), or signed in with its key or a remote signer, once its setup is done | Local notifications are on by default for a new account, so they need the permission now; White Noise's `enableNotificationsByDefault` | Allowed: the account's local notifications are on. Refused: they are off | `Accounts::added` → `push::off::NoPush::enable_by_default` |
+| Settings › Notifications, turning **Local Notifications** on, or **Allow Notifications** | What the user turns on cannot work without it; `setLocalNotificationsEnabled` | Refused: the switch stays off and says "Notifications are disabled in system settings." | `NoPush::set_local` |
+
+Never at launch, never when switching accounts, and never when local notifications are turned off. Each new account is asked once per run, also when its setup says more than once that it
+is done. The question itself appears once: afterwards both systems answer what the user chose, without asking, and only the
+system's settings change it.
+
+The refusal is not stored by the app: the settings read the system's answer (`notificationPermission()`: `notDetermined`, `denied`, `granted`, or none on a computer) when they open, after
+each change, and when the app comes back to the front. While nobody was asked they show "Allow notifications to use these
+options." with **Allow Notifications**; after a refusal "Notifications are off" with **Open Settings**, which opens the app's
+notification settings in the system (`openNotificationSettings()`). Until notifications are allowed the device's choices
+(preview, mentions in muted chats) cannot be changed, as in White Noise.
+
+A computer is not asked by the app: its system asks when the desktop integration first shows a notification
+([desktop.md](desktop.md)), and the settings show no permission. A build with push ([push.md](push.md)) asks through the
+push plugin instead, as [its README](../plugins/push/README.md) says.

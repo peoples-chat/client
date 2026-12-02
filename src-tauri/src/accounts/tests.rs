@@ -884,6 +884,54 @@ async fn a_created_identity_is_active_with_the_chosen_profile() {
     fixture.runtime.shut_down().await;
 }
 
+/// Where the user is asked to allow notifications (docs/notifications.md, "Asking to notify").
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_made_or_signed_in_here_is_told_as_new_and_nothing_else_is() {
+    use nostr::prelude::ToBech32 as _;
+    let relay = MockRelay::run().await.expect("relay");
+    let fixture = Fixture::new(&[relay.url().await.as_str()]).await;
+    let added: Arc<Mutex<Vec<String>>> = Arc::default();
+    let told = added.clone();
+    fixture.accounts.on_added(Arc::new(move |label| {
+        told.lock().expect("added").push(label);
+    }));
+    let added = move || std::mem::take(&mut *added.lock().expect("added"));
+
+    let created = fixture
+        .accounts
+        .create(&fixture.runtime, &fixture.session, None)
+        .await
+        .expect("create");
+    assert_eq!(added(), std::slice::from_ref(&created.account.label));
+
+    let keys = nostr::prelude::Keys::generate();
+    let nsec = keys.secret_key().to_bech32().expect("nsec");
+    let entered = fixture
+        .accounts
+        .login(&fixture.runtime, &fixture.session, Zeroizing::new(nsec))
+        .await
+        .expect("log in");
+    assert_eq!(added(), std::slice::from_ref(&entered.account.label));
+
+    // Refused, switched to, signed out: nothing is new.
+    let refused = fixture
+        .accounts
+        .login(
+            &fixture.runtime,
+            &fixture.session,
+            Zeroizing::new("nsec1nonsense".to_owned()),
+        )
+        .await;
+    assert!(refused.is_err());
+    fixture.activate(&created.account.account_id_hex).await;
+    fixture
+        .sign_out(&entered.account.account_id_hex)
+        .await
+        .expect("sign out");
+    assert!(added().is_empty());
+    fixture.runtime.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_retry_starts_mdk_again_only_while_the_setup_is_unfinished() {
     let fixture = Fixture::new(&[NOBODY]).await;

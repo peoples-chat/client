@@ -263,6 +263,7 @@ export type {
   SaveOutcome,
   ShownNotification,
   VisibleChat,
+  NotificationPermission,
   PushError,
   PushErrorCode,
   PushPlatform,

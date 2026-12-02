@@ -25,7 +25,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
 | `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
-| `local_notifications` | `takeNotificationRoutes()`, `setNotificationFocus(focus)`: the phone's notifications, see [notify](../plugins/notify/README.md) |
+| `local_notifications` | `takeNotificationRoutes()`, `setNotificationFocus(focus)`, `notificationPermission()`, `openNotificationSettings()`: the phone's notifications, see [notify](../plugins/notify/README.md) |
 | `media_read` | Attachments: reading, downloads, history, copies: see [attachments.md](attachments.md) |
 | `media_write` | Attachments: into the draft, uploads with progress and cancelling, the send with them: see [uploads.md](uploads.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |

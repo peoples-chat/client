@@ -16,18 +16,22 @@ import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
 const refused = (error: NotifyError): { status: "error"; error: NotifyError } => ({ status: "error", error });
 
-/** Push as a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. */
-export const notifications = (({ accounts, subscriptions, runtime }: FakeContext) => {
+/**
+ * Push as a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. On a
+ * phone the system's permission is the phone's (`fakePhone({ notificationPermission })`), and turning local
+ * notifications on asks it first, as src-tauri/src/push/off.rs; a computer asks nothing.
+ */
+export const notifications = (({ accounts, subscriptions, runtime, phone }: FakeContext) => {
   const choices = new Map<string, { local: boolean; native: boolean }>();
   const unavailable: { status: "error"; error: PushError } = { status: "error", error: { code: "pushUnavailable" } };
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
-  const status: PushStatus = {
+  const status = (): PushStatus => ({
     platform: "apns",
     unavailable: "notConfigured",
-    permission: "notDetermined",
+    permission: phone?.notificationPermission ?? "notDetermined",
     tokenReceived: false,
     tokenFailed: false,
-  };
+  });
 
   const choose = (accountRef: string, change: Partial<{ local: boolean; native: boolean }> = {}) => {
     const account = accounts.find(accountRef);
@@ -74,8 +78,17 @@ export const notifications = (({ accounts, subscriptions, runtime }: FakeContext
 
   return {
     notificationSettings: async (accountRef: string) => choose(accountRef),
-    setLocalNotificationsEnabled: async (accountRef: string, enabled: boolean) => choose(accountRef, { local: enabled }),
-    pushStatus: async () => ok(status),
+    setLocalNotificationsEnabled: async (accountRef: string, enabled: boolean) => {
+      if (enabled && phone) {
+        // The system asks once; afterwards the answer stands.
+        if (phone.notificationPermission === "notDetermined") phone.notificationPermission = phone.notificationAnswer;
+        if (phone.notificationPermission !== "granted") {
+          return { status: "error" as const, error: { code: "permissionDenied" } satisfies PushError };
+        }
+      }
+      return choose(accountRef, { local: enabled });
+    },
+    pushStatus: async () => ok(status()),
     setNativePushEnabled: async () => unavailable,
     pushRegistration: async () => unavailable,
     syncPushRegistration: async () => unavailable,

@@ -84,6 +84,16 @@ impl Fixture {
         self.keys.public_key().to_hex()
     }
 
+    /// The labels of the accounts told as new here since the last call.
+    fn hear_added(&self) -> impl Fn() -> Vec<String> + use<> {
+        let added: Arc<Mutex<Vec<String>>> = Arc::default();
+        let told = added.clone();
+        self.accounts.on_added(Arc::new(move |label| {
+            told.lock().expect("added").push(label);
+        }));
+        move || std::mem::take(&mut *added.lock().expect("added"))
+    }
+
     fn nsec(&self) -> Zeroizing<String> {
         Zeroizing::new(self.keys.secret_key().to_bech32().expect("nsec"))
     }
@@ -538,7 +548,13 @@ async fn only_a_private_key_is_taken() {
 async fn a_setup_is_followed_to_its_end_over_a_relay() {
     let relay = MockRelay::run().await.expect("start the relay");
     let fixture = Fixture::new(relay.url().await.as_str()).await;
+    let added = fixture.hear_added();
     fixture.begun().await;
+    let label = fixture.onboarding().await.label().to_owned();
+    assert!(
+        added().is_empty(),
+        "the account is new once its setup is done"
+    );
     let (opened, mut messages) = fixture.open().await;
     let onboarding = fixture.onboarding().await;
     let setup = onboarding.advance(true).await.expect("advance");
@@ -596,6 +612,7 @@ async fn a_setup_is_followed_to_its_end_over_a_relay() {
             .is_some()
     );
     assert_eq!(fixture.take_notices(), ["1 accounts, 1 running"]);
+    assert_eq!(added(), [label]);
     assert_eq!(fixture.state().await, None);
 
     // Only the latest is left to send, and it is the finished setup.
@@ -923,7 +940,13 @@ async fn a_setup_begun_the_old_way_is_finished_the_old_way() {
         AccountSetupPhase::LocalStateCreated,
     )
     .expect("begin the old setup");
+    let added = fixture.hear_added();
     let begun = fixture.begin().await.expect("begin");
+    assert_eq!(
+        added(),
+        std::slice::from_ref(&begun.account.label),
+        "done at once"
+    );
     assert_eq!(begun.snapshot, None);
     assert_eq!(begun.account.account_id_hex, fixture.id());
     assert!(!begun.account.signed_out);

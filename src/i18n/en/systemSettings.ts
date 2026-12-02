@@ -77,6 +77,12 @@ export const systemSettings = {
   "delete-failed": "Delete failed",
 
   // Notifications
+  "allow-notifications-hint": "Allow notifications to use these options.",
+  "allow-notifications": "Allow Notifications",
+  "notifications-off": "Notifications are off",
+  "notifications-off-ios": "Turn them on in iOS Settings to use these options.",
+  "notifications-off-android": "Turn them on in Android Settings to use these options.",
+  "open-settings": "Open Settings",
   "current-profile": "Current Profile",
   "local-notifications": "Local Notifications",
   "local-notifications-hint": "Shows message notifications on this device.",

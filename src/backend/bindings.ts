@@ -350,6 +350,16 @@ export const commands = {
 	 *  is taken away.
 	 */
 	setNotificationFocus: (focus: NotificationFocus_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_notification_focus", { focus }, options),
+	/**
+	 *  Whether the system lets the app notify, as it says now, without asking. None on a desktop system, which asks by itself,
+	 *  and when the system does not answer.
+	 */
+	notificationPermission: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationPermission | null>("notification_permission", undefined, options),
+	/**
+	 *  Opens the system's notification settings of the app, where a refusal is taken back. False on a desktop system, and
+	 *  when the system refuses.
+	 */
+	openNotificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_notification_settings", undefined, options),
 	/**  Which of these attachments of a chat, 64 at most, are kept here: in the same order, repeats too. Nothing is downloaded. */
 	attachmentLocalAssets: (scopeId: U64Text, groupIdHex: string, targets: AttachmentLocalTarget[], options?: InvokeOptions) => typedError<AttachmentLocalAsset_Serialize[], OpenError>(__TAURI_INVOKE("attachment_local_assets", { scopeId, groupIdHex, targets }, options)),
 	/**

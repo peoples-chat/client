@@ -2,7 +2,8 @@
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/notifications/
 // LocalNotificationPresenter.kt (posting under a tag, auto-cancel, private visibility with a generic public version),
 // LocalNotificationPresenterCardStamps.kt (the public version), NotificationInteractionFactory.kt and MainActivity.kt
-// (the tap's intent, read once on a cold start and on a new intent), NotificationPermission.kt, and
+// (the tap's intent, read once on a cold start and on a new intent), NotificationPermission.kt,
+// ui/settings/NotificationsScreen.kt (asking for POST_NOTIFICATIONS, the app's notification settings), and
 // whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (pending requests, the routes that wait)
 package chat.peoples.notify
 
@@ -20,9 +21,13 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import android.provider.Settings
 import androidx.core.content.ContextCompat
+import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
@@ -88,7 +93,20 @@ private const val NOTIFICATION_NUMBER = 0
 /** Taps that came before the back end listened; the newest 32. */
 private const val MAX_PENDING_TAPS = 32
 
-@TauriPlugin
+/** The alias of Android 13's runtime permission. */
+private const val NOTIFICATIONS = "notifications"
+
+/** [asked] is false as long as the system would show its question. */
+internal fun permissionOf(notificationsEnabled: Boolean, runtimePermission: Boolean, asked: Boolean): String =
+    when {
+        notificationsEnabled -> "granted"
+        runtimePermission && !asked -> "notDetermined"
+        else -> "denied"
+    }
+
+@TauriPlugin(
+    permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)],
+)
 class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
     private val context: Context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -188,6 +206,50 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
         val answer = JSObject()
         answer.put("notifications", list)
         invoke.resolve(answer)
+    }
+
+    @Command
+    fun permission(invoke: Invoke) {
+        invoke.resolve(JSObject().apply { put("permission", permissionState()) })
+    }
+
+    /** Android 12 and earlier have no question: notifications are allowed unless turned off in the settings. */
+    @Command
+    fun requestPermission(invoke: Invoke) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || allowed()) {
+            permission(invoke)
+        } else {
+            requestPermissionForAlias(NOTIFICATIONS, invoke, "permissionAnswered")
+        }
+    }
+
+    @PermissionCallback
+    fun permissionAnswered(invoke: Invoke) {
+        permission(invoke)
+    }
+
+    /** The app's notification settings in the system's settings. */
+    @Command
+    fun openSettings(invoke: Invoke) {
+        val open = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        val opened = try {
+            activity.startActivity(open)
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            false
+        }
+        invoke.resolve(JSObject().apply { put("opened", opened) })
+    }
+
+    private fun permissionState(): String {
+        val runtimePermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        val state = if (runtimePermission) getPermissionState(NOTIFICATIONS) else null
+        return permissionOf(
+            notificationsEnabled = allowed(),
+            runtimePermission = runtimePermission,
+            asked = state != PermissionState.PROMPT && state != PermissionState.PROMPT_WITH_RATIONALE,
+        )
     }
 
     private fun allowed(): Boolean {

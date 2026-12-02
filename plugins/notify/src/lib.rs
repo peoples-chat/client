@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (adding, replacing and removing
-// requests, the delivered list, the tap) and whitenoise-ios/Shared/LocalNotificationProjection.swift (the keys a
-// notification carries), as the back end sees them
-//! What only the phone's system can do for local notifications: show one (or replace the one with its id), take pending
-//! and delivered ones away, list what is delivered, and say which one was tapped. What a notification says and whether
-//! it is shown is decided in the back end. See README.md.
+// requests, the delivered list, the tap, requestAuthorization and authorizationStatus), whitenoise-ios/Shared/
+// LocalNotificationProjection.swift (the keys a notification carries), and whitenoise-android/app/src/main/java/dev/ipf/
+// whitenoise/android/notifications/NotificationPermission.kt (Android 13's permission), as the back end sees them
+//! What only the phone's system can do for local notifications: ask the user to allow them and say whether they are,
+//! show one (or replace the one with its id), take pending and delivered ones away, list what is delivered, and say
+//! which one was tapped. What a notification says and whether it is shown is decided in the back end. See README.md.
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -66,6 +67,17 @@ pub struct Delivered {
     pub is_message: bool,
     /// The notice that an action failed: it is never taken away by a read.
     pub is_action_failure: bool,
+}
+
+/// Whether the user lets the app notify, as the system says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Permission {
+    /// Never asked: asking shows the system's question.
+    NotDetermined,
+    /// Refused, or turned off in the system's settings. Only those settings change it: asking again shows nothing.
+    Denied,
+    Granted,
 }
 
 /// What the native side sends over the channel of `listen`.
@@ -156,6 +168,33 @@ impl<R: Runtime> Notify<R> {
         Ok(answer.notifications)
     }
 
+    /// What the system says now, without asking.
+    pub async fn permission(&self) -> Result<Permission, Error> {
+        Ok(self
+            .call::<PermissionAnswer>("permission", ())
+            .await?
+            .permission)
+    }
+
+    /// Shows the system's question if it was never asked, and answers what holds afterwards. Once answered the system
+    /// asks no more, and this answers at once.
+    pub async fn request_permission(&self) -> Result<Permission, Error> {
+        Ok(self
+            .call::<PermissionAnswer>("requestPermission", ())
+            .await?
+            .permission)
+    }
+
+    /// Opens the system's notification settings of the app. False when the system refuses.
+    pub async fn open_settings(&self) -> Result<bool, Error> {
+        #[derive(Deserialize)]
+        struct Answer {
+            opened: bool,
+        }
+        let answer: Answer = self.call("openSettings", ()).await?;
+        Ok(answer.opened)
+    }
+
     async fn call<T: serde::de::DeserializeOwned>(
         &self,
         command: &str,
@@ -197,6 +236,26 @@ impl<R: Runtime> Notify<R> {
     pub async fn delivered(&self) -> Result<Vec<Delivered>, Error> {
         Err(Error::Unsupported)
     }
+
+    /// A desktop system asks by itself, when the desktop integration first shows a notification.
+    pub async fn permission(&self) -> Result<Permission, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn request_permission(&self) -> Result<Permission, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn open_settings(&self) -> Result<bool, Error> {
+        Err(Error::Unsupported)
+    }
+}
+
+/// How both native sides answer `permission` and `requestPermission`: `{ "permission": "granted" }`.
+#[cfg_attr(not(mobile), allow(dead_code))]
+#[derive(Debug, Deserialize)]
+pub struct PermissionAnswer {
+    pub permission: Permission,
 }
 
 pub trait NotifyExt<R: Runtime> {

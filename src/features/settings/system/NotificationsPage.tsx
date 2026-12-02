@@ -4,15 +4,22 @@
 // whitenoise-ios/Shared/NotificationPreviewStore.swift and MutedChatMentionsStore.swift. Layout: m-notifications
 // The account's choice of notifications on this device, and the device's choices for every account. This build has no push
 // (docs/push.md), so Native Push and its developer rows are not offered. The device's choices live in the back end's
-// preferences file, which the notifications and the wake collector read: the page only shows and changes them.
+// preferences file, which the notifications and the wake collector read: the page only shows and changes them. On a
+// phone the system's permission comes first: a button that asks while it was never asked, the way to the system's
+// settings once it was refused (docs/notifications.md, "Asking to notify").
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../../../app/context";
-import type { NotificationPreferences, NotificationSettings } from "../../../backend/backend";
+import type {
+  NotificationPermission,
+  NotificationPreferences,
+  NotificationSettings,
+  PhoneSystem,
+} from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { notifyErrorMessage } from "../../notifications/text";
-import { pushErrorMessage } from "../../push/push";
-import { Icon, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
+import { pushErrorCode, pushErrorMessage } from "../../push/push";
+import { Button, Icon, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
 import { type PreviewMode, previewExample, previewModes } from "./rules";
 import { RetryRow } from "./Subpage";
 import "./system.css";
@@ -36,6 +43,9 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
   const t = useT();
   const { commands } = useBackend();
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
+  // A computer asks by itself when it first shows one: it has none, and nothing about it is shown here.
+  const [permission, setPermission] = useState<NotificationPermission | null>(null);
+  const [system, setSystem] = useState<PhoneSystem | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
@@ -50,6 +60,21 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
     };
   }, []);
 
+  /** What the system says now. A permission given in the system's settings takes back the refusal shown here. */
+  const readPermission = useCallback(async () => {
+    try {
+      const [read, phone] = await Promise.all([commands.notificationPermission(), commands.phoneSystem()]);
+      if (!current.current) return;
+      setPermission(read);
+      setSystem(phone);
+      if (read === "granted") {
+        setActionError((shown: unknown) => (pushErrorCode(shown) === "permissionDenied" ? null : shown));
+      }
+    } catch {
+      // Nothing about the permission is shown, as before it was read.
+    }
+  }, [commands]);
+
   const reload = useCallback(async () => {
     setLoading(true);
     // The device's choices can have been changed from another window.
@@ -59,6 +84,7 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
       },
       () => {},
     );
+    await readPermission();
     try {
       const loaded = accountRef === null ? null : await answered(commands.notificationSettings(accountRef));
       if (current.current) setSettings(loaded);
@@ -67,12 +93,22 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
     } finally {
       if (current.current) setLoading(false);
     }
-  }, [commands, accountRef]);
+  }, [commands, accountRef, readPermission]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
+  // The user comes back from the system's settings.
+  useEffect(() => {
+    const returned = () => {
+      if (document.visibilityState === "visible") void readPermission();
+    };
+    document.addEventListener("visibilitychange", returned);
+    return () => document.removeEventListener("visibilitychange", returned);
+  }, [readPermission]);
+
+  /** Turning them on asks the system first, on phones; what it answered is read again either way. */
   async function setLocal(enabled: boolean) {
     if (accountRef === null || saving) return;
     setSaving(true);
@@ -83,8 +119,13 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
     } catch (error) {
       if (current.current) setActionError(error);
     } finally {
+      await readPermission();
       if (current.current) setSaving(false);
     }
+  }
+
+  function openSystemSettings() {
+    void commands.openNotificationSettings();
   }
 
   /** What is shown is what was stored: a write that fails keeps showing the choice still in force, and says why. */
@@ -109,8 +150,8 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
     void saveDevice(() => answered(commands.setMentionsBreakThroughMute(next)));
   const mode = device.previewMode;
 
-  // The device's choices only shape notifications this device shows.
-  const deviceControls = settings?.localNotificationsEnabled === true;
+  // The device's choices only shape notifications this device shows, and only once the system lets it.
+  const deviceControls = settings?.localNotificationsEnabled === true && (permission ?? "granted") === "granted";
 
   return (
     <div className="system-page" data-testid="notifications" aria-busy={loading || saving || deviceSaving}>
@@ -124,6 +165,45 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
             onRetry={() => void reload()}
           />
         )
+      )}
+
+      {permission === "notDetermined" && (
+        <div className="system-permission" data-testid="notification-permission" data-permission={permission}>
+          <p className="system-permission-text">
+            <Icon name="bell" size={22} />
+            <span>{t("systemSettings.allow-notifications-hint")}</span>
+          </p>
+          <Button
+            emphasis="secondary"
+            size="standard"
+            disabled={saving}
+            data-testid="allow-notifications"
+            onClick={() => void setLocal(true)}
+          >
+            {t("systemSettings.allow-notifications")}
+          </Button>
+        </div>
+      )}
+      {permission === "denied" && (
+        <div className="system-permission" data-testid="notification-permission" data-permission={permission}>
+          <p className="system-permission-text">
+            <Icon name="bell-off" size={22} />
+            <span>
+              <span className="system-permission-title">{t("systemSettings.notifications-off")}</span>
+              <span className="system-small system-muted">
+                {t(system === "android" ? "systemSettings.notifications-off-android" : "systemSettings.notifications-off-ios")}
+              </span>
+            </span>
+          </p>
+          <Button
+            emphasis="secondary"
+            size="standard"
+            data-testid="open-notification-settings"
+            onClick={openSystemSettings}
+          >
+            {t("systemSettings.open-settings")}
+          </Button>
+        </div>
       )}
 
       <SectionHeading>{t("systemSettings.current-profile")}</SectionHeading>

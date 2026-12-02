@@ -31,7 +31,9 @@ The back end is described in [network.md](network.md), [storage.md](storage.md),
   (`notificationPreferences`, `setNotificationPreviewMode`, `setMentionsBreakThroughMute`), which the notifications and the
   wake collector read. A write that fails keeps the choice in force and says why. A new preview mode takes away the
   notifications that wait, as White Noise's `cancelForegroundBatches`. They are inert while the profile's notifications are
-  off. This build has no push, so no push row is offered.
+  off, or a phone does not let the app notify. This build has no push, so no push row is offered. On a phone the system's
+  permission is shown above: **Allow Notifications** while nobody was asked, **Open Settings** after a refusal
+  ([notifications.md](notifications.md#asking-to-notify)).
 - **Storage.** Every read belongs to the listing it started in; a change runs alone and starts every listing over. A shorter
   time to keep media asks first and says what it removed; a longer one says nothing unless it removed something. "Remove
   older" takes the start of the day the question names. Usage is read again every 15 seconds while old attachments move,

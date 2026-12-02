@@ -15,7 +15,13 @@ pub use attention::{
 };
 pub use types::*;
 
-use std::{fs, future::Future, io, path::Path, sync::Arc};
+use std::{
+    fs,
+    future::Future,
+    io,
+    path::Path,
+    sync::{Arc, OnceLock},
+};
 
 use marmot_app::{AccountSetupRequest, SignOutOptions};
 use tauri::{AppHandle, Manager};
@@ -49,11 +55,15 @@ pub(crate) enum Notice {
 
 type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
 
+/// Hears of an account that is new here, by its label.
+pub(crate) type Added = Arc<dyn Fn(String) + Send + Sync>;
+
 /// The accounts area's state.
 pub struct Accounts {
     roster: AccountRoster,
     attention: AttentionProjection,
     notify: Notify,
+    added: OnceLock<Added>,
 }
 
 /// Puts the area's state in the app's hands.
@@ -92,6 +102,22 @@ impl Accounts {
             roster: AccountRoster::default(),
             attention: AttentionProjection::default(),
             notify,
+            added: OnceLock::new(),
+        }
+    }
+
+    /// Who hears of an account that is new here: one made here, or one signed in with its key or a remote signer once
+    /// its setup is done (White Noise's `activateNewIdentity`). Set once; a second is ignored. A build with push follows
+    /// the account list instead (plugins/push/README.md).
+    #[cfg_attr(all(feature = "push", not(test)), allow(dead_code))]
+    pub(crate) fn on_added(&self, added: Added) {
+        let _ = self.added.set(added);
+    }
+
+    /// Tells that an account is new here.
+    pub(crate) fn added(&self, label: &str) {
+        if let Some(added) = self.added.get() {
+            added(label.to_owned());
         }
     }
 
@@ -158,6 +184,7 @@ impl Accounts {
         let entered = self
             .enter(&lease, session, request, &created.account.account_id_hex)
             .await?;
+        self.added(&entered.account.label);
         Ok(CreatedIdentity {
             account: entered.account,
             scope: entered.scope,
@@ -181,8 +208,11 @@ impl Accounts {
         let lease = runtime.lease_for_user().await?;
         let setup = setup_request(&lease, Some(nsec));
         let created = lease.runtime.create_or_import_account(setup).await?;
-        self.enter(&lease, session, request, &created.account.account_id_hex)
-            .await
+        let entered = self
+            .enter(&lease, session, request, &created.account.account_id_hex)
+            .await?;
+        self.added(&entered.account.label);
+        Ok(entered)
     }
 
     /// The same for a setup an old version left incomplete, after the user agreed.
@@ -202,8 +232,11 @@ impl Accounts {
             .runtime
             .recover_incomplete_account_setup(setup, acknowledged)
             .await?;
-        self.enter(&lease, session, request, &created.account.account_id_hex)
-            .await
+        let entered = self
+            .enter(&lease, session, request, &created.account.account_id_hex)
+            .await?;
+        self.added(&entered.account.label);
+        Ok(entered)
     }
 
     /// Signs an account out and keeps its data here.

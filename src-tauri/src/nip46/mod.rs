@@ -406,9 +406,11 @@ impl RemoteSigners {
                 setup.inbox_relays,
             )
             .await?;
-        accounts
+        let entered = accounts
             .enter(&lease, session_state, request, &account.account_id_hex)
-            .await
+            .await?;
+        accounts.added(&entered.account.label);
+        Ok(entered)
     }
 
     /// Gives an account that signs with a remote signer the session of a new pairing with that signer. The old pairing

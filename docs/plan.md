@@ -175,7 +175,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#919** Notification actions: reply and mark read
   <br>mobile, M; needs #254 #920
-- [ ] **#920** Ask for notification permission without push
+- [x] **#920** Ask for notification permission without push
   <br>mobile, S; needs #254
 - [x] **#921** Installable builds for macOS and Android, without a dev server
   <br>infra, M; needs nothing

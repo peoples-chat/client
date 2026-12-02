@@ -44,6 +44,16 @@ pub enum NotificationPermission {
     Granted,
 }
 
+impl From<tauri_plugin_notify::Permission> for NotificationPermission {
+    fn from(value: tauri_plugin_notify::Permission) -> Self {
+        match value {
+            tauri_plugin_notify::Permission::NotDetermined => Self::NotDetermined,
+            tauri_plugin_notify::Permission::Denied => Self::Denied,
+            tauri_plugin_notify::Permission::Granted => Self::Granted,
+        }
+    }
+}
+
 /// Why this build or device cannot use push. The first that is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -202,6 +212,20 @@ mod tests {
             let native = marmot_app::PushPlatform::from(platform);
             assert_eq!(native.as_str(), json!(platform));
             assert_eq!(PushPlatform::from(native), platform);
+        }
+    }
+
+    #[test]
+    fn the_systems_permission_reaches_the_page_in_the_same_words() {
+        use tauri_plugin_notify::Permission;
+        for (system, wire) in [
+            (Permission::NotDetermined, "notDetermined"),
+            (Permission::Denied, "denied"),
+            (Permission::Granted, "granted"),
+        ] {
+            let page = NotificationPermission::from(system);
+            assert_eq!(json!(page), json!(wire));
+            assert_eq!(json!(system), json!(wire));
         }
     }
 

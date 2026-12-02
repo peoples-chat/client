@@ -5,15 +5,29 @@
 //   /?fail=normalizeMemberRef:RuntimeBusy  the command answers with that error
 // Each can be repeated, and lasts until the page is opened without it. And:
 //   /?new                                  a new install: no accounts, and no chats in those that are made
-import { type CommandError, type CommandName, errorCodes, type FallibleCommandName } from "../backend";
 //   /?phone                                an iPhone; /?phone=android an Android phone
+//   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
+import {
+  type CommandError,
+  type CommandName,
+  errorCodes,
+  type FallibleCommandName,
+  type NotificationPermission,
+} from "../backend";
 import { createFakeBackend, type FakeBackend, fakePhone } from ".";
+
+const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 
 export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
   const params = new URLSearchParams(search);
   const isNew = params.has("new");
   const android = { system: "android", biometry: "none" } as const;
-  const phone = params.has("phone") ? fakePhone(params.get("phone") === "android" ? android : {}) : null;
+  const asked = params.get("notifications") ?? "notDetermined";
+  if (!permissions.includes(asked)) throw new Error(`There is no permission ${asked}`);
+  const notificationPermission = asked as NotificationPermission;
+  const phone = params.has("phone")
+    ? fakePhone({ ...(params.get("phone") === "android" && android), notificationPermission })
+    : null;
   const backend = given ?? createFakeBackend({}, { phone, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   const command = (name: string): CommandName => {

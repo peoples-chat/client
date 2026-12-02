@@ -4,6 +4,7 @@ import type {
   Biometry,
   CameraAccess,
   NotificationFocus,
+  NotificationPermission,
   NotificationRoute,
   PhoneSystem,
   ScreenPrivacy,
@@ -29,6 +30,10 @@ export interface FakePhone {
   notificationRoutes: NotificationRoute[];
   /** The chat on screen, as the page last told. */
   notificationFocus: NotificationFocus | null;
+  /** Whether the app may notify, as the system says (notifications.ts). */
+  notificationPermission: NotificationPermission;
+  /** What its owner answers when the system asks for the first time. */
+  notificationAnswer: "granted" | "denied";
   /** Its share sheet and photo picker. */
   share: FakeShare;
 }
@@ -44,6 +49,8 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   privacy: null,
   notificationRoutes: [],
   notificationFocus: null,
+  notificationPermission: "notDetermined",
+  notificationAnswer: "granted",
   share: fakeShare(),
   ...changes,
 });

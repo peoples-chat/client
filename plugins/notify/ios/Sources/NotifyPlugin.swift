@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (the center's queue, adding and removing
-// requests, willPresent, didReceive, the bounded routes that wait) and whitenoise-ios/Shared/
+// requests, willPresent, didReceive, the bounded routes that wait, requestAuthorization, authorizationStatus),
+// whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift (Open Settings) and whitenoise-ios/Shared/
 // NotificationContentDecorator.swift and LocalNotificationProjection.swift (the content and its keys)
 
 import Tauri
@@ -164,6 +165,57 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
         }
         invoke.resolve(DeliveredList(notifications: list))
       }
+    }
+  }
+
+  // MARK: Permission
+
+  @objc func permission(_ invoke: Invoke) {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      invoke.resolve(["permission": Self.permission(settings.authorizationStatus)] as JsonObject)
+    }
+  }
+
+  /// The system asks once; afterwards it answers what the user chose without asking.
+  @objc func requestPermission(_ invoke: Invoke) {
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .badge, .sound]) { _, error in
+      if error != nil {
+        invoke.reject("the system did not ask")
+        return
+      }
+      center.getNotificationSettings { settings in
+        invoke.resolve(["permission": Self.permission(settings.authorizationStatus)] as JsonObject)
+      }
+    }
+  }
+
+  /// The app's notification settings in the Settings app.
+  @objc func openSettings(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      // The package says iOS 15, where only the app's settings can be opened; the app needs 18.
+      let page: String
+      if #available(iOS 16.0, *) {
+        page = UIApplication.openNotificationSettingsURLString
+      } else {
+        page = UIApplication.openSettingsURLString
+      }
+      guard let url = URL(string: page) else {
+        invoke.resolve(["opened": false] as JsonObject)
+        return
+      }
+      UIApplication.shared.open(url) { opened in
+        invoke.resolve(["opened": opened] as JsonObject)
+      }
+    }
+  }
+
+  private static func permission(_ status: UNAuthorizationStatus) -> String {
+    switch status {
+    case .authorized, .provisional, .ephemeral: return "granted"
+    case .notDetermined: return "notDetermined"
+    case .denied: return "denied"
+    @unknown default: return "denied"
     }
   }
 

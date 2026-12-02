@@ -215,6 +215,47 @@ test.describe("notifications", () => {
     await page.screenshot({ path: `evidence/939/preview-not-saved-${testInfo.project.name}.png`, animations: "disabled" });
   });
 
+  test("a phone's permission: asked for, refused, and the way to the system's settings", async ({ page }, testInfo) => {
+    const evidence = (name: string) =>
+      page.screenshot({ path: `evidence/920/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+    const permission = page.getByTestId("notification-permission");
+
+    // Nobody was asked: the button asks, and the choices of this device rest until then.
+    await openPage(page, testInfo, "notifications", "phone");
+    await expect(permission).toHaveAttribute("data-permission", "notDetermined");
+    await expect(permission).toContainText("Allow notifications to use these options.");
+    await expect(page.getByTestId("mentions-in-muted")).toBeDisabled();
+    await fits(page);
+    await evidence("notifications-not-asked");
+    await page.getByTestId("allow-notifications").click();
+    await expect(permission).toHaveCount(0);
+    await expect(page.getByTestId("mentions-in-muted")).toBeEnabled();
+    expect(await calls(page, "setLocalNotificationsEnabled")).toHaveLength(1);
+    await fits(page);
+    await evidence("notifications-allowed");
+
+    // Refused: said so, with the system's settings.
+    await openPage(page, testInfo, "notifications", "phone&notifications=denied");
+    await expect(permission).toHaveAttribute("data-permission", "denied");
+    await expect(permission).toContainText("Notifications are off");
+    await expect(permission).toContainText("Turn them on in iOS Settings to use these options.");
+    await page.getByTestId("local-notifications").click();
+    await page.getByTestId("local-notifications").click();
+    await expect(page.getByTestId("local-notifications-error")).toContainText(
+      "Notifications are disabled in system settings.",
+    );
+    await expect(page.getByTestId("local-notifications")).toHaveAttribute("aria-checked", "false");
+    await fits(page);
+    await evidence("notifications-refused");
+    await page.getByTestId("open-notification-settings").click();
+    await expect.poll(() => calls(page, "openNotificationSettings")).toHaveLength(1);
+
+    await openPage(page, testInfo, "notifications", "phone=android&notifications=denied");
+    await expect(permission).toContainText("Turn them on in Android Settings to use these options.");
+    await fits(page);
+    await evidence("notifications-refused-android");
+  });
+
   test("loading, and settings that cannot be read", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "notifications", "hold=notificationSettings");
     await expect(page.getByTestId("page-notifications").getByRole("status").first()).toBeVisible();
