@@ -105,7 +105,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #226 #243
 - [x] **#245** Linked device commands and monitors
   <br>rust-core, M; needs #213
-- [ ] **#246** Linked devices
+- [x] **#246** Linked devices
   <br>frontend, M; needs #245
 - [x] **#247** Settings home, account switcher, appearance, language, keys export, sign out, wipe, erase
   <br>frontend, M; needs #208 #213

@@ -73,6 +73,28 @@ MDK's refusals are `Runtime` with `device group refused: <reason>`. `deviceGroup
 
 Types with ids, names or the code have a `Debug` that shows their name only, and nothing here is logged.
 
+## Screens
+
+`src/features/devices/` shows all of it, translated from White Noise iOS's `Devices/` and the Mac's `Features/Devices/`.
+
+| File | What it holds |
+| --- | --- |
+| `presentation.ts` | What the screens say from what MDK says: names, states, which request presents itself, the banner |
+| `store.ts`, `useDeviceLinks.ts` | The app's one store: the open account's parts, the sheet on screen, other profiles' requests, unlinked notices |
+| `DevicesOverlay.tsx` | Over every screen (`Overlay` in `screens.tsx`): follows the open account, presents the sheets, says an unlink |
+| `DevicesPage.tsx`, `DeviceDetailSheet.tsx` | Settings → Devices, and one device |
+| `NewDeviceLinkSheet.tsx`, `ApprovalSheet.tsx`, `AddDeviceSheet.tsx` | Linking: on the new device, on the one that approves, and how to start |
+| `DeviceBanner.tsx` | The one item above the chat list, the most urgent first |
+| `ImportedHistory.tsx` | The rule over the first live message after imported history, and the note while it comes |
+
+- A request presents itself wherever the user is, unless the new device's own flow is open. Closing it puts it away: it
+  stays in the list and the banner, and presents itself again only when asked.
+- Read what a command changed again after it; a read that fails keeps what was shown, and only a first failure is said.
+- The name a user gives this device while approving its first link is given once the device group lists this device.
+- The unlinked notice comes once for each event, and once each start for a profile still here.
+- The conversation pane places `ImportedHistoryDivider` with `importBoundary(rows)` and shows `ChatHistoryReceivingNotice`
+  above the messages.
+
 ## The fake
 
 `setDevices(accountIdHex, change)` sets what an account's devices are and emits `devicesChanged`; `hearUnlink(accountIdHex)`

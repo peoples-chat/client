@@ -3,6 +3,7 @@
 import type { ComponentType } from "react";
 import type { MessageKey } from "../../../i18n";
 import type { IconName } from "../../../ui";
+import { DevicesPage } from "../../devices/DevicesPage";
 import { QuarantinedGroupsPage } from "../../groups/lifecycle/QuarantinedGroupsPage";
 import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
@@ -25,6 +26,7 @@ export const settingsPages: SettingsPage[] = [
   { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage },
   { id: "privacy", icon: "shield", label: "lock.privacy", Page: PrivacyPage, phone: true },
   { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
+  { id: "devices", icon: "smartphone", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: "quarantined", icon: "shield-check", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
   ...systemSettingsPages,

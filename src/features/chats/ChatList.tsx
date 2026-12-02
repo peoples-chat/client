@@ -18,6 +18,7 @@ import {
   SearchField,
   type IconName,
 } from "../../ui";
+import { DeviceBanner } from "../devices/DeviceBanner";
 import { AccountHistoryNotices } from "../safety/HistoryNotices";
 import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
@@ -84,6 +85,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           </div>
           <Filters filter={filter} onChange={setFilter} />
           <AccountHistoryNotices scopeId={scope.scopeId} />
+          <DeviceBanner />
         </>
       )}
       {searching ? (
