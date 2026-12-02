@@ -275,6 +275,12 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [ ] **#969** Adding photos and files in the desktop app
   <br>frontend, M; needs nothing
+- [ ] **#970** Messages sent in the same second arrive out of order
+  <br>rust-core, S; needs #923
+- [ ] **#971** A linked device shows "Unknown user"
+  <br>frontend, S; needs #923
+- [ ] **#972** A declined invitation still counts as a member
+  <br>frontend, S; needs #923
 
 ## Later, not planned yet
 
