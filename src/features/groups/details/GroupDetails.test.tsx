@@ -523,3 +523,92 @@ describe("the timer", () => {
     expect(screen.queryByTestId("prune-confirm")).toBeNull();
   });
 });
+
+describe("notifications", () => {
+  // After whitenoise-ios/whitenoise-iosTests/GroupDetailsViewModelTests.swift (notify mode) and ChatNotificationsView.
+  const mode = (name: string) =>
+    within(screen.getByTestId("chat-notify-mode")).getByRole("radio", { name }) as HTMLButtonElement;
+  const summary = () => screen.getByTestId("chat-notifications").textContent;
+
+  it("offers all messages, only mentions or nothing, and the row says which", async () => {
+    await show(trip);
+    await details();
+    await waitFor(() => expect(summary()).toContain("On"));
+    fireEvent.click(button("chat-notifications"));
+    const sheet = await screen.findByTestId("chat-notifications-sheet");
+    expect(within(sheet).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
+      "All messages",
+      "Only mentions",
+      "Nothing",
+    ]);
+    await waitFor(() => expect(mode("All messages").getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(mode("Only mentions"));
+    await waitFor(() => expect(mode("Only mentions").getAttribute("aria-checked")).toBe("true"));
+    expect(summary()).toContain("Mentions");
+    fireEvent.click(mode("Nothing"));
+    await waitFor(() => expect(summary()).toContain("Muted"));
+    const calls = backend.calls("setChatNotifyMode");
+    expect(calls.map((call) => call[2])).toEqual(["mentionsOnly", "nothing"]);
+    // "Nothing" is the list's mute: the bell shows there too.
+    const settings = await backend.commands.chatNotificationSettings(calls[0]?.[0] ?? "", trip);
+    expect(settings.status === "ok" && settings.data.muted).toBe(true);
+  });
+
+  it("shows a chat muted from the list as Nothing", async () => {
+    await show(neighbours);
+    await details();
+    await waitFor(() => expect(summary()).toContain("Muted"));
+    fireEvent.click(button("chat-notifications"));
+    await screen.findByTestId("chat-notifications-sheet");
+    await waitFor(() => expect(mode("Nothing").getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("names Mentions in Muted Chats in the footer only while mentions get through a mute", async () => {
+    await show(trip);
+    await details();
+    fireEvent.click(button("chat-notifications"));
+    const footer = await screen.findByTestId("chat-notifications-footer");
+    await waitFor(() => expect(footer.textContent).toContain("Mentions in Muted Chats"));
+    cleanup();
+    await show(trip, { prepare: (fake) => void fake.commands.setMentionsBreakThroughMute(false) });
+    await details();
+    fireEvent.click(button("chat-notifications"));
+    const without = await screen.findByTestId("chat-notifications-footer");
+    await waitFor(() => expect(without.textContent).not.toContain("Mentions in Muted Chats"));
+    expect(without.textContent).toContain("Only mentions");
+  });
+
+  it("says when the mode could not be read, offers Retry, and allows no choice until then", async () => {
+    let broken = true;
+    await show(trip, {
+      prepare: (fake) => {
+        const real = fake.commands.chatNotifyMode;
+        fake.commands.chatNotifyMode = async (...args) =>
+          broken ? { status: "error", error: { code: "runtimeUnavailable" } } : real(...args);
+      },
+    });
+    await details();
+    await waitFor(() => expect(summary()).toContain("Unavailable"));
+    fireEvent.click(button("chat-notifications"));
+    await screen.findByTestId("chat-notifications-sheet");
+    await waitFor(() =>
+      expect(screen.getByTestId("chat-notifications-error").textContent).toContain("Couldn't load notification settings"),
+    );
+    expect(mode("Nothing").disabled).toBe(true);
+    broken = false;
+    fireEvent.click(button("chat-notifications-retry"));
+    await waitFor(() => expect(screen.queryByTestId("chat-notifications-error")).toBeNull());
+    expect(mode("Nothing").disabled).toBe(false);
+  });
+
+  it("says when the mode could not be changed, and keeps the one in force", async () => {
+    await show(trip, { prepare: (fake) => fake.fail("setChatNotifyMode", { code: "preferencesUnwritable" } as never) });
+    await details();
+    fireEvent.click(button("chat-notifications"));
+    await screen.findByTestId("chat-notifications-sheet");
+    await waitFor(() => expect(mode("Only mentions").disabled).toBe(false));
+    fireEvent.click(mode("Only mentions"));
+    await waitFor(() => expect(toast()?.title).toBe("Couldn't update notifications"));
+    expect(mode("All messages").getAttribute("aria-checked")).toBe("true");
+  });
+});

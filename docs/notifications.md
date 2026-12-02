@@ -42,6 +42,10 @@ Types for the next tasks, in `bindings.ts`: `NotificationPresentation`, `Notific
 - **Modes.** `all`; `mentionsOnly` passes mentions only; `nothing` (muted) passes a mention only when the device lets
   mentions break through a mute (on by default). MDK's mute wins while it holds; when a mute for a while runs out the chat
   is back to its own mode, so "mentions only" survives it. Unmuting (`setChatNotifyMode(…, "all")`) brings every message back.
+  The user chooses a chat's mode in the "Notifications" row of a group's details, or of a person's profile for a chat of two
+  (`src/features/notifications/ChatNotifications.tsx`, ui-decision 113).
+- **A new preview mode** takes away every notification that waits in the two-second window (they were worded in the old
+  mode); those shown stay. White Noise: `cancelForegroundBatches` after `setPreviewMode`.
 - **Preview modes.** `generic` (the default: nothing is shown until the user asks) is the app's name and "New encrypted
   message", with no sender, picture or actions, exactly what a wake with nothing shows. `senderOnly` names who wrote, never
   what. `senderAndMessage` shows the text.

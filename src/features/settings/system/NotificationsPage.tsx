@@ -3,24 +3,17 @@
 // NotificationSettingsViewModel.swift, NotificationPreviewRows.swift and NotificationPreviewModeLabels.swift;
 // whitenoise-ios/Shared/NotificationPreviewStore.swift and MutedChatMentionsStore.swift. Layout: m-notifications
 // The account's choice of notifications on this device, and the device's choices for every account. This build has no push
-// (docs/push.md), so Native Push and its developer rows are not offered.
+// (docs/push.md), so Native Push and its developer rows are not offered. The device's choices live in the back end's
+// preferences file, which the notifications and the wake collector read: the page only shows and changes them.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../../../app/context";
-import { deviceStorage } from "../../../app/session";
-import type { NotificationSettings } from "../../../backend/backend";
+import type { NotificationPreferences, NotificationSettings } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
+import { notifyErrorMessage } from "../../notifications/text";
 import { pushErrorMessage } from "../../push/push";
 import { Icon, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
-import {
-  mentionsBreakThroughMute,
-  mentionsKey,
-  type PreviewMode,
-  previewExample,
-  previewMode,
-  previewModeKey,
-  previewModes,
-} from "./rules";
+import { type PreviewMode, previewExample, previewModes } from "./rules";
 import { RetryRow } from "./Subpage";
 import "./system.css";
 
@@ -30,6 +23,9 @@ async function answered<Data>(call: Promise<{ status: "ok"; data: Data } | { sta
   if (answer.status === "error") throw answer.error;
   return answer.data;
 }
+
+/** What a device that never chose has, until the file is read: as the back end's settings show an unreadable one. */
+const neverChosen: NotificationPreferences = { previewMode: "generic", mentionsBreakThroughMute: true };
 
 export function NotificationsPage() {
   const { activeAccountRef } = useSession();
@@ -43,8 +39,9 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
-  const [mode, setMode] = useState<PreviewMode>(() => previewMode());
-  const [mentions, setMentions] = useState(() => mentionsBreakThroughMute());
+  const [device, setDevice] = useState<NotificationPreferences>(neverChosen);
+  const [deviceSaving, setDeviceSaving] = useState(false);
+  const [deviceError, setDeviceError] = useState<unknown>(null);
   const current = useRef(true);
   useEffect(() => {
     current.current = true;
@@ -56,8 +53,12 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
   const reload = useCallback(async () => {
     setLoading(true);
     // The device's choices can have been changed from another window.
-    setMode(previewMode());
-    setMentions(mentionsBreakThroughMute());
+    commands.notificationPreferences().then(
+      (answer) => {
+        if (current.current && answer.status === "ok") setDevice(answer.data);
+      },
+      () => {},
+    );
     try {
       const loaded = accountRef === null ? null : await answered(commands.notificationSettings(accountRef));
       if (current.current) setSettings(loaded);
@@ -86,24 +87,33 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
     }
   }
 
-  /** What is shown is what was stored: storage that keeps nothing keeps showing the choice still in force. */
-  function choosePreview(next: PreviewMode) {
-    const storage = deviceStorage();
-    storage.setItem(previewModeKey, next);
-    setMode(previewMode(storage));
+  /** What is shown is what was stored: a write that fails keeps showing the choice still in force, and says why. */
+  async function saveDevice(write: () => Promise<NotificationPreferences>) {
+    if (deviceSaving) return;
+    setDeviceSaving(true);
+    setDeviceError(null);
+    try {
+      const saved = await write();
+      if (current.current) setDevice(saved);
+    } catch (error) {
+      if (current.current) setDeviceError(error);
+    } finally {
+      if (current.current) setDeviceSaving(false);
+    }
   }
 
-  function chooseMentions(next: boolean) {
-    const storage = deviceStorage();
-    storage.setItem(mentionsKey, String(next));
-    setMentions(mentionsBreakThroughMute(storage));
-  }
+  // The back end also takes away the notifications that wait, so none is shown in the mode left behind.
+  const choosePreview = (next: PreviewMode) =>
+    void saveDevice(() => answered(commands.setNotificationPreviewMode(next)));
+  const chooseMentions = (next: boolean) =>
+    void saveDevice(() => answered(commands.setMentionsBreakThroughMute(next)));
+  const mode = device.previewMode;
 
   // The device's choices only shape notifications this device shows.
   const deviceControls = settings?.localNotificationsEnabled === true;
 
   return (
-    <div className="system-page" data-testid="notifications" aria-busy={loading || saving}>
+    <div className="system-page" data-testid="notifications" aria-busy={loading || saving || deviceSaving}>
       {loading && settings === null ? (
         <LoadingState />
       ) : (
@@ -141,7 +151,7 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
         label={t("systemSettings.notification-preview")}
         value={mode}
         options={previewModes.map((value) => ({ value, label: t(`systemSettings.preview-${value}`) }))}
-        disabled={!deviceControls}
+        disabled={!deviceControls || deviceSaving}
         onChange={choosePreview}
         data-testid="preview-mode"
       />
@@ -157,11 +167,17 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
       <SwitchRow
         label={t("systemSettings.mentions-in-muted")}
         subtitle={t("systemSettings.mentions-in-muted-hint")}
-        checked={mentions}
-        disabled={!deviceControls}
+        checked={device.mentionsBreakThroughMute}
+        disabled={!deviceControls || deviceSaving}
         data-testid="mentions-in-muted"
         onChange={chooseMentions}
       />
+      {deviceError !== null && (
+        <p className="system-error" role="alert" data-testid="device-notifications-error">
+          <Icon name="info" size={16} />
+          {notifyErrorMessage(deviceError)}
+        </p>
+      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ use crate::{
         self, ChatNotifyMode, NotificationPreferences, NotificationPreviewMode,
         state::{ChatNotifyState, NotifyError},
     },
+    plugins::notify::LocalNotifications,
     push::{AppPush, NotificationSettings, PushError, PushRegistration, PushStatus},
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
     scope::{ScopeAccount, SessionState},
@@ -163,9 +164,14 @@ pub async fn notification_preferences(
 pub async fn set_notification_preview_mode(
     mode: NotificationPreviewMode,
     runtime: State<'_, AppRuntime>,
+    notifications: State<'_, LocalNotifications>,
 ) -> Result<NotificationPreferences, NotifyError> {
     let store = notify::state::store(&runtime)?;
-    off_thread(move || store.set_preview_mode(mode).map_err(|_| NotifyError::UNWRITABLE)).await
+    let saved =
+        off_thread(move || store.set_preview_mode(mode).map_err(|_| NotifyError::UNWRITABLE)).await?;
+    // What waits was worded in the mode left behind (White Noise: `cancelForegroundBatches` after `setPreviewMode`).
+    notifications.preview_changed();
+    Ok(saved)
 }
 
 #[tauri::command]

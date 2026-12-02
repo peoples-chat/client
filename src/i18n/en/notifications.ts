@@ -15,4 +15,22 @@ export const notifications = {
   // The phone's local notifications (plugins/notify).
   unavailable: "Notifications unavailable",
   failed: "Notification failed",
+  // One chat's notifications (whitenoise-ios/whitenoise-ios/Group/ChatNotificationsView.swift, GroupDetailsViewModel.swift
+  // notifyModeSummary, Chats/ChatMuteAction.swift MutedChatMentionsCopy).
+  "chat-title": "Notifications",
+  "chat-notify-about": "Notify me about",
+  "chat-mode-all": "All messages",
+  "chat-mode-mentionsOnly": "Only mentions",
+  "chat-mode-nothing": "Nothing",
+  "chat-summary-all": "On",
+  "chat-summary-mentionsOnly": "Mentions",
+  "chat-summary-nothing": "Muted",
+  "chat-summary-unavailable": "Unavailable",
+  "chat-footer":
+    "Applies on this device only. Messages still arrive and count as unread. With “Only mentions”, this chat notifies only when someone mentions you.",
+  "chat-footer-mentions":
+    "Applies on this device only. Messages still arrive and count as unread. With “Only mentions”, this chat notifies only when someone mentions you. With “Nothing”, mentions still notify unless “Mentions in Muted Chats” is turned off in Notifications settings.",
+  "chat-could-not-load": "Couldn't load notification settings",
+  "chat-could-not-update": "Couldn't update notifications",
+  "chat-retry": "Retry",
 } as const;

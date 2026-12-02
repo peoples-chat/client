@@ -26,11 +26,9 @@ import {
   keepNeedsConfirmation,
   keepResult,
   keyPackagesShown,
-  mentionsBreakThroughMute,
   migrationNotice,
   normalizedRelayUrl,
   previewExample,
-  previewMode,
   receivedBefore,
   rejectionText,
   relayTime,
@@ -177,17 +175,6 @@ describe("key packages", () => {
 });
 
 describe("the device's notification choices", () => {
-  it("shows nothing of a message until the user chooses more", () => {
-    expect(previewMode(memory())).toBe("generic");
-    expect(previewMode(memory({ "notifications.previewMode": "senderOnly" }))).toBe("senderOnly");
-    expect(previewMode(memory({ "notifications.previewMode": "everything" }))).toBe("generic");
-  });
-
-  it("lets mentions through a mute unless the user said no", () => {
-    expect(mentionsBreakThroughMute(memory())).toBe(true);
-    expect(mentionsBreakThroughMute(memory({ "notifications.mentionsBreakThroughMute": "false" }))).toBe(false);
-  });
-
   it("gives the example each mode delivers", () => {
     expect(previewExample("senderAndMessage", t)).toBe("Mom: Good morning!");
     expect(previewExample("senderOnly", t)).toBe("Mom sent a message");

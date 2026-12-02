@@ -196,11 +196,23 @@ test.describe("notifications", () => {
     await fits(page);
     await shot(page, "notifications-off", testInfo);
 
-    // The device's choice outlives the page.
-    await page.reload();
-    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
-    await page.getByTestId("settings-notifications").click();
-    await expect(page.getByTestId("preview-example")).toHaveText("Mom: Good morning!");
+    // The device's choice is the back end's, in the file the notifications read: not the page's storage.
+    expect(await calls(page, "setNotificationPreviewMode")).toEqual([["senderOnly"], ["senderAndMessage"]]);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("notifications.")))).toEqual(
+      [],
+    );
+  });
+
+  test("a preview mode that could not be saved", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "notifications", "fail=setNotificationPreviewMode:RuntimeBusy");
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).click();
+    await expect(page.getByTestId("device-notifications-error")).toBeVisible();
+    await expect(page.getByTestId("preview-mode").getByRole("radio", { name: "Generic" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await fits(page);
+    await page.screenshot({ path: `evidence/939/preview-not-saved-${testInfo.project.name}.png`, animations: "disabled" });
   });
 
   test("loading, and settings that cannot be read", async ({ page }, testInfo) => {

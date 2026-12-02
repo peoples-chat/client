@@ -166,6 +166,47 @@ describe("notifications", () => {
     expect(checked(toggle)).toBe("true");
   });
 
+  const radio = (name: string) => within(screen.getByTestId("preview-mode")).getByRole("radio", { name });
+
+  it("shows the device's choices the back end keeps, which is what the notifications read", async () => {
+    const backend = createFakeBackend();
+    await backend.commands.setNotificationPreviewMode("senderOnly");
+    await backend.commands.setMentionsBreakThroughMute(false);
+    await open("notifications", { backend });
+    await waitFor(() => expect(radio("Sender Only").getAttribute("aria-checked")).toBe("true"));
+    expect(checked(screen.getByTestId("mentions-in-muted"))).toBe("false");
+    expect(screen.getByTestId("preview-example").textContent).toBe("Mom sent a message");
+  });
+
+  it("writes the preview mode and the mentions switch through the back end, not the page's storage", async () => {
+    const backend = await open("notifications");
+    await waitFor(() => expect(disabled(radio("Sender and Message"))).toBe(false));
+    fireEvent.click(radio("Sender and Message"));
+    await waitFor(() => expect(radio("Sender and Message").getAttribute("aria-checked")).toBe("true"));
+    expect(backend.calls("setNotificationPreviewMode")).toEqual([["senderAndMessage"]]);
+    await waitFor(() => expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(false));
+    press("mentions-in-muted");
+    await waitFor(() => expect(checked(screen.getByTestId("mentions-in-muted"))).toBe("false"));
+    expect(backend.calls("setMentionsBreakThroughMute")).toEqual([[false]]);
+    expect(await backend.commands.notificationPreferences()).toEqual({
+      status: "ok",
+      data: { previewMode: "senderAndMessage", mentionsBreakThroughMute: false },
+    });
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("notifications."))).toEqual([]);
+  });
+
+  it("keeps the choice in force when it could not be saved, and says why", async () => {
+    const backend = createFakeBackend();
+    backend.fail("setNotificationPreviewMode", { code: "preferencesUnwritable" } as unknown as CommandError);
+    await open("notifications", { backend });
+    await waitFor(() => expect(disabled(radio("Sender Only"))).toBe(false));
+    fireEvent.click(radio("Sender Only"));
+    expect((await screen.findByTestId("device-notifications-error")).textContent).toContain(
+      "notification settings",
+    );
+    expect(radio("Generic").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("is the active profile's", async () => {
     const backend = await open("notifications", { accounts: 2 });
     const toggle = await screen.findByTestId("local-notifications");

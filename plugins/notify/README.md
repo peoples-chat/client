@@ -54,7 +54,9 @@ way. A message's notification has the category `dm_message_actions`; its actions
   thread. It is private on the lock screen, which shows the generic words. Channels, made at first use with high
   importance: `messages_dm`, `messages_group`, `mentions`, `reactions_v2`, `invites_v2`, `group_membership_v1`. A tap
   opens the app with the action `chat.peoples.notify.OPEN_NOTIFICATION` and the route in its extras, read once on a cold
-  start and on a new intent. Without the permission (Android 13 and later) or with notifications off nothing is posted.
+  start and on a new intent. Without the permission (Android 13 and later) or with notifications off nothing is posted,
+  and `show` still answers without an error: that is no failure, so no "Notification failed" toast follows each message
+  (White Noise Android's `decideNotificationPost` answers no post when it cannot post).
 
 The words are English, as the wake collector's: what the phone is told while the page may sleep cannot go through the
 page's translation.

@@ -202,6 +202,12 @@ impl Presenter {
         self.batch.cancel(Some(account_ref), None, None)
     }
 
+    /// The preview mode changed: every waiting notification was worded in the mode left behind, so all are taken away,
+    /// as White Noise's settings call `cancelForegroundBatches`. Those shown stay.
+    pub fn preview_changed(&mut self) -> Vec<String> {
+        self.batch.cancel(None, None, None)
+    }
+
     /// A tap the page has not taken yet.
     pub fn tapped(&mut self, route: NotificationRoute) {
         self.routes.push(route);

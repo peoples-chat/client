@@ -194,6 +194,28 @@ describe("somebody's profile", () => {
     await absent("profile-sheet");
     await shown("chat-title");
   });
+
+  it("offers the direct chat's notifications, and none without a direct chat", async () => {
+    // Bo is the fake's "Ana", a chat of two.
+    await openPerson(bo.npub);
+    const row = await shown("chat-notifications");
+    await waitFor(() => expect(row.textContent).toContain("On"));
+    fireEvent.click(row);
+    const sheet = await shown("chat-notifications-sheet");
+    const nothing = within(sheet).getByRole("radio", { name: "Nothing" }) as HTMLButtonElement;
+    await waitFor(() => expect(nothing.disabled).toBe(false));
+    fireEvent.click(nothing);
+    await waitFor(() => expect(row.textContent).toContain("Muted"));
+    const [[, groupIdHex, chosen] = []] = backend.calls("setChatNotifyMode");
+    expect(chosen).toBe("nothing");
+    const groups = await backend.commands.groupsWithPerson(backend.calls("setChatNotifyMode")[0]?.[0] ?? "", bo.memberRef);
+    expect(groups.status === "ok" && groups.data.directChatGroupIdHex).toBe(groupIdHex);
+    cleanup();
+
+    await openPerson(dani.npub, { groupsWithPerson: async () => ok({ shared: [], addable: [], conversations: [], directChatGroupIdHex: null }) });
+    await shown("follow");
+    expect(screen.queryByTestId("chat-notifications")).toBeNull();
+  });
 });
 
 describe("following", () => {

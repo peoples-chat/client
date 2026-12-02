@@ -213,7 +213,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs nothing
 - [ ] **#938** Rust formatting checks every source file
   <br>rust-core, S; needs nothing
-- [ ] **#939** Notification settings reach the notifier
+- [x] **#939** Notification settings reach the notifier
   <br>frontend, M; needs nothing
 - [x] **#940** The app follows account events
   <br>frontend, M; needs nothing

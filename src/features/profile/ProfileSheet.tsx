@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Profile/ProfileView.swift, ProfileContentView.swift,
-// ProfileFollowButton.swift and ContactNicknameRow.swift, with the editor of
+// ProfileFollowButton.swift and ContactNicknameRow.swift (and, for a direct chat, the "Notifications" entry of
+// whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift's contactIdentitySection), with the editor of
 // whitenoise-mac/whitenoise-mac/Views/ContactNicknameEditorSheet.swift, drawn as m-contact
 // Somebody's profile, over whatever it was opened from.
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +13,8 @@ import { useLoad } from "../../backend/hooks";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
 import { Button, Dialog, EmptyState, ErrorState, Icon, ListRow, LoadingState, Sheet, Spinner, TextField } from "../../ui";
-import { type ChatScope, useChatScope } from "../chats/useChats";
+import { type ChatScope, useChatRow, useChatScope } from "../chats/useChats";
+import { ChatNotificationsRow } from "../notifications/ChatNotifications";
 import { personName } from "../chats/text";
 import "../onboarding/onboarding.css";
 import { multilineText } from "../onboarding/sanitize";
@@ -183,9 +185,12 @@ function PersonActions({
 }) {
   const t = useT();
   const groups = useGroupsWith(scopeId, member.memberRef);
+  const direct = groups.groups?.directChatGroupIdHex ?? null;
   const row = { groups, scopeId, member, name, blocked };
   return (
     <section aria-label={t("profile.actions")}>
+      {/* The direct chat's notifications, as m-contact draws the row; White Noise has them in the chat's details. */}
+      {direct !== null && <DirectChatNotificationsRow scopeId={scopeId} groupIdHex={direct} />}
       <NicknameRow accountIdHex={member.accountIdHex} published={published} />
       <GroupsInCommonRow {...row} onOpenChat={onOpenChat} />
       <AddToGroupRow {...row} />
@@ -193,6 +198,11 @@ function PersonActions({
       <BlockUserSection scopeId={scopeId} accountIdHex={member.accountIdHex} />
     </section>
   );
+}
+
+function DirectChatNotificationsRow({ scopeId, groupIdHex }: { scopeId: string; groupIdHex: string }) {
+  const chat = useChatRow(scopeId, groupIdHex);
+  return <ChatNotificationsRow scopeId={scopeId} groupIdHex={groupIdHex} revision={chat?.row.muted} />;
 }
 
 function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accountIdHex: string; blocked: boolean }) {

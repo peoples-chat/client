@@ -119,8 +119,10 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun show(invoke: Invoke) {
         val args = invoke.parseArgs(ShowArgs::class.java)
+        // Not allowed is not a failure: nothing is posted and nothing is said, as White Noise's decideNotificationPost
+        // answers no post when it cannot post. Only a real failure to post rejects.
         if (!allowed()) {
-            invoke.reject("notifications are not allowed")
+            invoke.resolve()
             return
         }
         val notification = build(args)

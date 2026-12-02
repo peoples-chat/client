@@ -229,3 +229,28 @@ test("works with the keyboard alone", async ({ page }) => {
   await expect(page.getByTestId("timer-sheet")).toHaveCount(0);
   await expect(page.getByTestId("group-details-timer")).toBeFocused();
 });
+
+test("a group's notifications: all messages, only mentions or nothing", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/939/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await open(page, bookClub);
+  const row = page.getByTestId("chat-notifications");
+  await expect(row).toContainText("On");
+  await fits(page);
+  await evidence("group-notifications-row");
+  await row.click();
+  const sheet = page.getByTestId("chat-notifications-sheet");
+  await expect(sheet.getByRole("radio", { name: "All messages" })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("radio", { name: "Only mentions" }).click();
+  await expect(sheet.getByRole("radio", { name: "Only mentions" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("chat-notifications-footer")).toContainText("Mentions in Muted Chats");
+  await fits(page);
+  await evidence("group-notifications-sheet");
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Mentions");
+  // A muted chat reads as Nothing, as the list's bell says.
+  await page.getByTestId("chat-notifications").click();
+  await sheet.getByRole("radio", { name: "Nothing" }).click();
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Muted");
+});

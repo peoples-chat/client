@@ -61,7 +61,7 @@ pub struct LocalNotifications {
 }
 
 impl LocalNotifications {
-    fn presenter(&self) -> MutexGuard<'_, Presenter> {
+    pub(crate) fn presenter(&self) -> MutexGuard<'_, Presenter> {
         self.presenter
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -113,6 +113,12 @@ impl LocalNotifications {
     /// An account signs out or is removed.
     pub(crate) fn account_left(&self, account_ref: &str) {
         let pending = self.presenter().account_left(account_ref);
+        self.remove_pending(pending);
+    }
+
+    /// The device's preview mode changed.
+    pub(crate) fn preview_changed(&self) {
+        let pending = self.presenter().preview_changed();
         self.remove_pending(pending);
     }
 

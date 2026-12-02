@@ -253,6 +253,8 @@ export const untranslated: Missing = {
   "notifications.token-missing": "all",
   "notifications.token-timed-out": "all",
   "notifications.token-failed": "all",
+  "notifications.chat-footer": "all",
+  "notifications.chat-footer-mentions": "all",
   "notificationText.open-to-view-invite": ["tr"],
   "notificationText.preferences-unwritable": "all",
   "notificationText.preferences-unavailable": "all",

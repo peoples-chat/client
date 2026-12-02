@@ -20,7 +20,7 @@ import { messages } from "./messages";
 import { mutations } from "./mutations";
 import { network } from "./network";
 import { nip46 } from "./nip46";
-import { notifications } from "./notifications";
+import { notifications, withChatMutes } from "./notifications";
 import { onboarding } from "./onboarding";
 import { people } from "./people";
 import { phone } from "./phone";
@@ -71,5 +71,5 @@ export function allCommands(context: FakeContext): Commands {
     {},
     ...Object.values(areas).map((area: (context: FakeContext) => Partial<Commands>) => area(context)),
   );
-  return commands;
+  return { ...commands, ...withChatMutes(commands) };
 }

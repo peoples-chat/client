@@ -2,6 +2,7 @@
 // Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift; the notification
 // choices as src-tauri/src/notify/state.rs and preferences.rs answer them.
 import type {
+  Commands,
   ChatNotifyMode,
   ChatNotifyState,
   NotificationPreferences,
@@ -101,3 +102,41 @@ export const notifications = (({ accounts, subscriptions, runtime }: FakeContext
     },
   };
 }) satisfies FakeArea;
+
+type MuteCommands = Pick<
+  Commands,
+  "chatNotifyMode" | "setChatNotifyMode" | "chatNotificationSettings" | "setChatMuted" | "clearChatMuted"
+>;
+
+/**
+ * For a chat the chats area knows, its mute is that area's, as Rust reads MDK's mute first (`state::read_state`) and
+ * writes "nothing" as MDK's mute (`state::write_mode`): the list's bell and the chat's mode agree.
+ */
+export function withChatMutes(commands: MuteCommands): Pick<Commands, "chatNotifyMode" | "setChatNotifyMode"> {
+  const known = async (scopeId: string, groupIdHex: string) => {
+    const settings = await commands.chatNotificationSettings(scopeId, groupIdHex);
+    return settings.status === "ok" ? settings.data : null;
+  };
+  const read = async (scopeId: string, groupIdHex: string) => {
+    const own = await commands.chatNotifyMode(scopeId, groupIdHex);
+    if (own.status !== "ok") return own;
+    const mute = await known(scopeId, groupIdHex);
+    if (mute === null) return own;
+    const until = mute.mutedUntilMs === null ? null : Number(mute.mutedUntilMs);
+    const active = mute.muted && (until === null || until > Date.now());
+    const afterMute = own.data.afterMute;
+    return ok<ChatNotifyState>(
+      active ? { mode: "nothing", mutedUntilMs: until, afterMute } : { mode: afterMute, mutedUntilMs: null, afterMute },
+    );
+  };
+  return {
+    chatNotifyMode: read,
+    async setChatNotifyMode(scopeId: string, groupIdHex: string, mode: ChatNotifyMode) {
+      const own = await commands.setChatNotifyMode(scopeId, groupIdHex, mode);
+      if (own.status !== "ok" || (await known(scopeId, groupIdHex)) === null) return own;
+      if (mode === "nothing") await commands.setChatMuted(scopeId, groupIdHex, null);
+      else await commands.clearChatMuted(scopeId, groupIdHex);
+      return read(scopeId, groupIdHex);
+    },
+  };
+}

@@ -168,20 +168,7 @@ export function relativeText(date: Date, now: Date, locale: string): string {
 
 export type PreviewMode = "senderAndMessage" | "senderOnly" | "generic";
 export const previewModes: PreviewMode[] = ["senderAndMessage", "senderOnly", "generic"];
-export const previewModeKey = "notifications.previewMode";
-export const mentionsKey = "notifications.mentionsBreakThroughMute";
-
-/** Nothing is revealed until the user asks for more. */
-export function previewMode(storage: Pick<SessionStorage, "getItem"> = deviceStorage()): PreviewMode {
-  const stored = storage.getItem(previewModeKey);
-  return previewModes.find((mode) => mode === stored) ?? "generic";
-}
-
-/** On when nothing was chosen. */
-export function mentionsBreakThroughMute(storage: Pick<SessionStorage, "getItem"> = deviceStorage()): boolean {
-  const stored = storage.getItem(mentionsKey);
-  return stored === null ? true : stored === "true";
-}
+// The choices themselves are the back end's (`notificationPreferences`), in the file the notifications read.
 
 /** What a notification says in each mode, with the words the notifications use. */
 export function previewExample(mode: PreviewMode, t: Translate): string {

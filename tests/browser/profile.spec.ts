@@ -110,10 +110,12 @@ test("a nickname, with the keyboard", async ({ page }, testInfo) => {
 test("the focus goes through a profile from the top", async ({ page }) => {
   await openPerson(page, "pictures");
   await expect(page.getByTestId("follow")).toBeEnabled();
+  // The person has a chat of two: its notifications come first.
+  await expect(page.getByTestId("chat-notifications")).toBeVisible();
   await page.getByTestId("view-photo").focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Copy npub" })).toBeFocused();
-  for (const id of ["profile-message", "nickname", "groups", "add-to-group", "follow"]) {
+  for (const id of ["profile-message", "chat-notifications", "nickname", "groups", "add-to-group", "follow"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
@@ -335,6 +337,22 @@ test("New chat leads to the own code and link", async ({ page, context }, testIn
   if (!isDesktop(testInfo)) return;
   await page.getByTestId("new-chat-show-code").click();
   await expect(page.getByTestId("share-profile")).toBeVisible();
+});
+
+test("a direct chat's notifications from the person's profile", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/939/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openPerson(page);
+  const row = page.getByTestId("chat-notifications");
+  await expect(row).toContainText("On");
+  await fits(page);
+  await evidence("profile-notifications-row");
+  await row.click();
+  const sheet = page.getByTestId("chat-notifications-sheet");
+  await sheet.getByRole("radio", { name: "Nothing" }).click();
+  await expect(sheet.getByRole("radio", { name: "Nothing" })).toHaveAttribute("aria-checked", "true");
+  await fits(page);
+  await evidence("profile-notifications-sheet");
 });
 
 // #941: the profile of somebody blocked offers what White Noise offers, and nothing else.

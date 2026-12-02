@@ -120,6 +120,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 110 | Desktop | Downloads | Downloads folder + "Ask where to save" | 251 |
 | 111 | Desktop | Badge, keys, Desktop page | Title "(3)", Ctrl keys, Linux words | 251 |
 | 112 | Desktop | Linux and Windows packages, Linux keys | NSIS; deb/rpm/AppImage; Secret Service | 212 |
+| 113 | Notifications | A chat's All / Only mentions / Nothing | WN's picker; row in group details and profile | 939 |
 
 ---
 
@@ -911,6 +912,13 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** not drawn.
 - **Question for Brian:** keep the iOS model on Android?
 - **Where:** #254.
+
+### 113. A chat's "All messages / Only mentions / Nothing"
+- **Built:** White Noise's picker in a sheet titled "Notifications", with "Notify me about", its three choices and its footer. It is opened from a "Notifications" row: in a group's details below Disappearing messages, showing On, Mentions or Muted (White Noise's summary), and in a person's profile when there is a chat of two with them. "Nothing" is the chat list's mute, so the bell in the list and the row agree.
+- **White Noise:** the same row in a group's details (`GroupDetailsView.swift` settings section). For a chat of two it is an item in the Mute menu of that chat's details (`contactIdentitySection`); this app has no details for a chat of two (only the profile).
+- **Design:** `m-contact` draws a "Notifications (On)" row in a contact's details; `m-group-details` has a Mute button and no Notifications row.
+- **Question for Brian:** keep the row in the profile for a chat of two, and add it to the groups' rows as White Noise has it?
+- **Where:** #939 `evidence/939/group-notifications-*.png`, `profile-notifications-*.png`.
 
 ## 17. Desktop
 

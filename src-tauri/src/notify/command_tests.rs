@@ -78,6 +78,7 @@ impl Kit {
             .manage(owner.clone())
             .manage(session)
             .manage(registry)
+            .manage(LocalNotifications::default())
             .build(mock_context(noop_assets()))
             .expect("build");
         Self {
@@ -121,6 +122,38 @@ impl Kit {
     fn native(&self) -> marmot_app::MarmotAppRuntime {
         self.owner.lease().expect("lease").runtime.clone()
     }
+
+    /// A message from Alice in the kit's chat, as MDK hands it to the running app.
+    fn message(&self, message: &str, mention: bool) -> marmot_app::NotificationUpdate {
+        let mut update = crate::notify::fixtures::update(&self.group, message, now_ms());
+        update.account_ref = self.scope.account().account_ref.clone();
+        update.account_id_hex = self.scope.account().account_id_hex.clone();
+        update.is_mention = mention;
+        update
+    }
+
+    /// What the running app's notifications show for `update`: the same reads as `plugins::notify::present`, the
+    /// preferences file the commands write and MDK's storage.
+    fn present(&self, update: &marmot_app::NotificationUpdate) -> Option<(String, String)> {
+        let lease = self.owner.lease().expect("lease");
+        let open = crate::runtime::OpenRuntime::clone(&lease);
+        let preferences = notify::state::store(&self.owner).expect("store").snapshot();
+        let notifications = self.app.state::<LocalNotifications>();
+        tokio::task::block_in_place(|| {
+            let reads = crate::wake::StorageReads::new(&open);
+            notifications
+                .presenter()
+                .present(update, &preferences, &reads, now_ms())
+                .map(|shown| (shown.title, shown.body))
+        })
+    }
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
 }
 
 fn state(mode: ChatNotifyMode, after_mute: ChatNotifyMode, muted_until_ms: Option<i64>) -> ChatNotifyState {
@@ -191,9 +224,13 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
             mentions_break_through_mute: true
         }
     );
-    let changed = set_notification_preview_mode(NotificationPreviewMode::SenderOnly, kit.app.state())
-        .await
-        .expect("write");
+    let changed = set_notification_preview_mode(
+        NotificationPreviewMode::SenderOnly,
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("write");
     assert_eq!(changed.preview_mode, NotificationPreviewMode::SenderOnly);
     let changed = set_mentions_break_through_mute(false, kit.app.state())
         .await
@@ -202,6 +239,51 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
     let wake_reads = crate::notify::PreferencesStore::in_folder(kit.app_data.path()).snapshot();
     assert_eq!(wake_reads.preview_mode(), NotificationPreviewMode::SenderOnly);
     assert!(!wake_reads.mentions_break_through_mute());
+}
+
+/// The settings page's two device choices change what the running app's notifications show (Fable review F1).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_preview_mode_and_the_mentions_switch_reach_the_notifications() {
+    let kit = Kit::new().await;
+    // A device that never chose reveals nothing.
+    assert_eq!(
+        kit.present(&kit.message("m1", false)),
+        Some(("peoples.chat".into(), "New encrypted message".into()))
+    );
+
+    // The new mode is what the next notification says. The one that waited, worded in the old mode, is taken away, so
+    // the next starts again rather than counting "2 new messages".
+    set_notification_preview_mode(
+        NotificationPreviewMode::SenderAndMessage,
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("write");
+    assert_eq!(
+        kit.present(&kit.message("m2", false)),
+        Some(("Climbers".into(), "Alice: see you at the wall".into()))
+    );
+    set_notification_preview_mode(NotificationPreviewMode::SenderOnly, kit.app.state(), kit.app.state())
+        .await
+        .expect("write");
+    assert_eq!(
+        kit.present(&kit.message("m3", false)),
+        Some(("Climbers".into(), "Alice sent a message".into()))
+    );
+
+    // A muted chat: a mention gets through while the switch is on, and not once it is off.
+    kit.set(ChatNotifyMode::Nothing).await;
+    assert_eq!(kit.present(&kit.message("m4", false)), None);
+    assert!(kit.present(&kit.message("m5", true)).is_some());
+    set_mentions_break_through_mute(false, kit.app.state())
+        .await
+        .expect("write");
+    assert_eq!(kit.present(&kit.message("m6", true)), None);
+    set_mentions_break_through_mute(true, kit.app.state())
+        .await
+        .expect("write");
+    assert!(kit.present(&kit.message("m7", true)).is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]

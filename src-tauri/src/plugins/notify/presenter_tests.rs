@@ -502,6 +502,22 @@ fn an_account_that_leaves_loses_its_waiting_notifications() {
     assert_eq!(presenter.account_left("me"), [waiting.id]);
 }
 
+#[test]
+fn a_new_preview_mode_takes_away_every_waiting_notification() {
+    let mut presenter = Presenter::default();
+    let first = present(&mut presenter, &update("g1", "m1", 1), 0).unwrap();
+    let mut other = update("g2", "m2", 1);
+    other.account_ref = "you".into();
+    let second = present(&mut presenter, &other, 0).unwrap();
+    let mut ended = presenter.preview_changed();
+    ended.sort();
+    assert_eq!(ended, [first.id, second.id]);
+    // The next message of the chat starts a new notification rather than counting the one taken away.
+    let next = present(&mut presenter, &update("g1", "m3", 2), 10).unwrap();
+    assert_eq!(next.body, "Alice: see you at the wall");
+    assert!(presenter.preview_changed().len() == 1);
+}
+
 // Taps.
 
 #[test]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift (groupIdentitySection,
-// sharedMediaSection, showMediaLibrary, settingsSection, membersSection, technicalDetailsSection, destructiveActionRows,
-// swipeActions, confirmations), drawn as
+// sharedMediaSection, showMediaLibrary, settingsSection with its Notifications row, membersSection,
+// technicalDetailsSection, destructiveActionRows, swipeActions, confirmations), drawn as
 // m-group-details and the details column of d-group
 // A group's details beside or over its conversation.
 import { useCallback, useEffect, useId, useState } from "react";
@@ -27,6 +27,7 @@ import {
   SectionHeading,
 } from "../../../ui";
 import { titleOf } from "../../chats/preview";
+import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { normalizedName } from "../new/rules";
 import { useNicknames } from "../../profile/nicknames";
@@ -207,6 +208,7 @@ function Loaded({
         onClick={isAdmin ? () => setDialog({ type: "timer" }) : undefined}
         data-testid="group-details-timer"
       />
+      <ChatNotificationsRow scopeId={scope.scopeId} groupIdHex={group.groupIdHex} revision={chat?.row.muted} />
 
       <Members
         snapshot={snapshot}
