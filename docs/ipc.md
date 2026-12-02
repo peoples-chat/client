@@ -17,6 +17,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | --- | --- |
 | `accounts` | `listAccounts()`, `createIdentity(profile)`, `signOut(accountRef)` and more: see [accounts.md](accounts.md) |
 | `app` | `appInfo()` |
+| `background` | `backgroundConnection()`, `setBackgroundConnectionEnabled(accountRef, enabled)`, which fail with a `BackgroundError`: see [background](../plugins/background/README.md) |
 | `chats` | Windows over the chat list, queries, pins, mutes, unread marks, archive: see [chats.md](chats.md) |
 | `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
 | `devices` | Linking devices, the linked ones, sign-ins, the compromise warning: see [devices.md](devices.md) |
@@ -49,6 +50,7 @@ main thread.
 | `accountScopeChanged` | `{ scope }` | A change of accounts changed the active one |
 | `appFocusChanged` | `{ focused }` | The app's window got or lost the focus |
 | `attachmentPermissionChanged` | `{}` | What may be downloaded automatically changed: see [attachments.md](attachments.md) |
+| `backgroundConnectionChanged` | `{ stop }` | Android's background connection turned off by itself: see [background](../plugins/background/README.md) |
 | `devicesChanged`, `deviceUnlinked` | `{ accountIdHex, … }` | See [devices.md](devices.md) |
 | `groupNoticeRaised`, `groupStateUpdated` | `{ accountIdHex, groupIdHex, … }` | See [group-lifecycle.md](group-lifecycle.md) |
 | `linkOpened`, `scenePhaseChanged` | `{}`, `{ change }` | On phones: see [phone](../plugins/phone/README.md) |

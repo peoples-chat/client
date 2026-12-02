@@ -43,6 +43,7 @@ macro_rules! areas {
 areas! {
     accounts,
     app,
+    background,
     chats,
     conversation,
     devices,

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Translated from whitenoise-android/app/src/main/AndroidManifest.xml (NotificationStreamForegroundService,
+     BackgroundConnectionBootReceiver) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app's manifest asks for these too, with the features that use them. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <!-- The connection stays when the app is swiped away: that is what it is for. specialUse only for the start after
+             a restart, which Android 14 refuses remoteMessaging. -->
+        <service
+            android:name="chat.peoples.background.ConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging|specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="@string/background_connection_special_use_subtype" />
+        </service>
+
+        <receiver
+            android:name="chat.peoples.background.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

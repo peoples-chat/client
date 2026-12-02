@@ -3,6 +3,7 @@
 import { accountSettings } from "./accountSettings";
 import { app } from "./app";
 import { attach } from "./attach";
+import { background } from "./background";
 import { calls } from "./calls";
 import { chats } from "./chats";
 import { composer } from "./composer";
@@ -40,6 +41,7 @@ export const en = {
   accountSettings,
   app,
   attach,
+  background,
   calls,
   chats,
   composer,

@@ -4756,9 +4756,11 @@ dependencies = [
  "dispatch2",
  "hex",
  "image",
+ "jni",
  "marmot-account",
  "marmot-app",
  "marmot-markdown",
+ "ndk-context",
  "nostr 0.45.5",
  "nostr-relay-builder",
  "nostr-sdk",
@@ -4776,6 +4778,7 @@ dependencies = [
  "storage-sqlite",
  "tauri",
  "tauri-build",
+ "tauri-plugin-background",
  "tauri-plugin-phone",
  "tauri-plugin-push",
  "tauri-specta",
@@ -6549,6 +6552,16 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-background"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

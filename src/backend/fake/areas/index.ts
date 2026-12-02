@@ -4,6 +4,7 @@ import type { Commands } from "../../backend";
 import type { FakeContext } from "../context";
 import { accounts } from "./accounts";
 import { app } from "./app";
+import { background } from "./background";
 import { chats } from "./chats";
 import { conversation } from "./conversation";
 import { devices } from "./devices";
@@ -29,6 +30,7 @@ import { subscriptions } from "./subscriptions";
 const areas = {
   accounts,
   app,
+  background,
   chats,
   conversation,
   devices,

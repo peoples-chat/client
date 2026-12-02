@@ -40,6 +40,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             groups::lifecycle::events::GroupNoticeRaised,
             groups::lifecycle::events::GroupStateUpdated,
             mutations::sweep::MessagesExpired,
+            crate::plugins::background::BackgroundConnectionChanged,
             push::PushRegistrationFailed,
             push::PushStatusChanged,
             runtime::RuntimeStateChanged,

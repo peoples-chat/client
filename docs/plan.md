@@ -122,7 +122,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#252** iOS lifecycle plugin
   <br>mobile, M; needs #202 #210
-- [ ] **#253** Android background delivery
+- [x] **#253** Android background delivery
   <br>mobile, M; needs #211 #250
 - [ ] **#254** Local notification plugin
   <br>mobile, M; needs #210 #211 #250

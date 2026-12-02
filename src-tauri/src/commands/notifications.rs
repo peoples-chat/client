@@ -35,9 +35,14 @@ pub async fn notification_settings(
 pub async fn set_local_notifications_enabled(
     account_ref: String,
     enabled: bool,
+    app: tauri::AppHandle,
     push: State<'_, AppPush>,
 ) -> Result<NotificationSettings, PushError> {
-    push.set_local(&account_ref, enabled).await
+    let settings = push.set_local(&account_ref, enabled).await?;
+    if !enabled {
+        crate::plugins::background::local_notifications_turned_off(&app).await;
+    }
+    Ok(settings)
 }
 
 /// What the device has for push, whatever the account.

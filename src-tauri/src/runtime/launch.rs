@@ -15,6 +15,11 @@ pub(crate) fn host(app: &AppHandle) -> MarmotHost {
     let app_data = app.path().app_data_dir().ok();
     #[cfg(target_os = "ios")]
     let app_data = lifecycle::app_data(app);
+    host_at(app_data)
+}
+
+/// The same, from the app's data directory. Android's background connection opens it before Tauri has started.
+pub(crate) fn host_at(app_data: Option<std::path::PathBuf>) -> MarmotHost {
     let (app_data, config) = development::opened(app_data);
     MarmotHost::new(app_data, config)
 }
@@ -29,7 +34,8 @@ pub(crate) fn wake_config(
 
 /// Puts the runtime in the app's hands, sends its state to the front end, and starts it. Call it on the main thread.
 pub(crate) fn launch(app: &AppHandle, host: MarmotHost) {
-    let owner: AppRuntime = RuntimeOwner::new(host);
+    // On Android the background connection may have made it already, in this process, before there was an activity.
+    let owner: AppRuntime = crate::plugins::background::process::owner(|| RuntimeOwner::new(host));
     app.manage(owner.clone());
     let mut states = owner.subscribe();
     let handle = app.clone();

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Translated from whitenoise-android/app/src/main/res/values/strings.xml (background_connection_*). Android shows these
+     without the page, so they cannot come from src/i18n. -->
+<resources>
+    <string name="background_connection_notification_title">peoples.chat is connected</string>
+    <string name="background_connection_notification_text">Listening for messages</string>
+    <string name="background_connection_notification_hint">Long-press to hide this notification</string>
+    <string name="notification_channel_background_connection">Background connection</string>
+    <string name="notification_channel_background_connection_description">Keeps peoples.chat connected for local notifications</string>
+    <string name="background_connection_special_use_subtype" translatable="false">User-enabled encrypted message connection.</string>
+</resources>

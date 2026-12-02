@@ -45,6 +45,8 @@ storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.
 tauri = { version = "2", features = [] }
 # The app lock, screen privacy and camera access on phones: see plugins/phone/README.md.
 tauri-plugin-phone = { path = "../plugins/phone" }
+# The background connection on Android: see plugins/background/README.md.
+tauri-plugin-background = { path = "../plugins/background" }
 # Only with the feature `push`: see docs/push.md.
 tauri-plugin-push = { path = "../plugins/push", optional = true }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
@@ -62,6 +64,12 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder", "block2"] }
+
+# The background connection starts the runtime without an activity, so it gives the keystore Android's context itself
+# (plugins/background/README.md). The versions tao and the keystore already link: no new crate.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
 
 # MDK patches these two crates in its workspace; a patch applies only from the root manifest, so they are repeated here.
 # Keep them as they are in MDK's Cargo.toml at the tag above.

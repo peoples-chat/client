@@ -38,6 +38,13 @@ export const commands = {
 	openAccountAttention: (channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<AccountAttention_Serialize>, OpenError>(__TAURI_INVOKE("open_account_attention", { channel }, options)),
 	/**  The versions of the app and of MDK. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**  The device's background connection. Unavailable everywhere but on Android. */
+	backgroundConnection: (options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("background_connection", undefined, options)),
+	/**
+	 *  Turns it on or off for the device. Turning it on needs the active account, whose local notifications it turns on,
+	 *  and the permission to notify, which it does not ask for.
+	 */
+	setBackgroundConnectionEnabled: (accountRef: string | null, enabled: boolean, options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("set_background_connection_enabled", { accountRef, enabled }, options)),
 	/**
 	 *  Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
 	 *  Message text in the filter is refused: ask `chatListIds` for it.
@@ -793,6 +800,7 @@ export const events = {
 	accountsChanged: makeEvent<AccountsChanged_Serialize, AccountsChanged_Deserialize>("accounts-changed"),
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
+	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
 	deviceUnlinked: makeEvent<DeviceUnlinked, DeviceUnlinked>("device-unlinked"),
 	devicesChanged: makeEvent<DevicesChanged, DevicesChanged>("devices-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
@@ -1405,6 +1413,39 @@ export type AvatarAsset_Serialize = {
 };
 
 export type AvatarAvailability = "missing" | "ready" | "stale" | "invalidated";
+
+/**  The background connection of this device. */
+export type BackgroundConnection = {
+	/**  Only Android has one. Elsewhere the rest is false. */
+	available: boolean,
+	enabled: boolean,
+	notificationsAllowed: boolean,
+};
+
+/**  The background connection changed without being asked: read it again. */
+export type BackgroundConnectionChanged = {
+	stop: BackgroundConnectionStop,
+};
+
+/**  Why the choice turned off by itself. */
+export type BackgroundConnectionStop = 
+/**  Android refused the foreground service the user turned on. The user is told. */
+"startRejected" | 
+/**  The runtime would not start in the service. Nothing is said, as in White Noise. */
+"exhausted";
+
+/**  Why the background connection could not be changed. `{ code }`, like every error. */
+export type BackgroundError = {
+	code: BackgroundErrorCode,
+};
+
+export type BackgroundErrorCode = 
+/**  Not Android. */
+"backgroundUnavailable" | "noActiveAccount" | "notificationPermissionNeeded" | 
+/**  The account's local notifications were off and could not be turned on. */
+"notificationsNotEnabled" | 
+/**  Android did not take the foreground service. */
+"foregroundServiceBlocked";
 
 /**  Which backup a message came from. It does not prove who wrote the message. */
 export type BackupHistorySource = {

@@ -46,6 +46,7 @@ pub fn run() {
     let bindings = bindings::builder();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_phone::init())
+        .plugin(tauri_plugin_background::init())
         // Before the setup: a link that starts the app can come first.
         .manage(plugins::phone::OpenedLink::default());
     // Off until what docs/push.md names is fixed.
@@ -68,6 +69,7 @@ pub fn run() {
             accounts::launch(app.handle());
             people::launch(app.handle());
             media::read::policy::launch(app.handle());
+            plugins::background::launch(app.handle());
             #[cfg(feature = "push")]
             push::launch(app.handle());
             #[cfg(not(feature = "push"))]

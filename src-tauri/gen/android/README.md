@@ -43,4 +43,5 @@ MDK's folder is `Marmot` in the app's data directory (`/data/user/0/chat.peoples
 Backup rules call that directory `root`, so the rules must exclude `root`.
 
 `tao` sets `ndk_context`, which the Android keystore needs, when the activity is created. Don't call MarmotKit's
-initialiser as well. A process without an activity (a service, a boot receiver) has to do it itself.
+initialiser as well. A process without an activity (a service, a boot receiver) has to do it itself: the background
+connection does, and `MainActivity` hands it back to tao first ([plugins/background](../../../plugins/background/README.md)).

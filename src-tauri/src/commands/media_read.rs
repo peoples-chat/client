@@ -416,6 +416,10 @@ pub async fn set_media_connectivity(
     online: bool,
     attachments: State<'_, AttachmentPolicy>,
 ) -> Result<(), OpenError> {
+    // On Android the system says which network it is: see plugins/background.
+    if !crate::plugins::background::web_view_tells_the_network() {
+        return Ok(());
+    }
     let networks = MediaNetwork::unknown(online);
     if attachments.auto_download.set_networks(networks) {
         attachments.changed();
