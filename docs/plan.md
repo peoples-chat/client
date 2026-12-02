@@ -273,6 +273,8 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs nothing
 - [x] **#968** Release builds start when debug builds have used the same Mac
   <br>rust-core, M; needs nothing
+- [ ] **#969** Adding photos and files in the desktop app
+  <br>frontend, M; needs nothing
 
 ## Later, not planned yet
 
