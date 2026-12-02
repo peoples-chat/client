@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageBubble.swift (MessageMediaTile: loadImageIfNeeded
 // and when it loads, MessageMediaFullscreenImagePage.loadImageIfNeeded)
 // One attachment for one place on the screen: what is kept here, what is downloaded by itself, and what a press asks for.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   acquireAttachment,
   type AttachmentDemand,
@@ -71,7 +71,8 @@ export function useAttachment(options: AttachmentOptions): AttachmentLoad {
   );
 
   const latest = useRef({ options, state });
-  useEffect(() => {
+  // In the commit, not after it: a press in the frame after a picture broke sees what is on the screen.
+  useLayoutEffect(() => {
     latest.current = { options, state };
   });
   const request = useRef<AbortController | null>(null);

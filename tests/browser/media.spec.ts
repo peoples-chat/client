@@ -243,6 +243,26 @@ test("the viewer while it loads, and when it cannot show a picture", async ({ pa
   await shot(page, "picture-broken", testInfo);
 });
 
+test("a press in the frame after a picture broke by itself is not lost", async ({ page }) => {
+  // Pressed as soon as the tile says so, before React's effects after that commit have run.
+  await page.addInitScript(() => {
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (!(target instanceof HTMLElement) || target.dataset.testid !== "media-tile") continue;
+        if (target.dataset.state !== "tap" || target.dataset.pressed) continue;
+        target.dataset.pressed = "true";
+        target.click();
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-state"] });
+  });
+  await page.goto("/tests/browser/media/index.html?blank");
+  await page.getByTestId("open-chat").click();
+  const broken = tiles(row(page, 0));
+  await into(broken);
+  await expect(broken).toHaveAttribute("data-pressed", "true");
+  await expect(broken).toHaveAttribute("data-state", "failed");
+});
+
 test("a text file and a contact are read in the app", async ({ page }, testInfo) => {
   await open(page);
   const files = row(page, 6).getByTestId("media-file");

@@ -159,7 +159,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #906
 - [x] **#911** Development builds on computers don't use the keychain
   <br>rust-core, S; needs nothing
-- [ ] **#912** A flaky browser test: the media viewer while it loads
+- [x] **#912** A flaky browser test: the media viewer while it loads
   <br>frontend, S; needs nothing
 
 ## Later, not planned yet
