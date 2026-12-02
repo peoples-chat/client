@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Runs the app with live reload: `node scripts/dev.ts desktop|ios|android [device] [--relay <address>] [-- arguments for tauri]`.
-// It checks the tools, chooses a device and starts `tauri … dev` through with-tools.ts. See docs/development.md.
+// Runs the app with live reload: `node scripts/dev.ts web|desktop|ios|android [device] [--port <n>] [--relay <address>] [-- arguments for tauri]`.
+// It checks the tools, chooses a device and a port, and starts `tauri … dev` through with-tools.ts, or Vite alone for `web`.
+// See docs/development.md.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -32,7 +33,78 @@ export interface Plan {
   note: string;
 }
 
-const port = 1420;
+// The port of the Vite server
+
+/** As before this option, and as a person's `npm run dev` stays. */
+export const defaultPort = 1420;
+/** Added to the factory's `PC_TEST_PORT` (14000 and the task's number), so each worker's dev server has a port of its own. */
+export const testPortOffset = 10000;
+export const portVariable = "PC_DEV_PORT";
+
+function validPort(text: string, origin: string): number {
+  const number = /^\d+$/.test(text.trim()) ? Number(text) : Number.NaN;
+  if (!(number >= 1024 && number <= 65535)) throw new DevError(`${origin}: "${text}" is not a port from 1024 to 65535.`);
+  return number;
+}
+
+/** `--port`, else `PC_DEV_PORT`, else `PC_TEST_PORT` + 10000 (the factory's workers), else 1420. */
+export function choosePort(option: string | undefined, env: Record<string, string | undefined>): number {
+  if (option !== undefined) return validPort(option, "--port");
+  const setting = env[portVariable];
+  if (setting) return validPort(setting, portVariable);
+  const test = env.PC_TEST_PORT;
+  if (test) {
+    const derived = validPort(test, "PC_TEST_PORT") + testPortOffset;
+    if (derived > 65535) throw new DevError(`PC_TEST_PORT ${test} leaves no port ${testPortOffset} above it. Set ${portVariable}.`);
+    return derived;
+  }
+  return defaultPort;
+}
+
+/** Takes `--port <n>` or `--port=<n>` out of the arguments, wherever it is. */
+export function takePort(args: string[]): { port?: string; rest: string[] } {
+  const rest: string[] = [];
+  let port: string | undefined;
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] as string;
+    if (arg === "--") {
+      // Cargo's arguments, after Tauri's.
+      rest.push(...args.slice(index));
+      break;
+    }
+    if (arg !== "--port" && !arg.startsWith("--port=")) {
+      rest.push(arg);
+      continue;
+    }
+    const value = arg === "--port" ? args[(index += 1)] : arg.slice("--port=".length);
+    if (value === undefined || value === "" || value.startsWith("-")) throw new DevError("--port needs a number, as in --port 1430.");
+    if (port !== undefined) throw new DevError("--port: one port at a time.");
+    port = value;
+  }
+  return { port, rest };
+}
+
+/** What listens on the port, from `lsof`: "node (pid 4242) in /path/to/checkout", or undefined when it cannot tell. */
+export function portHolder(system: System, port: number): string | undefined {
+  const listening = system.run("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpc"]);
+  const pid = /^p(\d+)$/m.exec(listening ?? "")?.[1];
+  if (!pid) return undefined;
+  const program = /^c(.+)$/m.exec(listening ?? "")?.[1] ?? "a program";
+  const folder = /^n(.+)$/m.exec(system.run("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"]) ?? "")?.[1];
+  return `${program} (pid ${pid})${folder ? ` in ${folder}` : ""}`;
+}
+
+/** Vite would fail deep inside, and Tauri would show whatever answers there, such as the front end of another checkout. */
+export async function checkPort(system: System, port: number) {
+  if (await system.portFree(port)) return;
+  const holder = portHolder(system, port);
+  throw new DevError(
+    `port ${port} is in use${holder ? ` by ${holder}` : ""}, probably another \`npm run dev\`. Stop that one, or choose another port: --port <n>, or ${portVariable}.`,
+  );
+}
+
+/** Tauri's own option for its configuration, so that it loads the page from the port Vite listens on. */
+export const devUrlConfig = (port: number) => ["--config", JSON.stringify({ build: { devUrl: `http://localhost:${port}` } })];
 
 // iOS
 
@@ -280,9 +352,21 @@ function relayEnv(platform: string, extra: string[], relay: string | undefined):
   return { [platform === "ios" ? simulatorRelayVariable : relayVariable]: relay };
 }
 
-export async function plan(platform: string, device: string | undefined, extra: string[], system: System, relay?: string): Promise<Plan> {
+/** `extra` is Tauri's options, and after a `--` cargo's: the address goes before those. */
+function withDevUrl(command: string[], extra: string[], port: number): string[] {
+  return [...command.slice(0, command.length - extra.length), ...devUrlConfig(port), ...extra];
+}
+
+export async function plan(platform: string, device: string | undefined, extra: string[], system: System, relay?: string, portOption?: string): Promise<Plan> {
+  const port = choosePort(portOption, system.env);
   let result: Plan;
-  if (platform === "desktop") {
+  if (platform === "web") {
+    if (device) throw new DevError(`the browser takes no device, "${device}" is one too many.`);
+    if (relay !== undefined) throw new DevError("--relay: the browser has the fake back end, which uses no relay. Use dev:desktop or dev:ios.");
+    if (!system.exists(join(system.root, "node_modules/vite/package.json"))) throw new DevError("the packages are not installed. Run `npm install`.");
+    // Vite's own options, such as --host, pass through.
+    result = { command: ["--port", String(port), "--strictPort", ...extra], env: {}, note: `http://localhost:${port}` };
+  } else if (platform === "desktop") {
     if (device) throw new DevError(`the desktop takes no device, "${device}" is one too many.`);
     checkCommon(system);
     result = { command: ["dev", ...extra], env: relayEnv(platform, extra, relay), note: "this computer" };
@@ -294,13 +378,16 @@ export async function plan(platform: string, device: string | undefined, extra: 
     relayEnv(platform, extra, relay);
     result = planAndroid(system, device, extra);
   } else {
-    throw new DevError("usage: node scripts/dev.ts desktop|ios|android [device] [--relay ws://127.0.0.1:<port>] [-- arguments for tauri]");
+    throw new DevError("usage: node scripts/dev.ts web|desktop|ios|android [device] [--port <n>] [--relay ws://127.0.0.1:<port>] [-- arguments for tauri]");
+  }
+  if (platform !== "web") {
+    // Tauri starts `npm run dev`, which is this script again: it reads the port from the variable.
+    result.command = withDevUrl(result.command, extra, port);
+    result.env = { ...result.env, [portVariable]: String(port) };
+    result.note += `, front end on port ${port}`;
   }
   if (relay !== undefined) result.note += `, with the relay ${relay} only`;
-  // Tauri would show whatever answers there, such as the front end of another checkout.
-  if (!(await system.portFree(port))) {
-    throw new DevError(`port ${port} is in use, probably by another \`npm run dev\`. Stop that one first.`);
-  }
+  await checkPort(system, port);
   return result;
 }
 
@@ -450,15 +537,23 @@ export async function launch(root: string, { command, env }: Pick<Plan, "command
   return code;
 }
 
+/** Vite in the browser, or under Tauri, which stops it with its group. Ctrl-C reaches both; a signal to this one alone is passed on. */
+async function serve(root: string, args: string[]): Promise<number> {
+  const child = spawn(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), ...args], { cwd: root, stdio: "inherit" });
+  for (const signal of signals) process.on(signal, () => child.kill(signal));
+  return new Promise<number>((resolve, reject) => child.on("error", reject).on("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0))));
+}
+
 async function main() {
   const [platform = "", ...args] = process.argv.slice(2);
   if (platform === "--guard") return guard();
   const system = thisComputer();
-  const { relay, rest } = takeRelay(args);
+  const { relay, rest: withoutRelay } = takeRelay(args);
+  const { port, rest } = takePort(withoutRelay);
   const { device, extra } = parseArguments(rest);
-  const result = await plan(platform, device, extra, system, relay);
+  const result = await plan(platform, device, extra, system, relay, port);
   console.log(`dev: ${platform} on ${result.note}`);
-  process.exit(await launch(system.root, result));
+  process.exit(platform === "web" ? await serve(system.root, result.command) : await launch(system.root, result));
 }
 
 if (process.argv[1]?.endsWith("scripts/dev.ts")) {

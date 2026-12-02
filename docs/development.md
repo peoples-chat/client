@@ -5,7 +5,7 @@ file you have not trusted), `mise install` and `mise run setup`. Then
 
 | With mise | Without | What runs |
 | --- | --- | --- |
-| `mise run dev` | `npm run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 |
+| `mise run dev` | `npm run dev` | The front end in a browser, with the fake back end, at http://localhost:1420 ([another port](#on-another-port)) |
 | `mise run dev:desktop` | `npm run dev:desktop` | The app on this computer |
 | `mise run dev:ios` | `npm run dev:ios` | The app in an iOS simulator (Mac only) |
 | `mise run dev:android` | `npm run dev:android` | The app on a connected Android phone, or in an emulator |
@@ -101,6 +101,29 @@ phone's is the one it shows over Bluetooth, or else its model.
 
 A phone needs USB debugging: Settings > About phone > tap Build number seven times, then Developer options. The app reaches
 the dev server through `adb reverse`, over the cable. The debug build refuses a server at another address (`--host`).
+
+## On another port
+
+The front end's dev server listens on port 1420. Each `dev` command takes `--port`, so that two can run at once, as two
+agents or two checkouts do:
+
+```sh
+npm run dev -- --port 1430                     # the browser, at http://localhost:1430
+npm run dev:desktop -- --port 1431
+mise run dev:ios "iPhone 17" -- --port 1432 --no-watch
+PC_DEV_PORT=1430 npm run dev:ios               # the same for scripts
+```
+
+Which port: `--port`, else `PC_DEV_PORT`, else `PC_TEST_PORT` + 10000 when that is set (the factory gives each worker a
+`PC_TEST_PORT` of its own for the browser tests, so a worker's dev server never meets another's: 14967 gives 24967), else
+1420. `npm run dev` is `scripts/dev.ts web`, which starts Vite on that port and nothing else; Vite's own options, such as
+`--host`, pass through. For the app, `scripts/dev.ts` gives Tauri the address with `--config` (`tauri.conf.json` keeps
+1420) and `PC_DEV_PORT` to the `npm run dev` that Tauri starts, so Vite and the app agree. If the port is taken, it says so
+before anything starts, and names what holds it: `port 1430 is in use by node (pid 4242) in /path/to/other-checkout`.
+`src/dev-command.test.ts` tests it, with two dev servers at once.
+
+That is two checkouts. Within one, Vite allows one dev server whatever the port: a second one ends with `Found another
+Vite dev process for this project at http://localhost:1420/ (PID …)`. Use the one that runs.
 
 ## Without public relays
 
@@ -215,7 +238,7 @@ or a profile. Store builds sign differently: [release/README.md](release/README.
 | What you see | What to do |
 | --- | --- |
 | `dev: …` | It says what to do. Nothing was started |
-| `port 1420 is in use` | Another `npm run dev` runs, maybe in another checkout. Tauri would show that one's front end |
+| `port 1420 is in use by …` | Another `npm run dev` runs, maybe in another checkout: the message names it. Tauri would show that one's front end. Stop it, or use [another port](#on-another-port) |
 | The app ends with SIGBUS or SIGSEGV at once, on a thread `tokio-rt-worker` | A stack overflow. The app's own threads have the size in `src-tauri/src/executor.rs` ([runtime.md](runtime.md#threads)); a test's have `RUST_MIN_STACK` |
 | The Android app ends with SIGSEGV, "stack pointer is not in a rw map", on a thread `pool-N-thread-1` | A stack overflow on the thread wry calls the commands on, whose 1 MiB the app cannot change. A plain `fn` command does too much: make it an `async fn`, which is dispatched on the runtime's threads, and keep its future small ([runtime.md](runtime.md#the-thread-a-command-arrives-on)) |
 | Odin is not found, or a stack overflow in a test | The build was not started through the scripts. Use `npm run …`, not `npx tauri`. From Xcode or Android Studio: start it with `npm run tauri -- ios dev --open` or `android dev --open` |

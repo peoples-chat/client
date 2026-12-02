@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // scripts/dev.ts: which device it chooses, what it says, and that nothing else starts a simulator. No test starts one.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   chooseAndroid,
+  choosePort,
   chooseSimulator,
+  defaultPort,
+  devUrlConfig,
   groupMembers,
   localRelay,
   parseAdbDevices,
@@ -17,7 +20,9 @@ import {
   parseAvds,
   parseSimulators,
   plan,
+  portHolder,
   type System,
+  takePort,
   takeRelay,
 } from "../scripts/dev";
 import { launchArguments, simctlEnvironment } from "../scripts/plain-launches";
@@ -62,7 +67,10 @@ const computer = (changes: Partial<System> & { missing?: string[]; output?: Reco
     ...rest,
   };
 };
-const start = (platform: string, device?: string, system = computer(), extra: string[] = [], relay?: string) => plan(platform, device, extra, system, relay);
+const start = (platform: string, device?: string, system = computer(), extra: string[] = [], relay?: string, port?: string) => plan(platform, device, extra, system, relay, port);
+/** What every Tauri command has: the front end's address on the default port, and the port for `npm run dev`. */
+const url = devUrlConfig(1420);
+const port = { PC_DEV_PORT: "1420" };
 
 describe("the simulator", () => {
   const simulators = parseSimulators(usual);
@@ -111,7 +119,7 @@ describe("the simulator", () => {
       expect(chooseSimulator(devices("OLD"), undefined, "iphone air").udid).toBe("AIR");
       expect(chooseSimulator(devices("OLD"), undefined, "n17").udid).toBe("N17");
       const { command } = await start("ios", undefined, computer({ env: { PC_IOS_SIMULATOR: "C" } }));
-      expect(command).toEqual(["ios", "dev", "iPhone 17 Pro"]);
+      expect(command).toEqual(["ios", "dev", "iPhone 17 Pro", ...url]);
     });
 
     it("is then a running iPhone, of any kind", () => {
@@ -204,21 +212,21 @@ R5CT                   offline
 
 describe("the command", () => {
   it("is tauri dev on the desktop", async () => {
-    expect((await start("desktop")).command).toEqual(["dev"]);
+    expect((await start("desktop")).command).toEqual(["dev", ...url]);
     await expect(start("desktop", "iPhone 17")).rejects.toThrow("the desktop takes no device");
   });
 
   it("is tauri ios dev with the chosen simulator", async () => {
     const { command, env, note } = await start("ios", undefined, computer({ env: { PATH: "/bin" } }), ["--no-watch"]);
-    expect(command).toEqual(["ios", "dev", "iPhone 18 Pro", "--no-watch"]);
-    expect(note).toBe("iPhone 18 Pro (iOS 27.2), F");
-    expect(env).toEqual({ PC_SIMULATOR: "F", PATH: "/app/scripts/simulator-only:/bin" });
+    expect(command).toEqual(["ios", "dev", "iPhone 18 Pro", ...url, "--no-watch"]);
+    expect(note).toBe("iPhone 18 Pro (iOS 27.2), F, front end on port 1420");
+    expect(env).toEqual({ PC_SIMULATOR: "F", PATH: "/app/scripts/simulator-only:/bin", ...port });
   });
 
   it("is tauri android dev, with the SDK, NDK and Java it found", async () => {
     const { command, env } = await start("android", undefined, computer({ env: { JAVA_HOME: "/jdk" }, home: "/home", output: { "/home/Library/Android/sdk/platform-tools/adb": "", "/home/Library/Android/sdk/emulator/emulator": "Pixel_9\n" } }));
-    expect(command).toEqual(["android", "dev", "Pixel_9"]);
-    expect(env).toEqual({ ANDROID_HOME: "/home/Library/Android/sdk", NDK_HOME: "/home/Library/Android/sdk/ndk/29.0.1", JAVA_HOME: "/jdk" });
+    expect(command).toEqual(["android", "dev", "Pixel_9", ...url]);
+    expect(env).toEqual({ ANDROID_HOME: "/home/Library/Android/sdk", NDK_HOME: "/home/Library/Android/sdk/ndk/29.0.1", JAVA_HOME: "/jdk", ...port });
   });
 
   it("goes through with-tools.ts, and each platform has one in package.json", () => {
@@ -431,7 +439,7 @@ it("is the only thing that starts a simulator or an emulator", () => {
   const starts = /simctl["', ]+(boot|launch)|(ios|android)["', ]+dev\b|emulator["', ]+-avd/;
   const found = files.trim().split("\n").filter((file) => /\.(ts|tsx|sh|json)$/.test(file) && existsSync(file) && starts.test(read(file)));
   expect(found.filter((file) => file !== "scripts/dev.ts" && file !== "src/dev-command.test.ts")).toEqual([]);
-  for (const name of Object.keys(scripts).filter((name) => !name.startsWith("dev:"))) expect(scripts[name]).not.toMatch(/dev\.ts|dev:/);
+  for (const name of Object.keys(scripts).filter((name) => name !== "dev" && !name.startsWith("dev:"))) expect(scripts[name]).not.toMatch(/dev\.ts|dev:/);
   expect(read("scripts/verify.sh")).not.toMatch(/dev:|dev\.ts/);
   expect(read("scripts/dev.ts")).toContain('["ios", "dev"');
 });
@@ -490,14 +498,14 @@ describe("--relay", () => {
 
   it("reaches simctl on iOS as SIMCTL_CHILD_PEOPLES_CHAT_RELAY, beside the chosen simulator", async () => {
     const { command, env, note } = await start("ios", undefined, computer({ env: { PATH: "/bin" } }), ["--no-watch"], relay);
-    expect(command).toEqual(["ios", "dev", "iPhone 18 Pro", "--no-watch"]);
-    expect(env).toEqual({ PC_SIMULATOR: "F", PATH: "/app/scripts/simulator-only:/bin", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: relay });
-    expect(note).toBe(`iPhone 18 Pro (iOS 27.2), F, with the relay ${relay} only`);
+    expect(command).toEqual(["ios", "dev", "iPhone 18 Pro", ...url, "--no-watch"]);
+    expect(env).toEqual({ PC_SIMULATOR: "F", PATH: "/app/scripts/simulator-only:/bin", SIMCTL_CHILD_PEOPLES_CHAT_RELAY: relay, ...port });
+    expect(note).toBe(`iPhone 18 Pro (iOS 27.2), F, front end on port 1420, with the relay ${relay} only`);
   });
 
   it("is PEOPLES_CHAT_RELAY on the desktop, and nothing without it", async () => {
-    expect((await start("desktop", undefined, computer(), [], relay)).env).toEqual({ PEOPLES_CHAT_RELAY: relay });
-    expect((await start("desktop")).env).toEqual({});
+    expect((await start("desktop", undefined, computer(), [], relay)).env).toEqual({ PEOPLES_CHAT_RELAY: relay, ...port });
+    expect((await start("desktop")).env).toEqual(port);
     expect((await start("ios", undefined, computer({ env: { PATH: "/bin" } }))).env).not.toHaveProperty("SIMCTL_CHILD_PEOPLES_CHAT_RELAY");
   });
 
@@ -513,6 +521,168 @@ describe("--relay", () => {
     const docs = read("docs/development.md");
     expect(docs).toContain("npm run dev:ios -- --relay ws://127.0.0.1:7777");
     expect(docs).toContain("node scripts/plain-launches.ts <simulator> --relay ws://127.0.0.1:7777");
+  });
+});
+
+describe("the port", () => {
+  it("is 1420 by default, as in tauri.conf.json, which only Tauri's --config overrides", async () => {
+    expect(choosePort(undefined, {})).toBe(1420);
+    expect(defaultPort).toBe(1420);
+    const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+    expect(conf.build.devUrl).toBe(`http://localhost:${defaultPort}`);
+    expect(conf.build.beforeDevCommand).toBe("npm run dev");
+    expect(scripts.dev).toBe("node scripts/dev.ts web");
+    expect((await start("web")).command).toEqual(["--port", "1420", "--strictPort"]);
+  });
+
+  it("is the one of --port, with or without =, wherever it is, and not one of cargo's after --", () => {
+    expect(takePort([])).toEqual({ port: undefined, rest: [] });
+    expect(takePort(["--port", "1430"])).toEqual({ port: "1430", rest: [] });
+    expect(takePort(["iPhone 17", "--port=1430", "--no-watch"])).toEqual({ port: "1430", rest: ["iPhone 17", "--no-watch"] });
+    expect(takePort(["--no-watch", "--", "--port", "9"])).toEqual({ port: undefined, rest: ["--no-watch", "--", "--port", "9"] });
+    expect(parseArguments(takePort(takeRelay(["iPhone 17", "--port", "1430", "--relay", "ws://127.0.0.1:7777", "--no-watch"]).rest).rest)).toEqual({ device: "iPhone 17", extra: ["--no-watch"] });
+    expect(() => takePort(["--port"])).toThrow("--port needs a number, as in --port 1430.");
+    expect(() => takePort(["--port", "--no-watch"])).toThrow("--port needs a number");
+    expect(() => takePort(["--port=1430", "--port", "1431"])).toThrow("one port at a time");
+    for (const wrong of ["abc", "80", "65536", "14.5", "0x600"]) expect(() => choosePort(wrong, {}), wrong).toThrow(`--port: "${wrong}" is not a port from 1024 to 65535.`);
+  });
+
+  it("is then PC_DEV_PORT, for scripts, which --port overrides", () => {
+    expect(choosePort(undefined, { PC_DEV_PORT: "1500" })).toBe(1500);
+    expect(choosePort("1430", { PC_DEV_PORT: "1500", PC_TEST_PORT: "14967" })).toBe(1430);
+    expect(() => choosePort(undefined, { PC_DEV_PORT: "x" })).toThrow('PC_DEV_PORT: "x" is not a port');
+  });
+
+  it("is derived from PC_TEST_PORT when that is set, as in the factory's workers, so that they never collide", () => {
+    expect(choosePort(undefined, { PC_TEST_PORT: "14967" })).toBe(24967);
+    expect(choosePort(undefined, { PC_TEST_PORT: "14966" })).toBe(24966);
+    expect(choosePort(undefined, { PC_TEST_PORT: "14967", PC_DEV_PORT: "1500" })).toBe(1500);
+    expect(choosePort(undefined, { PC_TEST_PORT: "" })).toBe(1420);
+    expect(() => choosePort(undefined, { PC_TEST_PORT: "60000" })).toThrow("PC_TEST_PORT 60000 leaves no port 10000 above it. Set PC_DEV_PORT.");
+  });
+
+  it("is the same for Vite and Tauri: devUrl by --config, and PC_DEV_PORT for the npm run dev that Tauri starts", async () => {
+    const config = ["--config", '{"build":{"devUrl":"http://localhost:1500"}}'];
+    const desktop = await start("desktop", undefined, computer(), ["--no-watch", "--", "--locked"], undefined, "1500");
+    expect(desktop.command).toEqual(["dev", ...config, "--no-watch", "--", "--locked"]);
+    expect(desktop.env).toEqual({ PC_DEV_PORT: "1500" });
+    expect(desktop.note).toBe("this computer, front end on port 1500");
+    const ios = await start("ios", undefined, computer({ env: { PATH: "/bin", PC_TEST_PORT: "14967" } }));
+    expect(ios.command).toEqual(["ios", "dev", "iPhone 18 Pro", "--config", '{"build":{"devUrl":"http://localhost:24967"}}']);
+    expect(ios.env.PC_DEV_PORT).toBe("24967");
+    const android = await start("android", "Pixel_9", computer({ env: { ANDROID_HOME: "/sdk", JAVA_HOME: "/jdk", PC_DEV_PORT: "1501" } }));
+    expect(android.command).toEqual(["android", "dev", "Pixel_9", "--config", '{"build":{"devUrl":"http://localhost:1501"}}']);
+    // What Tauri's `npm run dev` then does, with that variable and the factory's PC_TEST_PORT.
+    const web = await start("web", undefined, computer({ env: { ...desktop.env, PC_TEST_PORT: "14967" } }), ["--host"]);
+    expect(web.command).toEqual(["--port", "1500", "--strictPort", "--host"]);
+    expect(web.note).toBe("http://localhost:1500");
+  });
+
+  it("is checked before anything starts, and the message names what holds it", async () => {
+    const lsof = (args: string[]) => (args.includes("-iTCP:1500") ? "p4242\ncnode\n" : args.includes("cwd") ? "p4242\nfcwd\nn/Users/me/other-checkout\n" : null);
+    const taken = computer({ portFree: async (number) => number !== 1500, run: (program, args) => (program === "lsof" ? lsof(args) : null) });
+    expect(portHolder(taken, 1500)).toBe("node (pid 4242) in /Users/me/other-checkout");
+    await expect(start("web", undefined, taken, [], undefined, "1500")).rejects.toThrow(
+      "port 1500 is in use by node (pid 4242) in /Users/me/other-checkout, probably another `npm run dev`. Stop that one, or choose another port: --port <n>, or PC_DEV_PORT.",
+    );
+    expect(await start("web", undefined, taken, [], undefined, "1501")).toBeTruthy();
+    // Without lsof (Windows), or when it cannot tell, it says what it can.
+    const unknown = computer({ portFree: async () => false });
+    expect(portHolder(unknown, 1420)).toBeUndefined();
+    await expect(start("desktop", undefined, unknown)).rejects.toThrow("port 1420 is in use, probably another `npm run dev`. Stop that one, or choose another port");
+  });
+
+  it("is refused for the browser with a device or a relay, and needs the packages", async () => {
+    await expect(start("web", "iPhone 17")).rejects.toThrow("the browser takes no device");
+    await expect(start("web", undefined, computer(), [], "ws://127.0.0.1:7777")).rejects.toThrow("--relay: the browser has the fake back end");
+    await expect(start("web", undefined, computer({ missing: ["node_modules/vite"] }))).rejects.toThrow("Run `npm install`");
+  });
+
+  it("is in docs/development.md", () => {
+    const docs = read("docs/development.md");
+    for (const text of ["npm run dev -- --port 1430", "PC_DEV_PORT=1430 npm run dev:ios", "PC_TEST_PORT", "10000"]) expect(docs).toContain(text);
+  });
+
+  // Two real `npm run dev`, as two agents would start them, each in its own checkout. Vite itself refuses a second dev
+  // server for one checkout (its command lock), and these stay clear of this checkout's own browser tests.
+  describe.skipIf(process.platform === "win32")("of two dev servers at once", () => {
+    const servers: ChildProcess[] = [];
+    const folders: string[] = [];
+    afterEach(async () => {
+      for (const server of servers.splice(0)) {
+        if (server.exitCode !== null || server.signalCode !== null) continue;
+        const ended = new Promise((resolve) => server.on("exit", resolve));
+        server.kill("SIGTERM");
+        await ended;
+      }
+      for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+    });
+
+    /** The front end and dev.ts, with this checkout's packages but a Vite cache of its own. */
+    const checkout = (name: string) => {
+      const folder = realpathSync(mkdtempSync(join(tmpdir(), `peoples-chat-port-${name}-`)));
+      folders.push(folder);
+      for (const file of ["package.json", "vite.config.ts", "scripts/dev.ts"]) cpSync(file, join(folder, file));
+      writeFileSync(join(folder, "index.html"), read("index.html").replace("</body>", `<!-- checkout ${name} --></body>`));
+      mkdirSync(join(folder, "node_modules"));
+      for (const entry of readdirSync("node_modules")) {
+        if (entry !== ".vite") symlinkSync(join(process.cwd(), "node_modules", entry), join(folder, "node_modules", entry));
+      }
+      return folder;
+    };
+    const freePort = () =>
+      new Promise<number>((resolve) => {
+        const probe = createServer().listen(0, "127.0.0.1", () => {
+          const { port: number } = probe.address() as AddressInfo;
+          probe.close(() => resolve(number));
+        });
+      });
+    const env = () => {
+      const { PC_DEV_PORT: _, PC_TEST_PORT: __, ...rest } = process.env;
+      return rest;
+    };
+    const serve = (folder: string, number: number) => {
+      const server = spawn(process.execPath, ["scripts/dev.ts", "web", "--port", String(number)], { cwd: folder, env: env(), stdio: ["ignore", "pipe", "pipe"] });
+      servers.push(server);
+      let output = "";
+      server.stdout?.on("data", (chunk) => (output += chunk));
+      server.stderr?.on("data", (chunk) => (output += chunk));
+      return { server, output: () => output };
+    };
+    /** Which checkout answers on the port, if one does. */
+    const answer = async (number: number) => {
+      try {
+        const response = await fetch(`http://localhost:${number}/`);
+        return /<!-- checkout (\w+) -->/.exec(await response.text())?.[1] ?? `status ${response.status}`;
+      } catch {
+        return "nothing";
+      }
+    };
+
+    it("each answers on its own port; a third on a taken one says what holds it, and starts nothing", async () => {
+      const first = await freePort();
+      let second = await freePort();
+      while (second === first) second = await freePort();
+      const one = serve(checkout("one"), first);
+      const two = serve(checkout("two"), second);
+      // What the server said, when it does not answer.
+      await expect.poll(async () => ((await answer(first)) === "one" ? "one" : one.output()), { timeout: 100_000 }).toBe("one");
+      await expect.poll(async () => ((await answer(second)) === "two" ? "two" : two.output()), { timeout: 100_000 }).toBe("two");
+      expect(one.output()).toContain(`dev: web on http://localhost:${first}`);
+      expect(two.output()).toContain(`dev: web on http://localhost:${second}`);
+
+      const third = spawnSync(process.execPath, ["scripts/dev.ts", "web", "--port", String(first)], { env: env(), encoding: "utf8" });
+      expect([third.status, third.stdout]).toEqual([1, ""]);
+      expect(third.stderr).toMatch(new RegExp(`^dev: port ${first} is in use by node \\(pid \\d+\\) in ${folders[0]?.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")}, probably another`));
+
+      // They are two servers: when one ends, the other still answers.
+      const ended = new Promise((resolve) => one.server.on("exit", resolve));
+      one.server.kill("SIGTERM");
+      await ended;
+      await expect.poll(() => answer(first), { timeout: 30_000 }).toBe("nothing");
+      expect(await answer(second)).toBe("two");
+      // Vite starting twice, on a Mac where other agents build too.
+    }, 240_000);
   });
 });
 

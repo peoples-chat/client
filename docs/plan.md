@@ -269,7 +269,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#966** Two accounts exchange messages on the iOS simulator; a white screen at first start
   <br>mobile, M; needs nothing
-- [ ] **#967** Dev commands on a free port, so agents don't block each other
+- [x] **#967** Dev commands on a free port, so agents don't block each other
   <br>infra, S; needs nothing
 - [ ] **#968** Release builds start when debug builds have used the same Mac
   <br>rust-core, M; needs nothing

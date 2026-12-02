@@ -6,7 +6,7 @@
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.ts web",
     "dev:desktop": "node scripts/dev.ts desktop",
     "dev:ios": "node scripts/dev.ts ios",
     "dev:android": "node scripts/dev.ts android",
