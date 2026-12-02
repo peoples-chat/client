@@ -88,7 +88,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #222 #234
 - [ ] **#238** Voice messages: record and play
   <br>frontend, M; needs #236 #237
-- [ ] **#239** Emoji picker, recents, sticker tray, packs, emoji sets, custom emoji rendering
+- [x] **#239** Emoji picker, recents, sticker tray, packs, emoji sets, custom emoji rendering
   <br>frontend, M; needs #224 #225 #237
 - [x] **#240** Polls
   <br>frontend, S; needs #226
