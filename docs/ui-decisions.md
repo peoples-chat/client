@@ -1,0 +1,943 @@
+# UI decisions the agents made that should have gone to Brian
+
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **112 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
+**How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
+
+## Summary
+
+| # | Area | Decision | Built | Task |
+| --- | --- | --- | --- | --- |
+| 1 | Shell | Phone tab bar Chats / Calls | Design's tab bar; Calls is empty | 208 |
+| 2 | Shell | Desktop rail, settings in list column | Design | 208 |
+| 3 | Shell | Chat list width | Mac's: resizable 250-300 px or 84 px avatars | 208 |
+| 4 | Shell | Details panel width and placement | 280 px; replaces the pane when narrow | 208, 242 |
+| 5 | Shell | Starting screen | Mac's, with "Starting Marmot" | 208 |
+| 6 | Shell | Start failure screen | iOS's, with Retry | 208 |
+| 7 | Shell | Offline band | Mac's words, whole window, honey colours | 208 |
+| 8 | Shell | Sheets on desktop, sheet handle | Centred dialog; handle is a Close button | 206 |
+| 9 | Look | Initials and avatar colours | 2 letters; WN hash over design's 3 tones | 206 |
+| 10 | Look | Small visual choices | Badge 22, outline icons | 206 |
+| 11 | Missing | Design features White Noise lacks | Not built (calls, radio, guardians, invites, …) | many |
+| 12 | Onboarding | About field on Create profile | Shown (WN) | 214 |
+| 13 | Onboarding | Public-profile note | Shown (WN) | 214 |
+| 14 | Onboarding | Terms step | Built, switched off | 214 |
+| 15 | Onboarding | Suggested name | Filled in (WN) | 214 |
+| 16 | Onboarding | Texts, footer button, desktop layout | Design's texts; centred welcome; card form | 214 |
+| 17 | Onboarding | "Welcome back" ways in | Key form only | 216 |
+| 18 | Onboarding | Sign-in checks screens | Mac's screens in place | 216 |
+| 19 | Onboarding | "This device" notice | Shown (Mac) | 216 |
+| 20 | Onboarding | Discarding relay changes; editor as screens | "Discard Changes" button; screens | 216, 217 |
+| 21 | Onboarding | Close while a check runs | Disabled, up to a minute (Mac) | 216 |
+| 22 | Onboarding | Photo crop | Mac's zoom slider | 214 |
+| 23 | Accounts | One account left after sign-out | Unsettled: Mac moves in, iOS asks | 213, 208, 247 |
+| 24 | Accounts | Removing a selected background account | Always asks | 213 |
+| 25 | Accounts | Account signed out elsewhere | Cleared at once, onboarding at once | 208 |
+| 26 | Settings | Account page | Design's page with WN's content | 247 |
+| 27 | Settings | Profile row and its place | WN: Share & Connect; Profile after Account | 242 |
+| 28 | Settings | "Username" | Short public key; "Verified Nostr Address" | 247, 242 |
+| 29 | Settings | Key export form | Design's choice of kind; WN's password rules | 247 |
+| 30 | Settings | Key export result | Text with Copy and Share; no file, no QR | 247 |
+| 31 | Settings | Copied key on the clipboard | Stays there | 247 |
+| 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
+| 33 | Settings | Erase app data | On Account page; removes accounts only | 247 |
+| 34 | Chat list | Filters | Chips All/Unread/Groups + menu Archived/Left | 219 |
+| 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
+| 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
+| 37 | Chat list | Search | Field always there; MDK search | 219 |
+| 38 | Chat list | Pin, mute marks; group avatar | Design's | 219 |
+| 39 | Chat list | Attachment words in previews | WN: "Image", "Audio" | 219 |
+| 40 | Chat list | Times under an hour | WN: "25m" | 219 |
+| 41 | Chat list | First run | WN empty state + banner + link row | 219 |
+| 42 | Chat list | Empty-list text | WN Mac's on both | 219 |
+| 43 | Chat list | Mute lengths | Mac's (no "1 Day") | 219 |
+| 44 | Chat list | Density | Stored, changes nothing | 219, 247 |
+| 45 | Chat list | Small row texts | "Removed from this chat"; "Someone has invited you" | 219, 231 |
+| 46 | New chat | Tap on a person | Straight to the chat | 228 |
+| 47 | New chat | Second line of a person row | Short npub | 228, 231 |
+| 48 | New chat | Search field and rows above people | Design's place and placeholder | 228 |
+| 49 | New chat | Invitation text | No address named | 228 |
+| 50 | New chat | Directory search (Open Ranking) | Off | 202 |
+| 51 | New chat | Opening an archived chat; outdated app | iOS: stays archived; Mac's outdated text | 228 |
+| 52 | Conversation | Unread divider, pinned date, down arrow | WN's, in design tokens | 221 |
+| 53 | Conversation | Spacing between messages | WN's (3 / 16 px), not design's 6 | 221, 222 |
+| 54 | Conversation | Own wording for failures | "Couldn't show the message", strip | 221, 224 |
+| 55 | Conversation | When the time shows on a bubble | End of a run only (WN) | 222 |
+| 56 | Conversation | Ticks | No receipts; single tick for Sent | 222 |
+| 57 | Conversation | Sender name and avatar in groups | Name inside bubble, no avatar; 3 colours | 222 |
+| 58 | Conversation | Failed and sending looks | "Not delivered. Tap for options."; clock only | 222 |
+| 59 | Conversation | Quotes | One line, both directions | 222 |
+| 60 | Conversation | Reactions on a bubble | Design's chip "❤️ 1" | 222, 226 |
+| 61 | Conversation | Links MDK flags as dangerous | Never a link | 222 |
+| 62 | Composer | Send button | Phone as WN; desktop always shown | 224 |
+| 63 | Composer | Long text and reply bar | Field grows to half the window | 224 |
+| 64 | Composer | Return key and focus | New line only with on-screen keyboard; no focus on open | 224 |
+| 65 | Conversation | Answering an invitation | WN's sentence, Decline / Accept | 231 |
+| 66 | Messages | Menu order, no Forward | WN's order | 226 |
+| 67 | Messages | Default reactions | WN's ❤️ 🤘 🔥 😂 🦫 🚀 | 226 |
+| 68 | Messages | Message info | WN's sheet "Message info" | 226 |
+| 69 | Messages | Selection, history, reactors | Own derived screens | 226 |
+| 70 | Groups | New group: steps, description, chips | WN's fields; both back and close | 231 |
+| 71 | Groups | Disappearing-message timer | WN's list (to 30 days), Cancel/Save | 231, 232 |
+| 72 | Groups | Group details header and actions | WN count line; no quick actions | 232 |
+| 73 | Groups | Member actions | "…" menu per row | 232 |
+| 74 | Groups | Edit button, You/Admin labels | Under description; design's labels | 232 |
+| 75 | Groups | Add members | Not built | 232 |
+| 76 | Groups | Direct chat details | Not shown | 232 |
+| 77 | Groups | Leave notices, hand-over, rejoin | In a card above the chat; design rows | 233 |
+| 78 | Groups | Quarantined Groups | Settings page for everyone | 233 |
+| 79 | Media | Auto-download on phones | Photos and audio download on any network | 234 |
+| 80 | Media | Attachment menu | Phone sheet, desktop menu, WN's options | 236 |
+| 81 | Media | Upload progress, camera, preview | On tiles (Mac); system camera; no preview | 236 |
+| 82 | Media | File size limit | 50 MB (WN 512 MiB) | 236 |
+| 83 | Media | Pictures and video sent as they are | HEIC refused; video metadata kept | 235 |
+| 84 | Media | Media viewer | Save at bottom, rest in More; no Delete; dark | 237 |
+| 85 | Media | Photo size in bubbles | WN's rule within design's width | 237 |
+| 86 | Media | GIFs | GIPHY off (needs a key) | 236, 237 |
+| 87 | Voice | Voice messages | WN speed badge; iOS phone, Mac desktop; own mixes | 238 |
+| 88 | Voice | Recording format | Opus where AAC is not possible | 235, 238 |
+| 89 | Stickers | Emoji and stickers tray | Design's tray; WN packs left out | 239 |
+| 90 | Polls | Polls (no design) | Built from components; Mac/iOS mixes | 240 |
+| 91 | Search | Search all messages | Page / dialog, Chats + Messages | 241 |
+| 92 | Search | Shared media and in-chat search | WN title "Shared Media", 4 segments | 241 |
+| 93 | Profiles | Own and other profiles | WN Edit/Done; rows; no note; desktop dialog | 242 |
+| 94 | Safety | Blocked page; moderation team | Own page; Block and Report hidden | 244, 243 |
+| 95 | Devices | Linking a device and new sign-ins | WN's emoji flow, not the design's QR | 246 |
+| 96 | Devices | Devices page wording, buttons, default name | WN's; "Computer" etc. | 246 |
+| 97 | Settings | Settings home rows | Mix of design and WN rows | 248 |
+| 98 | Settings | Notifications page | WN's switches, no push | 248, 253 |
+| 99 | Settings | Chats and storage, Relays | WN's content | 248 |
+| 100 | Settings | Swipes as buttons | Trash buttons, Refresh | 248 |
+| 101 | Settings | Diagnostics, "What's shared" | Shortened | 248 |
+| 102 | Settings | Appearance | "System", density; no colour or text size | 247, 206 |
+| 103 | Settings | Languages | Mixed English and partial translations | 249 |
+| 104 | Settings | Privacy and app lock | Design's page, WN's wording and defaults | 257 |
+| 105 | Settings | Lock screen, cover, scanner, chat links | Own screens and wording | 257 |
+| 106 | Notifications | Asking for permission | Never asked: notifications cannot show | 254, 909 |
+| 107 | Notifications | Text of notifications | English; times in UTC | 250, 254 |
+| 108 | Notifications | Android notifications | One per chat (iOS model) | 254 |
+| 109 | Desktop | Notification click, second launch | Mac's on all systems | 251 |
+| 110 | Desktop | Downloads | Downloads folder + "Ask where to save" | 251 |
+| 111 | Desktop | Badge, keys, Desktop page | Title "(3)", Ctrl keys, Linux words | 251 |
+| 112 | Desktop | Linux and Windows packages, Linux keys | NSIS; deb/rpm/AppImage; Secret Service | 212 |
+
+---
+
+## 1. App shell and layout
+
+### 1. Phone tab bar with Chats and Calls
+- **Built:** the design's tab bar with Chats and Calls. Calls shows an empty state; the app has no calls.
+- **White Noise:** no tab bar. Chats is the root and the avatar opens Settings (`MainView.swift`).
+- **Design:** Chats and Calls tabs (`m-chats`, `m-calls`).
+- **Question for Brian:** keep a tab bar with an empty Calls tab, or drop it until calls exist (avatar opens Settings, as White Noise)? The worker wrote: "This departs from 'do what White Noise does'. Decide whether it stays."
+- **Where:** #208, `chats-empty-phone-light.png`, `calls-empty-*`.
+
+### 2. Desktop rail, and settings in the list column
+- **Built:** the design's rail; the settings list sits in the list column.
+- **White Noise:** the Mac has no rail; settings take the list's place.
+- **Design:** rail (`d-chats`, `d-settings`).
+- **Question for Brian:** keep the design's rail? (keep / Mac layout)
+- **Where:** #208, `settings-desktop-light.png`.
+
+### 3. Chat list width on desktop
+- **Built:** the Mac's rules: 250 to 300 px, or 84 px as avatars only, resizable; default 300.
+- **White Noise:** same (Mac).
+- **Design:** a fixed 300 px.
+- **Question for Brian:** keep a resizable list with the avatars-only form, or fix it at 300 px?
+- **Where:** #208, `list-avatars-desktop-light.png`.
+
+### 4. Details panel on desktop
+- **Built:** 280 px, beside the chat only when the chat keeps 520 px (1168 px window with a 300 px list); otherwise it replaces the chat. A person's profile opens as a dialog, not in this panel (#242).
+- **White Noise:** Mac inspector 280 to 420 px, ideally 320, always beside the chat. Profile is a sheet.
+- **Design:** 280 px panel (`d-details`), also for a contact.
+- **Question for Brian:** keep 280 px and replacing the chat when narrow? And should a profile open in the panel (design) or as a dialog (built)?
+- **Where:** #208 `details-desktop-light.png`; #242 `person-*`.
+
+### 5. Starting screen
+- **Built:** the Mac's: logo, spinner and "Starting Marmot" (White Noise's words).
+- **White Noise:** iOS shows a silent brand image; Mac shows the mark, spinner and "Starting Marmot".
+- **Design:** not drawn.
+- **Question for Brian:** keep "Starting Marmot" (Marmot is the protocol name), use other words (for example "Starting…"), or show the logo only as iOS does?
+- **Where:** #208, `starting-phone-light.png`.
+
+### 6. Start failure screen
+- **Built:** iOS's, with a Retry button and the `src/ui` error icon (not a warning triangle).
+- **White Noise:** iOS has Retry; the Mac has none.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #208, `failed-phone-light.png`.
+
+### 7. Offline band
+- **Built:** the Mac's words, across the whole window, in the honey colours.
+- **White Noise:** the Mac shows it over the content column only.
+- **Design:** no plain offline state; only the radio banner in `m-chats-radio` (honey there means radio).
+- **Question for Brian:** keep honey and full width, or another colour, or only over the content column?
+- **Where:** #208, `offline-desktop-light.png`.
+
+### 8. Sheets on desktop, and the sheet handle
+- **Built:** sheets are centred dialogs on desktop (design). On phones the handle is a Close button that can also be dragged.
+- **White Noise:** iOS sheets come from the bottom and close by dragging.
+- **Design:** centred dialog (`d-new-chat`); the handle is decoration (`m-chat-actions`).
+- **Question for Brian:** keep both?
+- **Where:** #206, `sheet-*`.
+
+### 9. Initials and avatar colours
+- **Built:** two initials ("?" with no name); White Noise's hash of the key picks one of the design's 3 tones.
+- **White Noise:** one letter (`WNAvatarPreview.swift`); 9 colours by hash (`WNIdentityPalette.swift`).
+- **Design:** two letters (`m-chats`); 3 tones set by hand.
+- **Question for Brian:** keep two letters and 3 tones, or more colours so people are easier to tell apart?
+- **Where:** #206, `components-*`.
+
+### 10. Small visual choices in the components
+- **Built:** badge 22 px with White Noise's rules (dot, 99+); the design's outline icons where White Noise has filled SF Symbols (selected, search-clear, toasts).
+- **White Noise:** badge 20 px, filled icons.
+- **Design:** badge 22 px, outline icons.
+- **Question for Brian:** keep? (These are listed together because each is a look only.)
+- **Where:** #206, `components-*`, `toast-*`.
+
+### 11. Design features not built because White Noise has none
+- **Built:** none of these: calls (tab, buttons, call log), radio (marks, banners, settings, "#dk" channel), guardian recovery and passphrase, invite links and "Bring your people", note to self, message requests' Block/Delete, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
+- **White Noise:** has none of them.
+- **Design:** draws all of them (INVENTORY section 7).
+- **Question for Brian:** confirm these wait for their own tasks, and say which should come first. Should their rows be hidden (built) or shown as "coming soon"?
+- **Where:** #219, #228, #231, #232, #242, #246, #247, #248.
+
+## 2. Onboarding and sign-in
+
+### 12. About field on Create profile
+- **Built:** Name and About.
+- **White Noise:** asks for both (`CreateIdentityView.swift`).
+- **Design:** Name only (`m-profile-create`).
+- **Question for Brian:** keep About at sign-up, or Name only?
+- **Where:** #214, `profile-phone-light.png`.
+
+### 13. Public-profile note with "Learn more"
+- **Built:** shown, beside the design's key card.
+- **White Noise:** has it (`WNProfilePrivacyNote.swift`).
+- **Design:** key card only.
+- **Question for Brian:** keep the note telling people their profile is public?
+- **Where:** #214, `profile-phone-light.png`, `privacy-phone-light.png`.
+
+### 14. Terms step before the buttons
+- **Built:** the step exists but is off, because there are no documents.
+- **White Noise:** shows it (`WelcomeView.swift`).
+- **Design:** not in `Main`.
+- **Question for Brian:** do we have Terms of Service and an Acceptable Use Policy, and at which addresses? Until then nobody is asked to agree to anything.
+- **Where:** #214, `welcome-terms-phone-light.png`.
+
+### 15. Suggested name
+- **Built:** the name field is filled with a suggested name.
+- **White Noise:** fills one in.
+- **Design:** shows a typed name.
+- **Question for Brian:** keep a suggestion, or start empty?
+- **Where:** #214, `profile-phone-light.png`.
+
+### 16. Sign-up texts, footer button and desktop layout
+- **Built:** the design's texts where drawn ("Create account", "Continue", "Your profile"); White Noise's for errors and the rest. "created on this device" instead of "this phone". Continue sits in a footer. Desktop is not drawn: the welcome is centred and the form is a card after `d-link`.
+- **White Noise:** "Sign Up"; Continue scrolls with the form.
+- **Design:** texts as above, phone only.
+- **Question for Brian:** keep?
+- **Where:** #214, `profile-low-phone-light.png`, `welcome-desktop-light.png`, `profile-desktop-light.png`.
+
+### 17. "Welcome back": the ways into an existing account
+- **Built:** only the key form, under the design's title "Welcome back".
+- **White Noise:** opens the key form directly (`ImportIdentityView.swift`).
+- **Design:** a chooser: link a device, recover with guardians, enter the key (`m-welcome-back`).
+- **Question for Brian:** keep the key form only, or add "Link to my other device" here once linking from a new device works?
+- **Where:** #216, `key-empty-*`.
+
+### 18. Sign-in check and relay screens (not in the design)
+- **Built:** the Mac's screens shown in place, using the cards and form of `m-profile-create`. Relay editor and search are full screens with Back, not sheets. A relay row shows the address alone. A footer with many actions scrolls in a low window.
+- **White Noise:** iOS a list with sheets; Mac screens in place (`AccountSetupView.swift`, `AccountSetupStepScreen.swift`). Editor and search are sheets; rows show the host above the address.
+- **Design:** not drawn.
+- **Question for Brian:** keep this layout?
+- **Where:** #216 `checklist-review-*`; #217 `editor-list-*`, `entry-edit-*`, `step-relays-invalid-*`.
+
+### 19. Notice about this device during sign-in
+- **Built:** shown (Mac), until device linking exists.
+- **White Noise:** iOS acknowledges it silently; the Mac shows it when devices cannot be linked.
+- **Design:** not drawn.
+- **Question for Brian:** keep showing it?
+- **Where:** #216, `device-*`.
+
+### 20. Discarding relay changes during sign-in
+- **Built:** a "Discard Changes" button; Back leads to the checklist. Texts speak of discarding.
+- **White Noise:** Back discards, with a separate Close; an invalid proposal also offers Edit (`AccountSetupRelayStepView.swift`).
+- **Design:** not drawn.
+- **Question for Brian:** keep an explicit Discard button?
+- **Where:** #216 `step-relays-invalid-*`, `step-relays-manual-*`; #217 `step-relays-repair-*`.
+
+### 21. Closing while a sign-in check runs
+- **Built:** Close is disabled until the command ends, which can take a minute (Mac).
+- **White Noise:** iOS cancels at once; the Mac refuses while a command runs.
+- **Design:** not drawn.
+- **Question for Brian:** is a disabled Close for up to a minute acceptable, or should it cancel at once as iOS does?
+- **Where:** #216, `checklist-loading-*`.
+
+### 22. Profile photo crop
+- **Built:** the Mac's zoom slider and dimmed corners; a non-retryable photo failure also has Close.
+- **White Noise:** the Mac's and iOS's crop differ; the worker followed the Mac.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #214, `crop-*`.
+
+## 3. Accounts
+
+### 23. Signing out when one other account is left
+- **Built:** not settled. The back end moves into the remaining account (Mac); the screens ask the user to choose (iOS, `src/app/session.ts`).
+- **White Noise:** the Mac moves into it; iOS asks.
+- **Design:** not drawn.
+- **Question for Brian:** after a sign-out that leaves one account, open it directly or ask?
+- **Where:** #213 (its open question), #208, #247.
+
+### 24. Removing a selected background account when several are left
+- **Built:** always asks which account to open.
+- **White Noise:** the Mac moves into the first one when the removal came from Settings, and asks otherwise.
+- **Design:** not drawn.
+- **Question for Brian:** keep always asking?
+- **Where:** #213.
+
+### 25. An account signed out on another device
+- **Built:** a listed but signed-out active account is cleared at once; with none left, the app goes to onboarding at once. A wipe that did not finish keeps the profile (iOS).
+- **White Noise:** iOS keeps it active until the sign-out flow clears it.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #208, #213. No screenshot.
+
+## 4. Settings: account and keys
+
+### 26. Account page
+- **Built:** the design's Account page holding White Noise's Profile Keys, Delete and Sign Out; Erase is on it too.
+- **White Noise:** those are rows on the settings home (`SettingsView.swift`); Erase is in Privacy & Security.
+- **Design:** `m-account`.
+- **Question for Brian:** keep?
+- **Where:** #247, `account-*`, `account-end-*`.
+
+### 27. Profile row of the settings
+- **Built:** White Noise's: the top row opens Share & Connect; Profile is its own row, after Account, so that a desktop opens Account first.
+- **White Noise:** same, with Profile as a row.
+- **Design:** the top row is the profile (`m-settings`).
+- **Question for Brian:** keep, or make the top row open the profile?
+- **Where:** #242, `settings-home-*`.
+
+### 28. "Username" in the design
+- **Built:** the short public key under the name; the profile field is labelled "Verified Nostr Address".
+- **White Noise:** the same.
+- **Design:** "Username" ("People can find you by this name.") in `m-profile`, `m-account`.
+- **Question for Brian:** keep White Noise's label, or plan usernames?
+- **Where:** #247 `home-1-*`; #242 `own-*`.
+
+### 29. Export account key: form
+- **Built:** the design's choice between a password-protected and a plain key, with consent before a plain key. Password rules are White Noise's: no minimum, typed twice. Hint is White Noise's ("Use a long, unique password…"). The design's note about recovery words is not shown.
+- **White Noise:** two backup buttons; no minimum; typed twice (`EncryptedNsecExportSheet.swift`).
+- **Design:** at least 12 characters, typed once, "You need it to open the copy. Nobody can reset it." (`m-key-export`).
+- **Question for Brian:** keep White Noise's password rules, or require 12 characters as the design says?
+- **Where:** #247, `export-*`, `export-plain-*`.
+
+### 30. Export account key: result
+- **Built:** the key shown as text with Copy and Share.
+- **White Noise:** shares it as text (`IdentityView.swift`).
+- **Design:** "Save as a file" and "Show as a QR code".
+- **Question for Brian:** add Save as a file (needs `tauri-plugin-dialog` and `-fs`, or our own command) and the QR code?
+- **Where:** #247, `exported-*`.
+
+### 31. A copied private key stays on the clipboard
+- **Built:** the key stays on the clipboard.
+- **White Noise:** it expires after 120 seconds and stays on this device.
+- **Design:** not drawn.
+- **Question for Brian:** is a native clipboard command (expiring, this device only) wanted?
+- **Where:** #247 (question 3).
+
+### 32. "Delete Profile"
+- **Built:** White Noise's name "Delete Profile", as a sheet over the screens that go away.
+- **White Noise:** "Delete Profile", a pushed page (`SignOutForm.swift`).
+- **Design:** "Delete account".
+- **Question for Brian:** "Delete Profile" or "Delete account"?
+- **Where:** #247, `delete-*`.
+
+### 33. Erase app data
+- **Built:** on the Account page. It removes every account and its data, but not the rest of the storage folder; the row says "their data", not "all data". It signs each account out first, which also asks relays to delete key packages. Not offered while a read-only account exists.
+- **White Noise:** in Privacy & Security; closes the runtime and deletes all files.
+- **Design:** not drawn.
+- **Question for Brian:** should erase delete all data (a Rust command would be needed), and is its place right?
+- **Where:** #247, `erase-*`, `erase-blocked-*`.
+
+## 5. Chat list
+
+### 34. Filters
+- **Built:** the design's chips All, Unread, Groups, and a menu beside them with Archived and Left. Groups is the design's; White Noise has none.
+- **White Noise:** a menu with Chats, Unread, Archived, Left (`ChatsListView.swift`).
+- **Design:** chips All, Unread, Groups (`m-chats`, `d-chats`).
+- **Question for Brian:** keep chips plus the extra menu?
+- **Where:** #219, `filter-archived-*`, `more-filters-*`.
+
+### 35. Holding a chat row
+- **Built:** the design's action sheet.
+- **White Noise:** starts selection mode.
+- **Design:** action sheet (`m-chat-actions`).
+- **Question for Brian:** keep the sheet? Selection mode (bulk actions, pin reordering) is not built.
+- **Where:** #219, `menu-*`.
+
+### 36. Leave and Delete in the row menu
+- **Built:** neither is offered yet.
+- **White Noise:** Leave, or Delete for a chat that is over.
+- **Design:** "Delete chat".
+- **Question for Brian:** which should the last item be once built: White Noise's Leave/Delete, or the design's "Delete chat"?
+- **Where:** #219 `menu-*`; #233 (left out).
+
+### 37. Chat list search
+- **Built:** a field that is always there; it searches through MDK as the Mac does. Opening a chat ends the search on a phone (iOS), not on a desktop (Mac).
+- **White Noise:** iOS: an icon opens a search bar at the bottom.
+- **Design:** a field that is always there.
+- **Question for Brian:** keep?
+- **Where:** #219, `search-*`.
+
+### 38. Pin and mute marks, group avatars
+- **Built:** the design's: both marks at the end of line 2; groups have the design's group icon.
+- **White Noise:** pin on the avatar, mute beside the title; groups show initials.
+- **Design:** as built.
+- **Question for Brian:** keep?
+- **Where:** #219, `chats-*`.
+
+### 39. Attachment words in previews
+- **Built:** White Noise's "Image", "Audio".
+- **White Noise:** "Image", "Audio".
+- **Design:** "Photo", "Voice message".
+- **Question for Brian:** White Noise's or the design's words?
+- **Where:** #219, `chats-*`.
+
+### 40. Times under an hour
+- **Built:** White Noise's relative "25m".
+- **White Noise:** "25m" (`RelativeTime.swift`).
+- **Design:** "13:20".
+- **Question for Brian:** relative ("25m") or clock time?
+- **Where:** #219, `chats-*`.
+
+### 41. First run
+- **Built:** White Noise's empty state and filters, plus the design's banner and "Link your computer" row, each shown only when it leads somewhere. The banner's text is from `m-invite`. The card disappears as soon as the account has any chat.
+- **White Noise:** empty state only.
+- **Design:** banner, pending invites, note to self, link your computer, no filters (`m-chats-first`); the design shows it beside the first chats.
+- **Question for Brian:** keep, and when should the first-run card stop showing?
+- **Where:** #219, `first-*`.
+
+### 42. Empty list text
+- **Built:** White Noise Mac's "No chats yet" / "Start a conversation", on phone and desktop.
+- **White Noise:** iOS "No Chats" / "Start a new chat to send a message."; Mac as built.
+- **Design:** the first-run card (item 41).
+- **Question for Brian:** keep Mac's wording?
+- **Where:** #219, `empty-*`.
+
+### 43. Mute lengths
+- **Built:** White Noise Mac's list, stored in MDK.
+- **White Noise:** iOS also has "1 Day".
+- **Design:** not drawn.
+- **Question for Brian:** add "1 Day"?
+- **Where:** #219, `mute-*`.
+
+### 44. Density
+- **Built:** the setting exists in Appearance and is stored, but nothing reads it yet. List rows follow the design (52 px avatars, 48 on desktop, one line).
+- **White Noise:** `AppDensity` "Standard" is 56 px avatars and two preview lines.
+- **Design:** no density setting.
+- **Question for Brian:** keep a density setting at all, and what should "Standard" be in the list?
+- **Where:** #219 (question), #247 `appearance-*`.
+
+### 45. Small row texts
+- **Built:** a chat removed on one device says "You were removed from this chat.", though MDK says it is not a removal from the group. A group invitation says "Someone has invited you", as the row does not carry the inviter. When a chat moves up while the list is at the very top, the list stays at the top.
+- **White Noise:** the same texts; it keeps the topmost row in place.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #219, #231.
+
+## 6. New chat and people
+
+### 46. Tapping a person in New chat
+- **Built:** goes straight to the chat.
+- **White Noise:** iOS opens the profile, whose Message button leads on; the Mac goes straight to the chat.
+- **Design:** straight to the chat (no chevron, `m-new-chat`, `d-new-chat`).
+- **Question for Brian:** keep?
+- **Where:** #228, `starting-*`, `chooser-*`.
+
+### 47. Second line of a person row
+- **Built:** the short npub, and where a search result comes from. Also in New group.
+- **White Noise:** iOS as built (`RecipientRow`).
+- **Design:** name only.
+- **Question for Brian:** keep the short npub (two people can share a name)?
+- **Where:** #228 `people-*`, `search-*`; #231.
+
+### 48. Search field and rows above the people
+- **Built:** the design's: field on top, "Name, link or name@domain", with iOS's paste button. Rows above: as the design, each shown only once it leads somewhere.
+- **White Noise:** iOS field at the bottom, "Name or npub"; rows New Group and Scan QR Code.
+- **Design:** as built, plus invite link and own code on desktop.
+- **Question for Brian:** keep?
+- **Where:** #228, `people-*`.
+
+### 49. Invitation text
+- **Built:** "Get it and share your profile QR with me." with no address.
+- **White Noise:** "Get it at https://whitenoise.chat and share your profile QR with me."
+- **Design:** not drawn.
+- **Question for Brian:** which address should the invitation name?
+- **Where:** #228 (question), `invite-*`.
+
+### 50. Directory search (Open Ranking)
+- **Built:** off. People search does not ask `vertexlab.io`.
+- **White Noise:** on.
+- **Design:** not drawn.
+- **Question for Brian:** turn it on? It sends searches to a third party.
+- **Where:** #202 (question 2).
+
+### 51. Opening an archived chat, and outdated apps
+- **Built:** as iOS, an archived chat stays archived when opened, and the other person is not made admin of a separate chat. The "outdated app" notice names the person in both kinds of chat (Mac). A private key pasted into people search is refused; White Noise searches for it.
+- **White Noise:** the Mac unarchives and makes the other person admin; iOS does neither.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #228 `outdated-*`; #227.
+
+## 7. Conversation
+
+### 52. Unread divider, pinned date, down arrow
+- **Built:** all three, from White Noise. Divider text is the Mac's "New messages", with iOS's rule for leaving it out. The day is inline as in the design and pinned as a pill.
+- **White Noise:** has all three (Mac "New messages", iOS "Unread").
+- **Design:** none of them (only an inline "Today").
+- **Question for Brian:** keep, and "New messages" or "Unread"?
+- **Where:** #221, `unread-*`, `pinned-date-*`, `scrolled-up-*`.
+
+### 53. Spacing between messages
+- **Built:** White Noise's (3 px, 16 px between runs). Bubble insets are fixed.
+- **White Noise:** spacing and insets follow density.
+- **Design:** 6 px.
+- **Question for Brian:** White Noise's or the design's spacing?
+- **Where:** #221, #222.
+
+### 54. The worker's own wording for failures
+- **Built:** a failed page shows in a strip over the messages. A failed jump says "Couldn't show the message" (the worker's words) when the reason is not a missing message. A send that could not be deleted says so in the worker's words.
+- **White Noise:** iOS shows the error only with no messages, and says "Original message is no longer available" for both cases.
+- **Design:** not drawn.
+- **Question for Brian:** keep these texts?
+- **Where:** #221 `page-failed-*`; #224 `not-deleted-*`.
+
+### 55. When the time is shown on a bubble
+- **Built:** White Noise's rule (end of a run, or with an edit, deletion or unsent message), drawn inside the bubble as in the design. 12 or 24 hours as the device says.
+- **White Noise:** as built (`TimelineItem.showsFooter`).
+- **Design:** on every bubble, "14:02".
+- **Question for Brian:** time on every bubble, or only at the end of a run?
+- **Where:** #222, `direct-*`.
+
+### 56. Ticks
+- **Built:** White Noise's states (sending, sent, failed), no read receipts. Sent is the design's single tick; sending a clock; failed an info mark.
+- **White Noise:** sending, sent, failed; no receipts.
+- **Design:** double tick, "Delivered", "Read".
+- **Question for Brian:** keep three states, or plan delivered/read receipts (not in White Noise)?
+- **Where:** #222, `states-middle-*`.
+
+### 57. Sender name and avatar in groups
+- **Built:** the design's: name inside the bubble, no avatar; the name opens the profile. Three name colours (design's plum and blue, and the link green).
+- **White Noise:** name above the bubble and an avatar lane; nine name colours.
+- **Design:** name inside, no avatar.
+- **Question for Brian:** keep, and are three colours enough?
+- **Where:** #222, `states-*`.
+
+### 58. Failed and sending bubbles
+- **Built:** failed shows White Noise's "Not delivered. Tap for options." below the bubble. Sending shows a clock only; the bubble keeps full contrast.
+- **White Noise:** the same text; a sending bubble at 70 % opacity.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #222, `states-middle-*`.
+
+### 59. Quotes
+- **Built:** one line, in received bubbles too.
+- **White Noise:** two lines.
+- **Design:** one line, in sent bubbles only.
+- **Question for Brian:** one line or two?
+- **Where:** #222, `quote-*`.
+
+### 60. Reactions on a bubble
+- **Built:** the design's chip, "❤️ 1", four kinds and "+N". #222 says read-only; #226 later says a press toggles, and holding lists who reacted. The sources disagree on whether the chip toggles in the final app.
+- **White Noise:** hides a count of 1; a press toggles.
+- **Design:** "❤️ 1".
+- **Question for Brian:** show "1", or hide it as White Noise does?
+- **Where:** #222 `states-*`; #226 `reactions-*`.
+
+### 61. Links MDK flags as dangerous
+- **Built:** a link MDK marks dangerous or sensitive is never a link; a link over 16,384 characters is plain text. System rows (member added etc.) get an icon by kind.
+- **White Noise:** iOS ignores the classification; cuts long links.
+- **Design:** system rows with an icon; links not drawn.
+- **Question for Brian:** keep?
+- **Where:** #222, `link-*`, `event-*`.
+
+### 62. Send button
+- **Built:** on phones as White Noise (shown only with something to send); on desktop always shown, disabled when empty.
+- **White Noise:** only with something to send (`ComposerBar.swift`).
+- **Design:** always shown (`d-chats`).
+- **Question for Brian:** keep the split?
+- **Where:** #224, `empty-desktop-light.png`.
+
+### 63. Long text and the reply bar
+- **Built:** the field grows to half the window. The reply bar is drawn in the design's tokens.
+- **White Noise:** a full-screen editor for long text; a reply bar with a line.
+- **Design:** neither drawn.
+- **Question for Brian:** keep the growing field, or add a full-screen editor?
+- **Where:** #224, `expanded-phone-light.png`, `reply-phone-light.png`.
+
+### 64. Return key and focus
+- **Built:** Return makes a new line only when an on-screen keyboard is showing; otherwise it sends. Escape closes the mention list. The text field is not focused when a chat opens (iOS), also on desktop.
+- **White Noise:** Mac: Return sends and the text is focused on opening. iOS: Return makes a new line; no focus.
+- **Design:** says nothing.
+- **Question for Brian:** on desktop, should opening a chat put the cursor in the field (Mac)?
+- **Where:** #224.
+
+### 65. Answering a group invitation
+- **Built:** White Noise's sentence ("… has invited you to a secure chat") with Decline and Accept, in the design's footer. With no messages, the sentence is in the middle.
+- **White Noise:** as built (`ConversationView.swift`).
+- **Design:** Block, Delete, Accept, "Not in your contacts", About, and "Karen cannot see that you have read this until you accept." (`m-request`).
+- **Question for Brian:** keep, or add Block once blocking is wired there?
+- **Where:** #231, `invitation-messages-*`, `invitation-*`.
+
+## 8. Message actions
+
+### 66. Menu order, and no Forward
+- **Built:** White Noise's order (Reply, Edit, history, Copy, Select, Info, Delete), without Forward.
+- **White Noise:** as built (`MessageActionsMenu.swift`).
+- **Design:** Reply, Forward, Copy, Edit, Info, Delete (`m-message-actions`).
+- **Question for Brian:** keep the order? Forward is left out because `docs/plan.md` leaves it out of this version.
+- **Where:** #226, `menu-own-*`.
+
+### 67. Default reactions
+- **Built:** White Noise's ❤️ 🤘 🔥 😂 🦫 🚀.
+- **White Noise:** as built (`AppState.swift:361`).
+- **Design:** ❤️ 👍 😂 😮 😢 🙏.
+- **Question for Brian:** White Noise's set (🦫 is close to its mascot) or the design's? The worker flagged this one for you.
+- **Where:** #226, `menu-own-*`.
+
+### 68. Message info
+- **Built:** a sheet titled "Message info", with White Noise's facts (sender, status, sent, received, expires) in the design's rows and its bubble.
+- **White Noise:** a sheet "Message info".
+- **Design:** a page "Message details" with Delivered, Read by, Route, relays (`m-message-details`).
+- **Question for Brian:** keep?
+- **Where:** #226, `info-*`.
+
+### 69. Selection, edit history, who reacted
+- **Built:** screens made from the design's parts. Selection closes from the selection bar, not the header. An unsent message's Delete opens "Message not sent", which discards it.
+- **White Noise:** selection closes from the header.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #226, `select-*`, `history-*`, `reactions-*`, `menu-failed-*`.
+
+## 9. Groups
+
+### 70. New group: steps, fields and chips
+- **Built:** both the back chevron and ✕ on both steps; description, hints and an optional name (White Noise); chips with full names; rows with the short key; the profile's 96 px photo field; Back keeps what was typed.
+- **White Noise:** chevron and ✕, description, hints (`NewGroupPickerView.swift`, `NewGroupSetupView.swift`); full names.
+- **Design:** only Close; no description; first names; 84 px photo (`m-group-new-members`, `m-group-new-name`).
+- **Question for Brian:** keep?
+- **Where:** #231, `people-chosen-*`, `name-*`, `name-alone-*`, `name-photo-*`.
+
+### 71. Disappearing-message timer
+- **Built:** White Noise's: presets up to 30 days, written "7 days"; no custom time for a new group; the editor has Cancel and Save; footer "Messages are deleted for everyone after the selected time."
+- **White Noise:** as built (`GroupRetentionPresentation.swift`, `GroupRetentionEditorSheet.swift`).
+- **Design:** "1 week", "4 weeks", "Custom time"; choosing applies at once; "New messages in this chat are removed from every device after this time." (`m-timer`).
+- **Question for Brian:** White Noise's list and Save, or the design's?
+- **Where:** #231 `timer-*`; #232 `timer-phone-light.png`.
+
+### 72. Group details: count line and quick actions
+- **Built:** "Group · 4 members" (White Noise). No quick actions (Voice, Video, Mute, Search) and no rows for Permissions, Group link or Radio.
+- **White Noise:** the same count line; its Mute, Disappearing and Search actions belong to other tasks.
+- **Design:** "5 members"; the four buttons and rows (`m-group-details`, `d-group`).
+- **Question for Brian:** which count line, and should Mute and Search come back as round buttons here?
+- **Where:** #232, `details-admin-*`.
+
+### 73. Member actions
+- **Built:** a "…" menu on each member row (Make Admin, Remove Admin, Remove). Tapping a row opens the profile, which has no moderation buttons.
+- **White Noise:** swipe actions on a row; moderation buttons on the member's profile.
+- **Design:** not drawn.
+- **Question for Brian:** keep the menu?
+- **Where:** #232, `member-menu-*`.
+
+### 74. Edit button and You / Admin labels
+- **Built:** Edit sits under the description. "You" as the name and "Admin" as plain text (design).
+- **White Noise:** Edit in the navigation bar; "You" and "Admin" pills.
+- **Design:** no Edit button.
+- **Question for Brian:** keep?
+- **Where:** #232, `details-admin-phone-light.png`.
+
+### 75. Adding members to an existing group
+- **Built:** not built. No task covers it.
+- **White Noise:** has it (`AddMembersSheet`).
+- **Design:** "Add members" row (`m-group-details`).
+- **Update 2026-12-02 08:10:** not a product question (White Noise and the design both have it); queued by the foreman as #924.
+- **Where:** #232 (left out).
+
+### 76. Details of a direct chat
+- **Built:** the details button shows for groups only.
+- **White Noise:** shows details for direct chats too.
+- **Design:** `d-details` (contact panel).
+- **Question for Brian:** should direct chats get a details panel (or open the profile)?
+- **Where:** #232 (left out).
+
+### 77. Leave notices, hand-over and rejoin
+- **Built:** the "can't leave" and "group is ending/ended" notices sit in a card above the conversation (the composer is not mounted yet). Hand-over rows are the design's radio rows with name and short npub. The rejoin sheet has three buttons at the foot.
+- **White Noise:** notices replace the composer; Mac shows an avatar per candidate; iOS lists Rejoin and Decline in a form with Cancel in the toolbar.
+- **Design:** not drawn.
+- **Question for Brian:** keep the notices above the chat, or move them to the composer's place once it is mounted?
+- **Where:** #233, `chat-blocked-leave-*`, `chat-ending-*`, `handoff-chosen-*`, `rejoin-sheet-*`.
+
+### 78. Quarantined Groups
+- **Built:** its own settings page, shown to everyone, without a count.
+- **White Noise:** iOS lists it under Developer Tools, only with developer mode on.
+- **Design:** not drawn.
+- **Question for Brian:** move it behind Developer Tools (the worker recommends this), or keep it visible?
+- **Where:** #233, `quarantined-*`.
+
+## 10. Media
+
+### 79. Automatic downloads on phones
+- **Built:** a phone counts as Wi-Fi, mobile and metered at once, so by default photos and audio download and video and files do not. A computer counts as Wi-Fi.
+- **White Noise:** iOS reads the network kind and downloads nothing on an unknown one.
+- **Design:** `m-storage` "Download media automatically: On Wi-Fi".
+- **Question for Brian:** is that right until a plugin can tell the network, or should phones download nothing automatically?
+- **Where:** #234 (question).
+
+### 80. Attachment menu
+- **Built:** on phones the design's bottom sheet; on desktop the Mac's menu. Options, order and titles are White Noise's; "Add attachment" (White Noise). No row of recent photos (a web view cannot read the library). Polls, stickers and others appear when their features exist.
+- **White Noise:** iOS a dropdown; Camera, Photos and Videos, Files, GIFs, Stickers, Custom Emoji, Location, Contact, Poll.
+- **Design:** sheet with recent photos; Photos, Camera, File, Contact, Location, Sticker; "Add an attachment" (`m-attach`).
+- **Question for Brian:** keep?
+- **Where:** #236, `menu-phone-light.png`, `menu-desktop-light.png`.
+
+### 81. Upload progress, camera and preview
+- **Built:** upload progress on the tray's tiles (Mac); the composer empties when the message is in. A failed upload offers "Retry upload". Camera is the system camera. No preview screen before sending (no caption pager).
+- **White Noise:** iOS puts a pending bubble in the timeline and has its own camera (tap for photo, hold for video) and a full-screen preview with caption.
+- **Design:** not drawn.
+- **Question for Brian:** keep, and is a preview before sending wanted?
+- **Where:** #236, `uploading-*`, `failed-*`.
+
+### 82. File size limit
+- **Built:** 50 MB per file ("That attachment is too large to send. The limit is 50 MB.").
+- **White Noise:** up to 512 MiB from files.
+- **Design:** not drawn.
+- **Question for Brian:** is 50 MB acceptable, or should larger files be supported (needs a native file picker plugin)?
+- **Where:** #236 (known limitation).
+
+### 83. Pictures and videos as sent
+- **Built:** HEIC, HEIF and TIFF pictures are refused. Transparent pictures are drawn on white. Re-encoded GIFs always loop. Videos go as they are: their metadata (which can include location) is not stripped.
+- **White Noise:** iOS decodes HEIC, strips video metadata, keeps the GIF loop count, and uses the theme's background.
+- **Design:** not drawn.
+- **Question for Brian:** is it acceptable that videos keep their metadata until a video library or plugin is chosen? The worker says it "needs a decision".
+- **Where:** #235.
+
+### 84. Media viewer
+- **Built:** Save at the bottom; Go to Message, Refresh, Load more, Zoom in, Zoom out in a More menu; no Delete, Forward or Share. Always dark. PDFs are saved, not shown.
+- **White Noise:** Share and Forward at the bottom; Save etc. in the menu; no Delete; follows the theme.
+- **Design:** Forward, "Save to phone" and Delete at the bottom; always dark (`m-media-viewer`).
+- **Question for Brian:** keep, and should Delete be in the viewer as the design shows?
+- **Where:** #237, `viewer-phone-light.png`.
+
+### 85. Photo size in a bubble
+- **Built:** White Noise's sizing rule within the design's width; a 16:9 photo is 236 × 133 as drawn, others keep their shape.
+- **White Noise:** sized by the photo, within a square, at least 192 px.
+- **Design:** fixed 236 × 132 (phone), 280 × 132 (desktop).
+- **Question for Brian:** keep?
+- **Where:** #237, `album-phone-light.png`.
+
+### 86. GIFs
+- **Built:** GIF search and GIPHY GIFs do not work; they show "This GIF isn't supported." or Retry.
+- **White Noise:** GIPHY search, with its own key.
+- **Design:** not drawn.
+- **Question for Brian:** do we get a GIPHY key (or another provider), or leave GIFs out?
+- **Where:** #236, #237 `gif-*`, `giphy-*`.
+
+## 11. Voice messages
+
+### 87. Voice messages
+- **Built:** a 1x / 1.5x / 2x speed badge (White Noise). Phone width records as iOS (hold, lock, slide to cancel); desktop as the Mac (click, Finish recording, then listen in the draft), with the design's field and trash. While held, iOS's "Slide to cancel"; once locked, the design's live waveform. Cancel is the design's trash. The draft uses iOS's controls and words at both widths, plus the Mac's "Retry upload". Enter or Space on the mic starts a locked recording. A denied microphone shows iOS's toast.
+- **White Noise:** iOS and Mac differ as described; the Mac shows a notice with "Open System Settings".
+- **Design:** only the phone recording screen, no speed badge (`m-voice-record`).
+- **Question for Brian:** keep this mix?
+- **Where:** #238, `bubbles-phone-light.png`, `recording-desktop-light.png`, `draft-desktop-light.png`, `holding-phone-light.png`, `locked-phone-light.png`.
+
+### 88. Recording format
+- **Built:** AAC in MP4 where the web view can; otherwise Opus (WebM or Ogg), likely on Android. White Noise iOS and Mac may not play those.
+- **White Noise:** always AAC `.m4a`.
+- **Design:** not drawn.
+- **Question for Brian:** accept that some voice messages may not play in White Noise, or require AAC (native recorder)?
+- **Where:** #235, #238.
+
+## 12. Emoji, stickers, polls
+
+### 89. Emoji and stickers tray
+- **Built:** the design's tray under the composer with Emoji and Stickers tabs; the pack browser opens as a sheet. Search in the emoji tab on desktop only. A remove button beside each pack (no swipe). "No emoji match your search." is the worker's line. White Noise's default sticker packs and built-in emoji are left out (its brand). Custom emoji cannot be sent yet.
+- **White Noise:** stickers in their own sheet; emoji replace the keyboard; swipe to remove.
+- **Design:** one tray, tabs Emoji and Stickers (`m-stickers`); Emoji tab not drawn.
+- **Question for Brian:** keep, and do we want our own default sticker packs?
+- **Where:** #239, `tray-stickers-phone-light.png`, `tray-emoji-*`.
+
+### 90. Polls
+- **Built:** from the design's parts, with a chart icon drawn in its style. A poll is an ordinary bubble with sender, quote, reactions and menu (iOS). A vote on its way shows a spinner (Mac). A deleted poll says "Poll unavailable" (iOS). Vote time is under the name. "Ends" is four segments; the chosen one uses soft green. Errors sit at their field (iOS). No withdrawing a vote.
+- **White Noise:** Mac and iOS differ on each point above.
+- **Design:** no polls.
+- **Question for Brian:** keep this design?
+- **Where:** #240, `polls-*`, `composer-*`, `votes-*`, `vote-sending-*`, `votes-gone-*`.
+
+## 13. Search
+
+### 91. Search all messages
+- **Built:** the design's page on phones, a dialog on desktop; with the Mac's title and count and a Close button. Chats that match are listed above Messages. Rows are the design's (avatar, title, time, "Sender: snippet") with the Mac's content. Results in archived chats open too.
+- **White Noise:** the Mac replaces the sidebar with a search mode; messages only; opens results in active chats only.
+- **Design:** a page with Back and the field, no title (`m-search`); no desktop screen.
+- **Question for Brian:** keep?
+- **Where:** #241, `all-results-phone-light.png`, `all-results-desktop-dark.png`.
+
+### 92. Shared media and search in a chat
+- **Built:** White Noise's title "Shared Media" and four segments (Media, Voice, Files, Links) in the design's control. The in-chat search strip follows the Mac's layout. A risky link shows a honey "?" glyph (the icon set has no triangle).
+- **White Noise:** as built; iOS shows an orange triangle.
+- **Design:** "Media, links and files" with Media, Files, Links (`m-media`); no in-chat search drawn.
+- **Question for Brian:** which title and segments?
+- **Where:** #241, `media-phone-light.png`, `conversation-search-phone-light.png`.
+
+## 14. Profiles, safety, devices
+
+### 93. Profiles
+- **Built:** own profile is shown with Edit, Cancel and Done (White Noise). Another person's profile has White Noise's rows, with Message as the design's round action. Nickname only, no note. Desktop: a dialog. Photo viewer: a dialog. Nicknames are kept after sign-out (Mac). Leaving the page while editing discards the edit.
+- **White Noise:** as built, except: the photo viewer is full screen on black; Back is hidden while editing; iOS clears nicknames at sign-out.
+- **Design:** own profile is always a form with no save button (`m-profile`); round actions and "Nickname and note" (`m-contact`); panel on desktop (`d-details`).
+- **Question for Brian:** keep Edit/Done, and should nicknames have a note?
+- **Where:** #242, `own-*`, `own-edited-*`, `person-*`, `nickname-set-*`, `photo-*`.
+
+### 94. Blocked list and moderation team
+- **Built:** Blocked is its own settings page beside Privacy, on phones and computers. The Block question is a dialog with Block and Report, Block User, Cancel. Block and Report and the copy about "the peoples.chat team" are hidden until a moderation team is configured.
+- **White Noise:** "Blocked Users" inside privacy settings; reports go to White Noise's team.
+- **Design:** "Blocked" with a count as the first row of Privacy (`m-privacy`).
+- **Question for Brian:** who receives reports (an npub, relays, label namespace), or do we leave reporting out? And should Blocked move into Privacy?
+- **Where:** #244 `blocked-phone-light.png`, `block-question-*`; #243 and #202 (questions).
+
+### 95. Linking a device, and new sign-ins
+- **Built:** White Noise's flow: the new device asks over the relays, both screens show seven emoji with their names, the user confirms on both. No QR code or camera. New sign-ins are rows under "Sign-Ins to Review" with a menu (Link This Device…, Not Now, This Wasn't Me). "Recover with guardians instead" is not built.
+- **White Noise:** as built (`NewDeviceLinkView.swift`, `DeviceLinkApprovalView.swift`, `LinkedDevicesView.swift`).
+- **Design:** scan a QR code on the other device (`m-device-link`, `d-link`); a yellow card "New sign-in … Was this you?" with "Yes, it was me" / "No, remove it" (`m-devices`). MDK cannot link from that side, and its reject does not remove.
+- **Question for Brian:** keep the emoji flow, and is a QR flow wanted later?
+- **Where:** #246, `link-compare-*`, `approve-*`, `add-device-*`, `devices-signins-*`, `sign-in-menu-*`.
+
+### 96. Devices page wording, buttons and device names
+- **Built:** title "Devices", with White Noise's "Your Other Devices" and "This Device". Two buttons: "Add a New Device" (primary) and "Link to Another Device" (secondary). The device detail page is built from White Noise with the design's rows. This device's default name is "iPhone", "Android phone" or "Computer".
+- **White Noise:** "Devices"; the same two actions; iOS names the model ("iPhone", "iPad").
+- **Design:** "Linked devices", one "Link a new device" button.
+- **Question for Brian:** "Devices" or "Linked devices", and one button or two?
+- **Where:** #246, `devices-*`, `device-*`.
+
+## 15. Settings
+
+### 97. Settings home rows
+- **Built:** "Chats and storage" (design's row holding White Noise's Data Usage and Manage Storage), "Notifications", "Relays", "Diagnostics & Improvements", "Developer Tools" as top-level rows; Desktop (computers), Quarantined, Blocked as own pages. Privacy is phone-only (app lock).
+- **White Noise:** Notifications, Data Usage, Manage Storage, Relays, Developer Tools top level; Diagnostics under Privacy & Security.
+- **Design:** Account, Linked devices, Appearance, Chats and storage, Notifications, Privacy (with "Relays and servers" inside), Help, Invite friends (`m-settings`, `m-privacy`).
+- **Question for Brian:** keep this set and order?
+- **Where:** #248 `manage-storage-desktop-light.png`; #251; #233; #244.
+
+### 98. Notifications page
+- **Built:** White Noise's Local Notifications, preview mode and Mentions in Muted Chats, without Native Push; hint says "on this device". No permission row. On Android only, one switch "Keep connected in the background" with White Noise's text.
+- **White Noise:** also Native Push and developer push rows; Android has a "Delivery & battery" screen with Push / Local.
+- **Design:** "Notify me about messages", "Show in notifications", "Mentions in muted chats", calls, radio range, message sound (`m-notifications`).
+- **Question for Brian:** keep White Noise's rows, and the Android-only background switch?
+- **Where:** #248 `notifications-phone-light.png`; #253 `keep-connected-on-phone-light.png`; #256 (question 2).
+
+### 99. Chats and storage, and Relays
+- **Built:** White Noise's Manage Storage, Auto-Download and Remote Media; White Noise's relays page (two lists, Add Relay, Published Relay Lists) without connection state. Removing a relay is disabled while a list is published (White Noise queues it). Keep Media is a radio list.
+- **White Noise:** as built.
+- **Design:** link previews, keep muted chats archived, backup, recovery words, "Keep messages" (`m-storage`); relays with "Run by … Connected / Not reachable" and "Other servers" (`m-relays`).
+- **Question for Brian:** keep, and do we want relay connection state as the design shows?
+- **Where:** #248, `storage-phone-light.png`, `relays-phone-light.png`.
+
+### 100. Swipe gestures as buttons
+- **Built:** swipe-to-delete (relays, key packages, attachments) and pull-to-refresh are buttons: a trash button, Delete, Remove, Refresh. Applies across the app (chat list, people, devices, media library).
+- **White Noise:** swipes and pull-to-refresh.
+- **Design:** no gestures drawn.
+- **Question for Brian:** keep buttons, or add gestures on phones?
+- **Where:** #248, #228, #241, #246.
+
+### 101. Diagnostics and "What's shared"
+- **Built:** "with peoples.chat"; the sentences about uploads and "our servers", "Data retention", "Group diagnostic logs" and the privacy-policy link are left out. The page says this build cannot share.
+- **White Noise:** describes its own servers and policy.
+- **Design:** not drawn.
+- **Question for Brian:** what should "What's shared" say about retention and the privacy policy, if the app ever gets a destination?
+- **Where:** #248 (question), `diagnostics-details-phone-light.png`.
+
+### 102. Appearance
+- **Built:** theme "System", Light, Dark; density; no chat colour or text size.
+- **White Noise:** "System"; density.
+- **Design:** "Same as the phone"; five chat colours; text-size slider (`m-appearance`).
+- **Question for Brian:** "System" or "Same as the phone" (wrong on a computer), and do we want chat colours and text size?
+- **Where:** #206 `components-*`; #247 `appearance-*`.
+
+### 103. Languages
+- **Built:** ten languages are registered, but only 18 of 173 texts are translated. People whose system is in one of them see mixed English and their language. A reviewer marked this "needs a decision".
+- **White Noise:** 11 complete languages.
+- **Design:** "App language English".
+- **Update 2026-12-02 08:10:** #249 is running now and imports White Noise's full catalogue, so this should mostly resolve. Texts White Noise has no translation for stay English.
+- **Question for Brian:** for those remaining texts, ship partial translations (as now), or English only until a language is complete?
+- **Where:** #249, `chats-empty-de-desktop-light.png`.
+
+### 104. Privacy page and app lock
+- **Built:** the design's page, heading, rows and icons, with White Noise's wording and defaults: "Hide Sensitive Content" off, the lock row named after the phone ("Require Face ID"), Auto-Lock. Phones only. The lock follows iOS on both systems: a launch is always locked; turning it off or lengthening the grace needs the owner.
+- **White Noise:** as built on iOS; Android keeps the last unlock over a restart.
+- **Design:** "App lock", "Hide screen in the app switcher" on by default, no Auto-Lock (`m-privacy`).
+- **Question for Brian:** should "Hide screen in the app switcher" be on by default (design) or off (White Noise)?
+- **Where:** #257, `settings-on-phone-light.png`, `settings-auto-lock-*`.
+
+### 105. Lock screen, app-switcher cover, QR scanner, chat links
+- **Built:** lock screen, cover, scanner and its failures, and the account chooser for a chat link, made from the design's parts. The iOS cover is the plain white or black launch screen, with no logo. The scanner is a sheet, opened from New chat and the own code. Links wait while the app is locked. Three chat-link notices and the chooser's title are the worker's own words ("This chat link isn't valid." and others).
+- **White Noise:** iOS has a Share/Connect switch and pushes the profile; Android has its own link texts (not read).
+- **Design:** not drawn.
+- **Question for Brian:** keep, and should the chat-link texts be replaced with White Noise's exact words?
+- **Where:** #257, `lock-phone-light.png`, `scan-hint-phone-light.png`, `scan-denied-phone-light.png`, `link-accounts-phone-light.png`, `cover-*`.
+
+## 16. Notifications
+
+### 106. Asking for notification permission
+- **Built:** the app never asks. On iOS and Android 13+ local notifications can never appear unless the user allowed them some other way. Only the push plugin asked, and push is off (#909). A reviewer marked #254 "needs a decision".
+- **White Noise:** asks after an account is created and when local notifications are turned on (`NotificationCoordinator.swift:440`, `:539`).
+- **Design:** not drawn.
+- **Decided by the foreman (2026-12-02 07:44):** (a). #254 was accepted, and #920 asks for permission where White Noise does. Say if you want it otherwise.
+- **Where:** #254 (reviewer), #909.
+
+### 107. Text of notifications
+- **Built:** notifications on phones are in English only. Times inside previews show as `2026-12-02 14:05 UTC`, whatever the user's time zone. Senders are named by profile name or short npub, never by nickname.
+- **White Noise:** iOS uses the device's language, locale and time zone.
+- **Design:** not drawn.
+- **Question for Brian:** acceptable for now?
+- **Where:** #250, #254.
+
+### 108. Notifications on Android
+- **Built:** one notification per chat, replaced, as on iOS. Channel names drop " · Default for all chats".
+- **White Noise:** Android keeps one conversation card per chat with its history, and a group summary.
+- **Design:** not drawn.
+- **Question for Brian:** keep the iOS model on Android?
+- **Where:** #254.
+
+## 17. Desktop
+
+### 109. Clicking a notification, and a second launch
+- **Built:** a click opens the chat on its account, on Mac, Windows and Linux. A second launch brings the running app to the front and gives it the link.
+- **White Noise:** the Mac does this; Linux handles no click and its second launch exits.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #251.
+
+### 110. Where downloads go
+- **Built:** a download folder, Downloads by default, with a switch "Ask where to save each file".
+- **White Noise:** the Mac as built; Linux asks every time.
+- **Design:** not drawn.
+- **Question for Brian:** keep, and should "ask" be on or off by default (the source does not say which default was chosen)?
+- **Where:** #251, `desktop-settings-desktop-light.png`.
+
+### 111. Badge, keyboard shortcuts and the Desktop page
+- **Built:** on Windows and Linux the unread count is in the window title, "(3) peoples.chat"; Dock badge on Mac. Windows and Linux get the Mac's keys with Ctrl (Ctrl+N, Ctrl+,). A Desktop settings page with White Noise Linux's "Launch at login", "Close to tray", "Start minimized to tray", placed after Quarantined, with Developer last.
+- **White Noise:** Linux uses the title; Linux has Ctrl+K and Ctrl+P instead.
+- **Design:** not drawn.
+- **Question for Brian:** keep?
+- **Where:** #251, `desktop-settings-*`.
+
+### 112. Linux and Windows packages, and keys on Linux
+- **Built:** Windows: NSIS installer and a portable zip. Linux: deb, rpm and AppImage; no Flatpak. Linux keys are in the Secret Service; deb and rpm only recommend a keyring.
+- **White Noise:** Velopack on Windows; AppImage, Flatpak and tarball on Linux; Linux keeps keys in its own password vault.
+- **Design:** not drawn.
+- **Question for Brian:** on Linux without a Secret Service, require one or build a vault? Is Flatpak needed?
+- **Where:** #212 (question 2).
