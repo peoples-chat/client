@@ -325,4 +325,6 @@ export interface Backend {
     reference: string,
     mediaType: string,
   ): string;
+  /** The bytes of a GIF at GIPHY, which learns of it. Only when the user asked for it, or chose to load all of them. */
+  remoteGif(url: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>>;
 }

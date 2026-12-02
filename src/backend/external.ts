@@ -14,3 +14,16 @@ export function openExternal(url: string): boolean {
   opened.location.href = url;
   return true;
 }
+
+/**
+ * Puts what is at `url`, an attachment's address, where the user keeps their files; `false` when it cannot. A plain browser
+ * downloads it. The app has no place to save to yet, and its web view drops downloads.
+ */
+export function saveExternal(url: string, fileName: string): boolean {
+  if (isTauri()) return false;
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  return true;
+}

@@ -15,6 +15,7 @@ import type { Translate } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import { groupSystemText } from "../../chats/groupSystem";
 import { personName, singleLine } from "../../chats/text";
+import { isRemoteGifText } from "../../media/giphy";
 import { nicknameOf } from "../../profile/nicknames";
 import type { ClusterPosition } from "../timeline/clusters";
 import { publicKeyOf } from "./bech32";
@@ -295,6 +296,7 @@ function quoteText(preview: TimelineReplyPreview, context: BuildContext, t: Tran
     case "agentOperation":
       return agentEvent(preview, t)?.text ?? "";
     case "chat": {
+      if (isRemoteGifText(preview.plaintext)) return t("media.gif-from-giphy");
       const { blocks } = buildMarkdown(preview.contentTokens, { ...context, staticTimestamps: true });
       const line = blocks && textFields(blocks, false).map(firstLine).find(Boolean);
       return line || preview.plaintext || mediaLabel(preview.media, t);

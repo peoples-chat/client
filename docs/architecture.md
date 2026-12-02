@@ -19,6 +19,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/conversation/messages/` | The bubbles and system lines, see [bubbles.md](bubbles.md) |
 | `src/features/conversation/actions/` | What can be done with a message, see [message-actions.md](message-actions.md) |
 | `src/features/polls/` | Polls: asking, voting, who voted, see [polls.md](polls.md) |
+| `src/features/media/` | Pictures, albums, films, GIFs and files in bubbles, and the viewer, see [media.md](media.md) |
 | `src/features/settings/account/` | Settings home, account and appearance, see [account-settings.md](account-settings.md) |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`npm run dev`, then `/tests/browser/gallery/index.html`) |

@@ -16,7 +16,7 @@ import type {
 } from "../backend";
 import { createFakeAccounts, type FakeAccounts } from "./accounts";
 import { allCommands } from "./areas";
-import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl } from "./attachments";
+import { createFakeAttachments, type FakeAttachments, fakeAttachmentUrl, fakeGif } from "./attachments";
 import { seedChats as usualChats } from "./chats";
 import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
@@ -192,6 +192,9 @@ export function createFakeBackend(
     avatarUrl: fakeAvatarUrl,
     stickerUrl: (scopeId, pictureId) => fakeAvatarUrl(`${scopeId}/${pictureId}`),
     attachmentUrl: fakeAttachmentUrl,
+    async remoteGif() {
+      return fakeGif();
+    },
     openSubscription: subscriptions.openSubscription,
     sendUpdate: subscriptions.sendUpdate,
     failSubscription: subscriptions.failSubscription,

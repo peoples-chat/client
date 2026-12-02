@@ -46,6 +46,8 @@ export interface MessageParts {
   attachments?(row: TimelineMessageRecord): ReactNode;
   sticker?(row: TimelineMessageRecord): ReactNode;
   poll?(row: TimelineMessageRecord): ReactNode;
+  /** In place of the text. Nothing: the text. */
+  text?(row: TimelineMessageRecord): ReactNode;
 }
 
 export interface MessageProps extends TimelineRow {
@@ -250,7 +252,7 @@ function Content({
     <>
       {row.sticker && (parts.sticker?.(row) ?? <span className="message-note">{t("messages.sticker")}</span>)}
       {row.media.length > 0 && (parts.attachments?.(row) ?? <Attachments row={row} />)}
-      {row.plaintext !== "" && <Body row={row} markdown={markdown} />}
+      {row.plaintext !== "" && (parts.text?.(row) ?? <Body row={row} markdown={markdown} />)}
     </>
   );
 }

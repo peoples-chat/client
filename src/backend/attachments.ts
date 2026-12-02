@@ -202,6 +202,21 @@ export async function acquireAttachment(
   return { ...fetched, wasLocal: false };
 }
 
+/** The bytes at an attachment's address, `limit` at most. For what is read before it is shown; pictures take the address. */
+export async function attachmentBytes(url: string, limit: number, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  let response: Response;
+  try {
+    response = await fetch(url, { signal });
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw error instanceof AttachmentReadError ? error : new AttachmentReadError("stale");
+  }
+  if (!response.ok) throw new AttachmentReadError("stale");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > limit) throw new AttachmentReadError("previewLimitExceeded", bytes.length);
+  return bytes;
+}
+
 /** Without the pictures of custom emoji, which belong in their messages. */
 export const galleryEntries = (entries: AttachmentEntry[]): AttachmentEntry[] =>
   entries.filter((entry) => entry.role === "shared");

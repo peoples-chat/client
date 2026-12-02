@@ -108,6 +108,8 @@ fn answer(status: StatusCode) -> tauri::http::response::Builder {
         .status(status)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::CACHE_CONTROL, "no-store")
+        // The app's page reads some attachments before it shows them. Only pages in this web view reach the scheme.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(
             header::CONTENT_SECURITY_POLICY,
             "default-src 'none'; sandbox",
@@ -409,7 +411,7 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../../../tauri.conf.json")).expect("JSON");
         let policy = config["app"]["security"]["csp"].as_str().expect("a policy");
-        for kind in ["img-src", "media-src"] {
+        for kind in ["connect-src", "img-src", "media-src"] {
             let directive = policy
                 .split(';')
                 .find(|directive| directive.trim().starts_with(kind))

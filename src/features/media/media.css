@@ -1,0 +1,510 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Pictures and files in bubbles after m-chat and d-chats, the viewer after m-media-viewer. */
+
+.media {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.media-tile {
+  position: relative;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  display: block;
+  overflow: hidden;
+  background: var(--color-media-placeholder);
+  color: var(--color-text-muted);
+}
+
+.media-tile:disabled {
+  cursor: default;
+}
+
+.message-bubble .media-tile:focus-visible,
+.message-bubble .media-file:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.media-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-unseen {
+  opacity: 0;
+}
+
+.media-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-media-placeholder);
+  color: var(--color-text-muted);
+}
+
+.media-placeholder-own {
+  background: var(--color-primary-quote);
+  color: var(--color-on-primary-muted);
+}
+
+/* On any picture. */
+.media-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.media-round {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+}
+
+.media-play {
+  width: 36px;
+  height: 36px;
+}
+
+.media-pill {
+  max-width: calc(100% - 12px);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.media-hidden {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: var(--text-title-pane);
+  font-weight: 500;
+}
+
+.media-corner {
+  position: absolute;
+  left: 7px;
+  bottom: 7px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-corner-end {
+  left: auto;
+  right: 7px;
+}
+
+.media-album {
+  position: relative;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.media-album-tile {
+  position: absolute;
+}
+
+.media-album .media-tile {
+  border-radius: 0;
+}
+
+.message-bubble .media-album .media-tile:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -4px;
+}
+
+.media-rejected {
+  min-height: 24px;
+}
+
+.media-file {
+  max-width: 100%;
+  min-height: var(--size-touch);
+  padding: 8px 10px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--message-inset, var(--color-surface-muted));
+  text-align: start;
+}
+
+.media-file-icon {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.media-file-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.media-file-name {
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-file-detail {
+  overflow: hidden;
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* GIFs at GIPHY */
+.media-remote {
+  width: 236px;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--message-inset, var(--color-surface-muted));
+}
+
+.media-remote-picture {
+  position: relative;
+  width: 100%;
+  max-height: 320px;
+  background: var(--color-call-bg);
+  color: var(--color-call-text);
+}
+
+.media-state {
+  position: absolute;
+  inset: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-call-text);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+.media-load {
+  width: 100%;
+  font-weight: 600;
+}
+
+.media-load .media-round {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.message-bubble .media-load:focus-visible {
+  outline: 2px solid var(--color-call-text);
+  outline-offset: -4px;
+}
+
+.media-credit {
+  padding: 7px 10px;
+  overflow: hidden;
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Documents */
+.media-document {
+  padding: 8px 22px;
+  overflow-wrap: anywhere;
+}
+
+.media-document-text {
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.media-contact {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+}
+
+.media-contact li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  user-select: text;
+}
+
+.media-contact-name {
+  font-size: var(--text-title);
+  font-weight: 700;
+}
+
+.media-document-foot {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 22px 4px;
+  display: flex;
+  gap: 10px;
+  background: var(--color-surface-raised);
+}
+
+.media-document-foot > * {
+  flex: 1;
+}
+
+/* The viewer: the dialog, made as large as the window. It is dark in both themes. */
+.ui-scrim:has(> .ui-modal > .ui-modal-body > .viewer) {
+  padding: 0;
+}
+
+.ui-modal:has(> .ui-modal-body > .viewer) {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: var(--color-call-bg);
+  color: var(--color-call-text);
+}
+
+.ui-modal:has(> .ui-modal-body > .viewer) > .ui-modal-header {
+  display: none;
+}
+
+.ui-modal-body:has(> .viewer) {
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.viewer {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  outline: 0;
+  color-scheme: dark;
+  font-size: var(--text-body);
+}
+
+.viewer :focus-visible {
+  outline-color: var(--color-call-text);
+}
+
+.viewer .ui-icon-button {
+  color: var(--color-call-text);
+}
+
+.viewer .ui-icon-button:disabled {
+  color: var(--color-call-text-muted);
+  opacity: 0.5;
+}
+
+.viewer-bar {
+  transition: opacity var(--motion-press);
+}
+
+/* A press on the picture takes the bars away. The keyboard brings them back. */
+.viewer-bare .viewer-bar:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.viewer-header {
+  flex-shrink: 0;
+  padding: calc(8px + env(safe-area-inset-top)) 8px 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewer-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.viewer-title {
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viewer-subtitle {
+  color: var(--color-call-text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+
+.viewer-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viewer-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewer-stage[data-zoomed="true"] {
+  cursor: grab;
+}
+
+.viewer-image {
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.viewer-video {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.viewer-state {
+  position: relative;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.viewer-preview {
+  position: relative;
+  width: min(260px, 70vw);
+  height: 180px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.viewer-preview .media-placeholder {
+  background: var(--color-call-surface);
+  color: var(--color-call-text-muted);
+}
+
+.viewer-button {
+  min-height: var(--size-touch);
+  padding: 0 18px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-call-surface);
+  color: var(--color-call-text);
+  font-weight: 600;
+}
+
+.viewer-play {
+  width: 76px;
+  height: 76px;
+  background: var(--color-call-surface);
+}
+
+.viewer-side {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: var(--color-call-surface);
+}
+
+.viewer-previous {
+  left: 16px;
+}
+
+.viewer-next {
+  right: 16px;
+}
+
+.viewer-footer {
+  flex-shrink: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.viewer-caption {
+  align-self: center;
+  max-width: min(640px, 100%);
+  max-height: 6.5em;
+  overflow-y: auto;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.viewer-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-call-text-muted);
+  font-size: var(--text-label);
+}
+
+.viewer-note button {
+  min-height: var(--size-touch);
+  color: var(--color-call-text);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.viewer-actions {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}

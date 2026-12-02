@@ -20,5 +20,7 @@ export function createTauriBackend(): Backend {
         [scopeId, groupIdHex, messageIdHex, sourceMessageIdHex, attachmentIndex, reference, mediaType].join("/"),
         "attachment",
       ),
+    // The web view loads nothing from the network, and Rust has no command for it yet (docs/media.md).
+    remoteGif: () => Promise.reject(new Error("GIFs cannot be loaded yet")),
   };
 }

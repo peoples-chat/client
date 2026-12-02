@@ -422,6 +422,7 @@ async fn bytes_are_served_whole_and_in_ranges() {
     assert_eq!(header_of(&whole, "content-type"), "image/png");
     assert_eq!(header_of(&whole, "accept-ranges"), "bytes");
     assert_eq!(header_of(&whole, "cache-control"), "no-store");
+    assert_eq!(header_of(&whole, "access-control-allow-origin"), "*");
     assert_eq!(header_of(&whole, "x-content-type-options"), "nosniff");
     let head = kit.get(Method::HEAD, &path, None).await;
     assert_eq!(header_of(&head, "content-length"), bytes.len().to_string());

@@ -43,6 +43,9 @@ request for one range answers at most 1 MiB, and players ask for the next (206, 
 - The sender says what an attachment is. Only `image/`, `video/` and `audio/` without XML are believed; the rest is
   `application/octet-stream`. Answers are `nosniff`, sandboxed, and in no cache.
 - Nothing is shown of an attachment above 512 MiB (`tooLarge`), or above the preview's own limit.
+- `attachmentBytes(url, limit)` reads what is at an address, for what has to be looked at before it is shown (GIFs, text
+  files). The page may fetch from the scheme: it answers `Access-Control-Allow-Origin`, and the policy has it in `connect-src`.
+  What screens do with attachments is in [media.md](media.md).
 
 ## Demand
 

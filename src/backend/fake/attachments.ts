@@ -127,9 +127,42 @@ export function fakeAttachmentUrl(
   _reference: string,
   mediaType: string,
 ): string {
+  if (mediaType === "image/gif") return dataUrl("image/gif", fakeGif());
   if (mediaType.startsWith("image/")) return fakeAvatarUrl(`${target.messageIdHex}/${target.attachmentIndex}`);
   if (mediaType.startsWith("audio/")) return silence();
+  if (mediaType === "text/plain") return `data:text/plain,${encodeURIComponent("Bread\nCheese\nTea")}`;
+  if (mediaType === "text/vcard") return `data:text/vcard,${encodeURIComponent(card)}`;
   return `data:${mediaType},`;
+}
+
+const card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ella Stone\r\nEMAIL:ella@example.com\r\nTEL;TYPE=CELL:+45 12 34 56 78\r\nEND:VCARD\r\n";
+
+const dataUrl = (type: string, bytes: Uint8Array) =>
+  `data:${type};base64,${btoa([...bytes].map((byte) => String.fromCharCode(byte)).join(""))}`;
+
+/** A bar that goes from the left to the right, again and again. */
+export function fakeGif(width = 64, height = 36, frames = 4): Uint8Array<ArrayBuffer> {
+  const word = (value: number) => [value & 255, value >> 8];
+  const loop = [0x21, 0xff, 11, ...[..."NETSCAPE2.0"].map((letter) => letter.charCodeAt(0)), 3, 1, 0, 0, 0];
+  // Of 128 colours only two are used, so that each pixel is a byte as long as the table is started again in time.
+  const colours = Array.from({ length: 128 }, (_, index) => (index === 1 ? [0xd4, 0xa5, 0x3a] : [0x3a, 0x66, 0x47])).flat();
+  const drawn = Array.from({ length: frames }, (_, frame) => {
+    const codes: number[] = [];
+    for (let at = 0; at < width * height; at += 1) {
+      if (at % 100 === 0) codes.push(128);
+      codes.push(Math.floor(((at % width) * frames) / width) === frame ? 1 : 0);
+    }
+    codes.push(129);
+    const blocks: number[] = [];
+    for (let at = 0; at < codes.length; at += 255) {
+      const block = codes.slice(at, at + 255);
+      blocks.push(block.length, ...block);
+    }
+    const control = [0x21, 0xf9, 4, 0, ...word(25), 0, 0];
+    return [...control, 0x2c, 0, 0, 0, 0, ...word(width), ...word(height), 0, 7, ...blocks, 0];
+  }).flat();
+  const signature = [..."GIF89a"].map((letter) => letter.charCodeAt(0));
+  return new Uint8Array([...signature, ...word(width), ...word(height), 0xf6, 0, 0, ...colours, ...loop, ...drawn, 0x3b]);
 }
 
 /** A second of it, as a WAV file of 8 bits at 8 kHz. */

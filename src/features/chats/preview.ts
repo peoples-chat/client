@@ -7,6 +7,7 @@
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
 import type { IconName } from "../../ui";
+import { isRemoteGifText } from "../media/giphy";
 import { nicknameOf } from "../profile/nicknames";
 import { groupSystemText } from "./groupSystem";
 import { groupName, personName, previewLine, singleLine } from "./text";
@@ -176,7 +177,7 @@ function messageText(message: ChatListMessagePreview, context: RowContext): stri
       return `📊 ${question ? t("chats.poll-named", { question }) : t("chats.poll")}`;
     }
     default:
-      return message.plaintext;
+      return isRemoteGifText(message.plaintext) ? t("media.gif-from-giphy") : message.plaintext;
   }
 }
 
