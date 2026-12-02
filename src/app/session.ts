@@ -15,6 +15,8 @@ export interface Account {
   /** The address the profile names for its picture. Only Rust fetches from it. */
   pictureUrl?: string | null;
   signedOut: boolean;
+  /** Signed out because its private key is not on this device: only signing in with the key brings it back. */
+  keyMissing?: boolean;
 }
 
 /** Where the accounts come from. */

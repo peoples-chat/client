@@ -9,7 +9,7 @@ import { profilePictureSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { Avatar, Badge, Button, ErrorState, Icon, ListRow, LoadingState, Sheet, UnreadBadge } from "../../../ui";
 import { useAccountExit } from "./exit";
-import { nameOf, rowStatus, short, switcherAccounts, unreadBadge } from "./rules";
+import { keyMissingAccounts, nameOf, rowStatus, short, switcherAccounts, unreadBadge } from "./rules";
 import "./account.css";
 import { useAccounts, useAttention } from "./useAccounts";
 
@@ -97,6 +97,22 @@ function ProfileRows({ accounts, onChosen }: { accounts: AccountItem[]; onChosen
   ));
 }
 
+/** The profiles whose key is not on this device. Each leads to signing in, where the key brings it back. */
+function KeyMissingRows({ accounts, onSignIn }: { accounts: AccountItem[]; onSignIn: () => void }) {
+  const t = useT();
+  return keyMissingAccounts(accounts).map((account) => (
+    <ListRow
+      key={account.label}
+      label={nameOf(account)}
+      subtitle={t("accountSettings.key-missing")}
+      avatar={<AccountAvatar account={account} size={48} />}
+      trailing={<Badge text={t("accountSettings.sign-in-again")} emphasis="neutral" />}
+      data-testid={`key-missing-${account.accountIdHex}`}
+      onClick={onSignIn}
+    />
+  ));
+}
+
 export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
   const t = useT();
   const { exit } = useAccountExit();
@@ -107,7 +123,16 @@ export function ProfileSwitcher({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t("accountSettings.switch-profile")} onClose={onClose} data-testid="switcher">
       {state.status === "ready" && (
-        <ProfileRows accounts={switcherAccounts(state.accounts, first)} onChosen={onClose} />
+        <>
+          <ProfileRows accounts={switcherAccounts(state.accounts, first)} onChosen={onClose} />
+          <KeyMissingRows
+            accounts={state.accounts}
+            onSignIn={() => {
+              onClose();
+              exit.addProfile();
+            }}
+          />
+        </>
       )}
       <div className="account-sheet-actions">
         <Button
@@ -155,6 +180,7 @@ export function ProfileSelection() {
         {nobody && <p className="profile-selection-hint">{t("accountSettings.no-profiles")}</p>}
         <div className="profile-selection-rows">
           <ProfileRows accounts={accounts} onChosen={() => {}} />
+          {state.status === "ready" && <KeyMissingRows accounts={state.accounts} onSignIn={exit.addProfile} />}
         </div>
         <div className="account-sheet-actions">
           <Button icon="user-plus" data-testid="selection-add" onClick={exit.addProfile}>

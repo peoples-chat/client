@@ -46,6 +46,7 @@ export function fakeAccount(accountIdHex: string, npub: string, displayName: str
     signedOut: false,
     running: true,
     unlinked: false,
+    keyMissing: false,
   };
 }
 

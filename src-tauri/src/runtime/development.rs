@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Debug builds only. `PEOPLES_CHAT_RELAY` names a relay on this machine that replaces all of ours, so that the app can be
-//! tried without publishing anything. On computers, account secrets are in files, unless `PEOPLES_CHAT_KEYCHAIN` is 1. See
-//! docs/development.md.
+//! tried without publishing anything. On computers, account secrets are in files, unless `PEOPLES_CHAT_KEYCHAIN` is 1, and
+//! the data folder and keychain service are the debug build's own. See docs/development.md.
 
 use std::{
     env,
@@ -12,7 +12,7 @@ use std::{
 use marmot_app::MarmotDeployment;
 use url::{Host, Url};
 
-use super::{DevelopmentSecrets, RuntimeConfig, SecretStorage, WriteTo};
+use super::{DevelopmentSecrets, RuntimeConfig, SecretStorage, WriteTo, deployment};
 
 const VARIABLE: &str = "PEOPLES_CHAT_RELAY";
 const KEYCHAIN_VARIABLE: &str = "PEOPLES_CHAT_KEYCHAIN";
@@ -22,15 +22,61 @@ const KEYCHAIN_VARIABLE: &str = "PEOPLES_CHAT_KEYCHAIN";
 const DIRECTORY: &str = "development-relay";
 const KEYCHAIN_SERVICE: &str = "chat.peoples.app.development";
 
+/// A debug build on a computer: its data folder is the app's with this after its name, and its keychain service this.
+const DEBUG_SUFFIX: &str = ".debug";
+const DEBUG_KEYCHAIN_SERVICE: &str = "chat.peoples.app.debug";
+
 /// What the app opens, and where.
 pub(super) fn opened(app_data: Option<PathBuf>) -> (Option<PathBuf>, RuntimeConfig) {
-    let (app_data, config) = chosen(app_data, env::var_os(VARIABLE));
-    let secrets = secrets(
+    placed(app_data, env::var_os(VARIABLE), platform_secrets(), true)
+}
+
+/// The same in a folder that is the build's own already, a test's: nothing is moved beside it.
+#[cfg(any(feature = "e2e", test))]
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+pub(super) fn opened_in(folder: PathBuf) -> (Option<PathBuf>, RuntimeConfig) {
+    placed(
+        Some(folder),
+        env::var_os(VARIABLE),
+        platform_secrets(),
+        false,
+    )
+}
+
+fn platform_secrets() -> SecretStorage {
+    secrets(
         env::consts::OS,
         cfg!(debug_assertions),
         env::var_os(KEYCHAIN_VARIABLE),
-    );
+    )
+}
+
+/// Where a build with these secrets opens, and with what. A debug build on a computer has a data folder and a keychain
+/// service of its own, beside the release build's: the two never open each other's accounts, whose keys one keeps in
+/// files and the other in the keychain.
+fn placed(
+    app_data: Option<PathBuf>,
+    relay: Option<OsString>,
+    secrets: SecretStorage,
+    beside: bool,
+) -> (Option<PathBuf>, RuntimeConfig) {
+    let own = matches!(secrets, SecretStorage::Development(_));
+    let app_data = match app_data {
+        Some(folder) if own && beside => Some(debug_data(&folder)),
+        other => other,
+    };
+    let (app_data, mut config) = chosen(app_data, relay);
+    if own && config.deployment.keychain_service == deployment::KEYCHAIN_SERVICE {
+        DEBUG_KEYCHAIN_SERVICE.clone_into(&mut config.deployment.keychain_service);
+    }
     (app_data, RuntimeConfig { secrets, ..config })
+}
+
+/// `chat.peoples.app.debug` beside `chat.peoples.app`.
+fn debug_data(app_data: &Path) -> PathBuf {
+    let mut name = app_data.file_name().unwrap_or_default().to_os_string();
+    name.push(DEBUG_SUFFIX);
+    app_data.with_file_name(name)
 }
 
 /// Where secrets are kept: in files by a debug build on a computer, elsewhere in the keychain. macOS takes every rebuild
@@ -233,6 +279,87 @@ mod tests {
         let (_, config) = opened(None);
         let development = matches!(&config.secrets, SecretStorage::Development(_));
         assert_eq!(development, cfg!(all(desktop, debug_assertions)));
+    }
+
+    const APP_DATA: &str = "/Support/chat.peoples.app";
+
+    fn debug_secrets() -> SecretStorage {
+        SecretStorage::Development(DevelopmentSecrets::platform(WriteTo::Files))
+    }
+
+    #[test]
+    fn debug_and_release_builds_choose_different_folders_and_keychain_services() {
+        let (release, config) = placed(Some(APP_DATA.into()), None, SecretStorage::Keychain, true);
+        assert_eq!(release, Some(PathBuf::from(APP_DATA)));
+        assert_eq!(config.deployment.keychain_service, "chat.peoples.app");
+        assert_eq!(config.deployment, deployment::deployment());
+
+        let (debug, config) = placed(Some(APP_DATA.into()), None, debug_secrets(), true);
+        assert_eq!(
+            debug,
+            Some(PathBuf::from("/Support/chat.peoples.app.debug"))
+        );
+        assert_eq!(config.deployment.keychain_service, "chat.peoples.app.debug");
+        // Only the service differs: the debug build still uses our relays and servers.
+        assert_eq!(
+            config.deployment,
+            MarmotDeployment {
+                keychain_service: "chat.peoples.app.debug".to_owned(),
+                ..deployment::deployment()
+            }
+        );
+        assert_eq!(config.relays, deployment::runtime_relays());
+    }
+
+    /// The local relay's folder stays inside the debug build's, with its own service.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_debug_build_keeps_the_local_relay_folder_inside_its_own() {
+        let (folder, config) = placed(
+            Some(APP_DATA.into()),
+            Some(RELAY.into()),
+            debug_secrets(),
+            true,
+        );
+        assert_eq!(
+            folder,
+            Some(PathBuf::from(
+                "/Support/chat.peoples.app.debug/development-relay"
+            ))
+        );
+        assert_eq!(
+            config.deployment.keychain_service,
+            "chat.peoples.app.development"
+        );
+    }
+
+    #[test]
+    fn a_test_folder_is_opened_where_it_is() {
+        let (folder, config) = placed(Some("/tmp/e2e".into()), None, debug_secrets(), false);
+        assert_eq!(folder, Some(PathBuf::from("/tmp/e2e")));
+        assert_eq!(config.deployment.keychain_service, "chat.peoples.app.debug");
+        let (none, _) = placed(None, None, debug_secrets(), true);
+        assert_eq!(none, None);
+    }
+
+    /// What the app itself does: a debug build on a computer never opens the release build's folder.
+    #[test]
+    fn the_app_opens_the_folder_of_this_build() {
+        let (folder, config) = opened(Some(APP_DATA.into()));
+        let ours = cfg!(all(desktop, debug_assertions));
+        let expected = if ours {
+            "/Support/chat.peoples.app.debug"
+        } else {
+            APP_DATA
+        };
+        // Unless a local relay was given to this test run.
+        if env::var_os(VARIABLE).is_none() {
+            assert_eq!(folder, Some(PathBuf::from(expected)));
+        }
+        assert_eq!(
+            config.deployment.keychain_service != deployment::KEYCHAIN_SERVICE,
+            ours
+        );
     }
 
     #[test]

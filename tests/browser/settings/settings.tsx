@@ -3,6 +3,7 @@
 // (docs/account-settings.md). Besides what fromUrl.ts understands, the address says:
 //   ?accounts=1   how many accounts there are
 //   ?readonly     the first one has no key here
+//   ?keymissing   the last one was signed out at the start, because its private key is not on this device
 //   ?unread       what is unread in the others
 //   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
 //   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
@@ -29,6 +30,8 @@ backend.setAccounts(
   fakePeople.slice(0, count).map((person, index) => ({
     ...fakeAccount(person.accountIdHex, person.npub, names[index] ?? null),
     localSigning: !(params.has("readonly") && index === 0),
+    // The start signed it out: its key is not on this device.
+    ...(params.has("keymissing") && index === count - 1 ? { signedOut: true, running: false, keyMissing: true } : {}),
   })),
 );
 

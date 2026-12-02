@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift
 import { type ComponentType, useState } from "react";
-import { useApp } from "../../app/context";
+import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
 import { useT } from "../../i18n";
 import { BackButton, Button, Logo } from "../../ui";
@@ -25,6 +25,9 @@ export interface OnboardingProps {
 
 export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerms }: OnboardingProps) {
   const { session } = useApp();
+  const { accounts } = useSession();
+  // What the start signed out: the user may have come here only for them.
+  const keyMissing = accounts.filter((account) => account.signedOut && account.keyMissing).map((a) => a.displayName);
   const signUp = useSignUp();
   const signIn = useOptionalSignIn();
   const SignIn = GivenSignIn ?? (signIn ? SignInScreen : undefined);
@@ -61,6 +64,7 @@ export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerm
   }
   return (
     <Welcome
+      keyMissing={addingProfile ? [] : keyMissing}
       terms={addingProfile || accepted ? null : terms}
       onAccept={() => {
         deviceStorage().setItem(acceptedTermsKey, "true");
@@ -74,12 +78,15 @@ export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerm
 }
 
 function Welcome({
+  keyMissing,
   terms,
   onAccept,
   onClose,
   onSignIn,
   onSignUp,
 }: {
+  /** The names of the profiles whose private key is not on this device. */
+  keyMissing: string[];
   /** What is still to be agreed to. */
   terms: Terms | null;
   onAccept: () => void;
@@ -103,6 +110,11 @@ function Welcome({
           <p className="welcome-tagline">{t("onboarding.tagline")}</p>
         </div>
         <div className="welcome-actions">
+          {keyMissing.length > 0 && (
+            <p className="welcome-key-missing" role="status" data-testid="key-missing-notice">
+              {t("onboarding.key-missing", { names: keyMissing.join(", ") })}
+            </p>
+          )}
           {terms ? (
             <>
               <div className="welcome-terms" data-testid="terms">

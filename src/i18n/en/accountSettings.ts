@@ -16,6 +16,8 @@ export const accountSettings = {
   "current-profile": "Current profile",
   "signed-out": "Signed out",
   "read-only": "Read-only",
+  "sign-in-again": "Sign in again",
+  "key-missing": "Its private key isn’t stored on this device.",
   "unread-unavailable": "Unread count unavailable",
   "choose-profile": "Choose a profile",
   "choose-profile-hint":

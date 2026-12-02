@@ -25,6 +25,9 @@ pub enum RuntimeErrorCode {
     AccountWorkerBusy,
     /// The platform keychain is locked or missing.
     KeystoreUnavailable,
+    /// An account's private key is not on this device. The start signs such an account out, so this is left for a key
+    /// MDK needs before it gets to the accounts: an interrupted sign-up's.
+    SecretNotFound,
     StorageBusy,
     StorageClosed,
     StorageFull,
@@ -91,6 +94,7 @@ impl From<&AppError> for RuntimeError {
             AppError::RuntimeStopping => Code::RuntimeStopping,
             AppError::AccountSessionBusy => Code::AccountSessionBusy,
             AppError::AccountWorkerBusy => Code::AccountWorkerBusy,
+            AppError::AccountHome(AccountHomeError::SecretNotFound(_)) => Code::SecretNotFound,
             AppError::AccountHome(
                 AccountHomeError::SecretStoreNotInitialized(_)
                 | AccountHomeError::SecretStoreUnavailable(_)
@@ -129,6 +133,10 @@ mod tests {
             (
                 AccountHomeError::SecretStoreUnavailable(SECRET.into()).into(),
                 Code::KeystoreUnavailable,
+            ),
+            (
+                AccountHomeError::SecretNotFound(SECRET.into()).into(),
+                Code::SecretNotFound,
             ),
             (StorageError::Busy(SECRET.into()).into(), Code::StorageBusy),
             (
@@ -175,6 +183,7 @@ mod tests {
             Code::RuntimeStopping,
             Code::AccountSessionBusy,
             Code::AccountWorkerBusy,
+            Code::SecretNotFound,
             Code::StorageClosed,
             Code::StorageFull,
             Code::StorageRootUnavailable,

@@ -1006,6 +1006,8 @@ export type AccountItem_Deserialize = {
 	running: boolean,
 	/**  Another of the account's devices unlinked this one. It stays signed out, and can only be removed. */
 	unlinked: boolean,
+	/**  Signed out because its private key is not on this device: it comes back when it is signed in with its key again. */
+	keyMissing: boolean,
 };
 
 /**  An account on this device, with the name and picture it is shown with. */
@@ -1026,6 +1028,8 @@ export type AccountItem_Serialize = {
 	running: boolean,
 	/**  Another of the account's devices unlinked this one. It stays signed out, and can only be removed. */
 	unlinked: boolean,
+	/**  Signed out because its private key is not on this device: it comes back when it is signed in with its key again. */
+	keyMissing: boolean,
 };
 
 export type AccountKeyPackage = {
@@ -5692,7 +5696,12 @@ export type RuntimeErrorCode =
 /**  The runtime is shutting down. */
 "runtimeStopping" | "accountSessionBusy" | "accountWorkerBusy" | 
 /**  The platform keychain is locked or missing. */
-"keystoreUnavailable" | "storageBusy" | "storageClosed" | "storageFull" | 
+"keystoreUnavailable" | 
+/**
+ *  An account's private key is not on this device. The start signs such an account out, so this is left for a key
+ *  MDK needs before it gets to the accounts: an interrupted sign-up's.
+ */
+"secretNotFound" | "storageBusy" | "storageClosed" | "storageFull" | 
 /**  The storage root cannot be found or created, or is not a directory. */
 "storageRootUnavailable" | "io" | 
 /**  Anything else. */

@@ -11,7 +11,7 @@ import { ShareProfileSheet } from "../../profile/ShareProfile";
 import { useAccountExit } from "./exit";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
 import { settingsPages } from "./pages";
-import { nameOf, switcherAccounts } from "./rules";
+import { keyMissingAccounts, nameOf, switcherAccounts } from "./rules";
 import "./account.css";
 import { useAccounts } from "./useAccounts";
 
@@ -62,7 +62,11 @@ function Profile({ saysTrouble }: { saysTrouble: boolean }) {
       <ErrorState title={t("accountSettings.could-not-load")} message={userFacingError(state.error)} onRetry={reload} />
     );
   }
-  const others = switcherAccounts(state.accounts, null).filter(({ label }) => label !== state.active?.label);
+  // A profile to sign in to again is reached through the switcher too.
+  const others = [
+    ...switcherAccounts(state.accounts, null).filter(({ label }) => label !== state.active?.label),
+    ...keyMissingAccounts(state.accounts),
+  ];
   const [only] = others;
   const disabled = exiting.busy || exiting.activating !== null;
   const openSwitcher = () => setSwitching(true);

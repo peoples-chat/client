@@ -78,6 +78,7 @@ describe("runtime errors", () => {
     ["accountWorkerBusy", "This account is still catching up. Try again in a moment."],
     ["storageFull", "This device is out of storage. Free up some space and try again."],
     ["keystoreUnavailable", "The account keystore is unavailable right now."],
+    ["secretNotFound", "This account’s private key isn’t stored on this device."],
     ["io", "Please try again."],
   ])("explain %s", (code, text) => {
     expect(t(runtimeErrorMessage({ code }))).toBe(text);

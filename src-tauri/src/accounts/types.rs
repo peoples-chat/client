@@ -34,6 +34,8 @@ pub struct AccountItem {
     pub running: bool,
     /// Another of the account's devices unlinked this one. It stays signed out, and can only be removed.
     pub unlinked: bool,
+    /// Signed out because its private key is not on this device: it comes back when it is signed in with its key again.
+    pub key_missing: bool,
 }
 redact!(AccountItem);
 

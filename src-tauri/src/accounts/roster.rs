@@ -122,6 +122,11 @@ pub(super) async fn read(open: &OpenRuntime) -> Result<Vec<AccountItem>, Command
                     .and_then(|entry| entry.profile);
                 let (display_name, name, picture_url) =
                     profile.map_or((None, None, None), |p| (p.display_name, p.name, p.picture));
+                // Only a signed-out account is looked up: a signed-in one has its key, or the start signed it out.
+                let key_missing = account.signed_out
+                    && account.local_signing
+                    && !account.unlinked
+                    && open.key_is_missing(&account.label);
                 AccountItem {
                     npub: marmot_app::npub_for_account_id(&id).ok(),
                     display_name: shown_name(
@@ -141,6 +146,7 @@ pub(super) async fn read(open: &OpenRuntime) -> Result<Vec<AccountItem>, Command
                     signed_out: account.signed_out,
                     running: account.running,
                     unlinked: account.unlinked,
+                    key_missing,
                 }
             })
             .collect())
@@ -173,6 +179,7 @@ mod tests {
             signed_out: false,
             running: true,
             unlinked: false,
+            key_missing: false,
         }
     }
 

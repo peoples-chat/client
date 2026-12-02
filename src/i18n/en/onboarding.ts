@@ -11,6 +11,7 @@ export const onboarding = {
   "create-account": "Create account",
   "have-account": "I already have an account",
   "no-phone-number": "No phone number or email needed.",
+  "key-missing": "The private key of {names} isn’t stored on this device. Sign in with it again to use it here.",
   welcome: "Welcome to peoples.chat",
   "terms-before": "By continuing, you agree to our ",
   "terms-of-service": "Terms of Service",

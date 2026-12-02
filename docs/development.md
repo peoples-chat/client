@@ -153,8 +153,8 @@ relays, and so it is for `dev:android` (below). `src/dev-command.test.ts` tests 
 - It replaces every relay, the ones profiles are looked up on too, and turns off the media and picture servers.
 - Only `ws://` or `wss://` with `localhost` or a loopback address. With anything else the app ends with a message, rather
   than go on with the public relays. The log names the relay it uses.
-- The data and keys are apart from the usual ones: `development-relay` in the app's data folder, with the keys in it on a
-  computer, and `chat.peoples.app.development` where the keychain is used. An account from one side is never opened with the other side's relays.
+- The data and keys are apart from the usual ones: `development-relay` in the debug build's data folder (below), with the
+  keys in it on a computer, and `chat.peoples.app.development` where the keychain is used. An account from one side is never opened with the other side's relays.
 - The example relay (the tests' one; another port is its argument) keeps everything in memory. After a restart of it, start
   with a new account.
 - The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
@@ -167,23 +167,50 @@ environment, checked the same way, and no other variable. Use an account: withou
 
 ## Where the keys are
 
-| Build | Account keys |
-| --- | --- |
-| Debug, on macOS, Windows and Linux | Files in `Marmot/development-secrets` in the app's data folder (with `PEOPLES_CHAT_RELAY`, in its `development-relay`) |
-| Debug, on a phone, a simulator or an emulator | The platform keychain |
-| Release | The platform keychain |
+| Build | Data folder | Account keys |
+| --- | --- | --- |
+| Debug, on macOS, Windows and Linux | `chat.peoples.app.debug` (with `PEOPLES_CHAT_RELAY`, its `development-relay`) | Files in `Marmot/development-secrets` in it; keychain service `chat.peoples.app.debug` (with the relay, `chat.peoples.app.development`) |
+| Debug, on a phone, a simulator or an emulator | The app's | The platform keychain, `chat.peoples.app` |
+| Release | `chat.peoples.app` | The platform keychain, `chat.peoples.app` |
+
+The data folders are side by side: on macOS in `~/Library/Application Support/`, on Linux in `~/.local/share/`, on Windows in
+`%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
 
 macOS takes every rebuild for another app and asks for the login password before it may read what an earlier one stored.
-So a debug build on a computer does not use the keychain.
+So a debug build on a computer does not use the keychain. A debug and a release build on one computer never open each
+other's accounts: one keeps the keys in files, the other in the keychain, and before the two were apart a release build
+that found a debug build's account failed to start ("Startup failed").
+
+### An account whose key is missing
+
+When a start finds an account whose private key is in no store it reads (a debug build's account in a release build's
+folder, a keychain entry that was deleted), it signs that account out and starts the others. Its data stays. The profile
+switcher, the choice of a profile and the welcome show it with "Sign in again"; signing in with its key (`nsec`) brings it
+back with its chats. A keychain that cannot be read now (locked) signs nobody out: the start waits and fails as before, and
+"Startup failed" says why. `src-tauri/src/runtime/host.rs` has the rule.
+
+### Debug accounts made before the folders were apart
+
+Debug builds before this change kept their accounts in `chat.peoples.app`, the release build's folder. A debug build now
+starts empty, and a release build shows those accounts as needing to be signed in again. To keep them for debug builds,
+quit every copy of the app and copy the folder (on macOS):
+
+```sh
+cd ~/Library/Application\ Support
+mkdir -p chat.peoples.app.debug && cp -Rp chat.peoples.app/Marmot chat.peoples.app.debug/
+```
+
+Copy rather than move: release accounts in the same folder stay where the release build looks for them. In the debug copy
+they are signed out (their keys are in the release build's keychain entries), and in the release folder the debug accounts
+are: remove them there, in Settings, or delete `chat.peoples.app/Marmot/development-secrets`, which holds their keys in the
+clear, once the copy works.
 
 - **The files hold the secrets in the clear.** Use development accounts only. On macOS and Linux only your user can read them
   (0600 in a 0700 folder).
 - All secrets MDK stores are in them: the account's key, and for an external signer the database key and the session's key.
   The other databases' keys are derived from the account's key. Removing an account removes its files.
-- **Don't start a debug build where a release build has accounts you need.** Both have the identifier `chat.peoples.app`, so
-  without `PEOPLES_CHAT_RELAY` they share the data and the keychain entries, and a debug start cannot tell whose accounts
-  they are. It moves the release build's keys into files, in the clear, and removes them from the keychain. The release
-  build reads only the keychain, and can then no longer open those accounts. `PEOPLES_CHAT_RELAY` keeps the two apart.
+- A debug build on a computer looks only in its own folder and under its own keychain service, so it never moves a release
+  build's keys into files.
 - `PEOPLES_CHAT_KEYCHAIN=1` asks a debug build for the keychain, to test it. New keys then go there; an account whose key is in
   a file keeps using the file. Any other value does nothing. A release build does not look at the variable.
 - What an earlier debug build left in the keychain, or a start with the variable, moves into files at the next start without

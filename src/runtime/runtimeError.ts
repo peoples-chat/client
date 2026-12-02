@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/UserFacingError.swift and
-// whitenoise-ios/whitenoise-ios/Core/RuntimeLifecycle.swift
+// whitenoise-ios/whitenoise-ios/Core/RuntimeLifecycle.swift, and whitenoise-mac/whitenoise-mac/Core/UserFacingError.swift
+// (SecretNotFound)
 import type { RuntimeError, RuntimeErrorCode } from "../backend/backend";
 import type { MessageKey } from "../i18n";
 
@@ -14,6 +15,7 @@ const MESSAGES: Record<RuntimeErrorCode, MessageKey> = {
   runtimeOwnershipContention: "runtimeError.busy",
   runtimeStopping: "runtimeError.other",
   runtimeUnavailable: "runtimeError.unavailable",
+  secretNotFound: "runtimeError.key-missing",
   storageBusy: "runtimeError.other",
   storageClosed: "runtimeError.other",
   storageFull: "runtimeError.storage-full",

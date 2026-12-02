@@ -68,7 +68,7 @@ pub(crate) fn host() -> Option<MarmotHost> {
     let folder = env::var_os(DATA_VARIABLE)
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| panic!("{DATA_VARIABLE}: needed with {VARIABLE}"));
-    Some(crate::runtime::launch::host_at(Some(PathBuf::from(folder))))
+    Some(crate::runtime::launch::host_in(PathBuf::from(folder)))
 }
 
 /// The hub, when the environment names one. Ends the app when it names something else, or no local relay.

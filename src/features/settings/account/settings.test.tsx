@@ -180,6 +180,73 @@ describe("switching", () => {
   });
 });
 
+describe("a profile whose private key is not on this device", () => {
+  // As the back end lists an account the start signed out for its missing key (src-tauri/src/runtime/host.rs).
+  const missing = { signedOut: true, running: false, keyMissing: true } satisfies Partial<AccountItem>;
+
+  async function withMissing(count: number) {
+    const backend = createFakeBackend();
+    backend.setAccounts(names.slice(0, count).map((_, index) => account(index, index === count - 1 ? missing : {})));
+    return backend;
+  }
+
+  it("is in the switcher after the others, to be signed in again", async () => {
+    const backend = await withMissing(3);
+    await openSettings(0, { backend, keep: true });
+    press("switch-profile");
+    const sheet = within(screen.getByTestId("switcher"));
+    expect(sheet.getAllByTestId(/^profile-/).map((row) => row.getAttribute("data-testid"))).toEqual([
+      `profile-${id(0)}`,
+      `profile-${id(1)}`,
+    ]);
+    const row = sheet.getByTestId(`key-missing-${id(2)}`);
+    expect(row.textContent).toContain("Jonas Kjær");
+    expect(row.textContent).toContain("Sign in again");
+    expect(row.textContent).toContain("Its private key isn’t stored on this device.");
+    fireEvent.click(row);
+    expect(screen.queryByTestId("switcher")).toBeNull();
+    expect(screen.getByTestId("add-profile-sheet")).toBeTruthy();
+    expect(backend.calls("activateAccountScope").filter(([ref]) => ref === id(2))).toEqual([]);
+  });
+
+  it("is in the choice of a profile too", async () => {
+    const backend = await withMissing(3);
+    localStorage.setItem(profileSelectionKey, "true");
+    await open(0, { backend, keep: true });
+    await screen.findByTestId("profile-selection");
+    const row = await screen.findByTestId(`key-missing-${id(2)}`);
+    expect(row.textContent).toContain("Sign in again");
+    fireEvent.click(row);
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+  });
+
+  it("is named on the welcome when no other profile is signed in", async () => {
+    const backend = await withMissing(1);
+    await open(0, { backend, keep: true });
+    const notice = await screen.findByTestId("key-missing-notice");
+    expect(notice.textContent).toBe(
+      "The private key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
+    );
+  });
+
+  it("is reached from the settings when it is the only other profile", async () => {
+    const backend = await withMissing(2);
+    await openSettings(0, { backend, keep: true });
+    expect(screen.getByTestId("switch-profile").textContent).toContain("Astrid Holm");
+    press("switch-profile");
+    expect(within(screen.getByTestId("switcher")).getByTestId(`key-missing-${id(1)}`)).toBeTruthy();
+  });
+
+  it("is not shown when it was signed out with its key", async () => {
+    const backend = createFakeBackend();
+    backend.setAccounts([account(0), account(1), account(2, { signedOut: true, running: false })]);
+    await openSettings(0, { backend, keep: true });
+    press("switch-profile");
+    expect(screen.queryByTestId(`key-missing-${id(2)}`)).toBeNull();
+    expect(screen.queryByTestId(`profile-${id(2)}`)).toBeNull();
+  });
+});
+
 describe("the keys", () => {
   const secret = "nsec1thisisnotakeyitisonlyshownbythefake";
 

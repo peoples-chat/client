@@ -92,6 +92,17 @@
   margin-top: 6px;
 }
 
+/* The profiles the start signed out because their key is not here. */
+.welcome-key-missing {
+  margin: 0 0 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--text-chip);
+  text-align: center;
+}
+
 .onboarding-panel,
 .profile-form {
   flex: 1;

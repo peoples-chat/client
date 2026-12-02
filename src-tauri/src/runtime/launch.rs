@@ -24,6 +24,14 @@ pub(crate) fn host_at(app_data: Option<std::path::PathBuf>) -> MarmotHost {
     MarmotHost::new(app_data, config)
 }
 
+/// The host over a test's own folder: a debug build moves nothing beside it.
+#[cfg(any(feature = "e2e", test))]
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+pub(crate) fn host_in(folder: std::path::PathBuf) -> MarmotHost {
+    let (app_data, config) = development::opened_in(folder);
+    MarmotHost::new(app_data, config)
+}
+
 /// The folder and configuration a notification wake opens, as the app would: see `crate::wake`.
 pub(crate) fn wake_config(
     app_data: std::path::PathBuf,

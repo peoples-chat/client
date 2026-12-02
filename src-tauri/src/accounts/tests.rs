@@ -156,6 +156,7 @@ fn account(id: &str, signed_out: bool) -> AccountItem {
         signed_out,
         running: !signed_out,
         unlinked: false,
+        key_missing: false,
     }
 }
 

@@ -103,6 +103,8 @@ describe("the root", () => {
   it.each([
     ["runtimeOwnershipContention", "peoples.chat is still finishing another secure background operation. Please try again."],
     ["storageFull", "This device is out of storage. Free up some space and try again."],
+    ["secretNotFound", "This account’s private key isn’t stored on this device."],
+    ["keystoreUnavailable", "The account keystore is unavailable right now."],
     ["io", "Please try again."],
   ] as const)("says why it failed (%s), and tries again", async (code, message) => {
     const backend = createFakeBackend();

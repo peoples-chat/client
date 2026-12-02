@@ -359,3 +359,41 @@ test("a low window scrolls to the end of each sheet", async ({ page }, testInfo)
     await page.keyboard.press("Escape");
   }
 });
+
+const shot968 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/968/${name}-${project.name}.png` });
+
+test("a profile whose private key is not on this device is offered to sign in again", async ({ page }, testInfo) => {
+  // Two signed in, and Jonas Kjær signed out by the start: his key is not here.
+  await openSettings(page, testInfo, "?accounts=3&keymissing");
+  await page.getByTestId("switch-profile").click();
+  const row = page.getByTestId("switcher").getByTestId(/^key-missing-/);
+  await expect(row).toContainText("Jonas Kjær");
+  await expect(row).toContainText("Sign in again");
+  await expect(row).toContainText("Its private key isn’t stored on this device.");
+  await fits(page);
+  await shot968(page, "switcher", testInfo);
+  await row.click();
+  await expect(page.getByTestId("add-profile-sheet")).toBeVisible();
+  await page.getByTestId("onboarding-back").click();
+
+  // The choice of a profile, after signing out.
+  await page.getByTestId("settings-account").click();
+  await expect(page.getByTestId("page-account")).toBeVisible();
+  await page.getByTestId("sign-out").click();
+  await page.getByTestId("leave-confirm").click();
+  await expect(page.getByTestId("profile-selection")).toBeVisible();
+  await expect(page.getByTestId("profile-selection").getByTestId(/^key-missing-/)).toContainText("Sign in again");
+  await fits(page);
+  await shot968(page, "profile-selection", testInfo);
+});
+
+test("the welcome names the profile whose private key is not on this device", async ({ page }, testInfo) => {
+  await page.goto("/tests/browser/settings/index.html?accounts=1&keymissing");
+  await expect(page.getByTestId("welcome")).toBeVisible();
+  await expect(page.getByTestId("key-missing-notice")).toHaveText(
+    "The private key of Emil Dahl isn’t stored on this device. Sign in with it again to use it here.",
+  );
+  await fits(page);
+  await shot968(page, "welcome", testInfo);
+});
