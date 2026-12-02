@@ -3,7 +3,7 @@
 import "./ui.css";
 
 export { Avatar, type AvatarTone, initials, paletteIndex, personTone } from "./Avatar";
-export { Badge, UnreadBadge } from "./Badge";
+export { Badge, UnreadBadge, unreadLabel } from "./Badge";
 export { BackButton, Button, type ButtonEmphasis, type ButtonSize, IconButton } from "./Button";
 export { FilterChips, InfoCard, Segments } from "./Choice";
 export { classes } from "./classes";

@@ -87,7 +87,26 @@ The web view asks nobody but Rust, over the scheme `avatar` (`http://avatar.loca
 - Show a placeholder on the image's `error` event. Whatever is wrong is a 404.
 - Pictures are told by their bytes: PNG, JPEG, GIF, WebP, AVIF, HEIC. Drawings (SVG) are refused.
 
+Screens do not build these addresses for chats and their people themselves: the avatar store does
+(`src/backend/avatars.ts`, one per scope, after White Noise's `AvatarAssetStore`).
+
+| For | Use | Which picture |
+| --- | --- | --- |
+| A chat (list, header, search, share) | `ChatAvatar`, over `useAvatarSrc(scopeId, row.avatarAsset, remote address)` | The one MDK keeps, else the address the presentation names, else initials or the group's icon |
+| A person a row only has the id of (members, reactions, votes, mentions) | `PersonAvatar`, over `usePersonAvatarSrc` | The one the open conversation has for them, else their direct chat's, else initials. One's own is the profile's |
+| A profile of this device (own avatar, settings, switcher) | `AccountAvatar`, over `profilePictureSrc` | The address its profile names. Without an active account (the list of profiles to choose from) initials |
+
+- MDK fetches a person's picture only when something on screen asks. The store asks for a picture when a row that is
+  drawn carries one that is `missing` or `stale` and that nothing asked for (`acquisition` none or `idle`): the rows of
+  one screen in one call, sorted, 16 targets a call, each state of a target once. A call that fails is asked again when
+  the row is next drawn.
+- The newest picture of a target wins, whoever brought it (a row, a conversation's header, MDK's answer); an older
+  answer is dropped.
+- An open conversation tells the store whose pictures its window carries (`useConversationAvatars`); they are asked for
+  when a row shows the person.
+- After `clearAvatarCache` call `avatarStore(backend, scopeId).clear()`, as the storage page does.
+
 ## The fake
 
 Everybody in `fakePeople` but the last has a profile and an address such as `bo@example.com`. Searches are over at once; for
-other states use `sendUpdate(subId, state)`. Nobody is followed at first. Pictures are plain colours.
+other states use `sendUpdate(subId, state)`. Nobody is followed at first. Pictures are drawn portraits in plain colours.

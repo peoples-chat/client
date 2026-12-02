@@ -5,6 +5,7 @@
 //! The plugin `notify` while the app runs on a phone: MDK's notifications become the phone's, a read takes them away,
 //! and a tap opens its chat. See plugins/notify/README.md.
 
+pub(crate) mod badge;
 pub mod presenter;
 
 use std::{
@@ -147,6 +148,8 @@ pub(crate) fn launch(app: &AppHandle) {
         return;
     }
     let _ = app.state::<LocalNotifications>().app.set(app.clone());
+    // The app icon's badge, where the phone has one.
+    tauri::async_runtime::spawn(badge::follow(app.clone()));
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let runtime = tokio::runtime::Handle::current();

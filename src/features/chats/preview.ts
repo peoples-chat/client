@@ -92,6 +92,11 @@ export function avatarSeedOf({ presentation }: PresentedChatRow): string {
   return avatar.type === "placeholder" ? avatar.stableSeed : avatar.cacheKey;
 }
 
+/** The address the chat's picture came from, when MDK selected one. Only Rust fetches from it. */
+export function remotePictureOf({ presentation: { avatar } }: PresentedChatRow): string | null {
+  return avatar.type === "remoteImage" ? avatar.url : null;
+}
+
 /** When the preview may no longer be shown, in milliseconds. */
 export function expiryOf({ row }: PresentedChatRow): number | null {
   const message = row.lastMessage;

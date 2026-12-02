@@ -46,6 +46,12 @@ instead ([push](../push/README.md)).
 - **Tap target.** A tap opens the notification's chat in its account, at its message. Taps that come before the page
   (the one that started the app) wait, the newest 32; the page opens them once somebody is signed in and the app is
   unlocked, so the newest stays open. A tap for an account that is not here, or signed out, opens nothing.
+- **The badge.** On iOS the app icon shows the unread total of every signed-in account (`applicationBadgeCount`,
+  [accounts.md](../../docs/accounts.md)): the back end follows MDK's totals while the runtime runs and writes each one,
+  one after the other; a total that is not known leaves the badge, zero takes it away, and a refusal by the system
+  (badges turned off) is no failure. iOS draws the number only once the user has allowed notifications, which the
+  push plugin asks for; until then the system keeps the count and shows nothing. Android has no number to set: its launcher marks the icon while the app has
+  notifications, which a read takes away.
 - **A failure** to add a notification is told: "Notification failed", "We'll keep trying in the background."
 
 ## The native sides
@@ -57,6 +63,7 @@ way. A message's notification has the category `dm_message_actions`; its actions
 - **iOS.** The plugin is the `UNUserNotificationCenter` delegate from its start, before the launch ends, so the tap that
   starts the app is not lost. All calls to the center run on one serial queue, in order. A delayed one is a pending request
   with a time trigger. In front, a notification shows as a banner with sound, unless it is quiet or a fallback.
+  `setBadgeCount` runs on the same queue, which waits until the system has taken the count.
 - **Android.** A notification is posted under its id as tag, so a newer one replaces it; a delay is a handler on the main
   thread. It is private on the lock screen, which shows the generic words. Channels, made at first use with high
   importance: `messages_dm`, `messages_group`, `mentions`, `reactions_v2`, `invites_v2`, `group_membership_v1`. A tap

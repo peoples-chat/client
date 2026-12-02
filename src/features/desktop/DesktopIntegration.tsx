@@ -4,7 +4,7 @@
 // Features/Conversation/MessengerCommands.swift (what the menu offers and does)
 // What the page does for the computer's integration: words notifications, opens the chat of a clicked one, does the menu
 // bar's commands, and says what is on screen. Nothing on a phone.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp, useNavigation, useSession } from "../../app/context";
 import type { DesktopSystem, NotificationRoute } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
@@ -128,6 +128,8 @@ function Integration({ system }: { system: DesktopSystem }) {
   useEffect(take, [take]);
   useBackendEvent("desktopNotificationOpened", take);
 
+  /** Counts the questions about a chat's holders: an answer to an older one is dropped. */
+  const asked = useRef(0);
   const ready = opened !== null && phase.kind === "ready" && !locked;
   useEffect(() => {
     if (!ready || opened === null) return;
@@ -141,20 +143,26 @@ function Integration({ system }: { system: DesktopSystem }) {
     // Its account is gone: the chat still opens when the active account has it, as on a Mac.
     const unavailable = () => toasts.error({ title: translate("desktop.notification-unavailable") });
     if (activeAccountRef === null) return unavailable();
-    let current = true;
+    // Only a newer click, or the end of the screen, drops the answer: taking the click (`setOpened(null)` above) draws
+    // this again, which must not.
+    asked.current += 1;
+    const own = asked.current;
     backend.commands.accountsHoldingChat(groupIdHex).then(
       (holders) => {
-        if (!current) return;
+        if (asked.current !== own) return;
         if (holders.status === "ok" && holders.data.includes(activeAccountRef)) {
           presentChat({ groupIdHex, accountRef: activeAccountRef, messageIdHex: messageIdHex ?? undefined });
         } else unavailable();
       },
-      () => current && unavailable(),
+      () => asked.current === own && unavailable(),
     );
-    return () => {
-      current = false;
-    };
   }, [ready, opened, accounts, activeAccountRef, backend, presentChat]);
+  useEffect(
+    () => () => {
+      asked.current += 1;
+    },
+    [],
+  );
 
   return null;
 }

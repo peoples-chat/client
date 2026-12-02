@@ -6,6 +6,7 @@
 // An open conversation, with everything that can be done in it. Each part is its feature's own; this is where they meet.
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
+import { useConversationAvatars } from "../../backend/avatars";
 import type { PresentedChatRow, RuntimeState, TimelineMessageRecord } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
@@ -101,6 +102,7 @@ export function Conversation({
   }, [messageTarget, groupIdHex, navigation]);
 
   const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex: opening });
+  useConversationAvatars(scopeId, open.state.window?.header, open.state.window?.identities);
   const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
   const status = useGroupStatus(scope, chat);
   const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });

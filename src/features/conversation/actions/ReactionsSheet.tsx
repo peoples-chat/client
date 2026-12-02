@@ -7,7 +7,8 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { useT, userFacingError } from "../../../i18n";
-import { Avatar, Button, EmptyState, ErrorState, ListRow, LoadingState, Sheet } from "../../../ui";
+import { Button, EmptyState, ErrorState, ListRow, LoadingState, Sheet } from "../../../ui";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { personName } from "../../chats/text";
 import { nicknameOf } from "../../profile/nicknames";
 import { npubOf } from "../messages/bech32";
@@ -129,7 +130,7 @@ export function ReactionsSheet({
             {reactorsOf(content.groups, filter, own, name).map(({ sender, emojis }) => (
               <li key={sender} data-testid="reactor">
                 <ListRow
-                  avatar={<Avatar name={name(sender)} publicKey={sender} size={44} />}
+                  avatar={<PersonAvatar accountIdHex={sender} name={name(sender)} size={44} />}
                   label={<PersonName name={name(sender)} isOwn={sender === own} />}
                   subtitle={<span className="ui-mono">{shortKey(npubOf(sender.toLowerCase()))}</span>}
                   trailing={<span className="action-reacted">{emojis.map((emoji) => elided(reactionEmoji(emoji), 8)).join(" ")}</span>}

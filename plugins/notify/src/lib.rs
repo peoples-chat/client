@@ -159,6 +159,25 @@ impl<R: Runtime> Notify<R> {
         self.call("removeAll", ()).await
     }
 
+    /// The number on the app's icon; 0 takes it away. Answers once the system has it, so that the next one lands after
+    /// it. On Android there is no number to set: the launcher marks the icon while the app has notifications, and a
+    /// read takes those away (White Noise Android's badge is its notifications too).
+    pub async fn set_badge_count(&self, count: u32) -> Result<(), Error> {
+        #[cfg(target_os = "ios")]
+        {
+            #[derive(Serialize)]
+            struct Badge {
+                count: u32,
+            }
+            self.call("setBadgeCount", Badge { count }).await
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = count;
+            Ok(())
+        }
+    }
+
     pub async fn delivered(&self) -> Result<Vec<Delivered>, Error> {
         #[derive(Deserialize)]
         struct Answer {
@@ -230,6 +249,10 @@ impl<R: Runtime> Notify<R> {
     }
 
     pub async fn remove_all(&self) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn set_badge_count(&self, _count: u32) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 

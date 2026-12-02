@@ -74,6 +74,29 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
+  position: relative;
+}
+
+/* On the avatar's corner, with a ring of the surface so that it stands off a picture. */
+.avatar-button-unread {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--color-bg);
 }
 
 .pane-header,

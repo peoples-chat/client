@@ -8,7 +8,8 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { useT } from "../../i18n";
-import { Avatar, Badge, Button, EmptyState, Icon, ListRow, LoadingState, Sheet, Spinner } from "../../ui";
+import { Badge, Button, EmptyState, Icon, ListRow, LoadingState, Sheet, Spinner } from "../../ui";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { personName } from "../chats/text";
 import type { Composing } from "../conversation/composer/useComposer";
 import { nameOf } from "../conversation/messages/rules";
@@ -174,7 +175,7 @@ function Group({
         {voters.map(({ accountIdHex, votedAt, blocked }) => (
           <li key={accountIdHex}>
             <ListRow
-              avatar={<Avatar name={name(accountIdHex)} publicKey={accountIdHex} size={40} />}
+              avatar={<PersonAvatar accountIdHex={accountIdHex} name={name(accountIdHex)} size={40} />}
               label={accountIdHex.toLowerCase() === own.toLowerCase() ? t("polls.you") : name(accountIdHex)}
               subtitle={dateText(votedAt, locale)}
               trailing={blocked && <Badge text={t("polls.blocked")} emphasis="neutral" />}

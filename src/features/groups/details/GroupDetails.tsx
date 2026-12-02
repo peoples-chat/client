@@ -30,6 +30,7 @@ import { titleOf } from "../../chats/preview";
 import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { normalizedName } from "../new/rules";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { useNicknames } from "../../profile/nicknames";
 import { LeaveSection } from "../lifecycle/LeaveSection";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
@@ -395,7 +396,7 @@ function MemberRow({
       <ListRow
         label={label}
         subtitle={<span className="group-details-npub ui-mono">{shortId(member.npub)}</span>}
-        avatar={<Avatar name={name} publicKey={member.memberIdHex} />}
+        avatar={<PersonAvatar accountIdHex={member.memberIdHex} name={name} />}
         value={member.isAdmin ? <span className="group-details-admin">{t("groupDetails.admin")}</span> : undefined}
         onClick={member.isSelf ? undefined : () => navigation.presentProfile(member.npub)}
         data-testid={testId}

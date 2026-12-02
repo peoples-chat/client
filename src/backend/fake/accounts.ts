@@ -10,12 +10,15 @@ export interface FakeAccounts {
   setAccounts(accounts: AccountItem[]): void;
   /** Another device unlinks this one, as MDK would hear of it. */
   unlinkAccount(accountIdHex: string): void;
+  /** What an account has unread, for whoever asks for the accounts' attention from now on. */
+  setAccountUnread(accountIdHex: string, unreadCount: number): void;
 }
 
 export interface FakeAccountState extends FakeAccounts {
   list(): AccountList;
   /** The account with that label, hex id or `npub`. */
   find(accountRef: string): AccountItem | undefined;
+  unreadOf(accountIdHex: string): number;
   add(account: AccountItem): void;
   change(accountIdHex: string, change: Partial<AccountItem>): void;
   /** Tells the listeners that it and its data are gone, as `accountRemoved`. */
@@ -49,6 +52,7 @@ export function fakeAccount(accountIdHex: string, npub: string, displayName: str
 export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: FakeSubscriptionState): FakeAccountState {
   let accounts = fakePeople.map((person, index) => fakeAccount(person.accountIdHex, person.npub, names[index] ?? null));
   let revision = 1;
+  const unread = new Map<string, number>();
 
   const install = (next: AccountItem[]) => {
     accounts = next;
@@ -93,6 +97,10 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
     setAccounts(next) {
       install(next);
       changed();
+    },
+    unreadOf: (accountIdHex) => unread.get(accountIdHex) ?? 0,
+    setAccountUnread(accountIdHex, unreadCount) {
+      unread.set(accountIdHex, unreadCount);
     },
     unlinkAccount(accountIdHex) {
       state.change(accountIdHex, { signedOut: true, running: false, unlinked: true });

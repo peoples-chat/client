@@ -123,20 +123,21 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
       }),
     openAccountAttention: async (channel: ChannelId) => {
       const signedIn = state.list().accounts.filter((account) => !account.signedOut);
+      const unread = signedIn.map(({ accountIdHex }) => state.unreadOf(accountIdHex));
       const snapshot: AccountAttention = {
-        accounts: signedIn.map(({ accountIdHex }) => ({
+        accounts: signedIn.map(({ accountIdHex }, index) => ({
           accountIdHex,
           state: {
             type: "ready",
-            unreadCount: 0,
+            unreadCount: unread[index] ?? 0,
             unreadMentionCount: 0,
-            unreadConversations: 0,
+            unreadConversations: unread[index] ? 1 : 0,
             attentionOnlyConversations: 0,
-            hasUnread: false,
-            badgeCount: 0,
+            hasUnread: (unread[index] ?? 0) > 0,
+            badgeCount: unread[index] ?? 0,
           },
         })),
-        applicationBadgeCount: 0,
+        applicationBadgeCount: unread.reduce((sum, count) => sum + count, 0),
       };
       return subscriptions.openSubscription(null, channel, snapshot);
     },

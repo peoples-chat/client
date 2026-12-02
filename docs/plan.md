@@ -223,7 +223,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#943** Retry after a failed sign-up resumes setup
   <br>rust-core, M; needs nothing
-- [ ] **#944** Pictures in the chat list and headers, and the app badge
+- [x] **#944** Pictures in the chat list and headers, and the app badge
   <br>frontend, M; needs nothing
 - [ ] **#945** Unlinked device and second-device flows
   <br>frontend, M; needs nothing

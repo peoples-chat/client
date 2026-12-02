@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, test, type TestInfo } from "@playwright/test";
 
 const url = (query = "") => `/tests/browser/chats/index.html?${query}`;
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -374,4 +374,53 @@ test("a direct chat with somebody blocked", async ({ page }, testInfo) => {
   await expect(chat(page, 1)).toContainText("You blocked this user");
   await fits(page);
   await page.screenshot({ path: `evidence/941/chats-blocked-${testInfo.project.name}.png` });
+});
+
+// #944: pictures in the chat list, the header and the profiles, and what is unread in the other profiles.
+test("pictures of chats and profiles", async ({ page }, testInfo) => {
+  const shot944 = (name: string) => page.screenshot({ path: `evidence/944/${name}-${testInfo.project.name}.png` });
+  const pictureOf = (within: Locator) => within.getByTestId("avatar-picture");
+  /** Drawn: the browser has decoded it. */
+  const drawn = async (within: Locator) => {
+    await expect(pictureOf(within)).toBeVisible();
+    await expect.poll(() => pictureOf(within).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  };
+  await open(page, "pictures");
+  // A person and a group whose picture MDK keeps, one that the profile names, one that was fetched when the row showed.
+  for (const number of [1, 2, 4, 5]) await drawn(chat(page, number));
+  // The others keep their initials.
+  await expect(pictureOf(chat(page, 3))).toHaveCount(0);
+  await expect(chat(page, 3).locator(".ui-avatar")).toHaveText("KW");
+  const own = page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings");
+  await drawn(own);
+  await expect(own).toHaveAccessibleName(/3 unread messages in your other profiles$/);
+  await expect(own.getByTestId(/-unread$/)).toHaveText("3");
+  await fits(page);
+  await shot944("chats");
+
+  await chat(page, 1).click();
+  await expect(page.getByTestId("chat-title")).toHaveText("Astrid Holm");
+  await drawn(page.getByTestId("open-profile"));
+  await fits(page);
+  await shot944("header-person");
+  if (!isDesktop(testInfo)) await page.getByTestId("back").click();
+  await chat(page, 2).click();
+  await expect(page.getByTestId("chat-title")).toHaveText("Familien");
+  await drawn(page.getByTestId("main"));
+  await shot944("header-group");
+  if (!isDesktop(testInfo)) await page.getByTestId("back").click();
+
+  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await drawn(page.getByTestId("account-summary").first());
+  await fits(page);
+  await shot944("settings");
+  await page.getByTestId("switch-profile").click();
+  const profiles = page.getByTestId("switcher").getByTestId(/^profile-/);
+  await expect(profiles).toHaveCount(3);
+  await drawn(profiles.nth(0));
+  await drawn(profiles.nth(1));
+  await expect(pictureOf(profiles.nth(2))).toHaveCount(0);
+  await expect(profiles.nth(1)).toContainText("3");
+  await fits(page);
+  await shot944("profiles");
 });

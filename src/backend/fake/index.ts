@@ -178,6 +178,7 @@ export function createFakeBackend(
     failNextStart: runtime.failNextStart,
     setAccounts: accounts.setAccounts,
     unlinkAccount: accounts.unlinkAccount,
+    setAccountUnread: accounts.setAccountUnread,
     receiveMessage: conversations.receiveMessage,
     receiveEvent: conversations.receiveEvent,
     removeMessage: conversations.removeMessage,

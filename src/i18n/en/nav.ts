@@ -5,6 +5,10 @@ export const nav = {
   content: "Content",
   details: "Details",
   main: "Main",
+  "other-profiles-unread": {
+    one: "{shown} unread message in your other profiles",
+    other: "{shown} unread messages in your other profiles",
+  },
   profile: "Your profile",
   "resize-list": "Resize the list",
   sections: "Sections",

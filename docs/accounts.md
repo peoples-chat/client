@@ -94,6 +94,19 @@ An account is `ready` with its counts or `unavailable`, which is not zero. `badg
 `applicationBadgeCount` is the app icon's, with the last known total of an account that is unavailable, or none when that
 was never known.
 
+Where the badge is written, always in Rust and never for a total that is not known:
+
+| System | Where | What |
+| --- | --- | --- |
+| macOS | `desktop/shell.rs` | The Dock's badge, when it changes |
+| Windows, Linux | `desktop/shell.rs` | The window's title, "(3) peoples.chat" |
+| iOS | `plugins/notify/badge.rs`, `setBadgeCount` of the notify plugin | The icon's number: every total as it comes, one write after the other; a refusal (badges off) is no error |
+| Android | nothing | There is no number to set: the launcher marks the icon while the app has notifications, and a read takes them away |
+
+The own avatar that leads to the settings shows what is unread in the signed-in profiles other than the active one
+(`backgroundUnread`), as White Noise's profile switcher does while it is closed. `setAccountUnread(accountIdHex, count)`
+of the fake sets it.
+
 ## The fake
 
 `setAccounts([])` is a new install, `fakeAccount(id, npub, name)` makes an account, and `unlinkAccount(id)` unlinks one, as

@@ -25,6 +25,7 @@ import { type ChatScope, useChatScope } from "../chats/useChats";
 import { pastedQuery, personLines } from "./identity";
 import "./people.css";
 import { PeopleList, StartingMark } from "./PeopleList";
+import { PersonAvatar } from "./PersonAvatar";
 import { type Chooser, type ConversationChoice, type DirectChat, type StartPrompt, useDirectChat } from "./useDirectChat";
 import { usePeople } from "./usePeople";
 import { useMenuCommand } from "../desktop/menu";
@@ -313,7 +314,7 @@ function ChoiceRow({
       subtitle={details.join(" • ")}
       avatar={
         name === null ? (
-          <Avatar name={title} publicKey={person.accountIdHex} />
+          <PersonAvatar accountIdHex={person.accountIdHex} name={title} />
         ) : (
           <Avatar name={name} icon="users" />
         )

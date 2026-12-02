@@ -70,7 +70,9 @@ export function Avatar({
     >
       {icon ? <Icon name={icon} size={Math.max(12, Math.round(size * 0.46))} stroke={2} /> : initials(name)}
       {/* Over the initials, so that a slow or broken picture leaves them and not an empty circle. */}
-      {src && src !== failed && <img src={src} alt="" draggable={false} onError={() => setFailed(src)} />}
+      {src && src !== failed && (
+        <img src={src} alt="" draggable={false} data-testid="avatar-picture" onError={() => setFailed(src)} />
+      )}
     </span>
   );
 }

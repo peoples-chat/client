@@ -3,11 +3,15 @@
 // whitenoise-ios/whitenoise-ios/MainView.swift
 // The frame every screen sits in: a stack with a tab bar on a phone; rail, list, pane and details on a desktop.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useApp, useNavigation, useSession } from "../app/context";
+import { useActiveAccount, useActiveScopeId, useApp, useNavigation } from "../app/context";
 import { depthOf, levelOf, type Section } from "../app/navigation";
 import type { Screens } from "../app/screens";
+import { useBackend } from "../backend/context";
+import { profilePictureSrc } from "../backend/people";
+import { backgroundUnread } from "../features/settings/account/rules";
+import { useAttention } from "../features/settings/account/useAccounts";
 import { useT } from "../i18n";
-import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName } from "../ui";
+import { Avatar, BackButton, ErrorBoundary, ErrorState, Icon, type IconName, unreadLabel } from "../ui";
 import { createChatListWidth, drawnWidth, isCollapsed } from "./chatListWidth";
 import { DetailsHeader, PaneHeader } from "./headers";
 import { ListResizer } from "./ListResizer";
@@ -185,21 +189,33 @@ function DetailsFailure({ retry }: { retry: () => void }) {
 
 /** The own avatar leads to the settings, which start with the profile. */
 function OwnAvatar({ label, testId }: { label: string; testId: string }) {
+  const t = useT();
+  const backend = useBackend();
   const { navigation } = useApp();
-  const { accounts, activeAccountRef } = useSession();
-  const account = accounts.find(({ accountRef }) => accountRef === activeAccountRef);
+  const account = useActiveAccount();
+  const scopeId = useActiveScopeId();
+  const src = account && scopeId !== null ? profilePictureSrc(backend, scopeId, account.pictureUrl ?? null) : null;
+  // What waits in the other profiles shows while their list is closed.
+  const elsewhere = backgroundUnread(useAttention(), account?.accountIdHex ?? null);
+  const unread =
+    elsewhere > 0 ? t("nav.other-profiles-unread", { count: elsewhere, shown: unreadLabel(elsewhere) }) : null;
   return (
     <button
       type="button"
       className="avatar-button"
-      aria-label={label}
+      aria-label={unread === null ? label : `${label}. ${unread}`}
       data-testid={testId}
       onClick={() => navigation.showSection("settings")}
     >
       {account ? (
-        <Avatar name={account.displayName} publicKey={account.accountIdHex} size={36} />
+        <Avatar name={account.displayName} publicKey={account.accountIdHex} size={36} src={src} />
       ) : (
         <Avatar name="" icon="user" tone="green" size={36} />
+      )}
+      {unread !== null && (
+        <span className="avatar-button-unread" aria-hidden="true" data-testid={`${testId}-unread`}>
+          {unreadLabel(elsewhere)}
+        </span>
       )}
     </button>
   );

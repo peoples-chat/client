@@ -58,10 +58,12 @@ export function chatMembers(accountIdHex: string): FakeChatMembers[] {
 
 const colours = ["#7a6ff0", "#2f9e8f", "#d9822b", "#c2528b", "#4f8f3a"];
 
-/** A plain picture, always the same for a path. */
+/** A drawn portrait, always the same for a path: no initials, so that it is told from a missing picture. */
 export function fakeAvatarUrl(path: string): string {
   const sum = [...path].reduce((total, letter) => total + (letter.codePointAt(0) ?? 0), 0);
   const colour = colours[sum % colours.length];
-  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="${colour}"/></svg>`;
+  const drawing =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${colour}"/>` +
+    `<g fill="#fff" fill-opacity="0.85"><circle cx="20" cy="16" r="7"/><ellipse cx="20" cy="38" rx="13" ry="11"/></g></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
 }

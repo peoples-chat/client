@@ -7,7 +7,7 @@ import { createScopeOwner, type ScopeOwner } from "../features/chats/scope";
 import { useBackendEvent } from "../backend/hooks";
 import { forgetAccount } from "../features/settings/account/forget";
 import { type ChatRequest, createNavigation, type Navigation, type NavigationState } from "./navigation";
-import { type AccountsSource, createSession, type Session, type SessionState } from "./session";
+import { type Account, type AccountsSource, createSession, type Session, type SessionState } from "./session";
 
 export interface AppContextValue {
   session: Session;
@@ -60,4 +60,25 @@ export function useSession(): SessionState {
 export function useNavigation(): NavigationState {
   const { navigation } = useApp();
   return useSyncExternalStore(navigation.subscribe, navigation.state);
+}
+
+const noScope = () => () => {};
+
+/**
+ * The id of the active account's scope, which pictures are asked for in. Null while no account is active, and for a
+ * component shown on its own.
+ */
+export function useActiveScopeId(): string | null {
+  const scope = useContext(AppContext)?.scope;
+  const state = useSyncExternalStore(scope?.subscribe ?? noScope, () => scope?.state());
+  return state?.status === "ready" ? (state.data?.scopeId ?? null) : null;
+}
+
+const nobody = () => null;
+
+/** The account that is signed in and shown. Null without one, and for a component shown on its own. */
+export function useActiveAccount(): Account | null {
+  const session = useContext(AppContext)?.session;
+  const state = useSyncExternalStore(session?.subscribe ?? noScope, session?.state ?? nobody);
+  return state?.accounts.find(({ accountRef }) => accountRef === state.activeAccountRef) ?? null;
 }

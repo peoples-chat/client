@@ -236,6 +236,7 @@ export const untranslated: Missing = {
   "messages.who-reacted": "all",
   "nav.content": "all",
   "nav.main": "all",
+  "nav.other-profiles-unread": "all",
   "nav.resize-list": "all",
   "nav.sections": "all",
   "nav.settings-and-profile": "all",

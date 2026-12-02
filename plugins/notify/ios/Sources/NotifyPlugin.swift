@@ -51,6 +51,10 @@ struct IdsArgs: Decodable {
   let ids: [String]
 }
 
+struct BadgeArgs: Decodable {
+  let count: Int
+}
+
 /// White Noise's keys, so what its notification extension shows is read back the same way.
 enum NotificationKeys {
   static let accountRef = "dm_account_ref"
@@ -147,6 +151,26 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
       let center = UNUserNotificationCenter.current()
       center.removeAllDeliveredNotifications()
       center.removeAllPendingNotificationRequests()
+      invoke.resolve()
+    }
+  }
+
+  /// The number on the app's icon; 0 takes it away. On the center's queue, which waits here until the system has
+  /// taken it: an older write never lands after a newer one and brings an old count back.
+  @objc func setBadgeCount(_ invoke: Invoke) throws {
+    let count = max(try invoke.parseArgs(BadgeArgs.self).count, 0)
+    queue.async {
+      let taken = DispatchSemaphore(value: 0)
+      if #available(iOS 16.0, *) {
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in taken.signal() }
+      } else {
+        DispatchQueue.main.async {
+          UIApplication.shared.applicationIconBadgeNumber = count
+          taken.signal()
+        }
+      }
+      taken.wait()
+      // Badges turned off in the system's settings are no error of the app: the next count is written again.
       invoke.resolve()
     }
   }

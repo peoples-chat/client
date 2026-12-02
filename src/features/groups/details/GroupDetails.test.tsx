@@ -7,8 +7,17 @@ import { App } from "../../../app/App";
 import { useApp } from "../../../app/context";
 import type { Navigation } from "../../../app/navigation";
 import { appScreens } from "../../../app/screens";
-import type { Commands, GroupConversationSnapshot, MemberRef, OpenCommandResult } from "../../../backend/backend";
+import { avatarStore } from "../../../backend/avatars";
+import type {
+  AvatarAsset,
+  Commands,
+  GroupConversationSnapshot,
+  MemberRef,
+  OpenCommandResult,
+} from "../../../backend/backend";
+import { unwrap } from "../../../backend/call";
 import { BackendProvider } from "../../../backend/context";
+import { avatarSrc } from "../../../backend/people";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
 import { seedChats } from "../../../backend/fake/chats";
 import { npub } from "../../../backend/fake/fixtures";
@@ -138,6 +147,41 @@ describe("opening", () => {
 });
 
 describe("members", () => {
+  it("have the picture the conversation or their direct chat shows, and initials without one", async () => {
+    await show(neighbours);
+    await details();
+    for (const person of [self, bo, cy]) expect(within(row(person)).queryByTestId("avatar-picture")).toBeNull();
+    const { scopeId } = await unwrap(backend.commands.activateAccountScope(self.accountIdHex));
+    const store = avatarStore(backend, scopeId);
+    const asset = (target: string, change: Partial<AvatarAsset> = {}): AvatarAsset => ({
+      target,
+      reference: target,
+      availability: "ready",
+      acquisition: null,
+      contentRevision: "1",
+      byteCount: 1,
+      ...change,
+    });
+    const asked = vi.spyOn(backend.commands, "requestAvatarAssets");
+    act(() => {
+      // Bo wrote in a conversation, and MDK has their picture; Cy's is not fetched yet.
+      store.notePerson(bo.accountIdHex, "conversation", { asset: asset("bo-here"), pictureUrl: null });
+      store.notePerson(cy.accountIdHex, "directChat", {
+        asset: asset("cy-chat", { reference: null, availability: "missing", acquisition: "idle" }),
+        pictureUrl: null,
+      });
+    });
+    const src = (person: MemberRef) => within(row(person)).queryByTestId("avatar-picture")?.getAttribute("src");
+    // A busy machine answers later.
+    const patient = { timeout: 5000 };
+    await waitFor(() => expect(src(bo)).toBe(avatarSrc(backend, scopeId, asset("bo-here"))), patient);
+    // Its row is on screen, so it is asked for, and shown once it is there.
+    await waitFor(() => expect(src(cy)).toBe(avatarSrc(backend, scopeId, asset("cy-chat"))), patient);
+    expect(asked.mock.calls.map(([, targets]) => targets)).toEqual([["cy-chat"]]);
+    expect(src(dani)).toBeUndefined();
+    expect(row(dani).querySelector(".ui-avatar")?.textContent).toMatch(/^\p{Lu}{1,2}$/u);
+  });
+
   it("makes somebody an admin and takes it back", async () => {
     await show(neighbours);
     await details();

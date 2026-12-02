@@ -9,6 +9,7 @@ import { profilePictureSrc } from "../../../backend/people";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { Avatar, Button, Icon, ListRow, SectionHeading, Sheet, TextField } from "../../../ui";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import type { ChatScope } from "../../chats/useChats";
 import "../../onboarding/onboarding.css";
 import { browserPhotos } from "../../onboarding/photo";
@@ -137,7 +138,7 @@ function You({ scope: { accountIdHex } }: { scope: ChatScope }) {
     <ListRow
       label={t("newGroup.you")}
       value={<span className="new-group-admin">{t("newGroup.admin")}</span>}
-      avatar={<Avatar name={name} publicKey={accountIdHex} />}
+      avatar={<PersonAvatar accountIdHex={accountIdHex} name={name} />}
       data-testid="member-self"
     />
   );

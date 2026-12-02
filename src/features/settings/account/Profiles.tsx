@@ -2,8 +2,10 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/AccountsView.swift and
 // Settings/SettingsView.swift (AccountIdentitySummary, AccountAvatarStack)
 import { useEffect, useState } from "react";
-import { useApp, useSession } from "../../../app/context";
+import { useActiveScopeId, useApp, useSession } from "../../../app/context";
 import type { AccountAttentionState, AccountItem } from "../../../backend/backend";
+import { useOptionalBackend } from "../../../backend/context";
+import { profilePictureSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { Avatar, Badge, Button, ErrorState, Icon, ListRow, LoadingState, Sheet, UnreadBadge } from "../../../ui";
 import { useAccountExit } from "./exit";
@@ -11,8 +13,15 @@ import { nameOf, rowStatus, short, switcherAccounts, unreadBadge } from "./rules
 import "./account.css";
 import { useAccounts, useAttention } from "./useAccounts";
 
+/**
+ * The picture the account's profile names, else its initials. Rust fetches pictures for an active account only, so the
+ * list of profiles to choose from, where nobody is active, has initials.
+ */
 export function AccountAvatar({ account, size }: { account: AccountItem; size: number }) {
-  return <Avatar name={nameOf(account)} publicKey={account.accountIdHex} size={size} />;
+  const backend = useOptionalBackend();
+  const scopeId = useActiveScopeId();
+  const src = backend && scopeId !== null ? profilePictureSrc(backend, scopeId, account.pictureUrl) : null;
+  return <Avatar name={nameOf(account)} publicKey={account.accountIdHex} size={size} src={src} />;
 }
 
 /** Name and short key, beside the avatar. */

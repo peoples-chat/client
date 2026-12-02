@@ -5,6 +5,7 @@
 // What the profile's attachments take on this device, and removing them. MDK keeps the bytes; this only reads and asks.
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AttachmentKeepMedia, ChatAttachmentUsage, RetainedAttachmentSummary } from "../../../backend/backend";
+import { avatarStore } from "../../../backend/avatars";
 import { useBackend } from "../../../backend/context";
 import { type Translate, useLanguage, useT } from "../../../i18n";
 import {
@@ -46,8 +47,19 @@ import { Footer, RetryRow } from "./Subpage";
 
 /** The model of one scope, read once it is shown and forgotten once it is gone. */
 export function useStorageModel(scopeId: string): { model: StorageModel; state: StorageState } {
-  const { commands } = useBackend();
-  const model = useMemo(() => createStorageModel(commands, scopeId), [commands, scopeId]);
+  const backend = useBackend();
+  const model = useMemo(() => {
+    const model = createStorageModel(backend.commands, scopeId);
+    return {
+      ...model,
+      // What the screens still show of the cleared pictures goes, and is asked for again.
+      async clearCache() {
+        const outcome = await model.clearCache();
+        if (outcome !== false) avatarStore(backend, scopeId).clear();
+        return outcome;
+      },
+    };
+  }, [backend, scopeId]);
   useEffect(() => {
     void model.bind();
     return () => model.close();

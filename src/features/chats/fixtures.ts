@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Chats for the tests of the list: the design's people (m-chats), and as many more as a test needs.
-import type { ChatListMessagePreview, ChatListRow, PresentedChatRow } from "../../backend/backend";
+import type { AvatarAsset, ChatListMessagePreview, ChatListRow, PresentedChatRow } from "../../backend/backend";
 import { type FakeChat, presented, seedChats } from "../../backend/fake/chats";
 
 type Message = Partial<ChatListMessagePreview>;
@@ -13,7 +13,26 @@ export interface ChatSeed {
   row?: Partial<ChatListRow>;
   preview?: PresentedChatRow["preview"];
   presentation?: Partial<PresentedChatRow["presentation"]>;
+  /** The picture MDK keeps for the chat, in whatever state. */
+  avatarAsset?: PresentedChatRow["avatarAsset"];
 }
+
+/** A picture of a chat as MDK reports it: fetched unless said otherwise. */
+export function fakeAvatarAsset(target: string, change: Partial<AvatarAsset> = {}): AvatarAsset {
+  return {
+    target,
+    reference: `ref-${target}`,
+    availability: "ready",
+    acquisition: null,
+    contentRevision: "1",
+    byteCount: 2048,
+    ...change,
+  };
+}
+
+/** One that MDK has not fetched, and that nothing has asked for. */
+export const missingAvatarAsset = (target: string) =>
+  fakeAvatarAsset(target, { reference: null, availability: "missing", acquisition: "idle", contentRevision: "0", byteCount: 0 });
 
 export const chatId = (number: number) => number.toString(16).padStart(32, "0");
 
@@ -58,10 +77,27 @@ export function fakeChat(seed: ChatSeed, number: number, now = Date.now(), agoMs
       resolution: "cached",
       ...seed.presentation,
     },
+    ...(seed.avatarAsset !== undefined && { avatarAsset: seed.avatarAsset }),
   };
 }
 
-export const shownChat = (seed: ChatSeed, number = 1) => presented(fakeChat(seed, number));
+/**
+ * The same chats with pictures, in every state a row can be in: the first two have one MDK has fetched (a person and a
+ * group), the fourth one that only the profile names, the fifth one MDK has not fetched yet. The rest keep initials.
+ */
+export function withPictures(chats: FakeChat[]): FakeChat[] {
+  return chats.map((chat, index): FakeChat => {
+    const target = chat.row.groupIdHex;
+    if (index < 2) return { ...chat, avatarAsset: fakeAvatarAsset(target) };
+    if (index === 3) {
+      const avatar = { type: "remoteImage" as const, url: `https://pictures.example/${target}.jpg`, cacheKey: target };
+      return { ...chat, presentation: { ...chat.presentation, avatar } };
+    }
+    return index === 4 ? { ...chat, avatarAsset: missingAvatarAsset(target) } : chat;
+  });
+}
+
+export const shownChat =(seed: ChatSeed, number = 1) => presented(fakeChat(seed, number));
 
 const unread = (count: number): Partial<ChatListRow> => ({ unreadCount: count, hasUnread: true });
 const DAY = 24 * 60 * 60_000;

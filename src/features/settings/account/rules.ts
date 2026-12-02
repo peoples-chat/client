@@ -31,7 +31,23 @@ export function unreadBadge(state: AccountAttentionState | undefined): number | 
   return state?.type === "ready" && state.hasUnread ? Math.max(state.unreadCount, 1) : null;
 }
 
-export type RowStatus = "active" | "signedOut" | "readOnly" | null;
+/**
+ * What is unread in the signed-in profiles other than the active one, which the way to the profiles shows while their
+ * list is closed (whitenoise-mac/whitenoise-mac/Features/ChatList/SidebarProfileSwitcherView.swift,
+ * SidebarProfileAttentionSummary). A profile whose count is not known adds nothing.
+ */
+export function backgroundUnread(
+  attention: ReadonlyMap<string, AccountAttentionState>,
+  activeAccountIdHex: string | null,
+): number {
+  let total = 0;
+  for (const [accountIdHex, state] of attention) {
+    if (accountIdHex.toLowerCase() !== activeAccountIdHex?.toLowerCase()) total += unreadBadge(state) ?? 0;
+  }
+  return total;
+}
+
+export type RowStatus ="active" | "signedOut" | "readOnly" | null;
 
 /** Being the active profile outranks the other marks. */
 export function rowStatus(
@@ -87,6 +103,7 @@ export function backendAccounts(backend: Backend): AccountsSource {
         accountRef: account.label,
         accountIdHex: account.accountIdHex,
         displayName: nameOf(account),
+        pictureUrl: account.pictureUrl,
         signedOut: account.signedOut,
       }));
     },

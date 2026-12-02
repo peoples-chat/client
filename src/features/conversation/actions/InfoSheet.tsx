@@ -4,7 +4,8 @@
 // Who sent a message, when, and how far it got.
 import { type ReactNode, useEffect, useState } from "react";
 import { useT } from "../../../i18n";
-import { Avatar, Icon, type IconName, ListRow, SectionHeading, Sheet } from "../../../ui";
+import { Icon, type IconName, ListRow, SectionHeading, Sheet } from "../../../ui";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { npubOf } from "../messages/bech32";
 import { deliveryState, isMine, nameOf } from "../messages/rules";
 import { useDisplayLocale } from "../messages/useMarkdown";
@@ -51,7 +52,7 @@ export function InfoSheet({
       </div>
       <SectionHeading>{t("messageActions.sender")}</SectionHeading>
       <ListRow
-        avatar={<Avatar name={name} publicKey={timeline.sender} size={44} />}
+        avatar={<PersonAvatar accountIdHex={timeline.sender} name={name} size={44} />}
         label={<PersonName name={name} isOwn={isMine(timeline, own)} />}
         subtitle={<span className="ui-mono">{shortKey(npubOf(timeline.sender.toLowerCase()))}</span>}
         data-testid="info-sender"

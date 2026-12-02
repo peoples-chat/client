@@ -1,22 +1,53 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatRow.swift and Components/ChatInviteBadge.swift,
-// drawn as the rows of m-chats and d-chats
+// drawn as the rows of m-chats and d-chats; the pictures from whitenoise-mac/whitenoise-mac/Core/WorkspaceState+ChatList.swift
+// (applyChatRows: the picture MDK keeps for the row, else the address the presentation names)
+import { useEffect } from "react";
+import { useActiveScopeId } from "../../app/context";
+import { avatarStore, useAvatarSrc } from "../../backend/avatars";
 import type { PresentedChatRow } from "../../backend/backend";
+import { useOptionalBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { Avatar, Badge, Icon, Spinner, UnreadBadge } from "../../ui";
-import { avatarSeedOf, badgeOf, previewOf, type RowContext, shownMessage, statusOf, titleOf } from "./preview";
+import {
+  avatarSeedOf,
+  badgeOf,
+  isDirect,
+  previewOf,
+  remotePictureOf,
+  type RowContext,
+  shownMessage,
+  statusOf,
+  titleOf,
+} from "./preview";
 import { chatListTime } from "./relativeTime";
 
 export function ChatAvatar({ chat, size }: { chat: PresentedChatRow; size: number }) {
   const t = useT();
   const title = titleOf(chat, t);
-  // A group has the group's icon, as the design draws it; a person their initials.
+  const src = useChatAvatarSrc(chat);
+  // Without a picture a group has the group's icon, as the design draws it; a person their initials.
   return chat.row.conversationKind === "group" ? (
-    <Avatar name={title} icon="users" size={size} />
+    <Avatar name={title} icon="users" size={size} src={src} />
   ) : (
-    <Avatar name={title} publicKey={avatarSeedOf(chat)} size={size} />
+    <Avatar name={title} publicKey={avatarSeedOf(chat)} size={size} src={src} />
   );
+}
+
+/** The picture of a chat that is on screen. That of a direct chat is the other person's, wherever else they are listed. */
+function useChatAvatarSrc(chat: PresentedChatRow): string | null {
+  const backend = useOptionalBackend();
+  const scopeId = useActiveScopeId();
+  const { avatarAsset: asset } = chat;
+  const pictureUrl = remotePictureOf(chat);
+  const peerId = isDirect(chat) ? chat.presentation.peerId : null;
+  useEffect(() => {
+    if (backend && scopeId !== null && peerId) {
+      avatarStore(backend, scopeId).notePerson(peerId, "directChat", { asset, pictureUrl });
+    }
+  }, [backend, scopeId, peerId, asset, pictureUrl]);
+  return useAvatarSrc(scopeId, asset, pictureUrl);
 }
 
 function RowBadge({ chat }: { chat: PresentedChatRow }) {

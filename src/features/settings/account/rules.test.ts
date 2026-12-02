@@ -11,6 +11,7 @@ import {
   keyExportError,
   matchesPhrase,
   nameOf,
+  backgroundUnread,
   rowStatus,
   short,
   switcherAccounts,
@@ -38,6 +39,24 @@ describe("the switcher", () => {
     expect(unreadBadge(state(0, true))).toBe(1);
     expect(unreadBadge(undefined)).toBeNull();
     expect(unreadBadge({ type: "unavailable", reason: "readFailed" })).toBeNull();
+  });
+
+  it("adds up what is unread in the profiles other than the active one", () => {
+    const ready = (unreadCount: number, hasUnread = unreadCount > 0): AccountAttentionState => ({
+      type: "ready", unreadCount, hasUnread, unreadMentionCount: 0, unreadConversations: 0, attentionOnlyConversations: 0, badgeCount: 0,
+    });
+    const attention = new Map<string, AccountAttentionState>([
+      ["aa", ready(9)],
+      ["bb", ready(3)],
+      // Marked unread by hand counts for one; a count that is not known for nothing.
+      ["cc", ready(0, true)],
+      ["dd", { type: "unavailable", reason: "preparing" }],
+      ["ee", ready(0)],
+    ]);
+    expect(backgroundUnread(attention, "AA")).toBe(4);
+    expect(backgroundUnread(attention, "bb")).toBe(10);
+    expect(backgroundUnread(attention, null)).toBe(13);
+    expect(backgroundUnread(new Map(), "aa")).toBe(0);
   });
 
   it("marks a row", () => {

@@ -12,6 +12,8 @@ export interface Account {
   accountRef: string;
   accountIdHex: string;
   displayName: string;
+  /** The address the profile names for its picture. Only Rust fetches from it. */
+  pictureUrl?: string | null;
   signedOut: boolean;
 }
 

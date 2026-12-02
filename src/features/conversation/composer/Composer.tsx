@@ -5,7 +5,8 @@
 import { type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
-import { Avatar, Button, Dialog, Icon, IconButton } from "../../../ui";
+import { Button, Dialog, Icon, IconButton } from "../../../ui";
+import { PersonAvatar } from "../../people/PersonAvatar";
 import { personName, singleLine } from "../../chats/text";
 import { nicknameOf } from "../../profile/nicknames";
 import "./composer.css";
@@ -264,7 +265,7 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(person)}
             >
-              <Avatar name={person.displayName} publicKey={person.accountIdHex} size={36} />
+              <PersonAvatar accountIdHex={person.accountIdHex} name={person.displayName} size={36} />
               <span className="composer-person-name">{person.displayName}</span>
               <span className="composer-person-key">{`${person.npub.slice(0, 10)}…${person.npub.slice(-6)}`}</span>
             </div>
