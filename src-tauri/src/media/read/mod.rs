@@ -31,4 +31,6 @@ pub use transfers::{
 pub(crate) struct ScopeAttachments {
     pub(crate) history: history::HistoryHandles,
     pub(crate) handoffs: handoff::Handoffs,
+    /// Those that go out: see media/write.
+    pub(crate) uploads: crate::media::write::Uploads,
 }

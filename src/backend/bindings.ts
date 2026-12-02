@@ -309,6 +309,35 @@ export const commands = {
 	resetMediaAutoDownload: (scopeId: U64Text, options?: InvokeOptions) => typedError<MediaAutoDownloadLevels, OpenError>(__TAURI_INVOKE("reset_media_auto_download", { scopeId }, options)),
 	/**  The web view knows whether there is a connection. Until it says so, nothing is downloaded automatically. */
 	setMediaConnectivity: (online: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_media_connectivity", { online }, options)),
+	/**  What the screens refuse before reading a file: sizes and counts. */
+	mediaUploadLimits: (options?: InvokeOptions) => __TAURI_INVOKE<MediaUploadLimits>("media_upload_limits", undefined, options),
+	/**
+	 *  Prepares an attachment and adds it to the draft with this revision, after its others. A picture is made smaller and
+	 *  loses its metadata; sound gets its waveform. Answers with the draft's new revision, or why nothing was added.
+	 *  `transferId` is a name of its own, to follow and cancel the copy.
+	 */
+	stageDraftAttachment: (scopeId: U64Text, revision: U64Text, request: DraftAttachmentRequest_Deserialize, transferId: string, options?: InvokeOptions) => typedError<DraftAttachmentStaging_Serialize, OpenError>(__TAURI_INVOKE("stage_draft_attachment", { scopeId, revision, request, transferId }, options)),
+	/**
+	 *  Uploads the draft's attachments `attachmentIds` names, in that order, when the user sends. The answer names the upload:
+	 *  send it with `sendMessageDraftWithUploads` and the same revision. `transferId` follows and cancels it.
+	 */
+	uploadDraftAttachments: (scopeId: U64Text, revision: U64Text, attachmentIds: string[], transferId: string, options?: InvokeOptions) => typedError<DraftAttachmentUpload_Serialize, OpenError>(__TAURI_INVOKE("upload_draft_attachments", { scopeId, revision, attachmentIds, transferId }, options)),
+	/**  Sends the draft with its uploaded attachments and clears it, as `sendMessageDraftWithClientToken` does without them. */
+	sendMessageDraftWithUploads: (scopeId: U64Text, revision: U64Text, uploadId: U64Text, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("send_message_draft_with_uploads", { scopeId, revision, uploadId, clientToken }, options)),
+	/**  Forgets an upload that will not be sent, as when the draft changed. One that is not known is no error. */
+	releaseDraftUpload: (scopeId: U64Text, uploadId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("release_draft_upload", { scopeId, uploadId }, options)),
+	/**  How far a copy or an upload is. Null when none of that name is under way. */
+	draftTransferProgress: (scopeId: U64Text, transferId: string, options?: InvokeOptions) => typedError<TransferProgress_Serialize | null, OpenError>(__TAURI_INVOKE("draft_transfer_progress", { scopeId, transferId }, options)),
+	/**
+	 *  Cancels a copy or an upload: it answers `cancelled`. One that is not under way is no error. Once MDK stores the message,
+	 *  a send can no longer be cancelled.
+	 */
+	cancelDraftTransfer: (scopeId: U64Text, transferId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("cancel_draft_transfer", { scopeId, transferId }, options)),
+	/**
+	 *  Up to `limit` bytes (1 MiB at most) of an attachment of the draft, from `offset`, as base64: for its preview in the
+	 *  composer. Null when the draft has no such attachment; empty at the end. A changed draft is a conflict.
+	 */
+	readDraftAttachment: (scopeId: U64Text, revision: U64Text, attachmentId: string, offset: U64Text, limit: number, options?: InvokeOptions) => typedError<string | null, OpenError>(__TAURI_INVOKE("read_draft_attachment", { scopeId, revision, attachmentId, offset, limit }, options)),
 	/**
 	 *  Sends text. Answers once the message is stored here; MDK publishes it by itself. `clientToken` has 1 to 128 bytes and is
 	 *  new for each message: the conversation shows the message with it, and the same call with the same token sends nothing
@@ -1171,9 +1200,31 @@ version: U64Text; nextCursor: U64Text | null; hasMore: boolean } |
 /**  What may be downloaded automatically changed: ask again for what is on the screen. */
 export type AttachmentPermissionChanged = Record<string, never>;
 
+/**  Why an attachment was not added. White Noise's sentences are in `src/i18n/en/attach.ts`. */
+export type AttachmentRefusal = 
+/**  "That image could not be opened." */
+{ reason: "unsupportedImage" } | 
+/**  "That file type is not supported." */
+{ reason: "unsupportedAttachment" } | 
+/**  "That attachment could not be prepared." */
+{ reason: "encodingFailed" } | 
+/**  "That attachment is too large to send." */
+{ reason: "attachmentTooLarge" } | 
+/**  One: "That attachment is too large to send." More: "These attachments are too large to send together." */
+{ reason: "exceedsTransferLimit"; attachmentCount: number } | 
+/**  "That attachment could not be prepared." The file could not be read or written. */
+{ reason: "sourceUnavailable" };
+
 export type AttachmentRole = "shared" | 
 /**  A custom emoji's picture: not for a gallery. */
 "inlineEmoji";
+
+/**  What an attachment is made from. */
+export type AttachmentSource = 
+/**  A file the user picked, by its path. Up to 512 MiB. */
+{ type: "file"; path: string } | 
+/**  Bytes from the web view, as base64: a paste, a drop, a recording. Up to 50 MiB. */
+{ type: "bytes"; base64: string };
 
 /**  Sizes are in bytes. */
 export type AttachmentStorageUsage = {
@@ -2302,6 +2353,67 @@ export type DiscardFailedSendResult = {
 	/**  Discarded, but not yet wiped from the database's log. The next secure deletion in the group does that. */
 	erasurePending: boolean,
 };
+
+/**  An attachment to add to a draft. */
+export type DraftAttachmentRequest = DraftAttachmentRequest_Serialize | DraftAttachmentRequest_Deserialize;
+
+/**  An attachment to add to a draft. */
+export type DraftAttachmentRequest_Deserialize = {
+	/**  New in the draft: a UUID, as White Noise makes them. */
+	attachmentId: string,
+	source: AttachmentSource,
+	/**  The picked file's name, or none. */
+	fileName?: string | null,
+	/**  What the system says the file is, or none: then its name says it. */
+	mediaType?: string | null,
+	quality?: MediaQuality,
+	/**  A recording of the recorder. */
+	voice?: boolean,
+	/**  Of sound: its length, and its levels as the recorder or a decoder measured them. They are made 36 heights. */
+	durationSeconds?: number | null,
+	waveformSamples?: (number | null)[],
+};
+
+/**  An attachment to add to a draft. */
+export type DraftAttachmentRequest_Serialize = {
+	/**  New in the draft: a UUID, as White Noise makes them. */
+	attachmentId: string,
+	source: AttachmentSource,
+	/**  The picked file's name, or none. */
+	fileName: string | null,
+	/**  What the system says the file is, or none: then its name says it. */
+	mediaType: string | null,
+	quality: MediaQuality,
+	/**  A recording of the recorder. */
+	voice: boolean,
+	/**  Of sound: its length, and its levels as the recorder or a decoder measured them. They are made 36 heights. */
+	durationSeconds: number | null,
+	waveformSamples: (number | null)[],
+};
+
+export type DraftAttachmentStaging = DraftAttachmentStaging_Serialize | DraftAttachmentStaging_Deserialize;
+
+export type DraftAttachmentStaging_Deserialize = 
+/**  It is in the draft, after the others: save with this revision from now on. */
+{ type: "staged"; draft: SelectedMessageDraft_Deserialize } | 
+/**  Nothing was added. */
+{ type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
+
+export type DraftAttachmentStaging_Serialize = 
+/**  It is in the draft, after the others: save with this revision from now on. */
+{ type: "staged"; draft: SelectedMessageDraft_Serialize } | 
+/**  Nothing was added. */
+{ type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
+
+export type DraftAttachmentUpload = DraftAttachmentUpload_Serialize | DraftAttachmentUpload_Deserialize;
+
+export type DraftAttachmentUpload_Deserialize = 
+/**  In the order they were named. Send them with `sendMessageDraftWithUploads` and the same revision. */
+{ type: "uploaded"; uploadId: U64Text; attachments: UploadedAttachment_Deserialize[] } | { type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
+
+export type DraftAttachmentUpload_Serialize = 
+/**  In the order they were named. Send them with `sendMessageDraftWithUploads` and the same revision. */
+{ type: "uploaded"; uploadId: U64Text; attachments: UploadedAttachment_Serialize[] } | { type: "refused"; refusal: AttachmentRefusal } | { type: "cancelled" };
 
 /**  A set somebody published, or the loose emoji of an account's own list (`kind` 10030, empty `identifier`). */
 export type EmojiSet = EmojiSet_Serialize | EmojiSet_Deserialize;
@@ -3636,6 +3748,19 @@ export type MediaEndpoint = {
 export type MediaLocator = {
 	kind: string,
 	value: string,
+};
+
+export type MediaQuality = "standard" | "high";
+
+/**  The limits, for the screens: what they refuse before reading a file. */
+export type MediaUploadLimits = {
+	maxAttachmentCount: number,
+	maxImageSourceBytes: number,
+	maxImageAttachmentBytes: number,
+	maxAttachmentBytes: number,
+	maxInlineBytes: number,
+	maxBatchCiphertextBytes: number,
+	aeadTagBytes: number,
 };
 
 /**  How many of the people that were picked MDK has what it needs to add. */
@@ -5153,8 +5278,48 @@ export type TimelineUserReaction = {
 	reactedAt: number,
 };
 
+/**  How far a transfer is. */
+export type TransferProgress = TransferProgress_Serialize | TransferProgress_Deserialize;
+
+/**  How far a transfer is. */
+export type TransferProgress_Deserialize = {
+	/**  Only grows. A copy counts the bytes copied; an upload counts copying, encrypting and sending, each over the whole file. */
+	processedBytes: number,
+	/**  0 to 1. Null for an upload of more than one attachment: MDK counts only the furthest one. */
+	fraction?: number | null,
+};
+
+/**  How far a transfer is. */
+export type TransferProgress_Serialize = {
+	/**  Only grows. A copy counts the bytes copied; an upload counts copying, encrypting and sending, each over the whole file. */
+	processedBytes: number,
+	/**  0 to 1. Null for an upload of more than one attachment: MDK counts only the furthest one. */
+	fraction: number | null,
+};
+
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
 export type U64Text = string;
+
+/**  What a draft's attachments became on the media servers. The references stay in Rust, under `uploadId`. */
+export type UploadedAttachment = UploadedAttachment_Serialize | UploadedAttachment_Deserialize;
+
+/**  What a draft's attachments became on the media servers. The references stay in Rust, under `uploadId`. */
+export type UploadedAttachment_Deserialize = {
+	fileName: string,
+	mediaType: string,
+	dim?: string | null,
+	thumbhash?: string | null,
+	encryptedSizeBytes: number,
+};
+
+/**  What a draft's attachments became on the media servers. The references stay in Rust, under `uploadId`. */
+export type UploadedAttachment_Serialize = {
+	fileName: string,
+	mediaType: string,
+	dim: string | null,
+	thumbhash: string | null,
+	encryptedSizeBytes: number,
+};
 
 export type UsageDiagnosticsDecision = 
 /**  Nobody on this device answered, or what is shared changed since. */

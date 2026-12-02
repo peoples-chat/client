@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// Keeps what is uploaded, in its encrypted form, and gives it back. `hold` makes downloads wait.
-struct MediaServer {
+pub(super) struct MediaServer {
     url: String,
     downloads: Arc<Mutex<usize>>,
     held: Arc<Mutex<Option<Arc<Notify>>>>,
@@ -88,7 +88,7 @@ impl MediaServer {
     }
 
     /// With an account whose groups use it.
-    async fn kit() -> (Self, Kit) {
+    pub(super) async fn kit() -> (Self, Kit) {
         let server = Self::start().await;
         let kit = Kit::with_media_servers(0, vec![server.url.clone()]).await;
         (server, kit)

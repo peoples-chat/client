@@ -23,6 +23,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |
 | `media_read` | Attachments: reading, downloads, history, copies: see [attachments.md](attachments.md) |
+| `media_write` | Attachments: into the draft, uploads with progress and cancelling, the send with them: see [uploads.md](uploads.md) |
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `mutations`, `polls` | Edits, deletions, reactions, search, disappearing messages; polls: see [mutations.md](mutations.md) |
 | `stickers`, `emoji` | Sticker packs; emoji sets and custom emoji: see [stickers.md](stickers.md) |

@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise's MDK v0.19.0: the tests of crates/marmot-uniffi/src/commands/media.rs and
+// conversation_window.rs (draft attachments), and whitenoise-ios/whitenoise-iosTests' MediaFileUpload cases
+//! Attachments into a draft, to a media server and out with the draft, over a real runtime, a relay and a media server in
+//! this process.
+
+use std::path::Path;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use image::{ImageFormat, Rgba, RgbaImage};
+use tokio::net::TcpListener;
+
+use super::{attachments::MediaServer, *};
+use crate::{
+    commands::{media_read::attachment_history_page, media_write::*, messages::selected_message_draft},
+    media::write::{flow, prepare::StagingDirectory},
+    runtime::OpenRuntime,
+};
+
+const PRIVATE: &[u8] = b"PRIVATE-EXIF-NOTE";
+
+/// A PNG with a text chunk that must not be sent.
+fn png_with_text() -> Vec<u8> {
+    let picture = RgbaImage::from_pixel(64, 32, Rgba([20, 160, 90, 255]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(picture)
+        .write_to(&mut out, ImageFormat::Png)
+        .expect("encode");
+    let png = out.into_inner();
+    // tEXt before IEND: length, type, data, CRC (not checked by the decoder).
+    let end = png.len() - 12;
+    let mut with = png[..end].to_vec();
+    with.extend_from_slice(&(PRIVATE.len() as u32).to_be_bytes());
+    with.extend_from_slice(b"tEXt");
+    with.extend_from_slice(PRIVATE);
+    with.extend_from_slice(&[0, 0, 0, 0]);
+    with.extend_from_slice(&png[end..]);
+    with
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
+}
+
+fn json<T: serde::Serialize>(value: T) -> Value {
+    serde_json::to_value(value).expect("serialise")
+}
+
+async fn current_draft(kit: &Kit) -> (U64Text, Value) {
+    let draft = selected_message_draft(kit.id(), kit.group_hex(), kit.app.state(), kit.app.state())
+        .await
+        .expect("the draft");
+    (draft.revision, json(&draft))
+}
+
+async fn stage_with(
+    kit: &Kit,
+    staging: &Path,
+    revision: U64Text,
+    request: Value,
+    transfer: &str,
+) -> Result<Value, OpenError> {
+    let open = OpenRuntime::clone(&kit.owner.lease().expect("lease"));
+    let revision = kit.scope.drafts().get(revision)?;
+    let request = serde_json::from_value(request).expect("a request");
+    let staged = flow::stage(
+        kit.scope.clone(),
+        open,
+        StagingDirectory(staging.to_owned()),
+        revision,
+        request,
+        transfer.to_owned(),
+    );
+    staged.await.map(json)
+}
+
+fn picture_request(id: &str) -> Value {
+    json!({
+        "attachmentId": id,
+        "source": { "type": "bytes", "base64": STANDARD.encode(png_with_text()) },
+        "fileName": "/Users/me/Holiday photo.png",
+        "mediaType": "image/png",
+        "durationSeconds": null,
+    })
+}
+
+async fn upload(kit: &Kit, revision: U64Text, ids: &[&str], transfer: &str) -> Result<Value, OpenError> {
+    let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+    let (runtime, session) = (kit.app.state(), kit.app.state());
+    upload_draft_attachments(kit.id(), revision, ids, transfer.to_owned(), runtime, session)
+        .await
+        .map(json)
+}
+
+async fn send(kit: &Kit, revision: U64Text, upload_id: &Value, token: &str) -> Result<Value, OpenError> {
+    let upload_id = serde_json::from_value(upload_id.clone()).expect("an id");
+    let (runtime, session) = (kit.app.state(), kit.app.state());
+    send_message_draft_with_uploads(kit.id(), revision, upload_id, token.to_owned(), runtime, session)
+        .await
+        .map(json)
+}
+
+fn code(error: OpenError) -> String {
+    json(error)["code"].as_str().expect("a code").to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_goes_into_the_draft_without_its_metadata() {
+    let kit = Kit::new(0).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy-1")
+        .await
+        .expect("staged");
+    assert_eq!(staged["type"], "staged", "{staged}");
+    let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
+    assert_eq!(attachment["id"], "p1");
+    assert_eq!(attachment["fileName"], "Holiday-photo.png.jpg");
+    assert_eq!(attachment["mediaType"], "image/jpeg");
+    assert_eq!(attachment["dim"], "64x32");
+    assert_eq!(attachment["fileBacked"], true);
+    assert!(attachment["thumbhash"].as_str().is_some_and(|hash| !hash.is_empty()));
+    // The copy for MDK is gone, and nothing is left behind.
+    assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0);
+
+    // What the draft holds is a JPEG without the text.
+    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+    let read = read_draft_attachment(
+        kit.id(),
+        revision,
+        "p1".to_owned(),
+        U64Text(0),
+        1024 * 1024,
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("read")
+    .expect("there");
+    let bytes = STANDARD.decode(read).expect("base64");
+    assert_eq!(image::guess_format(&bytes).expect("a format"), ImageFormat::Jpeg);
+    assert!(!contains(&bytes, PRIVATE));
+    assert_eq!(
+        attachment["plaintextSize"].as_u64(),
+        Some(bytes.len() as u64),
+        "the whole picture in one piece"
+    );
+    let missing = read_draft_attachment(
+        kit.id(),
+        revision,
+        "nope".to_owned(),
+        U64Text(0),
+        1024,
+        kit.app.state(),
+        kit.app.state(),
+    );
+    assert_eq!(missing.await.expect("read"), None);
+
+    // The revision it was added to is old now.
+    let late = stage_with(&kit, staging.path(), first, picture_request("p2"), "copy-2").await;
+    assert_eq!(code(late.expect_err("a conflict")), "MessageDraftRevisionConflict");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
+    let kit = Kit::new(0).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let picked = tempfile::tempdir().expect("dir");
+    let pdf = picked.path().join("Report 2026.pdf");
+    std::fs::write(&pdf, b"%PDF-1.7 private").expect("write");
+
+    let (first, _) = current_draft(&kit).await;
+    let document = json!({
+        "attachmentId": "d1",
+        "source": { "type": "file", "path": pdf.to_string_lossy() },
+        "fileName": "Report 2026.pdf",
+        "mediaType": null,
+        "durationSeconds": null,
+    });
+    let staged = stage_with(&kit, staging.path(), first, document, "copy").await.expect("staged");
+    let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
+    assert_eq!(attachment["fileName"], "Report-2026.pdf");
+    assert_eq!(attachment["mediaType"], "application/pdf");
+    assert_eq!(attachment["plaintextSize"], 16);
+    assert!(pdf.exists(), "the user's file stays where it is");
+
+    let (current, before) = current_draft(&kit).await;
+    let program = json!({
+        "attachmentId": "x1",
+        "source": { "type": "bytes", "base64": STANDARD.encode(b"MZ") },
+        "fileName": "setup.exe",
+        "mediaType": "application/x-msdownload",
+        "durationSeconds": null,
+    });
+    let refused = stage_with(&kit, staging.path(), current, program, "copy-x").await.expect("an answer");
+    assert_eq!(
+        refused,
+        json!({ "type": "refused", "refusal": { "reason": "unsupportedAttachment" } })
+    );
+    let voice = json!({
+        "attachmentId": "v1",
+        "source": { "type": "bytes", "base64": STANDARD.encode(b"\0\0\0 ftypM4A ") },
+        "voice": true,
+        "durationSeconds": 2.5,
+        "waveformSamples": [0.1, 0.9],
+    });
+    let staged = stage_with(&kit, staging.path(), current, voice, "copy-v").await.expect("staged");
+    let note = &staged["draft"]["draft"]["mediaAttachments"][1];
+    assert_eq!(note["mediaType"], "audio/mp4");
+    assert_eq!(note["durationSeconds"], 2.5);
+    assert_eq!(note["waveformSamples"].as_array().map(Vec::len), Some(36));
+    assert!(before["draft"]["mediaAttachments"].as_array().is_some_and(|all| all.len() == 1));
+
+    let (current, _) = current_draft(&kit).await;
+    let too_large = json!({
+        "attachmentId": "big",
+        "source": { "type": "bytes", "base64": "A".repeat(70 * 1024 * 1024) },
+        "durationSeconds": null,
+    });
+    let refused = stage_with(&kit, staging.path(), current, too_large, "copy-big").await.expect("an answer");
+    assert_eq!(refused["refusal"]["reason"], "attachmentTooLarge");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_is_sent_with_its_uploaded_attachments() {
+    let (_server, kit) = MediaServer::kit().await;
+    let staging = tempfile::tempdir().expect("dir");
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy").await.expect("staged");
+    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+
+    let uploaded = upload(&kit, revision, &["p1"], "up-1").await.expect("uploaded");
+    assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
+    let attachment = &uploaded["attachments"][0];
+    assert_eq!(attachment["fileName"], "Holiday-photo.png.jpg");
+    assert_eq!(attachment["mediaType"], "image/jpeg");
+    assert_eq!(attachment["dim"], "64x32");
+    assert!(attachment["encryptedSizeBytes"].as_u64().is_some_and(|size| size > 16));
+    let text = uploaded.to_string();
+    assert!(!text.contains("nonce") && !text.contains("locators"), "no key leaves Rust: {text}");
+    let progress = draft_transfer_progress(kit.id(), "up-1".to_owned(), kit.app.state());
+    assert_eq!(progress.await.expect("progress"), None, "it ended");
+
+    // An upload of another chat, or one that is not known, is refused.
+    let unknown = send(&kit, revision, &json!("999"), "token-0").await;
+    assert_eq!(code(unknown.expect_err("unknown")), "InvalidMessageDraft");
+
+    let sent = send(&kit, revision, &uploaded["uploadId"], "token-1").await.expect("sent");
+    assert_eq!(sent["clientToken"], "token-1");
+    // The same call again answers as the first time.
+    let again = send(&kit, revision, &uploaded["uploadId"], "token-1").await.expect("sent");
+    assert_eq!(again, sent);
+    let (_, draft) = current_draft(&kit).await;
+    assert_eq!(draft["draft"], Value::Null, "the draft went with the message");
+
+    // The message is in the chat with its attachment once MDK has published it.
+    let entries = async {
+        loop {
+            let page = attachment_history_page(kit.id(), kit.group_hex(), 10, None, kit.app.state(), kit.app.state());
+            let page = json(page.await.expect("history"));
+            if let Some(entries) = page["entries"].as_array().filter(|entries| !entries.is_empty()) {
+                break entries.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    let entries = tokio::time::timeout(Duration::from_secs(60), entries).await.expect("in time");
+    assert_eq!(entries.len(), 1);
+    let reference = &entries[0]["attachment"]["reference"];
+    assert_eq!(reference["fileName"], "Holiday-photo.png.jpg");
+    assert_eq!(reference["dim"], "64x32");
+    assert_eq!(reference["thumbhash"], attachment["thumbhash"]);
+
+    let release = release_draft_upload(kit.id(), serde_json::from_value(uploaded["uploadId"].clone()).expect("id"), kit.app.state());
+    release.await.expect("released");
+    let gone = send(&kit, revision, &uploaded["uploadId"], "token-1").await;
+    assert_eq!(code(gone.expect_err("released")), "InvalidMessageDraft");
+}
+
+/// A media server that takes the request and never answers.
+async fn silent_server() -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("an address"));
+    let task = tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((client, _)) = listener.accept().await {
+            held.push(client);
+        }
+    });
+    (url, task)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_can_be_followed_and_cancelled() {
+    let (url, server) = silent_server().await;
+    let kit = Kit::with_media_servers(0, vec![url]).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy").await.expect("staged");
+    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+
+    let scope = kit.id();
+    let (runtime, session) = (kit.app.state(), kit.app.state());
+    let running = upload_draft_attachments(scope, revision, vec!["p1".to_owned()], "up".to_owned(), runtime, session);
+    let watch = async {
+        let progress = loop {
+            if let Some(progress) = draft_transfer_progress(scope, "up".to_owned(), kit.app.state())
+                .await
+                .expect("progress")
+                && progress.processed_bytes > 0
+            {
+                break progress;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        let fraction = progress.fraction.expect("one attachment has a fraction");
+        // The bytes can all be written while the server has not answered.
+        assert!(fraction > 0.0 && fraction <= 1.0, "{fraction}");
+        // A second transfer may not take its name.
+        let taken = upload(&kit, revision, &["p1"], "up").await;
+        assert_eq!(code(taken.expect_err("taken")), "Runtime");
+        cancel_draft_transfer(scope, "up".to_owned(), kit.app.state()).await.expect("cancel");
+    };
+    let (answer, ()) = tokio::time::timeout(Duration::from_secs(60), async { tokio::join!(running, watch) })
+        .await
+        .expect("in time");
+    assert_eq!(json(answer.expect("an answer")), json!({ "type": "cancelled" }));
+    let progress = draft_transfer_progress(scope, "up".to_owned(), kit.app.state());
+    assert_eq!(progress.await.expect("progress"), None);
+    // Nothing was sent, and the draft keeps its attachment.
+    let (_, draft) = current_draft(&kit).await;
+    assert_eq!(draft["draft"]["mediaAttachments"].as_array().map(Vec::len), Some(1));
+    server.abort();
+}
+
+#[test]
+fn the_limits_are_given_as_white_noise_has_them() {
+    let limits = json(media_upload_limits());
+    assert_eq!(limits["maxAttachmentCount"], 10);
+    assert_eq!(limits["maxImageSourceBytes"], 50 * 1024 * 1024);
+    assert_eq!(limits["maxAttachmentBytes"], 512 * 1024 * 1024 - 16);
+    assert_eq!(limits["maxBatchCiphertextBytes"], 900 * 1024 * 1024);
+}

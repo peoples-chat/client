@@ -2,3 +2,4 @@
 //! Attachments. See docs/attachments.md.
 
 pub mod read;
+pub mod write;

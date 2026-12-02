@@ -80,7 +80,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #230 #232
 - [x] **#234** Attachment reads: Rust URI scheme, range requests, transfers
   <br>rust-core, M; needs #220
-- [ ] **#235** Attachment uploads: core commands
+- [x] **#235** Attachment uploads: core commands
   <br>rust-core, M; needs #223 #234
 - [ ] **#236** Attachment menu, tray, paste, drag and drop, file picker, upload states
   <br>frontend, M; needs #224 #235

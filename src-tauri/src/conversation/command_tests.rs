@@ -39,6 +39,10 @@ mod mutations;
 #[path = "../media/read/command_tests.rs"]
 mod attachments;
 
+/// Those for sending attachments.
+#[path = "../media/write/command_tests.rs"]
+mod uploads;
+
 /// Those for sticker packs and emoji sets.
 #[path = "../stickers/command_tests.rs"]
 mod stickers;

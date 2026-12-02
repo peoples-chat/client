@@ -1,0 +1,102 @@
+# Attachments: sending
+
+`src-tauri/src/commands/media_write.rs` has the commands, `src-tauri/src/media/write/` what they do, and
+`src/backend/uploads.ts` what screens do with them. Reading attachments is in [attachments.md](attachments.md).
+
+An attachment goes into the conversation's draft first, made ready as White Noise iOS makes it. When the user sends, the
+draft's attachments are uploaded, and the draft is sent with them and its text. MDK copies each attachment into its own
+encrypted store, encrypts and uploads it, and keeps the draft; nothing is kept beside it.
+
+| File | What it holds |
+| --- | --- |
+| `prepare.rs` | What an attachment becomes: pictures, GIFs, sound, videos and documents. The private copies for MDK |
+| `kinds.rs` | Kinds of attachment, which types can be sent, and their names |
+| `quality.rs` | `standard` and `high`: the size and JPEG quality of pictures, the bit rate of voice notes |
+| `thumbhash.rs` | The small blurred picture sent beside a picture, and decoding one that came |
+| `waveform.rs` | The 36 heights of a sound's waveform |
+| `limits.rs` | Sizes, alone and together; how far an upload is |
+| `uploads.rs` | An account's transfers and the uploads that wait for their send |
+| `flow.rs` | Into the draft, to the media servers, out with the draft |
+
+## Commands
+
+They take the scope's id, as those in [messages.md](messages.md), and fail with an `OpenError`. A revision is a draft's, as
+there: one that is not the current one is `MessageDraftRevisionConflict`.
+
+| Command | What it does |
+| --- | --- |
+| `mediaUploadLimits()` | The sizes and counts, to refuse a file before it is read |
+| `stageDraftAttachment(scopeId, revision, request, transferId)` | Makes an attachment ready and adds it to the draft, after its others: `staged` with the new draft, `refused`, or `cancelled` |
+| `uploadDraftAttachments(scopeId, revision, attachmentIds, transferId)` | Uploads the draft's attachments in this order: `uploaded` with `uploadId`, `refused`, or `cancelled` |
+| `sendMessageDraftWithUploads(scopeId, revision, uploadId, clientToken)` | Sends the draft with them and clears it, as `sendMessageDraftWithClientToken` |
+| `releaseDraftUpload(scopeId, uploadId)` | Forgets an upload |
+| `draftTransferProgress(scopeId, transferId)` | `{ processedBytes, fraction }`, or null when nothing of that name is under way |
+| `cancelDraftTransfer(scopeId, transferId)` | Cancels a copy or an upload |
+| `readDraftAttachment(scopeId, revision, attachmentId, offset, limit)` | Up to 1 MiB of a draft's attachment as base64, for its preview. Null when there is none; empty at the end |
+
+Adding, uploading and sending are what the user asks for, and bring a suspended runtime back.
+
+- `transferId` is a name of its own for each copy or upload (`crypto.randomUUID()`); one in use is `Runtime`. Cancelled, the
+  command answers `cancelled` and nothing is added or sent. A send cannot be cancelled once MDK stores the message.
+- Progress: a copy counts the bytes copied. An upload counts each attachment through copying, encrypting and sending, each
+  over the whole file, so `fraction` is `processedBytes / (3 × (size + 16))`; with more than one attachment MDK counts only
+  the furthest, and `fraction` is null. Ask four times a second, as White Noise does.
+- The references an upload makes hold the attachments' keys: they stay in Rust, under `uploadId`, until it is released or the
+  account's scope ends. The last 32 are kept. The same send with the same token answers as the first time while the upload is
+  kept.
+- `uploadDraftAttachments` uploads only. A draft with attachments is sent with `sendMessageDraftWithUploads`;
+  `sendMessageDraftWithClientToken` refuses it (`InvalidMessageDraft`). An upload of another chat or one that is not known
+  is `InvalidMessageDraft`. What MDK says about the media is `InvalidMediaReference`, as in White Noise.
+- Removing an attachment is a save of the draft with `{ type: "removed", id }` ([messages.md](messages.md)).
+
+`uploads.ts` puts it together: `stageAttachment(...)` and `sendDraftWithAttachments(...)` answer a `Transfer` with `done`,
+`cancel()` and progress every 250 ms; the send releases its upload. `bytesSource(blob)` makes bytes of a paste, a drop or a
+recording. `attachmentRefusalText(refusal)` (`src/i18n/attachmentRefusal.ts`) gives White Noise's sentence.
+
+## What an attachment becomes
+
+`request` is `{ attachmentId, source, fileName?, mediaType?, quality?, voice?, durationSeconds?, waveformSamples? }`. The
+source is a file the user picked (`{ type: "file", path }`, up to 512 MiB) or bytes from the web view (`{ type: "bytes",
+base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's extension.
+
+| Kind | What is sent |
+| --- | --- |
+| Picture (any `image/` but SVG) | Decoded, turned upright by its EXIF orientation, made at most 2048 px (`high`: 4096) on its longest side and never larger, drawn over white, and encoded as JPEG at 0.85 (`high`: 0.92), then 0.73, 0.61, 0.52 until it is at most 10 MiB. Nothing of the original file is kept: place, camera, time and other metadata are gone. `dim` is `WxH`; `thumbhash` is its ThumbHash. The name ends in `.jpg` |
+| Animated GIF (up to 10 MiB, 4096 px a side, 1000 frames, 32 M pixels together) | Its frames and their timing only, made at most as large as a picture, at most 10 MiB; otherwise it is a still picture |
+| Sound (`audio/aac`, `mp4`, `mpeg`, `wav`, `x-m4a`, `x-wav`) | As it is, with `durationSeconds` and `waveformSamples` made 36 heights between 0.05 and 1. Without levels, a standing shape |
+| Voice note (`voice: true`) | As it is, named `voice-<seconds>.m4a`, `audio/mp4` unless the recorder said another `audio/` type |
+| Video (`video/mp4`, `video/quicktime`) | As it is |
+| Document (PDF, text, CSV, JSON, Markdown, YAML, XML, HTML, Office, ZIP, vCard, RTF) | As it is, in its usual type (`text/x-yaml` is `application/yaml`) |
+
+A name keeps its last part, with only letters, digits, `.`, `_` and `-`, at most 120 characters, with an extension; without one
+it is `photo-`, `audio-`, `attachment-` or `voice-` and the time.
+
+`refused` says why, and the screens show White Noise's sentence:
+
+| `reason` | Sentence |
+| --- | --- |
+| `unsupportedImage` | That image could not be opened. |
+| `unsupportedAttachment` | That file type is not supported. |
+| `encodingFailed`, `sourceUnavailable` | That attachment could not be prepared. |
+| `attachmentTooLarge` | That attachment is too large to send. (A picture's source above 50 MiB, anything else above 512 MiB less 16) |
+| `exceedsTransferLimit` | One: That attachment is too large to send. More: These attachments are too large to send together. (All of a message's attachments, each with its 16 bytes of tag, above 900 MiB) |
+
+The screens limit a message to 10 attachments, as White Noise's picker does, and a new voice note replaces the draft's earlier
+sound. MDK itself takes 64.
+
+## Files
+
+A file the user picked is read where it is; MDK copies it and refuses a link or a file that changes while it is copied. New
+bytes (a re-encoded picture, or what came as base64) are written to `MediaUploads` in the app's cache directory, readable by
+this user only, and removed once MDK has its copy. What is older than a day there is a leftover and is removed.
+
+## Privacy
+
+Names, paths, bytes, references and keys are in no log, and the types have a `Debug` that shows their name only. The front end
+gets an upload's names, types, sizes, `dim` and `thumbhash`, never its keys or addresses.
+
+## The fake
+
+It decodes nothing: a picture keeps its bytes and is named and typed as the JPEG it would become, with `dim` `1x1`. A file
+has 48 000 bytes. A copy takes one step and an upload four, of 100 ms each (`FAKE_TRANSFER_STEP_MS`), so progress and
+cancelling can be seen. A send adds the message with its attachments, which count as kept here.
