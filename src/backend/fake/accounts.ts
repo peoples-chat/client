@@ -82,16 +82,10 @@ export function createFakeAccounts(emit: FakeContext["emit"], subscriptions: Fak
       const signedIn = accounts.filter((account) => !account.signedOut);
       const active = subscriptions.active();
       if (signedIn.some((account) => account.accountIdHex === active?.accountIdHex)) return { type: "stay" };
-      const [only] = signedIn;
-      let next: AccountNext;
-      if (only && signedIn.length === 1) {
-        next = { type: "switched", scope: subscriptions.activate(only.accountIdHex) };
-      } else {
-        subscriptions.deactivate();
-        next = only ? { type: "choose" } : { type: "onboarding" };
-      }
-      emit("accountScopeChanged", { scope: next.type === "switched" ? next.scope : null });
-      return next;
+      // The next account is the front end's choice, also when one is left.
+      subscriptions.deactivate();
+      emit("accountScopeChanged", { scope: null });
+      return signedIn.length > 0 ? { type: "choose" } : { type: "onboarding" };
     },
     setAccounts(next) {
       install(next);

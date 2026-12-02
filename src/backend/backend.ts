@@ -283,7 +283,6 @@ export type {
   ReportDismissal,
   ReportDismissalPage_Serialize as ReportDismissalPage,
   ReportReason,
-  RestoredAccount_Serialize as RestoredAccount,
   RetainedAttachmentSummary,
   RetainedAttachmentsCursor,
   RetainedAttachmentsPage_Serialize as RetainedAttachmentsPage,

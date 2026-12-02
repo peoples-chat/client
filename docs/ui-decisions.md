@@ -284,7 +284,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 3. Accounts
 
 ### 23. Signing out when one other account is left
-- **Built:** not settled. The back end moves into the remaining account (Mac); the screens ask the user to choose (iOS, `src/app/session.ts`).
+- **Built:** the app asks the user to choose (iOS, `src/app/session.ts`), also after an unlink. The session alone decides (#940): the back end never moves into the remaining account, so an answer changes `requestProfileSelection` only.
 - **White Noise:** the Mac moves into it; iOS asks.
 - **Design:** not drawn.
 - **Question for Brian:** after a sign-out that leaves one account, open it directly or ask?

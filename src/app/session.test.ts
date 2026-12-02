@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules of whitenoise-ios: RuntimeLifecycle.performBootstrap and resumeAfterForegroundActivation, AccountStore.
 import { describe, expect, it, vi } from "vitest";
-import { createFakeBackend } from "../backend/fake";
+import { createFakeBackend, fakeAccount, fakePeople } from "../backend/fake";
+import { backendAccounts } from "../features/settings/account/rules";
 import {
   type Account,
   activeAccountKey,
@@ -285,6 +286,100 @@ describe("an active account that is lost after the start", () => {
   });
 });
 
+// whitenoise-mac/whitenoise-mac/Core/AccountExit.swift (leaveSignedOutAccount, finishSigningOut)
+describe("what the back end tells of the accounts", () => {
+  /** The fake's accounts, as the app reads them; the first of `fakePeople` is active, its scope open. */
+  async function following(...people: typeof fakePeople) {
+    const backend = createFakeBackend();
+    backend.setAccounts(people.map((person) => fakeAccount(person.accountIdHex, person.npub, person.accountIdHex)));
+    const opened = open({ accounts: backendAccounts(backend) }, backend);
+    await settle();
+    const active = opened.session.state().activeAccountRef ?? "";
+    await backend.commands.activateAccountScope(active);
+    return { ...opened, active };
+  }
+  type Person = (typeof fakePeople)[number];
+  const [ava, bo, cleo] = fakePeople as [Person, Person, Person];
+
+  it("leaves an active account that another device unlinked for the choice of a profile", async () => {
+    const { session, backend, active } = await following(ava, bo, cleo);
+    expect(active).toBe(ava.accountIdHex);
+    backend.hearUnlink(ava.accountIdHex);
+    await settle();
+    expect(session.state().activeAccountRef).toBeNull();
+    expect(resolvePresentation(session.state())).toBe("profileSelection");
+    expect(session.canActivate(ava.accountIdHex)).toBe(false);
+  });
+
+  it("asks also when one other account is left, as the back end does not move into it", async () => {
+    const { session, backend } = await following(ava, bo);
+    backend.hearUnlink(ava.accountIdHex);
+    await settle();
+    expect(resolvePresentation(session.state())).toBe("profileSelection");
+    expect(backend.calls("activateAccountScope")).toHaveLength(1);
+  });
+
+  it("leads to onboarding when the unlinked account was the only one", async () => {
+    const { session, backend } = await following(ava);
+    backend.hearUnlink(ava.accountIdHex);
+    await settle();
+    expect(resolvePresentation(session.state())).toBe("onboarding");
+  });
+
+  it("leaves the active account alone when another one is unlinked, and knows of it", async () => {
+    const { session, backend, active } = await following(ava, bo);
+    backend.hearUnlink(bo.accountIdHex);
+    await settle();
+    expect(session.state().activeAccountRef).toBe(active);
+    expect(session.canActivate(bo.accountIdHex)).toBe(false);
+  });
+
+  it("knows of an account that was removed elsewhere, and leaves it", async () => {
+    const { session, backend } = await following(ava, bo);
+    backend.setAccounts([fakeAccount(bo.accountIdHex, bo.npub, null)]);
+    await settle();
+    expect(session.state().accounts.map((account) => account.accountIdHex)).toEqual([bo.accountIdHex]);
+    expect(session.state().activeAccountRef).toBeNull();
+    expect(resolvePresentation(session.state())).toBe("profileSelection");
+  });
+
+  it("takes from the list only what is gone or signed out, and reads the source for nothing", async () => {
+    const { session, backend } = await following(ava);
+    const reads = backend.calls("listAccounts").length;
+    // A new account waits for the flow that adds it: its setup may not be finished.
+    backend.setAccounts([fakeAccount(ava.accountIdHex, ava.npub, null), fakeAccount(bo.accountIdHex, bo.npub, null)]);
+    await settle();
+    expect(session.canActivate(bo.accountIdHex)).toBe(false);
+    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
+    expect(backend.calls("listAccounts")).toHaveLength(reads);
+  });
+
+  it("ignores a list older than one it was told of", async () => {
+    const { session, backend } = await following(ava, bo);
+    const listed = (...people: Person[]) =>
+      people.map((person) => fakeAccount(person.accountIdHex, person.npub, person.accountIdHex));
+    backend.emit("accountsChanged", { list: { revision: "10", accounts: listed(ava, bo) } });
+    backend.emit("accountsChanged", { list: { revision: "9", accounts: listed(bo) } });
+    await settle();
+    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
+  });
+
+  it("is not followed once stopped", async () => {
+    const { session, backend, stop } = await following(ava);
+    stop();
+    backend.hearUnlink(ava.accountIdHex);
+    await settle();
+    expect(session.state().activeAccountRef).toBe(ava.accountIdHex);
+  });
+
+  it("closes what the back end has active when the user is to choose", async () => {
+    const { session, backend } = await following(ava, bo);
+    session.requestProfileSelection();
+    await settle();
+    expect(backend.calls("deactivateAccountScope")).toEqual([[]]);
+  });
+});
+
 describe("a refresh", () => {
   /** A source whose answers are given by hand, in any order. */
   function held() {
@@ -354,6 +449,20 @@ describe("a refresh", () => {
     await Promise.all([older, newer]);
     expect(session.state().accounts).toEqual([account("a"), account("b")]);
     expect(session.state().activeAccountRef).toBe("a");
+  });
+
+  it("asked for before the user's choice of an account does not undo it", async () => {
+    const { session, answer } = await ready();
+    // As an event's refresh while onboarding enters a new account, which the older list does not have yet.
+    const older = session.refreshAccounts();
+    session.setActiveAccount("new");
+    const newer = session.refreshAccounts();
+    await answer(1, account("a"));
+    expect(session.state().activeAccountRef).toBe("new");
+    await answer(2, account("a"), account("new"));
+    await Promise.all([older, newer]);
+    expect(session.state().activeAccountRef).toBe("new");
+    expect(session.state().accounts).toEqual([account("a"), account("new")]);
   });
 
   it("that answers after the stop changes nothing", async () => {

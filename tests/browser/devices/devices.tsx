@@ -32,6 +32,10 @@ import {
   importBoundary,
   type ImportedRow,
 } from "../../../src/features/devices/ImportedHistory";
+import { createIdentityService } from "../../../src/features/onboarding/backendService";
+import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
+import { createSignIn } from "../../../src/features/onboarding/setup/signIn";
+import { createSignUp } from "../../../src/features/onboarding/signUp";
 import { backendAccounts } from "../../../src/features/settings/account/rules";
 import { PaneHeader } from "../../../src/shell/headers";
 import "../../../src/styles/base.css";
@@ -183,11 +187,19 @@ function Seeded() {
     seed();
     setReady(true);
   }, []);
-  return ready ? <App screens={screens} accounts={backendAccounts(backend)} /> : null;
+  return ready ? <App screens={screens} accounts={signUp.accounts(signIn.accounts(backendAccounts(backend)))} /> : null;
 }
+
+// As src/app/ConnectedApp.tsx: an unlinked last profile leads to onboarding.
+const signUp = createSignUp({ service: createIdentityService(backend) });
+const signIn = createSignIn({ backend });
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <Seeded />
+    <SignUpProvider signUp={signUp}>
+      <SignInProvider signIn={signIn}>
+        <Seeded />
+      </SignInProvider>
+    </SignUpProvider>
   </BackendProvider>,
 );

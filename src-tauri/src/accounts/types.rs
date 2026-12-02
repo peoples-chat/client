@@ -80,29 +80,19 @@ pub struct AccountScopeChanged {
 }
 redact!(AccountScopeChanged);
 
-/// Where the app goes after the accounts changed.
+/// Where the app goes after the accounts changed. Which account is active next is the front end's choice: the back end
+/// never activates another one by itself.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AccountNext {
     /// The active account is signed in: the same one as before, or one the user switched to meanwhile.
     Stay,
-    /// Another account is the active one now.
-    Switched { scope: AccountScopeInfo },
-    /// No account is active, and the user has to choose one of several.
+    /// No account is active, and one or more are signed in.
     Choose,
     /// No account is signed in.
     Onboarding,
 }
 redact!(AccountNext);
-
-/// What the app starts with.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct RestoredAccount {
-    pub list: AccountList,
-    pub next: AccountNext,
-}
-redact!(RestoredAccount);
 
 /// A profile (Nostr kind 0).
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]

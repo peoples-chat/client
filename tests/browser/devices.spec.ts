@@ -449,6 +449,35 @@ test.describe("the unlinked notice", () => {
     await expect(notice).toHaveCount(0);
   });
 
+  // #940: the chats go at once, as whitenoise-mac's AccountExit.leaveSignedOutAccount takes them off screen.
+  test("leaves the chats for the choice of a profile, and the choice stays after Later", async ({ page }, testInfo) => {
+    await goto(page, "other");
+    await expect(page.getByTestId("chats")).toBeVisible();
+    await page.evaluate(() => window.fake.hearUnlink(window.account));
+    const notice = page.getByTestId("unlinked-notice");
+    await expect(notice).toContainText("removed this device from Emil Dahl");
+    await expect(page.getByTestId("root-profileSelection")).toBeVisible();
+    await expect(page.getByTestId("shell")).toHaveCount(0);
+    await fits(page);
+    await page.screenshot({ path: `evidence/940/unlinked-choose-${testInfo.project.name}.png`, animations: "disabled" });
+    await notice.getByTestId("cancel").click();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByTestId("profile-selection")).toContainText("Work profile");
+    await expect(page.getByTestId("chats")).toHaveCount(0);
+    await page.screenshot({ path: `evidence/940/unlinked-later-${testInfo.project.name}.png`, animations: "disabled" });
+  });
+
+  test("leads to the welcome when it was the only profile", async ({ page }, testInfo) => {
+    await goto(page);
+    await expect(page.getByTestId("chats")).toBeVisible();
+    await page.evaluate(() => window.fake.hearUnlink(window.account));
+    await expect(page.getByTestId("unlinked-notice")).toBeVisible();
+    await expect(page.getByTestId("root-onboarding")).toBeVisible();
+    await expect(page.getByTestId("shell")).toHaveCount(0);
+    await fits(page);
+    await page.screenshot({ path: `evidence/940/unlinked-welcome-${testInfo.project.name}.png`, animations: "disabled" });
+  });
+
   test("reminds at the start, and Delete Everything removes the profile", async ({ page }, testInfo) => {
     await goto(page, "unlinked");
     const notice = page.getByTestId("unlinked-notice");

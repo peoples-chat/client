@@ -138,26 +138,8 @@ impl Fixture {
         self.accounts.remove(runtime, session, account).await
     }
 
-    async fn restore(&self, preferred: Option<&str>) -> AccountNext {
-        let Self {
-            runtime, session, ..
-        } = self;
-        self.accounts
-            .restore(runtime, session, preferred)
-            .await
-            .expect("restore")
-            .next
-    }
-
     fn take_notices(&self) -> Vec<String> {
         std::mem::take(&mut *self.notices.lock().expect("notices"))
-    }
-}
-
-fn switched_to(next: &AccountNext) -> Option<&str> {
-    match next {
-        AccountNext::Switched { scope } => Some(&scope.account_id_hex),
-        _ => None,
     }
 }
 
@@ -180,27 +162,15 @@ fn account(id: &str, signed_out: bool) -> AccountItem {
 fn where_the_app_goes_depends_on_who_is_still_signed_in() {
     let (a, b, c) = (account("a", false), account("b", false), account("c", true));
     let two = [a.clone(), b.clone(), c.clone()];
-    assert_eq!(destination(Some("a"), &two), Destination::Stay);
-    assert_eq!(destination(None, &two), Destination::Choose);
-    assert_eq!(destination(Some("c"), &two), Destination::Choose);
+    assert_eq!(destination(Some("a"), &two), AccountNext::Stay);
+    assert_eq!(destination(None, &two), AccountNext::Choose);
+    assert_eq!(destination(Some("c"), &two), AccountNext::Choose);
+    // One left is the front end's choice too: the back end never moves into it.
     let one = [c.clone(), b.clone()];
-    assert_eq!(destination(Some("c"), &one), Destination::Only(&b));
-    assert_eq!(destination(Some("b"), &one), Destination::Stay);
-    assert_eq!(destination(Some("c"), &[c]), Destination::Onboarding);
-    assert_eq!(destination(None, &[]), Destination::Onboarding);
-}
-
-#[test]
-fn the_app_starts_with_the_account_it_was_left_with() {
-    let accounts = [account("a", true), account("b", false), account("c", false)];
-    let restored = |preferred| {
-        account_to_restore(preferred, &accounts).map(|account| account.account_id_hex.as_str())
-    };
-    assert_eq!(restored(Some("c")), Some("c"));
-    assert_eq!(restored(Some("a")), Some("b"), "signed out");
-    assert_eq!(restored(Some("gone")), Some("b"));
-    assert_eq!(restored(None), Some("b"));
-    assert_eq!(account_to_restore(Some("a"), &accounts[..1]), None);
+    assert_eq!(destination(Some("c"), &one), AccountNext::Choose);
+    assert_eq!(destination(Some("b"), &one), AccountNext::Stay);
+    assert_eq!(destination(Some("c"), &[c]), AccountNext::Onboarding);
+    assert_eq!(destination(None, &[]), AccountNext::Onboarding);
 }
 
 #[test]
@@ -305,7 +275,7 @@ async fn the_list_has_every_account_and_each_one_is_newer_than_the_last() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn signing_out_keeps_the_account_and_signing_in_brings_it_back() {
+async fn signing_out_keeps_the_account() {
     let fixture = Fixture::new(&[]).await;
     let alice = fixture.add("alice");
     let scope = fixture.activate(&alice).await;
@@ -324,53 +294,41 @@ async fn signing_out_keeps_the_account_and_signing_in_brings_it_back() {
 
     let again = fixture.sign_out("alice").await.expect("sign out again");
     assert!(again.outcome.is_none());
-    fixture.take_notices();
-
-    let back = fixture
-        .accounts
-        .sign_in(&fixture.runtime, &fixture.session, &alice)
-        .await
-        .expect("sign in");
-    assert!(!back.account.signed_out);
-    assert_eq!(back.scope.expect("active").account_id_hex, alice);
-    assert_eq!(fixture.active().as_ref(), Some(&alice));
-    assert_eq!(
-        fixture.take_notices(),
-        [
-            "1 accounts, 1 signed in".to_owned(),
-            format!("active {alice}")
-        ]
-    );
     fixture.runtime.shut_down().await;
 }
 
+/// The back end never moves into another account, not even the only one left: the front end chooses (#23).
 #[tokio::test(flavor = "multi_thread")]
-async fn signing_out_moves_into_the_only_account_left_or_asks_which() {
+async fn signing_out_leaves_the_choice_of_the_next_account_to_the_front_end() {
     let fixture = Fixture::new(&[]).await;
     let alice = fixture.add("alice");
     let bob = fixture.add("bob");
-    fixture.add("carol");
+    let carol = fixture.add("carol");
+    fixture.add("dave");
     fixture.activate(&alice).await;
 
     // Somebody else's sign-out leaves the active account alone.
-    let other = fixture.sign_out("carol").await.expect("sign out");
+    let other = fixture.sign_out("dave").await.expect("sign out");
     assert_eq!(other.next, AccountNext::Stay);
     assert_eq!(fixture.active(), Some(alice.clone()));
+    fixture.take_notices();
 
     let left = fixture.sign_out("alice").await.expect("sign out");
-    assert_eq!(switched_to(&left.next), Some(bob.as_str()));
-    assert_eq!(fixture.active(), Some(bob.clone()));
+    assert_eq!(left.next, AccountNext::Choose);
+    assert_eq!(fixture.active(), None);
+    assert_eq!(
+        fixture.take_notices(),
+        ["4 accounts, 2 signed in", "none active"]
+    );
 
-    for account in ["alice", "carol"] {
-        fixture
-            .accounts
-            .sign_in(&fixture.runtime, &fixture.session, account)
-            .await
-            .expect("sign in");
-    }
     fixture.activate(&bob).await;
     let left = fixture.sign_out("bob").await.expect("sign out");
-    assert_eq!(left.next, AccountNext::Choose);
+    assert_eq!(left.next, AccountNext::Choose, "one is left");
+    assert_eq!(fixture.active(), None);
+
+    fixture.activate(&carol).await;
+    let left = fixture.sign_out("carol").await.expect("sign out");
+    assert_eq!(left.next, AccountNext::Onboarding);
     assert_eq!(fixture.active(), None);
     fixture.runtime.shut_down().await;
 }
@@ -464,15 +422,8 @@ async fn an_account_activated_again_during_its_sign_out_or_removal_is_left() {
             fixture.take_notices();
             fixture.activate("alice").await.id()
         };
-        for list in &one_left {
-            let stale = alice_again().await;
-            let next = fixture.accounts.finish(session, list).await;
-            assert_eq!(switched_to(&next), Some("bob"));
-            assert_eq!(fixture.active().as_deref(), Some("bob"));
-            assert!(session.scope(stale).is_err());
-            assert_eq!(fixture.take_notices()[1..], ["active bob"]);
-        }
         for (lists, expected) in [
+            (&one_left, AccountNext::Choose),
             (&two_left, AccountNext::Choose),
             (&none_left, AccountNext::Onboarding),
         ] {
@@ -498,13 +449,15 @@ async fn a_change_that_ends_with_no_account_active_never_stays() {
     fixture.activate("alice").await;
     let _left = session.leave("alice").await;
     session.deactivate().await;
-    // Its switch to Alice is under way: it is superseded, and does not make her active afterwards.
+    // Its switch is under way.
     let under_way = session.request();
     let next = fixture.accounts.finish(session, &list).await;
-    assert_eq!(switched_to(&next), Some("bob"));
+    assert_eq!(next, AccountNext::Choose);
+    assert_eq!(fixture.active(), None, "Bob is not moved into");
+    assert_eq!(fixture.take_notices()[1..], ["none active"]);
+    // The switch is the front end's, and stands.
     let alice = account("alice", false).scope_account();
-    assert!(session.activate(under_way, alice).await.is_err());
-    assert_eq!(fixture.active().as_deref(), Some("bob"));
+    assert!(session.activate(under_way, alice).await.is_ok());
     fixture.runtime.shut_down().await;
 }
 
@@ -542,8 +495,8 @@ async fn an_account_activated_while_it_is_removed_in_the_background_is_left() {
     fixture.activate("bob").await;
     let list = list_of(std::slice::from_ref(&alice));
     let next = fixture.accounts.finish(session, &list).await;
-    assert_eq!(switched_to(&next), Some("alice"));
-    assert_eq!(fixture.active().as_deref(), Some("alice"));
+    assert_eq!(next, AccountNext::Choose, "Alice is not moved into");
+    assert_eq!(fixture.active(), None);
 
     fixture.activate("bob").await;
     let list = list_of(&[alice, carol]);
@@ -584,7 +537,7 @@ async fn a_switch_during_a_sign_in_stands() {
 async fn listing_leaves_an_active_account_that_is_not_signed_in_unless_a_change_runs() {
     let fixture = Fixture::new(&[]).await;
     let alice = fixture.add("alice");
-    let bob = fixture.add("bob");
+    fixture.add("bob");
     fixture.sign_out("alice").await.expect("sign out");
     // A switch that was under way when she was signed out.
     for stale in [alice.as_str(), "removed"] {
@@ -594,8 +547,14 @@ async fn listing_leaves_an_active_account_that_is_not_signed_in_unless_a_change_
             fixture.list().await;
             assert_eq!(fixture.active().as_deref(), Some(stale));
         }
+        fixture.take_notices();
         fixture.list().await;
-        assert_eq!(fixture.active().as_ref(), Some(&bob));
+        // Bob is the front end's to open.
+        assert_eq!(fixture.active(), None);
+        assert_eq!(
+            fixture.take_notices(),
+            ["2 accounts, 1 signed in", "none active"]
+        );
     }
     fixture.runtime.shut_down().await;
 }
@@ -611,7 +570,8 @@ async fn removing_an_account_takes_its_key_and_its_record() {
     let gone = fixture.remove(&alice).await.expect("remove");
     assert!(gone.removed);
     assert!(gone.outcome.expect("wiped").local_cleanup.completed);
-    assert_eq!(switched_to(&gone.next), Some(bob.as_str()));
+    assert_eq!(gone.next, AccountNext::Choose);
+    assert_eq!(fixture.active(), None, "Bob is the front end's to open");
     assert!(!fixture.record("alice").exists());
     assert!(
         !fixture
@@ -622,7 +582,8 @@ async fn removing_an_account_takes_its_key_and_its_record() {
 
     let twice = fixture.remove(&alice).await.expect("remove again");
     assert!(twice.removed && twice.outcome.is_none());
-    assert_eq!(twice.next, AccountNext::Stay);
+    assert_eq!(twice.next, AccountNext::Choose);
+    fixture.activate(&bob).await;
 
     // One that was signed out has nothing left to tell the network.
     fixture.sign_out("bob").await.expect("sign out");
@@ -647,7 +608,7 @@ async fn two_changes_at_once_take_their_turns() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_unlinked_account_is_left_cannot_sign_in_and_can_be_removed() {
+async fn an_unlinked_account_is_left_and_can_be_removed() {
     let fixture = Fixture::new(&[]).await;
     let alice = fixture.add("alice");
     fixture.activate(&alice).await;
@@ -659,14 +620,6 @@ async fn an_unlinked_account_is_left_cannot_sign_in_and_can_be_removed() {
         fixture.take_notices(),
         ["1 accounts, 0 signed in", "none active"]
     );
-    let refused = fixture
-        .accounts
-        .sign_in(&fixture.runtime, &fixture.session, "alice")
-        .await;
-    assert!(matches!(
-        refused,
-        Err(OpenError::Command(CommandError::AccountUnlinked { .. }))
-    ));
     let gone = fixture.remove("alice").await.expect("remove");
     assert!(gone.removed && gone.outcome.is_some());
     fixture.runtime.shut_down().await;
@@ -707,26 +660,6 @@ async fn an_unlink_that_is_heard_leaves_that_account_only() {
     fixture.runtime.shut_down().await;
     leave(&alice).await;
     assert!(fixture.take_notices().is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn restoring_activates_the_preferred_account_and_then_keeps_the_active_one() {
-    let fixture = Fixture::new(&[]).await;
-    assert_eq!(fixture.restore(None).await, AccountNext::Onboarding);
-    let alice = fixture.add("alice");
-    let bob = fixture.add("bob");
-    let first = fixture.restore(Some(&bob)).await;
-    assert_eq!(switched_to(&first), Some(bob.as_str()));
-    let again = fixture.restore(Some(&alice)).await;
-    assert_eq!(again, first, "the same scope");
-    // Another switch while the accounts are read stands, and is what the page starts with.
-    let (restored, _) = tokio::join!(fixture.restore(Some(&bob)), fixture.activate(&alice));
-    assert_eq!(switched_to(&restored), Some(alice.as_str()));
-    assert_eq!(fixture.active().as_ref(), Some(&alice));
-    fixture.sign_out("bob").await.expect("sign out");
-    fixture.sign_out("alice").await.expect("sign out");
-    assert_eq!(fixture.restore(Some(&bob)).await, AccountNext::Onboarding);
-    fixture.runtime.shut_down().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

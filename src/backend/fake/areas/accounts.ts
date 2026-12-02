@@ -43,18 +43,6 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
         if (active !== undefined && !signedIn) state.finish();
         return ok(list);
       }),
-    restoreAccount: async (preferredAccountIdHex: string | null) =>
-      whileOpen(() => {
-        const list = state.list();
-        const preferred = subscriptions.active()?.accountIdHex ?? preferredAccountIdHex;
-        const signedIn = list.accounts.filter((account) => !account.signedOut);
-        const account = signedIn.find((a) => a.accountIdHex === preferred) ?? signedIn[0];
-        if (!account) {
-          subscriptions.deactivate();
-          return ok({ list, next: { type: "onboarding" as const } });
-        }
-        return ok({ list, next: { type: "switched" as const, scope: subscriptions.activate(account.accountIdHex) } });
-      }),
     createIdentity: async (profile: Partial<UserProfile> | null) =>
       whileOpen(() => {
         const name = profile?.displayName?.trim() || profile?.name?.trim() || "Quiet Heron";
@@ -77,18 +65,8 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
       }),
     accountSetupReadiness: async (accountRef: string) =>
       whileOpen(() => (state.find(accountRef) ? ok("networkReady" as const) : unknown(accountRef))),
-    login: async (nsec: string) => enterWithKey(nsec),
     loginRecoveringIncompleteSetup: async (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean) =>
       acknowledgePossibleKeyPackageOrphan ? enterWithKey(nsec) : fail({ code: "AccountSetupRecoveryRequired" }),
-    signInAccount: async (accountRef: string) =>
-      whileOpen(() => {
-        const account = state.find(accountRef);
-        if (!account) return unknown(accountRef);
-        if (account.unlinked) return fail({ code: "AccountUnlinked", accountRef: account.label });
-        state.change(account.accountIdHex, { signedOut: false, running: true });
-        const scope = state.enter(account.accountIdHex);
-        return ok({ account: { ...account, signedOut: false, running: true }, scope });
-      }),
     signOut: async (accountRef: string) =>
       whileOpen(() => {
         const account = state.find(accountRef);

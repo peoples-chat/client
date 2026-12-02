@@ -60,10 +60,7 @@ fn accounts_are_driven_by_commands() {
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,
-            restore_account,
             account_setup_readiness,
-            login,
-            sign_in_account,
             sign_out,
             remove_account,
             reveal_nsec,
@@ -86,12 +83,8 @@ fn accounts_are_driven_by_commands() {
         items.iter().find(|item| item["accountIdHex"] == id)
     };
     assert_eq!(item(&alice).expect("listed")["displayName"], "alice");
-    let restored = call("restore_account", json!({ "preferredAccountIdHex": bob }));
-    let next = restored.expect("restore")["next"].clone();
-    assert_eq!(
-        (&next["type"], &next["scope"]["accountIdHex"]),
-        (&json!("switched"), &json!(bob))
-    );
+    let active = call("activate_account_scope", account(&bob)).expect("activate");
+    assert_eq!(active["accountIdHex"], bob.as_str());
 
     let opened = call("open_account_attention", json!({ "channel": "__CHANNEL__:7" }));
     let snapshot = opened.expect("open")["snapshot"].clone();
@@ -106,10 +99,6 @@ fn accounts_are_driven_by_commands() {
         Err(json!({ "code": "EmptyPassphrase" }))
     );
     assert_eq!(call("account_setup_readiness", account("x")), unknown("x"));
-    assert_eq!(
-        call("login", json!({ "nsec": "npub1abc" })),
-        Err(json!({ "code": "InvalidIdentity", "details": "not a private key" }))
-    );
 
     // With the feature, signing out takes push from the account, which MDK keeps otherwise.
     let push = |enabled| {
@@ -126,13 +115,12 @@ fn accounts_are_driven_by_commands() {
     assert_eq!(wants_push(), cfg!(feature = "push"));
 
     // The badges outlive the switch, and a signed-out account cannot be switched to.
+    // Which account is next is the front end's choice, also with one left.
     let left = call("sign_out", account("bob")).expect("sign out");
-    assert_eq!(left["next"]["scope"]["accountIdHex"], alice.as_str());
+    assert_eq!(left["next"], json!({ "type": "choose" }));
     assert_eq!(registry.count(), 1);
     assert!(!wants_push());
     assert_eq!(call("activate_account_scope", account(&bob)), unknown(&bob));
-    let back = call("sign_in_account", account(&bob)).expect("sign in");
-    assert_eq!(back["scope"]["accountIdHex"], bob.as_str());
 
     let path = root.join("accounts/bob/account.json");
     let mut record: Value =

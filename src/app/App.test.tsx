@@ -2,8 +2,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { unwrap } from "../backend/call";
 import { BackendProvider } from "../backend/context";
-import { createFakeBackend, type FakeBackend, fakePeople } from "../backend/fake";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople } from "../backend/fake";
+import { DevicesOverlay } from "../features/devices/DevicesOverlay";
+import { backendAccounts } from "../features/settings/account/rules";
 import { DetailsHeader, PaneHeader } from "../shell/headers";
 import { toasts } from "../ui";
 import { App } from "./App";
@@ -136,6 +139,39 @@ describe("the root", () => {
     expect(screen.getByText("Choose a profile")).toBeTruthy();
     act(() => app.session.setActiveAccount("mor"));
     expect(screen.getByText("Select a chat")).toBeTruthy();
+  });
+
+  // whitenoise-mac/whitenoise-mac/Core/AccountExit.swift (leaveSignedOutAccount)
+  describe("when another device unlinks the active account", () => {
+    async function unlinkWith(...people: typeof fakePeople) {
+      const backend = createFakeBackend();
+      backend.setAccounts(people.map((person) => fakeAccount(person.accountIdHex, person.npub, null)));
+      show({ backend, accounts: backendAccounts(backend), screens: { ...screens, Overlay: DevicesOverlay } });
+      await screen.findByTestId("shell");
+      await unwrap(backend.commands.activateAccountScope(app.session.state().activeAccountRef ?? ""));
+      act(() => backend.hearUnlink(people[0]?.accountIdHex ?? ""));
+      return backend;
+    }
+
+    it("leaves the chats for the choice of a profile, under the notice", async () => {
+      await unlinkWith(...fakePeople.slice(0, 3));
+      expect(await screen.findByText("Choose a profile")).toBeTruthy();
+      expect(screen.queryByTestId("shell")).toBeNull();
+      expect(screen.getByTestId("unlinked-notice")).toBeTruthy();
+    });
+
+    it("asks also when one profile is left", async () => {
+      await unlinkWith(...fakePeople.slice(0, 2));
+      expect(await screen.findByText("Choose a profile")).toBeTruthy();
+      expect(screen.queryByTestId("shell")).toBeNull();
+    });
+
+    it("leads to the welcome when it was the only one, under the notice", async () => {
+      await unlinkWith(...fakePeople.slice(0, 1));
+      expect(await screen.findByText("Welcome")).toBeTruthy();
+      expect(screen.queryByTestId("shell")).toBeNull();
+      expect(screen.getByTestId("unlinked-notice")).toBeTruthy();
+    });
   });
 
   it("starts the chats afresh after a failure", async () => {

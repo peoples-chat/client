@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/RootView.swift (RootPresentation),
 // whitenoise-ios/whitenoise-ios/Core/RuntimeLifecycle.swift (bootstrap and resume, as the app's phases see them) and
-// whitenoise-ios/whitenoise-ios/Core/AccountStore.swift
+// whitenoise-ios/whitenoise-ios/Core/AccountStore.swift, and whitenoise-mac/whitenoise-mac/Core/AccountExit.swift
+// (leaveSignedOutAccount: the accounts the back end changed by itself)
 // Where the user is in the app as a whole: starting, not signed in, choosing a profile, in the chats, or failed.
-import { type Backend, commandErrorOf, type RuntimeState } from "../backend/backend";
+import { type AccountList, type Backend, commandErrorOf, type RuntimeState } from "../backend/backend";
 import { asRuntimeError } from "../runtime/runtimeError";
 
 export interface Account {
@@ -209,6 +210,57 @@ export function createSession({
     }
   }
 
+  /**
+   * Reads the accounts again after something changed them. Throws when that fails; the screens stay. It does not end the
+   * start or a failure, and an answer that came too late changes nothing.
+   */
+  async function refreshAccounts() {
+    const own = work;
+    const answer = await ask();
+    if (own !== work || answer.order < answered) return;
+    if (state.phase.kind === "failed" && !state.phase.retrying) return;
+    answered = answer.order;
+    // The load of the start or the retry decides where they lead.
+    if (entering()) set({ accounts: answer.accounts });
+    else adoptAccounts(answer.accounts);
+  }
+
+  /** The newest list the back end told of. */
+  let heardRevision: bigint | null = null;
+
+  /**
+   * The back end changed the accounts: another device unlinked one, or one was signed out or removed. Its list decides at
+   * once, as whitenoise-mac's `AccountExit.leaveSignedOutAccount` does: an active account that is not signed in any more
+   * is left for the choice of a profile, or for onboarding when none is signed in. The back end sends this list before it
+   * tells that it left the active account (`accountScopeChanged` without a scope), so that needs no answer of its own.
+   *
+   * Only what is gone or signed out is taken from it. An account that is new to the session waits for the flow that adds
+   * it to read the accounts: until its setup is finished the source holds it back, and reading the source has effects
+   * on that setup (`createSignIn`).
+   */
+  function followAccounts(list: AccountList) {
+    // The load of the start or the retry decides where they lead.
+    if (entering()) return;
+    const revision = BigInt(list.revision);
+    if (heardRevision !== null && revision < heardRevision) return;
+    heardRevision = revision;
+    const listed = new Map(list.accounts.map((item) => [item.accountIdHex.toLowerCase(), item]));
+    const accounts = state.accounts.flatMap((account) => {
+      const item = listed.get(account.accountIdHex.toLowerCase());
+      if (!item) return [];
+      return [item.signedOut && !account.signedOut ? { ...account, signedOut: true } : account];
+    });
+    const signedIn = accounts.filter((account) => !account.signedOut);
+    const unchanged =
+      accounts.length === state.accounts.length && accounts.every((account, index) => account === state.accounts[index]);
+    if (unchanged) return;
+    const active = signedIn.some((account) => account.accountRef === state.activeAccountRef)
+      ? state.activeAccountRef
+      : null;
+    if (active !== state.activeAccountRef) remember(null);
+    set({ accounts, activeAccountRef: active, phase: { kind: signedIn.length > 0 ? "ready" : "onboarding" } });
+  }
+
   function adopt(next: RuntimeState) {
     const before = runtimePhase;
     runtimePhase = next.phase;
@@ -249,12 +301,19 @@ export function createSession({
       const current = () => own === run;
       let heard = false;
       const begin = async () => {
-        const stop = await backend.listen("runtimeStateChanged", ({ state: next }) => {
-          if (!current()) return;
-          heard = true;
-          adopt(next);
-        });
-        return stop;
+        const stops = await Promise.all([
+          backend.listen("runtimeStateChanged", ({ state: next }) => {
+            if (!current()) return;
+            heard = true;
+            adopt(next);
+          }),
+          backend.listen("accountsChanged", ({ list }) => {
+            if (current()) followAccounts(list);
+          }),
+        ]);
+        return () => {
+          for (const stop of stops) stop();
+        };
       };
       const listening = begin();
       const askRuntime = async () => {
@@ -297,36 +356,32 @@ export function createSession({
       }
     },
 
-    /**
-     * Reads the accounts again after something changed them. Throws when that fails; the screens stay. It does not end
-     * the start or a failure, and an answer that came too late changes nothing.
-     */
-    async refreshAccounts() {
-      const own = work;
-      const answer = await ask();
-      if (own !== work || answer.order < answered) return;
-      if (state.phase.kind === "failed" && !state.phase.retrying) return;
-      answered = answer.order;
-      // The load of the start or the retry decides where they lead.
-      if (entering()) set({ accounts: answer.accounts });
-      else adoptAccounts(answer.accounts);
-    },
+    refreshAccounts,
 
     /** Whether `accountRef` is on this device and signed in. */
     canActivate: (accountRef: string) =>
       state.accounts.some((account) => account.accountRef === accountRef && !account.signedOut),
 
+    /**
+     * The one place that decides which account is active: the back end never moves into another by itself
+     * (docs/accounts.md). A list asked for before this choice is older than it, and does not undo it.
+     */
     setActiveAccount(accountRef: string) {
+      answered = Math.max(answered, asked + 1);
       remember(accountRef);
       set({ activeAccountRef: accountRef });
     },
 
-    /** After signing out of the active account: the user chooses the next one, also after a restart. */
+    /**
+     * After signing out of the active account: the user chooses the next one, also after a restart. Whatever the back
+     * end has active meanwhile, such as an account a notification opened during the sign-out, is closed with it.
+     */
     requestProfileSelection() {
       prefersSelection = true;
       storage.setItem(profileSelectionKey, "true");
       remember(null);
       set({ activeAccountRef: null });
+      backend.commands.deactivateAccountScope().catch(() => {});
     },
   };
 }

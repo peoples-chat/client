@@ -215,7 +215,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, S; needs nothing
 - [ ] **#939** Notification settings reach the notifier
   <br>frontend, M; needs nothing
-- [ ] **#940** The app follows account events
+- [x] **#940** The app follows account events
   <br>frontend, M; needs nothing
 - [x] **#941** Blocked people are treated as blocked
   <br>frontend, M; needs nothing

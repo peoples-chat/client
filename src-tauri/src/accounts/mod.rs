@@ -62,45 +62,21 @@ pub(crate) fn launch(app: &AppHandle) {
     })));
 }
 
-/// Where a change of accounts leaves the app.
-#[derive(Debug, PartialEq, Eq)]
-enum Destination<'a> {
-    Stay,
-    Only(&'a AccountItem),
-    Choose,
-    Onboarding,
-}
-
-/// `active` is the active account's id. A chooser with a single row is no choice, so the only account is moved into. With
-/// none signed in there is nothing to show but onboarding, even if accounts that were signed out are kept here.
-fn destination<'a>(active: Option<&str>, accounts: &'a [AccountItem]) -> Destination<'a> {
-    let signed_in: Vec<&AccountItem> = accounts
-        .iter()
-        .filter(|account| !account.signed_out)
-        .collect();
-    match signed_in.as_slice() {
-        [] => Destination::Onboarding,
-        all if all
-            .iter()
-            .any(|account| Some(account.account_id_hex.as_str()) == active) =>
-        {
-            Destination::Stay
-        }
-        [only] => Destination::Only(only),
-        _ => Destination::Choose,
-    }
-}
-
-/// The account the app starts with: the one it was left with, or the first that is signed in.
-fn account_to_restore<'a>(
-    preferred: Option<&str>,
-    accounts: &'a [AccountItem],
-) -> Option<&'a AccountItem> {
+/// `active` is the active account's id. Which account comes next is the front end's to decide (the session in
+/// src/app/session.ts, docs/ui-decisions.md #23), so the back end only says whether there is one to choose. With none
+/// signed in there is nothing to show but onboarding, even if accounts that were signed out are kept here.
+fn destination(active: Option<&str>, accounts: &[AccountItem]) -> AccountNext {
     let mut signed_in = accounts.iter().filter(|account| !account.signed_out);
-    let first = signed_in.clone().next();
-    signed_in
-        .find(|account| Some(account.account_id_hex.as_str()) == preferred)
-        .or(first)
+    if signed_in
+        .clone()
+        .any(|account| Some(account.account_id_hex.as_str()) == active)
+    {
+        AccountNext::Stay
+    } else if signed_in.next().is_some() {
+        AccountNext::Choose
+    } else {
+        AccountNext::Onboarding
+    }
 }
 
 impl Accounts {
@@ -138,42 +114,6 @@ impl Accounts {
             }
         }
         Ok(list)
-    }
-
-    pub(crate) async fn restore(
-        &self,
-        runtime: &AppRuntime,
-        session: &SessionState,
-        preferred: Option<&str>,
-    ) -> Result<RestoredAccount, OpenError> {
-        let request = session.request();
-        let lease = runtime.lease_for_user().await?;
-        let list = self.roster.reload(&lease).await?;
-        let active = session.active_scope();
-        let preferred = active
-            .as_ref()
-            .map(|scope| scope.account().account_id_hex.as_str())
-            .or(preferred);
-        let next = match account_to_restore(preferred, &list.accounts) {
-            Some(account) => {
-                let scope = match session.activate(request, account.scope_account()).await {
-                    Ok(scope) => scope,
-                    // A change of accounts that ended meanwhile went on to another one. The page starts with that.
-                    Err(error) => session
-                        .active_scope()
-                        .filter(|scope| list.is_signed_in(&scope.account().account_id_hex))
-                        .ok_or(error)?,
-                };
-                AccountNext::Switched {
-                    scope: info(&scope),
-                }
-            }
-            None => {
-                session.deactivate().await;
-                AccountNext::Onboarding
-            }
-        };
-        Ok(RestoredAccount { list, next })
     }
 
     /// Creates an identity and makes it the active account. MDK publishes it in the background.
@@ -219,7 +159,9 @@ impl Accounts {
         })
     }
 
-    /// Signs in with a private key, and makes its account the active one.
+    /// Signs in with a private key, and makes its account the active one. For tests only: the app signs in through
+    /// onboarding (src/onboarding/), as White Noise does.
+    #[cfg(test)]
     pub(crate) async fn login(
         &self,
         runtime: &AppRuntime,
@@ -254,22 +196,6 @@ impl Accounts {
             .recover_incomplete_account_setup(setup, acknowledged)
             .await?;
         self.enter(&lease, session, request, &created.account.account_id_hex)
-            .await
-    }
-
-    /// Signs an account in that was signed out on this device, and makes it the active one.
-    pub(crate) async fn sign_in(
-        &self,
-        runtime: &AppRuntime,
-        session: &SessionState,
-        account_ref: &str,
-    ) -> Result<SignedInAccount, OpenError> {
-        let _change = self.roster.change().await;
-        let request = session.request();
-        let lease = runtime.lease_for_user().await?;
-        let account = find(roster::read(&lease).await?, account_ref)?;
-        let account = lease.runtime.sign_in_account(&account.label).await?;
-        self.enter(&lease, session, request, &account.account_id_hex)
             .await
     }
 
@@ -487,7 +413,7 @@ impl Accounts {
 
     /// Goes on from a list in which an account may be signed out or gone. The active account may have changed while MDK
     /// worked, so what is active now decides: one that is signed in stands, and any other is left, even if the user or a
-    /// new page activated it meanwhile.
+    /// new page activated it meanwhile. No other account is activated in its place: that is the front end's choice.
     async fn finish(&self, session: &SessionState, list: &AccountList) -> AccountNext {
         (self.notify)(Notice::Accounts(list.clone()));
         // Again only when another switch came in between.
@@ -497,26 +423,14 @@ impl Accounts {
                 .as_ref()
                 .map(|scope| scope.account().account_id_hex.as_str());
             match destination(active_id, &list.accounts) {
-                Destination::Stay => return AccountNext::Stay,
-                // A switch that is still under way can have no other destination, so this supersedes it.
-                Destination::Only(account) => {
-                    let request = session.request();
-                    if let Ok(scope) = session.activate(request, account.scope_account()).await {
-                        break AccountNext::Switched {
-                            scope: info(&scope),
-                        };
-                    }
-                }
-                Destination::Choose | Destination::Onboarding => match active_id {
+                AccountNext::Stay => return AccountNext::Stay,
+                next => match active_id {
                     Some(id) if session.leave(id).await.is_none() => {}
-                    _ => break choice(list),
+                    _ => break next,
                 },
             }
         };
-        (self.notify)(Notice::Scope(match &next {
-            AccountNext::Switched { scope } => Some(scope.clone()),
-            _ => None,
-        }));
+        (self.notify)(Notice::Scope(None));
         next
     }
 
@@ -532,14 +446,6 @@ impl Accounts {
         {
             (self.notify)(Notice::Scope(Some(info(&scope))));
         }
-    }
-}
-
-fn choice(list: &AccountList) -> AccountNext {
-    if list.accounts.iter().any(|account| !account.signed_out) {
-        AccountNext::Choose
-    } else {
-        AccountNext::Onboarding
     }
 }
 

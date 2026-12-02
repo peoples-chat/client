@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 use crate::{
     accounts::{
         self, AccountAttention, AccountList, AccountSetupReadiness, Accounts, CreatedIdentity,
-        RemovedAccount, RestoredAccount, SecretText, SignedInAccount, SignedOutAccount,
+        RemovedAccount, SecretText, SignedInAccount, SignedOutAccount,
         UserProfile,
     },
     error::CommandError,
@@ -30,21 +30,6 @@ pub async fn list_accounts(
     accounts: State<'_, Accounts>,
 ) -> Result<AccountList, OpenError> {
     accounts.list(&runtime, &session).await
-}
-
-/// Makes the account the app was left with the active one, or else the first that is signed in. Every page calls it
-/// first.
-#[tauri::command]
-#[specta::specta]
-pub async fn restore_account(
-    preferred_account_id_hex: Option<String>,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-    accounts: State<'_, Accounts>,
-) -> Result<RestoredAccount, OpenError> {
-    accounts
-        .restore(&runtime, &session, preferred_account_id_hex.as_deref())
-        .await
 }
 
 /// Creates an identity with that profile, or with one MDK makes up, and makes it the active account.
@@ -70,21 +55,6 @@ pub async fn account_setup_readiness(
     Ok(accounts::setup_readiness(&lease, account_ref).await?)
 }
 
-/// Signs in with a private key (`nsec1…`) without the interactive setup. An account that was signed out here comes back
-/// with its data.
-#[tauri::command]
-#[specta::specta]
-pub async fn login(
-    nsec: String,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-    accounts: State<'_, Accounts>,
-) -> Result<SignedInAccount, OpenError> {
-    accounts
-        .login(&runtime, &session, Zeroizing::new(nsec))
-        .await
-}
-
 /// The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays.
 #[tauri::command]
 #[specta::specta]
@@ -103,18 +73,6 @@ pub async fn login_recovering_incomplete_setup(
             acknowledge_possible_key_package_orphan,
         )
         .await
-}
-
-/// Signs an account in that was signed out on this device, and makes it the active one.
-#[tauri::command]
-#[specta::specta]
-pub async fn sign_in_account(
-    account_ref: String,
-    runtime: State<'_, AppRuntime>,
-    session: State<'_, SessionState>,
-    accounts: State<'_, Accounts>,
-) -> Result<SignedInAccount, OpenError> {
-    accounts.sign_in(&runtime, &session, &account_ref).await
 }
 
 /// Signs an account out, and keeps its data here.
@@ -209,12 +167,9 @@ pub async fn open_account_attention(
 
 area_commands!($ accounts [
     list_accounts,
-    restore_account,
     create_identity,
     account_setup_readiness,
-    login,
     login_recovering_incomplete_setup,
-    sign_in_account,
     sign_out,
     remove_account,
     reveal_nsec,

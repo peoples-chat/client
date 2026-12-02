@@ -35,21 +35,6 @@ describe("accounts", () => {
     expect(before.accounts[0]?.signedOut).toBe(false);
   });
 
-  it("are restored: the preferred one, then the one that is active, else the first signed in", async () => {
-    const { backend } = await withAccounts(alice, bob);
-    const restore = async (preferred: string | null) => (await unwrap(backend.commands.restoreAccount(preferred))).next;
-    const first = await restore(bob.accountIdHex);
-    expect(first).toMatchObject({ type: "switched", scope: { accountIdHex: bob.accountIdHex } });
-    expect(await restore(alice.accountIdHex)).toEqual(first);
-    const other = await withAccounts(alice, bob);
-    expect((await unwrap(other.backend.commands.restoreAccount("gone"))).next).toMatchObject({
-      scope: { accountIdHex: alice.accountIdHex },
-    });
-    other.backend.setAccounts([]);
-    await other.backend.commands.deactivateAccountScope();
-    expect((await unwrap(other.backend.commands.restoreAccount(null))).next).toEqual({ type: "onboarding" });
-  });
-
   it("that are signed out or unlinked cannot be switched to", async () => {
     const { backend } = await withAccounts(alice, bob, carol);
     await backend.commands.signOut(alice.accountIdHex);
@@ -60,12 +45,11 @@ describe("accounts", () => {
     expect(await backend.commands.activateAccountScope(bob.npub)).toEqual(
       fail({ code: "AccountUnlinked", accountRef: bob.npub }),
     );
-    expect((await backend.commands.signInAccount(bob.npub)).status).toBe("error");
   });
 
   it("that another device unlinked are left when the list is read", async () => {
     const { backend, told } = await withAccounts(alice);
-    await backend.commands.restoreAccount(null);
+    await backend.commands.activateAccountScope(alice.npub);
     backend.unlinkAccount(alice.accountIdHex);
     expect((await list(backend)).accounts[0]?.unlinked).toBe(true);
     expect(told).toEqual(["out", null]);
@@ -77,14 +61,14 @@ describe("accounts", () => {
     backend.setAccounts([fakeAccount(bob.accountIdHex, bob.npub, null)]);
     told.length = 0;
     await list(backend);
-    expect(told).toEqual(["in", bob.accountIdHex]);
+    // Bob is not moved into: the next account is the front end's choice.
+    expect(told).toEqual(["in", null]);
   });
 
   it("can fail as Rust's do", async () => {
     const backend = createFakeBackend();
     const unknown = fail({ code: "UnknownAccount", accountRef: "nobody" });
     expect(await backend.commands.signOut("nobody")).toEqual(unknown);
-    expect(await backend.commands.signInAccount("nobody")).toEqual(unknown);
     expect(await backend.commands.revealNsec("nobody")).toEqual(unknown);
     expect(await backend.commands.accountSetupReadiness("nobody")).toEqual(unknown);
     backend.fail("removeAccount", { code: "AccountWorkerBusy" });
@@ -104,7 +88,7 @@ describe("signing out", () => {
     expect(told).toEqual(["in out"]);
   });
 
-  it("moves into the only account left, asks between several, and ends in onboarding", async () => {
+  it("leaves the next account to the front end, also the only one left, and ends in onboarding", async () => {
     const { backend, told } = await withAccounts(alice, bob, carol);
     const scope = await unwrap(backend.commands.activateAccountScope(alice.accountIdHex));
     const first = await unwrap(backend.commands.signOut(alice.npub));
@@ -113,22 +97,11 @@ describe("signing out", () => {
     expect(backend.openSubscription(scope.scopeId, "x", 0)).toEqual({ status: "error", error: { code: "scopeClosed" } });
 
     await backend.commands.activateAccountScope(bob.accountIdHex);
-    expect((await unwrap(backend.commands.signOut(bob.npub))).next).toMatchObject({
-      type: "switched",
-      scope: { accountIdHex: carol.accountIdHex },
-    });
+    told.length = 0;
+    expect((await unwrap(backend.commands.signOut(bob.npub))).next).toEqual({ type: "choose" });
+    expect(told).toEqual(["out out in", null]);
     expect((await unwrap(backend.commands.signOut(carol.npub))).next).toEqual({ type: "onboarding" });
     expect((await unwrap(backend.commands.signOut(carol.npub))).outcome).toBeNull();
-  });
-
-  it("is undone by signing in", async () => {
-    const { backend, told } = await withAccounts(alice);
-    await backend.commands.signOut(alice.npub);
-    told.length = 0;
-    const back = await unwrap(backend.commands.signInAccount(alice.npub));
-    expect(back.account.signedOut).toBe(false);
-    expect(back.scope?.accountIdHex).toBe(alice.accountIdHex);
-    expect(told).toEqual(["in", alice.accountIdHex]);
   });
 });
 
@@ -162,8 +135,10 @@ describe("a new account", () => {
   it("is signed in with a private key only", async () => {
     const { backend } = await withAccounts();
     for (const bad of ["", alice.npub, "ncryptsec1abc"])
-      expect(await backend.commands.login(bad)).toEqual(fail({ code: "InvalidIdentity", details: "not a private key" }));
-    expect((await unwrap(backend.commands.login(" NSEC1abc "))).scope).not.toBeNull();
+      expect(await backend.commands.loginRecoveringIncompleteSetup(bad, true)).toEqual(
+        fail({ code: "InvalidIdentity", details: "not a private key" }),
+      );
+    expect((await unwrap(backend.commands.loginRecoveringIncompleteSetup(" NSEC1abc ", true))).scope).not.toBeNull();
     expect(await backend.commands.loginRecoveringIncompleteSetup("nsec1abc", false)).toEqual(
       fail({ code: "AccountSetupRecoveryRequired" }),
     );

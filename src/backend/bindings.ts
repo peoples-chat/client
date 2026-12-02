@@ -8,24 +8,12 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/**  The accounts on this device. */
 	listAccounts: (options?: InvokeOptions) => typedError<AccountList_Serialize, OpenError>(__TAURI_INVOKE("list_accounts", undefined, options)),
-	/**
-	 *  Makes the account the app was left with the active one, or else the first that is signed in. Every page calls it
-	 *  first.
-	 */
-	restoreAccount: (preferredAccountIdHex: string | null, options?: InvokeOptions) => typedError<RestoredAccount_Serialize, OpenError>(__TAURI_INVOKE("restore_account", { preferredAccountIdHex }, options)),
 	/**  Creates an identity with that profile, or with one MDK makes up, and makes it the active account. */
 	createIdentity: (profile: UserProfile_Deserialize | null, options?: InvokeOptions) => typedError<CreatedIdentity_Serialize, OpenError>(__TAURI_INVOKE("create_identity", { profile }, options)),
 	/**  How far an account's setup is. Reads local state only. */
 	accountSetupReadiness: (accountRef: string, options?: InvokeOptions) => typedError<AccountSetupReadiness, OpenError>(__TAURI_INVOKE("account_setup_readiness", { accountRef }, options)),
-	/**
-	 *  Signs in with a private key (`nsec1…`) without the interactive setup. An account that was signed out here comes back
-	 *  with its data.
-	 */
-	login: (nsec: string, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("login", { nsec }, options)),
 	/**  The same after `AccountSetupRecoveryRequired`, with the user's consent to what may stay on relays. */
 	loginRecoveringIncompleteSetup: (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("login_recovering_incomplete_setup", { nsec, acknowledgePossibleKeyPackageOrphan }, options)),
-	/**  Signs an account in that was signed out on this device, and makes it the active one. */
-	signInAccount: (accountRef: string, options?: InvokeOptions) => typedError<SignedInAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_in_account", { accountRef }, options)),
 	/**  Signs an account out, and keeps its data here. */
 	signOut: (accountRef: string, options?: InvokeOptions) => typedError<SignedOutAccount_Serialize, OpenError>(__TAURI_INVOKE("sign_out", { accountRef }, options)),
 	/**  Removes an account and all its data from this device. Can take a minute. */
@@ -1061,13 +1049,14 @@ export type AccountList_Serialize = {
 	accounts: AccountItem_Serialize[],
 };
 
-/**  Where the app goes after the accounts changed. */
+/**
+ *  Where the app goes after the accounts changed. Which account is active next is the front end's choice: the back end
+ *  never activates another one by itself.
+ */
 export type AccountNext = 
 /**  The active account is signed in: the same one as before, or one the user switched to meanwhile. */
 { type: "stay" } | 
-/**  Another account is the active one now. */
-{ type: "switched"; scope: AccountScopeInfo } | 
-/**  No account is active, and the user has to choose one of several. */
+/**  No account is active, and one or more are signed in. */
 { type: "choose" } | 
 /**  No account is signed in. */
 { type: "onboarding" };
@@ -5563,21 +5552,6 @@ export type ReportDismissalPage_Serialize = {
 };
 
 export type ReportReason = "nudity" | "malware" | "profanity" | "illegal" | "spam" | "impersonation" | "other";
-
-/**  What the app starts with. */
-export type RestoredAccount = RestoredAccount_Serialize | RestoredAccount_Deserialize;
-
-/**  What the app starts with. */
-export type RestoredAccount_Deserialize = {
-	list: AccountList_Deserialize,
-	next: AccountNext,
-};
-
-/**  What the app starts with. */
-export type RestoredAccount_Serialize = {
-	list: AccountList_Serialize,
-	next: AccountNext,
-};
 
 export type RetainedAttachmentSummary = {
 	groupIdHex: string,
