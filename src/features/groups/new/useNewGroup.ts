@@ -12,8 +12,8 @@ import { canCreate, isChosen, withMember, withoutMember } from "./rules";
 
 const prewarmDelayMs = 250;
 
-/** Looks the people up ahead of time, once for the same ones. Creating does not depend on it. */
-function usePrewarm(commands: Commands, scopeId: string) {
+/** Looks the people up ahead of time, once for the same ones. Creating or inviting does not depend on it. */
+export function usePrewarm(commands: Commands, scopeId: string) {
   const last = useRef<{ key: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const cancel = useCallback(() => {
     if (last.current) clearTimeout(last.current.timer);

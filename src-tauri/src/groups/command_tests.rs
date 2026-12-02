@@ -796,6 +796,43 @@ async fn a_direct_chat_is_started_once() {
     assert_eq!(code(kit.direct(scope, "nobody", 0).await), "InvalidIdentity");
 }
 
+/// Add members (#924): people are added to a group after it was made, and the refusals are typed.
+#[tokio::test(flavor = "multi_thread")]
+async fn members_are_added_to_an_existing_group() {
+    let kit = Kit::new().await;
+    let (me, bo, cleo) = (
+        kit.account().await,
+        kit.account().await,
+        kit.account().await,
+    );
+    let (bo_id, cleo_id) = (bo.account_id_hex.as_str(), cleo.account_id_hex.as_str());
+    let scope = kit.activate(&me).await;
+    let group = kit.group(scope, &[bo_id]).await;
+
+    // Somebody in the group already: MDK has no device of theirs to add, and changes nothing. The picker never offers
+    // them (AddMembersPresentation.excludedInviteAccountIds); MDK would add a member's new device, so it is not refused
+    // here before.
+    let again = kit.invite(scope, &group, &[bo_id], &[]).await;
+    assert_eq!(code(again), "Runtime");
+    assert_eq!(kit.snapshot(scope, &group).await.details.members.len(), 2);
+
+    let added = kit.invite(scope, &group, &[cleo_id, STRANGER], &[]).await;
+    let added = added.expect("invite");
+    assert!(added.invite.summary.is_some(), "a commit was published");
+    let outcomes = statuses(&added.invite.member_outcomes);
+    assert_eq!(outcomes[0], (cleo_id, Status::Selected));
+    assert_eq!(outcomes[1].1, Status::MissingKeyPackage);
+    assert_eq!(added.details.members.len(), 3);
+    assert!(added.management_state.can_invite);
+
+    let unknown = kit.invite(scope, &"ab".repeat(16), &[cleo_id], &[]).await;
+    assert_eq!(code(unknown), "UnknownGroup");
+    assert_eq!(
+        code(kit.invite(scope, "nothex", &[cleo_id], &[]).await),
+        "InvalidHex"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn commands_are_for_the_account_that_asked() {
     let kit = Kit::new().await;

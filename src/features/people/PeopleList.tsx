@@ -18,6 +18,8 @@ interface RowProps {
   trailing?: (person: Person) => ReactNode;
   /** In a picker of several: whether a person is chosen. */
   isChosen?: (person: Person) => boolean;
+  /** Why somebody who was named is not offered. Without it, they are oneself. */
+  excludedMessage?: (accountIdHex: string) => string;
 }
 
 function PersonRow({
@@ -123,7 +125,11 @@ const watchEnd = (onSeen: () => void) => (element: HTMLElement | null) => {
   return () => observer.disconnect();
 };
 
-function ResolutionSection({ people: { resolution, retryResolution }, ...row }: RowProps & { people: People }) {
+function ResolutionSection({
+  people: { resolution, retryResolution },
+  excludedMessage,
+  ...row
+}: RowProps & { people: People }) {
   const t = useT();
   switch (resolution?.type) {
     case undefined:
@@ -133,7 +139,11 @@ function ResolutionSection({ people: { resolution, retryResolution }, ...row }: 
     case "resolved":
       return <PersonRow person={resolution.person} verified={resolution.verified} {...row} />;
     case "excluded":
-      return <Note id="people-excluded" icon="info">{t("people.self")}</Note>;
+      return (
+        <Note id="people-excluded" icon="info">
+          {excludedMessage?.(resolution.accountIdHex) ?? t("people.self")}
+        </Note>
+      );
     case "noProfile":
       return <Note id="people-no-profile" icon="help">{t("people.identifier-no-profile")}</Note>;
     case "failed":
@@ -156,10 +166,18 @@ function SearchStatus({ search: { state, retry } }: { search: People["search"] }
 }
 
 /** `query` is what `people` was made for; `emptyHint` says how to find the first person. */
-export function PeopleList({ people, query, emptyHint, ...row }: RowProps & { people: People; query: string; emptyHint: string }) {
+export function PeopleList({
+  people,
+  query,
+  emptyHint,
+  excludedMessage,
+  ...row
+}: RowProps & { people: People; query: string; emptyHint: string }) {
   const t = useT();
   const heading = useId();
-  if (people.mode === "resolve") return <ResolutionSection people={people} {...row} />;
+  if (people.mode === "resolve") {
+    return <ResolutionSection people={people} excludedMessage={excludedMessage} {...row} />;
+  }
 
   let list: ReactNode = null;
   switch (people.browseState) {

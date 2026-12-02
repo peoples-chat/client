@@ -2,7 +2,9 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupMemberOrdering.swift,
 // GroupManagementPresentation.swift (memberActions, canSelfDemote), GroupRetentionPresentation.swift,
 // GroupMemberRow.swift (GroupMemberDetailsPresentation), GroupDetailsViewModel.swift (canSaveGroupInfo, actionMessage,
-// publishMessage) and GroupDetailsView.swift (validatedGroupName, normalizedGroupDescriptionForUpdate)
+// publishMessage), GroupDetailsView.swift (validatedGroupName, normalizedGroupDescriptionForUpdate, canInviteMembers),
+// AddMembersPresentation.swift (excludedInviteAccountIds, existingMemberMessage, canInvite) and
+// whitenoise-ios/whitenoise-ios/Recipients/GroupMemberOutcomePresentation.swift (GroupMembersUnavailableError)
 // The rules of a group's details, without a screen.
 import {
   commandErrorOf,
@@ -102,6 +104,38 @@ export const canEditGroup = (group: GroupRecord, state: GroupManagementState | n
 export const showsSelfDemote = (group: GroupRecord, state: GroupManagementState | null) =>
   canEditGroup(group, state) || state?.requiresSelfDemoteBeforeLeave === true;
 
+// Adding people (AddMembersPresentation.swift)
+
+/** The Add members row: for who may invite, while the group is not ending (GroupDetailsView's canInviteMembers). */
+export const canInviteMembers = (group: GroupRecord, state: GroupManagementState | null) =>
+  state?.canInvite === true && !isDisbandingOrDisbanded(group, state);
+
+/** Never offered in the picker: oneself and who is in the group already (excludedInviteAccountIds). */
+export function excludedInviteAccountIds(selfIdHex: string, members: readonly Pick<GroupMemberDetails, "memberIdHex">[]) {
+  const ids = [selfIdHex, ...members.map(({ memberIdHex }) => memberIdHex)];
+  return [...new Set(ids.map((id) => id.trim().toLowerCase()).filter((id) => id !== ""))];
+}
+
+/** Why somebody who was named cannot be chosen (excludedMessage, selfRecipientMessage, existingMemberMessage). */
+export const excludedInviteMessage = (selfIdHex: string, accountIdHex: string) =>
+  accountIdHex.trim().toLowerCase() === selfIdHex.trim().toLowerCase()
+    ? t("people.self")
+    : t("groupDetails.already-member");
+
+/** Invite: somebody is chosen and no invite is on its way (canInvite). */
+export const canInvite = (is: { chosen: number; inviting: boolean }) => !is.inviting && is.chosen > 0;
+
+/**
+ * Nobody who was asked for could be added: MDK published nothing (GroupMemberOutcomePresentation.swift's
+ * GroupMembersUnavailableError). The message names who and why.
+ */
+export class MembersUnavailable extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MembersUnavailable";
+  }
+}
+
 // Name, description and picture
 
 /** A rename has to keep a name: an empty one would blank the group's for everyone. Null when it would. */
@@ -198,6 +232,7 @@ export function publishMessage(summary: SendSummary): string {
 /** Why a change of members, admins or the group was refused, where White Noise says it its own way; else null. */
 export function actionMessage(error: unknown): string | null {
   if (error instanceof GroupChangeAdvisoryDeclined) return advisoryDeclinedMessage(error.advisory);
+  if (error instanceof MembersUnavailable) return error.message;
   switch (commandErrorOf(error)?.code) {
     case "NotGroupAdmin":
       return t("groupDetails.not-admin");

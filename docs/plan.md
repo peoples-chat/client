@@ -183,7 +183,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, M; needs nothing
 - [x] **#923** End-to-end scenarios for every migrated feature
   <br>infra, M; needs #922 #925
-- [ ] **#924** Add members to an existing group
+- [x] **#924** Add members to an existing group
   <br>frontend, M; needs nothing
 - [x] **#925** The conversation screen in the app
   <br>frontend, M; needs nothing

@@ -186,3 +186,8 @@
     margin-inline: 16px;
   }
 }
+
+/* Add members: the people picker of a new group (newGroup.css), in its own sheet. */
+.add-members .new-chat-list {
+  padding-bottom: 8px;
+}

@@ -322,6 +322,170 @@ describe("a member who is not an admin", () => {
   });
 });
 
+describe("adding members", () => {
+  const eli = fakePeople[4] as MemberRef;
+  const sheet = () => within(screen.getByTestId("add-members-sheet"));
+  const search = (text: string) => fireEvent.change(sheet().getByTestId("add-members-search"), { target: { value: text } });
+  async function openSheet() {
+    fireEvent.click(await screen.findByTestId("group-details-add-members"));
+    return within(await screen.findByTestId("add-members-sheet"));
+  }
+  /** Dani is no longer in the group, so that two people can be added. */
+  async function withoutDani() {
+    await choose(dani, "Remove");
+    fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
+    await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
+  }
+
+  it("is offered to admins only", async () => {
+    await show(neighbours);
+    await details();
+    expect(screen.getByTestId("group-details-add-members").textContent).toBe("Add members");
+    cleanup();
+    await show(bookClub);
+    await details();
+    expect(screen.queryByTestId("group-details-add-members")).toBeNull();
+  });
+
+  it("is gone once the admin stepped down", async () => {
+    await show(neighbours);
+    await details();
+    expect(screen.getByTestId("group-details-add-members")).toBeTruthy();
+    fireEvent.click(button("group-details-step-down"));
+    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step Down"));
+    await waitFor(() => expect(screen.queryByTestId("group-details-add-members")).toBeNull());
+  });
+
+  it("offers neither the members nor oneself, and says why when they are named", async () => {
+    await show(neighbours);
+    await details();
+    await withoutDani();
+    const picker = await openSheet();
+    expect(picker.getByText("Add Members")).toBeTruthy();
+    expect(picker.getByText("0 selected")).toBeTruthy();
+    // Dani was in the group, and is in the list of people now; who is in it still is not.
+    await picker.findByTestId(`person-${dani.accountIdHex}`);
+    for (const member of [self, bo, cy]) expect(picker.queryByTestId(`person-${member.accountIdHex}`)).toBeNull();
+    search(bo.npub);
+    expect((await picker.findByTestId("people-excluded")).textContent).toBe("That profile is already in this group.");
+    search(self.npub);
+    await waitFor(() =>
+      expect(picker.getByTestId("people-excluded").textContent).toBe("You can't add yourself to a chat."),
+    );
+    expect(button("add-members-invite").disabled).toBe(true);
+  });
+
+  it("adds the people chosen, and says so", async () => {
+    await show(neighbours, { prepare: (fake) => fake.setMemberStatus(eli.accountIdHex, "selected") });
+    await details();
+    await withoutDani();
+    const picker = await openSheet();
+    fireEvent.click(await picker.findByTestId(`person-${dani.accountIdHex}`));
+    // Named by a key: chosen at once.
+    search(eli.npub);
+    await picker.findByTestId(`chosen-${eli.accountIdHex}`);
+    expect(picker.getByText("2 selected")).toBeTruthy();
+    const gate = backend.hold("inviteMembers");
+    fireEvent.click(button("add-members-invite"));
+    await gate.reached;
+    // While it is sent, the sheet stays and says so.
+    expect(button("add-members-invite").textContent).toBe("Inviting…");
+    expect(button("add-members-invite").getAttribute("aria-busy")).toBe("true");
+    expect(toast()).toMatchObject({ title: "Inviting members…", message: "Publishing group update." });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("add-members-sheet")).toBeTruthy();
+    gate.release();
+    await waitFor(() => expect(screen.queryByTestId("add-members-sheet")).toBeNull());
+    expect(toast()).toMatchObject({ title: "Invited 2 members", style: "success" });
+    expect(row(dani)).toBeTruthy();
+    expect(row(eli)).toBeTruthy();
+    expect(screen.getByText("Group · 5 members")).toBeTruthy();
+    const [call] = backend.calls("inviteMembers");
+    // Who was named by a key goes as the resolution answered.
+    expect(call?.slice(1)).toEqual([neighbours, [dani.npub, eli.memberRef], []]);
+  });
+
+  it("goes ahead without who has no key package, and names them", async () => {
+    await show(neighbours, {
+      prepare: (fake) => {
+        fake.setMemberStatus(eli.accountIdHex, "selected");
+        fake.setMemberStatus(dani.accountIdHex, "missingKeyPackage");
+      },
+    });
+    await details();
+    await withoutDani();
+    const picker = await openSheet();
+    fireEvent.click(await picker.findByTestId(`person-${dani.accountIdHex}`));
+    search(eli.npub);
+    await picker.findByTestId(`chosen-${eli.accountIdHex}`);
+    fireEvent.click(button("add-members-invite"));
+    await waitFor(() => expect(screen.queryByTestId("add-members-sheet")).toBeNull());
+    expect(toast()).toMatchObject({
+      title: "Couldn't add this person",
+      message: "Dani Roe isn't on peoples.chat yet.",
+      style: "warning",
+    });
+    expect(row(eli)).toBeTruthy();
+    expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull();
+  });
+
+  it("stays open and names them when nobody could be added", async () => {
+    await show(neighbours, { prepare: (fake) => fake.setMemberStatus(dani.accountIdHex, "obsoleteKeyPackage") });
+    await details();
+    await withoutDani();
+    const picker = await openSheet();
+    fireEvent.click(await picker.findByTestId(`person-${dani.accountIdHex}`));
+    fireEvent.click(button("add-members-invite"));
+    const error = await picker.findByTestId("add-members-error");
+    expect(error.textContent).toBe("Dani Roe needs to update their app before they can be invited.");
+    expect(toast()).toMatchObject({ title: "Invite failed", style: "error" });
+    expect(screen.getByText("Group · 3 members")).toBeTruthy();
+    // Nothing is published again by itself; the choice stays for another try.
+    expect(picker.getByTestId(`chosen-${dani.accountIdHex}`)).toBeTruthy();
+    expect(button("add-members-invite").disabled).toBe(false);
+  });
+
+  it("names who was chosen by a key alone as White Noise does", async () => {
+    // Eli has published no key package, and the app knows no name for them.
+    await show(neighbours);
+    await details();
+    const picker = await openSheet();
+    search(eli.npub);
+    await picker.findByTestId(`chosen-${eli.accountIdHex}`);
+    fireEvent.click(button("add-members-invite"));
+    expect((await picker.findByTestId("add-members-error")).textContent).toBe("This user isn't on peoples.chat yet.");
+  });
+
+  it("says why an invite was refused, in the sheet", async () => {
+    await show(neighbours);
+    await details();
+    const picker = await openSheet();
+    search(eli.npub);
+    await picker.findByTestId(`chosen-${eli.accountIdHex}`);
+    backend.fail("inviteMembers", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    fireEvent.click(button("add-members-invite"));
+    expect((await picker.findByTestId("add-members-error")).textContent).toBe("Only admins can manage group members.");
+    expect(toast()).toMatchObject({ title: "Invite failed", message: "Only admins can manage group members." });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("add-members-sheet")).toBeNull());
+  });
+
+  it("asks first when the group may be behind, with the words for an invite", async () => {
+    await show(neighbours, { prepare: (fake) => fake.setMemberStatus(eli.accountIdHex, "selected") });
+    await details();
+    const picker = await openSheet();
+    search(eli.npub);
+    await picker.findByTestId(`chosen-${eli.accountIdHex}`);
+    backend.fail("inviteMembers", { code: "GroupCatchingUp", groupIdHex: neighbours } as never);
+    fireEvent.click(button("add-members-invite"));
+    const prompt = await screen.findByTestId("advisory-prompt");
+    expect(prompt.textContent).toContain("Inviting now could split the group");
+    fireEvent.click(within(prompt).getByText("Continue anyway"));
+    await waitFor(() => expect(screen.queryByTestId("add-members-sheet")).toBeNull());
+    expect(row(eli)).toBeTruthy();
+  });
+});
+
 describe("editing", () => {
   it("renames and describes the group", async () => {
     await show(neighbours);

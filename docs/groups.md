@@ -29,7 +29,7 @@ They take the scope's id, so one that comes after a switch of accounts fails wit
 | `groupConversationSnapshot(scopeId, groupIdHex)` | `{ details: { group, members, mlsState }, managementState }`, all of one moment |
 | `groupRoster(scopeId, groupIdHex)` | Only who is in it, with a `rosterRevision` |
 | `groupMemberIdsPage(scopeId, groupIdsHex)` | The members' and admins' ids of at most 100 groups (`InvalidGroupMembershipPage`). Fails when one is unknown |
-| `inviteMembers(scopeId, groupIdHex, memberRefs, initialAdminRefs)` | `{ invite: { summary, memberOutcomes }, details, managementState }`. The initial admins are some of the members |
+| `inviteMembers(scopeId, groupIdHex, memberRefs, initialAdminRefs)` | `{ invite: { summary, memberOutcomes }, details, managementState }`. The initial admins are some of the members. Who cannot be added is left out (`memberOutcomes`); nobody who can: `summary` is null and nothing changed. Only admins (`NotGroupAdmin`); `UnknownGroup`, `InvalidHex`, `InvalidIdentity`. Somebody in the group already has no new device to add: MDK refuses with `Runtime`, so pickers leave members out |
 | `removeMembers(scopeId, groupIdHex, memberRefs)` | `{ summary, details, managementState }`, as the next three |
 | `promoteAdmin(scopeId, groupIdHex, memberRef)`, `demoteAdmin(…)`, `selfDemoteAdmin(scopeId, groupIdHex)` | Makes somebody an admin, or no longer one |
 | `updateGroupProfile(scopeId, groupIdHex, name, description)` | What is null stays; empty text clears it |

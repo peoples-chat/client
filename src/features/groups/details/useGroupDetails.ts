@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsViewModel.swift (remove, setAdmin,
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsViewModel.swift (invite, remove, setAdmin,
 // selfDemote, saveGroupInfo, updateProfile, updateGroupImage, updateRetention, handleActionError, performGroupChange,
 // refreshAfterFailedMutation)
 // A group's details as they are read, and the changes the details screen makes.
@@ -19,7 +19,24 @@ import { toasts } from "../../../ui";
 import { noteLocalPrune } from "../../conversation/timeline/prunes";
 import { wasLeft } from "../../people/useDirectChat";
 import { AdvisoryPrompter, Cancelled, GroupChangeAdvisoryDeclined, performGroupChange } from "../lifecycle/advisory";
-import { actionMessage, descriptionForUpdate, type InfoDraft, infoTextChanged, publishMessage, validatedGroupName } from "./rules";
+import { leftOutMessage, leftOutNotice } from "../memberResolution";
+import {
+  actionMessage,
+  descriptionForUpdate,
+  type InfoDraft,
+  infoTextChanged,
+  MembersUnavailable,
+  publishMessage,
+  validatedGroupName,
+} from "./rules";
+
+/** Somebody chosen in Add members: whom to ask for, and what they are called, if anything. */
+export interface Invitee {
+  accountIdHex: string;
+  npub: string;
+  memberRef: string;
+  name: string | null;
+}
 
 export interface GroupDetailsModel {
   state: Loadable<GroupConversationSnapshot>;
@@ -34,6 +51,8 @@ export interface GroupDetailsModel {
   remove: (member: GroupMemberDetails) => Promise<void>;
   setAdmin: (member: GroupMemberDetails, admin: boolean) => Promise<void>;
   selfDemote: () => Promise<void>;
+  /** True when somebody was added; the people who were not are named in a notice. */
+  invite: (people: readonly Invitee[]) => Promise<boolean>;
   saveInfo: (draft: InfoDraft) => Promise<boolean>;
   updateRetention: (seconds: number) => Promise<boolean>;
 }
@@ -104,7 +123,7 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
   /** One change at a time, through the advisory loop; a failure reads the group again. */
   async function change<Data>(
     work: (backend: Backend) => Promise<Data>,
-    { progress, failure }: { progress: string; failure: string },
+    { progress, failure, isInvite = false }: { progress: string; failure: string; isInvite?: boolean },
   ): Promise<{ data: Data } | null> {
     if (inFlight.current) return null;
     inFlight.current = true;
@@ -113,7 +132,9 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
     toasts.warning({ title: progress, message: t("groupDetails.publishing") });
     try {
       const signal = shown.current?.signal;
-      const data = await performGroupChange(backend, scopeId, groupIdHex, { prompter, signal }, () => work(backend));
+      const data = await performGroupChange(backend, scopeId, groupIdHex, { prompter, signal, isInvite }, () =>
+        work(backend),
+      );
       return { data };
     } catch (error) {
       await refresh();
@@ -165,6 +186,34 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
     if (!done) return;
     applied(done.data);
     toasts.warning({ title: t("groupDetails.stepped-down"), message: publishMessage(done.data.summary) });
+  }
+
+  /** Adds those who can be added (GroupDetailsViewModel's invite). Nobody: it fails, naming them. */
+  async function invite(people: readonly Invitee[]): Promise<boolean> {
+    if (people.length === 0) return false;
+    const knownName = (account: string) => {
+      const id = account.trim().toLowerCase();
+      return people.find(({ accountIdHex, npub }) => accountIdHex.toLowerCase() === id || npub === id)?.name ?? null;
+    };
+    const done = await change(
+      async ({ commands }) => {
+        const refs = people.map(({ memberRef }) => memberRef);
+        const result = await unwrap(commands.inviteMembers(scopeId, groupIdHex, refs, []));
+        // No summary: nobody was available, and nothing was published.
+        if (!result.invite.summary) {
+          throw new MembersUnavailable(leftOutMessage(result.invite.memberOutcomes, knownName));
+        }
+        return { ...result, summary: result.invite.summary };
+      },
+      { progress: t("groupDetails.inviting"), failure: t("groupDetails.invite-failed"), isInvite: true },
+    );
+    if (!done) return false;
+    const { invite: { memberOutcomes }, summary } = done.data;
+    setState({ status: "ready", data: snapshotOf(done.data) });
+    const notice = leftOutNotice(memberOutcomes, knownName);
+    if (notice) toasts.warning(notice);
+    else toasts.success({ title: t("groupDetails.invited", { count: people.length }), message: publishMessage(summary) });
+    return true;
   }
 
   /** A change that answers only how it was sent: the group is read again after it. */
@@ -253,6 +302,7 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
     remove,
     setAdmin,
     selfDemote,
+    invite,
     saveInfo,
     updateRetention,
   };

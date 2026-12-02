@@ -99,7 +99,8 @@ export function PickPeople({
   );
 }
 
-function Chosen({
+/** The people chosen so far, a chip each; a press takes one out. Also the rail of Add members. */
+export function Chosen({
   scopeId,
   members,
   onRemove,

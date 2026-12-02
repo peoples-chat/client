@@ -8,11 +8,16 @@ import { GroupChangeAdvisoryDeclined } from "../lifecycle/advisory";
 import {
   actionMessage,
   canEditGroup,
+  canInvite,
+  canInviteMembers,
   canSaveInfo,
   canSelfDemote,
   customDraft,
   customSeconds,
   descriptionForUpdate,
+  excludedInviteAccountIds,
+  excludedInviteMessage,
+  MembersUnavailable,
   filteredMembers,
   memberActions,
   memberName,
@@ -125,6 +130,43 @@ describe("what can be done", () => {
     expect(showsSelfDemote(group(), management())).toBe(true);
     expect(showsSelfDemote(group(), management({ isSelfAdmin: false }))).toBe(false);
     expect(showsSelfDemote(group(), management({ isSelfAdmin: false, requiresSelfDemoteBeforeLeave: true }))).toBe(true);
+  });
+});
+
+// After whitenoise-ios/whitenoise-iosTests/AddMembersSheetViewModelTests.swift and AddMembersPresentation.swift
+describe("adding people", () => {
+  const self = "AA".repeat(32);
+  const bo = "bb".repeat(32);
+
+  it("is offered to who may invite while the group is not ending", () => {
+    expect(canInviteMembers(group(), management({ canInvite: true }))).toBe(true);
+    expect(canInviteMembers(group(), management({ canInvite: false }))).toBe(false);
+    expect(canInviteMembers(group({ disbanding: true }), management({ canInvite: true }))).toBe(false);
+    expect(canInviteMembers(group(), management({ canInvite: true, lifecycleState: "disbanded" }))).toBe(false);
+    expect(canInviteMembers(group(), null)).toBe(false);
+  });
+
+  it("never offers oneself or the members, in any case", () => {
+    expect(excludedInviteAccountIds(self, [{ memberIdHex: self }, { memberIdHex: ` ${bo.toUpperCase()} ` }])).toEqual([
+      self.toLowerCase(),
+      bo,
+    ]);
+    expect(excludedInviteAccountIds(" ", [])).toEqual([]);
+  });
+
+  it("says why somebody named cannot be chosen, with White Noise's words", () => {
+    expect(excludedInviteMessage(self, self.toLowerCase())).toBe("You can't add yourself to a chat.");
+    expect(excludedInviteMessage(self, bo)).toBe("That profile is already in this group.");
+  });
+
+  it("invites once somebody is chosen, and once at a time", () => {
+    expect(canInvite({ chosen: 0, inviting: false })).toBe(false);
+    expect(canInvite({ chosen: 1, inviting: false })).toBe(true);
+    expect(canInvite({ chosen: 2, inviting: true })).toBe(false);
+  });
+
+  it("names who could not be added when nobody could", () => {
+    expect(actionMessage(new MembersUnavailable("Bo isn't on peoples.chat yet."))).toBe("Bo isn't on peoples.chat yet.");
   });
 });
 

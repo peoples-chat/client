@@ -31,6 +31,14 @@ export const groupDetails = {
   remove: "Remove",
   "open-profile": "Open the profile of {name}",
 
+  // Adding people: the row's title is the design's (m-group-details), the sheet's wording White Noise's (AddMembersSheet.swift)
+  "add-members": "Add members",
+  "add-members-title": "Add Members",
+  selected: { one: "{count} selected", other: "{count} selected" },
+  invite: "Invite",
+  "invite-sending": "Inviting…",
+  "already-member": "That profile is already in this group.",
+
   // Asking first
   "remove-title": "Remove this member?",
   "remove-message": "They'll stop receiving new messages in this group.",
@@ -44,6 +52,9 @@ export const groupDetails = {
 
   // While it is published, and after
   publishing: "Publishing group update.",
+  inviting: "Inviting members…",
+  invited: { one: "Invited {count} member", other: "Invited {count} members" },
+  "invite-failed": "Invite failed",
   "removing-member": "Removing member…",
   "member-removed": "Member removed",
   "remove-failed": "Couldn't remove member",

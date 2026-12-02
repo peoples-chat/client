@@ -33,7 +33,9 @@ export interface Person {
 }
 
 export type Resolution =
-  | { type: "resolving" | "noProfile" | "failed" | "invalid" | "excluded" }
+  | { type: "resolving" | "noProfile" | "failed" | "invalid" }
+  /** Named, but one of those who are never offered. */
+  | { type: "excluded"; accountIdHex: string }
   | { type: "resolved"; person: Person; verified: boolean };
 
 export interface UserSearch {
@@ -232,7 +234,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
       const profile = fetched.get(id) ?? (cached?.accountIdHex === id ? cached : null);
       const declared = profile?.profile?.nip05 ?? known?.profile?.nip05;
       resolution = excludedAccountIds.some((excluded) => same(excluded, id))
-        ? { type: "excluded" }
+        ? { type: "excluded", accountIdHex: id }
         : {
             type: "resolved",
             person: {

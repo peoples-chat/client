@@ -228,6 +228,10 @@ export const groups = (({ accounts, runtime, subscriptions, groups: state }: Fak
         const answer = (invite: InviteMembersResult, after: FakeGroup) =>
           ok({ invite, ...snapshotOf(after, accountIdHex, localIds()) });
         if (members.length === 0) return answer({ summary: null, memberOutcomes }, group);
+        // As MDK: who is in the group already has no device to add.
+        if (members.every((id) => group.memberIds.includes(id))) {
+          return refused({ code: "Runtime", details: "other: the invite adds no device: each one is already in the group" });
+        }
         const after = state.change(accountIdHex, group.groupIdHex, {
           memberIds: [...new Set([...group.memberIds, ...members])],
           adminIds: [...new Set([...group.adminIds, ...initialAdmins.filter((id) => members.includes(id))])],

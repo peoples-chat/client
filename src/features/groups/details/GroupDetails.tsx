@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift (groupIdentitySection,
-// sharedMediaSection, showMediaLibrary, settingsSection with its Notifications row, membersSection,
+// sharedMediaSection, showMediaLibrary, settingsSection with its Notifications row, membersSection with Add People and
+// the AddMembersSheet it presents,
 // technicalDetailsSection, destructiveActionRows, swipeActions, confirmations), drawn as
 // m-group-details and the details column of d-group
 // A group's details beside or over its conversation.
@@ -33,6 +34,7 @@ import { normalizedName } from "../new/rules";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { useNicknames } from "../../profile/nicknames";
 import { LeaveSection } from "../lifecycle/LeaveSection";
+import { AddMembersSheet } from "./AddMembersSheet";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
 import "./details.css";
 import { ModerationSection } from "../../safety/GroupReports";
@@ -40,7 +42,9 @@ import { EditGroupSheet } from "./EditGroupSheet";
 import {
   actionStateOf,
   canEditGroup,
+  canInviteMembers,
   canSelfDemote,
+  excludedInviteAccountIds,
   filteredMembers,
   type MemberAction,
   memberActions,
@@ -97,6 +101,7 @@ interface LibraryLinks {
 
 type Dialog =
   | { type: "edit" }
+  | { type: "add" }
   | { type: "timer" }
   | { type: "remove"; member: GroupMemberDetails }
   | { type: "selfDemote" };
@@ -214,6 +219,7 @@ function Loaded({
       <Members
         snapshot={snapshot}
         busy={busy}
+        onAdd={canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
         onAction={(member, action) => {
           if (action === "remove") setDialog({ type: "remove", member });
           else if (action === "selfDemote") setDialog({ type: "selfDemote" });
@@ -238,7 +244,7 @@ function Loaded({
       <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
       <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />
 
-      {model.actionError !== null && dialog?.type !== "edit" && (
+      {model.actionError !== null && dialog?.type !== "edit" && dialog?.type !== "add" && (
         <p className="group-details-error" role="alert" data-testid="group-details-error">
           <Icon name="info" size={20} />
           <span>{model.actionError}</span>
@@ -252,6 +258,16 @@ function Loaded({
           busy={busy}
           error={model.actionError}
           onSave={model.saveInfo}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.type === "add" && (
+        <AddMembersSheet
+          scopeId={scope.scopeId}
+          selfIdHex={scope.accountIdHex}
+          excluded={excludedInviteAccountIds(scope.accountIdHex, members)}
+          error={model.actionError}
+          onInvite={model.invite}
           onClose={() => setDialog(null)}
         />
       )}
@@ -292,10 +308,13 @@ const shortId = (hex: string) => (hex.length > 16 ? `${hex.slice(0, 8)}…${hex.
 function Members({
   snapshot,
   busy,
+  onAdd,
   onAction,
 }: {
   snapshot: GroupConversationSnapshot;
   busy: boolean;
+  /** Null for who may not add anybody. */
+  onAdd: (() => void) | null;
   onAction: (member: GroupMemberDetails, action: MemberAction) => void;
 }) {
   const t = useT();
@@ -356,6 +375,16 @@ function Members({
           icon="chevron-down"
           onClick={() => setExpanded(true)}
           data-testid="members-see-all"
+        />
+      )}
+      {onAdd && (
+        <ListRow
+          icon="user-plus"
+          iconTone="accent"
+          label={t("groupDetails.add-members")}
+          disabled={busy}
+          onClick={onAdd}
+          data-testid="group-details-add-members"
         />
       )}
       {!management.canInvite && <p className="group-details-note">{t("groupDetails.admins-only")}</p>}

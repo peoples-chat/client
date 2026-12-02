@@ -165,6 +165,8 @@ describe("members and admins", () => {
     expect(invited.invite.summary?.acceptDisposition).toBe("published");
     expect(invited.invite.memberOutcomes.map(({ status }) => status)).toEqual(["selected", "missingKeyPackage", "selected"]);
     expect(invited.details.group.admins).toEqual([ava.accountIdHex, bo.accountIdHex]);
+    // Who is in it already has no device to add: refused, as MDK does.
+    expect(await commands.inviteMembers(scopeId, group, [bo.npub], [])).toMatchObject(refusal("Runtime"));
 
     expect(await commands.promoteAdmin(scopeId, group, bo.npub)).toMatchObject(refusal("AlreadyAdmin"));
     expect(await commands.promoteAdmin(scopeId, group, dani.npub)).toMatchObject(refusal("MemberNotInGroup"));
