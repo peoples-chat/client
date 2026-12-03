@@ -558,6 +558,29 @@ test("a message that was not sent is tried again or discarded", async ({ page },
   await expect(row(page, "Refused")).toHaveCount(0);
 });
 
+// whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (discardDurableFailedSend, `.notFailedSend`): delivered
+// meanwhile, the Delete stays the delete for the user only that it was, without a warning.
+test("a message delivered before its Delete is deleted for the user only", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.fake.failNextSend();
+    window.fake.commands.discardFailedSend = async () => ({
+      status: "ok",
+      data: { outcome: "notFailedSend", mediaCiphertextSha256: [], erasurePending: false },
+    });
+  });
+  await page.getByTestId("composer-text").fill("Refused");
+  await page.getByTestId("composer-text").press("Enter");
+  await expect(row(page, "Refused").getByTestId("failed-notice")).toBeVisible();
+  await openMenu(page, row(page, "Refused"));
+  await item(page, "delete").click();
+  await page.getByTestId("failed-discard").click();
+  await expect(row(page, "Refused")).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toHaveCount(0);
+  // Here only: nothing was deleted for the others.
+  await expect.poll(() => page.evaluate(() => window.fake.calls("deleteMessage").length)).toBe(0);
+});
+
 test("a chat that was left has only what needs no sending", async ({ page }, testInfo) => {
   await open(page, "", "Running group");
   await openMenu(page, rows(page).first());

@@ -126,6 +126,15 @@ export const systemSettings = {
   "remote-gifs": "Automatically Load Remote GIFs",
   "remote-gifs-footer":
     "Loading GIFs shares your IP address and the requested GIF with GIPHY. When off, tap a GIF to load it.",
+  "sent-media": "Sent Media",
+  "sent-media-quality": "Sent Media Quality",
+  "sent-media-footer": "Set the quality of photos and voice notes you send.",
+  "sent-media-choices": "Photos and Voice Notes",
+  "quality-standard": "Standard",
+  "quality-standard-hint": "Smaller files, less data",
+  "quality-high": "High",
+  "quality-high-hint": "Higher quality, larger files",
+  "quality-footer": "Identifying photo metadata, including location, is removed at both quality levels. Videos are sent unchanged.",
 
   // Manage storage
   "manage-storage": "Manage Storage",

@@ -125,6 +125,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 115 | Left out | Downloads per message, emoji reaction pictures, transcript export, default timer | Not built | 964 |
 | 116 | Left out | Uploading while typing, loading media ahead of the scroll | Not built: Send uploads; tiles load when seen | 964 |
 | 117 | Left out | Back-end commands no screen uses | Listed in `contract.test.ts` | 964 |
+| 118 | Conversation | Retry of a failed send without catching up first | Retry at once; no account catch-up command yet | 962 |
 
 ---
 
@@ -995,3 +996,10 @@ file or in `docs/plan.md` before.
 - **Design:** not drawn.
 - **Question for Brian:** which of (a) should become tasks? (b) and (c) stay in the back end unused unless you say otherwise.
 - **Where:** #964; review F13.
+
+### 118. Retry of a failed send without catching up first
+- **Built:** Retry on a failed message re-drives it at once, after the back end reports it is running. Delete on a message that has been delivered meanwhile deletes it for the user only, as iOS does.
+- **White Noise:** iOS first pumps the account workers (`durableRetryOperations.catchUp`, `ConversationViewModel.swift`), because a retry usually follows a network change.
+- **Design:** not drawn.
+- **Question for Brian:** none yet: the back end has no catch-up command. When #933 adds one, `retrySend` and the composer's retry call it first.
+- **Where:** #962, `src/features/conversation/composer/failedSend.ts`.

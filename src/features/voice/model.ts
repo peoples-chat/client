@@ -5,22 +5,20 @@
 // WorkspaceState+Media.swift (toggleVoiceRecording, finishVoiceRecording)
 // A recording becomes the draft's voice note: it takes the place of an earlier one and of the text, and is sent at once when the
 // hold ended it and nothing else changed the composer meanwhile.
-import type { Backend, DraftAttachmentStaging, SelectedMessageDraft, SelectedMessageDraftAttachment } from "../../backend/backend";
-import { unwrap } from "../../backend/call";
+import type { Backend, DraftAttachmentStaging, SelectedMessageDraft } from "../../backend/backend";
 import { bytesSource, stageAttachment } from "../../backend/uploads";
 import { attachmentRefusalText } from "../../i18n/attachmentRefusal";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
-import type { AttachModel } from "../conversation/attach/model";
+import { type AttachModel, clearedForAudio, draftsKept, isAudio } from "../conversation/attach/model";
 import type { ComposerModel } from "../conversation/composer/model";
-import { kindOf } from "../media/rules";
+import { sendQuality } from "../media/quality";
 import type { RecordingFailure, VoiceRecording } from "./recorder";
 
 /** As White Noise's picker: ten attachments in a message. */
 export const maxAttachmentCount = 10;
 
-export const isAudio = ({ mediaType, fileName }: Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">) =>
-  kindOf(mediaType, fileName) === "audio";
+export { draftsKept, isAudio };
 
 /** What the composer had when a hold began: its text, its attachments and what it answers. */
 export interface ComposerSnapshot {
@@ -40,10 +38,6 @@ const sameSnapshot = (a: ComposerSnapshot, b: ComposerSnapshot) =>
 /** A finished hold sends its recording, unless it edits a message or something else changed the composer meanwhile. */
 export const sendsOnFinish = (isEditing: boolean, atHoldStart: ComposerSnapshot | null, now: ComposerSnapshot) =>
   !isEditing && atHoldStart !== null && sameSnapshot(atHoldStart, now);
-
-/** The draft's attachments that stay beside a new voice note: no other sound. */
-export const draftsKept = <T extends Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">>(drafts: readonly T[]) =>
-  drafts.filter((draft) => !isAudio(draft));
 
 /** "voice-<seconds>.m4a", as the recorder names its file. */
 export function voiceFileName(mediaType: string, now = Date.now()): string {
@@ -102,7 +96,7 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
       const atHoldStart = baseline;
       baseline = null;
       const sends = sendsWhenReady && sendsOnFinish(isEditing, atHoldStart, snapshotOf(composer));
-      const kept = draftsKept(composer.state().attachments);
+      const kept = draftsKept(composer.state().attachments, true);
       if (kept.length >= maxAttachmentCount) {
         toasts.warning({ title: t("attach.limit-reached", { count: maxAttachmentCount }) });
         return false;
@@ -114,26 +108,14 @@ export function createVoice({ backend, scopeId, composer, attach }: VoiceOptions
       composer.setText("");
       try {
         const outcome = await composer.changeDraft(async (current) => {
-          let draft: SelectedMessageDraft = current;
-          const earlier = (current.draft?.mediaAttachments ?? []).filter(isAudio);
-          if (earlier.length > 0 || (current.draft?.content ?? "") !== "") {
-            draft = await unwrap(
-              backend.commands.saveMessageDraftInputsIfRevision(
-                scopeId,
-                current.revision,
-                "",
-                current.draft?.replyToMessageIdHex ?? null,
-                earlier.map(({ id }) => ({ type: "removed" as const, id })),
-              ),
-            );
-            for (const { id } of earlier) recorded.delete(id);
-          }
+          const { draft, removed } = await clearedForAudio(backend, scopeId, current);
+          for (const id of removed) recorded.delete(id);
           const request = {
             attachmentId,
             source: await bytesSource(recording.blob),
             fileName: voiceFileName(recording.mediaType),
             mediaType: recording.mediaType,
-            quality: "standard" as const,
+            quality: sendQuality(),
             voice: true,
             durationSeconds: recording.durationSeconds,
             waveformSamples: recording.waveformSamples,

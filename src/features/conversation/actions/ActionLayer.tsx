@@ -20,7 +20,14 @@ export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderM
   const close = () => showSheet(null);
   switch (sheet?.type) {
     case "failed":
-      return <FailedSendDialog composing={options.composing} messageIdHex={sheet.messageIdHex} onClose={close} />;
+      return (
+        <FailedSendDialog
+          composing={options.composing}
+          messageIdHex={sheet.messageIdHex}
+          deleteForMe={(id) => void acting.model.deleteForMe(id)}
+          onClose={close}
+        />
+      );
     case "history":
       return <EditHistorySheet acting={acting} messageIdHex={sheet.messageIdHex} editCount={sheet.editCount} onClose={close} />;
     case "reactions":

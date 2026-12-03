@@ -305,7 +305,9 @@ test("a message relays refused shows as sending while it is tried again, and as 
   await expect(last).toContainText("Refused");
 });
 
-test("a message that is no failed one any more is not deleted, which is said", async ({ page }, testInfo) => {
+// whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (discardDurableFailedSend): the Delete stays a delete for
+// the user only. That it hides the row is in actions.spec.ts, where the action model is.
+test("a message that is no failed one any more is deleted for the user only, without a warning", async ({ page }) => {
   await open(page);
   await ready(page);
   await page.evaluate(() => {
@@ -319,10 +321,8 @@ test("a message that is no failed one any more is not deleted, which is said", a
   await text(page).press("Enter");
   await page.getByTestId("failed").click();
   await page.getByTestId("failed-discard").click();
-  await expect(page.getByText("This message isn’t waiting to be sent any more, so it wasn’t deleted.")).toBeVisible();
-  await expect(bubbles(page).last()).toContainText("Refused");
-  await fits(page);
-  await shot(page, "not-deleted", testInfo);
+  await expect.poll(() => page.evaluate(() => window.deletedForMe.length)).toBe(1);
+  await expect(page.getByTestId("toast")).toHaveCount(0);
 });
 
 test("sending leads back to the end", async ({ page }) => {

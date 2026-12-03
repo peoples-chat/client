@@ -2,14 +2,13 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/VoiceRecordingMicrophone.swift (asking for the
 // microphone, starting a take, its meter and its clock) and VoiceAudioSession.swift (letting go of the microphone afterwards)
 // The web view's microphone: `getUserMedia` and `MediaRecorder`, with an analyser for the level.
+import { sendQuality, voiceBitrate } from "../media/quality";
 import { decibelsOf } from "./rules";
 import { type Microphone, RecordingFailure, type Take } from "./recorder";
 
 /** What is recorded, best first: AAC in MP4 is what White Noise sends (`voice-….m4a`) and what every app can play. */
 const preferredTypes = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
 
-/** 64 kbit/s, as White Noise records at its standard quality (`MediaQuality.audioBitrateBps`). */
-export const voiceBitrate = 64_000;
 
 /** The type this web view records, or null when it cannot record. */
 export function recordingType(): string | null {
@@ -37,7 +36,8 @@ export const webMicrophone: Microphone = {
     const release = () => stream.getTracks().forEach((track) => track.stop());
     let recorder: MediaRecorder;
     try {
-      recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: voiceBitrate });
+      // At the bitrate of the Sent Media Quality, as White Noise records (`MediaQuality.audioBitrateBps`).
+      recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: voiceBitrate(sendQuality()) });
     } catch {
       release();
       throw new RecordingFailure("startFailed");

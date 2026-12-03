@@ -85,6 +85,7 @@ export const shared: Shared = {
   "systemSettings.type-image": ["fr"],
   "systemSettings.type-audio": ["de","es","fr","it"],
   "systemSettings.type-video": ["de","es"],
+  "systemSettings.quality-standard": ["de","fr","it"],
   "systemSettings.cache": ["de","fr","it","pt"],
   "systemSettings.chats": ["de","es"],
   "systemSettings.kind-image": ["fr"],

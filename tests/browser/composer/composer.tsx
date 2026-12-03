@@ -31,6 +31,8 @@ declare global {
   interface Window {
     /** The ids of the messages on the screen. */
     shownIds: string[];
+    /** What Delete hid for the user only: the action model that does it is not in this stand-in. */
+    deletedForMe: string[];
   }
 }
 
@@ -69,6 +71,7 @@ const chats = seedChats(self);
 const groupIdHex = chats.find(({ row }) => row.title === title)?.row.groupIdHex ?? "";
 window.fake = backend;
 window.group = groupIdHex;
+window.deletedForMe = [];
 
 function Bubble({
   row: { message, cluster, identities },
@@ -142,7 +145,14 @@ function Pane({ scopeId }: { scopeId: string }) {
         trailing={columns === 2 ? <>{button("smile", "Emoji and stickers")}{button("mic", "Record a voice message")}</> : undefined}
         idle={<>{button("camera", "Take a photo")}{button("mic", "Record a voice message")}</>}
       />
-      {failed !== null && <FailedSendDialog composing={composing} messageIdHex={failed} onClose={() => setFailed(null)} />}
+      {failed !== null && (
+        <FailedSendDialog
+          composing={composing}
+          messageIdHex={failed}
+          deleteForMe={(id) => window.deletedForMe.push(id)}
+          onClose={() => setFailed(null)}
+        />
+      )}
     </>
   );
 }

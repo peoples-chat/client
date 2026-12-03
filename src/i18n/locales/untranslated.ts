@@ -73,7 +73,6 @@ export const untranslated: Missing = {
   "chats.updating": "all",
   "composer.collapse": "all",
   "composer.mentions": "all",
-  "composer.not-failed": "all",
   "desktop.page": "all",
   "desktop.unavailable": "all",
   "desktop.startup": "all",

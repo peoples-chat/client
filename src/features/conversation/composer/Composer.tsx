@@ -425,10 +425,13 @@ function Conflict({ composing: { model } }: { composing: ComposerSource }) {
 export function FailedSendDialog({
   composing,
   messageIdHex,
+  deleteForMe,
   onClose,
 }: {
   composing: Composing;
   messageIdHex: string;
+  /** What Delete does when the message turns out to be no failed send any more. */
+  deleteForMe: (messageIdHex: string) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -436,13 +439,14 @@ export function FailedSendDialog({
     onClose();
     void action(messageIdHex);
   };
+  const discard = (id: string) => composing.discard(id, deleteForMe);
   return (
     <Dialog title={t("composer.failed-title")} onClose={onClose} data-testid="failed-send">
       <div className="composer-dialog">
         <Button size="standard" data-autofocus data-testid="failed-retry" onClick={act(composing.retry)}>
           {t("composer.failed-try-again")}
         </Button>
-        <Button size="standard" emphasis="danger" data-testid="failed-discard" onClick={act(composing.discard)}>
+        <Button size="standard" emphasis="danger" data-testid="failed-discard" onClick={act(discard)}>
           {t("composer.failed-delete")}
         </Button>
         <Button size="standard" emphasis="secondary" data-testid="failed-cancel" onClick={onClose}>

@@ -28,7 +28,8 @@ export interface Composing {
   onVisible: (messageIds: string[]) => void;
   /** A message whose `sendStatus` is `failed`, by its id in `open`. */
   retry: (messageIdHex: string) => Promise<void>;
-  discard: (messageIdHex: string) => Promise<void>;
+  /** `deleteForMe` hides it here when it turns out to be no failed send any more. */
+  discard: (messageIdHex: string, deleteForMe: (messageIdHex: string) => void) => Promise<void>;
 }
 
 const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub);
@@ -102,7 +103,7 @@ export function useComposer({
     open: shown,
     onVisible,
     retry: (id) => retrySend(place, id),
-    discard: (id) => discardSend(place, id),
+    discard: (id, deleteForMe) => discardSend(place, id, deleteForMe),
   };
 }
 

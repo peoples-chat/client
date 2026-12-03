@@ -23,7 +23,6 @@ export const composer = {
   left: "You left the group",
   mentions: "People to mention",
   message: "Message",
-  "not-failed": "This message isn’t waiting to be sent any more, so it wasn’t deleted.",
   overage: { one: "{count} character over", other: "{count} characters over" },
   reply: "Reply",
   "replying-to": "Replying to {name}",

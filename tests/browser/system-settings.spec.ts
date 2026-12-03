@@ -300,6 +300,41 @@ test.describe("chats and storage", () => {
     expect(await page.evaluate(() => localStorage.getItem("media.automaticallyLoadRemoteGIFs"))).toBe("true");
   });
 
+  // whitenoise-ios/whitenoise-ios/Settings/DataAndStorageView.swift (Sent Media, SentMediaQualityView)
+  test("the Sent Media Quality: Standard until High is chosen, kept on the device", async ({ page }, testInfo) => {
+    const evidence = (name: string) =>
+      page.screenshot({ path: `evidence/962/${name}-${testInfo.project.name}.png`, animations: "disabled", fullPage: true });
+    await openPage(page, testInfo, "storage");
+    const row = page.getByTestId("sent-media-quality");
+    await expect(page.getByTestId("sent-media")).toContainText("Set the quality of photos and voice notes you send.");
+    await expect(row).toContainText("Sent Media Quality");
+    await expect(row).toContainText("Standard");
+    await row.scrollIntoViewIfNeeded();
+    await fits(page);
+    await evidence("storage-sent-media");
+
+    await row.click();
+    const choices = page.getByTestId("sent-media-qualities");
+    await expect(choices.getByRole("radio", { name: /Standard/ })).toHaveAttribute("aria-checked", "true");
+    await expect(choices).toContainText("Smaller files, less data");
+    await expect(choices).toContainText("Higher quality, larger files");
+    await expect(choices).toContainText(
+      "Identifying photo metadata, including location, is removed at both quality levels. Videos are sent unchanged.",
+    );
+    await choices.getByRole("radio", { name: /High/ }).click();
+    // Saved at once, and the list stays open with the tick on the choice.
+    await expect(choices.getByRole("radio", { name: /High/ })).toHaveAttribute("aria-checked", "true");
+    expect(await page.evaluate(() => localStorage.getItem("media.sendQuality"))).toBe("high");
+    await fits(page);
+    await evidence("sent-media-quality");
+    await page.keyboard.press("Escape");
+    await expect(row).toContainText("High");
+
+    await page.reload();
+    await openPage(page, testInfo, "storage");
+    await expect(page.getByTestId("sent-media-quality")).toContainText("High");
+  });
+
   test("manage storage: figures, chats, a chat, the largest, removing", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "storage", "storage");
     await page.getByTestId("manage-storage-row").click();

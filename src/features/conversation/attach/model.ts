@@ -2,14 +2,23 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (PendingMediaDraftStrip: what is staged, the
 // refused files beside it, the upload states), whitenoise-mac/whitenoise-mac/Core/AttachmentRejection.swift,
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (submitMedia, recoverSubmission) and
-// MediaComposerViews.swift (PhotoLibraryPickerView: one at a time, in the order picked; the first error beside the rest)
+// MediaComposerViews.swift (PhotoLibraryPickerView: one at a time, in the order picked; the first error beside the rest),
+// ConversationView.swift (appendMediaDraft, addFileAttachments: new sound replaces the earlier sound and the text),
+// MessageMediaAttachment.swift (MediaDraftProcessor.draftsKept; the quality from MediaQualityStore)
 // The attachments of one conversation's draft: adding them, refusing them, removing them, and sending them with the text.
-import type { Backend, DraftAttachmentStaging, MediaUploadLimits, SelectedMessageDraft } from "../../../backend/backend";
+import type {
+  Backend,
+  DraftAttachmentStaging,
+  MediaUploadLimits,
+  SelectedMessageDraft,
+  SelectedMessageDraftAttachment,
+} from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { bytesSource, sendDraftWithAttachments, stageAttachment, type Transfer } from "../../../backend/uploads";
 import { attachmentRefusalText } from "../../../i18n/attachmentRefusal";
 import { presentError, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
+import { sendQuality } from "../../media/quality";
 import { kindOf, type MediaKind } from "../../media/rules";
 import { isPicked, type PickedFile, releasePicked } from "../../share/pickMedia";
 import { type ComposerModel, newToken } from "../composer/model";
@@ -63,6 +72,38 @@ export function nameOf(file: Pick<File, "name" | "type">, origin: Origin): strin
   if (file.name.trim() === "") return null;
   if (origin === "pasted" && file.type.startsWith("image/") && /^image\.(png|jpe?g|gif|webp|tiff?|bmp)$/i.test(file.name)) return null;
   return file.name;
+}
+
+export const isAudio = ({ mediaType, fileName }: Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">) =>
+  kindOf(mediaType, fileName) === "audio";
+
+/** The draft's attachments that stay beside a new one: new sound takes the place of the earlier sound (`draftsKept`). */
+export const draftsKept = <T extends Pick<SelectedMessageDraftAttachment, "mediaType" | "fileName">>(
+  drafts: readonly T[],
+  addingAudio: boolean,
+): readonly T[] => (addingAudio ? drafts.filter((draft) => !isAudio(draft)) : drafts);
+
+/**
+ * Before sound goes into the draft, from the recorder or as a file: the earlier sound and the text leave it, as White Noise's
+ * `appendMediaDraft` has it. Answers the draft, and the attachments taken out.
+ */
+export async function clearedForAudio(
+  backend: Backend,
+  scopeId: string,
+  current: SelectedMessageDraft,
+): Promise<{ draft: SelectedMessageDraft; removed: string[] }> {
+  const removed = (current.draft?.mediaAttachments ?? []).filter(isAudio).map(({ id }) => id);
+  if (removed.length === 0 && (current.draft?.content ?? "") === "") return { draft: current, removed };
+  const draft = await unwrap(
+    backend.commands.saveMessageDraftInputsIfRevision(
+      scopeId,
+      current.revision,
+      "",
+      current.draft?.replyToMessageIdHex ?? null,
+      removed.map((id) => ({ type: "removed" as const, id })),
+    ),
+  );
+  return { draft, removed };
 }
 
 export interface AttachOptions {
@@ -120,23 +161,25 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
     try {
       const outcome = await composer.changeDraft(async (current) => {
         if (withdrawn.has(item.id)) return { draft: current, value: { type: "cancelled" } as DraftAttachmentStaging };
+        // Sound takes the place of the earlier sound and of the text, whatever it comes from.
+        const draft = item.kind === "audio" ? (await clearedForAudio(backend, scopeId, current)).draft : current;
         const request = {
           attachmentId: crypto.randomUUID(),
           // The photo picker's copy and the open panel's file go by the back end's handle; MDK copies them.
           source: await sourceOf(file),
           fileName: name,
           mediaType: file.type || null,
-          quality: "standard" as const,
+          quality: sendQuality(),
           voice: false,
           durationSeconds: null,
           waveformSamples: [],
         };
-        const transfer = stageAttachment(backend, scopeId, current.revision, request, ({ fraction }) =>
+        const transfer = stageAttachment(backend, scopeId, draft.revision, request, ({ fraction }) =>
           changeStaging(item.id, { progress: fraction }),
         );
         transfers.set(item.id, transfer);
         const answer: DraftAttachmentStaging = await transfer.done;
-        return { draft: answer.type === "staged" ? (answer.draft as SelectedMessageDraft) : current, value: answer };
+        return { draft: answer.type === "staged" ? (answer.draft as SelectedMessageDraft) : draft, value: answer };
       });
       if (outcome.type === "refused") {
         set({ rejections: [...state.rejections, rejected(name, file.type, { type: "other", text: attachmentRefusalText(outcome.refusal) })] });
@@ -175,8 +218,10 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
         type: file.type,
         size: file.size,
       }));
-      const adding = state.staging.map(({ cost }) => cost);
-      const existing = composer.state().attachments.map(({ plaintextSize }) => plaintextSize);
+      // New sound is measured beside what stays: not the sound it replaces.
+      const addingAudio = candidates.some(({ name, type }) => name !== null && kindOf(type, name) === "audio");
+      const adding = state.staging.filter(({ kind }) => !addingAudio || kind !== "audio").map(({ cost }) => cost);
+      const existing = draftsKept(composer.state().attachments, addingAudio).map(({ plaintextSize }) => plaintextSize);
       // Files from the picker and the open panel are not carried by the web view.
       const inlineOnly = !files.every(outsideThePage);
       const admission = admit(candidates, { limits: known, existing, adding, inlineOnly });
@@ -194,6 +239,8 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
         return [file, { id: crypto.randomUUID(), name: candidate.name, kind, progress: null, cost }];
       });
       set({ rejections, staging: [...state.staging, ...items.map(([, item]) => item)], uploadFailed: false });
+      // Sound goes alone: the text goes, as for a voice note.
+      if (items.some(([, item]) => item.kind === "audio")) composer.setText("");
       await Promise.all(items.map(([file, item]) => stage(file, origin, item)));
     },
 

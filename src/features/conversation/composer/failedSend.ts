@@ -24,7 +24,11 @@ interface Place {
   canSend: () => boolean;
 }
 
-/** Tries once more to deliver a message. MDK keeps one it has: its text is not sent again. */
+/**
+ * Tries once more to deliver a message. MDK keeps one it has: its text is not sent again. White Noise first pumps the account
+ * workers (`durableRetryOperations.catchUp`), as a retry usually follows a network change; the back end has no command for that
+ * yet (#933), so it is left out here (docs/ui-decisions.md).
+ */
 export async function retrySend(place: Place, messageIdHex: string): Promise<void> {
   const { model, canSend } = place;
   const pending = pendingIdOf(messageIdHex);
@@ -95,8 +99,15 @@ async function deliver(place: Place, messageIdHex: string): Promise<boolean> {
   return false;
 }
 
-/** Removes a message that was not sent, here only: nobody received it. */
-export async function discardSend({ backend, scopeId, groupIdHex, model }: Place, messageIdHex: string) {
+/**
+ * Removes a message that was not sent, here only: nobody received it. When it is no failed send any more (it may have been
+ * delivered since), the user's Delete stays what it was before: a delete for the user only (`deleteForMe`).
+ */
+export async function discardSend(
+  { backend, scopeId, groupIdHex, model }: Place,
+  messageIdHex: string,
+  deleteForMe: (messageIdHex: string) => void,
+) {
   const pending = pendingIdOf(messageIdHex);
   if (pending !== null) return model.discard(pending);
   if (model.state().deliveries.get(messageIdHex) === "sending") {
@@ -106,8 +117,7 @@ export async function discardSend({ backend, scopeId, groupIdHex, model }: Place
   try {
     const { outcome } = await unwrap(backend.commands.discardFailedSend(scopeId, groupIdHex, messageIdHex));
     if (outcome === "stillSending") toasts.warning({ title: t("composer.still-sending") });
-    // It may have been delivered since. Its menu deletes it, for the user or for everyone.
-    if (outcome === "notFailedSend") toasts.warning({ title: t("composer.not-failed") });
+    if (outcome === "notFailedSend") deleteForMe(messageIdHex);
   } catch (error) {
     toasts.error(presentError(t("composer.discard-failed"), error));
   }

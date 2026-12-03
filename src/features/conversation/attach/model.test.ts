@@ -8,6 +8,7 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backen
 import { FAKE_TRANSFER_STEP_MS } from "../../../backend/fake/areas/media_write";
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
+import { qualityKey, setSendQuality } from "../../media/quality";
 import { createComposer, saveDelay } from "../composer/model";
 import { maxMessageLength } from "../composer/sizeLimit";
 import { createAttachments } from "./model";
@@ -42,6 +43,7 @@ async function open(title = "Weekend trip", before?: (backend: FakeBackend) => v
 
 const photo = () => new File(["pretend this is a photo"], "Holiday.png", { type: "image/png" });
 const pdf = (name = "Plan.pdf") => new File(["%PDF-1.4"], name, { type: "application/pdf" });
+const sound = (name: string, type = "audio/mpeg") => new File(["ID3 pretend this is sound"], name, { type });
 
 describe("adding", () => {
   test("puts the files into the draft in the order they came, each shown while it is on its way", async () => {
@@ -112,6 +114,74 @@ describe("adding", () => {
       "You can send up to 10 attachments at once",
       "You can send up to 10 attachments at once",
     ]);
+  });
+
+  // whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (appendMediaDraft, addFileAttachments): one path for every
+  // source. New sound takes the place of the earlier sound and of the text.
+  test("a sound file takes the place of earlier sound and of the text, and keeps the rest", async () => {
+    const { attach, composer, draft } = await open();
+    composer.setText("Listen to this");
+    const first = attach.add([photo(), sound("First.mp3")], "picked");
+    await settle();
+    await first;
+    expect(composer.state().text).toBe("");
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "First.mp3"]);
+    composer.setText("And this");
+    const second = attach.add([sound("Second.m4a", "audio/mp4")], "dropped");
+    await settle();
+    await second;
+    expect(composer.state().text).toBe("");
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Second.m4a"]);
+    expect((await draft())?.content).toBe("");
+    expect((await draft())?.mediaAttachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Second.m4a"]);
+    expect(composer.state().conflicted).toBe(false);
+  });
+
+  test("other files keep the sound and the text", async () => {
+    const { attach, composer } = await open();
+    const first = attach.add([sound("First.mp3")], "picked");
+    await settle();
+    await first;
+    composer.setText("A caption");
+    const more = attach.add([pdf()], "picked");
+    await settle();
+    await more;
+    expect(composer.state().text).toBe("A caption");
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["First.mp3", "Plan.pdf"]);
+  });
+
+  test("a sound file beside nine others and earlier sound still fits: the earlier sound goes", async () => {
+    const { attach, composer } = await open();
+    const ten = attach.add([...Array.from({ length: 9 }, (_, index) => pdf(`${index}.pdf`)), sound("First.mp3")], "picked");
+    await settle(80);
+    await ten;
+    expect(composer.state().attachments).toHaveLength(10);
+    const replacing = attach.add([sound("Second.mp3")], "picked");
+    await settle();
+    await replacing;
+    expect(attach.state().rejections).toEqual([]);
+    expect(composer.state().attachments).toHaveLength(10);
+    expect(composer.state().attachments.at(-1)?.fileName).toBe("Second.mp3");
+    expect(composer.state().attachments.some(({ fileName }) => fileName === "First.mp3")).toBe(false);
+  });
+
+  // whitenoise-ios/whitenoise-ios/Conversation/MessageMediaAttachment.swift: `MediaQualityStore.quality()` when a file is prepared.
+  test("goes at the Sent Media Quality chosen on this device", async () => {
+    const { attach, backend } = await open();
+    const quality = () => (backend.calls("stageDraftAttachment").at(-1)?.[2] as { quality: string }).quality;
+    const standard = attach.add([photo()], "picked");
+    await settle();
+    await standard;
+    expect(quality()).toBe("standard");
+    setSendQuality("high");
+    try {
+      const high = attach.add([pdf()], "picked");
+      await settle();
+      await high;
+      expect(quality()).toBe("high");
+    } finally {
+      localStorage.removeItem(qualityKey);
+    }
   });
 
   test("names a pasted picture as such", async () => {

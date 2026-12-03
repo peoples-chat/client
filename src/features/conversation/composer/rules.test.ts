@@ -167,8 +167,10 @@ describe("a message MDK could not deliver", () => {
     expect(status()).toBe("sending");
     await retrySend(place, id);
     expect(backend.calls("retryGroupConvergence")).toHaveLength(1);
-    await discardSend(place, id);
+    const deleteForMe = vi.fn();
+    await discardSend(place, id, deleteForMe);
     expect(backend.calls("discardFailedSend")).toEqual([]);
+    expect(deleteForMe).not.toHaveBeenCalled();
     expect(toasts.active()?.title).toBe("This message is still sending. Try again in a moment.");
     await pass(deliveryDelay * deliveryAttempts);
     await retried;
@@ -249,19 +251,32 @@ describe("a message MDK could not deliver", () => {
 
   test("is discarded, unless it may still go out", async () => {
     const { place, backend, messages, id } = await failed();
+    const deleteForMe = vi.fn();
     backend.holdDiscards(true);
-    await discardSend(place, id);
+    await discardSend(place, id, deleteForMe);
     expect(toasts.active()?.title).toBe("This message is still sending. Try again in a moment.");
     expect(messages().at(-1)?.timeline.messageIdHex).toBe(id);
     backend.holdDiscards(false);
-    await discardSend(place, id);
+    toasts.dismiss();
+    await discardSend(place, id, deleteForMe);
     await pass();
     expect(messages().map(({ timeline }) => timeline.messageIdHex)).not.toContain(id);
-    // It is no failed send any more: that is said, and nothing is deleted.
-    await discardSend(place, id);
-    expect(toasts.active()?.title).toBe("This message isn’t waiting to be sent any more, so it wasn’t deleted.");
+    expect(deleteForMe).not.toHaveBeenCalled();
+    expect(toasts.active()).toBeNull();
     backend.fail("discardFailedSend", { code: "AccountWorkerBusy" });
-    await discardSend(place, id);
+    await discardSend(place, id, deleteForMe);
     expect(toasts.active()?.title).toBe("Couldn’t delete message");
+    expect(deleteForMe).not.toHaveBeenCalled();
+  });
+
+  test("that was delivered meanwhile is deleted for the user, as the Delete asked, without a warning", async () => {
+    const { place, messages, id } = await failed();
+    // Delivered since: MDK's row is no failed send any more.
+    const row = messages().at(-1);
+    if (row) Object.assign(row.timeline, { sourceMessageIdHex: id, invalidationStatus: null });
+    const deleteForMe = vi.fn();
+    await discardSend(place, id, deleteForMe);
+    expect(deleteForMe).toHaveBeenCalledWith(id);
+    expect(toasts.active()).toBeNull();
   });
 });

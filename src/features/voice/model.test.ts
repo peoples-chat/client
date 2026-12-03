@@ -10,6 +10,7 @@ import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { createAttachments } from "../conversation/attach/model";
 import { createComposer } from "../conversation/composer/model";
+import { qualityKey, setSendQuality } from "../media/quality";
 import { spokenWav } from "./fixtures";
 import { createVoice, draftsKept, recordingFailureText, sendsOnFinish, voiceFileName } from "./model";
 import { RecordingFailure, type VoiceRecording } from "./recorder";
@@ -56,9 +57,11 @@ describe("the rules", () => {
     expect(sendsOnFinish(false, before, { ...before, replyTo: "ab" })).toBe(false);
   });
 
-  test("a new voice note takes the place of other sound, and of nothing else", () => {
+  test("new sound takes the place of other sound, and of nothing else; anything else keeps everything", () => {
     const of = (fileName: string, mediaType: string) => ({ fileName, mediaType });
-    expect(draftsKept([of("a.m4a", "audio/mp4"), of("b.jpg", "image/jpeg"), of("c.mp3", "audio/mpeg")])).toEqual([of("b.jpg", "image/jpeg")]);
+    const drafts = [of("a.m4a", "audio/mp4"), of("b.jpg", "image/jpeg"), of("c.mp3", "audio/mpeg")];
+    expect(draftsKept(drafts, true)).toEqual([of("b.jpg", "image/jpeg")]);
+    expect(draftsKept(drafts, false)).toEqual(drafts);
   });
 
   test("names a recording voice-<seconds>, as the recorder does", () => {
@@ -104,6 +107,35 @@ describe("a recording", () => {
     expect(composer.state().attachments).toHaveLength(1);
     expect(composer.state().attachments[0]?.durationSeconds).toBe(5);
     expect(voice.recordedBytes(first?.id ?? "")).toBeNull();
+  });
+
+  test("takes the place of a picked sound file, and a picked one of it", async () => {
+    const { attach, composer, voice } = await open();
+    const picked = attach.add([new File(["ID3"], "Song.mp3", { type: "audio/mpeg" })], "picked");
+    await settle();
+    await picked;
+    void voice.add(recording(4));
+    await settle();
+    expect(composer.state().attachments.map(({ durationSeconds }) => durationSeconds)).toEqual([4]);
+    composer.setText("Gone too");
+    const again = attach.add([new File(["ID3"], "Other.mp3", { type: "audio/mpeg" })], "picked");
+    await settle();
+    await again;
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["Other.mp3"]);
+    expect(composer.state().text).toBe("");
+  });
+
+  test("is staged at the Sent Media Quality chosen on this device", async () => {
+    const { backend, voice } = await open();
+    setSendQuality("high");
+    try {
+      void voice.add(recording());
+      await settle();
+      const [, , request] = backend.calls("stageDraftAttachment").at(-1) ?? [];
+      expect(request).toMatchObject({ voice: true, quality: "high" });
+    } finally {
+      localStorage.removeItem(qualityKey);
+    }
   });
 
   test("is sent at once when the hold ended it and nothing changed meanwhile", async () => {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/DataAndStorageView.swift (DataAndStorageView,
-// AutoDownloadLevelView) and the Manage Storage destination of SettingsView.swift. Layout: m-storage
-// Manage storage, what downloads by itself, and remote GIFs. The design puts them on one page; White Noise has Data Usage and
+// AutoDownloadLevelView, SentMediaQualityView) and the Manage Storage destination of SettingsView.swift. Layout: m-storage
+// Manage storage, what downloads by itself, remote GIFs, and the quality of what is sent. The design puts them on one page; White Noise has Data Usage and
 // Manage Storage as two.
 import { useCallback, useState } from "react";
-import type { MediaAutoDownloadLevels, MediaAutoDownloadType } from "../../../backend/backend";
+import type { MediaAutoDownloadLevels, MediaAutoDownloadType, MediaQuality } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useLoad } from "../../../backend/hooks";
@@ -12,6 +12,7 @@ import { deviceStorage } from "../../../app/session";
 import { useLanguage, useT } from "../../../i18n";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../../ui";
 import { automaticKey, loadsAutomatically } from "../../media/giphy";
+import { qualities, sendQuality, setSendQuality } from "../../media/quality";
 import { byteLabel } from "../../media/rules";
 import type { ChatScope } from "../../chats/useChats";
 import { ChatStorage, chatTitle, LargestAttachments, ManageStorage, useStorageModel } from "./ManageStorage";
@@ -84,7 +85,50 @@ function DataUsage({ scopeId, onManage }: { scopeId: string; onManage: () => voi
       />
       <AutoDownload scopeId={scopeId} />
       <RemoteGifs />
+      <SentMedia />
     </div>
+  );
+}
+
+/** For the device, as the attachments and voice notes read it when they are prepared (`MediaQualityStore`). */
+function SentMedia() {
+  const t = useT();
+  const [quality, setQuality] = useState(() => sendQuality());
+  const [choosing, setChoosing] = useState(false);
+  const choose = (next: MediaQuality) => {
+    setSendQuality(next);
+    // Saved at once; the list stays open so its tick confirms the change, as White Noise's does.
+    setQuality(sendQuality());
+  };
+  return (
+    <section aria-label={t("systemSettings.sent-media")} data-testid="sent-media">
+      <SectionHeading>{t("systemSettings.sent-media")}</SectionHeading>
+      <ListRow
+        icon="picture"
+        label={t("systemSettings.sent-media-quality")}
+        value={t(`systemSettings.quality-${quality}`)}
+        chevron
+        data-testid="sent-media-quality"
+        onClick={() => setChoosing(true)}
+      />
+      <Footer>{t("systemSettings.sent-media-footer")}</Footer>
+      {choosing && (
+        <Sheet title={t("systemSettings.sent-media-quality")} onClose={() => setChoosing(false)} data-testid="sent-media-qualities">
+          <SectionHeading>{t("systemSettings.sent-media-choices")}</SectionHeading>
+          <RadioGroup
+            label={t("systemSettings.sent-media-choices")}
+            value={quality}
+            options={qualities.map((value) => ({
+              value,
+              label: t(`systemSettings.quality-${value}`),
+              subtitle: t(`systemSettings.quality-${value}-hint`),
+            }))}
+            onChange={choose}
+          />
+          <Footer>{t("systemSettings.quality-footer")}</Footer>
+        </Sheet>
+      )}
+    </section>
   );
 }
 

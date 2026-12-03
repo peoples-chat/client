@@ -255,7 +255,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#961** Video dimensions on send
   <br>rust-core, M; needs nothing
-- [ ] **#962** Composer and attachment parity
+- [x] **#962** Composer and attachment parity
   <br>frontend, M; needs nothing
 - [x] **#963** Group details follow MDK's rules
   <br>frontend, M; needs nothing
