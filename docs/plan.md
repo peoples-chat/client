@@ -264,7 +264,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 ## Design: matching the boards
 
-- [ ] **#973** First-run card and "Link your computer" reach the app
+- [x] **#973** First-run card and "Link your computer" reach the app
   <br>frontend, S; needs nothing; priority 27
 - [ ] **#974** Linked devices page as 1.9.1
   <br>frontend, M; needs #971; priority 28

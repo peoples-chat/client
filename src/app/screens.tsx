@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What each part of the shell shows. A feature puts its components here and the shell does the rest.
-import type { ComponentType } from "react";
+import { type ComponentType, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
+import type { FirstSteps } from "../features/chats/FirstRun";
+import { devicesPage } from "../features/devices/DeviceBanner";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
+import { usePhoneSystem } from "../features/lock/phoneSystem";
 import { DesktopIntegration } from "../features/desktop/DesktopIntegration";
 import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { GroupDetails } from "../features/groups/details/GroupDetails";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
+import { ShareProfileSheet } from "../features/profile/ShareProfile";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
@@ -20,6 +24,7 @@ import { DiagnosticsQuestion } from "../features/settings/system/DiagnosticsProm
 import { useT, userFacingError } from "../i18n";
 import { useLayout } from "../shell/layout";
 import { Button, EmptyState } from "../ui";
+import { useApp } from "./context";
 import type { Section } from "./navigation";
 
 export interface SectionScreens {
@@ -61,6 +66,31 @@ const onlyOnPhone = (Empty: ComponentType) =>
   function EmptyList() {
     return useLayout().columns === 1 ? <Empty /> : null;
   };
+
+/**
+ * The chats with the first steps of a new account (m-chats-first): "Invite" shows the own code until there is an invite
+ * screen, and "Link your computer", on a phone only, opens the linked devices.
+ */
+function Chats({ collapsed }: { collapsed: boolean }) {
+  const { navigation } = useApp();
+  const phone = usePhoneSystem() !== null;
+  const [sharing, setSharing] = useState(false);
+  const firstSteps: FirstSteps = {
+    invite: () => setSharing(true),
+    ...(phone && {
+      linkDevice: () => {
+        navigation.showSection("settings");
+        navigation.select(devicesPage);
+      },
+    }),
+  };
+  return (
+    <>
+      <ChatList collapsed={collapsed} firstSteps={firstSteps} />
+      {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
+    </>
+  );
+}
 
 function Version() {
   const t = useT();
@@ -105,7 +135,7 @@ export const appScreens: Screens = {
     </>
   ),
   sections: {
-    chats: { List: ChatList, ListActions: NewChatActionsButton, Pane: ChatPane, Details: GroupDetails, EmptyPane: NoChatOpen, collapsible: true },
+    chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: GroupDetails, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },
