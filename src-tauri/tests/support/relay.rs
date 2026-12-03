@@ -20,6 +20,7 @@ use nostr_relay_builder::{
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
     net::{TcpListener, TcpStream},
+    sync::watch,
     task::{JoinHandle, JoinSet},
     time::timeout,
 };
@@ -60,6 +61,7 @@ impl WritePolicy for RefuseGroupEvents {
 pub struct TestRelay {
     url: String,
     refuse_group_events: Arc<AtomicBool>,
+    offline: watch::Sender<bool>,
     _relay: LocalRelay,
     proxy: JoinHandle<()>,
 }
@@ -91,12 +93,21 @@ impl TestRelay {
             .await
             .expect("bind the relay's port");
         let address = listener.local_addr().expect("the relay's address");
+        let (offline, watching) = watch::channel(false);
         Self {
             url: format!("ws://{address}"),
             refuse_group_events,
+            offline,
             _relay: relay,
-            proxy: tokio::spawn(serve(listener, upstream)),
+            proxy: tokio::spawn(serve(listener, upstream, watching)),
         }
+    }
+
+    /// Cuts every connection and refuses new ones, as when the internet is gone, or takes them again. The relay keeps
+    /// what it stored meanwhile.
+    #[allow(dead_code)] // Not every test binary with this file uses it.
+    pub fn set_offline(&self, offline: bool) {
+        self.offline.send_replace(offline);
     }
 
     /// Refuses group events from now on, or takes them again.
@@ -116,21 +127,22 @@ impl Drop for TestRelay {
     }
 }
 
-async fn serve(listener: TcpListener, upstream: String) {
+async fn serve(listener: TcpListener, upstream: String, offline: watch::Receiver<bool>) {
     let mut connections = JoinSet::new();
     loop {
         tokio::select! {
             accepted = listener.accept() => {
                 let (client, _) = accepted.expect("accept a connection");
-                connections.spawn(forward(client, upstream.clone()));
+                connections.spawn(forward(client, upstream.clone(), offline.clone()));
             }
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
     }
 }
 
-/// Answers a request for the information document; passes everything else to the relay.
-async fn forward(mut client: TcpStream, upstream: String) {
+/// Answers a request for the information document, also while offline; passes everything else to the relay while online,
+/// and cuts it when the relay goes offline.
+async fn forward(mut client: TcpStream, upstream: String, mut offline: watch::Receiver<bool>) {
     let Ok(Some(header)) = timeout(HEADER_TIMEOUT, read_header(&mut client)).await else {
         return;
     };
@@ -147,10 +159,14 @@ async fn forward(mut client: TcpStream, upstream: String) {
             body.len()
         );
         let _ = client.write_all(reply.as_bytes()).await;
-    } else if let Ok(mut relay) = TcpStream::connect(&upstream).await
+    } else if !*offline.borrow()
+        && let Ok(mut relay) = TcpStream::connect(&upstream).await
         && relay.write_all(&header).await.is_ok()
     {
-        let _ = copy_bidirectional(&mut client, &mut relay).await;
+        tokio::select! {
+            _ = copy_bidirectional(&mut client, &mut relay) => {}
+            _ = offline.wait_for(|offline| *offline) => {}
+        }
     }
 }
 

@@ -203,7 +203,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#1023** Guardian recovery (placeholder)
   <br>rust-core, M; needs nothing; not now
-- [ ] **#1025** Radio: spike: the radio format on MDK v0.19.0
+- [x] **#1025** Radio: spike: the radio format on MDK v0.19.0
   <br>rust-core, M; needs nothing; priority 24
 - [ ] **#1026** Radio: radio transport, mock mesh and fake radio
   <br>rust-core, M; needs #1025; priority 25
