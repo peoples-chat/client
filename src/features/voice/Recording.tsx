@@ -4,7 +4,7 @@
 // locked send, ComposerAudioDraftInput) and whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (VoiceRecordingComposerView,
 // VoiceMessageDraftComposerView: the retry). Look after m-voice-record.
 // What the composer shows while a voice message is recorded and once it waits in the draft.
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { SelectedMessageDraftAttachment } from "../../backend/backend";
 import { useT } from "../../i18n";
 import { classes, Icon, IconButton, Spinner } from "../../ui";
@@ -138,10 +138,17 @@ export function RecordingStatus({ state, held }: { state: RecorderState; held: b
   const t = useT();
   const elapsed = clockLabel(state.durationSeconds);
   const locked = !held || (state.phase.type === "recording" && state.phase.locked);
+  // Said once: the live region is in the page before its text, so a screen reader hears the change. The time is a timer, which is
+  // not live: it is read when the reader gets to it, not every second.
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => setAnnounced(true), []);
   return (
-    <div className="voice-status" role="status" aria-label={t("voice.recording", { elapsed })} data-testid="voice-status">
+    <div className="voice-status" data-testid="voice-status">
+      <span className="ui-visually-hidden" role="status" data-testid="voice-announcement">
+        {announced ? t("voice.recording-started") : ""}
+      </span>
       <span className="voice-dot" aria-hidden="true" />
-      <span className="voice-elapsed" aria-hidden="true" data-testid="voice-elapsed">
+      <span className="voice-elapsed" role="timer" aria-label={t("voice.recording", { elapsed })} data-testid="voice-elapsed">
         {elapsed}
       </span>
       {locked ? (

@@ -10,7 +10,7 @@ import { createFakeBackend, type FakeBackend } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { setLanguage } from "../../i18n";
 import { translations } from "../../i18n/language";
-import { toasts } from "../../ui";
+import { Icon, toasts } from "../../ui";
 import { quickKey } from "../conversation/actions/quickReactions";
 import { Message } from "../conversation/messages/Message";
 import { Timeline } from "../conversation/timeline/Timeline";
@@ -167,6 +167,28 @@ describe("the tray", () => {
     expect(cells).toHaveLength(4);
     fireEvent.click(cells[1] as HTMLElement);
     expect(onSticker).toHaveBeenCalledWith(expect.objectContaining({ shortcode: "cats_2" }));
+  });
+
+  it("switches with pressed buttons, not a tablist, and deletes with a backspace glyph", async () => {
+    const { backend, scopeId } = await scope();
+    const onDeleteBackward = vi.fn();
+    const props = { scopeId, onEmoji: vi.fn(), onDeleteBackward, onSticker: vi.fn(), onBrowsePacks: vi.fn() };
+    within_(backend, <ComposerTray {...props} canSendStickers />);
+    const tray = screen.getByTestId("composer-tray");
+    expect(tray.querySelector("[role=tab], [role=tablist], [role=tabpanel]")).toBeNull();
+    const emoji = screen.getByTestId("tray-tab-emoji");
+    const stickers = screen.getByTestId("tray-tab-stickers");
+    expect([emoji.getAttribute("aria-pressed"), stickers.getAttribute("aria-pressed")]).toEqual(["true", "false"]);
+    expect(screen.getByTestId("tray-body").getAttribute("aria-label")).toBe("Emoji");
+    // The delete key draws the backspace glyph, not the close cross.
+    const remove = await screen.findByTestId("emoji-delete");
+    const drawn = remove.querySelector("svg")?.innerHTML;
+    expect(drawn).toBe(render(<Icon name="backspace" />).container.querySelector("svg")?.innerHTML);
+    fireEvent.click(remove);
+    expect(onDeleteBackward).toHaveBeenCalledOnce();
+    fireEvent.click(stickers);
+    expect([emoji.getAttribute("aria-pressed"), stickers.getAttribute("aria-pressed")]).toEqual(["false", "true"]);
+    expect(screen.getByTestId("tray-body").getAttribute("aria-label")).toBe("Stickers");
   });
 
   it("waits for the first sync before it says there are no stickers", async () => {

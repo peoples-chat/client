@@ -199,7 +199,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs #925
 - [ ] **#930** Settings: consistent wording, icons and layout
   <br>frontend, M; needs nothing
-- [ ] **#931** Small component fixes from the design review
+- [x] **#931** Small component fixes from the design review
   <br>frontend, M; needs nothing
 - [x] **#932** Android: keep the shared runtime alive past the activity
   <br>mobile, M; needs nothing

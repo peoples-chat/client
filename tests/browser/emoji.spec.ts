@@ -85,7 +85,7 @@ test("the tray: emoji go in where the caret is, recents, search on a desktop, de
   await page.getByTestId("emoji-button").click();
   await expect(page.getByTestId("emoji-button")).toHaveAttribute("aria-expanded", "true");
   const tray = page.getByTestId("composer-tray");
-  await expect(tray.getByTestId("tray-tab-emoji")).toHaveAttribute("aria-selected", "true");
+  await expect(tray.getByTestId("tray-tab-emoji")).toHaveAttribute("aria-pressed", "true");
   await expect(tray.getByTestId("emoji-cell").first()).toBeVisible();
   await fits(page);
   await shot(page, "tray-emoji", testInfo);

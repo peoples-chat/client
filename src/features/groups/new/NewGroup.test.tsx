@@ -242,7 +242,17 @@ describe("setting up", () => {
     const picker = within(screen.getByTestId("timer-picker"));
     expect(picker.getAllByTestId(/^timer-\d+$/)).toHaveLength(8);
     expect(picker.getByText("Messages are kept until you delete them.")).toBeTruthy();
-    expect(picker.getByTestId("timer-0").getAttribute("aria-current")).toBe("true");
+    // The same radio group as the details editor's: one checked radio, one Tab stop.
+    const group = picker.getByRole("radiogroup", { name: "Disappearing messages" });
+    expect(within(group).getAllByRole("radio")).toHaveLength(8);
+    expect(picker.getByTestId("timer-0").getAttribute("aria-checked")).toBe("true");
+    expect(picker.getByTestId("timer-0").tabIndex).toBe(0);
+    expect(picker.getByTestId("timer-30").tabIndex).toBe(-1);
+    // The arrows move the choice and keep the picker open; a tap chooses and closes it.
+    fireEvent.keyDown(group, { key: "ArrowDown" });
+    expect(picker.getByTestId("timer-30").getAttribute("aria-checked")).toBe("true");
+    expect(picker.getByText("Messages are deleted for everyone after the selected time.")).toBeTruthy();
+    expect(screen.getByTestId("timer-picker")).toBeTruthy();
     await press("timer-86400");
     expect(screen.queryByTestId("timer-picker")).toBeNull();
     expect(sheet().getByTestId("group-timer").textContent).toContain("1 day");

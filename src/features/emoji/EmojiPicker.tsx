@@ -178,7 +178,7 @@ export function EmojiPicker({ showsSearch, onPick, onDeleteBackward, focusesSear
             ))}
           </div>
           {onDeleteBackward && (
-            <IconButton icon="close" label={t("emoji.delete")} data-testid="emoji-delete" onClick={onDeleteBackward} />
+            <IconButton icon="backspace" label={t("emoji.delete")} data-testid="emoji-delete" onClick={onDeleteBackward} />
           )}
         </div>
       )}

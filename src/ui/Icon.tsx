@@ -121,6 +121,8 @@ export const icons = {
   ),
   "arrow-up": p("M12 19V5", "M6 11l6-6 6 6"),
   close: p("M6 6l12 12M18 6L6 18"),
+  /** Not drawn by the design: delete backward in the emoji tray, as White Noise's "delete.left". */
+  backspace: p("M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z", "M12 9.5l5 5M17 9.5l-5 5"),
   "shield-check": p("M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z", "M9 12l2 2 4-4"),
   bell: p("M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15L6 16z", "M10 20.5a2 2 0 0 0 4 0"),
   shield: p("M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"),

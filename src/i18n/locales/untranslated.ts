@@ -429,6 +429,7 @@ export const untranslated: Missing = {
   "ui.render-failed": "all",
   "ui.render-failed-hint": "all",
   "voice.sent-alone": "all",
+  "voice.recording-started": "all",
   "voice.speed-value": "all",
   "voice.retry-download": "all",
 };

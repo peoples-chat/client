@@ -9,6 +9,7 @@ export const voice = {
   "cancel-recording": "Cancel recording",
   "finish-recording": "Finish recording",
   recording: "Recording, {elapsed}",
+  "recording-started": "Recording",
   "slide-to-cancel": "Slide to cancel",
   "permission-denied": "Microphone access is needed to record voice messages.",
   "start-failed": "Voice recording could not start.",

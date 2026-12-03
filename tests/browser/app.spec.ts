@@ -235,11 +235,11 @@ test.describe("a conversation in the app", () => {
     await page.getByTestId("attach-button").click();
     await option("Stickers").click();
     await expect(page.getByTestId("composer-tray")).toBeVisible();
-    await expect(page.getByTestId("tray-tab-stickers")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tray-tab-stickers")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("emoji-button").click();
     await expect(page.getByTestId("composer-tray")).toHaveCount(0);
     await page.getByTestId("emoji-button").click();
-    await expect(page.getByTestId("tray-tab-emoji")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tray-tab-emoji")).toHaveAttribute("aria-pressed", "true");
     await fits(page);
     await shotOfChat(page, "emoji-tray", testInfo);
     await page.getByTestId("emoji-button").click();

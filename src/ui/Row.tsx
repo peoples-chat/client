@@ -198,13 +198,16 @@ export function RadioGroup<Value extends string>({
   options,
   disabled,
   onChange,
+  onPick,
   ...rest
 }: {
   label: string;
   value: Value | null;
-  options: { value: Value; label: string; subtitle?: string }[];
+  options: { value: Value; label: string; subtitle?: string; "data-testid"?: string }[];
   disabled?: boolean;
   onChange: (value: Value) => void;
+  /** After onChange, when an option is clicked, or pressed with Space or Return; not when the arrow keys move. */
+  onPick?: (value: Value) => void;
   "data-testid"?: string;
 }) {
   const group = useRef<HTMLDivElement>(null);
@@ -232,7 +235,11 @@ export function RadioGroup<Value extends string>({
           tabIndex={index === Math.max(current, 0) ? 0 : -1}
           className="ui-row"
           disabled={disabled}
-          onClick={() => onChange(option.value)}
+          data-testid={option["data-testid"]}
+          onClick={() => {
+            onChange(option.value);
+            onPick?.(option.value);
+          }}
         >
           <span className={classes("ui-radio", index === current && "ui-checked")} />
           <RowText label={option.label} subtitle={option.subtitle} />

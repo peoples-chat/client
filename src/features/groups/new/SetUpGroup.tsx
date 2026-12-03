@@ -8,7 +8,7 @@ import { useBackend } from "../../../backend/context";
 import { profilePictureSrc } from "../../../backend/people";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
-import { Avatar, Button, Icon, ListRow, SectionHeading, Sheet, TextField } from "../../../ui";
+import { Avatar, Button, Icon, ListRow, RadioGroup, SectionHeading, Sheet, TextField } from "../../../ui";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import type { ChatScope } from "../../chats/useChats";
 import "../../onboarding/onboarding.css";
@@ -156,19 +156,19 @@ function TimerPicker({
   const t = useT();
   return (
     <Sheet title={t("newGroup.timer")} onClose={onClose} data-testid="timer-picker">
-      {retentionPresets.map((preset) => (
-        <ListRow
-          key={preset}
-          label={retentionLabel(preset)}
-          selected={preset === seconds}
-          trailing={preset === seconds && <Icon name="tick" size={20} />}
-          data-testid={`timer-${preset}`}
-          onClick={() => {
-            onClose();
-            onChoose(preset);
-          }}
-        />
-      ))}
+      {/* The radio group of the details editor (m-timer); as in White Noise, a tap chooses and closes, the arrows only move. */}
+      <RadioGroup<`${number}`>
+        label={t("newGroup.timer")}
+        value={`${seconds}`}
+        options={retentionPresets.map((preset) => ({
+          value: `${preset}` as const,
+          label: retentionLabel(preset),
+          "data-testid": `timer-${preset}`,
+        }))}
+        onChange={(preset) => onChoose(Number(preset))}
+        onPick={onClose}
+        data-testid="timer-options"
+      />
       <p className="new-group-note">{t(seconds === 0 ? "newGroup.timer-off-hint" : "newGroup.timer-hint")}</p>
     </Sheet>
   );

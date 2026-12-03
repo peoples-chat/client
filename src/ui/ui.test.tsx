@@ -199,6 +199,18 @@ describe("rows", () => {
     expect(checked()).toEqual([["true", 0], ["false", -1]]);
   });
 
+  it("a radio group tells a pick from a move", () => {
+    const onChange = vi.fn();
+    const onPick = vi.fn();
+    const options = [{ value: "a", label: "A" }, { value: "b", label: "B", "data-testid": "letter-b" }];
+    render(<RadioGroup label="Letters" value="a" options={options} onChange={onChange} onPick={onPick} />);
+    fireEvent.keyDown(role("radio", "A"), { key: "ArrowDown" });
+    expect(onChange).toHaveBeenCalledWith("b");
+    expect(onPick).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("letter-b"));
+    expect(onPick).toHaveBeenCalledWith("b");
+  });
+
   it("segments say which is on", () => {
     const onChange = vi.fn();
     render(<Segments label="Kind" value="m" options={[{ value: "m", label: "Media" }, { value: "f", label: "Files" }]} onChange={onChange} />);
@@ -433,7 +445,10 @@ describe("states", () => {
 });
 
 describe("icons and logo", () => {
-  it("has the 60 glyphs of the design", () => expect(Object.keys(icons)).toHaveLength(60));
+  it("has the 60 glyphs of the design, and backspace", () => {
+    expect(Object.keys(icons)).toHaveLength(61);
+    expect(icons).toHaveProperty("backspace");
+  });
 
   it("is hidden unless it says something", () => {
     render(<><Icon name="pin" /><Icon name="pin" label="Pinned" /></>);

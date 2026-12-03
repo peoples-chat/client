@@ -180,7 +180,10 @@ test.describe("recording on a phone", () => {
     await expect(page.getByTestId("voice-bubble")).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancel recording" })).toBeVisible();
     await waitForRecording(page);
-    await expect(status(page)).toHaveAccessibleName(/^Recording, 0:0[1-9]$/);
+    // "Recording" is said once; the time is a timer, not live, so it is not read out every second.
+    await expect(page.getByRole("status").filter({ hasText: /^Recording$/ })).toHaveCount(1);
+    await expect(page.getByRole("timer")).toHaveAccessibleName(/^Recording, 0:0[1-9]$/);
+    await expect(status(page)).not.toHaveAttribute("aria-label");
     await shot(page, "holding", testInfo);
     await page.mouse.up();
     await expect(messages(page)).toHaveCount(3);

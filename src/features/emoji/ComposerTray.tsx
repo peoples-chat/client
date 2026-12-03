@@ -41,13 +41,13 @@ export function ComposerTray({
   ];
   return (
     <section className="composer-tray" aria-label={t("emoji.tray")} data-testid="composer-tray">
-      <div className="tray-tabs" role="tablist" aria-label={t("emoji.tray")}>
+      {/* The design's pressed buttons (m-stickers), not a tablist: each is one Tab stop and Space or Return switches. */}
+      <div className="tray-tabs" role="group" aria-label={t("emoji.tray")}>
         {tabs.map(({ id, label }) => (
           <button
             key={id}
             type="button"
-            role="tab"
-            aria-selected={shown === id}
+            aria-pressed={shown === id}
             className={classes("tray-tab", shown === id && "tray-tab-on")}
             data-testid={`tray-tab-${id}`}
             onClick={() => setTab(id)}
@@ -56,7 +56,7 @@ export function ComposerTray({
           </button>
         ))}
       </div>
-      <div className="tray-body" role="tabpanel" aria-label={shown === "emoji" ? t("emoji.emoji") : t("emoji.stickers")}>
+      <div className="tray-body" role="group" aria-label={shown === "emoji" ? t("emoji.emoji") : t("emoji.stickers")} data-testid="tray-body">
         {shown === "emoji" ? (
           <EmojiPicker showsSearch={columns > 1} onPick={onEmoji} onDeleteBackward={onDeleteBackward} />
         ) : (
