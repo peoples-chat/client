@@ -109,7 +109,7 @@ export function DevicesPage() {
             onClick={() => setAdvanced(true)}
           />
           <div className="device-footer">
-            <Button icon="plus" data-testid="add-device" onClick={() => links.present({ type: "addDevice" })}>
+            <Button icon="plus" data-testid="add-device" onClick={() => links.present({ type: "codeLink" })}>
               {t("devices.add-device")}
             </Button>
           </div>

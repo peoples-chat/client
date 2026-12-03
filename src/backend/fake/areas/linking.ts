@@ -4,8 +4,10 @@
 // code after `fakeLinkTiming.scanAfter` and approves after `approveAfter`; on the old device, any code of a new device is
 // answered at once by "Anna's phone". In flow B the old device's code is scanned after `scanAfter` by "Anna's laptop",
 // whose emoji are `fakeCheckEmoji` in row `fakeRightRow`; on the new device, an old device's code shows those emoji and
-// the key arrives after `approveAfter`. MDK's emoji are always compared by the devices, so it ends linked.
+// the key arrives after `approveAfter`. MDK's emoji are always compared by the devices, so it ends linked. A yes to "Sign in
+// as …?" signs the new device in to the account the other device sent.
 import type { CodeLinkEmoji, CodeLinkEndReason, CodeLinkState } from "../../backend";
+import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { scopedCommands } from "../scoped";
 
@@ -57,6 +59,13 @@ function scanned(text: string): CodeLinkEndReason | "target" | "source" {
 
 export const linking = ((context: FakeContext) => {
   const { inScope } = scopedCommands(context);
+  /** The key arrived and was installed: the new device is signed in to the account the other device sent. */
+  const install = (accountIdHex: string) => {
+    const known = context.accounts.find(accountIdHex);
+    if (known) context.accounts.change(accountIdHex, { signedOut: false });
+    else context.accounts.add({ ...fakeAccount(accountIdHex, fakeLinkedAccount.npub, fakeLinkedAccount.displayName), running: false });
+    context.accounts.announce();
+  };
   let state: CodeLinkState = { type: "idle" };
   let timers: ReturnType<typeof setTimeout>[] = [];
   const set = (next: CodeLinkState) => {
@@ -116,6 +125,7 @@ export const linking = ((context: FakeContext) => {
         return true;
       }
       set({ type: "signingIn" });
+      install(accountIdHex);
       set({ type: "linking", accountIdHex });
       later(500, () => set({ type: "linked", accountIdHex }));
       return true;

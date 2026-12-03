@@ -3,10 +3,13 @@
 import { type ComponentType, useState } from "react";
 import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
+import { useBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { BackButton, Button, Logo } from "../../ui";
+import { deviceLinksOf } from "../devices/useDeviceLinks";
 import { CreateProfile } from "./CreateProfile";
 import { useOptionalSignIn, useSignUp } from "./context";
+import { LinkThisDevice } from "./link/LinkThisDevice";
 import "./onboarding.css";
 import type { IdentityAccount } from "./service";
 import { SignInScreen } from "./setup/SignInScreen";
@@ -26,26 +29,33 @@ export interface OnboardingProps {
    * profile" opens the chooser of board 1.1.2; without, it opens the key form directly, as White Noise does.
    */
   otherWaysIn?: OtherWayIn[];
+  /**
+   * "Link to my other device" (docs/device-linking-protocol.md): a way in beside the key, so that "I already have a
+   * profile" opens the chooser. The app has it; tests of the key alone go without.
+   */
+  linksDevices?: boolean;
   terms?: Terms | null;
 }
 
-/** No way in beside the key is real yet: the link still starts with the key, and there are no guardians. */
+/** No way in beside the key and the link: there are no guardians yet. */
 const noOtherWays: OtherWayIn[] = [];
 
 export function Onboarding({
   addingProfile,
   SignIn: GivenSignIn,
   otherWaysIn = noOtherWays,
+  linksDevices = false,
   terms = ourTerms,
 }: OnboardingProps) {
   const { session } = useApp();
+  const backend = useBackend();
   const { accounts } = useSession();
   // What the start signed out: the user may have come here only for them.
   const keyMissing = accounts.filter((account) => account.signedOut && account.keyMissing).map((a) => a.displayName);
   const signUp = useSignUp();
   const signIn = useOptionalSignIn();
   const SignIn = GivenSignIn ?? (signIn ? SignInScreen : undefined);
-  const [route, setRoute] = useState<"welcome" | "waysIn" | "signIn" | "signUp">(() => {
+  const [route, setRoute] = useState<"welcome" | "waysIn" | "signIn" | "signUp" | "link">(() => {
     if (signUp.presents()) return "signUp";
     // A setup that was under way goes on. Adding a profile starts at the welcome, and signing in leads to it.
     return signIn?.setup() && !addingProfile ? "signIn" : "welcome";
@@ -64,9 +74,29 @@ export function Onboarding({
     }
   };
 
-  const chooses = otherWaysIn.length > 0;
+  const ways: OtherWayIn[] = linksDevices
+    ? [{ way: "link", onOpen: () => setRoute("link") }, ...otherWaysIn.filter(({ way }) => way !== "link")]
+    : otherWaysIn;
+  const chooses = ways.length > 0;
   if (route === "waysIn" && SignIn && chooses) {
-    return <WelcomeBack others={otherWaysIn} onKey={() => setRoute("signIn")} onClose={() => setRoute("welcome")} />;
+    return <WelcomeBack others={ways} onKey={() => setRoute("signIn")} onClose={() => setRoute("welcome")} />;
+  }
+  if (route === "link" && SignIn && linksDevices) {
+    const links = deviceLinksOf(backend);
+    return (
+      <LinkThisDevice
+        enter={enter}
+        onSetup={async () => {
+          // The source lists the account with its setup, which the sign-in then shows (createSignIn).
+          await session.refreshAccounts().catch(() => {});
+          setRoute("signIn");
+        }}
+        onUnlinked={(accountIdHex) => links.noteSetupFinished(accountIdHex)}
+        onCompare={(accountIdHex) => links.compareAfterCodeLink(accountIdHex)}
+        onImportKey={() => setRoute("signIn")}
+        onClose={() => setRoute("waysIn")}
+      />
+    );
   }
   if (route === "signIn" && SignIn) {
     return <SignIn enter={enter} onClose={() => setRoute(chooses ? "waysIn" : "welcome")} />;

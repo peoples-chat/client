@@ -73,7 +73,13 @@ export function createAppLock({ storage = deviceStorage(), authenticate, capabil
   let promptDue = true;
   const listeners = new Set<() => void>();
 
-  const privacy = (): ScreenPrivacy => ({ hideContent: state.hideContent, lock: state.enabled, locked: state.locked });
+  /** Screens that keep themselves out of recordings and the app switcher whatever the setting says, such as a code to link. */
+  let hiders = 0;
+  const privacy = (): ScreenPrivacy => ({
+    hideContent: state.hideContent || hiders > 0,
+    lock: state.enabled,
+    locked: state.locked,
+  });
 
   function set(change: Partial<AppLockState>) {
     const before = JSON.stringify(privacy());
@@ -156,6 +162,24 @@ export function createAppLock({ storage = deviceStorage(), authenticate, capabil
 
     setHideContent,
     requestUnlock,
+
+    /**
+     * Keeps the screen out of recordings, screenshots where the system allows, and the app switcher until the answer is
+     * called (docs/device-linking-protocol.md, 6.6 item 4). The setting itself does not change.
+     */
+    hideWhileShown(): () => void {
+      const before = JSON.stringify(privacy());
+      hiders += 1;
+      if (JSON.stringify(privacy()) !== before) setPrivacy(privacy());
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const shown = JSON.stringify(privacy());
+        hiders -= 1;
+        if (JSON.stringify(privacy()) !== shown) setPrivacy(privacy());
+      };
+    },
 
     /** With the app's data the preferences go. */
     reset() {

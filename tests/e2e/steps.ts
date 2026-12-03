@@ -31,6 +31,8 @@ export async function copyKey(person: Person): Promise<string> {
 export async function signIn(person: Person, key: string) {
   const { page } = person;
   await page.getByTestId("sign-in").click();
+  // Welcome back chooses between the link and the key (#1019).
+  await page.getByTestId("way-key").click();
   // An app that has a signed-out profile offers it first, "Ready to sign in"; its Sign In asks for the key.
   const field = page.getByTestId("key");
   const recovery = page.getByTestId("recovery-ready");

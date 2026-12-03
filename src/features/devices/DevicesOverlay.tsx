@@ -20,6 +20,7 @@ import { useAccountExit } from "../settings/account/exit";
 import { wipeReport } from "../settings/account/wipeReport";
 import { AddDeviceSheet } from "./AddDeviceSheet";
 import { ApprovalSheet } from "./ApprovalSheet";
+import { CodeLinkSheet } from "./CodeLinkSheet";
 import { NewDeviceLinkSheet } from "./NewDeviceLinkSheet";
 import { unlinkedMessage } from "./presentation";
 import { useActiveAccountIdHex, useDeviceLinks } from "./useDeviceLinks";
@@ -79,6 +80,8 @@ function Sheets() {
       return <NewDeviceLinkSheet />;
     case "addDevice":
       return <AddDeviceSheet />;
+    case "codeLink":
+      return <CodeLinkSheet />;
     default:
       return null;
   }

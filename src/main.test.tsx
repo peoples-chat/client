@@ -110,6 +110,8 @@ describe("the app as it starts", () => {
     const advancing = backend.hold("advanceOnboarding");
     await start();
     await press("sign-in");
+    // Welcome back chooses between the link and the key (#1019).
+    await press("way-key");
     await type("key", exampleNsec);
     await press("submit-key");
     await shown("account-setup");
@@ -139,6 +141,7 @@ describe("the app as it starts", () => {
     backend.setOnboarding(ava.accountIdHex, "recoveryRequired");
     await start();
     await press("sign-in");
+    await press("way-key");
     await shown("sign-in-other");
     expect(called("listOnboarding")).toBe(true);
   });

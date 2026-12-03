@@ -166,6 +166,34 @@ describe("requests to link", () => {
     expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
   });
 
+  it("wait behind Link a new device while a link by code runs, and come once it hands over (#1019, 6.7)", async () => {
+    const { backend, links, scope } = await open();
+    await links.bind(scope);
+    links.present({ type: "codeLink" });
+    links.holdRequests(true);
+    const snapshot = links.state().snapshot!;
+    // The link's own pairing request: the devices compare its emoji themselves.
+    backend.setDevices(account, { snapshot: { ...snapshot, prompts: [prompt("p1", comparing)] } });
+    await settled(() => expect(links.state().snapshot?.prompts).toHaveLength(1));
+    expect(links.state().sheet).toEqual({ type: "codeLink" });
+    // They could not: the user compares, on the request's own sheet.
+    links.holdRequests(false);
+    expect(links.state().sheet).toEqual({ type: "approve", promptId: "p1" });
+  });
+
+  it("open Link This Device on the account a link by code signed in, once it is bound (6.7 step 5)", async () => {
+    const { links, scope } = await open();
+    links.compareAfterCodeLink(account);
+    expect(links.state().wanted).toBe(account);
+    expect(links.state().sheet).toBeNull();
+    await links.bind(scope);
+    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
+    // Already bound: at once.
+    links.sheetDismissed();
+    links.compareAfterCodeLink(account);
+    expect(links.state().sheet).toEqual({ type: "linkThisDevice" });
+  });
+
   it("stay on screen through their outcome", async () => {
     const { backend, links, scope } = await open();
     await links.bind(scope);

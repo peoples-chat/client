@@ -15,7 +15,8 @@
 //   ?setup         this device's setup just finished: it is the new one (with ?signins, it is offered linking)
 //   ?history       the chat "Neighbours" holds history from another device, and more is coming
 //   ?long          long names
-// Tests reach the fake back end as `window.fake`, the account as `window.account`, the second as `window.bo`, and the chat
+// Tests reach the fake back end as `window.fake` (the timing of its other device in a link by code as `window.linkTiming`),
+// the account as `window.account`, the second as `window.bo`, and the chat
 // "Neighbours" as `window.neighbours`.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +27,7 @@ import type { DeviceLinkPrompt, LinkedDevice } from "../../../src/backend/backen
 import { BackendProvider } from "../../../src/backend/context";
 import { fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";
+import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import {
   ChatHistoryReceivingNotice,
@@ -65,7 +67,7 @@ if (params.has("unlinked")) {
 }
 backend.setAccounts(accounts);
 const chats = Object.fromEntries(seedChats(self).map(({ row }) => [row.title, row.groupIdHex]));
-Object.assign(window, { fake: backend, account: self, bo: second, neighbours: chats.Neighbours ?? "" });
+Object.assign(window, { fake: backend, account: self, bo: second, neighbours: chats.Neighbours ?? "", linkTiming: fakeLinkTiming });
 
 const slot = (digit: string) => digit.repeat(64);
 const day = 86_400;

@@ -333,3 +333,30 @@ describe("the app's one", () => {
     localStorage.clear();
   });
 });
+
+describe("a screen that hides itself while it is shown (#1019, docs/device-linking-protocol.md 6.6 item 4)", () => {
+  it("keeps the content from sight until the last such screen is gone, without changing the setting", () => {
+    const { lock, setPrivacy, storage } = setUp();
+    lock.start();
+    setPrivacy.mockClear();
+    const first = lock.hideWhileShown();
+    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: true, lock: false, locked: false });
+    const second = lock.hideWhileShown();
+    first();
+    // Released twice is once.
+    first();
+    expect(setPrivacy).toHaveBeenCalledTimes(1);
+    second();
+    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: false, locked: false });
+    expect(lock.state().hideContent).toBe(false);
+    expect(storage.getItem(hideContentKey)).toBeNull();
+  });
+
+  it("tells the system nothing when the setting hides the content anyway", () => {
+    const { lock, setPrivacy } = setUp({ storage: memory({ [hideContentKey]: "true" }) });
+    lock.start();
+    setPrivacy.mockClear();
+    lock.hideWhileShown()();
+    expect(setPrivacy).not.toHaveBeenCalled();
+  });
+});

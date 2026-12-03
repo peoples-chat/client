@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The new device's side of a link by code (docs/device-linking-protocol.md, flows A and B), with the words of section 9
+// and the cases of section 7, over the fake back end: Welcome back → Link to my other device.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ConnectedApp } from "../../../app/ConnectedApp";
+import type { CodeLinkState } from "../../../backend/backend";
+import { createFakeBackend, type FakeBackend, fakeAccount, fakePhone, fakeSignIn } from "../../../backend/fake";
+import {
+  fakeCheckEmoji,
+  fakeLinkedAccount,
+  fakeLinkTiming,
+  fakeSourceCode,
+  fakeTargetCode,
+} from "../../../backend/fake/areas/linking";
+import { acceptedTermsKey } from "../terms";
+
+let backend: FakeBackend;
+const timing = { ...fakeLinkTiming };
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem(acceptedTermsKey, "true");
+});
+
+afterEach(() => {
+  cleanup();
+  Object.assign(fakeLinkTiming, timing);
+});
+
+const press = async (id: string) => fireEvent.click(await screen.findByTestId(id));
+const shown = (id: string) => screen.findByTestId(id);
+const say = (state: CodeLinkState) => act(() => backend.emit("codeLinkChanged", { state }));
+
+/** What the back end has done once the key arrived and "Yes, that’s me" was answered: Anna is signed in here. */
+function signedInAsAnna() {
+  const { accountIdHex, npub, displayName } = fakeLinkedAccount;
+  act(() => backend.setAccounts([fakeAccount(accountIdHex, npub, displayName)]));
+  // MDK knows of the old device: an installation that signed in before this one.
+  backend.setDevices(accountIdHex, { signIns: [fakeSignIn("77".repeat(32), { beforeThisDevice: true })] });
+  say({ type: "linking", accountIdHex });
+}
+
+/** A new install on a computer (no camera), or on a phone, at Link to my other device. */
+async function openLink(on: "computer" | "phone" = "computer") {
+  backend = createFakeBackend({}, { phone: on === "phone" ? fakePhone({ system: "ios" }) : null });
+  backend.setAccounts([]);
+  render(<ConnectedApp backend={backend} />);
+  await press("sign-in");
+  // Welcome back is the chooser now: the link first, the key last (board 1.1.2).
+  const chooser = await shown("welcome-back");
+  expect(within(chooser).getAllByRole("button").map((button) => button.dataset.testid)).toContain("way-link");
+  expect(within(chooser).getByTestId("way-link").textContent).toContain("Link to my other device");
+  await press("way-link");
+  return shown("link-this-device");
+}
+
+describe("flow A on the new device: it shows its code", () => {
+  it("shows the code at once, worded as section 9, with the computer's own title", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("Link this computer");
+    await within(page).findByTestId("link-code");
+    expect(page.textContent).toContain("Scan this with your other device.");
+    expect(page.textContent).toContain("On your other device, open Settings → Linked devices → Link a new device.");
+    expect(within(page).getByTestId("qr-code").getAttribute("aria-label")).toBe("Code for linking");
+    // The code is drawn, never written out.
+    expect(page.textContent).not.toContain(fakeTargetCode);
+    // It names this device and its system for the other one to show (S1).
+    expect(backend.calls("showLinkCode")).toEqual([["Computer", ""]]);
+  });
+
+  it("offers the import of the key on a device without a camera, which opens the key form", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    expect(within(page).queryByTestId("link-scan-instead")).toBeNull();
+    expect(within(page).getByTestId("link-import-key").textContent).toBe("Import my key instead");
+    await press("link-import-key");
+    // The import of #1010: paste, a file (and a scan on a phone).
+    await shown("sign-in-screen");
+    expect(screen.getByTestId("key-file")).toBeTruthy();
+    // The code is put away.
+    expect(backend.calls("cancelCodeLink").length).toBeGreaterThan(0);
+  });
+
+  it("offers on a phone to scan the other device's code instead", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink("phone");
+    expect(within(page).getByRole("heading", { level: 1 }).textContent).toBe("Link this phone");
+    await within(page).findByTestId("link-code");
+    expect(page.textContent).toContain("No camera on your other device?");
+    expect(within(page).getByTestId("link-scan-instead").textContent).toBe("Scan its code instead");
+    expect(within(page).queryByTestId("link-import-key")).toBeNull();
+    expect(backend.calls("showLinkCode")).toEqual([["iPhone", "iOS"]]);
+    await press("link-scan-instead");
+    expect(await within(page).findByText("Point at the code on your other device.")).toBeTruthy();
+    // The code is no longer offered while the camera is on, and the way back shows a new one.
+    await waitFor(() => expect(within(page).queryByTestId("link-code")).toBeNull());
+    await press("link-show-instead");
+    await within(page).findByTestId("link-code");
+    expect(backend.calls("showLinkCode")).toHaveLength(2);
+  });
+
+  it("waits for the other device, asks Sign in as …? and opens the chats once linked", async () => {
+    fakeLinkTiming.scanAfter = 10;
+    fakeLinkTiming.approveAfter = 10;
+    const page = await openLink();
+    const confirm = await within(page).findByTestId("link-confirm");
+    expect(confirm.textContent).toContain(`Sign in as ${fakeLinkedAccount.displayName}?`);
+    expect(within(confirm).getByTestId("link-confirm-yes").textContent).toBe("Yes, that’s me");
+    expect(within(confirm).getByTestId("link-confirm-no").textContent).toBe("No, stop");
+    // Nothing is stored before the answer (6.4).
+    expect(backend.calls("answerLinkSignIn")).toEqual([]);
+    fireEvent.click(within(confirm).getByTestId("link-confirm-yes"));
+    expect(backend.calls("answerLinkSignIn")).toEqual([[true]]);
+    const done = await within(page).findByTestId("link-linked", {}, { timeout: 3000 });
+    expect(done.textContent).toBe("You’re in.Your chats are on their way.");
+    await press("link-open-chats");
+    await shown("chats");
+  });
+
+  it("says Waiting for your other device… once the code was scanned", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    say({ type: "waitingForApproval" });
+    expect((await within(page).findByTestId("link-waiting")).textContent).toBe("Waiting for your other device…");
+  });
+
+  it("stores nothing after No, stop", async () => {
+    fakeLinkTiming.scanAfter = 10;
+    fakeLinkTiming.approveAfter = 10;
+    const page = await openLink();
+    await press("link-confirm-no");
+    expect(backend.calls("answerLinkSignIn")).toEqual([[false]]);
+    const ended = await within(page).findByTestId("link-ended-declined");
+    expect(ended.textContent).toContain("Stopped.");
+    const listed = await backend.commands.listAccounts();
+    expect(listed.status === "ok" && listed.data.accounts).toEqual([]);
+  });
+
+  it("ends the link when the user goes back", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    await press("onboarding-back");
+    await shown("welcome-back");
+    expect(backend.calls("cancelCodeLink")).toHaveLength(1);
+  });
+});
+
+describe("flow B on the new device: it scans, then shows three pictures", () => {
+  it("shows the three emoji with their names, worded as section 9", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink("phone");
+    await press("link-scan-instead");
+    await within(page).findByText("Point at the code on your other device.");
+    say({ type: "checkEmoji", emoji: fakeCheckEmoji });
+    expect(await within(page).findByText("Tap these on your other device.")).toBeTruthy();
+    const emoji = within(page).getByTestId("check-emoji");
+    expect(emoji.getAttribute("aria-label")).toBe("Three pictures to find on your other device");
+    expect(within(emoji).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["🐶Dog", "🐱Cat", "🦁Lion"]);
+    // It does not take the code that the old device shows as its own (fake: a real scan goes through the camera).
+    expect(page.textContent).not.toContain(fakeSourceCode);
+  });
+
+  it("opens the camera again when a scanned code had no answer (section 7)", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink("phone");
+    await press("link-scan-instead");
+    await within(page).findByText("Point at the code on your other device.");
+    say({ type: "ended", reason: "noAnswer" });
+    expect((await within(page).findByTestId("link-no-answer")).textContent).toBe(
+      "No answer from that code. It may have changed meanwhile. Scan it again.",
+    );
+    expect(within(page).getByText("Point at the code on your other device.")).toBeTruthy();
+  });
+
+  it("says which screen to open when it scanned another new device's code (section 7)", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink("phone");
+    await press("link-scan-instead");
+    say({ type: "ended", reason: "sameRole" });
+    const ended = await within(page).findByTestId("link-ended-sameRole");
+    expect(ended.textContent).toContain("That code is from another new device.");
+    expect(ended.textContent).toContain("Open Settings → Linked devices → Link a new device on the device you already use.");
+  });
+
+  it("says nothing was shared when the old device's user did not find the pictures", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink("phone");
+    await press("link-scan-instead");
+    say({ type: "ended", reason: "notMatched" });
+    expect((await within(page).findByTestId("link-ended-notMatched")).textContent).toContain("nothing was shared");
+  });
+});
+
+describe("how a link ends on the new device", () => {
+  it.each([
+    ["timedOut", "That took too long.Nothing was shared."],
+    ["failed", "Something got in the way.Nothing was shared."],
+    ["twoAnswers", "Stopped.Two devices scanned the same code, so nothing was shared. Try again."],
+    ["cancelledElsewhere", "Stopped.The other device stopped, so nothing was shared."],
+    ["unreachable", "Couldn’t reach the network.Nothing was shared."],
+  ] as const)("%s: says so and starts again on Try again", async (reason, words) => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    say({ type: "ended", reason });
+    const ended = await within(page).findByTestId(`link-ended-${reason}`);
+    expect(within(ended).getByRole("heading").textContent + (ended.querySelector("p")?.textContent ?? "")).toBe(words);
+    // Without a camera the key is still offered.
+    expect(within(page).getByTestId("link-import-key")).toBeTruthy();
+    fireEvent.click(within(ended).getByTestId("link-retry"));
+    await within(page).findByTestId("link-code");
+    expect(backend.calls("showLinkCode")).toHaveLength(2);
+  });
+
+  it("goes on to the setup when the account needs the user before it can be linked", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    say({ type: "ended", reason: "setupNeeded" });
+    await waitFor(() => expect(screen.queryByTestId("link-this-device")).toBeNull());
+    await shown("sign-in-screen");
+  });
+
+  it("opens the chats and offers linking again when the key arrived but the link failed (section 7)", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    // The key moved and was installed; MDK did not link.
+    signedInAsAnna();
+    say({ type: "ended", reason: "linkFailed" });
+    const ended = await within(page).findByTestId("link-ended-linkFailed");
+    expect(ended.textContent).toContain("You’re signed in, but this device isn’t linked yet.");
+    await press("link-open-chats");
+    await shown("chats");
+    // MDK's own offer, as after any sign-in.
+    expect((await shown("new-device-offer")).textContent).toContain("Signed in on another device?");
+  });
+
+  it("opens the chats with MDK's emoji comparison when the devices could not compare them (6.7 step 5)", async () => {
+    fakeLinkTiming.scanAfter = 60_000;
+    const page = await openLink();
+    await within(page).findByTestId("link-code");
+    signedInAsAnna();
+    say({ type: "compareCodes", accountIdHex: fakeLinkedAccount.accountIdHex });
+    await shown("chats");
+    await shown("new-device-link");
+  });
+});

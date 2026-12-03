@@ -198,7 +198,7 @@ describe("welcome back (#1002, board 1.1.2)", () => {
       "way-key",
     ]);
     expect(screen.getByTestId("way-link").textContent).toBe(
-      "Link to my other deviceEnter your profile key, then check that both screens show the same symbols. Your chats come along. Nothing to scan.",
+      "Link to my other deviceOne device shows a code and the other scans it. Your chats come along.",
     );
     expect(screen.getByTestId("way-guardians").textContent).toBe(
       "Recover with guardiansThree of the people you chose can bring your profile back.",

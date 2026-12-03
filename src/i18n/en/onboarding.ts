@@ -88,12 +88,34 @@ export const onboarding = {
   "ways-in": "Choose how to get your profile onto this phone.",
   "ways-in-computer": "Choose how to get your profile onto this computer.",
   "way-link": "Link to my other device",
-  "way-link-text":
-    "Enter your profile key, then check that both screens show the same symbols. Your chats come along. Nothing to scan.",
+  "way-link-text": "One device shows a code and the other scans it. Your chats come along.",
   "way-guardians": "Recover with guardians",
   "way-guardians-text": "Three of the people you chose can bring your profile back.",
   "way-key": "Enter my profile key",
   "way-key-text": "No other device at hand? You get your profile, without your earlier chats.",
+
+  // Link to my other device: the new device's side of a link by code (docs/device-linking-protocol.md, section 9), on the
+  // boards 1.1.4 (m-link-new) and 2.1.10 (d-link). "Settings → Devices" is "Settings → Linked devices", as the app says it.
+  "link-phone": "Link this phone",
+  "link-computer": "Link this computer",
+  "link-show-title": "Scan this with your other device.",
+  "link-open-there": "On your other device, open Settings → Linked devices → Link a new device.",
+  "link-code-label": "Code for linking",
+  "link-no-camera-other": "No camera on your other device?",
+  "link-scan-instead": "Scan its code instead",
+  "link-import-key": "Import my key instead",
+  "link-scan-title": "Point at the code on your other device.",
+  "link-show-instead": "Show a code instead",
+  "link-check-title": "Tap these on your other device.",
+  "link-check-label": "Three pictures to find on your other device",
+  "link-waiting": "Waiting for your other device…",
+  "link-confirm-title": "Sign in as {name}?",
+  "link-confirm-yes": "Yes, that’s me",
+  "link-confirm-no": "No, stop",
+  "link-signing-in": "Signing in…",
+  "link-done-title": "You’re in.",
+  "link-done-text": "Your chats are on their way.",
+  "link-open-chats": "Open my chats",
 
   // Import a key
   "private-key": "Private Key",

@@ -123,7 +123,7 @@ test.describe("the list", () => {
     await shot974(page, "linked-devices", testInfo);
 
     await page.getByTestId("add-device").click();
-    await expect(page.getByTestId("add-device-sheet")).toContainText("Link a new device");
+    await expect(page.getByTestId("code-link-sheet")).toContainText("Link a new device");
   });
 
   test("puts linking this device, earlier sign-ins and the chat counts under Advanced", async ({ page }, testInfo) => {
@@ -467,9 +467,22 @@ test.describe("linking this device", () => {
 });
 
 test.describe("adding a device", () => {
-  test("says what to do on the new one, and its request takes over", async ({ page }, testInfo) => {
+  test("Link a new device warns first, and a request of a device that signed in with its key takes over (#1019)", async ({
+    page,
+  }, testInfo) => {
     await openDevices(page, testInfo, "devices");
     await page.getByTestId("add-device").click();
+    const sheet = page.getByTestId("code-link-sheet");
+    await expect(sheet.getByTestId("link-warning")).toContainText("Only link a device that is in front of you.");
+    await fits(page);
+    await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
+    await expect(page.getByTestId("approve-link")).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("says what to do on a new device that signed in with its key, and its request takes over", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "signins&devices");
+    await page.getByTestId("new-sign-in").getByTestId("it-was-me").click();
     const sheet = page.getByTestId("add-device-sheet");
     await expect(sheet).toContainText("There, open Settings → Linked devices → Advanced and tap “Link to another device”.");
     await expect(sheet.getByTestId("waiting-request")).toHaveText("Waiting for a request…");

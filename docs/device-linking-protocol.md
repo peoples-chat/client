@@ -1,6 +1,6 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are not built yet.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are built (task #1019), with the import of the key for a device without a camera; their deviations and gaps are in section 6.13.
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -486,6 +486,23 @@ Deviations and gaps, each a decision of this implementation for reviewers:
 - **Ten an hour.** Each `showSourceLinkCode` counts once towards the Source's ten sessions an hour, however often its code renews; a flow A scan counts against the same limit.
 - **The device-group step** is 6.7 step 4 in flow B too, as the table in 6.7 allows. The cautious alternative (step 5 in flow B) is one line in `device.rs` if reviewers prefer it.
 - **Screen-capture protection** (6.6 item 4) and showing the code only on the devices page are for the screens (#1019).
+
+### 6.13 The screens, as built (#1019)
+
+The new device's side is `src/features/onboarding/link/LinkThisDevice.tsx`: Welcome → I already have a profile → Link to my other device (board 1.1.2, then 1.1.4 on a phone and 2.1.10 on a computer). The old device's side is `src/features/devices/CodeLinkSheet.tsx`: Settings → Linked devices → Link a new device (board 1.9.2). What the screens make of the states is `src/features/devices/codeLink.ts`. Brian added one decision on 2026-12-03: wherever a device has no camera, it offers **Import my key instead**, which opens the import of the key (paste, a saved file, or a scan of the key's code, #1010). Section 10 is not built.
+
+Deviations and gaps, each a decision of this implementation for reviewers:
+
+- **Which device has a camera.** The app scans on phones only (`phoneSystem`); a computer counts as having no camera. So a new computer shows its code and offers Import my key instead; a new phone shows its code and offers "Scan its code instead"; an old computer shows its code at once (flow B); an old phone opens the camera and offers "No camera here? Show a code instead" (4.2 protection 3). Section 11's open question on a computer's camera stays open.
+- **The words of section 9, as the app says them.** The app says "profile" where section 9 says "account" (#1002), and its page is Settings → Linked devices, not Settings → Devices. "No camera on either: Neither device can scan? Sign in with your account key instead" is Brian's "Import my key instead". Words section 9 does not have were added for the other ends of section 7 and for the old device's "code of its own role": "That code is from a device that already has your profile. On the new device, choose I already have a profile → Link to my other device."
+- **Before the camera or the code** (6.6 item 1, section 9). The warning is a step of its own with Continue; nothing is scanned or shown before it.
+- **Live camera only** (6.6 item 3). The old device scans with the app's own scanner on that screen; there is no picture import or paste. The scanner passes on only a text that begins `PCL1:` and says "This is not a code for linking a device." for any other.
+- **Screen-capture protection** (6.6 item 4). While flow B's code is on a phone's screen, the app keeps the screen out of recordings and the app switcher as its "Hide screen" setting does (Android's secure flag; iOS covers the app while the screen is captured), without changing the setting. A computer has no such protection yet: it needs a window permission or a command of its own, and section 11 item 7 asks whether it is worth that.
+- **The app lock** (6.6 item 2). The approval asks for the system's authentication through `approveCodeLink` and `pickLinkRow`; the app lock asks for the same owner, so it does not ask again. A computer has neither.
+- **Requests during a link.** The link's own MDK pairing request waits behind the sheet while the link runs (6.7 step 4). When the devices could not compare (`compareCodes`), the old device shows the request's own comparison sheet and the new device opens its chats with Link This Device, as after any sign-in (6.7 step 5). With no link running, a request of a device that signed in with its key takes the sheet's place.
+- **Leaving a screen** ends a handover that has not moved the key yet (`cancelCodeLink`). Once the key moved, the new device cannot go back: its way on is into the chats.
+- **After the key arrived but no link** (`linkFailed`, section 7): the new device opens its chats and MDK's "Signed in on another device?" offer follows. `setupNeeded` goes on to the setup of the sign-in.
+- **Not built here.** The extension of section 10; a remote-signer pairing offered from the old device (6.5): it says "There is no key to send" and to use the signer app on the new device; a notice on the other devices beyond MDK's (6.6).
 
 ## 7. Failure cases
 

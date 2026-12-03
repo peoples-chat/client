@@ -40,8 +40,13 @@ export type DeviceSheet =
   | { type: "approve"; promptId: string }
   /** Ask a device that is signed in to link this one. */
   | { type: "linkThisDevice" }
-  /** On a device that is signed in: how to add a new one, waiting for its request. */
-  | { type: "addDevice" };
+  /** On a device that is signed in: how to add a new one that signed in with the key, waiting for its request. */
+  | { type: "addDevice" }
+  /**
+   * On a device that is signed in: Link a new device, by code (docs/device-linking-protocol.md, flows A and B). A request
+   * of a new device that signed in with its key takes its place, unless a link by code runs.
+   */
+  | { type: "codeLink" };
 
 export interface DeviceLinksState {
   scope: DeviceScope | null;
@@ -122,6 +127,10 @@ export function createDeviceLinks(backend: Backend) {
   };
   /** The flow opened from the offer starts the link itself, once. */
   let startsLinkOnPresent = false;
+  /** A link by code runs on Link a new device: its own pairing request is compared by the devices (6.7), not shown. */
+  let holdsRequests = false;
+  /** The account whose link by code handed over to the user's comparison of MDK's emoji: its flow opens once it is bound. */
+  let compareAfterBind: string | null = null;
   /** The active account, and the signed-in accounts in their order. */
   let active: string | null = null;
   let order: string[] = [];
@@ -151,11 +160,14 @@ export function createDeviceLinks(backend: Backend) {
   const current = (scope: DeviceScope) => state.scope?.scopeId === scope.scopeId;
 
   function updatePromptPresentation() {
-    // A request never replaces the new device's flow; Add a New Device waits for one.
+    // A request never replaces the new device's flow; Add a New Device waits for one, and Link a new device makes way
+    // for one unless its link by code runs.
     const { sheet } = state;
-    if (sheet !== null && sheet.type !== "addDevice" && presentedPromptId() === null) return;
+    const givesWay = sheet?.type === "addDevice" || sheet?.type === "codeLink";
+    if (sheet !== null && !givesWay && presentedPromptId() === null) return;
+    if (sheet?.type === "codeLink" && holdsRequests) return;
     const next = promptToPresent(state.snapshot?.prompts ?? [], presentedPromptId(), dismissedPromptIds);
-    if (next !== presentedPromptId() && (next !== null || sheet?.type !== "addDevice")) {
+    if (next !== presentedPromptId() && (next !== null || !givesWay)) {
       set({ sheet: next === null ? null : { type: "approve", promptId: next } });
     }
   }
@@ -334,6 +346,10 @@ export function createDeviceLinks(backend: Backend) {
         scope,
         sheet: sameAccount ? state.sheet : null,
       });
+      if (scope !== null && scope.accountIdHex === compareAfterBind) {
+        compareAfterBind = null;
+        present({ type: "linkThisDevice" });
+      }
       if (scope) await links.refresh();
     },
 
@@ -384,6 +400,15 @@ export function createDeviceLinks(backend: Backend) {
       set({ newDeviceOfferDismissed: true });
       present({ type: "linkThisDevice" });
     },
+    /**
+     * A link by code signed this device in, and the devices could not compare MDK's emoji themselves (6.7 step 5): Link
+     * This Device opens on that account, with the pairing that runs, once its scope is open.
+     */
+    compareAfterCodeLink(accountIdHex: string) {
+      links.want(accountIdHex);
+      if (state.scope?.accountIdHex === accountIdHex) present({ type: "linkThisDevice" });
+      else compareAfterBind = accountIdHex;
+    },
     /** Whether the flow just opened should start the link itself, once. */
     consumeStartsLinkOnPresent() {
       const starts = startsLinkOnPresent;
@@ -394,6 +419,15 @@ export function createDeviceLinks(backend: Backend) {
     // The sheets
 
     present,
+    /**
+     * While a link by code runs on Link a new device, requests wait behind it. When it ends, or hands over to the user's
+     * comparison of MDK's emoji (6.7 step 5), a request is presented as any other.
+     */
+    holdRequests(holds: boolean) {
+      if (holds === holdsRequests) return;
+      holdsRequests = holds;
+      if (!holds) updatePromptPresentation();
+    },
     /**
      * The user closed the sheet. A request put away so stays listed, but no longer presents itself. `promptId` names the
      * request whose sheet closes, when answering it may already have presented the next one, which then stays.

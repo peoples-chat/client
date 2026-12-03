@@ -204,8 +204,9 @@ test.describe("in the app", () => {
     await expect.poll(() => depth(page)).toBe(0);
     await shot(page, "create-profile-after-back", testInfo);
 
+    // Welcome back chooses between the link and the key (#1019).
     await page.getByTestId("sign-in").click();
-    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect(page.getByTestId("welcome-back")).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId("welcome")).toBeVisible();
     await expect.poll(() => depth(page)).toBe(0);

@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Link this phone (m-link-new) and Link this computer (d-link): on a phone the code under the text, on a computer a wide
+   card with the text left and the 260px code right. */
+
+.link-new-main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px var(--gutter-form) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.link-new-intro {
+  font-size: var(--text-intro);
+}
+
+.link-new-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 24px 40px;
+}
+
+.link-new-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.link-new-text .link-instead {
+  justify-content: flex-start;
+}
+
+/* A way out beside the text, as the link of d-link: as wide as its words. */
+.link-new-text > .ui-button,
+.link-new-text .link-instead .ui-button {
+  width: auto;
+  margin-inline-start: -12px;
+  padding-inline: 12px;
+}
+
+.link-new-text .link-instead .ui-button {
+  margin-inline-start: 0;
+}
+
+.link-new-split .link-code {
+  flex: 0 0 auto;
+}
+
+.link-confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+@media (min-width: 900px) {
+  .link-new-panel {
+    width: min(820px, 100%);
+  }
+
+  .link-new-main {
+    padding: 8px 44px 40px;
+    justify-content: center;
+  }
+
+  .link-new-title {
+    font-size: var(--text-title-pane);
+  }
+
+  .link-new-intro {
+    font-size: var(--text-body);
+  }
+}
+
+/* On a computer's wide card the buttons stay as wide as the welcome's. */
+.link-new-main .link-actions,
+.link-new-main > .ui-button,
+.link-new-main .link-ended .ui-button {
+  width: 100%;
+  max-width: 400px;
+}
+
+.link-confirm .link-actions {
+  align-self: center;
+}

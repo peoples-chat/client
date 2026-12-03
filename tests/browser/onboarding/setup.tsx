@@ -6,6 +6,8 @@
 //   ?fail=beginOnboarding:AccountSetupRecoveryRequired the next call answers with that error
 //   ?phone=android&camera=denied an Android phone (or `ios`), and what its system says about the camera
 //   ?ways=link,guardians    those ways in beside the key, so that Welcome back is the chooser
+//   ?link                   Link to my other device, as the app has it (#1019). Tests reach the fake as `window.fake` and
+//                           the timing of its other device as `window.linkTiming`
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import { appScreens, type Screens } from "../../../src/app/screens";
@@ -31,6 +33,7 @@ import {
   fakePhone,
   ok,
 } from "../../../src/backend/fake";
+import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
 import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { Onboarding } from "../../../src/features/onboarding/Onboarding";
@@ -262,7 +265,12 @@ const otherWaysIn = (params.get("ways") ?? "")
   .split(",")
   .filter((way): way is "link" | "guardians" => way === "link" || way === "guardians")
   .map((way) => ({ way, onOpen: () => document.body.setAttribute("data-opened", way) }));
-const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} otherWaysIn={otherWaysIn} /> };
+const linksDevices = params.has("link");
+Object.assign(window, { fake: backend, linkTiming: fakeLinkTiming });
+const screens: Screens = {
+  ...appScreens,
+  Onboarding: () => <Onboarding terms={null} otherWaysIn={otherWaysIn} linksDevices={linksDevices} />,
+};
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
