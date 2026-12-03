@@ -53,6 +53,47 @@ const pairs = [
   ["call-text-muted", "call-bg"],
 ] as const;
 
+const searchSheet = readFileSync("src/features/search/search.css", "utf8");
+
+/** The colour tokens a rule of the search's style sheet sets, by property. */
+function searchRule(selector: string): Record<string, string> {
+  const at = searchSheet.indexOf(`\n${selector} {`);
+  if (at < 0) throw new Error(`search.css has no rule ${selector}`);
+  const start = searchSheet.indexOf("{", at);
+  const body = searchSheet.slice(start + 1, searchSheet.indexOf("}", start));
+  return Object.fromEntries([...body.matchAll(/([\w-]+):\s*var\(--color-([\w-]+)\)/g)].map((m) => [m[1], m[2]]));
+}
+
+/** The search's colours on what they are drawn on (#927): what a rule sets itself, or the surfaces under it. */
+function searchPairs(): [string, string, string][] {
+  const highlight = searchRule("::highlight(search-match)");
+  const icon = searchRule(".shared-media-row-icon");
+  const mark = searchRule(".search-mark");
+  const idn = searchRule(".shared-media-idn");
+  // A result row is on the page or the raised pane, and on surface-muted while hovered or chosen.
+  const rows = ["bg", "surface-raised", "surface-muted"];
+  return [
+    ["the match in a bubble", highlight.color ?? "", highlight["background-color"] ?? ""],
+    ["a shared item's icon", icon.color ?? "", icon.background ?? ""],
+    ...rows.map((surface): [string, string, string] => ["a matched word", mark.color ?? "", surface]),
+    ...rows.map((surface): [string, string, string] => ["a risky link's glyph", idn.color ?? "", surface]),
+  ];
+}
+
+describe("the search's colours", () => {
+  it("are role tokens, not an appearance swatch", () => {
+    expect(searchSheet).not.toMatch(/--color-chat-/);
+  });
+
+  for (const [name, theme] of Object.entries(themes)) {
+    it.each(searchPairs())(`${name}: %s (%s on %s) reads`, (_, text, surface) => {
+      expect(theme[`color-${text}`], text).toBeDefined();
+      expect(theme[`color-${surface}`], surface).toBeDefined();
+      expect(contrast(theme[`color-${text}`] ?? "", theme[`color-${surface}`] ?? "")).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
 describe("tokens", () => {
   it("has the same dark values for the system's dark and the chosen one", () => {
     expect(Object.keys(system).length).toBeGreaterThan(20);
@@ -68,7 +109,7 @@ describe("tokens", () => {
 
   it("defines every token the style sheets use", () => {
     const defined = new Set([...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
-    const sheets = ["src/styles/base.css", ...readdirSync("src/ui").filter((f) => f.endsWith(".css")).map((f) => `src/ui/${f}`)];
+    const sheets = ["src/styles/base.css", "src/features/search/search.css", ...readdirSync("src/ui").filter((f) => f.endsWith(".css")).map((f) => `src/ui/${f}`)];
     for (const sheet of sheets) {
       const used = [...readFileSync(sheet, "utf8").matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
       expect(used.filter((token) => token !== "--tint" && !defined.has(token))).toEqual([]);

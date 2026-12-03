@@ -13,7 +13,6 @@ import { Onboarding } from "../features/onboarding/Onboarding";
 import { GroupDetails } from "../features/groups/details/GroupDetails";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
-import { withGlobalSearch } from "../features/search/GlobalSearch";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
@@ -104,7 +103,7 @@ export const appScreens: Screens = {
     </>
   ),
   sections: {
-    chats: { List: ChatList, ListActions: withGlobalSearch(NewChatActionsButton), Pane: ChatPane, Details: GroupDetails, EmptyPane: NoChatOpen, collapsible: true },
+    chats: { List: ChatList, ListActions: NewChatActionsButton, Pane: ChatPane, Details: GroupDetails, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },

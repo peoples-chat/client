@@ -178,82 +178,96 @@ describe("searching all messages", () => {
     return () => state;
   }
 
-  const dialog = () => within(screen.getByTestId("global-search"));
-  const type = async (text: string) =>
-    fireEvent.change(await screen.findByTestId("global-search-field"), { target: { value: text } });
+  const field = () => screen.findByTestId("chat-search");
+  const type = async (text: string) => fireEvent.change(await field(), { target: { value: text } });
+  const results = () => screen.findByTestId("global-search-results", {}, { timeout: 10_000 });
 
-  it("opens from the button above the list as a dialog with a focused field, and says what it finds", async () => {
+  it("is the list's one field: no second search above the list, and nothing before something is typed", async () => {
     showApp(createFakeBackend());
-    fireEvent.click(await screen.findByRole("button", { name: "Search all messages" }));
-    expect(await screen.findByRole("dialog", { name: "Search all messages" })).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(dialog().getByTestId("global-search-field")));
-    expect(dialog().getByTestId("global-search-idle").textContent).toContain("Find a message");
-    expect(dialog().getByTestId("global-search-idle").textContent).toContain(
-      "Results include the newest 50 matches from your visible chats.",
-    );
+    const input = await field();
+    expect(screen.getAllByRole("combobox", { name: "Search" })).toEqual([input]);
+    expect(screen.queryByRole("button", { name: "Search all messages" })).toBeNull();
+    expect(screen.queryByTestId("open-global-search")).toBeNull();
+    expect(screen.queryByTestId("global-search-results")).toBeNull();
+    expect(input.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("shows the chats and the messages that match, with the sender and the matched words", async () => {
+  it("shows the chats, then the messages that match, with the sender and the matched words", async () => {
     showApp(createFakeBackend());
-    fireEvent.click(await screen.findByTestId("open-global-search"));
     await type("everything");
-    expect(await dialog().findByTestId("global-search-searching")).toBeTruthy();
-    const results = await dialog().findByTestId("global-search-results", {}, { timeout: 3000 });
-    expect(within(results).getByRole("heading", { name: /^Messages$/ })).toBeTruthy();
-    const rows = within(results).getAllByRole("button");
+    const found = await results();
+    expect(within(found).getByRole("heading", { name: /^Messages$/ })).toBeTruthy();
+    const rows = within(found).getAllByRole("option");
     expect(rows.length).toBe(1);
     expect(rows[0]?.textContent).toContain("Old flat");
     expect(rows[0]?.querySelector("strong")?.textContent).toBe("everything");
-    expect(screen.getByRole("dialog").textContent).toContain("1 match");
 
     await type("Book");
-    expect(await dialog().findByTestId("global-search-chats", {}, { timeout: 3000 })).toBeTruthy();
-    expect(dialog().getByTestId(`global-search-chat-${groupOf("Book club")}`).textContent).toContain("Book club");
+    const chats = await screen.findByTestId("global-search-chats", {}, { timeout: 10_000 });
+    expect(chats.textContent).toBe("Chats");
+    expect(screen.getByTestId(`chat-${groupOf("Book club")}`).textContent).toContain("Book club");
+    // No message says "Book": with chats found, an empty Messages section says nothing.
+    await waitFor(() => expect(screen.queryByTestId("global-search-searching")).toBeNull(), { timeout: 10_000 });
+    expect(screen.queryByTestId("global-search-results")).toBeNull();
+    expect(screen.queryByTestId("global-search-empty")).toBeNull();
+
+    // Words in both: the chats come first, the messages after them.
+    await type("e");
+    const messages = await results();
+    const heading = await screen.findByTestId("global-search-chats");
+    expect(heading.compareDocumentPosition(messages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("says when nothing is found, and that only the newest 50 are shown", async () => {
-    const backend = createFakeBackend();
-    showApp(backend);
-    fireEvent.click(await screen.findByTestId("open-global-search"));
+  it("says when nothing is found, and that only the newest 50 messages are shown", async () => {
+    showApp(createFakeBackend());
     await type("zebra");
-    const empty = await dialog().findByTestId("global-search-empty", {}, { timeout: 3000 });
-    expect(empty.textContent).toContain("No messages found");
-    expect(empty.textContent).toContain("Try different words or check another account.");
+    const empty = await screen.findByTestId("global-search-empty", {}, { timeout: 10_000 });
+    expect(empty.textContent).toContain("No Results");
+    expect(screen.queryByTestId("global-search-chats")).toBeNull();
 
     await type("e");
-    expect(await dialog().findByTestId("global-search-truncated", {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByRole("dialog").textContent).toContain("50 matches");
+    expect(await screen.findByTestId("global-search-truncated", {}, { timeout: 10_000 })).toBeTruthy();
+    expect(within(await results()).getAllByRole("option").length).toBe(50);
   });
 
   it("says Search failed with the reason, and Try Again searches at once", async () => {
     const backend = createFakeBackend();
     showApp(backend);
-    fireEvent.click(await screen.findByTestId("open-global-search"));
+    await field();
     backend.fail("timelineMessages", { code: "AccountWorkerBusy" }, 1);
     await type("everything");
-    const failed = await dialog().findByTestId("global-search-failed", {}, { timeout: 3000 });
+    const failed = await screen.findByTestId("global-search-failed", {}, { timeout: 10_000 });
     expect(failed.textContent).toContain("Search failed");
-    fireEvent.click(dialog().getByRole("button", { name: "Try Again" }));
-    expect(await dialog().findByTestId("global-search-results", {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.click(within(failed.parentElement ?? failed).getByRole("button", { name: "Try Again" }));
+    expect(await results()).toBeTruthy();
   });
 
-  it("chooses with ↓ and ↑ and opens the chosen one with Return, with the query for the chat's search", async () => {
+  it("chooses with ↓ and ↑, says which one to a screen reader, and opens it with Return with the query", async () => {
     const navigation = showApp(createFakeBackend());
-    fireEvent.click(await screen.findByTestId("open-global-search"));
     await type("morning");
-    await dialog().findByTestId("global-search-results", {}, { timeout: 3000 });
-    const input = dialog().getByTestId("global-search-field");
+    const found = await results();
+    const input = await field();
+    input.focus();
+    expect(input.getAttribute("role")).toBe("combobox");
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    const listbox = within(found).getByRole("listbox", { name: "Messages that match" });
+    expect(input.getAttribute("aria-controls")).toBe(listbox.id);
     fireEvent.keyDown(input, { key: "ArrowUp" });
-    expect(dialog().queryByRole("button", { current: true })).toBeNull();
+    expect(within(found).queryByRole("option", { selected: true })).toBeNull();
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowUp" });
-    const chosen = dialog().getByRole("button", { current: true });
-    const messageId = chosen.dataset.testid?.replace("global-search-result-", "") ?? "";
-    const [first] = dialog().getAllByTestId(/^global-search-result-/);
+    const chosen = within(found).getByRole("option", { selected: true });
+    const [first, second] = within(found).getAllByRole("option");
     expect(chosen).toBe(first);
+    expect(second?.getAttribute("aria-selected")).toBe("false");
+    // The field keeps the focus, and names the chosen one.
+    expect(document.activeElement).toBe(input);
+    expect(input.getAttribute("aria-activedescendant")).toBe(chosen.id);
+    expect(chosen.getAttribute("aria-label")).toMatch(/^.+, .+, .+: .*morning/i);
+    const messageId = chosen.dataset.testid?.replace("global-search-result-", "") ?? "";
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(screen.queryByTestId("global-search")).toBeNull());
     const opened = await screen.findByTestId("opened");
     expect(navigation()?.messageTarget).toEqual({ groupIdHex: opened.textContent, messageIdHex: messageId });
     expect(takeHandOff(opened.textContent ?? "")).toEqual({
@@ -263,15 +277,31 @@ describe("searching all messages", () => {
     });
   });
 
-  it("closes with Escape once the field is empty", async () => {
+  it.each([
+    [390, ""],
+    [1280, "morning"],
+  ])("at %s px, opening a message leaves the field with %j, as opening a chat does", async (width, left) => {
+    const before = window.innerWidth;
+    window.innerWidth = width;
+    try {
+      showApp(createFakeBackend());
+      await type("morning");
+      const [first] = within(await results()).getAllByRole("option");
+      fireEvent.click(first as HTMLElement);
+      expect(await screen.findByTestId("opened")).toBeTruthy();
+      expect(((await field()) as HTMLInputElement).value).toBe(left);
+    } finally {
+      window.innerWidth = before;
+    }
+  });
+
+  it("empties with Escape and shows the list again", async () => {
     showApp(createFakeBackend());
-    fireEvent.click(await screen.findByTestId("open-global-search"));
-    await type("x");
-    const input = dialog().getByTestId("global-search-field");
-    fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.getByTestId("global-search")).toBeTruthy();
-    fireEvent.keyDown(document.activeElement ?? input, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("global-search")).toBeNull());
+    await type("morning");
+    await results();
+    fireEvent.keyDown(await field(), { key: "Escape" });
+    expect(((await field()) as HTMLInputElement).value).toBe("");
+    await waitFor(() => expect(screen.queryByTestId("global-search-results")).toBeNull());
   });
 });
 

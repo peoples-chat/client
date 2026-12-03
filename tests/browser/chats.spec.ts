@@ -344,7 +344,8 @@ test("searching", async ({ page }, testInfo) => {
   await shot(page, "search-loading", testInfo);
   await open(page, "refuse=chatListIds");
   await page.getByTestId("chat-search").fill("lift");
-  await expect(page.getByRole("alert")).toContainText("Search couldn't be completed.");
+  // The messages are searched in the same chats, so that search says it failed too.
+  await expect(page.getByRole("alert").filter({ hasText: "Search couldn't be completed." })).toBeVisible();
   await shot(page, "search-failed", testInfo);
 });
 

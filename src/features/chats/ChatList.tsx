@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift and, for a desktop,
-// whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats
-import { type MouseEvent, useEffect, useState } from "react";
+// whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats; its search
+// field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
+import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
 import { useLanguage, useT, userFacingError } from "../../i18n";
@@ -19,6 +20,13 @@ import {
   type IconName,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
+import {
+  ChatMatchesHeading,
+  MessageMatches,
+  type MessageSearch,
+  messageSearchField,
+  useMessageSearch,
+} from "../search/GlobalSearch";
 import { useBlockedAccountIds } from "../safety/blockList";
 import { AccountHistoryNotices } from "../safety/HistoryNotices";
 import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
@@ -72,7 +80,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const t = useT();
   const phone = useLayout().columns === 1;
   const [filter, setFilter] = useState<ChatFilter>("all");
-  const [text, setText] = useState("");
+  // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
+  const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
+  const { query: text, setQuery: setText } = messages.searching;
+  const listId = useId();
   // Here, and not in a window: what is under way outlives a change of the filter or the search.
   const actions = useChatActions(scope.scopeId);
   const shared = { scope, collapsed, filter, firstSteps, actions, onOpened: () => phone && setText("") };
@@ -83,7 +94,13 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       {!collapsed && (
         <>
           <div className="chat-search">
-            <SearchField prompt={t("chats.search")} query={text} onChange={setText} data-testid="chat-search" />
+            <SearchField
+              prompt={t("chats.search")}
+              query={text}
+              onChange={setText}
+              {...messageSearchField(messages, listId)}
+              data-testid="chat-search"
+            />
           </div>
           <Filters filter={filter} onChange={setFilter} />
           <AccountHistoryNotices scopeId={scope.scopeId} />
@@ -91,7 +108,7 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
         </>
       )}
       {searching ? (
-        <SearchResults {...shared} text={text} />
+        <SearchResults {...shared} text={text} messages={messages} listId={listId} />
       ) : (
         <WindowOf key={filter} {...shared} query={filterQuery(filter)} />
       )}
@@ -142,23 +159,39 @@ interface WindowProps {
   onOpened: () => void;
 }
 
-function SearchResults({ text, ...shared }: WindowProps & { text: string }) {
-  const t = useT();
-  const { search, retry } = useChatSearch(shared.scope.scopeId, text, shared.filter);
-  if (search.phase === "searching") return <LoadingState label={t("chats.searching")} />;
-  if (search.phase === "failed") return <ErrorState title={t("chats.search-failed")} onRetry={retry} />;
-  if (!search.query) return <NoResults />;
-  return <WindowOf {...shared} query={search.query} initialRows={searchRows} search truncated={search.truncated} />;
+/** What the field found: the chats, then the messages (m-search). */
+interface Found {
+  truncated: boolean;
+  /** The Messages section; `alone` when no chat matched. */
+  messages: (alone: boolean) => ReactNode;
 }
 
-function NoResults() {
+function SearchResults({
+  text,
+  messages,
+  listId,
+  ...shared
+}: WindowProps & { text: string; messages: MessageSearch; listId: string }) {
   const t = useT();
+  const { search, retry } = useChatSearch(shared.scope.scopeId, text, shared.filter);
+  const matches = (alone: boolean) => <MessageMatches search={messages} listId={listId} alone={alone} />;
+  if (search.phase === "searching") return <LoadingState label={t("chats.searching")} />;
+  if (search.phase === "failed") {
+    return (
+      <div className="chat-search-results">
+        <ErrorState title={t("chats.search-failed")} onRetry={retry} />
+        {matches(false)}
+      </div>
+    );
+  }
+  if (!search.query) return <div className="chat-search-results">{matches(true)}</div>;
   return (
-    <div className="chat-empty" role="status">
-      <EmptyState icon="search" title={t("chats.no-results")}>
-        {t("chats.no-results-hint")}
-      </EmptyState>
-    </div>
+    <WindowOf
+      {...shared}
+      query={search.query}
+      initialRows={searchRows}
+      found={{ truncated: search.truncated, messages: matches }}
+    />
   );
 }
 
@@ -171,9 +204,8 @@ function WindowOf({
   onOpened,
   query,
   initialRows = null,
-  search = false,
-  truncated = false,
-}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; search?: boolean; truncated?: boolean }) {
+  found,
+}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; found?: Found }) {
   const t = useT();
   const chats = useChatWindow(scope.scopeId, query, initialRows);
   const { list, error } = chats;
@@ -189,8 +221,8 @@ function WindowOf({
   return (
     <>
       {empty ? (
-        search ? (
-          <NoResults />
+        found ? (
+          <div className="chat-search-results">{found.messages(true)}</div>
         ) : (
           !collapsed && <EmptyList scope={scope} filter={filter} firstSteps={firstSteps} />
         )
@@ -199,16 +231,18 @@ function WindowOf({
           list={list}
           window={chats}
           label={t("chats.title")}
+          heading={found && <ChatMatchesHeading />}
           renderRow={rowActions.render}
           onScroll={rowActions.closeSwipe}
           notice={
             <>
-              {truncated && !list.hasMoreAfter && <p className="chat-note">{t("chats.search-truncated")}</p>}
+              {found?.truncated && !list.hasMoreAfter && <p className="chat-note">{t("chats.search-truncated")}</p>}
               {error !== undefined && (
                 <p className="chat-note" role="alert" data-testid="page-error">
                   {userFacingError(error)}
                 </p>
               )}
+              {found && !list.hasMoreAfter && found.messages(false)}
             </>
           }
         />

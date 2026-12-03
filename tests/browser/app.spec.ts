@@ -308,8 +308,8 @@ test.describe("a conversation in the app", () => {
 
   test("a result of the search of all messages opens the conversation at the message", async ({ page }, testInfo) => {
     await start(page);
-    await page.getByRole("button", { name: "Search all messages" }).click();
-    const field = page.getByRole("searchbox", { name: "Search message history" });
+    // The chat list's one field searches all messages too.
+    const field = page.getByRole("combobox", { name: "Search" });
     await field.fill("plan");
     await expect(page.getByTestId(/^global-search-result-/).first()).toBeVisible();
     // One in the long chat, far from its end.

@@ -176,12 +176,16 @@ export interface SearchFieldProps {
   onPaste?: () => void;
   onScan?: () => void;
   onSubmit?: () => void;
+  /** Keys the field does not use itself, such as ↓ and ↑ to choose among suggestions. */
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  /** The field chooses among the options of a listbox: which one is chosen is said without moving the focus. */
+  combobox?: { controls: string; expanded: boolean; activeDescendant?: string };
   focusesOnAppear?: boolean;
   "data-testid"?: string;
 }
 
 export function SearchField(props: SearchFieldProps) {
-  const { prompt, query, onChange, onPaste, onScan, onSubmit, focusesOnAppear } = props;
+  const { prompt, query, onChange, onPaste, onScan, onSubmit, onKeyDown, combobox, focusesOnAppear } = props;
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
 
@@ -220,8 +224,15 @@ export function SearchField(props: SearchFieldProps) {
         autoComplete="off"
         spellCheck={false}
         data-testid={props["data-testid"]}
+        role={combobox && "combobox"}
+        aria-autocomplete={combobox && "list"}
+        aria-controls={combobox?.expanded ? combobox.controls : undefined}
+        aria-expanded={combobox?.expanded}
+        aria-activedescendant={combobox?.activeDescendant}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (event.defaultPrevented) return;
           if (isSubmit(event)) {
             event.preventDefault();
             onSubmit?.();

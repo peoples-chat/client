@@ -22,6 +22,7 @@ export function ChatRows({
   list,
   window: chats,
   label,
+  heading,
   notice,
   onScroll,
   renderRow,
@@ -29,6 +30,8 @@ export function ChatRows({
   list: ChatListState;
   window: ChatWindow;
   label: string;
+  /** Above the first row, such as the name of a search's section. */
+  heading?: ReactNode;
   /** Under the last row. */
   notice?: ReactNode;
   onScroll?: () => void;
@@ -209,6 +212,7 @@ export function ChatRows({
         if (isShown()) adopt(measured());
       }}
     >
+      {heading}
       {list.hasMoreBefore && (
         <div className="chat-page">
           <PageButton testId="load-previous" label={t("chats.load-previous")} paging={paging} onClick={() => page("backward")} />

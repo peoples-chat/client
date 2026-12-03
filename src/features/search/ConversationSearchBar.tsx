@@ -84,13 +84,15 @@ export function ConversationSearchBar({
         />
       </div>
       <Status state={state} />
-      <IconButton
-        icon="chevron-down"
-        label={t("search.previous")}
-        disabled={!older}
-        data-testid="conversation-search-previous"
-        onClick={search.goToOlder}
-      />
+      <span className="conversation-search-up">
+        <IconButton
+          icon="chevron-down"
+          label={t("search.previous")}
+          disabled={!older}
+          data-testid="conversation-search-previous"
+          onClick={search.goToOlder}
+        />
+      </span>
       <IconButton
         icon="chevron-down"
         label={t("search.next")}

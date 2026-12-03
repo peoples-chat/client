@@ -8,7 +8,7 @@ export { BackButton, Button, type ButtonEmphasis, type ButtonSize, IconButton } 
 export { FilterChips, InfoCard, Segments } from "./Choice";
 export { classes } from "./classes";
 export { CopyButton, CopyChip, CopyRow } from "./Copy";
-export { SearchBar, SearchField, TextField } from "./Field";
+export { SearchBar, SearchField, type SearchFieldProps, TextField } from "./Field";
 export { ErrorBoundary, renderErrorName, renderErrorReports } from "./ErrorBoundary";
 export { Icon, type IconName } from "./Icon";
 export { Logo } from "./Logo";

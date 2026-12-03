@@ -79,6 +79,14 @@
   text-align: center;
 }
 
+/* A search that found messages and no chat, or whose chats could not be searched. */
+.chat-search-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .chat-empty {
   flex: 1;
   min-height: 0;

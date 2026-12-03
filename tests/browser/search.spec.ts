@@ -26,53 +26,65 @@ async function openChat(page: Page, title: string) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-test("searching all messages", async ({ page }, testInfo) => {
+const shot927 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/927/${name}-${project.name}.png` });
+
+/** The chat list's one field (m-search): it searches the chats and every message. */
+const listField = (page: Page) => page.getByRole("combobox", { name: "Search" });
+
+test("the chat list has one search, for the chats and all messages", async ({ page }, testInfo) => {
   await open(page);
-  await page.getByRole("button", { name: "Search all messages" }).click();
-  const dialog = page.getByRole("dialog", { name: "Search all messages" });
-  const field = dialog.getByRole("searchbox", { name: "Search message history" });
-  await expect(field).toBeFocused();
-  await expect(dialog.getByTestId("global-search-idle")).toContainText("Find a message");
-  await fits(page);
-  await shot(page, "all-idle", testInfo);
+  await expect(listField(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Search all messages" })).toHaveCount(0);
+  await expect(page.getByTestId("open-global-search")).toHaveCount(0);
+  const field = listField(page);
 
   await field.fill("everything");
-  await expect(dialog.getByTestId("global-search-results")).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: "Messages", exact: true })).toBeVisible();
-  await expect(dialog.getByTestId(/^global-search-result-/)).toHaveCount(1);
-  await expect(dialog.getByTestId(/^global-search-result-/).first()).toContainText("Old flat");
-  await expect(dialog.locator(".search-mark")).toHaveText("everything");
-  await expect(dialog).toContainText("1 match");
+  const results = page.getByTestId("global-search-results");
+  await expect(results).toBeVisible();
+  await expect(results.getByRole("heading", { name: "Messages", exact: true })).toBeVisible();
+  await expect(results.getByRole("option")).toHaveCount(1);
+  await expect(results.getByRole("option").first()).toContainText("Old flat");
+  await expect(results.locator(".search-mark")).toHaveText("everything");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await field.fill("Book");
-  await expect(dialog.getByTestId("global-search-chats")).toContainText("Book club");
-  await field.fill("morning");
-  await expect(dialog.getByTestId(/^global-search-result-/).first()).toBeVisible();
+  await expect(page.getByTestId("global-search-chats")).toHaveText("Chats");
+  await expect(page.getByTestId("chat-scroller")).toContainText("Book club");
+
+  // Chats, then Messages, in the list's column; the keyboard's choice is the field's active option.
+  await field.fill("tent");
+  await expect(page.getByTestId("global-search-chats")).toBeVisible();
+  await expect(page.getByTestId("chat-scroller")).toContainText("Weekend trip");
+  await expect(results.getByRole("option").first()).toBeVisible();
+  await field.press("ArrowDown");
+  const chosen = results.getByRole("option", { selected: true });
+  await expect(chosen).toHaveCount(1);
+  await expect(field).toHaveAttribute("aria-activedescendant", (await chosen.getAttribute("id")) ?? "");
+  await expect(field).toBeFocused();
   await fits(page);
-  await shot(page, "all-results", testInfo);
+  await shot927(page, "list-search-results", testInfo);
 
   await field.fill("zebra");
-  await expect(dialog.getByTestId("global-search-empty")).toContainText("No messages found");
-  await shot(page, "all-empty", testInfo);
+  await expect(page.getByTestId("global-search-empty")).toContainText("No Results");
+  await shot927(page, "list-search-empty", testInfo);
 
   await field.fill("e");
-  await expect(dialog.getByTestId("global-search-truncated")).toBeVisible();
-  await expect(dialog).toContainText("50 matches");
+  await expect(page.getByTestId("global-search-truncated")).toBeAttached();
+  await expect(results.getByRole("option")).toHaveCount(50);
 });
 
 test("a result opens its chat at the message, with the same search", async ({ page }, testInfo) => {
   await open(page);
-  await page.getByRole("button", { name: "Search all messages" }).click();
-  const field = page.getByRole("searchbox", { name: "Search message history" });
+  const field = listField(page);
   await field.fill("plan");
   await expect(page.getByTestId(/^global-search-result-/).first()).toBeVisible();
   await field.press("ArrowDown");
   await field.press("ArrowDown");
-  const chosen = page.locator('[data-testid^="global-search-result-"][aria-current="true"]');
+  const chosen = page.getByRole("option", { selected: true });
   await expect(chosen).toHaveCount(1);
   const messageId = ((await chosen.getAttribute("data-testid")) ?? "").replace("global-search-result-", "");
   await field.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("conversation-search")).toBeVisible();
   await expect(page.getByTestId("conversation-search-field")).toHaveValue("plan");
   await expect(page.getByTestId("conversation-search-status")).toHaveText(/^\d+ of \d+$/);
@@ -82,19 +94,17 @@ test("a result opens its chat at the message, with the same search", async ({ pa
 
 test("searching all messages while it searches, and when it fails", async ({ page }, testInfo) => {
   await open(page, "hold=timelineMessages");
-  await page.getByRole("button", { name: "Search all messages" }).click();
-  await page.getByRole("searchbox", { name: "Search message history" }).fill("plan");
+  await listField(page).fill("plan");
   await expect(page.getByTestId("global-search-searching")).toContainText("Searching message history…");
-  await shot(page, "all-searching", testInfo);
+  await shot927(page, "list-search-searching", testInfo);
 
   await open(page, "fail=timelineMessages:StorageBusy");
-  await page.getByRole("button", { name: "Search all messages" }).click();
-  await page.getByRole("searchbox", { name: "Search message history" }).fill("plan");
+  await listField(page).fill("plan");
   const failed = page.getByTestId("global-search-failed");
   await expect(failed).toContainText("Search failed");
   await expect(failed.getByRole("button", { name: "Try Again" })).toBeVisible();
   await fits(page);
-  await shot(page, "all-failed", testInfo);
+  await shot927(page, "list-search-failed", testInfo);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -121,6 +131,7 @@ test("searching in a conversation", async ({ page }, testInfo) => {
   await expect.poll(highlighted).toBe(1);
   await fits(page);
   await shot(page, "conversation-search", testInfo);
+  await shot927(page, "conversation-highlight", testInfo);
 
   // The order a keyboard goes through it.
   await field.focus();
@@ -191,6 +202,7 @@ test("the shared media library", async ({ page }, testInfo) => {
   await expect(page.getByTestId("idn-warning")).toHaveCount(1);
   await fits(page);
   await shot(page, "media-links", testInfo);
+  await shot927(page, "media-links", testInfo);
 
   await page.getByRole("button", { name: "Open Link" }).nth(1).click();
   const asked = page.getByRole("alertdialog", { name: "Open this link?" });

@@ -189,7 +189,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#926** Shared media and in-chat search reachable
   <br>frontend, M; needs #925
-- [ ] **#927** One search on the chat list, readable colours
+- [x] **#927** One search on the chat list, readable colours
   <br>frontend, M; needs nothing
 - [ ] **#928** Android back closes sheets, dialogs and viewers first
   <br>frontend, M; needs nothing

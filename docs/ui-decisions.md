@@ -98,7 +98,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 88 | Voice | Recording format | Opus where AAC is not possible | 235, 238 |
 | 89 | Stickers | Emoji and stickers tray | Design's tray; WN packs left out | 239 |
 | 90 | Polls | Polls (no design) | Built from components; Mac/iOS mixes | 240 |
-| 91 | Search | Search all messages | Page / dialog, Chats + Messages | 241 |
+| 91 | Search | Search all messages | The list's one field, Chats + Messages | 241, 927 |
 | 92 | Search | Shared media and in-chat search | WN title "Shared Media", 4 segments | 241 |
 | 93 | Profiles | Own and other profiles | WN Edit/Done; rows; no note; desktop dialog | 242 |
 | 94 | Safety | Blocked page; moderation team | Own page; Block and Report hidden | 244, 243 |
@@ -786,11 +786,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 13. Search
 
 ### 91. Search all messages
-- **Built:** the design's page on phones, a dialog on desktop; with the Mac's title and count and a Close button. Chats that match are listed above Messages. Rows are the design's (avatar, title, time, "Sender: snippet") with the Mac's content. Results in archived chats open too.
-- **White Noise:** the Mac replaces the sidebar with a search mode; messages only; opens results in active chats only.
-- **Design:** a page with Back and the field, no title (`m-search`); no desktop screen.
-- **Question for Brian:** keep?
-- **Where:** #241, `all-results-phone-light.png`, `all-results-desktop-dark.png`.
+- **Built:** one search (#927): the chat list's field shows the chats that match under "Chats", then the messages under "Messages", in the list's column at both widths. No button or dialog of its own, so no title or match count. ↓/↑ in the field choose a message (combobox), Return opens it. With chats found, a search that finds no message says nothing. Rows are the design's (avatar, title, time, "Sender: snippet") with the Mac's content. Results in archived chats open too.
+- **White Noise:** the Mac keeps two: the sidebar's field filters chats, and a "Search all messages" button (⇧⌘F) replaces the sidebar with a messages-only search mode with title and count; iOS has no search of all messages.
+- **Design:** one field leading to Chats and Messages (`m-chats`, `m-search`); no desktop screen.
+- **Question for Brian:** keep one search, or bring back the Mac's separate button?
+- **Where:** #241; #927 `list-search-results-*.png`.
 
 ### 92. Shared media and search in a chat
 - **Built:** White Noise's title "Shared Media" and four segments (Media, Voice, Files, Links) in the design's control. The in-chat search strip follows the Mac's layout. A risky link shows a honey "?" glyph (the icon set has no triangle).
