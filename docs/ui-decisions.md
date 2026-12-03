@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **114 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **117 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
 
@@ -122,6 +122,9 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 112 | Desktop | Linux and Windows packages, Linux keys | NSIS; deb/rpm/AppImage; Secret Service | 212 |
 | 113 | Notifications | A chat's All / Only mentions / Nothing | WN's picker; row in group details and profile | 939 |
 | 114 | Settings | Help, About & licenses; support chat, AI agents left out | WN Android's Help and About, with licence, notices and source | 946 |
+| 115 | Left out | Downloads per message, emoji reaction pictures, transcript export, default timer | Not built | 964 |
+| 116 | Left out | Uploading while typing, loading media ahead of the scroll | Not built: Send uploads; tiles load when seen | 964 |
+| 117 | Left out | Back-end commands no screen uses | Listed in `contract.test.ts` | 964 |
 
 ---
 
@@ -959,3 +962,36 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** not drawn.
 - **Question for Brian:** on Linux without a Secret Service, require one or build a vault? Is Flatpak needed?
 - **Where:** #212 (question 2).
+
+## 18. Left out from White Noise
+
+These came from the messaging review of 2026-12-02 (F10, F12, F13). #964 checked each against the code; none was in this
+file or in `docs/plan.md` before.
+
+### 115. Downloads per message, emoji reaction pictures, transcript export, default timer
+- **Built:** none of the four.
+  - A message's downloads: no progress, Cancel, Remove or "Download again" for one message. `controlAttachment` is used only by the storage page, and `attachmentTransferSnapshot` by nothing.
+  - A reaction with a custom emoji shows its `:shortcode:`, cut to 8 characters (`reactionEmoji`, `messages/sanitize.ts`); `reactionAttachment` has no caller.
+  - No export of a chat's messages.
+  - A new chat of two (`useDirectChat.ts`) and a new group (`createGroup.ts`, `emptyDraft`) start with no timer: there is no default for new chats.
+- **White Noise:** a Downloads section in message info (`whitenoise-ios/Conversation/AttachmentTransfersView.swift`); the reaction's picture (`ConversationViewModel.swift`, `reactionAttachment`); transcript export (`whitenoise-ios/Core/ConversationTranscriptExport.swift`, also on the Mac); a default disappearing timer for new chats on Android (`ui/settings/DevicePrivacyScreen.kt`) and Linux (map 3.6).
+- **Design:** not drawn.
+- **Question for Brian:** which of the four should become tasks? The reviewer expects the Downloads section in message info to be missed first; it would go with #988.
+- **Where:** #964; review F10.
+
+### 116. Uploading while typing, and loading media ahead of the scroll
+- **Built:** attachments upload when Send is pressed (`src/backend/uploads.ts`), as on the Mac. A picture or film downloads by itself only when its tile comes into view (`src/features/media/useAttachment.ts`).
+- **White Noise:** iOS uploads a draft's attachments while the user types and uses them at Send if the group's epoch has not changed (`whitenoise-ios/Conversation/ComposerModel.swift`). It loads media 12 rows either side of what is shown, two at a time (`ConversationMediaPrefetcher.swift`, `reach = 12`, `concurrentLoads = 2`). The Mac does neither.
+- **Design:** not drawn.
+- **Question for Brian:** keep the Mac's behaviour everywhere, or follow iOS on phones? Loading ahead is the cheaper of the two; on phones Send and scrolling feel slower than on iOS without them.
+- **Where:** #964; review F12.
+
+### 117. Back-end commands no screen uses
+- **Built:** `src/backend/contract.test.ts` fails when the back end has a command or event that nothing in the app uses, unless it is in a short allowlist with its reason. Most entries name a task (#914 remote signer, #909 push, #1003 relay state) or item 115. The rest are here:
+  - **(a) White Noise calls it; no screen here does yet:** reordering pinned chats (`setPinnedChatOrder`, iOS `ChatsListView.swift`); checking a selection again before acting on several chats (`revalidateChatListIds`, Mac and Android); reading a chat's mute (`chatNotificationSettings`, Mac, Android); forgetting a group so that only a new invitation brings it back (`forgetGroupLocal`, Android `GroupLocalRemoval.kt`); opening an existing chat of two before starting one (`existingDirectConversation`, iOS `NewChatFlowViewModel.swift`); members of many groups at once (`groupMemberIdsPage`, iOS `ChatsListViewModel.swift`); the account's download limits (`attachmentDownloadPolicy`, `setAttachmentDownloadPolicy`, iOS `AttachmentPolicyBridge.swift`); onboarding's run and proposals (`runOnboarding`, `proposeOnboardingRecommendedRelays`, `proposeOnboardingProfile`, `proposeOnboardingFollows`, iOS `AccountSetupModel.swift`); the people the account follows (`accountFollows`, iOS, Mac, Android new chat).
+  - **(b) Done with another command, as White Noise iOS does:** `unreactFromMessage` for `unreactFromMessageMatching`, `rotateKeyPackage` for `republishKeyPackage`, the followed block list for `isUserBlocked`, `openRecoveryStatus` for `accountRecoveryStatus`, `fetchStickerPack` for `stickerPack`.
+  - **(c) No White Noise app calls it:** `groupPendingCommit`, `pendingWelcomeDeliveries`, `attachmentHandoffProgress`, `cancelAttachmentHandoff`, `retiredRelayHosts`, `defaultRelayLists`, `setUserSearchFollowStatus`, `searchCachedUsers`, the four `followAvailability` commands, `reportDismissals`, `attachmentRemovals`.
+- **White Noise:** as listed.
+- **Design:** not drawn.
+- **Question for Brian:** which of (a) should become tasks? (b) and (c) stay in the back end unused unless you say otherwise.
+- **Where:** #964; review F13.

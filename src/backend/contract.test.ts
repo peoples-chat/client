@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The typed errors, over both implementations of the back end.
+// The typed errors, over both implementations of the back end, and a consumer in the app for every command and event.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { sep } from "node:path";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
 import { type Backend, type CommandError, type ErrorCode, errorCodes } from "./backend";
+import { commands, events } from "./bindings";
 import { createFakeBackend, fail, fakePeople } from "./fake";
 import { createTauriBackend } from "./tauri";
 
@@ -10,6 +13,129 @@ const [known] = fakePeople;
 if (!known) throw new Error("the fake knows nobody");
 
 afterEach(() => clearMocks());
+
+/**
+ * What the back end offers and no screen uses yet, by reason (review F13). Each reason names the task in `docs/plan.md`, the
+ * item in `docs/ui-decisions.md` or the document that says why. Take a name out when something starts to use it.
+ */
+const unconsumedAllowlist: { why: string; names: string[] }[] = [
+  {
+    why: "#914 Remote signer (NIP-46): sign-in and session screens",
+    names: [
+      "startRemoteSignerPairing",
+      "approveRemoteSignerPairing",
+      "remoteSignerPairingOffer",
+      "connectRemoteSignerPairing",
+      "remoteSignerPairingStatus",
+      "completeRemoteSignerPairingApproval",
+      "cancelRemoteSignerPairing",
+      "signInWithRemoteSigner",
+      "pairRemoteSignerAgain",
+      "remoteSignerStatus",
+      "reconnectRemoteSigner",
+      "reviewRemoteSignerPermissions",
+      "approveRemoteSignerPermissions",
+      "completeRemoteSignerApproval",
+      "disconnectRemoteSigner",
+      "removeRemoteSigner",
+    ],
+  },
+  {
+    why: "#909 Leave push out of the app until there is a push server",
+    names: [
+      "pushStatus",
+      "setNativePushEnabled",
+      "pushRegistration",
+      "syncPushRegistration",
+      "requestPushToken",
+      "refreshPushToken",
+      "pushStatusChanged",
+    ],
+  },
+  {
+    why: "#1003 Relays as account relays and inbox relays, with connection state",
+    names: ["accountRelayLiveness", "openRelayLiveness", "reconnectRelay"],
+  },
+  {
+    why: "docs/mutations.md: the back end sweeps what expired itself, at once and every 30 seconds (mutations/sweep.rs)",
+    names: ["sweepExpiredRetention", "secureDeleteExpired"],
+  },
+  {
+    why: "ui-decisions 115: a message's Downloads and custom-emoji reaction pictures are left out (review F10)",
+    names: ["attachmentTransferSnapshot", "reactionAttachment"],
+  },
+  {
+    why: "ui-decisions 117 (a): White Noise calls it and no screen here does yet",
+    names: [
+      "revalidateChatListIds",
+      "setPinnedChatOrder",
+      "chatNotificationSettings",
+      "forgetGroupLocal",
+      "existingDirectConversation",
+      "groupMemberIdsPage",
+      "attachmentDownloadPolicy",
+      "setAttachmentDownloadPolicy",
+      "runOnboarding",
+      "proposeOnboardingRecommendedRelays",
+      "proposeOnboardingProfile",
+      "proposeOnboardingFollows",
+      "accountFollows",
+    ],
+  },
+  {
+    why: "ui-decisions 117 (b): the app does the same with another command, as White Noise iOS does",
+    names: ["unreactFromMessageMatching", "republishKeyPackage", "isUserBlocked", "accountRecoveryStatus", "stickerPack"],
+  },
+  {
+    why: "ui-decisions 117 (c): no White Noise app calls it",
+    names: [
+      "groupPendingCommit",
+      "pendingWelcomeDeliveries",
+      "attachmentHandoffProgress",
+      "cancelAttachmentHandoff",
+      "retiredRelayHosts",
+      "defaultRelayLists",
+      "setUserSearchFollowStatus",
+      "searchCachedUsers",
+      "followAvailabilityPage",
+      "refreshFollowAvailability",
+      "followAvailabilityStatus",
+      "cancelFollowAvailability",
+      "reportDismissals",
+      "attachmentRemovals",
+    ],
+  },
+];
+const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
+
+/** The app's own code: no tests, no fakes, no fixtures, and not the generated bindings. */
+function appSources(): Map<string, string> {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .map((file) => `src/${file.split(sep).join("/")}`)
+    .filter((file) => /\.tsx?$/.test(file));
+  return new Map(files.map((file) => [file, readFileSync(file, "utf8")]));
+}
+
+const notApp = (file: string) =>
+  /\.test\.tsx?$|\/fixtures\.ts$|\/fake\w*\.ts$/.test(file) ||
+  file.startsWith("src/backend/fake/") ||
+  file === "src/backend/bindings.ts";
+
+/**
+ * The commands and events no app file names in code: as a name (`commands.signOut`) or a string (`useBackendEvent("x")`).
+ * Comments do not count.
+ */
+function notConsumedBy(sources: Map<string, string>): string[] {
+  // Strings are kept as they are, comments go. A mistake here makes a name look unused, which fails loudly.
+  const stringOrComment = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+  const used = new Set<string>();
+  for (const [file, text] of sources) {
+    if (notApp(file)) continue;
+    const code = text.replace(stringOrComment, (_, string: string | undefined) => string ?? " ");
+    for (const [word] of code.matchAll(/[A-Za-z_$][\w$]*/g)) used.add(word);
+  }
+  return [...Object.keys(commands), ...Object.keys(events)].filter((name) => !used.has(name));
+}
 
 /** The real front-end side, with `answer` in the place of Rust. */
 function tauriBackend(answer: (command: string, args: unknown) => unknown): Backend {
@@ -69,6 +195,54 @@ describe("a command that can fail", () => {
       throw new TypeError("broken");
     });
     await expect(backend.commands.normalizeMemberRef("alice")).rejects.toThrow(TypeError);
+  });
+});
+
+describe("every event and command", () => {
+  const notConsumed = notConsumedBy(appSources());
+
+  it("has a consumer in the app, or a line in the allowlist that names the task or decision", () => {
+    expect(notConsumed.filter((name) => !allowlisted.has(name))).toEqual([]);
+  });
+
+  it("is allowlisted only while nothing uses it, and only if it exists", () => {
+    expect([...allowlisted.keys()].filter((name) => !notConsumed.includes(name))).toEqual([]);
+  });
+
+  it("is allowlisted with a task, a decision or a document as the reason, once", () => {
+    const named = unconsumedAllowlist.flatMap((entry) => entry.names);
+    expect(new Set(named).size).toBe(named.length);
+    for (const { why } of unconsumedAllowlist) expect(why).toMatch(/#\d+|ui-decisions \d+|docs\/[\w-]+\.md/);
+  });
+
+  it("is allowlisted with a reason that exists: a task, a recorded decision, a document", () => {
+    const plan = readFileSync("docs/plan.md", "utf8");
+    const decisions = readFileSync("docs/ui-decisions.md", "utf8");
+    for (const { why } of unconsumedAllowlist) {
+      for (const [, task] of why.matchAll(/#(\d+)/g)) expect(plan, why).toContain(`**#${task}**`);
+      for (const [, item] of why.matchAll(/ui-decisions (\d+)/g)) expect(decisions, why).toMatch(new RegExp(`^### ${item}\\. `, "m"));
+      for (const [document] of why.matchAll(/docs\/[\w-]+\.md/g)) expect(existsSync(document), why).toBe(true);
+    }
+  });
+
+  it("left out of the review's F10 and F12 is recorded as a decision", () => {
+    const decisions = readFileSync("docs/ui-decisions.md", "utf8").split(/^### /m);
+    const item = (finding: string) => decisions.find((section) => section.includes(`review ${finding}`)) ?? "";
+    for (const words of ["AttachmentTransfersView", "reactionAttachment", "ConversationTranscriptExport", "default"])
+      expect(item("F10")).toContain(words);
+    for (const words of ["ComposerModel.swift", "ConversationMediaPrefetcher.swift"]) expect(item("F12")).toContain(words);
+  });
+
+  it("counts a use in code, and not a mention in a comment, a test or the fake", () => {
+    const sources = new Map([
+      ["src/a.ts", `// listAccounts\nconst x = backend.commands.signOut(id);\nuseBackendEvent("accountRemoved", f);`],
+      ["src/a.test.ts", `backend.commands.removeAccount(id);`],
+      ["src/backend/fake/index.ts", `eraseAppData: async () => ok(null),`],
+    ]);
+    const missing = notConsumedBy(sources);
+    expect(missing).toEqual(expect.arrayContaining(["listAccounts", "removeAccount", "eraseAppData", "accountsChanged"]));
+    expect(missing).not.toContain("signOut");
+    expect(missing).not.toContain("accountRemoved");
   });
 });
 
