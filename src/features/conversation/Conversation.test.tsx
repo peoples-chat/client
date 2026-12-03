@@ -5,7 +5,7 @@
 // tests/browser/app.spec.ts: jsdom has no layout.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import { type AppContextValue, useApp } from "../../app/context";
 import { appScreens } from "../../app/screens";
@@ -291,6 +291,116 @@ describe("the line under the title", () => {
     expect(compactRetention(30 * 86_400, "en")).toBe("30d");
     expect(compactRetention(90 * 60, "en")).toBe("1h 30m");
     expect(compactRetention(86_400 + 3600 + 60, "en")).toBe("1d 1h");
+  });
+});
+
+describe("a chat whose messages disappear (m-chat, m-group-chat)", () => {
+  async function setTimer(group: string, seconds: number) {
+    const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+    backend.setGroupAdmins(self, group, [self]);
+    await act(async () => {
+      await unwrap(backend.commands.updateMessageRetention(scopeId, group, seconds));
+      backend.emit("groupStateUpdated", { accountIdHex: self, groupIdHex: group });
+    });
+  }
+
+  it("has the standing line above its first message, and none without a timer", async () => {
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    expect(screen.queryByTestId("timer-line")).toBeNull();
+    await setTimer(club, 7 * 86_400);
+    const line = await screen.findByTestId("timer-line");
+    // In the timer picker's words (durationText): the board's "1 week" is White Noise's "7 days".
+    expect(line.textContent).toBe("Messages disappear after 7 days");
+    // At the top: before every message of the timeline.
+    const [first] = screen.getAllByTestId("timeline-row");
+    expect(line.compareDocumentPosition(first as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await setTimer(club, 0);
+    await waitFor(() => expect(screen.queryByTestId("timer-line")).toBeNull());
+  });
+
+  it("of two people has the timer in the header as well as the line", async () => {
+    await show();
+    await open(direct);
+    await said("See you at eight");
+    expect(screen.queryByTestId("chat-timer")).toBeNull();
+    await setTimer(direct, 3600);
+    await waitFor(() => expect(screen.getByTestId("chat-timer").textContent).toBe("1h"));
+    expect(screen.getByTestId("chat-secondary").querySelector(".ui-visually-hidden")?.textContent).toBe(
+      "Disappearing messages: 1 hour",
+    );
+    expect(screen.getByTestId("timer-line").textContent).toBe("Messages disappear after 1 hour");
+  });
+});
+
+describe("the composer's buttons (m-chat, d-chats)", () => {
+  /** The window's width, and whether the screen is touched. */
+  function device(width: number, touch: boolean) {
+    vi.stubGlobal("innerWidth", width);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: touch && query.includes("pointer: coarse"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The composer's row, by test id, in the order it shows them. */
+  const row = () =>
+    [...(document.querySelector(".composer-row")?.querySelectorAll("[data-testid]") ?? [])]
+      .map((element) => element.getAttribute("data-testid"))
+      .filter((id) => ["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic", "composer-send"].includes(id ?? ""));
+
+  it("on a phone with an empty field are attach, field with the smiley inside it, camera, mic; Send once something is written", async () => {
+    device(390, true);
+    await show();
+    await open(club);
+    await screen.findByTestId("composer-camera");
+    expect(row()).toEqual(["attach-button", "composer-text", "emoji-button", "composer-camera", "voice-mic"]);
+    // The smiley is in the field, not beside it.
+    expect(screen.getByTestId("emoji-button").closest(".composer-field")).not.toBeNull();
+    expect(screen.getByTestId("composer-camera").closest(".composer-field")).toBeNull();
+    fireEvent.change(screen.getByTestId("composer-text"), { target: { value: "Hello" } });
+    expect(row()).toEqual(["attach-button", "composer-text", "emoji-button", "composer-send"]);
+  });
+
+  it("on a phone the camera opens the system camera, and what it took goes into the draft", async () => {
+    device(390, true);
+    await show();
+    await open(trip);
+    fireEvent.click(await screen.findByTestId("composer-camera"));
+    const input = screen.getByTestId<HTMLInputElement>("composer-camera-input");
+    expect(input.getAttribute("capture")).toBe("environment");
+    expect(input.accept).toBe("image/*,video/*");
+    expect(input.multiple).toBe(false);
+    const photo = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "Camera.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [photo] } });
+    await waitFor(() => expect(backend.calls("stageDraftAttachment").map(([, , request]) => request.fileName)).toEqual(["Camera.jpg"]), {
+      timeout: 5000,
+    });
+  });
+
+  it("has no camera where the screen is not touched", async () => {
+    device(390, false);
+    await show();
+    await open(club);
+    await screen.findByTestId("composer-text");
+    expect(screen.queryByTestId("composer-camera")).toBeNull();
+    // A narrow window of a computer: the smiley still sits in the field.
+    expect(screen.getByTestId("emoji-button").closest(".composer-field")).not.toBeNull();
+  });
+
+  it("on a desktop are attach, field, smiley, mic and Send, the smiley beside the field and no camera", async () => {
+    device(1280, false);
+    await show();
+    await open(club);
+    await screen.findByTestId("voice-mic");
+    expect(row()).toEqual(["attach-button", "composer-text", "emoji-button", "voice-mic", "composer-send"]);
+    expect(screen.getByTestId("emoji-button").closest(".composer-field")).toBeNull();
   });
 });
 

@@ -23,6 +23,8 @@ export const attach = {
   "pasted-image": "Pasted image",
   remove: "Remove {name}",
   "retry-upload": "Retry upload",
+  /** The composer's camera button (m-chat). */
+  "take-photo": "Take a photo",
   "too-large-limit": "That attachment is too large to send. The limit is {limit}.",
   unavailable: "Media is not available in this group",
   unreadable: "That attachment could not be opened.",

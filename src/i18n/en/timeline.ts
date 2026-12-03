@@ -3,6 +3,7 @@
 // whitenoise-ios/whitenoise-ios/Conversation/ChatSurfacePresentation.swift and whitenoise-mac/whitenoise-mac/Views/UnreadMessagesDivider.swift
 export const timeline = {
   connecting: "Connecting…",
+  "disappear-after": "Messages disappear after {duration}",
   empty: "No messages yet",
   "empty-hint": "Send the first message to get started.",
   "jump-failed": "Couldn’t show the message",

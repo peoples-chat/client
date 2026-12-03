@@ -32,6 +32,36 @@ type Picker = keyof typeof pickerAccept;
 const pickers: readonly Picker[] = ["files", "photosAndVideos", "camera"];
 const isPicker = (option: AttachmentOption): option is Picker => (pickers as readonly string[]).includes(option);
 
+/**
+ * The camera beside a phone's empty field, as m-chat draws it: the attach sheet's Camera in one press. The web view's file field
+ * with `capture` opens the system camera, as the sheet's option does.
+ */
+export function CameraButton({ onFiles }: { onFiles: (files: File[]) => void }) {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept={pickerAccept.camera}
+        capture="environment"
+        hidden
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid="composer-camera-input"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          // The same photo can be taken again.
+          event.target.value = "";
+          if (files.length > 0) onFiles(files);
+        }}
+      />
+      <IconButton icon="camera" label={t("attach.take-photo")} data-testid="composer-camera" onClick={() => input.current?.click()} />
+    </>
+  );
+}
+
 export function AttachButton({
   options,
   mediaEnabled,

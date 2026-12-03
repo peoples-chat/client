@@ -13,7 +13,7 @@ import { pickMedia, releasePicked } from "../../share/pickMedia";
 import { useShareCapability } from "../../share/useShareCapability";
 import type { ComposerAttachments } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
-import { AttachButton } from "./AttachButton";
+import { AttachButton, CameraButton } from "./AttachButton";
 import { chooseFiles, releaseChosen } from "./chooseFiles";
 import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
@@ -38,6 +38,8 @@ export interface Attachments {
   state: AttachState;
   /** For the composer's `leading`. */
   button: ReactNode;
+  /** The camera of m-chat, for a phone's empty composer: the system camera. Null where there is none or media cannot be sent. */
+  camera: ReactNode;
   /** For the composer's `attachments`. */
   composer: ComposerAttachments;
   /** For what files can be dropped on: the conversation's pane. */
@@ -162,6 +164,7 @@ export function useAttachments({
     model,
     state,
     button,
+    camera: accepts && options.includes("camera") ? <CameraButton onFiles={(files) => add(files, "picked")} /> : null,
     composer: {
       tray,
       count: composerState.attachments.length,

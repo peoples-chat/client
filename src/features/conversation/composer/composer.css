@@ -38,6 +38,12 @@
   align-items: flex-end;
 }
 
+/* The expand button and a phone's smiley sit inside the field, which stays the design's 44 px tall. */
+.composer-entry > .ui-icon-button {
+  width: 40px;
+  height: 42px;
+}
+
 .composer-text {
   flex: 1;
   min-width: 0;

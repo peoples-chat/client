@@ -68,9 +68,11 @@ export interface ComposerProps {
   onSent?: () => void;
   /** Buttons before the text, such as for attachments. */
   leading?: ReactNode;
-  /** Buttons after the text, such as for emoji. */
+  /** The emoji and stickers: inside the field at its end on a phone, where the camera takes its old place; after it on a desktop. */
+  smiley?: ReactNode;
+  /** Buttons after the text and the smiley, such as a desktop's mic. */
   trailing?: ReactNode;
-  /** In place of the send button of a phone while nothing is written, such as for a voice message. */
+  /** In place of the send button of a phone while nothing is written, such as the camera and the mic. */
   idle?: ReactNode;
   /** The draft's attachments (#236). */
   attachments?: ComposerAttachments;
@@ -131,7 +133,19 @@ function Notice({ children, testId }: { children: ReactNode; testId: string }) {
   );
 }
 
-function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle, attachments: given, takeover, ref }: ComposerProps) {
+function Entry({
+  composing,
+  editing,
+  onEditLast,
+  onSent,
+  leading,
+  smiley,
+  trailing,
+  idle,
+  attachments: given,
+  takeover,
+  ref,
+}: ComposerProps) {
   // An edit changes the text of a sent message only.
   const attachments = editing ? undefined : given;
   const attached = (attachments?.count ?? 0) > 0;
@@ -380,8 +394,10 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
                 }}
               />
             )}
+            {columns === 1 && smiley}
           </div>
         </div>}
+        {!takeover && columns === 2 && smiley}
         {!takeover && trailing}
         {/* A desktop shows it always, as the design draws it; a phone once there is something to send. */}
         {takeover?.end ?? (columns === 1 ? (hasContent ? sendButton : idle) : sendButton)}

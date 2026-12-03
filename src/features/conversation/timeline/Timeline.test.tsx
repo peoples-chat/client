@@ -49,6 +49,30 @@ async function show(title: string, { messageIdHex, before, ...props }: Options =
   return { backend, group: groupOf(title), ...view };
 }
 
+describe("what stands above the first message (the timer line of m-chat)", () => {
+  const start = <p data-testid="start">Messages disappear after 1 week</p>;
+
+  it("is at the top, before every message, once the history has its beginning", async () => {
+    await show("Ana", { start });
+    const [first] = await screen.findAllByRole("listitem");
+    const line = screen.getByTestId("start");
+    expect(line.compareDocumentPosition(first as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("waits while older messages are still to be loaded", async () => {
+    await show("Weekend trip", { start });
+    await screen.findAllByRole("listitem");
+    expect(screen.getByTestId("older-edge")).toBeTruthy();
+    expect(screen.queryByTestId("start")).toBeNull();
+  });
+
+  it("stands over the empty state of a chat with no messages", async () => {
+    await show("Choir", { start });
+    expect((await screen.findByTestId("empty-state")).textContent).toBe("No messages yet");
+    expect(screen.getByTestId("start")).toBeTruthy();
+  });
+});
+
 describe("the messages", () => {
   it("are a list in a named region, under their days", async () => {
     await show("Weekend trip");

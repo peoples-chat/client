@@ -41,6 +41,7 @@ import { useComposer } from "./composer/useComposer";
 import "./conversation.css";
 import { headerSecondary, memberSubtitle } from "./header";
 import { useMessageActions } from "./messages/actions";
+import { TimerLine } from "./TimerLine";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
 import { usePreviewPart } from "./previews/usePreviewPart";
@@ -223,10 +224,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
 
   const warmingUp = useRuntimeWarmingUp();
   const header = open.state.window?.header;
+  // The timer, in the header of a group and of a chat of two alike, and as the line above the first message (m-chat).
+  const retentionSeconds = status.group?.disappearingMessageSecs ?? 0;
   const secondary = headerSecondary({
     warmingUp,
     subtitle: memberSubtitle(header?.memberCount ?? null, !group, t),
-    retentionSeconds: status.group?.disappearingMessageSecs ?? 0,
+    retentionSeconds,
   });
 
   // In the composer's place, the first that applies (composerArea).
@@ -247,14 +250,16 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           onEditLast={acting.editLast}
           leading={attachments.button}
           attachments={attachments.composer}
-          // After the text: the emoji and stickers, then the mic of a desktop. A phone's mic is where Send comes.
-          trailing={
+          // The emoji and stickers: in the field on a phone, after it on a desktop, then the mic of a desktop. A phone's camera
+          // and mic are where Send comes (m-chat: attach, field, camera, mic).
+          smiley={emoji.button}
+          trailing={voice.trailing}
+          idle={
             <>
-              {emoji.button}
-              {voice.trailing}
+              {attachments.camera}
+              {voice.idle}
             </>
           }
-          idle={voice.idle}
           takeover={voice.takeover}
         />
         {emoji.tray}
@@ -312,6 +317,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
               </>
             )}
             onVisible={invitation.pending ? undefined : composing.onVisible}
+            start={<TimerLine seconds={retentionSeconds} />}
           />
         )}
         <ActionFooter acting={acting}>{footer}</ActionFooter>

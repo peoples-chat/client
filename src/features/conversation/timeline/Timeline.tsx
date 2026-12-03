@@ -50,6 +50,8 @@ export interface TimelineProps {
   renderMessage: (row: TimelineRow) => ReactNode;
   /** In place of "No messages yet", such as an invitation. */
   empty?: ReactNode;
+  /** Above the first message, once there is nothing older to load, such as the timer line of m-chat. */
+  start?: ReactNode;
   /** The messages on the screen, once the opening position is reached, and whether the end is among them. */
   onVisible?: (messageIds: string[], isTail: boolean) => void;
   /**
@@ -148,7 +150,7 @@ function RowContent({ render, row }: { render: (row: TimelineRow) => ReactNode; 
 function Shown({ open, ...props }: TimelineProps) {
   const { conversation, state } = open;
   if (state.window === null || shownMessages(state.window.messages, props.blockedAuthors ?? nobody).length === 0) {
-    return <NoMessages open={open} empty={props.empty} />;
+    return <NoMessages open={open} empty={props.empty} start={props.start} />;
   }
   // Another conversation starts with nothing of this one's place.
   return <Messages key={conversation.key} open={open} {...props} />;
@@ -157,7 +159,15 @@ function Shown({ open, ...props }: TimelineProps) {
 /** The runtime is starting again, which is not a failure. */
 const isConnecting = (error: unknown) => asRuntimeError(error)?.code === "runtimeUnavailable";
 
-function NoMessages({ open: { conversation, state }, empty }: { open: OpenConversation; empty?: ReactNode }) {
+function NoMessages({
+  open: { conversation, state },
+  empty,
+  start,
+}: {
+  open: OpenConversation;
+  empty?: ReactNode;
+  start?: ReactNode;
+}) {
   const t = useT();
   const connecting = isConnecting(state.error);
   let content: ReactNode;
@@ -169,9 +179,12 @@ function NoMessages({ open: { conversation, state }, empty }: { open: OpenConver
     content = <LoadingState label={connecting ? t("timeline.connecting") : undefined} />;
   } else {
     content = empty ?? (
-      <EmptyState icon="message" title={t("timeline.empty")}>
-        {state.window.pendingConfirmation ? undefined : t("timeline.empty-hint")}
-      </EmptyState>
+      <>
+        {start}
+        <EmptyState icon="message" title={t("timeline.empty")}>
+          {state.window.pendingConfirmation ? undefined : t("timeline.empty-hint")}
+        </EmptyState>
+      </>
     );
   }
   return (
@@ -181,7 +194,7 @@ function NoMessages({ open: { conversation, state }, empty }: { open: OpenConver
   );
 }
 
-function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ref }: Omit<TimelineProps, "empty">) {
+function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, start, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();
   const { locale } = useLanguage();
   const { metrics } = useDensity();
@@ -248,6 +261,7 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, ref
             {(state.window?.hasMoreBefore || state.loadingOlder) && (
               <PageEdge loading={state.loadingOlder} label={t("timeline.loading-older")} testId="older-edge" />
             )}
+            {!state.window?.hasMoreBefore && !state.loadingOlder && start}
             <ol className="timeline-rows">
               {messages.map((message, index) => {
                 const id = message.timeline.messageIdHex;
