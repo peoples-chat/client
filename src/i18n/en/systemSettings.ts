@@ -232,6 +232,10 @@ export const systemSettings = {
   "scope-changed":
     "The scope of usage and diagnostics has changed. Review the updated information before sharing again.",
   "applies-to-all": "These choices apply to all accounts on this device.",
+  // The question at the start (DiagnosticsAndImprovementsView, isPrompt). Our settings have the page at their top level.
+  "help-improve": "Help improve peoples.chat",
+  "change-anytime": "You can change them anytime in Settings → Diagnostics & Improvements.",
+  done: "Done",
   "whats-shared": "What’s shared",
   "could-not-load-sharing": "Couldn’t load sharing settings. Try again.",
   "could-not-save-sharing": "Couldn’t save sharing settings. Your change was not confirmed. Try again.",

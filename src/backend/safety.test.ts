@@ -182,7 +182,10 @@ describe("notices", () => {
 
 describe("the diagnostics consent", () => {
   it("is the device's: asked for, given and taken back", async () => {
-    const { commands } = createFakeBackend();
+    const { commands, setDiagnosticsConsent } = createFakeBackend();
+    // The fake starts as a device that answered; a new install's has not (#947).
+    expect(await unwrap(commands.usageDiagnosticsSettings())).toMatchObject({ decision: "declined" });
+    setDiagnosticsConsent("acceptanceRequired");
     expect(await unwrap(commands.usageDiagnosticsSettings())).toMatchObject({
       decision: "acceptanceRequired",
       policyRevision: "",

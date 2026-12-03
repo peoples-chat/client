@@ -1809,6 +1809,7 @@ export const fr: Translation = {
   "systemSettings.previously-shared": "Vous partagiez auparavant des mesures de fiabilité. Le partage inclut désormais aussi l’utilisation des fonctionnalités : nous avons donc besoin d’une nouvelle autorisation.",
   "systemSettings.scope-changed": "Le périmètre des données d’utilisation et de diagnostic a changé. Consultez les informations mises à jour avant de reprendre le partage.",
   "systemSettings.applies-to-all": "Ces choix s’appliquent à tous les comptes sur cet appareil.",
+  "systemSettings.done": "Terminé",
   "systemSettings.whats-shared": "Données partagées",
   "systemSettings.could-not-load-sharing": "Impossible de charger les réglages de partage. Réessayez.",
   "systemSettings.could-not-save-sharing": "Impossible d’enregistrer les réglages de partage. Votre modification n’a pas été confirmée. Réessayez.",

@@ -215,6 +215,7 @@ export function createFakeBackend(
     receiveReport: safety.receiveReport,
     setModerationReporting: safety.setModerationReporting,
     setRecoveryStatus: safety.setRecoveryStatus,
+    setDiagnosticsConsent: safety.setDiagnosticsConsent,
     setRelayStatus: network.setRelayStatus,
     setRemoteSignerUser: remoteSigners.setRemoteSignerUser,
     askRemoteSignerApproval: remoteSigners.askRemoteSignerApproval,

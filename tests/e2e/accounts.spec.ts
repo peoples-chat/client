@@ -2,7 +2,7 @@
 // Onboarding and sign-in: a new account that others can find, a second account in the same app, signing out and in again
 // with the account's key, each with what the other person's app shows. See docs/e2e.md.
 import { START_TIMEOUT_MS, expect, test } from "./fixtures.ts";
-import { chatRow, copyKey, createAccount, openChats, ownNpub, sees, send, signIn, startChat, waitUntilReachable } from "./steps.ts";
+import { answerDiagnostics, chatRow, copyKey, createAccount, openChats, ownNpub, sees, send, signIn, startChat, waitUntilReachable } from "./steps.ts";
 
 test("a new account can be found by the other app at once, with the name it was given", async ({ alice, bob }) => {
   await test.step("Welcome, then a profile with a name", async () => {
@@ -14,6 +14,14 @@ test("a new account can be found by the other app at once, with the name it was 
     await alice.shot("accounts-2-create-profile");
     await alice.page.getByTestId("continue").click();
     await expect(alice.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  });
+  await test.step("the new device asks about diagnostics once, sharing off; Done answers no", async () => {
+    const prompt = alice.page.getByTestId("diagnostics-prompt");
+    await expect(prompt).toBeVisible();
+    await expect(prompt.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
+    await alice.shot("accounts-2b-diagnostics");
+    await answerDiagnostics(alice.page);
+    await expect(prompt).toHaveCount(0);
   });
   await createAccount(bob);
 

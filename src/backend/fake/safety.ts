@@ -20,6 +20,11 @@ export interface FakeSafety {
   setModerationReporting(available: boolean): void;
   /** What is being fetched, and the notices, as the front end is told: without the wait before something shows. */
   setRecoveryStatus(status: Partial<AccountRecoveryStatus>): void;
+  /**
+   * The device's answer to the diagnostics question. At first it is "declined", as on a device that was asked already, so
+   * that the question does not cover every screen; `acceptanceRequired` is a new install's, and asks it.
+   */
+  setDiagnosticsConsent(decision: UsageDiagnosticsDecision): void;
 }
 
 export interface FakeSafetyState extends FakeSafety {
@@ -51,7 +56,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
   const accounts = new Map<string, Account>();
   const followers: { kind: string; accountIdHex: string; subId: string }[] = [];
   let moderationReporting = false;
-  let consent: UsageDiagnosticsDecision = "acceptanceRequired";
+  let consent: UsageDiagnosticsDecision = "declined";
 
   function account(id: string): Account {
     const known = accounts.get(id) ?? {
@@ -125,6 +130,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
     setConsent(decision) {
       consent = decision;
     },
+    setDiagnosticsConsent: (decision) => state.setConsent(decision),
     follow: (kind, accountIdHex, subId) => void followers.push({ kind, accountIdHex, subId }),
   };
   return state;

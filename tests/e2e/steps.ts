@@ -12,6 +12,23 @@ export async function createAccount(person: Person) {
   // Keys are made, and the profile, the relay lists and a key package are published: seconds, more on a busy machine.
   await expect(page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
   await expect(page.getByTestId("new-chat")).toBeVisible();
+  await answerDiagnostics(page);
+}
+
+/**
+ * A device that never answered the diagnostics question asks it over its first chat list ("Help improve"); Done answers
+ * no. A device that answered already does not ask, so the question is waited for only a short while.
+ */
+export async function answerDiagnostics(page: Page) {
+  const prompt = page.getByTestId("diagnostics-prompt");
+  const asked = await prompt.waitFor({ timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!asked) return;
+  await expect(prompt.getByTestId("diagnostics-done")).toBeEnabled();
+  await prompt.getByTestId("diagnostics-done").click();
+  await expect(prompt).toBeHidden();
 }
 
 /** The account's key, as Settings > Account copies it after its question. */
@@ -44,7 +61,7 @@ export async function signIn(person: Person, key: string) {
   const acknowledge = page.getByTestId("acknowledge");
   for (;;) {
     await expect(shell.or(open).or(review).or(acknowledge)).toBeVisible({ timeout: START_TIMEOUT_MS });
-    if (await shell.isVisible()) return;
+    if (await shell.isVisible()) return answerDiagnostics(page);
     if (await acknowledge.isVisible()) {
       await acknowledge.click();
       await expect(acknowledge).toBeHidden();
@@ -55,7 +72,7 @@ export async function signIn(person: Person, key: string) {
       await expect(open).toBeEnabled();
       await open.click();
       await expect(shell).toBeVisible();
-      return;
+      return answerDiagnostics(page);
     }
   }
 }

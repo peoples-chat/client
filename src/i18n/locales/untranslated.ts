@@ -409,6 +409,8 @@ export const untranslated: Missing = {
   "systemSettings.example-label": "all",
   "systemSettings.auto-download-failed": "all",
   "systemSettings.share-usage-hint": ["fi"],
+  "systemSettings.help-improve": "all",
+  "systemSettings.change-anytime": "all",
   "systemSettings.turning-off-text": "all",
   "systemSettings.relay-health": "all",
   "systemSettings.relays-connected": "all",

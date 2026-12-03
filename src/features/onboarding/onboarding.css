@@ -48,7 +48,8 @@
 
 .welcome-brand h1 {
   margin-top: 18px;
-  font-size: var(--text-welcome);
+  /* One word that cannot wrap: it grows with the system's text size only until it fills the width (#947). */
+  font-size: min(var(--text-welcome), 12vw);
   font-weight: 700;
   letter-spacing: -0.02em;
 }

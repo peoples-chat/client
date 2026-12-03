@@ -1809,6 +1809,7 @@ export const de: Translation = {
   "systemSettings.previously-shared": "Du hast zuvor Zuverlässigkeitsmetriken geteilt. Da nun auch die Nutzung von Funktionen erfasst wird, benötigen wir erneut deine Zustimmung.",
   "systemSettings.scope-changed": "Der Umfang der Nutzungs- und Diagnosedaten hat sich geändert. Lies die aktualisierten Informationen, bevor du erneut zustimmst.",
   "systemSettings.applies-to-all": "Diese Einstellungen gelten für alle Konten auf diesem Gerät.",
+  "systemSettings.done": "Fertig",
   "systemSettings.whats-shared": "Was geteilt wird",
   "systemSettings.could-not-load-sharing": "Die Freigabeeinstellungen konnten nicht geladen werden. Versuche es erneut.",
   "systemSettings.could-not-save-sharing": "Die Freigabeeinstellungen konnten nicht gespeichert werden. Deine Änderung wurde nicht bestätigt. Versuche es erneut.",

@@ -1785,6 +1785,7 @@ export const fi: Translation = {
   "systemSettings.previously-shared": "Olet aiemmin jakanut luotettavuusmittareita. Jakaminen sisältää nyt myös ominaisuuksien käytön, joten lupasi tarvitaan uudelleen.",
   "systemSettings.scope-changed": "Käyttö- ja diagnostiikkatietojen laajuus on muuttunut. Lue päivitetyt tiedot ennen kuin jaat uudelleen.",
   "systemSettings.applies-to-all": "Nämä valinnat koskevat kaikkia tämän laitteen tilejä.",
+  "systemSettings.done": "Valmis",
   "systemSettings.whats-shared": "Mitä jaetaan",
   "systemSettings.could-not-load-sharing": "Jakamisen asetuksia ei voitu ladata. Yritä uudelleen.",
   "systemSettings.could-not-save-sharing": "Jakamisen asetuksia ei voitu tallentaa. Muutostasi ei vahvistettu. Yritä uudelleen.",

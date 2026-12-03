@@ -229,7 +229,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#946** Help, About and licences
   <br>frontend, M; needs nothing
-- [ ] **#947** Small fixes from the accounts review
+- [x] **#947** Small fixes from the accounts review
   <br>frontend, M; needs nothing; priority 10
 - [x] **#949** One owner for the account scope
   <br>frontend, M; needs nothing

@@ -51,24 +51,46 @@ const memory = (entries: Record<string, string> = {}) => {
 };
 
 describe("relay addresses", () => {
+  // whitenoise-ios RelaySettingsTests.swift: relayInputRequiresPublicSecureWebsocketDestinations,
+  // relayNormalizationDeduplicatesSchemeAndHostCase and relayNormalizationRejectsUserinfoAndBoundsInput (#947).
   it.each([
-    ["wss://relay.example.com", "wss://relay.example.com"],
-    ["  wss://relay.example.com/  ", "wss://relay.example.com"],
-    ["WSS://Relay.Example.com/inbox", "wss://relay.example.com/inbox"],
-    ["ws://localhost:7777", "ws://localhost:7777"],
-    ["https://relay.example.com", null],
+    ["wss://relay.example", "wss://relay.example"],
+    ["  wss://relay.example.com  ", "wss://relay.example.com"],
+    ["WSS://Relay.DAMUS.IO/Nostr?Token=ABC", "wss://relay.damus.io/Nostr?Token=ABC"],
+    ["wss://relay.example/path?q=token#frag", "wss://relay.example/path?q=token"],
+    ["wss://relay.example:443/path", "wss://relay.example:443/path"],
+    ["  ws://relay.example  ", null],
+    ["ws://localhost:7777", null],
+    ["wss://localhost", null],
+    ["wss://127.0.0.1", null],
+    ["wss://10.0.0.1", null],
+    ["wss://192.168.1.20", null],
+    ["wss://[::1]", null],
+    ["https://relay.example", null],
+    ["relay.example", null],
     ["wss://", null],
-    ["relay.example.com", null],
+    ["wss:// ", null],
+    ["ws://\n", null],
+    ["wss://user:pass@relay.example", null],
     ["wss://relay.damus.io@evil.example", null],
     ["wss://relay one.example", null],
     ["", null],
-  ])("%s is %s", (typed, normalized) => {
+  ])("%j is %s", (typed, normalized) => {
     expect(normalizedRelayUrl(typed)).toBe(normalized);
   });
 
-  it("adds only a new address", () => {
-    expect(canAddRelay("wss://relay.example.com/", ["wss://relay.example.com"])).toBe(false);
+  it("is at most 2,048 bytes long", () => {
+    expect(normalizedRelayUrl(`wss://relay.example/${"a".repeat(4096)}`)).toBeNull();
+    const longest = `wss://relay.example/${"a".repeat(2048 - "wss://relay.example/".length)}`;
+    expect(normalizedRelayUrl(longest)).toBe(longest);
+    expect(normalizedRelayUrl(`${longest}a`)).toBeNull();
+  });
+
+  it("adds only a new address, and only one iOS would", () => {
+    expect(canAddRelay(" WSS://Relay.Example.com ", ["wss://relay.example.com"])).toBe(false);
     expect(canAddRelay("wss://other.example", ["wss://relay.example.com"])).toBe(true);
+    expect(canAddRelay("ws://other.example", ["wss://relay.example.com"])).toBe(false);
+    expect(canAddRelay("wss://192.168.0.2", [])).toBe(false);
     expect(canAddRelay("nothing", [])).toBe(false);
   });
 

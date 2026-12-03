@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-android's core/ChatLink.kt, whitenoise-ios/Shared/DeepLink.swift and
-// Shared/NostrProfileReference.swift (what a reference may be). The schemes and the web address are ours.
+// Shared/NostrProfileReference.swift (what a reference may be), whitenoise-mac/whitenoise-mac/Core/MarmotProfileLink.swift
+// (one part after "profile"). The schemes and the web address are ours.
 // Links to people and chats, as the system, a QR code or a paste brings them. They are untrusted.
 import { profileNpub } from "../conversation/messages/bech32";
 
@@ -56,7 +57,8 @@ function appLink(rest: string): AppLink | null {
   const name = first?.toLowerCase();
   if (name === "chat") return chat(others, plain);
   if (!plain) return null;
-  if (name === "profile") return profile(others[0]);
+  // Exactly one part after it, as whitenoise-mac's MarmotProfileLink.swift asks.
+  if (name === "profile") return others.length === 1 ? profile(others[0]) : null;
   // `marmot://npub1…` is tolerated.
   return others.length === 0 ? profile(first) : null;
 }

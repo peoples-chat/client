@@ -61,8 +61,17 @@ an `OpenError`.
 
 `usageDiagnosticsSettings()`, `setUsageDiagnosticsConsent(enabled)` and `usageDiagnosticsStatus()` are the device's, not an
 account's. `acceptanceRequired` with an empty `policyRevision` was never asked; with another one, what is shared changed.
-Closing the question without an answer is a "no". This app has no destination and no exporter, whatever was answered
-(`runtime/deployment.rs`).
+This app has no destination and no exporter, whatever was answered (`runtime/deployment.rs`).
+
+While the decision is `acceptanceRequired`, "Help improve peoples.chat" (`settings/system/DiagnosticsPrompt.tsx`, after iOS
+`DiagnosticsConsentSheet.swift` and `DeviceDiagnosticsConsent.canPresent`) is asked over the chat list: not during
+onboarding, nor while a device's sheet or the unlinked notice is up, and once a run. Sharing is off until the user turns
+it on. Done, Close, Escape and a press outside all finish it, and finishing without an answer saves a "no"
+(`setUsageDiagnosticsConsent(false)`); the sheet goes only once that is saved, and stays with Retry when it was not. "What's
+shared" opens in the same sheet. Settings > Diagnostics & Improvements changes the answer later.
+
+The fake starts as a device that answered (`declined`), so the question does not cover every screen of the browser build
+and its tests; `/?diagnostics=ask` or `setDiagnosticsConsent("acceptanceRequired")` makes it a new install's.
 
 ## Screens
 

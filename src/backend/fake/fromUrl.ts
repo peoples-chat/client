@@ -8,6 +8,7 @@
 //   /?phone                                an iPhone; /?phone=android an Android phone
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
+//   /?diagnostics=ask                      the device never answered the diagnostics question, so the chats ask it
 import {
   type CommandError,
   type CommandName,
@@ -32,6 +33,9 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const fileDialog = params.has("dialog") ? fakeFileDialog() : null;
   const backend = given ?? createFakeBackend({}, { phone, fileDialog, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
+  const diagnostics = params.get("diagnostics");
+  if (diagnostics !== null && diagnostics !== "ask") throw new Error(`There is no diagnostics=${diagnostics}`);
+  if (diagnostics === "ask") backend.setDiagnosticsConsent("acceptanceRequired");
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);
     return name as CommandName;

@@ -1809,6 +1809,7 @@ export const zhHant: Translation = {
   "systemSettings.previously-shared": "你之前分享了可靠性指標。現在分享範圍也包含功能使用情況，因此我們需要再次取得你的同意。",
   "systemSettings.scope-changed": "使用情況與診斷資料的範圍已變更。請先閱讀更新後的資訊，再重新開啟分享。",
   "systemSettings.applies-to-all": "這些選項適用於此裝置上的所有帳號。",
+  "systemSettings.done": "完成",
   "systemSettings.whats-shared": "分享的資料",
   "systemSettings.could-not-load-sharing": "無法載入分享設定。請再試一次。",
   "systemSettings.could-not-save-sharing": "無法儲存分享設定。你的變更尚未確認。請再試一次。",

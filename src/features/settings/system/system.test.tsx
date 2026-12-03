@@ -99,6 +99,34 @@ describe("relays", () => {
     expect(backend.calls("setAccountNip65Relays")).toHaveLength(1);
   });
 
+  it("offers Add only for an address iOS takes, and leaves out a listed one it would not (#947)", async () => {
+    const backend = createFakeBackend();
+    const read = backend.commands.accountRelayLists;
+    // Another client published an insecure and a private address in the inbox list.
+    backend.commands.accountRelayLists = async (scopeId) => {
+      const answer = await read(scopeId);
+      if (answer.status !== "ok") return answer;
+      const relays = [...answer.data.inbox.relays, "ws://plain.example", "wss://192.168.1.20"];
+      return { status: "ok", data: { ...answer.data, inbox: { ...answer.data.inbox, relays } } };
+    };
+    await open("relays", { backend });
+    await screen.findByTestId("relays");
+    press("add-relay-inbox");
+    for (const refused of ["ws://relay.five.example", "wss://localhost", "wss://10.0.0.1", "wss://[::1]"]) {
+      fireEvent.change(screen.getByTestId("relay-url"), { target: { value: refused } });
+      expect(disabled(screen.getByTestId("add-relay"))).toBe(true);
+    }
+    fireEvent.change(screen.getByTestId("relay-url"), { target: { value: "wss://relay.five.example" } });
+    expect(disabled(screen.getByTestId("add-relay"))).toBe(false);
+    press("add-relay");
+    expect(await toastText()).toContain("Relay lists updated");
+    expect(backend.calls("classifyRelayEndpoints")[0]?.[0]).toEqual([
+      "wss://relay.one.example",
+      "wss://relay.two.example",
+      "wss://relay.five.example",
+    ]);
+  });
+
   it("says which lists are missing", async () => {
     const backend = createFakeBackend();
     const read = backend.commands.accountRelayLists;

@@ -1774,6 +1774,7 @@ export const tr: Translation = {
   "systemSettings.previously-shared": "Daha önce güvenilirlik ölçümlerini paylaşıyordunuz. Paylaşım artık özellik kullanımını da içerdiği için yeniden izninize ihtiyacımız var.",
   "systemSettings.scope-changed": "Kullanım ve tanılama verilerinin kapsamı değişti. Yeniden paylaşmadan önce güncellenen bilgileri inceleyin.",
   "systemSettings.applies-to-all": "Bu seçimler bu cihazdaki tüm hesaplar için geçerlidir.",
+  "systemSettings.done": "Bitti",
   "systemSettings.whats-shared": "Neler paylaşılır",
   "systemSettings.could-not-load-sharing": "Paylaşım ayarları yüklenemedi. Tekrar deneyin.",
   "systemSettings.could-not-save-sharing": "Paylaşım ayarları kaydedilemedi. Değişikliğiniz doğrulanmadı. Tekrar deneyin.",

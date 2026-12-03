@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/RelaysViewModel.swift (RelayEndpointPreflight),
 // KeyPackagesPresentation.swift, KeyPackagesView.swift (formatting), ManageStoragePresentation.swift,
 // DeviceDiagnosticsConsent.swift, NotificationPreviewModeLabels.swift, whitenoise-ios/Shared/NotificationPreviewStore.swift,
-// MutedChatMentionsStore.swift and whitenoise-mac/whitenoise-mac/Core/RelayURLValidator.swift (what an address may be)
+// MutedChatMentionsStore.swift, whitenoise-ios/whitenoise-iosTests/RelaySettingsTests.swift and
+// whitenoise-ios/Shared/AppContainerConfig.swift (RelayURL: what an address may be)
 // The rules of the system settings, without a screen.
 import { deviceStorage, type SessionStorage } from "../../../app/session";
 import type {
@@ -21,6 +22,7 @@ import type {
 } from "../../../backend/backend";
 import type { MessageKey, Translate } from "../../../i18n";
 import { kindOf } from "../../media/rules";
+import { enteredRelay } from "../../onboarding/relays/address";
 import { plainLine } from "../../onboarding/setup/presentation";
 
 // Relays
@@ -28,16 +30,12 @@ import { plainLine } from "../../onboarding/setup/presentation";
 export type RelayTarget = "nip65" | "inbox";
 export const relayTargets: RelayTarget[] = ["nip65", "inbox"];
 
-/** The address as it is compared before the back end classifies it. `null` for what is no relay's address at all. */
-export function normalizedRelayUrl(text: string): string | null {
-  const trimmed = text.trim();
-  if (trimmed === "" || /\s/.test(trimmed) || !URL.canParse(trimmed)) return null;
-  const url = new URL(trimmed);
-  // A relay's identity is its address: one with a user in it reads as another host.
-  if (!["ws:", "wss:"].includes(url.protocol) || url.hostname === "" || url.username || url.password) return null;
-  const path = url.pathname === "/" ? "" : url.pathname;
-  return `${url.protocol}//${url.host}${path}${url.search}`;
-}
+/**
+ * The address as it is compared before the back end classifies it, as iOS's `RelaySettings.normalizedRelayURL` has it
+ * (RelaySettingsTests.swift): `wss` only, a public host, no user, at most 2,048 bytes, without its fragment. `null` for
+ * anything else, which the back end would refuse in any case.
+ */
+export const normalizedRelayUrl = (text: string): string | null => enteredRelay(text);
 
 /** Whether the typed address can be added to a list that has these. */
 export function canAddRelay(text: string, existing: readonly string[]): boolean {
@@ -355,6 +353,9 @@ export function unavailableSharing(status: UsageDiagnosticsStatus): MessageKey |
   if (telemetry) return "systemSettings.telemetry-unavailable";
   return null;
 }
+
+/** Whether the question is still to be answered on this device (DeviceDiagnosticsConsent.pending). */
+export const consentPending = (settings: UsageDiagnosticsSettings) => settings.decision === "acceptanceRequired";
 
 /** Why the question is asked again. */
 export function consentExplanation(settings: UsageDiagnosticsSettings): MessageKey | null {

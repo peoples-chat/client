@@ -170,7 +170,13 @@ function Modal({
           </div>
           {kind !== "alert" && (
             <span className="ui-modal-close">
-              <IconButton icon="close" label={t("ui.close")} disabled={!dismissible} onClick={close} />
+              <IconButton
+                icon="close"
+                label={t("ui.close")}
+                disabled={!dismissible}
+                data-testid="sheet-close"
+                onClick={close}
+              />
             </span>
           )}
         </div>

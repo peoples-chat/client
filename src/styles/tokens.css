@@ -42,25 +42,30 @@
   --color-chat-honey: #d4a53a;
   --color-chat-graphite: #4a4f54;
 
-  /* rem, so that text follows the system and the text-size setting. 1rem is 16px. */
+  /*
+   * In --rem, so that text follows the system's text size: the browser's setting, and on iOS Dynamic Type. --rem is 16px
+   * at the default size. On iOS the root is the system's body text (base.css), 17px at the default size, and --rem is
+   * 16/17 of it there, so the design's sizes stay as drawn and grow and shrink with the setting.
+   */
+  --rem: 1rem;
   --font-family: "Albert Sans Variable", "Albert Sans", "Helvetica Neue", Arial, sans-serif;
-  --text-welcome: 2.125rem; /* 34 */
-  --text-display: 1.875rem; /* 30 */
-  --text-hero: 1.625rem; /* 26 */
-  --text-title-list: 1.5rem; /* 24; 22 on desktop */
-  --text-title-pane: 1.375rem; /* 22 */
-  --text-title-name: 1.25rem; /* 20 */
-  --text-title-dialog: 1.1875rem; /* 19 */
-  --text-title: 1.0625rem; /* 17 */
-  --text-body: 1rem; /* 16 */
-  --text-message: 1rem; /* 16; 15 on desktop */
-  --text-intro: 0.96875rem; /* 15.5 */
-  --text-secondary: 0.90625rem; /* 14.5 */
-  --text-chip: 0.875rem; /* 14 */
-  --text-subtitle: 0.84375rem; /* 13.5 */
-  --text-label: 0.8125rem; /* 13 */
-  --text-caption: 0.78125rem; /* 12.5 */
-  --text-meta: 0.75rem; /* 12 */
+  --text-welcome: calc(2.125 * var(--rem)); /* 34 */
+  --text-display: calc(1.875 * var(--rem)); /* 30 */
+  --text-hero: calc(1.625 * var(--rem)); /* 26 */
+  --text-title-list: calc(1.5 * var(--rem)); /* 24; 22 on desktop */
+  --text-title-pane: calc(1.375 * var(--rem)); /* 22 */
+  --text-title-name: calc(1.25 * var(--rem)); /* 20 */
+  --text-title-dialog: calc(1.1875 * var(--rem)); /* 19 */
+  --text-title: calc(1.0625 * var(--rem)); /* 17 */
+  --text-body: var(--rem); /* 16 */
+  --text-message: var(--rem); /* 16; 15 on desktop */
+  --text-intro: calc(0.96875 * var(--rem)); /* 15.5 */
+  --text-secondary: calc(0.90625 * var(--rem)); /* 14.5 */
+  --text-chip: calc(0.875 * var(--rem)); /* 14 */
+  --text-subtitle: calc(0.84375 * var(--rem)); /* 13.5 */
+  --text-label: calc(0.8125 * var(--rem)); /* 13 */
+  --text-caption: calc(0.78125 * var(--rem)); /* 12.5 */
+  --text-meta: calc(0.75 * var(--rem)); /* 12 */
   --line-height: 1.35;
 
   --radius-sheet: 24px;
@@ -98,8 +103,8 @@
 
 @media (min-width: 900px) {
   :root {
-    --text-title-list: 1.375rem;
-    --text-message: 0.9375rem;
+    --text-title-list: calc(1.375 * var(--rem));
+    --text-message: calc(0.9375 * var(--rem));
     --line-height: 1.4;
   }
 }

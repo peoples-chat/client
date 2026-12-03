@@ -1809,6 +1809,7 @@ export const pt: Translation = {
   "systemSettings.previously-shared": "Você compartilhava métricas de confiabilidade. O compartilhamento agora também inclui o uso de recursos, então precisamos da sua permissão novamente.",
   "systemSettings.scope-changed": "O escopo dos dados de uso e diagnóstico mudou. Revise as informações atualizadas antes de compartilhar novamente.",
   "systemSettings.applies-to-all": "Estas escolhas se aplicam a todas as contas neste dispositivo.",
+  "systemSettings.done": "Concluído",
   "systemSettings.whats-shared": "O que é compartilhado",
   "systemSettings.could-not-load-sharing": "Não foi possível carregar as configurações de compartilhamento. Tente novamente.",
   "systemSettings.could-not-save-sharing": "Não foi possível salvar as configurações de compartilhamento. A alteração não foi confirmada. Tente novamente.",

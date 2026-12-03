@@ -1809,6 +1809,7 @@ export const zhHans: Translation = {
   "systemSettings.previously-shared": "你之前共享了可靠性指标。现在共享范围还包括功能使用情况，因此我们需要再次征得你的同意。",
   "systemSettings.scope-changed": "使用情况和诊断数据的范围已更改。请先阅读更新后的信息，再重新开启共享。",
   "systemSettings.applies-to-all": "这些选项适用于此设备上的所有账户。",
+  "systemSettings.done": "完成",
   "systemSettings.whats-shared": "分享的数据",
   "systemSettings.could-not-load-sharing": "无法加载共享设置。请重试。",
   "systemSettings.could-not-save-sharing": "无法保存共享设置。你的更改尚未确认。请重试。",

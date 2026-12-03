@@ -55,10 +55,86 @@ button {
   outline-offset: 2px;
 }
 
+/*
+ * iOS: the root is the system's body text, so Dynamic Type sizes every text of the app, as it does White Noise's native
+ * views. Only iOS's WebKit has -webkit-touch-callout; on a Mac -apple-system-body is a fixed 13px and is not used.
+ * --rem (tokens.css) is 16/17 of the root, so the default size, 17px, gives the design's 16px.
+ */
+@supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
+  html {
+    font: -apple-system-body;
+  }
+
+  :root {
+    --rem: calc(1rem * 16 / 17);
+  }
+}
+
 /* Desktop width; src/shell/Shell.css uses the same breakpoint. */
 @media (min-width: 900px) {
   body {
-    font-size: 0.9375rem;
+    font-size: calc(0.9375 * var(--rem));
+  }
+}
+
+/*
+ * High contrast (Windows' contrast themes, forced colors): the system replaces every background, and with them what says
+ * on or off, which one is chosen and what is selected. Those are drawn again in the system's colors.
+ */
+@media (forced-colors: active) {
+  .ui-switch-track {
+    border: 1px solid ButtonText;
+  }
+
+  .ui-switch-knob,
+  .ui-switch[aria-checked="true"] .ui-switch-track,
+  .ui-radio.ui-checked::after,
+  .ui-checkbox.ui-checked {
+    forced-color-adjust: none;
+  }
+
+  .ui-switch-knob {
+    background: ButtonText;
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch-track {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .ui-switch[aria-checked="true"] .ui-switch-knob {
+    background: HighlightText;
+  }
+
+  .ui-switch:disabled .ui-switch-track {
+    border-color: GrayText;
+  }
+
+  .ui-switch:disabled .ui-switch-knob {
+    background: GrayText;
+  }
+
+  .ui-radio,
+  .ui-checkbox {
+    border-color: ButtonText;
+  }
+
+  .ui-radio.ui-checked {
+    border-color: Highlight;
+  }
+
+  .ui-radio.ui-checked::after,
+  .ui-checkbox.ui-checked {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .ui-row-selected,
+  .chat-row.chat-selected .chat-open,
+  [aria-current]:not([aria-current="false"]),
+  [aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 

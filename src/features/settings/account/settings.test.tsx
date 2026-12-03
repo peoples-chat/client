@@ -266,7 +266,8 @@ describe("the keys", () => {
     press("show-private-key");
     press("confirm");
     await waitFor(() => expect(screen.getByTestId("private-key").textContent).toBe(secret));
-    // A screen reader never reads it aloud.
+    // A screen reader never reads it aloud, shown or not: whitenoise-ios IdentityView.swift (privateKeyValue,
+    // `.accessibilityHidden(true)`). Review finding F17 asked otherwise; White Noise wins (#947).
     expect(screen.getByTestId("private-key").getAttribute("aria-hidden")).toBe("true");
     press("show-private-key");
     expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
