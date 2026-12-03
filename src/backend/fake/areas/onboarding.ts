@@ -207,6 +207,15 @@ export const onboarding = (({ accounts, onboarding: state, runtime, subscription
   };
 
   return {
+    // As on an Apple system: the clipboard's change count, and a clear only while it is the same (SensitiveClipboard).
+    pastedKeyGeneration: async (): Promise<number | null> => state.clipboard.changes,
+    clearPastedKey: async (generation: number) => {
+      const { clipboard } = state;
+      if (clipboard.changes !== generation || clipboard.text === null) return false;
+      clipboard.text = null;
+      clipboard.changes += 1;
+      return true;
+    },
     listOnboarding: async () =>
       whileOpen(() =>
         ok(

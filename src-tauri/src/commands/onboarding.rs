@@ -366,7 +366,25 @@ pub async fn recover_onboarding(
     .await
 }
 
+/// The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
+/// count the clipboard's changes. The clipboard's text is not read.
+#[tauri::command]
+#[specta::specta]
+pub fn pasted_key_generation() -> Option<u32> {
+    onboarding::clipboard::system_generation()
+}
+
+/// Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
+/// (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+#[tauri::command]
+#[specta::specta]
+pub fn clear_pasted_key(generation: u32) -> bool {
+    onboarding::clipboard::clear_system(generation)
+}
+
 area_commands!($ onboarding [
+    pasted_key_generation,
+    clear_pasted_key,
     list_onboarding,
     begin_onboarding,
     onboarding_snapshot,

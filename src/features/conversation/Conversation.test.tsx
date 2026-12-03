@@ -17,6 +17,7 @@ import type { ConversationState } from "../../backend/conversation";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { toasts } from "../../ui";
 import { supportsMedia } from "./attach/options";
+import { composerOf } from "./composer/model";
 import { compactRetention, headerSecondary, memberSubtitle } from "./header";
 import { t } from "../../i18n";
 
@@ -98,6 +99,46 @@ describe("an open chat", () => {
     expect(await said("See you at eight")).toBeTruthy();
     expect(saidNow("The next one is on Friday")).toBeNull();
     expect((screen.getByTestId("composer-text") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("takes the tray's emoji where the caret is, and its delete key removes what is before it", async () => {
+    await show();
+    await open(club);
+    const field = screen.getByTestId<HTMLTextAreaElement>("composer-text");
+    fireEvent.change(field, { target: { value: "Hello there" } });
+    field.setSelectionRange(5, 5);
+    fireEvent.click(screen.getByTestId("emoji-button"));
+    const [first] = await screen.findAllByTestId("emoji-cell");
+    const emoji = first?.textContent ?? "";
+    fireEvent.click(first as HTMLElement);
+    await waitFor(() => expect(field.value).toBe(`Hello${emoji} there`));
+    await waitFor(() => expect(field.selectionStart).toBe(5 + emoji.length));
+
+    fireEvent.click(screen.getByTestId("emoji-delete"));
+    await waitFor(() => expect(field.value).toBe("Hello there"));
+    // A selection goes by itself.
+    await waitFor(() => expect(field.selectionStart).toBe(5));
+    field.setSelectionRange(0, 6);
+    fireEvent.click(screen.getByTestId("emoji-delete"));
+    await waitFor(() => expect(field.value).toBe("there"));
+  });
+
+  it("keeps its composer while shown, and drops it once left and saved; what was typed comes back", async () => {
+    await show();
+    await open(club);
+    await said("The next one is on Friday");
+    const place = { backend, scopeId: windows(club)[0]?.[0] ?? "", groupIdHex: club };
+    const shown = composerOf(place);
+    // StrictMode mounted it twice: it is still the same one.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(composerOf(place)).toBe(shown);
+
+    fireEvent.change(screen.getByTestId("composer-text"), { target: { value: "for the club" } });
+    await open(direct);
+    await said("See you at eight");
+    await waitFor(() => expect(composerOf(place)).not.toBe(shown));
+    await open(club);
+    await waitFor(() => expect((screen.getByTestId("composer-text") as HTMLTextAreaElement).value).toBe("for the club"));
   });
 });
 

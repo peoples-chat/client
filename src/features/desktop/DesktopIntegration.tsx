@@ -12,7 +12,7 @@ import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, useT } from "../../i18n";
 import { toasts } from "../../ui";
 import { appLockOf } from "../lock/appLock";
-import { desktopLabels, menuState, runMenuCommand } from "./menu";
+import { desktopLabels, menuState, newChatSheet, runMenuCommand } from "./menu";
 import { wordNotification } from "./words";
 
 /** Which computer this is; `null` on a phone, `undefined` until it is known. */
@@ -60,11 +60,12 @@ function Integration({ system }: { system: DesktopSystem }) {
 
   // What the menu bar offers.
   const signedIn = phase.kind === "ready" && activeAccountRef !== null && !locked;
-  const state = menuState(navigationState, { signedIn, newChatOpen: false });
-  const { messenger, chatOpen, infoOpen } = state;
+  const sheetOpen = useSyncExternalStore(newChatSheet.subscribe, newChatSheet.isOpen);
+  const state = menuState(navigationState, { signedIn, newChatOpen: sheetOpen });
+  const { messenger, newChatOpen, chatOpen, infoOpen } = state;
   useEffect(() => {
-    void backend.commands.setMenuState({ messenger, newChatOpen: false, chatOpen, infoOpen }).catch(() => {});
-  }, [backend, messenger, chatOpen, infoOpen]);
+    void backend.commands.setMenuState({ messenger, newChatOpen, chatOpen, infoOpen }).catch(() => {});
+  }, [backend, messenger, newChatOpen, chatOpen, infoOpen]);
 
   useBackendEvent("menuCommandChosen", ({ command }) => {
     const now = navigation.state();

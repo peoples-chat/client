@@ -11,7 +11,7 @@ import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
 import type { MentionCandidate } from "./mentions";
-import { type ComposerModel, composerOf, type ComposerOutline } from "./model";
+import { type ComposerModel, composerOf, type ComposerOutline, releaseComposer } from "./model";
 import { maxPending, withDeliveries, withPending } from "./optimistic";
 import { createReadMarker } from "./readMarker";
 
@@ -64,9 +64,10 @@ export function useComposer({
     document.addEventListener("visibilitychange", leave);
     return () => {
       document.removeEventListener("visibilitychange", leave);
-      void model.flush();
+      // Once saved, an idle composer goes; one that is shown again by then, or still busy, stays.
+      void model.flush().then(() => releaseComposer({ backend, scopeId, groupIdHex }, model));
     };
-  }, [model]);
+  }, [model, backend, scopeId, groupIdHex]);
   useBackendEvent("runtimeStateChanged", ({ state: runtime }) => {
     if (runtime.phase === "running") model.runtimeRunning();
   });

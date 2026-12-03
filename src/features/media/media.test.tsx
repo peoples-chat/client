@@ -192,6 +192,37 @@ describe("the viewer", () => {
     expect(click).toHaveBeenCalledTimes(1);
   });
 
+  it("in the app, stays busy until the save is done, so a second one cannot start", async () => {
+    const saves: unknown[] = [];
+    let finish: (answer: unknown) => void = () => {};
+    mockIPC((command, args) => {
+      if (command !== "save_attachment") return undefined;
+      saves.push(args);
+      return new Promise((resolve) => (finish = resolve));
+    });
+    try {
+      const { viewer } = await opened();
+      const save = within(viewer).getByTestId("viewer-save");
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+      // Only the save goes through Tauri: the viewer was opened over the fake.
+      Reflect.set(globalThis, "isTauri", true);
+      fireEvent.click(save);
+      await waitFor(() => expect(saves).toHaveLength(1));
+      expect(save.getAttribute("aria-busy")).toBe("true");
+      fireEvent.click(save);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(saves).toHaveLength(1);
+
+      await act(async () => finish({ type: "saved", fileName: "a.jpg" }));
+      await waitFor(() => expect(save.getAttribute("aria-busy")).not.toBe("true"));
+      fireEvent.click(save);
+      await waitFor(() => expect(saves).toHaveLength(2));
+    } finally {
+      Reflect.deleteProperty(globalThis, "isTauri");
+      clearMocks();
+    }
+  });
+
   it("goes to the message", async () => {
     const { viewer, ids, showMessage } = await opened();
     fireEvent.click(within(viewer).getByTestId("viewer-more"));

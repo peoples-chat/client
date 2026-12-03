@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift and, for a desktop,
 // whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats; its search
 // field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
-import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
 import { useLanguage, useT, userFacingError } from "../../i18n";
@@ -291,6 +291,8 @@ function useRowActions({
   const [swiped, setSwiped] = useState<{ id: string; side: Side } | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [muting, setMuting] = useState<{ id: string; title: string } | null>(null);
+  /** Each row's ⋯ button, by chat: its menu opens below it. */
+  const moreButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
   const act = (chat: PresentedChatRow, action: ChatAction) => {
@@ -355,8 +357,12 @@ function useRowActions({
                 label={t("chats.actions", { title })}
                 popup={phone ? "dialog" : "menu"}
                 data-testid={`more-${id}`}
+                ref={(button) => {
+                  if (button) moreButtons.current.set(id, button);
+                  else moreButtons.current.delete(id);
+                }}
                 onClick={() => {
-                  const box = document.querySelector(`[data-testid="more-${id}"]`)?.getBoundingClientRect();
+                  const box = moreButtons.current.get(id)?.getBoundingClientRect();
                   showMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
                 }}
               />

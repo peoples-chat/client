@@ -211,6 +211,7 @@ export function createFakeBackend(
     setDevices: devices.setDevices,
     hearUnlink: devices.hearUnlink,
     setOnboarding: onboarding.setOnboarding,
+    clipboard: onboarding.clipboard,
     setBlockedUsers: safety.setBlockedUsers,
     receiveReport: safety.receiveReport,
     setModerationReporting: safety.setModerationReporting,

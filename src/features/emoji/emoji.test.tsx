@@ -211,7 +211,7 @@ describe("the tray", () => {
       model: { setText: vi.fn(), setReply: vi.fn() },
     } as unknown as Parameters<typeof useEmoji>[0]["composing"];
     function Screen() {
-      const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing });
+      const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing, composer: { current: null } });
       return (
         <>
           {emoji.button}
@@ -305,6 +305,7 @@ describe("a sticker in a message", () => {
         accountIdHex: self,
         groupIdHex,
         composing: { state: { replyTo: null, text: "" }, availability: null, model: { setText: vi.fn(), setReply: vi.fn() } } as never,
+        composer: { current: null },
       });
       return (
         <Timeline

@@ -47,6 +47,8 @@ export interface TextFieldProps {
   maxLength?: number;
   /** Return; in a field of several lines it makes a new line instead. */
   onSubmit?: () => void;
+  /** Something is pasted, before the text changes. */
+  onPaste?: () => void;
   /** Controls after the text. */
   trailing?: ReactNode;
   ref?: Ref<Entry>;
@@ -100,6 +102,7 @@ export function TextField(props: TextFieldProps) {
     onBlur: () => {
       if (showsTextFromBeginning && entry.current) entry.current.scrollLeft = 0;
     },
+    onPaste: props.onPaste && (() => props.onPaste?.()),
   } as const;
 
   return (

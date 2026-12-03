@@ -18,6 +18,25 @@ export interface FakeOnboarding {
    * `null` none.
    */
   setOnboarding(accountIdHex: string, setup: OnboardingSnapshot | "recoveryRequired" | null): void;
+  /** The system's clipboard, as Apple's systems count its changes. `copy` is the user copying something. */
+  clipboard: FakeClipboard;
+}
+
+export interface FakeClipboard {
+  text: string | null;
+  changes: number;
+  copy(text: string): void;
+}
+
+function createFakeClipboard(): FakeClipboard {
+  return {
+    text: null,
+    changes: 0,
+    copy(text) {
+      this.changes += 1;
+      this.text = text;
+    },
+  };
 }
 
 export interface FakeOnboardingState extends FakeOnboarding {
@@ -140,6 +159,7 @@ export function createFakeOnboarding(subscriptions: FakeSubscriptionState): Fake
   };
 
   const state: FakeOnboardingState = {
+    clipboard: createFakeClipboard(),
     setOnboarding(accountIdHex, setup) {
       if (setup === null || setup === "recoveryRequired") {
         end(accountIdHex);

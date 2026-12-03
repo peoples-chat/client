@@ -8,7 +8,7 @@ import type { ContentReport, TimelineMessageRecord } from "../../backend/backend
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
-import { Button, ConfirmDialog, Icon, ListRow, SectionHeading, Sheet, Spinner } from "../../ui";
+import { Button, ConfirmDialog, Icon, ListRow, SectionHeading, Sheet, Spinner, useLatest } from "../../ui";
 import { npubOf } from "../conversation/messages/bech32";
 import { personLines } from "../people/identity";
 import { groupOutcome, type SendAcceptDisposition } from "./rules";
@@ -46,8 +46,7 @@ export function useGroupReports({ scopeId, groupIdHex, isAdmin }: Place) {
   /** On their way, and not confirmed: by report, whether it was a deletion. */
   const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(new Map());
   const request = useRef(0);
-  const latest = useRef({ entries, nextCursor, loading, acting });
-  latest.current = { entries, nextCursor, loading, acting };
+  const latest = useLatest({ entries, nextCursor, loading, acting });
 
   const load = useCallback(
     async (more = false) => {

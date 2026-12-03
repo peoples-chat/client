@@ -202,6 +202,86 @@ describe("the key's field", () => {
     expect(document.body.innerHTML).not.toContain(exampleNsec);
   });
 
+  describe("pasted, goes from the clipboard (SensitiveClipboard)", () => {
+    /** The user copied the key in another app. */
+    const copied = (text = exampleNsec) => {
+      backend.clipboard.copy(text);
+      clipboard(async () => text);
+    };
+
+    it("after the sign-in, pasted with the button", async () => {
+      copied();
+      await openForm();
+      await press("key-paste");
+      await waitFor(() => expect(field().value).toBe(exampleNsec));
+      await press("submit-key");
+      await screen.findByTestId("account-setup");
+      await waitFor(() => expect(backend.clipboard.text).toBeNull());
+      expect(backend.calls("clearPastedKey")).toEqual([[1]]);
+    });
+
+    it("after the sign-in, pasted with the keyboard, also when it failed", async () => {
+      copied();
+      backend.fail("beginOnboarding", { code: "Publish", details: "" } as CommandError);
+      await openForm();
+      fireEvent.paste(field());
+      type(exampleNsec);
+      await press("submit-key");
+      await waitFor(() => expect(button("submit-key").getAttribute("aria-busy")).toBeNull());
+      await waitFor(() => expect(backend.clipboard.text).toBeNull());
+    });
+
+    it("when the form is left without signing in", async () => {
+      copied();
+      await openForm();
+      fireEvent.paste(field());
+      type(exampleNsec);
+      await press("onboarding-back");
+      await screen.findByTestId("welcome");
+      await waitFor(() => expect(backend.clipboard.text).toBeNull());
+    });
+
+    it("but not what was copied after the paste, a key that was typed, or something else that was pasted", async () => {
+      copied();
+      await openForm();
+      await press("key-paste");
+      await waitFor(() => expect(field().value).toBe(exampleNsec));
+      await act(async () => {});
+      backend.clipboard.copy("https://example.com/some-link");
+      await press("submit-key");
+      await screen.findByTestId("account-setup");
+      await act(async () => {});
+      expect(backend.clipboard.text).toBe("https://example.com/some-link");
+      cleanup();
+
+      backend = createFakeBackend();
+      backend.setAccounts([]);
+      signIn = createSignIn({ backend });
+      backend.clipboard.copy(exampleNsec);
+      await openForm();
+      type(exampleNsec);
+      await press("submit-key");
+      await screen.findByTestId("account-setup");
+      await act(async () => {});
+      expect(backend.clipboard.text).toBe(exampleNsec);
+      expect(backend.calls("clearPastedKey")).toEqual([]);
+      cleanup();
+
+      backend = createFakeBackend();
+      backend.setAccounts([]);
+      signIn = createSignIn({ backend });
+      copied("not a key");
+      await openForm();
+      fireEvent.paste(field());
+      type("not a key");
+      type(exampleNsec);
+      await press("submit-key");
+      await screen.findByTestId("account-setup");
+      await act(async () => {});
+      expect(backend.clipboard.text).toBe("not a key");
+    });
+  });
+
   it("leads back to the welcome", async () => {
     await openForm();
     await press("onboarding-back");

@@ -7,6 +7,7 @@
 //! Signing in with a key: the account setup check MDK keeps on disk, its approvals and its recovery. See
 //! docs/account-setup.md.
 
+pub mod clipboard;
 mod types;
 
 pub use types::*;

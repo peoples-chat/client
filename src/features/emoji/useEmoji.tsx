@@ -3,11 +3,11 @@
 // the emoji panel, the sticker picker and the reaction picker are opened, and what a pick does), and StickerViews.swift
 // (StickerMessageContent)
 // Emoji and stickers of an open conversation, for the screen. See docs/emoji.md.
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import type { Sticker, TimelineMessageRecord } from "../../backend/backend";
 import { presentError, useT } from "../../i18n";
 import { IconButton, toasts } from "../../ui";
-import type { ComposerSource } from "../conversation/composer/Composer";
+import type { ComposerHandle, ComposerSource } from "../conversation/composer/Composer";
 import { isMine } from "../conversation/messages/rules";
 import { ComposerTray, type TrayTab } from "./ComposerTray";
 import { customEmojiText, inlineEmojiIndices } from "./CustomEmojiText";
@@ -23,6 +23,8 @@ export interface EmojiOptions {
   accountIdHex: string;
   groupIdHex: string;
   composing: Pick<ComposerSource, "state" | "availability"> & { model: Pick<ComposerSource["model"], "setText" | "setReply" | "state"> };
+  /** The composer the tray types into, at its caret. */
+  composer: RefObject<ComposerHandle | null>;
 }
 
 export interface Emoji {
@@ -47,27 +49,7 @@ export interface Emoji {
   layer: ReactNode;
 }
 
-const composerText = () => document.querySelector<HTMLTextAreaElement>('[data-testid="composer-text"]');
-
-/** Where the caret is, or the end; and puts it back after the text changed. */
-function edit(text: string, change: (before: string, after: string) => [string, string]) {
-  const field = composerText();
-  const start = field?.selectionStart ?? text.length;
-  const end = field?.selectionEnd ?? text.length;
-  const [before, after] = change(text.slice(0, start), text.slice(end));
-  requestAnimationFrame(() => {
-    const now = composerText();
-    now?.setSelectionRange(before.length, before.length);
-  });
-  return before + after;
-}
-
-const lastGrapheme = (text: string) => {
-  const parts = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)];
-  return text.slice(0, text.length - (parts.at(-1)?.segment.length ?? 0));
-};
-
-export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: EmojiOptions): Emoji {
+export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer }: EmojiOptions): Emoji {
   const t = useT();
   const backend = useBackend();
   const [open, setOpen] = useState<TrayTab | null>(null);
@@ -104,9 +86,9 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing }: Emoji
         scopeId={scopeId}
         initialTab={open}
         canSendStickers={canSend}
-        // The text as it is when the key is pressed: this hook does not follow it.
-        onEmoji={(emoji) => model.setText(edit(model.state().text, (before, after) => [before + emoji, after]))}
-        onDeleteBackward={() => model.setText(edit(model.state().text, (before, after) => [lastGrapheme(before), after]))}
+        // The composer knows its caret and its text as they are when the key is pressed: this hook follows neither.
+        onEmoji={(emoji) => composer.current?.insertAtCaret(emoji)}
+        onDeleteBackward={() => composer.current?.deleteBackward()}
         onSticker={(sticker) => void sendSticker(sticker)}
         onBrowsePacks={() => setBrowsing(true)}
       />

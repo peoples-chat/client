@@ -13,6 +13,7 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { t, userFacingError } from "../../../i18n";
+import { useLatest } from "../../../ui";
 import { containsDisplayedOffer } from "./presentation";
 
 export interface GroupRecovery {
@@ -61,8 +62,8 @@ export function useGroupRecovery(
   /** Each read and each action is newer than the reads before it: an older answer is dropped. */
   const ticket = useRef(0);
   const generation = useRef(0);
-  const statusRef = useRef<GroupRecoveryStatus | null>(null);
-  statusRef.current = status;
+  /** The status shown, for the callbacks. */
+  const statusRef = useLatest(status);
 
   const refresh = useCallback(async () => {
     if (!reads) return;

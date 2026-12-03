@@ -2,10 +2,11 @@
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Features/Conversation/MessengerCommands.swift
 // (MessengerCommandContext: what the menu offers, newChat) and the words of the menus and the tray.
 // The menu bar's commands reach the screen that does them: New chat is the list's own button.
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { DesktopLabels, MenuCommand, MenuState } from "../../backend/backend";
 import type { NavigationState } from "../../app/navigation";
 import type { Translate } from "../../i18n";
+import { useLatest } from "../../ui/useLatest";
 
 type Handler = () => void;
 const handlers = new Map<MenuCommand, Set<Handler>>();
@@ -19,8 +20,7 @@ export function runMenuCommand(command: MenuCommand): boolean {
 
 /** While the component is there, `command` does `handler`. */
 export function useMenuCommand(command: MenuCommand, handler: Handler) {
-  const latest = useRef(handler);
-  latest.current = handler;
+  const latest = useLatest(handler);
   useEffect(() => {
     const run = () => latest.current();
     const set = handlers.get(command) ?? new Set();
@@ -30,6 +30,33 @@ export function useMenuCommand(command: MenuCommand, handler: Handler) {
       set.delete(run);
     };
   }, [command]);
+}
+
+/** The New chat sheets that are open; the Mac's `isNewChatComposerVisible`. */
+let newChatSheets = 0;
+const newChatListeners = new Set<() => void>();
+
+function changeNewChatSheets(by: number) {
+  newChatSheets += by;
+  for (const listener of newChatListeners) listener();
+}
+
+/** Whether a New chat sheet is open: the menu's New Chat is off meanwhile. */
+export const newChatSheet = {
+  subscribe(listener: () => void) {
+    newChatListeners.add(listener);
+    return () => void newChatListeners.delete(listener);
+  },
+  isOpen: () => newChatSheets > 0,
+};
+
+/** While `open`, the New chat sheet counts as open for the menu bar. */
+export function useNewChatSheet(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    changeNewChatSheets(1);
+    return () => changeNewChatSheets(-1);
+  }, [open]);
 }
 
 /** What the screen allows: the chats are there, and what is open in them. */

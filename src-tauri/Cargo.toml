@@ -78,14 +78,20 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
-objc2-foundation = { version = "0.3.2", features = ["NSDictionary", "NSError", "NSFileManager", "NSString", "NSURL", "NSValue"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSDate", "NSDictionary", "NSError", "NSFileManager", "NSString", "NSURL", "NSValue"] }
 
-# The lifecycle plugin: UIKit's notifications and background tasks. The crates and versions tao and wry already use.
+# A pasted private key is taken off the clipboard (src/onboarding/clipboard.rs): AppKit's pasteboard. The crate and version
+# tao already links.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+
+# The lifecycle plugin: UIKit's notifications and background tasks; and UIKit's pasteboard, as on a Mac. The crates and
+# versions tao and wry already use.
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 dispatch2 = "0.3"
-objc2 = "0.6"
-objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder", "block2"] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIPasteboard", "UIResponder", "block2"] }
 
 # The background connection starts the runtime without an activity, so it gives the keystore Android's context itself
 # (plugins/background/README.md), and opens the keystore's vault once while it holds the context. The versions tao and

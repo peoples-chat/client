@@ -15,6 +15,7 @@ import type { IdentityAccount } from "../service";
 import { StepBack } from "../StepBack";
 import { AccountSetupScreen } from "./AccountSetupScreen";
 import { normalizedNsec, pastedKey } from "./nsec";
+import { createPasteTracker } from "./sensitiveClipboard";
 import "./setup.css";
 import type { SignInQuestion } from "./signIn";
 
@@ -120,6 +121,9 @@ function KeyForm({
   const t = useT();
   const signIn = useSignIn();
   const { session } = useApp();
+  const backend = useBackend();
+  /** A pasted key goes from the clipboard after the sign-in, or when the form is left (SensitiveClipboard). */
+  const [pastes] = useState(() => createPasteTracker(backend));
   const [key, setKey] = useState("");
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -139,9 +143,12 @@ function KeyForm({
 
   useEffect(() => {
     field.current?.focus();
-    // Nobody answers any more.
-    return () => answer.current?.(false);
-  }, []);
+    return () => {
+      // Nobody answers any more.
+      answer.current?.(false);
+      void pastes.dismiss();
+    };
+  }, [pastes]);
 
   // A failed import leaves an empty field, to try again in.
   const wasBusy = useRef(false);
@@ -154,16 +161,20 @@ function KeyForm({
     // Typed spaces are left to see; what was put in at once is a key that was copied with them.
     const value = next.length - key.length > 1 ? pastedKey(next) : next;
     setKey(value);
+    pastes.changed(value);
     if (value === "") setShown(false);
   };
 
   const paste = async () => {
+    pastes.pasting();
+    let text = "";
     try {
-      const text = pastedKey(await navigator.clipboard.readText());
+      text = pastedKey(await navigator.clipboard.readText());
       if (text) setKey(text);
     } catch {
       // The system said no. The keyboard's way still works.
     }
+    pastes.changed(text);
     field.current?.focus();
   };
 
@@ -171,6 +182,7 @@ function KeyForm({
     if (!valid || importing.current) return;
     importing.current = true;
     const taken = key;
+    const clearPasted = pastes.consume(taken);
     // The key is gone from the screen before anything is waited for.
     setKey("");
     setShown(false);
@@ -195,6 +207,8 @@ function KeyForm({
           : undefined;
       toasts.error(presentError(t("onboarding.import-failed"), error, fallback));
     } finally {
+      // Whatever became of it, as runImport's defer does.
+      void clearPasted();
       importing.current = false;
       setBusy(false);
       onImporting(false);
@@ -235,6 +249,7 @@ function KeyForm({
               disabled={busy}
               enterKeyHint="go"
               onSubmit={() => void submit()}
+              onPaste={() => pastes.pasting()}
               trailing={
                 empty ? (
                   <IconButton

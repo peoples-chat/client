@@ -8,7 +8,7 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backen
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
 import { createConversationWindow } from "../timeline/conversationWindow";
-import { composerOf, createComposer, loadDelays, saveDelay, warmUpChecks, warmUpDelay } from "./model";
+import { composerOf, createComposer, loadDelays, releaseComposer, saveDelay, warmUpChecks, warmUpDelay } from "./model";
 import { pendingIdOf, withPending } from "./optimistic";
 import { maxMessageLength } from "./sizeLimit";
 
@@ -183,6 +183,50 @@ describe("the draft", () => {
     const first = composerOf({ backend, scopeId, groupIdHex });
     expect(composerOf({ backend, scopeId, groupIdHex })).toBe(first);
     expect(composerOf({ backend, scopeId: "another", groupIdHex })).not.toBe(first);
+  });
+});
+
+describe("a composer whose screen is gone", () => {
+  test("is dropped when idle, and the next one reads the saved draft", async () => {
+    const { backend, scopeId, groupIdHex } = await open("Ben");
+    const place = { backend, scopeId, groupIdHex };
+    const first = composerOf(place);
+    await pass();
+    first.setText("Saved");
+    await first.flush();
+    expect(first.idle()).toBe(true);
+    expect(releaseComposer(place, first)).toBe(true);
+    const next = composerOf(place);
+    expect(next).not.toBe(first);
+    await pass();
+    expect(next.state().text).toBe("Saved");
+  });
+
+  test("stays while it is shown, holds unsaved text, is reading, or has a send on its way or failed", async () => {
+    const { backend, scopeId, groupIdHex } = await open();
+    const place = { backend, scopeId, groupIdHex };
+    const composer = composerOf(place);
+    // Reading the draft.
+    expect(composer.idle()).toBe(false);
+    await pass();
+
+    const stop = composer.subscribe(() => {});
+    expect(releaseComposer(place, composer)).toBe(false);
+    stop();
+
+    composer.setText("Unsaved");
+    expect(releaseComposer(place, composer)).toBe(false);
+    await composer.flush();
+
+    const gate = backend.hold("sendMessageDraftWithClientToken");
+    expect(composer.send(true)).toBe(true);
+    expect(releaseComposer(place, composer)).toBe(false);
+    backend.fail("sendMessageDraftWithClientToken", busy);
+    gate.release();
+    await pass(1000);
+    expect(composer.state().pending.length).toBeGreaterThan(0);
+    expect(releaseComposer(place, composer)).toBe(false);
+    expect(composerOf(place)).toBe(composer);
   });
 });
 

@@ -388,7 +388,8 @@ describe("searching", () => {
     search(" lift ");
     expect(screen.getByRole("status").textContent).toBe("Searching…");
     await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
-    expect(backend.calls("chatListIds").at(-1)?.[1]).toEqual({
+    // Not the last call: the list's presence probes (useHasChats) may refresh after the search when the machine is busy.
+    expect(backend.calls("chatListIds").map(([, query]) => query)).toContainEqual({
       view: "chats",
       filter: [
         { type: "any", children: [1, 2] },

@@ -4,7 +4,7 @@
 // What the relays have, searched: read the relays once, then what is known here, again 250 ms after the search changed.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useT, userFacingError } from "../../i18n";
-import { Button, ConfirmDialog, Spinner } from "../../ui";
+import { Button, ConfirmDialog, Spinner, useLatest } from "../../ui";
 import { type Discovery, discovery } from "./rules";
 
 export const searchDelayMs = 250;
@@ -19,8 +19,7 @@ export function useDiscovery<Item>(
   const [syncError, setSyncError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forced, setForced] = useState(0);
-  const latest = useRef({ sync, find });
-  latest.current = { sync, find };
+  const latest = useLatest({ sync, find });
   const lastForced = useRef(0);
 
   useEffect(() => {

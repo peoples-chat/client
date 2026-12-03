@@ -116,9 +116,9 @@ function EditedProfile({ account, editor }: ProfileProps) {
   const { draft, publishing, uploading } = editor;
   const address = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const about = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const form = useRef<HTMLFormElement>(null);
+  const name = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   useEffect(() => {
-    form.current?.querySelector<HTMLElement>("[data-testid=edit-name]")?.focus({ preventScroll: true });
+    name.current?.focus({ preventScroll: true });
   }, []);
   const src = usePicture(draft.picture);
   const save = () => {
@@ -126,7 +126,6 @@ function EditedProfile({ account, editor }: ProfileProps) {
   };
   return (
     <form
-      ref={form}
       className="own-profile"
       aria-label={t("profile.own")}
       data-testid="edited-profile"
@@ -142,6 +141,7 @@ function EditedProfile({ account, editor }: ProfileProps) {
         </p>
       )}
       <TextField
+        ref={name}
         label={t("profile.name")}
         value={draft.displayName}
         onChange={(displayName) => editor.edit({ displayName })}

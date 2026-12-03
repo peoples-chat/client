@@ -4,7 +4,7 @@
 // whitenoise-ios/whitenoise-ios/Core/AccountStore.swift, and whitenoise-mac/whitenoise-mac/Core/AccountExit.swift
 // (leaveSignedOutAccount: the accounts the back end changed by itself)
 // Where the user is in the app as a whole: starting, not signed in, choosing a profile, in the chats, or failed.
-import { type AccountList, type Backend, commandErrorOf, type RuntimeState } from "../backend/backend";
+import { type AccountList, answeredError, type Backend, commandErrorOf, type RuntimeState } from "../backend/backend";
 import { asRuntimeError } from "../runtime/runtimeError";
 
 export interface Account {
@@ -67,8 +67,9 @@ const transientCodes = [
   "KeystoreUnavailable",
 ];
 
+/** Whether `error`, thrown as a `BackendError` or answered, is one of those. A runtime's code is camelCase. */
 function isTransient(error: unknown): boolean {
-  const code = asRuntimeError(error)?.code ?? commandErrorOf(error)?.code;
+  const code = asRuntimeError(answeredError(error))?.code ?? commandErrorOf(error)?.code;
   return code !== undefined && transientCodes.includes(code);
 }
 

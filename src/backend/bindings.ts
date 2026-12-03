@@ -658,6 +658,16 @@ export const commands = {
 	requestPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("request_push_token", undefined, options)),
 	/**  Forgets the token and waits for a new one, ten seconds at most. */
 	refreshPushToken: (options?: InvokeOptions) => typedError<null, PushError>(__TAURI_INVOKE("refresh_push_token", undefined, options)),
+	/**
+	 *  The clipboard's generation at a paste of a private key (`SensitiveClipboard.capture`); none where the system does not
+	 *  count the clipboard's changes. The clipboard's text is not read.
+	 */
+	pastedKeyGeneration: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("pasted_key_generation", undefined, options),
+	/**
+	 *  Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
+	 *  (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
+	 */
+	clearPastedKey: (generation: number, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("clear_pasted_key", { generation }, options),
 	/**  The accounts that cannot be used yet: their setup is not finished, or cannot be read. */
 	listOnboarding: (options?: InvokeOptions) => typedError<AccountOnboarding_Serialize[], OpenError>(__TAURI_INVOKE("list_onboarding", undefined, options)),
 	/**  Signs in with a private key (`nsec1…`), and makes its account the active one. Nothing is published yet. */

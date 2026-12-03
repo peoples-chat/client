@@ -133,7 +133,8 @@ export function Viewer({
       // Still there, and still to be seen.
       const source = await keptAttachment(backend, { scopeId, groupIdHex, target: item.target }, item.reference.mediaType);
       if (!source) setProblem(t("media.unavailable"));
-      else saveMedia(source, item, t);
+      // Saving waits for the folder's dialog; Save stays busy until it is done, so a second save cannot start.
+      else await saveMedia(source, item, t);
     } catch {
       setProblem(t("media.unreadable"));
     } finally {

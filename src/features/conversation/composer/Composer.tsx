@@ -28,7 +28,16 @@ import type { Composing } from "./useComposer";
 
 export interface ComposerHandle {
   focus(): void;
+  /** Puts `text` where the caret is, over what is selected, or at the end; the caret goes after it. */
+  insertAtCaret(text: string): void;
+  /** Deletes what is selected, or the character before the caret, as a keyboard's delete key does. */
+  deleteBackward(): void;
 }
+
+const withoutLastGrapheme = (text: string) => {
+  const parts = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)];
+  return text.slice(0, text.length - (parts.at(-1)?.segment.length ?? 0));
+};
 
 /** What the composer needs, so that a sent message can be edited in it too (#226). */
 export interface ComposerSource extends Pick<Composing, "state" | "availability" | "candidates" | "open"> {
@@ -154,7 +163,26 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
   const canExpand = [...text].length >= expandFrom || text.includes("\n");
   const isExpanded = expanded && canExpand;
 
-  useImperativeHandle(ref, () => ({ focus: () => focusAtEnd(field.current) }), []);
+  useImperativeHandle(ref, () => {
+    /** Changes the text around the caret, or at the end, and puts the caret after what came before it. */
+    const edit = (change: (before: string, after: string) => [string, string]) => {
+      const now = model.state().text;
+      const start = field.current?.selectionStart ?? now.length;
+      const end = field.current?.selectionEnd ?? now.length;
+      const [before, after] = change(now.slice(0, start), now.slice(end));
+      model.setText(before + after);
+      requestAnimationFrame(() => field.current?.setSelectionRange(before.length, before.length));
+    };
+    return {
+      focus: () => focusAtEnd(field.current),
+      insertAtCaret: (inserted) => edit((before, after) => [before + inserted, after]),
+      deleteBackward: () =>
+        edit((before, after) => {
+          const selected = (field.current?.selectionEnd ?? 0) > (field.current?.selectionStart ?? 0);
+          return [selected ? before : withoutLastGrapheme(before), after];
+        }),
+    };
+  }, [model]);
 
   // It grows with its text, to about four lines.
   useLayoutEffect(() => {

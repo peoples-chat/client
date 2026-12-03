@@ -243,7 +243,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#955** Voice playback intent
   <br>frontend, M; needs nothing
-- [ ] **#956** Small front-end fixes
+- [x] **#956** Small front-end fixes
   <br>frontend, M; needs nothing; priority 10
 - [x] **#957** Search in Rust, if it is slow
   <br>rust-core, M; needs nothing; priority 21

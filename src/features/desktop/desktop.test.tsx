@@ -219,8 +219,18 @@ describe("the menu bar", () => {
     act(() => backend.emit("menuCommandChosen", { command: "newChat" }));
     expect(await screen.findByTestId("new-chat-sheet")).toBeTruthy();
     expect(shell().dataset.section).toBe("chats");
+    // As on the Mac, New Chat is off while its sheet is open.
+    await waitFor(() => expect(backend.calls("setMenuState").at(-1)?.[0]).toMatchObject({ newChatOpen: true }));
     fireEvent.keyDown(screen.getByTestId("new-chat-sheet"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("new-chat-sheet")).toBeNull());
+    await waitFor(() => expect(backend.calls("setMenuState").at(-1)?.[0]).toMatchObject({ newChatOpen: false }));
+
+    // Also when the list's own button opened it.
+    fireEvent.click(screen.getByTestId("new-chat"));
+    expect(await screen.findByTestId("new-chat-sheet")).toBeTruthy();
+    await waitFor(() => expect(backend.calls("setMenuState").at(-1)?.[0]).toMatchObject({ newChatOpen: true }));
+    fireEvent.keyDown(screen.getByTestId("new-chat-sheet"), { key: "Escape" });
+    await waitFor(() => expect(backend.calls("setMenuState").at(-1)?.[0]).toMatchObject({ newChatOpen: false }));
 
     act(() => backend.emit("menuCommandChosen", { command: "toggleSidebar" }));
     await waitFor(() => expect(screen.getByTestId("list").hidden).toBe(true));

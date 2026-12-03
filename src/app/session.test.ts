@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The rules of whitenoise-ios: RuntimeLifecycle.performBootstrap and resumeAfterForegroundActivation, AccountStore.
 import { describe, expect, it, vi } from "vitest";
+import { BackendError } from "../backend/call";
 import { createFakeBackend, fakeAccount, fakePeople } from "../backend/fake";
 import { backendAccounts } from "../features/settings/account/rules";
 import {
@@ -129,22 +130,39 @@ describe("the accounts", () => {
 
   it("are tried again while they fail for a moment", async () => {
     const load = vi.fn(async () => [account("a")]);
-    load.mockRejectedValueOnce({ code: "StorageBusy" }).mockRejectedValueOnce({ code: "runtimeBusy" });
+    load
+      .mockRejectedValueOnce(new BackendError({ code: "StorageBusy", details: "" }))
+      .mockRejectedValueOnce(new BackendError({ code: "runtimeBusy" }))
+      .mockRejectedValueOnce(new BackendError({ code: "storageBusy" }))
+      .mockRejectedValueOnce(new BackendError({ code: "keystoreUnavailable" }));
     const sleep = vi.fn(async () => {});
     const { session } = open({ accounts: { load }, sleep });
     await settle();
-    expect(sleep.mock.calls).toEqual([[100], [200]]);
+    expect(sleep.mock.calls).toEqual([[100], [200], [400], [800]]);
     expect(resolvePresentation(session.state())).toBe("main");
   });
 
+  it("retry a runtime's busy answer to listAccounts, as Rust sends it", async () => {
+    const backend = createFakeBackend();
+    const listAccounts = backend.commands.listAccounts;
+    let refusals = 2;
+    backend.commands.listAccounts = async () =>
+      refusals-- > 0 ? { status: "error", error: { code: "runtimeBusy" } } : listAccounts();
+    const sleep = vi.fn(async () => {});
+    const { session } = open({ accounts: backendAccounts(backend), sleep }, backend);
+    await settle();
+    expect(sleep.mock.calls).toEqual([[100], [200]]);
+    expect(session.state().phase.kind).not.toBe("failed");
+  });
+
   it("fail after the last pause, and at once for other errors", async () => {
-    const busy = vi.fn().mockRejectedValue({ code: "StorageBusy" });
+    const busy = vi.fn().mockRejectedValue(new BackendError({ code: "runtimeBusy" }));
     const first = open({ accounts: { load: busy } });
     await settle();
     expect(busy).toHaveBeenCalledTimes(retryDelays.length + 1);
-    expect(first.session.state().phase).toMatchObject({ kind: "failed", error: { code: "StorageBusy" } });
+    expect(first.session.state().phase).toMatchObject({ kind: "failed", error: { message: "runtimeBusy" } });
 
-    const other = vi.fn().mockRejectedValue({ code: "Io" });
+    const other = vi.fn().mockRejectedValue(new BackendError({ code: "Io", details: "" }));
     const second = open({ accounts: { load: other } });
     await settle();
     expect(other).toHaveBeenCalledTimes(1);

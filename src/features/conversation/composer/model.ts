@@ -379,6 +379,18 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     },
     /** Saves now, as when the reader leaves. */
     flush: () => (dirty ? save() : Promise.resolve()),
+    /**
+     * Nothing of it lives only here: nobody shows it, the draft is saved, no send is on its way or failed, there is no
+     * conflict, and nothing is read, saved or staged. Such a composer can go; the next one reads the draft from MDK.
+     */
+    idle: () =>
+      listeners.size === 0 &&
+      !dirty &&
+      queuedSends === 0 &&
+      state.pending.length === 0 &&
+      !state.conflicted &&
+      !loading &&
+      !queue.busy(),
 
     /** Who can be mentioned; null when that cannot be known. */
     setMembers(known: readonly MentionCandidate[] | null) {
@@ -549,4 +561,15 @@ export function composerOf(options: ComposerOptions): ComposerModel {
     known.byGroup.set(groupIdHex, composer);
   }
   return composer;
+}
+
+/**
+ * Forgets `composer` when its screen is gone and it is idle, so that a scope does not keep one for every chat it opened. One
+ * with a send on its way or unsaved text stays: that is what `composerOf` keeps them for.
+ */
+export function releaseComposer({ backend, scopeId, groupIdHex }: ComposerOptions, composer: ComposerModel): boolean {
+  const known = composers.get(backend);
+  if (known?.scopeId !== scopeId || known.byGroup.get(groupIdHex) !== composer || !composer.idle()) return false;
+  known.byGroup.delete(groupIdHex);
+  return true;
 }

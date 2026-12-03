@@ -3,7 +3,7 @@
 // whitenoise-ios/whitenoise-ios/Core/AppState.swift (refreshAccounts, as far as it knows of sign-ups)
 // The sign-up as the app keeps it: longer than its screen, and over a restart.
 import type { Account, AccountsSource } from "../../app/session";
-import { commandErrorOf } from "../../backend/backend";
+import { answeredError, commandErrorOf } from "../../backend/backend";
 import { asRuntimeError } from "../../runtime/runtimeError";
 import { createSignUpModel, type SignUpModel } from "./createIdentity";
 import { browserPhotos, type PhotoTools } from "./photo";
@@ -24,7 +24,7 @@ const transient = [
 ];
 
 function isTransient(error: unknown): boolean {
-  const code = asRuntimeError(error)?.code ?? commandErrorOf(error)?.code;
+  const code = asRuntimeError(answeredError(error))?.code ?? commandErrorOf(error)?.code;
   return code !== undefined && transient.includes(code);
 }
 

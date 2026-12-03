@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-iosTests/CreateIdentityOnboardingTests.swift
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BackendError } from "../../backend/call";
 import { createSignUpModel, isBusy, isResetPending, offersRetry, submissionFailure } from "./createIdentity";
 import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import type { PhotoTools } from "./photo";
@@ -579,15 +580,33 @@ describe("the sign-up of the app", () => {
     expect(signUp.model().state().restorationBlocked).toBe(true);
   });
 
-  it("asks again later when the runtime was busy", async () => {
+  it.each([
+    { code: "StorageBusy", details: "" },
+    { code: "runtimeBusy" },
+    { code: "storageClosed" },
+    { code: "keystoreUnavailable" },
+  ] as const)(
+    "asks again later when the runtime was busy ($code, thrown as Rust's answer)",
+    async (error) => {
+      service.accounts = [fakeAccount("aa")];
+      const busy = new BackendError(error);
+      service.fail("loadProfile", { error: busy });
+      keep({ accountRef: "aa", accountIdHex: "aa" });
+      const signUp = newSignUp();
+      await expect(load(signUp)).rejects.toBe(busy);
+      expect(signUp.model().state().restorationBlocked).toBe(false);
+      expect(await load(signUp)).toEqual([]);
+      expect(signUp.presents()).toBe(true);
+    },
+  );
+
+  it("blocks the draft for an error that is not transient", async () => {
     service.accounts = [fakeAccount("aa")];
-    service.fail("loadProfile", { error: { code: "StorageBusy" } });
+    service.fail("loadProfile", { error: new BackendError({ code: "Io", details: "" }) });
     keep({ accountRef: "aa", accountIdHex: "aa" });
     const signUp = newSignUp();
-    await expect(load(signUp)).rejects.toEqual({ code: "StorageBusy" });
-    expect(signUp.model().state().restorationBlocked).toBe(false);
     expect(await load(signUp)).toEqual([]);
-    expect(signUp.presents()).toBe(true);
+    expect(signUp.model().state().restorationBlocked).toBe(true);
   });
 
   it("reads the draft again when the user asks", async () => {

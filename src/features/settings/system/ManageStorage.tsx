@@ -19,6 +19,7 @@ import {
   Sheet,
   Spinner,
   toasts,
+  useLatest,
 } from "../../../ui";
 import { avatarSeedOf, titleOf } from "../../chats/preview";
 import { chatListTime } from "../../chats/relativeTime";
@@ -469,8 +470,7 @@ function LoadingRow({ label }: { label?: string }) {
 /** Asks for the next page once it is on screen. */
 function MoreRow({ onShown }: { onShown: () => void }) {
   const row = useRef<HTMLParagraphElement>(null);
-  const latest = useRef(onShown);
-  latest.current = onShown;
+  const latest = useLatest(onShown);
   useEffect(() => {
     const element = row.current;
     if (!element || typeof IntersectionObserver === "undefined") {

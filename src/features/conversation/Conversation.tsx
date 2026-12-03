@@ -36,7 +36,7 @@ import { hiddenMessages } from "./actions/hiddenMessages";
 import { type ExtraAction, useActing } from "./actions/useActing";
 import { supportsMedia } from "./attach/options";
 import { useAttachments } from "./attach/useAttachments";
-import { Composer } from "./composer/Composer";
+import { Composer, type ComposerHandle } from "./composer/Composer";
 import { useComposer } from "./composer/useComposer";
 import "./conversation.css";
 import { headerSecondary, memberSubtitle } from "./header";
@@ -118,7 +118,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });
   const blockList = useBlockList(scopeId);
   const safety = useSafety({ scopeId, accountIdHex, groupIdHex, group });
-  const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing });
+  const composer = useRef<ComposerHandle>(null);
+  const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer });
   const acting = useActing({
     composing,
     scopeId,
@@ -228,6 +229,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     footer = (
       <>
         <Composer
+          ref={composer}
           composing={composing}
           onSent={showLatest}
           onEditLast={acting.editLast}

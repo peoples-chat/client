@@ -62,9 +62,13 @@ export function useGroupsWith(scopeId: string, memberRef: string) {
   const { commands } = useBackend();
   const load = useCallback(() => unwrap(commands.groupsWithPerson(scopeId, memberRef)), [commands, scopeId, memberRef]);
   const { state, reload } = useLoad(load);
-  const last = useRef<{ load: typeof load; groups: GroupsWithPerson } | null>(null);
-  if (state.status === "ready") last.current = { load, groups: state.data };
-  return { state, reload, groups: last.current?.load === load ? last.current.groups : null };
+  // Kept in state, adjusted while rendering as React allows: a render must not write a ref.
+  const [last, setLast] = useState<{ load: typeof load; groups: GroupsWithPerson } | null>(null);
+  if (state.status === "ready" && (last?.load !== load || last.groups !== state.data)) {
+    setLast({ load, groups: state.data });
+  }
+  const groups = state.status === "ready" ? state.data : last?.load === load ? last.groups : null;
+  return { state, reload, groups };
 }
 
 /** `isFollowing` is null until it is known. `canFollow` is false for oneself and one's other accounts. */

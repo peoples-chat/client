@@ -18,3 +18,4 @@ export { CheckboxRow, HeadingLevel, ListRow, RadioGroup, SectionHeading, Switch,
 export { EmptyState, ErrorState, LoadingState, Spinner } from "./Spinner";
 export { ToastHost } from "./ToastHost";
 export { toasts } from "./toasts";
+export { useLatest } from "./useLatest";

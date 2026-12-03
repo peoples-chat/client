@@ -16,7 +16,7 @@ import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { ActionFooter, ActionLayer } from "../../../src/features/conversation/actions/ActionLayer";
 import { ActionRow } from "../../../src/features/conversation/actions/ActionRow";
 import { useActing } from "../../../src/features/conversation/actions/useActing";
-import { Composer } from "../../../src/features/conversation/composer/Composer";
+import { Composer, type ComposerHandle } from "../../../src/features/conversation/composer/Composer";
 import { useComposer } from "../../../src/features/conversation/composer/useComposer";
 import { useMessageActions } from "../../../src/features/conversation/messages/actions";
 import { Message } from "../../../src/features/conversation/messages/Message";
@@ -43,7 +43,8 @@ function Pane({ scopeId }: { scopeId: string }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
   const composing = useComposer({ open, scopeId, accountIdHex: self, groupIdHex });
   const timeline = useRef<TimelineHandle>(null);
-  const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing });
+  const composer = useRef<ComposerHandle>(null);
+  const emoji = useEmoji({ scopeId, accountIdHex: self, groupIdHex, composing, composer });
   const acting = useActing({ composing, scopeId, accountIdHex: self, groupIdHex, group: true, emojiPicker: emoji.emojiPicker });
   const media = useMedia({ open: acting.open, scopeId, accountIdHex: self, groupIdHex, showMessage: (id) => timeline.current?.showMessage(id) });
   const actions = useMessageActions(acting.bubble);
@@ -79,7 +80,7 @@ function Pane({ scopeId }: { scopeId: string }) {
       />
       <ActionFooter acting={acting}>
         <Fragment>
-          <Composer composing={composing} onSent={() => timeline.current?.showLatest()} onEditLast={acting.editLast} trailing={emoji.button} />
+          <Composer ref={composer} composing={composing} onSent={() => timeline.current?.showLatest()} onEditLast={acting.editLast} trailing={emoji.button} />
           {emoji.tray}
         </Fragment>
       </ActionFooter>

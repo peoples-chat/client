@@ -5,7 +5,7 @@
 // ShareImportStatus.kt (what could not be read is said)
 // What another app shared with this one: the user chooses the chat it goes to. It waits until somebody is signed in and the
 // app is unlocked.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp, useSession } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
@@ -28,7 +28,13 @@ export function IncomingShare() {
   const { phase, activeAccountRef } = useSession();
   const lock = appLockOf(backend);
   const locked = useSyncExternalStore(lock.subscribe, () => lock.state().locked);
-  const [share, setShare] = useState<HandedOver | null>(null);
+  const [share, setShownShare] = useState<HandedOver | null>(null);
+  /** The share being placed, for the callbacks: a state updater must not release files, StrictMode runs it twice. */
+  const held = useRef<HandedOver | null>(null);
+  const setShare = useCallback((next: HandedOver | null) => {
+    held.current = next;
+    setShownShare(next);
+  }, []);
 
   const take = useCallback(() => {
     backend.commands.takeIncomingShare().then(
@@ -38,14 +44,12 @@ export function IncomingShare() {
         const next = asPicked(incoming);
         if (next.text === null && next.files.length === 0) return;
         // A newer share replaces one that is still being placed.
-        setShare((older) => {
-          if (older) dropShare(backend, older);
-          return next;
-        });
+        if (held.current) dropShare(backend, held.current);
+        setShare(next);
       },
       () => {},
     );
-  }, [backend]);
+  }, [backend, setShare]);
   useEffect(take, [take]);
   useBackendEvent("shareReceived", take);
 
