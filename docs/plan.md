@@ -127,7 +127,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#254** Local notification plugin
   <br>mobile, M; needs #210 #211 #250
 - [ ] **#255** iOS notification extension linking the wake collector, budget and fallback
-  <br>mobile, M; needs #250 #252; priority 65
+  <br>mobile, M; needs #250 #252; not now
 - [x] **#256** Push token plugin  and registration flow
   <br>mobile, M; needs #210 #211 #213
 - [x] **#257** QR scan, mobile deep links, biometric app lock, screen privacy
@@ -165,13 +165,13 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#1016** Linking: transport, QR code format and sealed frames
   <br>rust-core, M; needs nothing; priority 20
 - [ ] **#1017** Linking flow A: new device shows the code, old device scans
-  <br>rust-core, M; needs #1016; priority 21
+  <br>rust-core, M; needs #1016; priority 20
 - [ ] **#1018** Linking flow B: old device shows the code, new device scans
-  <br>rust-core, M; needs #1016 #1017; priority 22
+  <br>rust-core, M; needs #1016 #1017; priority 21
 - [ ] **#1019** Linking screens on phone and computer, with import-the-key
-  <br>frontend, M; needs #1017 #1018; priority 23
+  <br>frontend, M; needs #1017 #1018; priority 22
 - [ ] **#1020** Linking end to end: two apps over a local relay
-  <br>infra, S; needs #1019; priority 24
+  <br>infra, S; needs #1019; priority 23
 
 ## Migration follow-ups
 
@@ -184,15 +184,15 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913; priority 22
 - [ ] **#915** Forward messages
-  <br>frontend, M; needs nothing; priority 54
+  <br>frontend, M; needs nothing; priority 45
 - [x] **#916** Link preview cards and Nostr cards
-  <br>frontend, M; needs nothing; priority 23
+  <br>frontend, M; needs nothing
 - [x] **#917** Threads
   <br>frontend, M; needs nothing
 - [x] **#918** Chat folders
   <br>frontend, M; needs nothing
 - [x] **#919** Notification actions: reply and mark read
-  <br>mobile, M; needs #254 #920; priority 26
+  <br>mobile, M; needs #254 #920
 - [x] **#920** Ask for notification permission without push
   <br>mobile, S; needs #254
 - [x] **#924** Add members to an existing group
@@ -280,82 +280,82 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#973** First-run card and "Link your computer" reach the app
   <br>frontend, S; needs nothing
 - [ ] **#974** Linked devices page as 1.9.1
-  <br>frontend, M; needs #971; priority 28
+  <br>frontend, M; needs #971; priority 24
 - [ ] **#975** Create profile as the original board
   <br>frontend, S; needs nothing; priority 29
 - [x] **#976** Export account key: file, QR code and clipboard
   <br>rust-core, M; needs nothing
 - [x] **#977** Chat list rows in the design's words
-  <br>frontend, S; needs nothing; priority 30
+  <br>frontend, S; needs nothing
 - [ ] **#978** Archived as a row, no Left filter
   <br>frontend, M; needs nothing; priority 31
 - [ ] **#979** Delete chat and Leave group from the chat list
   <br>frontend, M; needs nothing; priority 32
 - [ ] **#980** Message requests as drawn
-  <br>frontend, M; needs nothing; priority 31
+  <br>frontend, M; needs nothing; priority 30
 - [ ] **#981** People by name, not by key
   <br>frontend, M; needs #972; priority 21
 - [ ] **#982** Chat details for a chat of two
-  <br>frontend, M; needs #979; priority 25
+  <br>frontend, M; needs #979; priority 29
 - [ ] **#983** Timer and shared media for a chat of two
-  <br>frontend, S; needs #982; priority 27
+  <br>frontend, S; needs #982; priority 53
 - [ ] **#984** Group details in the design's shape
-  <br>frontend, M; needs #924 #963 #972; priority 32
+  <br>frontend, M; needs #924 #963 #972; priority 49
 - [ ] **#985** Member sheet
-  <br>frontend, S; needs #984; priority 33
+  <br>frontend, S; needs #984; priority 50
 - [ ] **#986** Disappearing-message picker and media library as drawn
-  <br>frontend, M; needs #931 #953; priority 34
+  <br>frontend, M; needs #931 #953; priority 52
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
-  <br>frontend, S; needs nothing; priority 50
+  <br>frontend, S; needs nothing; priority 51
 - [ ] **#988** Message menu, reactions and message info
-  <br>frontend, S; needs nothing; priority 35
-- [ ] **#989** Media viewer bar
-  <br>frontend, S; needs nothing; priority 37
-- [ ] **#990** Conversation header, camera button and timer line
-  <br>frontend, S; needs nothing; priority 36
-- [ ] **#991** New chat and new group layout details
-  <br>frontend, S; needs #981; priority 51
-- [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing; priority 29
-- [ ] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing; priority 28
+- [ ] **#989** Media viewer bar
+  <br>frontend, S; needs nothing; priority 31
+- [ ] **#990** Conversation header, camera button and timer line
+  <br>frontend, S; needs nothing; priority 27
+- [ ] **#991** New chat and new group layout details
+  <br>frontend, S; needs #981; priority 26
+- [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
+  <br>frontend, M; needs nothing; priority 46
+- [ ] **#1002** Welcome and Welcome back wording without "accounts"
+  <br>frontend, S; needs nothing; priority 25
 - [ ] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing; priority 30
+  <br>frontend, S; needs nothing; priority 48
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing
 - [ ] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001; priority 38
+  <br>frontend, S; needs #1001; priority 47
 - [ ] **#1006** Attach sheet as redrawn
-  <br>frontend, S; needs #969; priority 39
+  <br>frontend, S; needs #969; priority 32
 - [ ] **#1007** Share a contact
-  <br>frontend, M; needs #1006; priority 52
+  <br>frontend, M; needs #1006; priority 43
 - [ ] **#1008** Share a location
-  <br>mobile, M; needs #1006; priority 53
+  <br>mobile, M; needs #1006; priority 44
 - [x] **#1010** Sign in on a new device by scanning the key's QR code
   <br>frontend, M; needs #976
 
 ## Calls
 
 - [ ] **#992** Spike: Google's libwebrtc from the Rust core on every platform
-  <br>mobile, M; needs nothing; priority 40
+  <br>mobile, M; needs nothing; priority 33
 - [ ] **#993** Call signalling protocol and back-end commands
-  <br>rust-core, M; needs nothing; priority 41
+  <br>rust-core, M; needs nothing; priority 34
 - [ ] **#994** Call state machine and the fake back end
-  <br>frontend, M; needs #993; priority 42
+  <br>frontend, M; needs #993; priority 35
 - [ ] **#995** Incoming call and voice call screens
-  <br>frontend, M; needs #994; priority 43
+  <br>frontend, M; needs #994; priority 36
 - [ ] **#996** Two-person voice call with real media
-  <br>frontend, M; needs #992 #993 #995; priority 44
+  <br>frontend, M; needs #992 #993 #995; priority 37
 - [ ] **#997** Call entry points in chats
-  <br>frontend, S; needs #996; priority 45
+  <br>frontend, S; needs #996; priority 38
 - [ ] **#998** Two-person video
-  <br>frontend, M; needs #996; priority 46
+  <br>frontend, M; needs #996; priority 39
 - [ ] **#999** Call log
-  <br>frontend, M; needs #993 #997; priority 47
+  <br>frontend, M; needs #993 #997; priority 40
 - [ ] **#1000** Phone call plugin: system call UI and audio routing
-  <br>mobile, M; needs #996; priority 48
+  <br>mobile, M; needs #996; priority 41
 - [ ] **#1013** Group calls up to four people as a mesh
-  <br>rust-core, M; needs #996 #998; priority 49
+  <br>rust-core, M; needs #996 #998; priority 42
 
 ## Research
 
