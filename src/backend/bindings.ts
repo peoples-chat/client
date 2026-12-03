@@ -784,6 +784,11 @@ export const commands = {
 	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
 	/**  The page shows what it may show since the change that `cover` names, so the app's cover can go. */
 	releaseCover: (cover: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("release_cover", { cover }, options),
+	/**
+	 *  The app's theme reaches what the system draws: the window's title bar on a computer; the status bar, the keyboard
+	 *  and the privacy cover on a phone. False when the system was not told.
+	 */
+	setAppearance: (appearance: Appearance, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_appearance", { appearance }, options),
 	/**  Whether the app may use the camera, as far as the system says before it is used. */
 	cameraAccess: (options?: InvokeOptions) => __TAURI_INVOKE<CameraAccess>("camera_access", undefined, options),
 	/**  Opens the system's settings of the app. False when that failed. */
@@ -1241,6 +1246,12 @@ export type AppInfo = {
 	mdkVersion: string,
 	/**  The commit of MDK it links. */
 	mdkCommit: string,
+};
+
+/**  The theme, and whether it comes out dark: Android's bars are set by the outcome, not by the choice. */
+export type Appearance = {
+	theme: ThemeChoice,
+	dark: boolean,
 };
 
 export type AttachmentBodyRemoval = {
@@ -6215,6 +6226,11 @@ export type SubscriptionMessage<T> =
 { type: "failed"; subId: U64Text; error: CommandError } | 
 /**  Nothing more comes. Open again for as long as it is needed. Not sent for a subscription that was closed. */
 { type: "ended"; subId: U64Text };
+
+/**  The app's theme, as the system's own parts are to show it: the status bar, the keyboard, the cover. */
+export type ThemeChoice = 
+/**  The system's. */
+"system" | "light" | "dark";
 
 /**  Which attachments a message must have to be found. */
 export type TimelineAttachmentFilter = 

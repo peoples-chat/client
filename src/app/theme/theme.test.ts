@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it, vi } from "vitest";
-import { applyTheme, createThemeStore, resolveTheme, type ThemeStorage, themeStorageKey } from "./theme";
+import { applyTheme, createThemeStore, reportAppearance, resolveTheme, type ThemeStorage, themeStorageKey } from "./theme";
 
 function memory(start?: string) {
   const values = new Map(start === undefined ? [] : [[themeStorageKey, start]]);
@@ -10,6 +10,36 @@ function memory(start?: string) {
   };
   return { values, storage };
 }
+
+describe("the system's parts of the app", () => {
+  function systemQuery(dark: boolean) {
+    return Object.assign(new EventTarget(), { matches: dark }) as EventTarget & { matches: boolean } & MediaQueryList;
+  }
+
+  it("take the choice now, on each choice and when the system's theme changes, and Android hears whether it is dark", () => {
+    const store = createThemeStore(memory().storage, () => {});
+    const query = systemQuery(false);
+    const tell = vi.fn();
+    const stop = reportAppearance(tell, store, query);
+    expect(tell).toHaveBeenLastCalledWith({ theme: "system", dark: false });
+    store.setTheme("dark");
+    expect(tell).toHaveBeenLastCalledWith({ theme: "dark", dark: true });
+    // A system change does not matter to an explicit choice, so nothing is sent again.
+    query.matches = true;
+    query.dispatchEvent(new Event("change"));
+    expect(tell).toHaveBeenCalledTimes(2);
+    store.setTheme("system");
+    expect(tell).toHaveBeenLastCalledWith({ theme: "system", dark: true });
+    query.matches = false;
+    query.dispatchEvent(new Event("change"));
+    expect(tell).toHaveBeenLastCalledWith({ theme: "system", dark: false });
+    store.setTheme("light");
+    expect(tell).toHaveBeenLastCalledWith({ theme: "light", dark: false });
+    stop();
+    store.setTheme("dark");
+    expect(tell).toHaveBeenCalledTimes(5);
+  });
+});
 
 describe("theme", () => {
   it("is the system's until the user chooses, and when the stored choice is unknown", () => {

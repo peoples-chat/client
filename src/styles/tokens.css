@@ -85,6 +85,13 @@
   --gutter-form: 24px;
   --gutter-message: 12px;
 
+  /* What the on-screen keyboard covers of the page: src/app/keyboard.ts sets it on the root while one is up. */
+  --keyboard-inset: 0px;
+  /* How far the app and the scrims end above the bottom of the screen meanwhile. The keyboard also covers the home
+     indicator, whose space every bottom bar keeps: of that, 8 px stay as the gap above the keyboard, as White Noise's
+     input chrome has (KeyboardFrameChange.bottomGap). 0 without a keyboard. */
+  --keyboard-overlap: max(0px, var(--keyboard-inset) - max(0px, env(safe-area-inset-bottom) - 8px));
+
   --motion-press: 120ms;
   --motion-enter: 250ms;
 }

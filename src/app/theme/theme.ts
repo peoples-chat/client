@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/Core/AppearanceTheme.swift and whitenoise-ios/Core/AppAppearance.swift
+// Translated from White Noise: whitenoise-ios/Core/AppearanceTheme.swift and whitenoise-ios/Core/AppAppearance.swift,
+// and whitenoise-android/.../MainActivity.kt (syncSystemBarsAndHostReadiness)
 import { useSyncExternalStore } from "react";
 import type { MessageKey } from "../../i18n";
 
@@ -77,6 +78,46 @@ function deviceStorage(): ThemeStorage {
 
 export const themeStore = createThemeStore(deviceStorage(), applyTheme);
 themeStore.applyCurrent();
+
+/** What the system's own parts are told; `dark` is the outcome, for Android's bars. */
+export interface Appearance {
+  theme: Theme;
+  dark: boolean;
+}
+
+type ThemeSource = Pick<ReturnType<typeof createThemeStore>, "theme" | "subscribe">;
+type DarkQuery = Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">;
+
+const systemDark = (): DarkQuery | null =>
+  typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+/**
+ * The choice reaches what the system draws around the page: the window's title bar on a computer; the status bar, the
+ * keyboard and the privacy cover on a phone (AppAppearanceRuntime.apply in White Noise iOS, the bars in its Android
+ * MainActivity). Told now, on each choice, and when the system's own theme changes. Returns the way to stop.
+ */
+export function reportAppearance(
+  tell: (appearance: Appearance) => unknown,
+  store: ThemeSource = themeStore,
+  query: DarkQuery | null = systemDark(),
+): () => void {
+  let last = "";
+  const report = () => {
+    const theme = store.theme();
+    const appearance = { theme, dark: theme === "dark" || (theme === "system" && (query?.matches ?? false)) };
+    const key = `${appearance.theme} ${appearance.dark}`;
+    if (key === last) return;
+    last = key;
+    tell(appearance);
+  };
+  report();
+  const stop = store.subscribe(report);
+  query?.addEventListener("change", report);
+  return () => {
+    stop();
+    query?.removeEventListener("change", report);
+  };
+}
 
 export function useTheme() {
   const theme = useSyncExternalStore(themeStore.subscribe, themeStore.theme);

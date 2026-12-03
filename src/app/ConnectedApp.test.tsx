@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import { createFakeBackend, fakeAccount, fakeOnboarding, fakePeople, fakeSignIn } from "../backend/fake";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
 import { ConnectedApp } from "./ConnectedApp";
+import { themeStore } from "./theme/theme";
 
 afterEach(cleanup);
 
@@ -14,6 +15,18 @@ it("tells the back end whether there is a connection, until it is gone", () => {
   unmount();
   window.dispatchEvent(new Event("online"));
   expect(backend.calls("setMediaConnectivity")).toHaveLength(1);
+});
+
+// whitenoise-ios: Core/AppAppearance.swift (the window takes the choice, at start and on each change).
+it("gives the app's theme to the system's own parts, at start and when it is chosen", () => {
+  const backend = createFakeBackend();
+  const { unmount } = render(<ConnectedApp backend={backend} />);
+  expect(backend.calls("setAppearance")).toEqual([[{ theme: "system", dark: false }]]);
+  act(() => themeStore.setTheme("dark"));
+  expect(backend.calls("setAppearance").at(-1)).toEqual([{ theme: "dark", dark: true }]);
+  unmount();
+  act(() => themeStore.setTheme("system"));
+  expect(backend.calls("setAppearance")).toHaveLength(2);
 });
 
 // whitenoise-ios: whitenoise_iosApp.swift (connectivityRestored → scheduleConnectivityCatchUp(connectivityRestored: true)).

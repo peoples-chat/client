@@ -230,6 +230,8 @@ export type {
   LockCapability,
   PersonProfile_Serialize as PersonProfile,
   PhoneSystem,
+  Appearance as SystemAppearance,
+  ThemeChoice,
   SceneChange,
   ScenePhase,
   ScreenPrivacy,

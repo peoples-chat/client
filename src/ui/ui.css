@@ -734,7 +734,7 @@ button.ui-row-selected:active:not(:disabled) {
 /* Sheets, dialogs, menus */
 .ui-scrim {
   position: fixed;
-  inset: 0;
+  inset: 0 0 var(--keyboard-overlap);
   z-index: 100;
   display: flex;
   flex-direction: column;

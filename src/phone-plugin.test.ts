@@ -13,7 +13,7 @@ const rust = read("plugins/phone/src/lib.rs");
 describe("both", () => {
   it("answer the commands Rust calls, and no others", () => {
     const called = [...new Set([...rust.matchAll(/\.call\(\s*"(\w+)"/g)].map(([, name]) => name))].sort();
-    expect(called).toEqual(["authenticate", "cameraAccess", "capability", "listen", "openSettings", "releaseCover", "setPrivacy"]);
+    expect(called).toEqual(["authenticate", "cameraAccess", "capability", "listen", "openSettings", "releaseCover", "setAppearance", "setPrivacy"]);
     const onAndroid = [...kotlin.matchAll(/@Command\s+fun (\w+)/g)].map(([, name]) => name).sort();
     const onIos = [...swift.matchAll(/@objc func (\w+)\(_ invoke/g)].map(([, name]) => name).sort();
     expect(onAndroid).toEqual(called);

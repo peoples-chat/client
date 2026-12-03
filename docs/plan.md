@@ -195,7 +195,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#928** Android back closes sheets, dialogs and viewers first
   <br>frontend, M; needs nothing
-- [ ] **#929** Phones: on-screen keyboard and theme in the native chrome
+- [x] **#929** Phones: on-screen keyboard and theme in the native chrome
   <br>mobile, M; needs #925
 - [ ] **#930** Settings: consistent wording, icons and layout
   <br>frontend, M; needs nothing

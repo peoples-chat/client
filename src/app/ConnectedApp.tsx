@@ -12,6 +12,8 @@ import { createSignUp } from "../features/onboarding/signUp";
 import { backendAccounts } from "../features/settings/account/rules";
 import { App } from "./App";
 import { reportNetworkReturns } from "./connectivity";
+import { watchKeyboard } from "./keyboard";
+import { reportAppearance } from "./theme/theme";
 
 function connect(backend: Backend) {
   const signUp = createSignUp({ service: createIdentityService(backend) });
@@ -30,6 +32,9 @@ export function ConnectedApp({ backend }: { backend: Backend }) {
   const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
   useEffect(() => reportConnectivity(backend), [backend]);
   useEffect(() => reportNetworkReturns(backend), [backend]);
+  // There is nothing to do about a failure: the page has the theme either way.
+  useEffect(() => reportAppearance((appearance) => void backend.commands.setAppearance(appearance).catch(() => {})), [backend]);
+  useEffect(() => watchKeyboard(), []);
   return (
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>

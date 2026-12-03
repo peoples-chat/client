@@ -72,6 +72,36 @@ fn what_the_native_side_sends_and_gets_is_in_camel_case() {
     }
 }
 
+#[test]
+fn the_apps_theme_goes_to_the_window_and_the_phone_as_chosen() {
+    assert_eq!(window_theme(ThemeChoice::System), None);
+    assert_eq!(window_theme(ThemeChoice::Light), Some(tauri::Theme::Light));
+    assert_eq!(window_theme(ThemeChoice::Dark), Some(tauri::Theme::Dark));
+    // What the native sides read: `theme` on iOS, `dark` on Android.
+    let appearance = Appearance {
+        theme: ThemeChoice::Dark,
+        dark: true,
+    };
+    assert_eq!(
+        serde_json::to_value(appearance).expect("JSON"),
+        serde_json::json!({ "theme": "dark", "dark": true })
+    );
+}
+
+#[test]
+fn the_window_takes_the_apps_theme() {
+    let app = mock_builder()
+        .build(mock_context(noop_assets()))
+        .expect("app");
+    // No window: nothing was told.
+    assert!(!set_window_theme(app.handle(), ThemeChoice::Dark));
+    tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .expect("window");
+    assert!(set_window_theme(app.handle(), ThemeChoice::Dark));
+    assert!(set_window_theme(app.handle(), ThemeChoice::System));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_accounts_that_have_a_chat_are_the_signed_in_ones_with_it() {
     let _turn = TURN.lock().await;

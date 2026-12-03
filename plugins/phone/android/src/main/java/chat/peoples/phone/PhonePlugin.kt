@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt
 // (APP_LOCK_ALLOWED_AUTHENTICATORS, isAppLockCredentialAvailable), MainActivity.kt (the prompt, and the window's secure
-// flag while the app is in the background), ui/common/WindowSecureFlag.kt and ui/qr/QrScannerSheet.kt (camera permission)
+// flag while the app is in the background; syncSystemBarsAndHostReadiness, the bars' icons), ui/common/WindowSecureFlag.kt
+// and ui/qr/QrScannerSheet.kt (camera permission)
 package chat.peoples.phone
 
 import android.Manifest
@@ -18,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -46,6 +48,11 @@ internal class PrivacyArgs {
 @InvokeArg
 internal class ReleaseArgs {
     var cover: Int = 0
+}
+
+@InvokeArg
+internal class AppearanceArgs {
+    var dark: Boolean = false
 }
 
 private const val AUTHENTICATORS =
@@ -130,6 +137,18 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
                 held = false
                 refresh()
             }
+            invoke.resolve()
+        }
+    }
+
+    /** The bars' icons follow the app's theme, not the system's: dark icons on a dark page would disappear. */
+    @Command
+    fun setAppearance(invoke: Invoke) {
+        val dark = invoke.parseArgs(AppearanceArgs::class.java).dark
+        activity.runOnUiThread {
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
             invoke.resolve()
         }
     }

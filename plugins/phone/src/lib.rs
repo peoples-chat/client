@@ -58,6 +58,25 @@ pub struct ScreenPrivacy {
     pub locked: bool,
 }
 
+/// The app's theme, as the system's own parts are to show it: the status bar, the keyboard, the cover.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeChoice {
+    /// The system's.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// The theme, and whether it comes out dark: Android's bars are set by the outcome, not by the choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Appearance {
+    pub theme: ThemeChoice,
+    pub dark: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ScenePhase {
@@ -156,6 +175,11 @@ impl<R: Runtime> Phone<R> {
         self.call("releaseCover", Args { cover }).await
     }
 
+    /// The system's parts of the app take the app's theme.
+    pub async fn set_appearance(&self, appearance: Appearance) -> Result<(), Error> {
+        self.call("setAppearance", appearance).await
+    }
+
     pub async fn camera_access(&self) -> Result<CameraAccess, Error> {
         #[derive(Deserialize)]
         struct Answer {
@@ -210,6 +234,10 @@ impl<R: Runtime> Phone<R> {
     }
 
     pub async fn release_cover(&self, _cover: u32) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn set_appearance(&self, _appearance: Appearance) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 

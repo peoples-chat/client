@@ -4,7 +4,13 @@
 
   display: flex;
   flex-direction: column;
-  height: 100%;
+  /* Ends above the on-screen keyboard (--keyboard-overlap in tokens.css), so the composer and the header stay in sight. */
+  height: calc(100% - var(--keyboard-overlap));
+}
+
+/* As on iOS, the keyboard covers the tab bar rather than lifting it. */
+[data-keyboard] .tabs {
+  display: none;
 }
 
 .app-root {

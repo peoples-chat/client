@@ -7,7 +7,9 @@
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, State};
-use tauri_plugin_phone::{Biometry, CameraAccess, Error, LockCapability, PhoneExt, ScreenPrivacy};
+use tauri_plugin_phone::{
+    Appearance, Biometry, CameraAccess, Error, LockCapability, PhoneExt, ScreenPrivacy, ThemeChoice,
+};
 
 use crate::{
     error::CommandError, ids::group_id_from_hex, plugins::phone::OpenedLink, runtime::AppRuntime,
@@ -74,6 +76,39 @@ pub async fn release_cover(cover: u32, app: AppHandle) {
     let _ = app.phone().release_cover(cover).await;
 }
 
+/// The app's theme reaches what the system draws: the window's title bar on a computer; the status bar, the keyboard
+/// and the privacy cover on a phone. False when the system was not told.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_appearance(appearance: Appearance, app: AppHandle) -> bool {
+    #[cfg(desktop)]
+    {
+        set_window_theme(&app, appearance.theme)
+    }
+    #[cfg(mobile)]
+    {
+        app.phone().set_appearance(appearance).await.is_ok()
+    }
+}
+
+/// False without the window.
+#[cfg_attr(mobile, allow(dead_code))]
+fn set_window_theme<R: tauri::Runtime>(app: &AppHandle<R>, theme: ThemeChoice) -> bool {
+    use tauri::Manager;
+    app.get_webview_window("main")
+        .is_some_and(|window| window.set_theme(window_theme(theme)).is_ok())
+}
+
+/// None follows the system.
+#[cfg_attr(mobile, allow(dead_code))]
+fn window_theme(theme: ThemeChoice) -> Option<tauri::Theme> {
+    match theme {
+        ThemeChoice::System => None,
+        ThemeChoice::Light => Some(tauri::Theme::Light),
+        ThemeChoice::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
 /// Whether the app may use the camera, as far as the system says before it is used.
 #[tauri::command]
 #[specta::specta]
@@ -133,6 +168,7 @@ area_commands!($ phone [
     authenticate_owner,
     set_screen_privacy,
     release_cover,
+    set_appearance,
     camera_access,
     open_app_settings,
     take_opened_link,

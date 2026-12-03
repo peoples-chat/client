@@ -8,6 +8,7 @@ import type {
   NotificationRoute,
   PhoneSystem,
   ScreenPrivacy,
+  SystemAppearance,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { type FakeShare, fakeShare } from "./share";
@@ -26,6 +27,8 @@ export interface FakePhone {
   link: string | null;
   /** What is to be kept from sight, as it was last told. */
   privacy: ScreenPrivacy | null;
+  /** The theme its status bar and keyboard take, as it was last told. */
+  appearance: SystemAppearance | null;
   /** The notifications the user opened, which wait for the page (see local_notifications.ts). */
   notificationRoutes: NotificationRoute[];
   /** The chat on screen, as the page last told. */
@@ -47,6 +50,7 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   settings: true,
   link: null,
   privacy: null,
+  appearance: null,
   notificationRoutes: [],
   notificationFocus: null,
   notificationPermission: "notDetermined",
@@ -67,6 +71,11 @@ export const phone = (({ accounts, seedChats, phone: own }: FakeContext) => ({
     return own !== null;
   },
   releaseCover: async () => {},
+  // A computer's window takes it too.
+  setAppearance: async (appearance: SystemAppearance) => {
+    if (own) own.appearance = appearance;
+    return true;
+  },
   cameraAccess: async () => own?.camera ?? "notDetermined",
   openAppSettings: async () => own?.settings ?? false,
   takeOpenedLink: async () => {

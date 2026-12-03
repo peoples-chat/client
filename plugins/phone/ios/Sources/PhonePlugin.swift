@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/AppLock.swift (AppLockCapability, systemAuthenticate) and
-// Profile/QRScannerFailure.swift, QRScannerUnavailableView.swift (camera authorisation, openSettings)
+// Profile/QRScannerFailure.swift, QRScannerUnavailableView.swift (camera authorisation, openSettings) and
+// Core/AppAppearance.swift (AppAppearanceRuntime.apply)
 
 import AVFoundation
 import LocalAuthentication
@@ -23,6 +24,10 @@ struct PrivacyArgs: Decodable {
 
 struct ReleaseArgs: Decodable {
   let cover: Int
+}
+
+struct AppearanceArgs: Decodable {
+  let theme: String
 }
 
 class PhonePlugin: Plugin {
@@ -71,6 +76,27 @@ class PhonePlugin: Plugin {
     let number = try invoke.parseArgs(ReleaseArgs.self).cover
     DispatchQueue.main.async {
       self.cover.release(number)
+      invoke.resolve()
+    }
+  }
+
+  /// The app's windows take the app's theme, as AppAppearanceRuntime.apply does: the status bar and every presented
+  /// view follow the window's style, and the privacy cover copies it.
+  @objc func setAppearance(_ invoke: Invoke) throws {
+    let theme = try invoke.parseArgs(AppearanceArgs.self).theme
+    let style: UIUserInterfaceStyle =
+      switch theme {
+      case "light": .light
+      case "dark": .dark
+      default: .unspecified
+      }
+    DispatchQueue.main.async {
+      let windows = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap(\.windows)
+      for window in windows {
+        window.overrideUserInterfaceStyle = style
+      }
       invoke.resolve()
     }
   }

@@ -34,6 +34,14 @@ Off at first. iOS covers the app in the app switcher and while the screen is rec
 Android sets `FLAG_SECURE`, which also blocks screenshots. Android sets it for the lock too: on the lock screen, and while the
 app is away.
 
+## Theme and keyboard
+
+- The theme chosen in the app reaches the system's parts (`reportAppearance` in `src/app/theme/theme.ts`): at start, on
+  each choice, and when the system's theme changes. The on-screen keyboard takes it from the page's `color-scheme`.
+- iOS lays the keyboard over the web view and pans the page to the field. `src/app/keyboard.ts` sets `--keyboard-inset`
+  from the visual viewport, so `.app` and the scrims end above the keyboard and the page stays in place. The tab bar
+  hides meanwhile. Android with `adjustResize` makes the page smaller itself; the inset then stays 0.
+
 ## The scanner
 
 The web view's camera (`getUserMedia`) and jsQR, so there is no native code in it. It reads a frame every 200 ms. A profile's
@@ -67,6 +75,7 @@ its Info.plist.
 | `authenticateOwner(reason)` | The phone's own prompt. False when the owner was not proven |
 | `setScreenPrivacy({ hideContent, lock, locked })` | What is to be kept from sight |
 | `releaseCover(cover)` | Takes away the cover of that change |
+| `setAppearance({ theme, dark })` | The app's theme for what the system draws: iOS sets the windows' style (status bar, cover), Android the bars' icons by `dark`; a computer sets the window's theme (title bar) |
 | `cameraAccess()`, `openAppSettings()` | The camera's permission, and where to change it |
 | `takeOpenedLink()` | The link that waits, once |
 | `accountsHoldingChat(groupIdHex)` | The signed-in accounts that have a chat |
