@@ -6,7 +6,6 @@ import type {
   AccountKeyPackage,
   AttachmentStorageUsage,
   RetainedAttachmentSummary,
-  UsageDiagnosticsSettings,
   UsageDiagnosticsStatus,
 } from "../../../backend/backend";
 import { t } from "../../../i18n";
@@ -15,7 +14,6 @@ import {
   attachmentId,
   attachmentTitle,
   canAddRelay,
-  consentExplanation,
   cutoffDate,
   defaultLevels,
   developerMode,
@@ -36,7 +34,6 @@ import {
   shortHex,
   shownRelays,
   storageUsage,
-  unavailableSharing,
   usageRefreshDelay,
   validatedRelays,
 } from "./rules";
@@ -322,33 +319,6 @@ describe("diagnostics", () => {
     expect(exporterSummary(status({ productAnalytics: "consentRequired", telemetry: "configurationRejected" }), t)).toBe(
       "Usage: Permission needed. Diagnostics: Configuration rejected.",
     );
-  });
-
-  it("says when this build cannot share what was allowed", () => {
-    expect(unavailableSharing(status({ telemetry: "unconfigured", productAnalytics: "unsupportedBuild" }))).toBe(
-      "systemSettings.usage-unavailable",
-    );
-    expect(unavailableSharing(status({ productAnalytics: "configurationRejected" }))).toBe(
-      "systemSettings.analytics-unavailable",
-    );
-    expect(unavailableSharing(status({ telemetry: "unconfigured" }))).toBe("systemSettings.telemetry-unavailable");
-    expect(unavailableSharing(status({ telemetry: "disabled", productAnalytics: "consentRequired" }))).toBeNull();
-  });
-
-  const settings = (change: Partial<UsageDiagnosticsSettings>): UsageDiagnosticsSettings => ({
-    decision: "acceptanceRequired",
-    policyRevision: "",
-    registryRevision: "",
-    updatedAtMs: 0,
-    previouslyEnabled: false,
-    ...change,
-  });
-
-  it("says why the question is asked again", () => {
-    expect(consentExplanation(settings({}))).toBeNull();
-    expect(consentExplanation(settings({ previouslyEnabled: true }))).toBe("systemSettings.previously-shared");
-    expect(consentExplanation(settings({ policyRevision: "2" }))).toBe("systemSettings.scope-changed");
-    expect(consentExplanation(settings({ decision: "granted", policyRevision: "2" }))).toBeNull();
   });
 });
 

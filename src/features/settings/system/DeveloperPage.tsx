@@ -9,7 +9,6 @@ import { useBackend } from "../../../backend/context";
 import { useLoad } from "../../../backend/hooks";
 import { useLanguage, useT, userFacingError } from "../../../i18n";
 import { InfoCard, ListRow, SectionHeading, SwitchRow } from "../../../ui";
-import { useDiagnostics } from "./DiagnosticsPage";
 import { KeyPackages } from "./KeyPackages";
 import { developerMode, exporterSummary, setDeveloperMode } from "./rules";
 import { Scoped } from "./Scoped";
@@ -77,13 +76,15 @@ export function DeveloperPage() {
   );
 }
 
+/** What the exporters do: with no destination (#1021), "Not configured" and nothing sent. */
 function UsageDiagnostics() {
   const t = useT();
   const { locale } = useLanguage();
-  const { snapshot, reload } = useDiagnostics();
-  if (snapshot === null) return null;
+  const { commands } = useBackend();
+  const { state, reload } = useLoad(useCallback(() => unwrap(commands.usageDiagnosticsStatus()), [commands]));
+  if (state.status !== "ready") return null;
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
-  const { status } = snapshot;
+  const status = state.data;
   return (
     <section aria-label={t("systemSettings.usage-diagnostics")} data-testid="usage-diagnostics">
       <SectionHeading>{t("systemSettings.usage-diagnostics")}</SectionHeading>
@@ -94,7 +95,7 @@ function UsageDiagnostics() {
       <ListRow label={t("systemSettings.dropped-events")} value={number(status.droppedEvents)} />
       <ListRow label={t("systemSettings.accepted-batches")} value={number(status.acceptedBatches)} />
       <ListRow label={t("systemSettings.failed-batches")} value={number(status.failedBatches)} />
-      <ListRow label={t("systemSettings.refresh")} data-testid="refresh-diagnostics" onClick={() => void reload()} />
+      <ListRow label={t("systemSettings.refresh")} data-testid="refresh-diagnostics" onClick={reload} />
     </section>
   );
 }

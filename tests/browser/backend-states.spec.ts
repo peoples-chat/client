@@ -27,7 +27,7 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   // With the keyboard: after the profile in the rail, or the header's back button, come the own code, the profiles, the pages
   // and then the button.
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
-  const pages = ["account", "profile", "privacy", "blocked", "devices", "appearance", "folders", "quarantined", "desktop", "storage", "notifications", "relays", "diagnostics", "help", "developer"];
+  const pages = ["account", "profile", "privacy", "blocked", "devices", "appearance", "folders", "quarantined", "desktop", "storage", "notifications", "relays", "help", "developer"];
   for (const id of ["open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();

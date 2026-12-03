@@ -44,7 +44,7 @@ test("the home: the phone's page header, the computer's smaller profile block, t
     expect(await border(page, ".list-header")).toBe("0px");
   }
   // Every row has its 22 px icon.
-  for (const id of ["account", "devices", "storage", "notifications", "relays", "diagnostics", "developer"]) {
+  for (const id of ["account", "devices", "storage", "notifications", "relays", "developer"]) {
     await expect(page.getByTestId(`settings-${id}`).locator(".ui-row-icon svg")).toHaveAttribute("width", "22");
   }
   await shot(page, "settings-home", testInfo);

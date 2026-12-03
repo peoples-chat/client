@@ -9,7 +9,7 @@
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
-//   /?diagnostics=ask                      the device never answered the diagnostics question, so the chats ask it
+//   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
 import {
   type CommandError,
   type CommandName,

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Settings: relays, notifications, storage, diagnostics, developer. Wording from White Noise:
+// Settings: relays, notifications, storage, developer. Wording from White Noise:
 // whitenoise-ios/whitenoise-ios/Settings/{RelaysView,RelaysViewModel,KeyPackagesView,KeyPackagesViewModel,
 // KeyPackagesPresentation,NotificationSettingsView,NotificationPreviewRows,NotificationPreviewModeLabels,DataAndStorageView,
-// ManageStorageView,ManageStoragePresentation,DiagnosticsAndImprovementsView,DiagnosticsSharingDetailsView,
-// DeviceDiagnosticsConsent,DeveloperToolsSettingsView}.swift and whitenoise-ios/Shared/LocalNotificationProjection.swift
+// ManageStorageView,ManageStoragePresentation,DeviceDiagnosticsConsent,DeveloperToolsSettingsView}.swift and
+// whitenoise-ios/Shared/LocalNotificationProjection.swift. "Diagnostics & improvements" and its question are not offered
+// (#1021): there is nowhere to send what they would share.
 export const systemSettings = {
   // The pages
   notifications: "Notifications",
   storage: "Chats and storage",
   relays: "Relays",
-  diagnostics: "Diagnostics & improvements",
   developer: "Developer tools",
   retry: "Retry",
   "try-again": "Try again",
@@ -220,31 +220,6 @@ export const systemSettings = {
   "kind-audio": "Audio",
   "kind-other": "Attachment",
   "chat-and-time": "{chat} · {time}",
-
-  // Diagnostics
-  "share-usage": "Share usage and telemetry",
-  "share-usage-hint": "Automatically shares feature-use counts and app performance with peoples.chat.",
-  "usage-unavailable": "Usage and performance sharing isn’t available in this build. Your preference is saved.",
-  "analytics-unavailable": "Usage sharing isn’t available in this build. Your preference is saved.",
-  "telemetry-unavailable": "Performance sharing isn’t available in this build. Your preference is saved.",
-  "previously-shared":
-    "You previously shared reliability metrics. Sharing now also includes feature usage, so we need your permission again.",
-  "scope-changed":
-    "The scope of usage and diagnostics has changed. Review the updated information before sharing again.",
-  "applies-to-all": "These choices apply to all accounts on this device.",
-  // The question at the start (DiagnosticsAndImprovementsView, isPrompt). Our settings have the page at their top level.
-  "help-improve": "Help improve peoples.chat",
-  "change-anytime": "You can change them anytime in Settings → Diagnostics & Improvements.",
-  done: "Done",
-  "whats-shared": "What’s shared",
-  "could-not-load-sharing": "Couldn’t load sharing settings. Try again.",
-  "could-not-save-sharing": "Couldn’t save sharing settings. Your change was not confirmed. Try again.",
-  "usage-and-telemetry": "Usage and telemetry",
-  "usage-and-telemetry-text":
-    "Feature activity and telemetry data include feature usage counts and app performance metrics. Usage data uses temporary session identifiers, and telemetry uses a resettable installation identifier. Neither includes account or group identifiers.",
-  "turning-off": "Turning sharing off",
-  "turning-off-text":
-    "Turning these off stops new recording and prevents new automatic uploads. Turning these off does not delete data already stored on this device.",
 
   // Developer tools
   "developer-warning": "For development and testing only",

@@ -348,40 +348,49 @@ describe("notifications", () => {
   });
 });
 
+// #1021: there is nowhere to send usage data, so neither the page nor the question at the start is offered.
 describe("diagnostics", () => {
-  it("says why the question is asked again", async () => {
-    const backend = createFakeBackend({
-      usageDiagnosticsSettings: async () => ({
-        status: "ok",
-        data: {
-          decision: "acceptanceRequired",
-          policyRevision: "2",
-          registryRevision: "2",
-          updatedAtMs: 0,
-          previouslyEnabled: false,
-        },
-      }),
-    });
-    await open("diagnostics", { backend });
-    expect(
-      await screen.findByText(
-        "The scope of usage and diagnostics has changed. Review the updated information before sharing again.",
-      ),
-    ).toBeTruthy();
-  });
+  for (const [name, width] of [
+    ["phone", 390],
+    ["computer", 1280],
+  ] as const) {
+    it(`is neither a page nor a question on a ${name}`, async () => {
+      window.innerWidth = width;
+      const backend = createFakeBackend();
+      // A device that never answered: the one White Noise asks.
+      backend.setDiagnosticsConsent("acceptanceRequired");
+      backend.setAccounts([fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", names[0] ?? "")]);
+      render(
+        <StrictMode>
+          <BackendProvider backend={backend}>
+            <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+              <App accounts={backendAccounts(backend)} />
+            </SignUpProvider>
+          </BackendProvider>
+        </StrictMode>,
+      );
+      await screen.findByTestId("shell");
+      // Over the chats, where the question was asked.
+      await screen.findByTestId("chats");
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByTestId("diagnostics-prompt")).toBeNull();
 
-  it("turns sharing off again", async () => {
-    const backend = await open("diagnostics");
-    const toggle = await screen.findByTestId("share-usage");
-    await waitFor(() => expect(disabled(toggle)).toBe(false));
-    fireEvent.click(toggle);
-    await waitFor(() => expect(checked(toggle)).toBe("true"));
-    await waitFor(() => expect(disabled(toggle)).toBe(false));
-    fireEvent.click(toggle);
-    await waitFor(() => expect(checked(toggle)).toBe("false"));
-    expect(backend.calls("setUsageDiagnosticsConsent")).toEqual([[true], [false]]);
-    expect(screen.queryByTestId("sharing-unavailable")).toBeNull();
-  });
+      fireEvent.click(await screen.findByTestId(width === 390 ? "open-settings" : "rail-settings"));
+      await screen.findByTestId("settings-developer");
+      expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
+      expect(screen.queryByText(/Diagnostics & improvements/i)).toBeNull();
+
+      // Developer tools say what the exporters do, and offer no way to share.
+      fireEvent.click(screen.getByTestId("settings-developer"));
+      fireEvent.click(await screen.findByTestId("developer-mode"));
+      expect(await screen.findByTestId("exporter-summary")).toBeTruthy();
+      expect(screen.queryByTestId("share-usage")).toBeNull();
+
+      expect(backend.calls("usageDiagnosticsSettings")).toEqual([]);
+      expect(backend.calls("setUsageDiagnosticsConsent")).toEqual([]);
+      expect(screen.queryByTestId("diagnostics-prompt")).toBeNull();
+    });
+  }
 });
 
 describe("developer tools", () => {

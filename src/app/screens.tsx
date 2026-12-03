@@ -20,7 +20,6 @@ import { ShareProfileSheet } from "../features/profile/ShareProfile";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
-import { DiagnosticsQuestion } from "../features/settings/system/DiagnosticsPrompt";
 import { useT, userFacingError } from "../i18n";
 import { useLayout } from "../shell/layout";
 import { Button, EmptyState } from "../ui";
@@ -130,7 +129,6 @@ export const appScreens: Screens = {
       <PhoneOverlay />
       <DesktopIntegration />
       <DevicesOverlay />
-      <DiagnosticsQuestion />
       <LocalNotifications />
     </>
   ),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The small fixes of the accounts review (#947), at both widths, light and dark: relay addresses as iOS checks them, the
-// diagnostics question at the start, text that follows the system's text size, and high contrast (forced colors).
+// The small fixes of the accounts review (#947), at both widths, light and dark: relay addresses as iOS checks them, text
+// that follows the system's text size, and high contrast (forced colors). The diagnostics question it also had is gone
+// (#1021, no-diagnostics.spec.ts).
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -13,9 +14,6 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
-
-type Command = Parameters<Window["fake"]["calls"]>[0];
-const calls = (page: Page, name: Command) => page.evaluate((command) => window.fake.calls(command), name);
 
 /** Nothing sticks out of the screen, or of the sheet that is open. */
 async function fits(page: Page) {
@@ -36,53 +34,6 @@ async function openPage(page: Page, testInfo: TestInfo, id: string, search = "")
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
 
-test.describe("the diagnostics question", () => {
-  test("is asked over the chats of a new install, sharing off; Done answers no", async ({ page }, testInfo) => {
-    await page.goto(app("diagnostics=ask"));
-    const prompt = page.getByTestId("diagnostics-prompt");
-    await expect(prompt).toBeVisible();
-    await expect(prompt.getByRole("heading", { level: 2 })).toHaveText("Help improve peoples.chat");
-    await expect(prompt.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
-    await expect(prompt.getByTestId("diagnostics-done")).toBeEnabled();
-    await expect(page.getByTestId("chats")).toBeAttached();
-    await fits(page);
-    await shot(page, "diagnostics-question", testInfo);
-
-    await prompt.getByTestId("whats-shared").click();
-    await expect(prompt.getByRole("heading", { level: 2 })).toHaveText("What’s shared");
-    await expect(prompt.getByTestId("diagnostics-done")).toHaveCount(0);
-    await fits(page);
-    await shot(page, "diagnostics-question-details", testInfo);
-    await prompt.getByTestId("sheet-back").click();
-
-    await prompt.getByTestId("diagnostics-done").click();
-    await expect(prompt).toHaveCount(0);
-    expect(await calls(page, "setUsageDiagnosticsConsent")).toEqual([[false]]);
-  });
-
-  test("is answered no by closing it, and a yes stays a yes", async ({ page }) => {
-    await page.goto(app("diagnostics=ask"));
-    const prompt = page.getByTestId("diagnostics-prompt");
-    await expect(prompt.getByTestId("diagnostics-done")).toBeEnabled();
-    await page.keyboard.press("Escape");
-    await expect(prompt).toHaveCount(0);
-    expect(await calls(page, "setUsageDiagnosticsConsent")).toEqual([[false]]);
-
-    await page.goto(app("diagnostics=ask"));
-    await prompt.getByTestId("share-usage").click();
-    await expect(prompt.getByTestId("share-usage")).toHaveAttribute("aria-checked", "true");
-    await prompt.getByTestId("diagnostics-done").click();
-    await expect(prompt).toHaveCount(0);
-    expect(await calls(page, "setUsageDiagnosticsConsent")).toEqual([[true]]);
-  });
-
-  test("is not asked of a device that answered", async ({ page }) => {
-    await page.goto(app());
-    await expect(page.getByTestId("chats")).toBeVisible();
-    await expect.poll(async () => (await calls(page, "usageDiagnosticsSettings")).length).toBeGreaterThan(0);
-    await expect(page.getByTestId("diagnostics-prompt")).toHaveCount(0);
-  });
-});
 
 test("Add is offered only for an address iOS takes", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "relays");
@@ -99,7 +50,8 @@ test("Add is offered only for an address iOS takes", async ({ page }, testInfo) 
 });
 
 test("text follows the system's text size", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "diagnostics");
+  await openPage(page, testInfo, "notifications");
+  await expect(page.locator(".ui-row-subtitle").first()).toBeVisible();
   const bodySize = () => page.evaluate(() => Number.parseFloat(getComputedStyle(document.body).fontSize));
   const labelSize = () =>
     page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector(".ui-row-subtitle") ?? document.body).fontSize));
@@ -135,8 +87,14 @@ test("the welcome title fits the width at the largest text sizes", async ({ page
 
 test("high contrast: on and off, the chosen option and the selected row stay told apart", async ({ page }, testInfo) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-  await openPage(page, testInfo, "diagnostics");
-  const toggle = page.getByTestId("share-usage");
+  await openPage(page, testInfo, "notifications");
+  const toggle = page.getByTestId("local-notifications");
+  await expect(toggle).toBeEnabled();
+  // Starts off, so that the switch is seen both ways.
+  if ((await toggle.getAttribute("aria-checked")) === "true") {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+  }
   const colors = () =>
     toggle.evaluate((element) => {
       const style = (selector: string) => getComputedStyle(element.querySelector(selector) ?? element).backgroundColor;
@@ -152,7 +110,7 @@ test("high contrast: on and off, the chosen option and the selected row stay tol
   if (isDesktop(testInfo)) {
     // The page that is open, in the list of settings.
     const outline = await page
-      .getByTestId("settings-diagnostics")
+      .getByTestId("settings-notifications")
       .evaluate((row) => getComputedStyle(row).outlineStyle);
     expect(outline).toBe("solid");
   }

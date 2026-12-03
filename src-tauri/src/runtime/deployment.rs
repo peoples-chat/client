@@ -155,6 +155,13 @@ mod tests {
     #[test]
     fn no_exporter_has_a_destination() {
         assert_eq!(service_endpoints(), MarmotServiceEndpoints::default());
+        // #1021: the app offers no sharing, so nothing may be sent even if the device once said yes.
+        let MarmotServiceEndpoints {
+            product_analytics_events_endpoint,
+            relay_telemetry_otlp_endpoint,
+        } = service_endpoints();
+        assert_eq!(product_analytics_events_endpoint, None);
+        assert_eq!(relay_telemetry_otlp_endpoint, None);
     }
 
     #[test]

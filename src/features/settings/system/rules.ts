@@ -17,7 +17,6 @@ import type {
   MediaAutoDownloadType,
   RelayEndpointClassification,
   RetainedAttachmentSummary,
-  UsageDiagnosticsSettings,
   UsageDiagnosticsStatus,
 } from "../../../backend/backend";
 import type { MessageKey, Translate } from "../../../i18n";
@@ -340,30 +339,6 @@ export const exporterSummary = (status: UsageDiagnosticsStatus, t: Translate) =>
     usage: t(exporterKey(status.productAnalytics)),
     diagnostics: t(exporterKey(status.telemetry)),
   });
-
-const sharingUnavailable = (status: DiagnosticsExporterStatus) =>
-  status === "unconfigured" || status === "unsupportedBuild" || status === "configurationRejected";
-
-/** Said under the switch while it is on and this build cannot share. */
-export function unavailableSharing(status: UsageDiagnosticsStatus): MessageKey | null {
-  const analytics = sharingUnavailable(status.productAnalytics);
-  const telemetry = sharingUnavailable(status.telemetry);
-  if (analytics && telemetry) return "systemSettings.usage-unavailable";
-  if (analytics) return "systemSettings.analytics-unavailable";
-  if (telemetry) return "systemSettings.telemetry-unavailable";
-  return null;
-}
-
-/** Whether the question is still to be answered on this device (DeviceDiagnosticsConsent.pending). */
-export const consentPending = (settings: UsageDiagnosticsSettings) => settings.decision === "acceptanceRequired";
-
-/** Why the question is asked again. */
-export function consentExplanation(settings: UsageDiagnosticsSettings): MessageKey | null {
-  if (settings.decision !== "acceptanceRequired") return null;
-  if (settings.previouslyEnabled && settings.policyRevision === "") return "systemSettings.previously-shared";
-  if (settings.policyRevision !== "") return "systemSettings.scope-changed";
-  return null;
-}
 
 // Developer tools
 

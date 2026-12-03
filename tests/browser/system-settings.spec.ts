@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The system settings at both widths, light and dark: relays, key packages, notifications, chats and storage, diagnostics
-// and developer tools, with their loading, empty and failed states.
+// The system settings at both widths, light and dark: relays, key packages, notifications, chats and storage, and
+// developer tools, with their loading, empty and failed states.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
 declare global {
@@ -429,48 +429,5 @@ test.describe("chats and storage", () => {
     await expect(page.getByTestId("manage-storage")).toContainText("Couldn't load chats");
     await fits(page);
     await shot(page, "manage-storage-failed", testInfo);
-  });
-});
-
-test.describe("diagnostics", () => {
-  test("the question, the answer, and what is shared", async ({ page }, testInfo) => {
-    await openPage(page, testInfo, "diagnostics");
-    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByTestId("sharing-unavailable")).toHaveCount(0);
-    await fits(page);
-    await shot(page, "diagnostics", testInfo);
-
-    await page.getByTestId("share-usage").click();
-    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("sharing-unavailable")).toHaveText(
-      "Usage and performance sharing isn’t available in this build. Your preference is saved.",
-    );
-    expect(await calls(page, "setUsageDiagnosticsConsent")).toEqual([[true]]);
-    await fits(page);
-    await shot(page, "diagnostics-on", testInfo);
-
-    await page.getByTestId("whats-shared").click();
-    await expect(page.getByTestId("sharing-details")).toContainText("Usage and telemetry");
-    await fits(page);
-    await shot(page, "diagnostics-details", testInfo);
-  });
-
-  test("loading, and an answer that cannot be read or saved", async ({ page }, testInfo) => {
-    await openPage(page, testInfo, "diagnostics", "hold=usageDiagnosticsSettings");
-    await expect(page.getByTestId("page-diagnostics").getByRole("status")).toBeVisible();
-    await shot(page, "diagnostics-loading", testInfo);
-
-    await openPage(page, testInfo, "diagnostics", "fail=usageDiagnosticsSettings:RuntimeBusy");
-    await expect(page.getByTestId("page-diagnostics")).toContainText("Couldn’t load sharing settings. Try again.");
-    await expect(page.getByTestId("share-usage")).toBeDisabled();
-    await fits(page);
-    await shot(page, "diagnostics-failed", testInfo);
-
-    await openPage(page, testInfo, "diagnostics", "fail=setUsageDiagnosticsConsent:RuntimeBusy");
-    await page.getByTestId("share-usage").click();
-    await expect(page.getByTestId("page-diagnostics")).toContainText(
-      "Couldn’t save sharing settings. Your change was not confirmed. Try again.",
-    );
-    await expect(page.getByTestId("share-usage")).toHaveAttribute("aria-checked", "false");
   });
 });

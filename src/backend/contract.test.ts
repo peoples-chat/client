@@ -40,6 +40,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     ],
   },
   {
+    why: "#1021 Hide Diagnostics & improvements until there is a collection service of our own (docs/safety.md)",
+    names: ["usageDiagnosticsSettings", "setUsageDiagnosticsConsent"],
+  },
+  {
     why: "#1003 Relays as account relays and inbox relays, with connection state",
     names: ["accountRelayLiveness", "openRelayLiveness", "reconnectRelay"],
   },

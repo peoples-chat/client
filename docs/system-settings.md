@@ -1,4 +1,4 @@
-# Settings: relays, notifications, storage, diagnostics, developer tools
+# Settings: relays, notifications, storage, developer tools
 
 `src/features/settings/system/`: the settings pages after Appearance. `pages.ts` lists them; `account/pages.ts` takes them in
 with one line.
@@ -9,7 +9,6 @@ with one line.
 | `ManageStorage.tsx`, `storageModel.ts` | What the profile's attachments take, keeping media, the cache, removing; a chat's attachments; the largest |
 | `NotificationsPage.tsx` | The profile's local notifications; the device's preview mode and mentions in muted chats |
 | `RelaysPage.tsx` | The account's NIP-65 and inbox lists, edited and published one at a time, and what is published |
-| `DiagnosticsPage.tsx` | The device's answer to sharing usage and diagnostics (`useDiagnostics`) |
 | `DeveloperPage.tsx`, `KeyPackages.tsx` | Developer tools, per profile: exporter status, relay connections, key packages |
 | `Subpage.tsx` | A page inside a page (Key Packages, Manage Storage, a chat's storage): it takes the page header's place |
 | `Scoped.tsx` | Waits for the active account's scope; another account starts the page over |
@@ -39,8 +38,8 @@ The back end is described in [network.md](network.md), [storage.md](storage.md),
   older" takes the start of the day the question names. Usage is read again every 15 seconds while old attachments move,
   every 2 while the database is compacted. One attachment is removed through its own reference (`attachmentLocalAssets`,
   then `controlAttachment(remove)`).
-- **Diagnostics.** A failed save shows no answer as saved, and asks to try again. With sharing on, the page says that this
-  build cannot share.
+- **Diagnostics** are not offered (#1021): the app has nowhere to send them. There is no Diagnostics & Improvements page
+  and no question at the start; see [safety.md](safety.md#the-diagnostics-consent).
 - **Developer tools** are on or off per profile (`developer.enabled.<account>`).
 
 ## In tests

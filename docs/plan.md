@@ -159,7 +159,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #923
 - [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
-- [ ] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
+- [x] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
   <br>frontend, S; needs nothing; priority 38
 - [x] **#1022** Make the flaky browser tests steady
   <br>frontend, S; needs nothing

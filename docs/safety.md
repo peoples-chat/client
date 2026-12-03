@@ -63,15 +63,15 @@ an `OpenError`.
 account's. `acceptanceRequired` with an empty `policyRevision` was never asked; with another one, what is shared changed.
 This app has no destination and no exporter, whatever was answered (`runtime/deployment.rs`).
 
-While the decision is `acceptanceRequired`, "Help improve peoples.chat" (`settings/system/DiagnosticsPrompt.tsx`, after iOS
-`DiagnosticsConsentSheet.swift` and `DeviceDiagnosticsConsent.canPresent`) is asked over the chat list: not during
-onboarding, nor while a device's sheet or the unlinked notice is up, and once a run. Sharing is off until the user turns
-it on. Done, Close, Escape and a press outside all finish it, and finishing without an answer saves a "no"
-(`setUsageDiagnosticsConsent(false)`); the sheet goes only once that is saved, and stays with Retry when it was not. "What's
-shared" opens in the same sheet. Settings > Diagnostics & Improvements changes the answer later.
+So the front end offers none of it (#1021): no "Help improve peoples.chat" question over the chats (White Noise's
+`DiagnosticsConsentSheet.swift`) and no Settings > Diagnostics & Improvements page (`DiagnosticsAndImprovementsView.swift`).
+Nothing calls `usageDiagnosticsSettings()` or `setUsageDiagnosticsConsent()`; the commands and MDK's stored answer stay,
+off unless a device once said yes, for when there is a collection service of our own. Developer tools still read
+`usageDiagnosticsStatus()`, which says that no exporter is configured. `no_exporter_has_a_destination` in
+`runtime/deployment.rs` keeps both endpoints `None`.
 
-The fake starts as a device that answered (`declined`), so the question does not cover every screen of the browser build
-and its tests; `/?diagnostics=ask` or `setDiagnosticsConsent("acceptanceRequired")` makes it a new install's.
+The fake starts as a device that answered (`declined`); `/?diagnostics=ask` or `setDiagnosticsConsent("acceptanceRequired")`
+makes it a new install's, which `tests/browser/no-diagnostics.spec.ts` uses to show that nothing is asked.
 
 ## Screens
 

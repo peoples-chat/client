@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The app with one account, for the settings of relays, notifications, storage, diagnostics and developer tools. Besides
+// The app with one account, for the settings of relays, notifications, storage and developer tools. Besides
 // what fromUrl.ts understands, the address says:
 //   ?storage           attachments are kept in three chats, and the database has free pages and pictures
 //   ?migration=paused  the move of old attachments: running, paused or compacting

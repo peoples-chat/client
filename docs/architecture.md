@@ -28,7 +28,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/voice/` | Voice messages: recording with a hold, a lock and a slide to cancel, the voice note in the draft, playing with the waveform and the speed, see [voice.md](voice.md) |
 | `src/features/emoji/` | The emoji picker, stickers, sticker packs, emoji sets and custom emoji, see [emoji.md](emoji.md) |
 | `src/features/settings/account/` | Settings home, account and appearance, see [account-settings.md](account-settings.md) |
-| `src/features/settings/system/` | Relays, key packages, notifications, storage, diagnostics, developer tools, see [system-settings.md](system-settings.md) |
+| `src/features/settings/system/` | Relays, key packages, notifications, storage, developer tools, see [system-settings.md](system-settings.md) |
 | `src/i18n/` | The translation layer; `en/` is the English text, one file per feature |
 | `src/ui/` | The design system: icons, buttons, fields, rows, sheets, toasts. Import from `src/ui`; every state is in `tests/browser/gallery/` (`npm run dev`, then `/tests/browser/gallery/index.html`) |
 | `src/app/theme/` | The theme the user chose: `useTheme()` |
