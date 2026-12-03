@@ -11,19 +11,33 @@ import "./onboarding.css";
 import type { IdentityAccount } from "./service";
 import { SignInScreen } from "./setup/SignInScreen";
 import { acceptedTermsKey, type Terms, terms as ourTerms } from "./terms";
+import { type OtherWayIn, WelcomeBack } from "./WelcomeBack";
 
 export interface OnboardingProps {
   /** Another profile beside those there are: no terms, and a way back. */
   addingProfile?: { onClose: () => void; onDone: () => void };
   /**
-   * What "I already have an account" opens, and the button is there when this is. With a `SignInProvider` it is the import
+   * What "I already have a profile" opens, and the button is there when this is. With a `SignInProvider` it is the import
    * of a key and the setup check.
    */
   SignIn?: ComponentType<{ enter: (account: IdentityAccount) => Promise<void>; onClose: () => void }>;
+  /**
+   * The ways in beside the key: linking without the key (#1011) and guardians, once they exist. With any, "I already have a
+   * profile" opens the chooser of board 1.1.2; without, it opens the key form directly, as White Noise does.
+   */
+  otherWaysIn?: OtherWayIn[];
   terms?: Terms | null;
 }
 
-export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerms }: OnboardingProps) {
+/** No way in beside the key is real yet: the link still starts with the key, and there are no guardians. */
+const noOtherWays: OtherWayIn[] = [];
+
+export function Onboarding({
+  addingProfile,
+  SignIn: GivenSignIn,
+  otherWaysIn = noOtherWays,
+  terms = ourTerms,
+}: OnboardingProps) {
   const { session } = useApp();
   const { accounts } = useSession();
   // What the start signed out: the user may have come here only for them.
@@ -31,7 +45,7 @@ export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerm
   const signUp = useSignUp();
   const signIn = useOptionalSignIn();
   const SignIn = GivenSignIn ?? (signIn ? SignInScreen : undefined);
-  const [route, setRoute] = useState<"welcome" | "signIn" | "signUp">(() => {
+  const [route, setRoute] = useState<"welcome" | "waysIn" | "signIn" | "signUp">(() => {
     if (signUp.presents()) return "signUp";
     // A setup that was under way goes on. Adding a profile starts at the welcome, and signing in leads to it.
     return signIn?.setup() && !addingProfile ? "signIn" : "welcome";
@@ -50,7 +64,13 @@ export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerm
     }
   };
 
-  if (route === "signIn" && SignIn) return <SignIn enter={enter} onClose={() => setRoute("welcome")} />;
+  const chooses = otherWaysIn.length > 0;
+  if (route === "waysIn" && SignIn && chooses) {
+    return <WelcomeBack others={otherWaysIn} onKey={() => setRoute("signIn")} onClose={() => setRoute("welcome")} />;
+  }
+  if (route === "signIn" && SignIn) {
+    return <SignIn enter={enter} onClose={() => setRoute(chooses ? "waysIn" : "welcome")} />;
+  }
   if (route === "signUp") {
     return (
       <CreateProfile
@@ -71,7 +91,7 @@ export function Onboarding({ addingProfile, SignIn: GivenSignIn, terms = ourTerm
         setAccepted(true);
       }}
       onClose={addingProfile?.onClose}
-      onSignIn={SignIn && (() => setRoute("signIn"))}
+      onSignIn={SignIn && (() => setRoute(chooses ? "waysIn" : "signIn"))}
       onSignUp={() => setRoute("signUp")}
     />
   );
@@ -151,11 +171,11 @@ function Welcome({
                 data-testid="create-account"
                 onClick={onSignUp}
               >
-                {t("onboarding.create-account")}
+                {t("onboarding.new-user")}
               </Button>
               {onSignIn && (
                 <Button emphasis="secondary" data-testid="sign-in" onClick={onSignIn}>
-                  {t("onboarding.have-account")}
+                  {t("onboarding.have-profile")}
                 </Button>
               )}
               <p className="welcome-note">{t("onboarding.no-phone-number")}</p>

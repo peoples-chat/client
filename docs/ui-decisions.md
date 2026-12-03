@@ -239,14 +239,14 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #214, `profile-phone-light.png`.
 
 ### 16. Sign-up texts, footer button and desktop layout
-- **Built:** the design's texts where drawn ("Create account", "Continue", "Your profile"); White Noise's for errors and the rest. "created on this device" instead of "this phone". Continue sits in a footer. Desktop is not drawn: the welcome is centred and the form is a card after `d-link`.
+- **Built:** the design's texts where drawn ("New user" and "I already have a profile" from the revised 1.1.1 (#1002), "Continue", "Your profile"); White Noise's for errors and the rest. "created on this device" instead of "this phone". Continue sits in a footer. Desktop is not drawn: the welcome is centred and the form is a card after `d-link`.
 - **White Noise:** "Sign Up"; Continue scrolls with the form.
 - **Design:** texts as above, phone only.
 - **Question for Brian:** keep?
 - **Where:** #214, `profile-low-phone-light.png`, `welcome-desktop-light.png`, `profile-desktop-light.png`.
 
 ### 17. "Welcome back": the ways into an existing account
-- **Built:** only the key form, under the design's title "Welcome back".
+- **Built:** only the key form, under the design's title "Welcome back". The revised chooser (link, guardians, profile key) is built and opens once there is a second real way in (#1002); until then the key form opens directly, as the board's note says.
 - **White Noise:** opens the key form directly (`ImportIdentityView.swift`).
 - **Design:** a chooser: link a device, recover with guardians, enter the key (`m-welcome-back`).
 - **Question for Brian:** keep the key form only, or add "Link to my other device" here once linking from a new device works?

@@ -321,7 +321,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #981; priority 27
 - [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
   <br>frontend, M; needs nothing; priority 48
-- [ ] **#1002** Welcome and Welcome back wording without "accounts"
+- [x] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing; priority 26
 - [ ] **#1003** Relays as account relays and inbox relays, with connection state
   <br>frontend, S; needs nothing; priority 50

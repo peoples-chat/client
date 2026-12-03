@@ -986,6 +986,12 @@ describe("the password-protected copy of a key (#1010)", () => {
     await press("submit-key");
     await screen.findByTestId("key-password-step");
     expect(title()).toBe("Enter the password");
+    // A profile key, not an account key (#1002).
+    expect(
+      screen.getByText(
+        "Your profile key is protected with a password. Enter the password you chose when you saved it.",
+      ),
+    ).toBeTruthy();
     expect(document.activeElement).toBe(passwordField());
     expect(passwordField().type).toBe("password");
     expect(button("submit-password").disabled).toBe(true);

@@ -6,7 +6,7 @@ import { App } from "../../app/App";
 import { useSession } from "../../app/context";
 import { appScreens, type Screens } from "../../app/screens";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, type FakeBackend } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
 import { SignUpProvider } from "./context";
 import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
@@ -119,10 +119,19 @@ describe("welcome", () => {
     show();
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("peoples.chat");
     expect(screen.getByText("Private messages that keep working when the internet does not.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Create account" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "I already have an account" }));
+    expect(screen.getByRole("button", { name: "New user" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "I already have a profile" }));
     fireEvent.click(screen.getByText("Close sign-in"));
     expect(screen.getByTestId("welcome")).toBeTruthy();
+  });
+
+  it("speaks of a new user and profiles, never of an account (#1002, board 1.1.1)", async () => {
+    show();
+    const welcome = await screen.findByTestId("welcome");
+    expect(screen.getByTestId("create-account").textContent).toBe("New user");
+    expect(screen.getByTestId("sign-in").textContent).toBe("I already have a profile");
+    expect(screen.getByText("No phone number or email needed.")).toBeTruthy();
+    expect(welcome.textContent).not.toMatch(/account/i);
   });
 
   it("has no way to sign in while there is none", async () => {
@@ -156,6 +165,75 @@ describe("welcome", () => {
     expect(screen.queryByTestId("terms")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("welcome back (#1002, board 1.1.2)", () => {
+  it("opens the key form directly while the key is the only real way in", async () => {
+    show();
+    fireEvent.click(await screen.findByTestId("sign-in"));
+    expect(screen.getByText("Close sign-in")).toBeTruthy();
+    expect(screen.queryByTestId("welcome-back")).toBeNull();
+    fireEvent.click(screen.getByText("Close sign-in"));
+    expect(screen.getByTestId("welcome")).toBeTruthy();
+  });
+
+  it("is the chooser once there is another way in: link, guardians, then the key, without an account", async () => {
+    const link = vi.fn();
+    const guardians = vi.fn();
+    // Given out of order: the board's order is kept.
+    show({
+      otherWaysIn: [
+        { way: "guardians", onOpen: guardians },
+        { way: "link", onOpen: link },
+      ],
+    });
+    fireEvent.click(await screen.findByTestId("sign-in"));
+    const chooser = screen.getByTestId("welcome-back");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Welcome back");
+    expect(within(chooser).getByText("Choose how to get your profile onto this computer.")).toBeTruthy();
+    expect([...chooser.querySelectorAll("button.way-in")].map((card) => card.getAttribute("data-testid"))).toEqual([
+      "way-link",
+      "way-guardians",
+      "way-key",
+    ]);
+    expect(screen.getByTestId("way-link").textContent).toBe(
+      "Link to my other deviceEnter your profile key, then check that both screens show the same symbols. Your chats come along. Nothing to scan.",
+    );
+    expect(screen.getByTestId("way-guardians").textContent).toBe(
+      "Recover with guardiansThree of the people you chose can bring your profile back.",
+    );
+    expect(screen.getByTestId("way-key").textContent).toBe(
+      "Enter my profile keyNo other device at hand? You get your profile, without your earlier chats.",
+    );
+    expect(chooser.textContent).not.toMatch(/account/i);
+
+    press("way-link");
+    press("way-guardians");
+    expect(link).toHaveBeenCalledTimes(1);
+    expect(guardians).toHaveBeenCalledTimes(1);
+
+    // The key card opens the key form, and its back leads to the chooser, whose back leads to the welcome.
+    press("way-key");
+    fireEvent.click(screen.getByText("Close sign-in"));
+    expect(screen.getByTestId("welcome-back")).toBeTruthy();
+    press("onboarding-back");
+    expect(screen.getByTestId("welcome")).toBeTruthy();
+  });
+
+  it("has only the cards of the ways there are", async () => {
+    show({ otherWaysIn: [{ way: "link", onOpen: () => {} }] });
+    fireEvent.click(await screen.findByTestId("sign-in"));
+    expect(screen.getByTestId("way-link")).toBeTruthy();
+    expect(screen.queryByTestId("way-guardians")).toBeNull();
+    expect(screen.getByTestId("way-key")).toBeTruthy();
+  });
+
+  it("says phone on a phone", async () => {
+    backend = createFakeBackend({}, { phone: fakePhone({ system: "ios" }) });
+    show({ otherWaysIn: [{ way: "link", onOpen: () => {} }] });
+    fireEvent.click(await screen.findByTestId("sign-in"));
+    expect(await screen.findByText("Choose how to get your profile onto this phone.")).toBeTruthy();
   });
 });
 

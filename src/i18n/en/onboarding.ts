@@ -8,8 +8,9 @@
 export const onboarding = {
   // Welcome
   tagline: "Private messages that keep working when the internet does not.",
-  "create-account": "Create account",
-  "have-account": "I already have an account",
+  // The revised board 1.1.1: no "account", only a new user and profiles.
+  "new-user": "New user",
+  "have-profile": "I already have a profile",
   "no-phone-number": "No phone number or email needed.",
   "key-missing": "The private key of {names} isn’t stored on this device. Sign in with it again to use it here.",
   welcome: "Welcome to peoples.chat",
@@ -82,8 +83,19 @@ export const onboarding = {
   "photo-preparation": "We couldn’t prepare this photo. Try again.",
   "photo-storage": "Couldn’t save this photo on your device. Free up some space and try again.",
 
-  // Import a key
+  // Welcome back: the chooser of the revised board 1.1.2 (m-welcome-back), shown once there is more than one way in.
   "welcome-back": "Welcome back",
+  "ways-in": "Choose how to get your profile onto this phone.",
+  "ways-in-computer": "Choose how to get your profile onto this computer.",
+  "way-link": "Link to my other device",
+  "way-link-text":
+    "Enter your profile key, then check that both screens show the same symbols. Your chats come along. Nothing to scan.",
+  "way-guardians": "Recover with guardians",
+  "way-guardians-text": "Three of the people you chose can bring your profile back.",
+  "way-key": "Enter my profile key",
+  "way-key-text": "No other device at hand? You get your profile, without your earlier chats.",
+
+  // Import a key
   "private-key": "Private Key",
   "enter-private-key": "Enter private key",
   "key-hint": "It starts with nsec.",
@@ -94,12 +106,12 @@ export const onboarding = {
   // Noise iOS's PrivateKeyQRScanner.swift.
   "protected-key-hint": "Protected with a password. You enter it next.",
   "open-key-file": "Open a file",
-  "scan-key-hint": "Scan the QR code of your account key",
+  "scan-key-hint": "Scan the QR code of your profile key",
   "not-a-key-code": "This QR code doesn't contain a private key.",
   "not-a-key-file": "This file doesn't contain a private key.",
   "key-file-unreadable": "Couldn’t open the file. Try again.",
   "key-password-title": "Enter the password",
-  "key-password-text": "Your account key is protected with a password. Enter the password you chose when you saved it.",
+  "key-password-text": "Your profile key is protected with a password. Enter the password you chose when you saved it.",
   "key-password": "Password",
   "show-password": "Show password",
   "hide-password": "Hide password",

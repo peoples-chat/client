@@ -5,6 +5,7 @@
 //   ?hold=advanceOnboarding the command never answers
 //   ?fail=beginOnboarding:AccountSetupRecoveryRequired the next call answers with that error
 //   ?phone=android&camera=denied an Android phone (or `ios`), and what its system says about the camera
+//   ?ways=link,guardians    those ways in beside the key, so that Welcome back is the chooser
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import { appScreens, type Screens } from "../../../src/app/screens";
@@ -256,7 +257,12 @@ if (nip46) backend.fail("connectRemoteSignerPairing", { code: "Nip46", reason: n
 
 const signIn = createSignIn({ backend });
 const signUp = createSignUp({ service: createFakeIdentityService() });
-const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} /> };
+// The ways in beside the key that do not exist yet, to show the chooser of Welcome back (#1002).
+const otherWaysIn = (params.get("ways") ?? "")
+  .split(",")
+  .filter((way): way is "link" | "guardians" => way === "link" || way === "guardians")
+  .map((way) => ({ way, onOpen: () => document.body.setAttribute("data-opened", way) }));
+const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} otherWaysIn={otherWaysIn} /> };
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
