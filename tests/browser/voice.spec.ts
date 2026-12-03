@@ -111,6 +111,60 @@ test.describe("a voice message in a bubble", () => {
     await expect(again).toHaveAttribute("data-state", "failed");
     await shot(page, "download-failed", testInfo);
   });
+
+  // #955: as `stopPlayback` cancels `playbackLoadTask` in White Noise, a press still downloading is dropped when the bubble goes.
+  test("tapped while it downloads, it does not start playing once it scrolled away", async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      const play = HTMLMediaElement.prototype.play;
+      Object.assign(window, { played: 0 });
+      HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+        (window as unknown as { played: number }).played += 1;
+        return play.call(this);
+      };
+    });
+    await page.goto("/tests/browser/voice/index.html");
+    await page.evaluate(() => {
+      const fake = (window as unknown as { fake: { hold(name: string): { release(): void } } }).fake;
+      fake.hold("requestAutomaticAttachment");
+      Object.assign(window, { download: fake.hold("requestExplicitAttachment") });
+    });
+    await page.getByTestId("open-chat").click();
+    const received = messages(page).first();
+    await received.getByTestId("voice-play").click();
+    await expect(received.getByTestId("voice-play")).toHaveAttribute("aria-busy", "true");
+
+    // Out of sight, as a scroll takes it; then the download finishes.
+    await received.evaluate(
+      (bubble) =>
+        new Promise<void>((gone) => {
+          // Observers report in the order they were made: once this one says it is out of sight, the bubble's has too.
+          const seen = new IntersectionObserver((entries) => {
+            if (entries.at(-1)?.isIntersecting === false) {
+              seen.disconnect();
+              gone();
+            }
+          });
+          bubble.style.transform = "translateY(-100000px)";
+          seen.observe(bubble);
+        }),
+    );
+    await page.evaluate(() => new Promise((frame) => requestAnimationFrame(() => setTimeout(frame, 100))));
+    await page.evaluate(() => (window as unknown as { download: { release(): void } }).download.release());
+    await expect(received).toHaveAttribute("data-state", "ready");
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { played: number }).played)).toBe(0);
+    await expect(received).not.toHaveAttribute("data-state", "playing");
+    await expect(received).not.toHaveAttribute("data-state", "failed");
+
+    // Back in sight, a press plays it.
+    await received.evaluate((bubble) => {
+      bubble.style.transform = "";
+    });
+    await received.getByRole("button", { name: "Play audio message" }).click();
+    await expect(received).toHaveAttribute("data-state", "playing");
+    expect(await page.evaluate(() => (window as unknown as { played: number }).played)).toBe(1);
+    await page.screenshot({ path: `evidence/955/played-after-return-${testInfo.project.name}.png` });
+  });
 });
 
 test.describe("recording on a phone", () => {
@@ -234,6 +288,50 @@ test.describe("recording on a desktop", () => {
     await page.getByTestId("composer-send").click();
     await expect(messages(page)).toHaveCount(3);
     await expect(draft).toHaveCount(0);
+  });
+
+  // #955: as ComposerAudioDraftInput keeps its player, a pause and a press go on from where it was, from the same address.
+  test("the draft's voice note resumes after a pause, and its address is given back when it goes", async ({ page }) => {
+    await page.addInitScript(() => {
+      const { createObjectURL, revokeObjectURL } = URL;
+      const urls = { made: [] as string[], revoked: [] as string[] };
+      Object.assign(window, { urls });
+      URL.createObjectURL = (object) => {
+        const url = createObjectURL(object);
+        urls.made.push(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        urls.revoked.push(url);
+        revokeObjectURL(url);
+      };
+    });
+    const urls = () => page.evaluate(() => (window as unknown as { urls: { made: string[]; revoked: string[] } }).urls);
+    await open(page);
+    await mic(page).click();
+    await waitForRecording(page, 3);
+    await page.getByRole("button", { name: "Finish recording" }).click();
+    const draft = page.getByTestId("voice-draft");
+    const played = draft.getByTestId("voice-wave").locator(".voice-bar-played");
+    const before = (await urls()).made.length;
+
+    await draft.getByRole("button", { name: "Play audio message" }).click();
+    await expect(played.nth(2)).toBeAttached();
+    await draft.getByRole("button", { name: "Pause audio message" }).click();
+    const reached = await played.count();
+    const made = (await urls()).made.slice(before);
+    expect(made).toHaveLength(1);
+
+    await draft.getByRole("button", { name: "Play audio message" }).click();
+    await expect(draft.getByRole("button", { name: "Pause audio message" })).toBeVisible();
+    // Not from the start: what was played stays played.
+    expect(await played.count()).toBeGreaterThanOrEqual(reached);
+    expect((await urls()).made.slice(before)).toEqual(made);
+    await page.screenshot({ path: `evidence/955/draft-resumed-${test.info().project.name}.png` });
+
+    await page.getByRole("button", { name: "Remove attachment" }).click();
+    await expect(draft).toHaveCount(0);
+    expect((await urls()).revoked).toContain(made[0]);
   });
 
   test("a voice note in the draft can be removed", async ({ page }) => {

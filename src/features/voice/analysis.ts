@@ -51,7 +51,11 @@ export function metadataOf(key: string, url: string): Promise<SoundMetadata | nu
     remember(key, known);
     return known;
   }
-  const made = analyze(url).catch(() => null);
+  // A failure is not kept: the next time the sound is here it is read again.
+  const made = analyze(url).catch(() => {
+    if (cache.get(key) === made) cache.delete(key);
+    return null;
+  });
   remember(key, made);
   return made;
 }

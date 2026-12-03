@@ -226,8 +226,10 @@ export function useVoice({
             const kept = voice.recordedBytes(draft.id);
             const revision = composer.revision();
             const blob = kept ?? (revision === null ? null : await readPreview(backend, scopeId, revision, draft));
+            // Asked again only after a failure: a pause resumes the same sound.
             return blob ? URL.createObjectURL(blob) : null;
           }}
+          release={(url) => URL.revokeObjectURL(url)}
           onRemove={() => void voice.remove(draft.id)}
           onRetry={() => attachments.model.send(canSend, onSent)}
         />

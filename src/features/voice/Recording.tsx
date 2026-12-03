@@ -195,6 +195,7 @@ export function VoiceDraft({
   busy,
   uploadFailed,
   load,
+  release,
   onRemove,
   onRetry,
 }: {
@@ -202,11 +203,13 @@ export function VoiceDraft({
   busy: boolean;
   uploadFailed: boolean;
   load: () => Promise<string | null>;
+  /** Given each address `load` answered once it is no longer played. */
+  release?: (url: string) => void;
   onRemove: () => void;
   onRetry: () => void;
 }) {
   const t = useT();
-  const playback = usePlayback({ id: attachment.id, duration: attachment.durationSeconds ?? null, load });
+  const playback = usePlayback({ id: attachment.id, duration: attachment.durationSeconds ?? null, load, release });
   const { stop } = playback;
   useEffect(() => {
     if (busy) stop();

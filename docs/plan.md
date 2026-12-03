@@ -245,7 +245,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#954** Every group change through the advisory loop, and a fake that refuses
   <br>frontend, M; needs nothing
-- [ ] **#955** Voice playback intent
+- [x] **#955** Voice playback intent
   <br>frontend, M; needs nothing
 - [ ] **#956** Small front-end fixes
   <br>frontend, M; needs nothing

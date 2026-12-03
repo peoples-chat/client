@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageBubble.swift (MessageAudioAttachmentView:
-// togglePlayback, playLoadedAudio, cycleSpeed, the progress task, stopPlayback) and ComposerBar.swift (ComposerAudioDraftInput)
+// togglePlayback, loadAndPlay with playbackLoadTask and AudioPlaybackLoadOutcome, playLoadedAudio, cycleSpeed, the progress
+// task, stopPlayback) and ComposerBar.swift (ComposerAudioDraftInput)
 // Playing one sound: play and pause, the progress, its rate, and the start again once it ended.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { nextRate, type PlaybackRate } from "./rules";
@@ -20,20 +21,22 @@ export interface Playback {
   failed: boolean;
   toggle: () => void;
   cycleRate: () => void;
-  /** Pauses where it is, as leaving the screen does. */
+  /** Pauses where it is, as leaving the screen does; a press still loading does not start playing afterwards. */
   stop: () => void;
 }
 
 export interface PlaybackOptions {
-  /** The address of the sound; fetched on the first press. Null: it could not be had. */
+  /** The address of the sound; fetched on the first press, and again only after a failure. Null: it could not be had. */
   load: () => Promise<string | null>;
+  /** Given each address `load` answered once it is no longer played (an object URL to revoke). */
+  release?: (url: string) => void;
   /** What is known before the sound is loaded. */
   duration: number | null;
   /** Changes when something else is in its place. */
   id: string;
 }
 
-export function usePlayback({ load, duration: given, id }: PlaybackOptions): Playback {
+export function usePlayback({ load, release, duration: given, id }: PlaybackOptions): Playback {
   const audio = useRef<HTMLAudioElement | null>(null);
   const loaded = useRef<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -45,6 +48,12 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
   const rateRef = useRef<PlaybackRate>(1);
   const mounted = useRef(true);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** The press that may still start playing: `stop` and leaving move it on, as cancelling `playbackLoadTask` does. */
+  const intent = useRef(0);
+  const releaseRef = useRef(release);
+  useEffect(() => {
+    releaseRef.current = release;
+  });
 
   useEffect(() => {
     if (given !== null) setDuration((known) => known ?? given);
@@ -59,9 +68,13 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
     Number.isFinite(element.duration) && element.duration > 0 ? element.duration : null;
 
   const stop = useCallback(() => {
+    intent.current += 1;
     stopPolling();
     audio.current?.pause();
-    if (mounted.current) setPlaying(false);
+    if (!mounted.current) return;
+    setPlaying(false);
+    // A cancelled load is not a failure: the button only stops spinning.
+    setLoading(false);
   }, []);
 
   // Something else in its place starts from nothing; leaving stops it.
@@ -69,10 +82,12 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
     mounted.current = true;
     return () => {
       mounted.current = false;
+      intent.current += 1;
       stopPolling();
       audio.current?.pause();
       audio.current?.removeAttribute("src");
       audio.current = null;
+      if (loaded.current !== null) releaseRef.current?.(loaded.current);
       loaded.current = null;
     };
   }, [id]);
@@ -89,6 +104,7 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
   const elementFor = (url: string) => {
     if (audio.current && loaded.current === url) return audio.current;
     audio.current?.pause();
+    if (loaded.current !== null) releaseRef.current?.(loaded.current);
     const element = new Audio();
     element.preload = "auto";
     element.src = url;
@@ -109,7 +125,39 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
     return element;
   };
 
+  /** Whether this press was cancelled meanwhile, by `stop`, leaving, or another press. */
+  const cancelled = (press: number) => !mounted.current || intent.current !== press;
+
+  const start = async (element: HTMLAudioElement, press: number) => {
+    const length = lengthOf(element);
+    if (length !== null && element.currentTime >= length) element.currentTime = 0;
+    element.playbackRate = rateRef.current;
+    try {
+      await element.play();
+    } catch {
+      if (cancelled(press)) return;
+      setLoading(false);
+      setFailed(true);
+      return;
+    }
+    if (cancelled(press)) {
+      element.pause();
+      return;
+    }
+    element.playbackRate = rateRef.current;
+    setLoading(false);
+    setFailed(false);
+    setPlaying(true);
+    watch(element);
+  };
+
   const play = async () => {
+    const press = ++intent.current;
+    // A sound that is loaded and did not fail resumes where it was, as `playLoadedAudio`.
+    if (audio.current && !failed) {
+      await start(audio.current, press);
+      return;
+    }
     setLoading(true);
     setFailed(false);
     let url: string | null = null;
@@ -118,32 +166,17 @@ export function usePlayback({ load, duration: given, id }: PlaybackOptions): Pla
     } catch {
       url = null;
     }
-    if (!mounted.current) return;
+    // Bail before touching the player, so a press that was cancelled never starts playing out of sight.
+    if (cancelled(press)) {
+      if (url !== null && url !== loaded.current) releaseRef.current?.(url);
+      return;
+    }
     if (url === null) {
       setLoading(false);
       setFailed(true);
       return;
     }
-    const element = elementFor(url);
-    const length = lengthOf(element);
-    if (length !== null && element.currentTime >= length) element.currentTime = 0;
-    element.playbackRate = rateRef.current;
-    try {
-      await element.play();
-    } catch {
-      if (!mounted.current) return;
-      setLoading(false);
-      setFailed(true);
-      return;
-    }
-    if (!mounted.current) {
-      element.pause();
-      return;
-    }
-    element.playbackRate = rateRef.current;
-    setLoading(false);
-    setPlaying(true);
-    watch(element);
+    await start(elementFor(url), press);
   };
 
   return {
