@@ -17,7 +17,7 @@ const names = (text: string) => new RegExp(`(?<![a-z])${old}(x|fig)?(?![a-z])`, 
 /** The guarded files, which only the foreman changes, right after #904. Remove each from here when it is changed. */
 const foremans = [".github/", ".claude/", "CLAUDE.md", "scripts/verify.sh", "scripts/hooks/"];
 /** Changelogs, and the foreman's record of the tasks, which has the title of #904. */
-const records = /(^|\/)CHANGELOG\.md$|^docs\/plan\.md$/;
+const records = /(^|\/)CHANGELOG\.md$|^docs\/plan\.md$|^docs\/tasks\//;
 
 const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).trim().split("\n").filter((file) => existsSync(file));
 
