@@ -6,12 +6,30 @@
 // unlocked, the back end hears which chat is on screen, and what went wrong is told in a toast.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useApp, useNavigation, useSession } from "../../app/context";
-import type { NotificationRoute } from "../../backend/backend";
+import type { NotificationProblemKind, NotificationRoute } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
+import { sizeNotice } from "../conversation/composer/sizeLimit";
 import { appLockOf } from "../lock/appLock";
+
+/** What a problem says. A notification's action that failed while the app is in front is told here; in the background
+ * the back end tells it in a notification. */
+export function problemToast(kind: NotificationProblemKind): { title: string; message: string } {
+  switch (kind) {
+    case "unavailable":
+      return { title: t("notifications.unavailable"), message: t("notifications.keep-trying") };
+    case "failed":
+      return { title: t("notifications.failed"), message: t("notifications.keep-trying") };
+    case "replyNotSent":
+      return { title: t("notifications.reply-not-sent"), message: t("notifications.open-chat-to-try-again") };
+    case "markReadFailed":
+      return { title: t("notifications.mark-read-failed"), message: t("notifications.open-chat-to-try-again") };
+    case "replyTooLong":
+      return sizeNotice(t, true);
+  }
+}
 
 const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
 
@@ -63,12 +81,7 @@ export function LocalNotifications() {
     backend.commands.setNotificationFocus({ appActive: appActive && shown, accountRef, groupIdHex }).catch(() => {});
   }, [backend, appActive, shown, accountRef, groupIdHex]);
 
-  useBackendEvent("notificationProblem", ({ kind }) => {
-    toasts.error({
-      title: kind === "unavailable" ? t("notifications.unavailable") : t("notifications.failed"),
-      message: t("notifications.keep-trying"),
-    });
-  });
+  useBackendEvent("notificationProblem", ({ kind }) => toasts.error(problemToast(kind)));
 
   return null;
 }

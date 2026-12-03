@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (the center's queue, adding and removing
 // requests, willPresent, didReceive, the bounded routes that wait, requestAuthorization, authorizationStatus),
-// whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift (Open Settings) and whitenoise-ios/Shared/
-// NotificationContentDecorator.swift and LocalNotificationProjection.swift (the content and its keys)
+// whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift (Open Settings), whitenoise-ios/Shared/
+// NotificationContentDecorator.swift and LocalNotificationProjection.swift (the content and its keys), and for the
+// actions Shared/NotificationActionCategory.swift, Core/AppNotifications.swift (messageNotificationCategory, didReceive,
+// presentNotificationActionFailure's disposition) and Core/AppState+NotificationActions.swift (the background task, the
+// budget's context)
 
 import Tauri
 import UIKit
@@ -45,6 +48,28 @@ struct ShowArgs: Decodable {
   let accountIdHex: String
   let isMention: Bool
   let isMessage: Bool
+  let isActionFailure: Bool?
+}
+
+struct ActionTitlesArgs: Decodable {
+  let reply: String
+  let send: String
+  let placeholder: String
+  let markRead: String
+}
+
+struct ActionEvent: Encodable {
+  let type = "action"
+  let id: String
+  let kind: String
+  let route: RouteArgs
+  let text: String?
+  let context: String
+  let backgroundTimeRemaining: Double?
+}
+
+struct DoneArgs: Decodable {
+  let id: String
 }
 
 struct IdsArgs: Decodable {
@@ -67,8 +92,10 @@ enum NotificationKeys {
   static let quiet = "quiet"
   static let fallback = "fallback"
   static let actionFailure = "action_failure"
-  /// A message's notification. Its actions are not registered yet.
+  /// A message's notification, with the actions Reply and Mark as read.
   static let messageCategory = "dm_message_actions"
+  static let replyAction = "dm_action_reply"
+  static let markReadAction = "dm_action_mark_read"
 }
 
 class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
@@ -77,6 +104,12 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
 
   private var events: Channel?
   private var pendingTaps: [Tapped] = []
+  /// Actions that came before the back end listened; the newest 32. On the main thread.
+  private var pendingActions: [ActionEvent] = []
+  /// Actions the back end works on: the background task that holds the system's time, and the system's completion.
+  private var runningActions: [String: (task: UIBackgroundTaskIdentifier, done: () -> Void)] = [:]
+  /// Whether the app has been in front since it started: a start for an action alone has a capped budget.
+  private var wasActive = false
   /// The center's calls wait for the system, so they run here, in the order they were made: a removal never lands
   /// after a newer request with its id.
   private let queue = DispatchQueue(label: "chat.peoples.notify.center", qos: .userInitiated)
@@ -85,6 +118,12 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
     super.init()
     // Before the launch ends, or the tap that opened the app is lost.
     UNUserNotificationCenter.current().delegate = self
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  @objc private func becameActive() {
+    wasActive = true
   }
 
   @objc func listen(_ invoke: Invoke) throws {
@@ -93,6 +132,38 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
       self.events = events
       for tap in self.pendingTaps { try? events.send(tap) }
       self.pendingTaps.removeAll()
+      for action in self.pendingActions { try? events.send(action) }
+      self.pendingActions.removeAll()
+      invoke.resolve()
+    }
+  }
+
+  /// A message's category with Reply (a text field) and Mark as read, both without opening the app. The words are the
+  /// back end's; a newer call replaces them.
+  @objc func registerActions(_ invoke: Invoke) throws {
+    let titles = try invoke.parseArgs(ActionTitlesArgs.self)
+    let reply = UNTextInputNotificationAction(
+      identifier: NotificationKeys.replyAction,
+      title: titles.reply,
+      options: [],
+      textInputButtonTitle: titles.send,
+      textInputPlaceholder: titles.placeholder
+    )
+    let markRead = UNNotificationAction(
+      identifier: NotificationKeys.markReadAction, title: titles.markRead, options: [])
+    let category = UNNotificationCategory(
+      identifier: NotificationKeys.messageCategory, actions: [reply, markRead], intentIdentifiers: [], options: [])
+    queue.async {
+      UNUserNotificationCenter.current().setNotificationCategories([category])
+      invoke.resolve()
+    }
+  }
+
+  /// The back end is done with an action: the system gets its time back.
+  @objc func actionDone(_ invoke: Invoke) throws {
+    let id = try invoke.parseArgs(DoneArgs.self).id
+    DispatchQueue.main.async {
+      self.finishAction(id)
       invoke.resolve()
     }
   }
@@ -114,6 +185,7 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
       NotificationKeys.accountIdHex: args.accountIdHex,
     ]
     if let message = args.route.messageIdHex { userInfo[NotificationKeys.messageIdHex] = message }
+    if args.isActionFailure == true { userInfo[NotificationKeys.disposition] = NotificationKeys.actionFailure }
     content.userInfo = userInfo
     let trigger = args.delayMs > 0
       ? UNTimeIntervalNotificationTrigger(timeInterval: Double(args.delayMs) / 1000, repeats: false)
@@ -259,16 +331,32 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
     }
   }
 
-  /// A tap opens its chat. Other actions and a dismissal carry no work.
+  /// A tap opens its chat. Reply and Mark as read go to the back end, which says when it is done; the system's
+  /// completion waits for that. A dismissal and other actions carry no work.
   func userNotificationCenter(
     _ center: UNUserNotificationCenter,
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
+    guard let route = Self.route(response.notification.request.content.userInfo) else {
+      completionHandler()
+      return
+    }
+    switch response.actionIdentifier {
+    case NotificationKeys.replyAction, NotificationKeys.markReadAction:
+      let kind = response.actionIdentifier == NotificationKeys.replyAction ? "reply" : "markRead"
+      let text = (response as? UNTextInputNotificationResponse)?.userText
+      DispatchQueue.main.async {
+        self.startAction(kind: kind, route: route, text: text, done: completionHandler)
+      }
+      return
+    case UNNotificationDefaultActionIdentifier:
+      break
+    default:
+      completionHandler()
+      return
+    }
     defer { completionHandler() }
-    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-          let route = Self.route(response.notification.request.content.userInfo)
-    else { return }
     let tap = Tapped(route: route)
     DispatchQueue.main.async {
       if let events = self.events {
@@ -280,6 +368,47 @@ class NotifyPlugin: Plugin, UNUserNotificationCenterDelegate {
         }
       }
     }
+  }
+
+  // MARK: Actions
+
+  /// Holds the system's time with a background task until the back end is done, or the system takes it back.
+  private func startAction(kind: String, route: RouteArgs, text: String?, done: @escaping () -> Void) {
+    let id = UUID().uuidString
+    let app = UIApplication.shared
+    let active = app.applicationState == .active
+    let task = app.beginBackgroundTask(withName: "Notification action") { [weak self] in
+      self?.finishAction(id)
+    }
+    runningActions[id] = (task, done)
+    // In the background without a task there is no time: zero says so. An unbounded answer is none.
+    let remaining: Double? = active
+      ? nil
+      : (task == .invalid ? 0 : (app.backgroundTimeRemaining.isFinite ? app.backgroundTimeRemaining : nil))
+    let event = ActionEvent(
+      id: id,
+      kind: kind,
+      route: route,
+      text: text,
+      context: active ? "foreground" : (wasActive ? "background" : "coldBackgroundLaunch"),
+      backgroundTimeRemaining: remaining
+    )
+    if let events {
+      try? events.send(event)
+      return
+    }
+    pendingActions.append(event)
+    if pendingActions.count > Self.maxPendingTaps {
+      let dropped = pendingActions.prefix(pendingActions.count - Self.maxPendingTaps)
+      pendingActions.removeFirst(dropped.count)
+      for action in dropped { finishAction(action.id) }
+    }
+  }
+
+  private func finishAction(_ id: String) {
+    guard let running = runningActions.removeValue(forKey: id) else { return }
+    running.done()
+    if running.task != .invalid { UIApplication.shared.endBackgroundTask(running.task) }
   }
 
   // MARK: Keys

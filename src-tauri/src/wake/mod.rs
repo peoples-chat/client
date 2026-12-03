@@ -224,7 +224,7 @@ impl<'a> StorageReads<'a> {
         Self { open }
     }
 
-    fn badge(&self) -> Option<u64> {
+    pub(crate) fn badge(&self) -> Option<u64> {
         let summaries = self.open.app.account_unread_summary().ok()?;
         Some(application_badge_count(summaries.iter().map(|summary| {
             UnreadTotals {

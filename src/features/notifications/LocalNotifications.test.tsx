@@ -137,13 +137,17 @@ describe("the chat on screen", () => {
 
 describe("a problem with notifications", () => {
   it.each([
-    ["unavailable", "Notifications unavailable"],
-    ["failed", "Notification failed"],
-  ] as const)("%s is told in a toast, with White Noise's words", async (kind, title) => {
+    ["unavailable", "Notifications unavailable", "We'll keep trying in the background."],
+    ["failed", "Notification failed", "We'll keep trying in the background."],
+    // A notification's action that failed while the app was in front (AppState+NotificationActions.swift).
+    ["replyNotSent", "Reply not sent", "Open the chat to try again."],
+    ["markReadFailed", "Couldn't mark as read", "Open the chat to try again."],
+    ["replyTooLong", "Message too long", "Shorten your message, then send again."],
+  ] as const)("%s is told in a toast, with White Noise's words", async (kind, title, message) => {
     const backend = open(fakePhone());
     await screen.findByTestId("shell");
     act(() => backend.emit("notificationProblem", { kind }));
     expect(toasts.active()?.title).toBe(title);
-    expect(toasts.active()?.message).toBe("We'll keep trying in the background.");
+    expect(toasts.active()?.message).toBe(message);
   });
 });

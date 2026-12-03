@@ -560,6 +560,7 @@ fn the_native_sides_get_and_give_camel_case_json() {
         "publicBody",
         "channelId",
         "channelName",
+        "isActionFailure",
     ] {
         assert!(json.get(key).is_some(), "{key}");
     }
@@ -570,8 +571,64 @@ fn the_native_sides_get_and_give_camel_case_json() {
         r#"{"type":"tapped","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k"}}"#,
     )
     .unwrap();
-    let NativeEvent::Tapped { route } = tapped;
+    let NativeEvent::Tapped { route } = tapped else {
+        panic!("a tap");
+    };
     assert_eq!(route.message_id_hex, None);
+    // What both native sides send for an action.
+    let action: NativeEvent = serde_json::from_str(
+        r#"{"type":"action","id":"a1","kind":"reply","text":" hi ","context":"coldBackgroundLaunch",
+            "backgroundTimeRemaining":25.5,
+            "route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k","messageIdHex":"m"}}"#,
+    )
+    .unwrap();
+    let NativeEvent::Action {
+        id,
+        kind,
+        route,
+        text,
+        context,
+        background_time_remaining,
+    } = action
+    else {
+        panic!("an action");
+    };
+    assert_eq!(
+        (id.as_str(), kind, text.as_deref(), context),
+        (
+            "a1",
+            tauri_plugin_notify::ActionKind::Reply,
+            Some(" hi "),
+            tauri_plugin_notify::ActionContext::ColdBackgroundLaunch
+        )
+    );
+    assert_eq!(background_time_remaining, Some(25.5));
+    assert_eq!(route.message_id_hex.as_deref(), Some("m"));
+    let mark: NativeEvent = serde_json::from_str(
+        r#"{"type":"action","id":"a2","kind":"markRead","context":"foreground",
+            "route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"k","messageIdHex":"m"}}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        mark,
+        NativeEvent::Action {
+            kind: tauri_plugin_notify::ActionKind::MarkRead,
+            text: None,
+            background_time_remaining: None,
+            ..
+        }
+    ));
+    let titles = serde_json::to_value(super::super::actions::action_titles()).unwrap();
+    assert_eq!(
+        titles,
+        serde_json::json!({
+            "reply": "Reply",
+            "send": "Send",
+            "placeholder": "Message",
+            "markRead": "Mark as read",
+            "openChatToTryAgain": "Open the chat to try again.",
+        })
+    );
     let list: Vec<Delivered> = serde_json::from_str(
         r#"[{"id":"k","isMessage":true,"isActionFailure":false},
             {"id":"j","route":{"accountRef":"me","groupIdHex":"aa","notificationKey":"j","messageIdHex":"m"},
@@ -599,7 +656,15 @@ fn what_the_phone_is_told_says_nothing_in_debug_output() {
     let tapped = NativeEvent::Tapped {
         route: route.clone(),
     };
-    let text = format!("{shown:?} {route:?} {delivered:?} {tapped:?}");
+    let action = NativeEvent::Action {
+        id: "a1".into(),
+        kind: tauri_plugin_notify::ActionKind::Reply,
+        route: route.clone(),
+        text: Some("see you at the wall".into()),
+        context: tauri_plugin_notify::ActionContext::Background,
+        background_time_remaining: None,
+    };
+    let text = format!("{shown:?} {route:?} {delivered:?} {tapped:?} {action:?}");
     for private in [
         "Climbers",
         "Alice",
@@ -612,6 +677,6 @@ fn what_the_phone_is_told_says_nothing_in_debug_output() {
     }
     assert_eq!(
         text,
-        "LocalNotification { .. } Route { .. } Delivered { .. } Tapped { route: Route { .. } }"
+        "LocalNotification { .. } Route { .. } Delivered { .. } NativeEvent { .. } NativeEvent { .. }"
     );
 }

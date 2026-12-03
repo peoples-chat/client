@@ -59,9 +59,13 @@ pub struct LocalNotification {
     /// The receiving account.
     pub account_id_hex: String,
     pub is_mention: bool,
-    /// A message's notification (White Noise's category `dm_message_actions`): reading the chat takes it away. No
-    /// actions are offered yet.
+    /// A message's notification (White Noise's category `dm_message_actions`): reading the chat takes it away. With a
+    /// message id it offers Reply and Mark as read, in the words of `register_actions`.
     pub is_message: bool,
+    /// The notice that an action failed (White Noise's disposition `action_failure`): shown also while the app is in front,
+    /// and never taken away by a read.
+    #[serde(default)]
+    pub is_action_failure: bool,
     /// Whether it is one conversation of several people. Android names the chat on the lock screen only then.
     pub is_group_conversation: bool,
     /// What the lock screen shows on Android: the generic words.
@@ -97,13 +101,64 @@ pub enum Permission {
     Granted,
 }
 
+/// The words of a message notification's actions (White Noise's `messageNotificationCategory`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionTitles {
+    /// "Reply".
+    pub reply: String,
+    /// "Send": the button of the reply's text field (iOS).
+    pub send: String,
+    /// "Message": the reply's empty text field.
+    pub placeholder: String,
+    /// "Mark as read".
+    pub mark_read: String,
+    /// "Open the chat to try again.": what Android says when an action comes while the app is not running.
+    pub open_chat_to_try_again: String,
+}
+
+/// Which action of a message notification the user chose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionKind {
+    Reply,
+    MarkRead,
+}
+
+/// Where the app was when the action came, for its time budget (White Noise's `NotificationActionBackgroundBudget`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ActionContext {
+    /// The app is in front.
+    Foreground,
+    /// The app went to the background after it was in front.
+    Background,
+    /// The system started the app for the action, without showing it.
+    ColdBackgroundLaunch,
+}
+
 /// What the native side sends over the channel of `listen`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum NativeEvent {
     /// The user opened a notification. One that came before `listen` comes then.
     Tapped { route: Route },
+    /// The user chose an action of a message notification. The native side holds the system's time for it until
+    /// `action_done(id)`. One that came before `listen` comes then.
+    #[serde(rename_all = "camelCase")]
+    Action {
+        id: String,
+        kind: ActionKind,
+        route: Route,
+        /// What the user typed, as typed: a reply's text.
+        text: Option<String>,
+        context: ActionContext,
+        /// Seconds the system still gives the app in the background (iOS's `backgroundTimeRemaining`); none in front
+        /// and on Android.
+        background_time_remaining: Option<f64>,
+    },
 }
+redact!(NativeEvent);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -160,6 +215,23 @@ impl<R: Runtime> Notify<R> {
 
     pub async fn show(&self, notification: LocalNotification) -> Result<(), Error> {
         self.call("show", notification).await
+    }
+
+    /// The words of the actions, before the first notification: iOS keeps them in its category, Android adds them to
+    /// each message notification.
+    pub async fn register_actions(&self, titles: ActionTitles) -> Result<(), Error> {
+        self.call("registerActions", titles).await
+    }
+
+    /// The action `id` is done: the native side gives the system its time back. Android takes the notification away
+    /// when it `succeeded`, and else shows it again without the reply's progress.
+    pub async fn action_done(&self, id: String, succeeded: bool) -> Result<(), Error> {
+        #[derive(Serialize)]
+        struct Done {
+            id: String,
+            succeeded: bool,
+        }
+        self.call("actionDone", Done { id, succeeded }).await
     }
 
     /// Takes away notifications that wait for their delay.
@@ -254,6 +326,14 @@ impl<R: Runtime> Notify<R> {
     }
 
     pub async fn show(&self, _notification: LocalNotification) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn register_actions(&self, _titles: ActionTitles) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn action_done(&self, _id: String, _succeeded: bool) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 

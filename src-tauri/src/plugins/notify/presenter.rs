@@ -185,6 +185,11 @@ impl Presenter {
         &self.focus
     }
 
+    /// Whether the page says the app is in front, where a toast is seen.
+    pub fn app_active(&self) -> bool {
+        self.focus.app_active
+    }
+
     /// After a read MDK confirmed: the waiting notifications of the chat to take away. All of them when nothing is unread
     /// any more; else those whose newest message was read.
     pub fn pending_after_read(
@@ -281,6 +286,7 @@ pub fn native(
         account_id_hex: presentation.account_id_hex,
         is_mention: presentation.is_mention,
         is_message: presentation.category == Some(NotificationCategory::Message),
+        is_action_failure: false,
         is_group_conversation: presentation.is_group_conversation,
         public_title: public_title.english(),
         public_body: public_body.english(),

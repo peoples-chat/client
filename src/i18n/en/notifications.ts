@@ -15,6 +15,11 @@ export const notifications = {
   // The phone's local notifications (plugins/notify).
   unavailable: "Notifications unavailable",
   failed: "Notification failed",
+  // A notification's actions (whitenoise-ios/whitenoise-ios/Core/AppState+NotificationActions.swift). "Message too
+  // long" is the composer's.
+  "reply-not-sent": "Reply not sent",
+  "mark-read-failed": "Couldn't mark as read",
+  "open-chat-to-try-again": "Open the chat to try again.",
   // One chat's notifications (whitenoise-ios/whitenoise-ios/Group/ChatNotificationsView.swift, GroupDetailsViewModel.swift
   // notifyModeSummary, Chats/ChatMuteAction.swift MutedChatMentionsCopy).
   "chat-title": "Notifications",

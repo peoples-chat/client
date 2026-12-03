@@ -61,6 +61,9 @@ Types for the next tasks, in `bindings.ts`: `NotificationPresentation`, `Notific
   second on the body is "N new messages" (unless generic) and the newest message's route stays. 32 chats at most are
   collected at once.
 - Nothing here logs. A `WakeReport` carries message text only in what is to be shown; its outcome is safe to log.
+- **Reply and Mark as read** from a message's notification, on iOS and Android: see the plugin
+  [notify](../plugins/notify/README.md#reply-and-mark-as-read). A desktop notification has no actions, as in White Noise's
+  Mac and Linux apps.
 
 ## The wake collector
 

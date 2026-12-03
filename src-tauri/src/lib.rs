@@ -33,7 +33,7 @@ pub mod nip46;
 pub mod notify;
 pub mod onboarding;
 pub mod people;
-mod plugins;
+pub mod plugins;
 pub mod polls;
 pub mod push;
 pub mod runtime;

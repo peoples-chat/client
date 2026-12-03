@@ -251,6 +251,7 @@ export type {
   NotificationName,
   NotificationPlan_Serialize as NotificationPlan,
   NotificationPreferences,
+  NotificationProblemKind,
   NotificationPresentation_Serialize as NotificationPresentation,
   NotificationRoute_Serialize as NotificationRoute,
   NotificationPreview,

@@ -48,6 +48,18 @@ impl MarmotHost {
     pub fn app_data(&self) -> Option<&Path> {
         self.app_data.as_deref()
     }
+
+    /// The same folder and configuration with the transport cursor frozen, for a short runtime beside a suspended one: it
+    /// must not move MDK's durable cursor past events it had no time to receive (a notification's action).
+    pub fn frozen(&self) -> Self {
+        Self {
+            app_data: self.app_data.clone(),
+            config: RuntimeConfig {
+                cursor: marmot_app::CursorPersistence::Frozen,
+                ..self.config.clone()
+            },
+        }
+    }
 }
 
 impl RuntimeHost for MarmotHost {

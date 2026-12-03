@@ -3,6 +3,6 @@
 
 pub(crate) mod background;
 pub(crate) mod lifecycle;
-pub(crate) mod notify;
+pub mod notify;
 pub(crate) mod phone;
 pub(crate) mod share;

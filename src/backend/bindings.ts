@@ -5053,7 +5053,13 @@ export type NotificationProblemKind =
 /**  MDK's notifications could not be followed. Sent once until one comes again. */
 "unavailable" | 
 /**  The phone did not take a notification. */
-"failed";
+"failed" | 
+/**  A reply from a notification was not sent: "Reply not sent". */
+"replyNotSent" | 
+/**  Mark as read from a notification did not happen: "Couldn't mark as read". */
+"markReadFailed" | 
+/**  A reply from a notification was too long, and nothing was sent: "Message too long". */
+"replyTooLong";
 
 /**  Where a tap on a notification goes. */
 export type NotificationRoute = NotificationRoute_Serialize | NotificationRoute_Deserialize;
