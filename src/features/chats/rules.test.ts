@@ -46,13 +46,16 @@ describe("a line of what others wrote", () => {
 
 describe("the time of a row", () => {
   const ago = (milliseconds: number) => chatListTime((now.getTime() - milliseconds) / 1000, now, "en", t);
-  it("is now, minutes, today's time, yesterday, the weekday, then the date", () => {
+  // The design's rows (m-chats, d-chats): "14:08", "Yesterday", "Monday"; no "now" and no minutes.
+  it("is today's time, yesterday, the weekday, then the date", () => {
     const minute = 60_000;
-    expect(ago(59_000)).toBe("now");
-    expect(ago(-minute)).toBe("now");
-    expect(ago(minute)).toBe("1m");
-    expect(ago(59 * minute)).toBe("59m");
+    expect(ago(0)).toMatch(/^2:08\sPM$/);
+    expect(ago(59_000)).toMatch(/^2:07\sPM$/);
+    expect(ago(-minute)).toMatch(/^2:09\sPM$/);
+    expect(ago(5 * minute)).toMatch(/^2:03\sPM$/);
+    expect(ago(59 * minute)).toMatch(/^1:09\sPM$/);
     expect(ago(60 * minute)).toMatch(/^1:08\sPM$/);
+    expect(ago(14 * 60 * minute)).toMatch(/^12:08\sAM$/);
     expect(ago(15 * 60 * minute)).toBe("Yesterday");
     expect(ago(2 * 24 * 60 * minute)).toBe("Monday");
     expect(ago(8 * 24 * 60 * minute)).toBe("Nov 10");
@@ -62,6 +65,7 @@ describe("the time of a row", () => {
   it("is written as the language does", () => {
     const at = now.getTime() / 1000 - 3 * 3600;
     expect(chatListTime(at, now, "da", t)).toBe("11.08");
+    expect(chatListTime(now.getTime() / 1000 - 5 * 60, now, "en-GB", t)).toBe("14:03");
   });
 });
 
@@ -139,7 +143,9 @@ describe("the preview", () => {
     const draft = { text: " I will\nbe late ", textTruncated: false, attachmentCount: 0, attachmentKind: null };
     expect(preview({ message: "Hi", preview: { type: "draft", draft } }).text).toBe("Draft: I will be late");
     const files = { text: "", textTruncated: false, attachmentCount: 2, attachmentKind: "photo" } as const;
-    expect(preview({ message: "Hi", preview: { type: "draft", draft: files } }).text).toBe("Draft: 2 images");
+    expect(preview({ message: "Hi", preview: { type: "draft", draft: files } }).text).toBe("Draft: 2 photos");
+    const voice = { ...files, attachmentCount: 1, attachmentKind: "audio" } as const;
+    expect(preview({ message: "Hi", preview: { type: "draft", draft: voice } }).text).toBe("Draft: Voice message");
   });
 
   it("says when there is nothing", () => {
@@ -161,19 +167,21 @@ describe("the preview", () => {
     expect(expiryOf(shownChat({ title: "A", message: message(seconds, 0) }))).toBeNull();
   });
 
+  // In the design's words (m-chats: "Photo", "Voice message"), not White Noise's "Image" and "Audio".
   it("names attachments and shows their kind", () => {
     const attached = (attachmentKind: ChatListMessagePreview["attachmentKind"], attachmentCount: number) => {
       const { text: label, icon } = preview({ direct: true, message: { plaintext: "", attachmentKind, attachmentCount } });
       return [label, icon];
     };
-    expect(attached("photo", 1)).toEqual(["Image", "picture"]);
-    expect(attached("photo", 3)).toEqual(["3 images", "picture"]);
+    expect(attached("photo", 1)).toEqual(["Photo", "picture"]);
+    expect(attached("photo", 3)).toEqual(["3 photos", "picture"]);
     expect(attached("video", 1)).toEqual(["Video", "video"]);
     expect(attached("video", 2)).toEqual(["2 videos", "video"]);
-    expect(attached("audio", 1)).toEqual(["Audio", "mic"]);
-    expect(attached("file", 1)).toEqual(["Attachment", "file"]);
+    expect(attached("audio", 1)).toEqual(["Voice message", "mic"]);
+    expect(attached("file", 1)).toEqual(["File", "file"]);
+    expect(attached("file", 2)).toEqual(["2 files", "file"]);
     expect(attached("mixed", 2)).toEqual(["2 media files", "file"]);
-    expect(attached(null, 1)).toEqual(["Attachment", "file"]);
+    expect(attached(null, 1)).toEqual(["File", "file"]);
     const caption = preview({ direct: true, message: { plaintext: "The mast", attachmentKind: "photo", attachmentCount: 1 } });
     expect(caption).toEqual({ prefix: null, text: "The mast", icon: "picture" });
   });
@@ -182,8 +190,8 @@ describe("the preview", () => {
     expect(text({ deleted: true, plaintext: "secret", attachmentKind: "photo", attachmentCount: 1 })).toBe("This message was deleted");
     expect(text({ deleted: true, deletionSource: "admin" })).toBe("This message was deleted by an admin.");
     expect(text({ kind: 30_023, plaintext: "{}" })).toBe("Unsupported event");
-    expect(text({ kind: 1068, plaintext: "Friday\nor Saturday?" })).toBe("📊 Poll: Friday or Saturday?");
-    expect(text({ kind: 1068, plaintext: " " })).toBe("📊 Poll");
+    expect(text({ kind: 1068, plaintext: "Friday\nor Saturday?" })).toBe("Poll: Friday or Saturday?");
+    expect(text({ kind: 1068, plaintext: " " })).toBe("Poll");
     expect(text({ kind: 1111, plaintext: "In the thread" })).toBe("In the thread");
     expect(text({ kind: 1201, plaintext: '{"text":" ","preview":"Reading\\nfiles"}' })).toBe("Reading files");
     expect(text({ kind: 1202, plaintext: "not json" })).toBe("New message");

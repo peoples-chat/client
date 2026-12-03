@@ -192,7 +192,7 @@ function messageText(message: ChatListMessagePreview, context: RowContext): stri
       return agentText(message.plaintext);
     case kinds.poll: {
       const question = singleLine(message.plaintext, 1024);
-      return `📊 ${question ? t("chats.poll-named", { question }) : t("chats.poll")}`;
+      return question ? t("chats.poll-named", { question }) : t("chats.poll");
     }
     default:
       return isRemoteGifText(message.plaintext) ? t("media.gif-from-giphy") : message.plaintext;
@@ -219,13 +219,14 @@ type AttachmentKind = ChatListMessagePreview["attachmentKind"];
 function attachmentLabel(kind: AttachmentKind, count: number, t: Translate): string | null {
   if (!kind && count === 0) return null;
   if (count > 1) {
-    if (kind === "photo") return t("chats.images", { count });
+    if (kind === "photo") return t("chats.photos", { count });
     if (kind === "video") return t("chats.videos", { count });
-    return t("chats.media-files", { count });
+    return t(kind === "mixed" ? "chats.media-files" : "chats.files", { count });
   }
-  if (kind === "photo") return t("chats.image");
+  if (kind === "photo") return t("chats.photo");
   if (kind === "video") return t("chats.video");
-  return t(kind === "audio" ? "chats.audio" : "chats.attachment");
+  // The design's word. MDK's row does not tell a recording from an audio file, so both are called so.
+  return t(kind === "audio" ? "chats.voice-message" : "chats.file");
 }
 
 function attachmentIcon({ deleted, attachmentKind, attachmentCount }: ChatListMessagePreview): IconName | null {

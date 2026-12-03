@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/RelativeTime.swift (chatList)
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/RelativeTime.swift (chatList), without its "now" and
+// minutes: the design's rows (m-chats, d-chats) show the time of day for anything from today.
 import type { Translate } from "../../i18n";
 
-const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+const DAY = 24 * 60 * 60_000;
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
-/** When a chat's last message came, for its row: now, minutes, the time today, yesterday, the weekday, or the date. */
+/** When a chat's last message came, for its row: the time today, yesterday, the weekday, or the date. */
 export function chatListTime(timelineAt: number, now: Date, locale: string, t: Translate): string {
   const date = new Date(timelineAt * 1000);
   const age = now.getTime() - date.getTime();
-  if (age < MINUTE) return t("chats.now");
-  if (age < 60 * MINUTE) {
-    const minutes = Math.trunc(age / MINUTE);
-    return new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "narrow" }).format(minutes);
+  if (sameDay(date, now) || age < 0) {
+    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric" }).format(date);
   }
-  if (sameDay(date, now)) return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric" }).format(date);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (sameDay(date, yesterday)) return t("chats.yesterday");

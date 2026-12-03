@@ -46,11 +46,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
 | 37 | Chat list | Search | Field always there; MDK search | 219 |
 | 38 | Chat list | Pin, mute marks; group avatar | Design's | 219 |
-| 39 | Chat list | Attachment words in previews | WN: "Image", "Audio" | 219 |
-| 40 | Chat list | Times under an hour | WN: "25m" | 219 |
+| 39 | Chat list | Attachment words in previews | Design: "Photo", "Voice message" (decided) | 219, 977 |
+| 40 | Chat list | Times under an hour | Design: clock time (decided) | 219, 977 |
 | 41 | Chat list | First run | WN empty state + banner + link row | 219 |
 | 42 | Chat list | Empty-list text | WN Mac's on both | 219 |
-| 43 | Chat list | Mute lengths | Mac's (no "1 Day") | 219 |
+| 43 | Chat list | Mute lengths | Mac's (no "1 day"), sentence case | 219, 977 |
 | 44 | Chat list | Density | Stored, changes nothing | 219, 247 |
 | 45 | Chat list | Small row texts | "Removed from this chat"; "Someone has invited you" | 219, 231 |
 | 46 | New chat | Tap on a person | Straight to the chat | 228 |
@@ -407,18 +407,18 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #219, `chats-*`.
 
 ### 39. Attachment words in previews
-- **Built:** White Noise's "Image", "Audio".
-- **White Noise:** "Image", "Audio".
-- **Design:** "Photo", "Voice message".
-- **Question for Brian:** White Noise's or the design's words?
-- **Where:** #219, `chats-*`.
+- **Built:** the design's: "Photo", "Voice message", "Video", "File", "Sticker", "Poll: {question}" (no 📊); several are "3 photos", "2 videos", "2 files". MDK's row does not tell a recording from an audio file, so both say "Voice message".
+- **White Noise:** "Image", "Audio", "Attachment", "📊 Poll: …".
+- **Design:** "Photo", "Voice message" (m-chats; canvas note 5.2.a).
+- **Decided (Brian, 2026-12-02):** the design's.
+- **Where:** #219, #977, `chats-*`.
 
 ### 40. Times under an hour
-- **Built:** White Noise's relative "25m".
-- **White Noise:** "25m" (`RelativeTime.swift`).
-- **Design:** "13:20".
-- **Question for Brian:** relative ("25m") or clock time?
-- **Where:** #219, `chats-*`.
+- **Built:** the design's: the time of day for anything from today, then "Yesterday", the weekday, the date. No "now" and no "5m". Search results, shared media, Manage storage and New chat use the same function and follow.
+- **White Noise:** "now", "25m" (`RelativeTime.swift`).
+- **Design:** "14:08", "13:20", "Yesterday", "Monday" (m-chats, d-chats).
+- **Decided (Brian, 2026-12-02):** the design's.
+- **Where:** #219, #977, `chats-*`.
 
 ### 41. First run
 - **Built:** White Noise's empty state and filters, plus the design's banner and "Link your computer" row, each shown only when it leads somewhere. The banner's text is from `m-invite`. The card disappears as soon as the account has any chat.
@@ -435,11 +435,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #219, `empty-*`.
 
 ### 43. Mute lengths
-- **Built:** White Noise Mac's list, stored in MDK.
-- **White Noise:** iOS also has "1 Day".
-- **Design:** not drawn.
-- **Question for Brian:** add "1 Day"?
-- **Where:** #219, `mute-*`.
+- **Built:** White Noise Mac's list, stored in MDK, in sentence case: "Mute notifications", "For 1 hour", "For 8 hours", "For 1 week", "Until I turn it back on".
+- **White Noise:** the same in Title Case; iOS also has "1 Day".
+- **Design:** not drawn on 1.4.5; the simplified 5.2.24 has "1 hour, 8 hours, 1 week, Until I turn it back on", in sentence case, also without "1 day".
+- **Question for Brian:** add "1 day"? (Sentence case is done, #977.)
+- **Where:** #219, #977, `mute-*`.
 
 ### 44. Density
 - **Built:** the setting exists in Appearance and is stored, but nothing reads it yet. List rows follow the design (52 px avatars, 48 on desktop, one line).

@@ -75,6 +75,8 @@ export const untranslated: Missing = {
   "chats.first-invite-hint": "all",
   "chats.first-link": "all",
   "chats.first-link-hint": "all",
+  "chats.file": "all",
+  "chats.files": "all",
   "chats.mute-eightHours": "all",
   "chats.mute-indefinitely": "all",
   "chats.mute-oneHour": "all",

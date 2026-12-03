@@ -532,6 +532,10 @@ describe("the actions", () => {
     press("action-mute");
     const picker = within(screen.getByTestId("mute-picker"));
     expect(picker.getByText("Choose how long to mute Familien.")).toBeTruthy();
+    // In sentence case, as every sheet of the design is; White Noise Mac's lengths (no "1 day").
+    expect(picker.getByRole("heading").textContent).toBe("Mute notifications");
+    const lengths = ["oneHour", "eightHours", "oneWeek", "indefinitely"].map((d) => screen.getByTestId(`mute-${d}`).textContent);
+    expect(lengths).toEqual(["For 1 hour", "For 8 hours", "For 1 week", "Until I turn it back on"]);
     const before = Date.now();
     press("mute-oneHour");
     await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());

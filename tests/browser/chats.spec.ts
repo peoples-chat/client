@@ -34,7 +34,7 @@ test("the list, its rows and filters", async ({ page }, testInfo) => {
   await expect(chat(page, 2)).toHaveAccessibleName(/Familien.*Mor: Dinner at ours on Sunday\?.*2 unread messages/);
   await expect(chat(page, 3)).toContainText("Karen Winther has invited you to a secure chat");
   await expect(chat(page, 5)).toContainText("Draft: I will be a bit late");
-  await expect(chat(page, 6)).toContainText("Audio");
+  await expect(chat(page, 6)).toContainText("Voice message");
   await expect(chat(page, 8)).toContainText("99+");
   await fits(page);
   await shot(page, "chats", testInfo);
@@ -92,6 +92,8 @@ test("the menu of a chat", async ({ page }, testInfo) => {
 
   await page.getByTestId("action-mute").click();
   await expect(page.getByTestId("mute-picker")).toContainText("Choose how long to mute Astrid Holm.");
+  await expect(page.getByTestId("mute-picker")).toContainText("Mute notifications");
+  await expect(page.getByTestId("mute-indefinitely")).toHaveText("Until I turn it back on");
   await shot(page, "mute", testInfo);
   await page.getByTestId("mute-eightHours").click();
   await expect(chat(page, 1).getByLabel("Muted")).toBeVisible();
