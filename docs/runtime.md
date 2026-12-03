@@ -26,15 +26,19 @@ Take `State<'_, AppRuntime>` and lease it:
 A lease dereferences to `OpenRuntime { app, runtime }` and keeps suspension waiting, for two seconds at most. Drop it when
 the call is done; do not keep it in a subscription.
 
+Background maintenance the user did not ask for, such as the retention sweep (`mutations/sweep.rs`), takes
+`maintenance()` instead: the same runtime without a lease, so suspension does not wait for it. Run its steps through
+`Maintenance::run`, which ends a step at once when the runtime leaves `running`, and stop when `stopped()` ends.
+
 ## Phases
 
 | Phase | Meaning | Leaves it |
 | --- | --- | --- |
 | `starting` | Being opened and started, at launch and after a suspension | `running`, `failed`, `suspended` |
 | `running` | Local data can be used; relays may still be connecting | `suspending` |
-| `suspending` | Closing. No new lease | `suspended`, `running` (the app came back first), `closed` |
+| `suspending` | Closing. No new lease | `suspended`, `running` (the app came back first), `closed`, `failed` (the close panicked) |
 | `suspended` | Closed; no file in the root is locked | `starting` |
-| `failed` | Could not start. Nothing is open | `starting`, by `start()` only |
+| `failed` | Could not start, or a transition panicked. Nothing is open | `starting`, by `start()` only |
 | `closed` | The app is exiting | never |
 
 `generation` counts the starts. Remember it when work begins and drop a result that comes back under another one.

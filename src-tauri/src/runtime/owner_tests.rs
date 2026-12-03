@@ -487,6 +487,143 @@ async fn a_start_that_panics_is_a_failure() {
     assert_eq!(owner.state().error, Some(error));
 }
 
+const PANICKED: RuntimeError = RuntimeError::new(RuntimeErrorCode::Runtime);
+
+#[tokio::test(start_paused = true)]
+async fn a_close_that_panics_in_the_background_leaves_a_failure_the_user_can_retry() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    // The close panics.
+    host.close_gate.close();
+    owner.suspend().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.state().error, Some(PANICKED));
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+    assert!(owner.maintenance().is_none());
+    // Coming back shows the failure, as any failed start does, and the user's retry opens a new runtime.
+    assert_eq!(owner.resume().await, Err(PANICKED));
+    let state = owner.start().await.expect("the user retries");
+    assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 2));
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_close_that_panics_at_exit_still_ends_closed() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    host.close_gate.close();
+    owner.shut_down().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Closed);
+    assert_eq!(owner.state().error, None);
+    assert_eq!(owner.start().await, Err(UNAVAILABLE));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_erasure_whose_close_panics_wipes_nothing_and_lets_the_runtime_open_again() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    host.close_gate.close();
+    assert_eq!(
+        owner.erase(|| panic!("no wipe")).await.err(),
+        Some(PANICKED)
+    );
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    owner.start().await.expect("the user retries");
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_panic_a_runtime_still_held_is_closed_before_anything_opens_again() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    // As a transition that panicked before it took the runtime would leave it.
+    let inner = owner.inner.clone();
+    let panicked = tokio::spawn(async move {
+        let _turn = inner.turn().await;
+        panic!("in a transition");
+    });
+    assert!(panicked.await.is_err());
+    settle().await;
+    assert_eq!(host.log(), ["open 1", "start 1", "close 1"]);
+    assert_eq!(owner.state().phase, RuntimePhase::Failed);
+    assert_eq!(owner.lease().err(), Some(UNAVAILABLE));
+    owner.start().await.expect("the user retries");
+    assert_eq!(*owner.lease().expect("lease"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn maintenance_does_not_hold_up_suspension() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    assert!(owner.maintenance().is_none());
+    owner.start().await.expect("start");
+    let maintenance = owner.maintenance().expect("maintenance");
+    assert_eq!(*maintenance, 1);
+
+    let begun = Instant::now();
+    owner.suspend().await;
+    assert_eq!(begun.elapsed(), Duration::ZERO);
+    assert_eq!(host.count("close"), 1);
+    assert!(owner.maintenance().is_none());
+    // What it starts now does not run at all.
+    assert_eq!(maintenance.run(async { "ran" }).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn maintenance_stops_as_soon_as_suspension_begins_while_a_lease_holds_the_close() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let maintenance = owner.maintenance().expect("maintenance");
+    let working = tokio::spawn(async move { maintenance.run(std::future::pending::<()>()).await });
+    let lease = owner.lease().expect("lease");
+    let suspending = spawn_suspend(&owner);
+    settle().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Suspending);
+    assert!(working.is_finished());
+    assert_eq!(working.await.expect("join"), None);
+    assert_eq!(host.count("close"), 0);
+    drop(lease);
+    suspending.await.expect("join");
+    assert_eq!(host.count("close"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn maintenance_from_before_the_background_does_not_run_on_the_next_runtime() {
+    let host = FakeHost::new();
+    let owner = owner(&host);
+    owner.start().await.expect("start");
+    let old = owner.maintenance().expect("maintenance");
+    assert_eq!(old.run(async { 1 }).await, Some(1));
+    owner.suspend().await;
+    owner.resume().await.expect("resume");
+    assert_eq!(old.run(async { 1 }).await, None);
+    assert_eq!(*owner.maintenance().expect("maintenance"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_maintenance_while_starting_failed_or_closed() {
+    let host = FakeHost {
+        start_gate: Arc::new(Semaphore::new(0)),
+        ..FakeHost::failing(vec![], vec![IO])
+    };
+    let owner = owner(&host);
+    let starting = spawn_start(&owner);
+    settle().await;
+    assert_eq!(owner.state().phase, RuntimePhase::Starting);
+    assert!(owner.maintenance().is_none());
+    host.start_gate.add_permits(10);
+    assert_eq!(starting.await.expect("join"), Err(IO));
+    assert!(owner.maintenance().is_none());
+    owner.start().await.expect("retry");
+    owner.shut_down().await;
+    assert!(owner.maintenance().is_none());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_close_goes_on_when_its_caller_stops_waiting() {
     let host = FakeHost {

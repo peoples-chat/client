@@ -19,7 +19,7 @@ pub use config::{RuntimeConfig, SecretStorage};
 pub use development_secrets::{DevelopmentSecrets, OpenKeychain, WriteTo};
 pub use error::{RuntimeError, RuntimeErrorCode};
 pub use host::{MarmotHost, OpenRuntime};
-pub use lease::RuntimeLease;
+pub use lease::{Maintenance, RuntimeLease};
 pub use owner::{RetryPolicy, RuntimeHost, RuntimeOwner};
 pub use state::{RuntimePhase, RuntimeState, RuntimeStateChanged};
 

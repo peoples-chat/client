@@ -12,9 +12,11 @@ use std::{
     time::Duration,
 };
 
-use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
+use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard, Notify, watch};
 
-use super::{RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase, RuntimeState};
+use super::{
+    Maintenance, RuntimeError, RuntimeErrorCode, RuntimeLease, RuntimePhase, RuntimeState,
+};
 
 /// How long closing waits for leases. iOS kills a process suspended while it holds a lock in the app's container, so
 /// this stays well inside the time iOS allows.
@@ -250,6 +252,16 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
         self.inner.lease()
     }
 
+    /// The runtime for background maintenance, without a lease: `None` unless it runs. See [`Maintenance`].
+    pub fn maintenance(&self) -> Option<Maintenance<H::Runtime>> {
+        let control = self.inner.control();
+        let state = self.inner.state.subscribe();
+        let admitted =
+            control.wanted == Wanted::Running && state.borrow().phase == RuntimePhase::Running;
+        let runtime = control.runtime.clone().filter(|_| admitted)?;
+        Some(Maintenance::new(runtime, state))
+    }
+
     /// The same for something the user just asked for, which can come before the runtime is back from the background.
     pub async fn lease_for_user(&self) -> Result<RuntimeLease<H::Runtime>, RuntimeError> {
         if let Ok(lease) = self.lease() {
@@ -268,16 +280,24 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
         T: Send + 'static,
         F: Future<Output = Result<T, RuntimeError>> + Send + 'static,
     {
-        match tokio::spawn(transition(self.inner.clone())).await {
-            Ok(outcome) => outcome,
-            Err(_) => {
-                // It panicked. A start that did must not look as if it were still under way.
-                let error = RuntimeErrorCode::Runtime.into();
-                if self.state().phase == RuntimePhase::Starting {
-                    self.inner.set(RuntimePhase::Failed, Some(error));
-                }
-                Err(error)
-            }
+        // A transition that panicked was set right by its `Turn` before the next one could begin.
+        tokio::spawn(transition(self.inner.clone()))
+            .await
+            .unwrap_or_else(|_| Err(RuntimeErrorCode::Runtime.into()))
+    }
+}
+
+/// The right to run a transition. When the transition panics, dropping it sets the owner right before it lets the next
+/// transition in, as White Noise's `defer` does in `prepareForBackgroundSuspension`.
+struct Turn<'a, H: RuntimeHost> {
+    inner: &'a Arc<Inner<H>>,
+    _transition: AsyncMutexGuard<'a, ()>,
+}
+
+impl<H: RuntimeHost> Drop for Turn<'_, H> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.inner.recover_from_panic();
         }
     }
 }
@@ -285,6 +305,41 @@ impl<H: RuntimeHost> RuntimeOwner<H> {
 impl<H: RuntimeHost> Inner<H> {
     fn control(&self) -> MutexGuard<'_, Control<H::Runtime>> {
         self.control.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits for the turn to run a transition; says whether it had to.
+    async fn turn(self: &Arc<Self>) -> (Turn<'_, H>, bool) {
+        let (transition, waited) = match self.transition.try_lock() {
+            Ok(guard) => (guard, false),
+            Err(_) => (self.transition.lock().await, true),
+        };
+        let turn = Turn {
+            inner: self,
+            _transition: transition,
+        };
+        (turn, waited)
+    }
+
+    /// After a transition panicked, whatever it was doing: closes what it left open and leaves the owner failed, for the
+    /// user to retry, or closed when the app exits. An erasure that panicked lets the runtime open again.
+    fn recover_from_panic(self: &Arc<Self>) {
+        let (runtime, wanted) = {
+            let mut control = self.control();
+            if control.wanted == Wanted::Erasing {
+                control.want(Wanted::Running);
+            }
+            (control.runtime.take(), control.wanted)
+        };
+        self.changed.notify_waiters();
+        match wanted {
+            Wanted::Closed => self.set(RuntimePhase::Closed, None),
+            _ => self.set(RuntimePhase::Failed, Some(RuntimeErrorCode::Runtime.into())),
+        }
+        if let Some(runtime) = runtime {
+            // Best effort, on a task of its own: a close that panics again ends only that task.
+            let inner = self.clone();
+            tokio::spawn(async move { inner.host.close(runtime).await });
+        }
     }
 
     fn is_latest(&self, intent: u64) -> bool {
@@ -344,11 +399,11 @@ impl<H: RuntimeHost> Inner<H> {
     }
 
     async fn erase<T: Send + 'static>(
-        &self,
+        self: &Arc<Self>,
         intent: u64,
         wipe: impl FnOnce() -> T + Send + 'static,
     ) -> Result<T, RuntimeError> {
-        let _transition = self.transition.lock().await;
+        let _turn = self.turn().await;
         let unavailable = || RuntimeError::from(RuntimeErrorCode::RuntimeUnavailable);
         if !self.is_latest(intent) {
             return Err(unavailable());
@@ -384,15 +439,12 @@ impl<H: RuntimeHost> Inner<H> {
     }
 
     async fn activate(
-        &self,
+        self: &Arc<Self>,
         intent: u64,
         ended: u64,
         retry_failed: bool,
     ) -> Result<RuntimeState, RuntimeError> {
-        let (_transition, waited) = match self.transition.try_lock() {
-            Ok(guard) => (guard, false),
-            Err(_) => (self.transition.lock().await, true),
-        };
+        let (_turn, waited) = self.turn().await;
         if !self.is_latest(intent) {
             return Err(RuntimeErrorCode::RuntimeUnavailable.into());
         }
@@ -544,8 +596,8 @@ impl<H: RuntimeHost> Inner<H> {
         .is_ok()
     }
 
-    async fn stand_down(&self, wanted: Wanted, intent: u64) {
-        let _transition = self.transition.lock().await;
+    async fn stand_down(self: &Arc<Self>, wanted: Wanted, intent: u64) {
+        let _turn = self.turn().await;
         if !self.is_latest(intent) {
             return;
         }
