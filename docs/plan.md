@@ -135,32 +135,37 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#258** Share out and photo picker plugin
   <br>mobile, M; needs #211 #236
 
-## Upkeep
+## Defects
 
-- [x] **#901** Fix tests that fail under load
-  <br>frontend, S; needs #214
-- [x] **#902** Run the app on simulators and devices during development
-  <br>infra, M; needs #210 #211
-- [x] **#903** mise: tool versions and tasks
-  <br>infra, M; needs #904
-- [x] **#904** Use npm and node only: drop bun
-  <br>infra, M; needs #902
-- [x] **#905** Connect the real app to its back end: Welcome, accounts, chats
-  <br>frontend, M; needs #214 #219 #902
 - [x] **#906** The app crashes on a plain launch (SIGBUS); relays for development
   <br>rust-core, M; needs #904 #905
-- [x] **#907** A flaky message test: expired messages and reading
-  <br>rust-core, S; needs #225
-- [x] **#908** Choose the default iOS simulator
-  <br>infra, S; needs #902 #903
-- [x] **#909** Leave push out of the app until there is a push server
-  <br>mobile, M; needs #905
-- [x] **#910** Rust tests in parallel: no waiting in line
-  <br>rust-core, M; needs #906
 - [x] **#911** Development builds on computers don't use the keychain
   <br>rust-core, S; needs nothing
-- [x] **#912** A flaky browser test: the media viewer while it loads
-  <br>frontend, S; needs nothing
+- [x] **#950** Links, GIFs and file drop work in the real app
+  <br>frontend, M; needs nothing
+- [x] **#965** Android release build crashes at start: stack overflow in the IPC command thread
+  <br>rust-core, M; needs nothing
+- [x] **#966** Two accounts exchange messages on the iOS simulator; a white screen at first start
+  <br>mobile, M; needs nothing
+- [x] **#968** Release builds start when debug builds have used the same Mac
+  <br>rust-core, M; needs nothing
+- [x] **#969** Adding photos and files in the desktop app
+  <br>frontend, M; needs nothing
+- [x] **#970** Messages sent in the same second arrive out of order
+  <br>rust-core, S; needs #923
+- [x] **#971** A linked device shows "Unknown user"
+  <br>frontend, S; needs #923
+- [x] **#972** A declined invitation still counts as a member
+  <br>frontend, S; needs #923
+- [x] **#1012** Profile photo: change it later, and take one with the camera
+  <br>mobile, M; needs nothing
+
+## Migration follow-ups
+
+- [x] **#905** Connect the real app to its back end: Welcome, accounts, chats
+  <br>frontend, M; needs #214 #219 #902
+- [x] **#909** Leave push out of the app until there is a push server
+  <br>mobile, M; needs #905
 - [x] **#913** Remote signer (NIP-46): core commands
   <br>rust-core, M; needs nothing
 - [ ] **#914** Remote signer (NIP-46): sign-in and session screens
@@ -177,14 +182,11 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs #254 #920
 - [x] **#920** Ask for notification permission without push
   <br>mobile, S; needs #254
-- [x] **#921** Installable builds for macOS and Android, without a dev server
-  <br>infra, M; needs nothing
-- [x] **#922** End-to-end tests: two apps talking over a real relay
-  <br>infra, M; needs nothing
-- [x] **#923** End-to-end scenarios for every migrated feature
-  <br>infra, M; needs #922 #925
 - [x] **#924** Add members to an existing group
   <br>frontend, M; needs nothing
+
+## Review findings
+
 - [x] **#925** The conversation screen in the app
   <br>frontend, M; needs nothing
 - [x] **#926** Shared media and in-chat search reachable
@@ -211,8 +213,6 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [ ] **#937** macOS and iOS bundle keys: microphone, encryption
   <br>infra, S; needs nothing
-- [ ] **#938** Rust formatting checks every source file
-  <br>rust-core, S; needs nothing
 - [x] **#939** Notification settings reach the notifier
   <br>frontend, M; needs nothing
 - [x] **#940** The app follows account events
@@ -231,11 +231,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#947** Small fixes from the accounts review
   <br>frontend, M; needs nothing
-- [x] **#948** dev:ios and plain-launches pass the local relay to the simulator
-  <br>infra, S; needs nothing
 - [x] **#949** One owner for the account scope
-  <br>frontend, M; needs nothing
-- [x] **#950** Links, GIFs and file drop work in the real app
   <br>frontend, M; needs nothing
 - [x] **#951** Error boundaries
   <br>frontend, M; needs nothing
@@ -265,22 +261,9 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [x] **#964** Every event and command has a consumer
   <br>frontend, M; needs nothing
-- [x] **#965** Android release build crashes at start: stack overflow in the IPC command thread
-  <br>rust-core, M; needs nothing
-- [x] **#966** Two accounts exchange messages on the iOS simulator; a white screen at first start
-  <br>mobile, M; needs nothing
-- [x] **#967** Dev commands on a free port, so agents don't block each other
-  <br>infra, S; needs nothing
-- [x] **#968** Release builds start when debug builds have used the same Mac
-  <br>rust-core, M; needs nothing
-- [x] **#969** Adding photos and files in the desktop app
-  <br>frontend, M; needs nothing
-- [x] **#970** Messages sent in the same second arrive out of order
-  <br>rust-core, S; needs #923
-- [x] **#971** A linked device shows "Unknown user"
-  <br>frontend, S; needs #923
-- [x] **#972** A declined invitation still counts as a member
-  <br>frontend, S; needs #923
+
+## Design: matching the boards
+
 - [ ] **#973** First-run card and "Link your computer" reach the app
   <br>frontend, S; needs nothing
 - [ ] **#974** Linked devices page as 1.9.1
@@ -319,6 +302,27 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing
 - [ ] **#991** New chat and new group layout details
   <br>frontend, S; needs #981
+- [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
+  <br>frontend, M; needs nothing
+- [ ] **#1002** Welcome and Welcome back wording without "accounts"
+  <br>frontend, S; needs nothing
+- [ ] **#1003** Relays as account relays and inbox relays, with connection state
+  <br>frontend, S; needs nothing
+- [ ] **#1004** Link a device as the revised board, on phone and computer
+  <br>frontend, M; needs nothing
+- [ ] **#1005** Privacy page as the board, also on a computer
+  <br>frontend, S; needs #1001
+- [ ] **#1006** Attach sheet as redrawn
+  <br>frontend, S; needs #969
+- [ ] **#1007** Share a contact
+  <br>frontend, M; needs #1006
+- [ ] **#1008** Share a location
+  <br>mobile, M; needs #1006
+- [ ] **#1010** Sign in on a new device by scanning the key's QR code
+  <br>frontend, M; needs #976
+
+## Calls
+
 - [ ] **#992** Spike: WebRTC in the app's web views
   <br>mobile, M; needs nothing
 - [ ] **#993** Call signalling protocol and back-end commands
@@ -337,34 +341,50 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #993 #997
 - [ ] **#1000** Phone call plugin: system call UI and audio routing
   <br>mobile, M; needs #996
-- [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing
-- [ ] **#1002** Welcome and Welcome back wording without "accounts"
-  <br>frontend, S; needs nothing
-- [ ] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing
-- [ ] **#1004** Link a device as the revised board, on phone and computer
-  <br>frontend, M; needs nothing
-- [ ] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001
-- [ ] **#1006** Attach sheet as redrawn
-  <br>frontend, S; needs #969
-- [ ] **#1007** Share a contact
-  <br>frontend, M; needs #1006
-- [ ] **#1008** Share a location
-  <br>mobile, M; needs #1006
+
+## Research
+
 - [ ] **#1009** Guardian recovery: research and a protocol description for security review
   <br>infra, M; needs nothing
-- [ ] **#1010** Sign in on a new device by scanning the key's QR code
-  <br>frontend, M; needs #976
 - [ ] **#1011** Keyless device linking: research and a protocol description for security review
   <br>infra, M; needs nothing
-- [x] **#1012** Profile photo: change it later, and take one with the camera
-  <br>mobile, M; needs nothing
+
+## Tooling and tests
+
+- [x] **#901** Fix tests that fail under load
+  <br>frontend, S; needs #214
+- [x] **#902** Run the app on simulators and devices during development
+  <br>infra, M; needs #210 #211
+- [x] **#903** mise: tool versions and tasks
+  <br>infra, M; needs #904
+- [x] **#904** Use npm and node only: drop bun
+  <br>infra, M; needs #902
+- [x] **#907** A flaky message test: expired messages and reading
+  <br>rust-core, S; needs #225
+- [x] **#908** Choose the default iOS simulator
+  <br>infra, S; needs #902 #903
+- [x] **#910** Rust tests in parallel: no waiting in line
+  <br>rust-core, M; needs #906
+- [x] **#912** A flaky browser test: the media viewer while it loads
+  <br>frontend, S; needs nothing
+- [x] **#921** Installable builds for macOS and Android, without a dev server
+  <br>infra, M; needs nothing
+- [x] **#922** End-to-end tests: two apps talking over a real relay
+  <br>infra, M; needs nothing
+- [x] **#923** End-to-end scenarios for every migrated feature
+  <br>infra, M; needs #922 #925
+- [ ] **#938** Rust formatting checks every source file
+  <br>rust-core, S; needs nothing
+- [x] **#948** dev:ios and plain-launches pass the local relay to the simulator
+  <br>infra, S; needs nothing
+- [x] **#967** Dev commands on a free port, so agents don't block each other
+  <br>infra, S; needs nothing
 
 ## Later, not planned yet
 
 - From White Noise: backups, signing with a remote signer (NIP-46), forwarding and link previews, actions on notifications,
   threads, chat folders, audit log, updater and release.
-- In the design only: calls, guardians and recovery, invite links, radio, verifying a contact.
-- Needs a person: signing keys and store accounts, a push server and its keys, media servers, GIF service key.
+- In the design only, later (Brian, 2026-12-02): radio (from the earlier client, once the core app is ready), guardian
+  recovery and keyless linking (after the research is reviewed), invite links, group calls, receipts and typing, note to self.
+- Needs an outside service, out of scope for now: signing keys and store accounts, push server and keys, TURN, GIF search.
+- Dropped: verifying a contact, group permissions.
