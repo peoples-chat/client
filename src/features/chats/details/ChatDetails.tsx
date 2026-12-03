@@ -30,6 +30,7 @@ import { Identity } from "../../profile/Identity";
 import { nicknameOf, useNicknames } from "../../profile/nicknames";
 import "../../profile/profile.css";
 import { FollowRow, NicknameRow } from "../../profile/ProfileSheet";
+import { ShareContactRow } from "../../profile/ShareContact";
 import { useDeclaredAddress, useGroupsWith, useProfile } from "../../profile/useProfile";
 import { BlockUserSection } from "../../safety/Block";
 import { useBlockList, useTeamReporting } from "../../safety/blockList";
@@ -268,6 +269,8 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
           <>
             <NicknameRow accountIdHex={id} published={published} />
             <GroupsInCommonRow {...row} onOpenChat={openChat} />
+            {/* 5.3.29: after Groups in common, before Block. */}
+            <ShareContactRow npub={member.npub} name={title} />
             <FollowRow scopeId={scopeId} accountIdHex={id} blocked={blocked} contacts />
             <BlockUserSection scopeId={scopeId} accountIdHex={id} />
             {team && (

@@ -47,6 +47,17 @@ screen is touched (`phone`), Files always.
   "Retry upload"; refused, the toast says why. A send that failed but that MDK admitted all the same counts as sent.
 - While a message is edited there are no attachments.
 
+## Contact (#1007)
+
+`src/features/conversation/contact/` shares a person, as White Noise Android's "Share user" does (`UserShare.kt`,
+`ConversationScreen.kt`): Contact opens the people picker (oneself left out; several can be chosen; a pasted key or address
+chooses itself); Send sends each person as a message of their own whose whole text is `nostr:<npub>`, with no tags. A message
+that is exactly one such reference (`npub1…` or `nostr:npub1…`, nothing else) is drawn as a card: photo, name, "Contact" and
+Message. The card opens the person's profile; Message goes to a chat with them as New chat does. Other apps show the text as a
+link to the person. A chat's details have "Share contact" (5.3.29): the person's code and link (`marmot://profile/<npub>`).
+Tests: `contact/rules.test.ts`, `contact/contact.test.tsx`, `chats/details/ChatDetails.test.tsx` and
+`tests/browser/contact-share.spec.ts` (screenshots in `evidence/1007/`).
+
 ## Tests
 
 `rules.test.ts` and `model.test.ts` need no screen; `tests/browser/attach.spec.ts` runs `tests/browser/attach/` at both widths,

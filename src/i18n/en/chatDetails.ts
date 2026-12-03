@@ -19,4 +19,7 @@ export const chatDetails = {
   "remove-from-contacts": "Remove from contacts",
   "contacts-public": "Others can see your contacts.",
   report: "Report",
+  /** 5.3.29: the row that holds the person's address and code, so that no key shows on the page. */
+  "share-contact": "Share contact",
+  "share-contact-hint": "Copy {name}'s address or show the code",
 };

@@ -351,7 +351,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #1001; priority 40
 - [x] **#1006** Attach sheet as redrawn
   <br>frontend, S; needs #969; priority 34
-- [ ] **#1007** Share a contact
+- [x] **#1007** Share a contact
   <br>frontend, M; needs #1006; priority 35
 - [ ] **#1008** Share a location
   <br>mobile, M; needs #1006; priority 36

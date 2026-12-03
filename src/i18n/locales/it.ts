@@ -121,6 +121,7 @@ export const it: Translation = {
   "attach.cancelled": "Annullato",
   "attach.dismiss": "Ignora",
   "attach.exceeds-batch-limit": "Questi allegati sono troppo grandi per essere inviati insieme.",
+  "attach.contact-kind": "Contatto",
   "attach.more": "Di più",
   "attach.option-camera": "Fotocamera",
   "attach.option-contact": "Contatto",

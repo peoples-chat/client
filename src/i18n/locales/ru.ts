@@ -121,6 +121,7 @@ export const ru: Translation = {
   "attach.cancelled": "Отменено",
   "attach.dismiss": "Закрыть",
   "attach.exceeds-batch-limit": "Эти вложения слишком большие, чтобы отправить их вместе.",
+  "attach.contact-kind": "Контакт",
   "attach.more": "Подробнее",
   "attach.option-camera": "Камера",
   "attach.option-contact": "Контакт",

@@ -116,7 +116,8 @@ function OwnCode({ account, onClose }: { account: AccountItem; onClose: () => vo
   );
 }
 
-export function CodeToShow({ npub, name }: { npub: string; name: string }) {
+/** `picture`: the picture of one's own code, whose card says "Message me here"; not for somebody else's. */
+export function CodeToShow({ npub, name, picture = true }: { npub: string; name: string; picture?: boolean }) {
   const t = useT();
   const native = useShareText();
   const [preparing, setPreparing] = useState(false);
@@ -150,7 +151,7 @@ export function CodeToShow({ npub, name }: { npub: string; name: string }) {
         <Button icon="copy" emphasis="secondary" data-testid="copy-own-link" onClick={() => void copyProfileLink(npub)}>
           {t("profile.copy-link")}
         </Button>
-        {available && (
+        {available && picture && (
           <Button
             icon="picture"
             emphasis="text"

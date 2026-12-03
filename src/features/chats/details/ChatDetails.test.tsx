@@ -311,3 +311,25 @@ describe("the rows", () => {
     expect(await shown("block-dialog")).toBeTruthy();
   });
 });
+
+describe("Share contact (5.3.29)", () => {
+  it("sits after Groups in common, says what it does, and opens the person's code and link", async () => {
+    await openDetails();
+    const ids = [...(await shown("chat-details")).querySelectorAll("[data-testid]")].map((row) => row.getAttribute("data-testid"));
+    expect(ids.indexOf("groups")).toBeGreaterThan(-1);
+    expect(ids.indexOf("share-contact")).toBeGreaterThan(ids.indexOf("groups"));
+    expect(ids.indexOf("share-contact")).toBeLessThan(ids.indexOf("block-toggle"));
+    const row = await shown("share-contact");
+    expect(row.textContent).toContain("Share contact");
+    expect(row.textContent).toContain("Copy Bo Marsh's address or show the code");
+
+    await press("share-contact");
+    const sheet = within(await shown("share-contact-sheet"));
+    expect(screen.getByRole("dialog", { name: "Share contact" })).toBeTruthy();
+    expect(sheet.getByTestId("qr-code")).toBeTruthy();
+    // Their link, not one's own; and no picture, whose card would say "Message me here".
+    await act(async () => fireEvent.click(sheet.getByTestId("copy-own-link")));
+    await waitFor(() => expect(copied).toEqual([`marmot://profile/${bo.npub}`]));
+    expect(sheet.queryByTestId("share-picture")).toBeNull();
+  });
+});

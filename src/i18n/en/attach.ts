@@ -10,7 +10,14 @@ export const attach = {
   "chooser-failed": "Couldn’t open the file picker",
   dismiss: "Dismiss",
   "exceeds-batch-limit": "These attachments are too large to send together.",
-  "limit-reached": { one: "You can send up to {count} attachment at once", other: "You can send up to {count} attachments at once" },
+  /** Sharing a person (#1007): the picker, and the card in a bubble. */
+  "contact-title": "Share a contact",
+  "contact-empty": "People you chat with appear here. Search for anyone by name or address.",
+  "contact-send-failed": "Couldn’t send the contact",
+  "contact-kind": "Contact",
+  "contact-open": "Contact: {name}",
+  "contact-message": "Message {name}",
+  "limit-reached":{ one: "You can send up to {count} attachment at once", other: "You can send up to {count} attachments at once" },
   /** The phone's drawer: what opens the rest of the options (m-attach, m-attach-more). */
   more: "More",
   "option-camera": "Camera",

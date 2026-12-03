@@ -37,6 +37,7 @@ import { type ExtraAction, useActing } from "./actions/useActing";
 import { supportsMedia } from "./attach/options";
 import { useAttachments } from "./attach/useAttachments";
 import { Composer, type ComposerHandle } from "./composer/Composer";
+import { useContactShare } from "./contact/useContactShare";
 import { useComposer } from "./composer/useComposer";
 import "./conversation.css";
 import { headerSecondary, memberSubtitle } from "./header";
@@ -141,6 +142,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   });
   const editing = acting.edit !== null;
   const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
+  const contacts = useContactShare({ composing, scopeId, accountIdHex, groupIdHex, editing, onSent: showLatest });
 
   // Until the group is read nothing is known against media: what another app shared is not thrown away for that.
   const mediaEnabled = status.group === null || supportsMedia(status.group.encryptedMedia);
@@ -153,6 +155,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     // smiley's alone (#1006).
     handlers: {
       ...(polls.canCreate && { poll: polls.openComposer }),
+      ...(contacts.canShare && { contact: contacts.open }),
     },
   });
   const voice = useVoice({ composing, attachments, scopeId, mediaEnabled, editing, onSent: showLatest });
@@ -223,7 +226,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         attachments: (one) => emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
-        text: (one) => media.text(one) ?? emoji.text(one),
+        // A text that is a person (`nostr:npub…`, White Noise's contact share) is their card.
+        text: (one) => contacts.part(one) ?? media.text(one) ?? emoji.text(one),
         // A text that is a GIF has no card.
         preview: (one) => (media.text(one) ? null : preview(one)),
       }}
@@ -336,6 +340,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       {media.layer}
       {emoji.layer}
       {polls.layer}
+      {contacts.layer}
       {safety.layer}
     </>
   );

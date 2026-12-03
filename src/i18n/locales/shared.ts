@@ -6,6 +6,7 @@ import type { Shared } from "./check";
 export const shared: Shared = {
   "accountSettings.standard": ["de","fr","it"],
   "accountSettings.language-system": ["de"],
+  "attach.contact-kind": ["fr"],
   "attach.option-contact": ["fr"],
   "attach.option-gifs": ["de","es","pt"],
   "attach.option-stickers": ["es"],

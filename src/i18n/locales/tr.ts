@@ -119,6 +119,7 @@ export const tr: Translation = {
   "attach.cancelled": "İptal edildi",
   "attach.dismiss": "Kapat",
   "attach.exceeds-batch-limit": "Bu ekler birlikte gönderilemeyecek kadar büyük.",
+  "attach.contact-kind": "Kişi",
   "attach.more": "Daha Fazla",
   "attach.option-camera": "Kamera",
   "attach.option-contact": "Kişi",
