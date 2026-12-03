@@ -158,7 +158,7 @@ test("Photos and Videos opens the phone's picker, and what it gives goes into th
   await page.getByTestId("chat-Weekend trip").click();
   await expect(page.getByTestId("bubble").first()).toBeAttached();
   await page.getByRole("button", { name: "Add attachment" }).click();
-  if (testInfo.project.name.startsWith("desktop")) await page.getByRole("menuitem", { name: "Photos and Videos" }).click();
+  if (testInfo.project.name.startsWith("desktop")) await page.getByRole("menuitem", { name: "Photos and videos" }).click();
   else await page.getByTestId("attach-option-photosAndVideos").click();
 
   const tiles = page.getByTestId("attach-tile");

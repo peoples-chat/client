@@ -33,7 +33,7 @@ async function options(page: Page, testInfo: TestInfo) {
 async function choose(page: Page, testInfo: TestInfo, option: "photosAndVideos" | "files") {
   await plus(page).click();
   if (isDesktop(testInfo)) {
-    await page.getByRole("menuitem", { name: option === "files" ? "Files" : "Photos and Videos" }).click();
+    await page.getByRole("menuitem", { name: option === "files" ? "File" : "Photos and videos" }).click();
   } else {
     await page.getByTestId(`attach-option-${option}`).click();
   }
@@ -41,14 +41,14 @@ async function choose(page: Page, testInfo: TestInfo, option: "photosAndVideos" 
 
 test("the app on a computer offers Photos and Videos and Files; a phone its camera and library; a browser files", async ({ page }, testInfo) => {
   await open(page, "&dialog");
-  await expect(await options(page, testInfo)).toHaveText(["Photos and Videos", "Files"]);
+  await expect(await options(page, testInfo)).toHaveText(["Photos and videos", "File"]);
   await shot(page, "menu", testInfo);
 
   await open(page, "&phone-media");
-  await expect(await options(page, testInfo)).toHaveText(["Camera", "Photos and Videos", "Files"]);
+  await expect(await options(page, testInfo)).toHaveText(["Photos and videos", "Camera", "File"]);
 
   await open(page);
-  await expect(await options(page, testInfo)).toHaveText(["Files"]);
+  await expect(await options(page, testInfo)).toHaveText(["File"]);
 });
 
 test("photos, a video and a PDF from the panel go into the tray and are sent", async ({ page }, testInfo) => {
@@ -65,7 +65,7 @@ test("photos, a video and a PDF from the panel go into the tray and are sent", a
   // The panel was opened through the back end, filtered by entry; the page named handles, never a path.
   const opened = await page.evaluate(() => window.fake.calls("chooseAttachmentFiles"));
   expect(opened).toEqual([
-    ["photosAndVideos", "Photos and Videos"],
+    ["photosAndVideos", "Photos and videos"],
     ["files", "Files"],
   ]);
   const sources = await page.evaluate(() => window.fake.calls("stageDraftAttachment").map(([, , request]) => request.source));

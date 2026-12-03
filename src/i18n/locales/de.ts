@@ -121,6 +121,7 @@ export const de: Translation = {
   "attach.cancelled": "Abgebrochen",
   "attach.dismiss": "Schließen",
   "attach.exceeds-batch-limit": "Diese Anhänge sind zusammen zu groß zum Senden.",
+  "attach.more": "Mehr",
   "attach.option-camera": "Kamera",
   "attach.option-contact": "Kontakt",
   "attach.option-custom-emoji": "Eigene Emojis",

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift (attachmentButton,
 // selectAttachmentOption, ComposerAttachmentUnavailableTooltip) and whitenoise-mac/whitenoise-mac/Views/ComposerAttachmentMenu.swift
-// The composer's +: a sheet of options on a phone, as the design draws it, and a menu on a desktop, as the Mac has. Where media
+// The composer's +: a drawer of options on a phone, as the redrawn m-attach and m-attach-more draw it (one row of four, the rest
+// behind More), and a menu on a desktop, as the Mac has, in the same order. Where media
 // cannot be sent it says so instead. Photos and Videos opens the phone's picker, Photos and Videos and Files the computer's
 // open panel in the app; elsewhere they open the web view's file field.
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
-import { Icon, IconButton, Menu, Sheet } from "../../../ui";
+import { Icon, IconButton, type IconName, Menu, Sheet } from "../../../ui";
 import "./attach.css";
-import { type AttachmentOption, attachButtonBehaviour, optionIcon, optionTitle, pickerAccept } from "./options";
+import { type AttachmentOption, attachButtonBehaviour, drawer, optionIcon, optionTitle, pickerAccept } from "./options";
 
 export interface AttachButtonProps {
   /** In the order they are offered. */
@@ -62,6 +63,36 @@ export function CameraButton({ onFiles }: { onFiles: (files: File[]) => void }) 
   );
 }
 
+/** One of the drawer's round buttons with its name under it. */
+function OptionButton({
+  id,
+  icon,
+  label,
+  autofocus = false,
+  onClick,
+}: {
+  id: string;
+  icon: IconName;
+  label: string;
+  autofocus?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="attach-option"
+      data-autofocus={autofocus || undefined}
+      data-testid={`attach-option-${id}`}
+      onClick={onClick}
+    >
+      <span className="attach-option-icon">
+        <Icon name={icon} size={26} />
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
 export function AttachButton({
   options,
   mediaEnabled,
@@ -73,7 +104,10 @@ export function AttachButton({
 }: AttachButtonProps) {
   const t = useT();
   const { columns } = useLayout();
-  const [sheet, setSheet] = useState(false);
+  // The drawer, and on it the main row or More's page.
+  const [sheet, setSheet] = useState<"closed" | "options" | "more">("closed");
+  const sheetBody = useRef<HTMLDivElement>(null);
+  const { row, more } = drawer(options);
   const [unavailable, setUnavailable] = useState(false);
   const inputs = useRef<Partial<Record<Picker, HTMLInputElement | null>>>({});
   const behaviour = attachButtonBehaviour({ mediaEnabled, hasVoiceDraft });
@@ -95,8 +129,23 @@ export function AttachButton({
     setUnavailable(false);
   }, [mediaEnabled]);
 
+  // A page of the drawer starts with its first option in focus; back from More, with More.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (sheet === "closed") {
+      firstPage.current = true;
+      return;
+    }
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    const target = sheet === "more" ? "button" : '[data-testid="attach-option-more"]';
+    sheetBody.current?.querySelector<HTMLElement>(target)?.focus();
+  }, [sheet]);
+
   const choose = (option: AttachmentOption) => {
-    setSheet(false);
+    setSheet("closed");
     // The system's picker needs the press itself, so it opens now; what other features open comes once the sheet is gone.
     if (option === "photosAndVideos" && onPickPhotos) onPickPhotos();
     else if ((option === "photosAndVideos" || option === "files") && onChooseFiles) onChooseFiles(option);
@@ -159,30 +208,35 @@ export function AttachButton({
           icon="plus"
           label={t("attach.add")}
           popup="dialog"
-          expanded={sheet}
+          expanded={sheet !== "closed"}
           disabled={behaviour === "disabled"}
           data-testid="attach-button"
-          onClick={() => setSheet(true)}
+          onClick={() => setSheet("options")}
         />
       )}
-      {sheet && (
-        <Sheet title={t("attach.add")} onClose={() => setSheet(false)} data-testid="attach-sheet">
-          <div className="attach-options">
-            {options.map((option, index) => (
-              <button
+      {sheet !== "closed" && (
+        <Sheet
+          // m-attach-more: More's page has Back, not Close.
+          title={sheet === "more" ? t("attach.more") : t("attach.add")}
+          onBack={sheet === "more" ? () => setSheet("options") : undefined}
+          closable={sheet !== "more"}
+          onClose={() => setSheet("closed")}
+          data-testid="attach-sheet"
+        >
+          <div ref={sheetBody} className="attach-options" data-page={sheet}>
+            {(sheet === "more" ? more : row).map((option, index) => (
+              <OptionButton
                 key={option}
-                type="button"
-                className="attach-option"
-                data-autofocus={index === 0 || undefined}
-                data-testid={`attach-option-${option}`}
+                id={option}
+                icon={optionIcon[option]}
+                label={t(optionTitle[option])}
+                autofocus={index === 0}
                 onClick={() => choose(option)}
-              >
-                <span className="attach-option-icon">
-                  <Icon name={optionIcon[option]} size={26} />
-                </span>
-                <span>{t(optionTitle[option])}</span>
-              </button>
+              />
             ))}
+            {sheet === "options" && more.length > 0 && (
+              <OptionButton id="more" icon="more" label={t("attach.more")} onClick={() => setSheet("more")} />
+            )}
           </div>
         </Sheet>
       )}

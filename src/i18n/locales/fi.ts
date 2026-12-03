@@ -120,6 +120,7 @@ export const fi: Translation = {
   "attach.cancelled": "Peruttu",
   "attach.dismiss": "Ohita",
   "attach.exceeds-batch-limit": "Nämä liitteet ovat liian suuria lähetettäviksi yhdessä.",
+  "attach.more": "Lisää",
   "attach.option-camera": "Kamera",
   "attach.option-contact": "Yhteystieto",
   "attach.option-custom-emoji": "Mukautetut emojit",

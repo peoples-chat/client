@@ -349,7 +349,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#1005** Privacy page as the board, also on a computer
   <br>frontend, S; needs #1001; priority 40
-- [ ] **#1006** Attach sheet as redrawn
+- [x] **#1006** Attach sheet as redrawn
   <br>frontend, S; needs #969; priority 34
 - [ ] **#1007** Share a contact
   <br>frontend, M; needs #1006; priority 35

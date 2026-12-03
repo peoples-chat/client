@@ -5,7 +5,14 @@ import { describe, expect, test } from "vitest";
 import { FAKE_UPLOAD_LIMITS as limits } from "../../../backend/fake/areas/media_write";
 import { admit, formattedLimit, sourceCap } from "./admission";
 import { nameOf } from "./model";
-import { attachButtonBehaviour, type AttachmentCapabilities, attachmentOptionOrder, availableOptions } from "./options";
+import {
+  attachButtonBehaviour,
+  type AttachmentCapabilities,
+  attachmentOptionOrder,
+  availableOptions,
+  drawer,
+  drawerSlots,
+} from "./options";
 import { rejectionName, rejectionText } from "./rejection";
 
 const MiB = 1024 * 1024;
@@ -13,34 +20,49 @@ const none: AttachmentCapabilities = {
   camera: false,
   photoLibrary: false,
   gifs: false,
-  stickers: false,
   customEmoji: false,
   location: false,
   contact: false,
   poll: false,
 };
+const all = Object.fromEntries(Object.keys(none).map((key) => [key, true])) as unknown as AttachmentCapabilities;
 
 describe("the options of +", () => {
-  test("keep iOS's order", () => {
+  test("keep the redrawn board's order: m-attach's row, then m-attach-more's; no stickers, which are the smiley's", () => {
     expect(attachmentOptionOrder).toEqual([
-      "camera",
       "photosAndVideos",
+      "camera",
       "files",
-      "gifs",
-      "stickers",
-      "customEmoji",
+      "poll",
       "location",
       "contact",
-      "poll",
+      "gifs",
+      "customEmoji",
     ]);
+    expect(attachmentOptionOrder).not.toContain("stickers");
   });
 
   test("always have files, and the rest only where they can be used", () => {
     expect(availableOptions(none)).toEqual(["files"]);
-    expect(availableOptions({ ...none, camera: true, photoLibrary: true })).toEqual(["camera", "photosAndVideos", "files"]);
-    expect(availableOptions({ ...none, poll: true, stickers: true })).toEqual(["files", "stickers", "poll"]);
-    const all = Object.fromEntries(Object.keys(none).map((key) => [key, true])) as unknown as AttachmentCapabilities;
+    expect(availableOptions({ ...none, camera: true, photoLibrary: true })).toEqual(["photosAndVideos", "camera", "files"]);
+    expect(availableOptions({ ...none, poll: true })).toEqual(["files", "poll"]);
     expect(availableOptions(all)).toEqual([...attachmentOptionOrder]);
+  });
+
+  test("the phone's drawer is one row of four: all of them when they fit, else the main three and More", () => {
+    // 5.2.30: what exists today, with Poll, in one row and no More.
+    const today = availableOptions({ ...none, camera: true, photoLibrary: true, poll: true });
+    expect(drawer(today)).toEqual({ row: ["photosAndVideos", "camera", "files", "poll"], more: [] });
+    expect(drawer(["files"])).toEqual({ row: ["files"], more: [] });
+    // m-attach and m-attach-more: Photos and videos, Camera, File, More; behind it Poll, Location, Contact and the rest.
+    expect(drawer(availableOptions(all))).toEqual({
+      row: ["photosAndVideos", "camera", "files"],
+      more: ["poll", "location", "contact", "gifs", "customEmoji"],
+    });
+    // Without a camera the row is shorter, and More holds the same.
+    const noCamera = availableOptions({ ...none, photoLibrary: true, poll: true, location: true, contact: true });
+    expect(drawer(noCamera)).toEqual({ row: ["photosAndVideos", "files"], more: ["poll", "location", "contact"] });
+    expect(drawerSlots).toBe(4);
   });
 
   test("+ says media is unavailable where it is, and does nothing while a voice note is staged", () => {

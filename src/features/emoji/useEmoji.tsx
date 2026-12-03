@@ -32,8 +32,6 @@ export interface Emoji {
   button: ReactNode;
   /** Under the composer while it is open. */
   tray: ReactNode;
-  /** For the Stickers of the menu of attachments: the tray, on its stickers. Undefined while no sticker can be sent. */
-  openStickers: (() => void) | undefined;
   /** For `useActing`'s `emojiPicker`. */
   emojiPicker: (picker: { onPick: (emoji: string) => void; onClose: () => void }) => ReactNode;
   /** For the bubbles' `parts`. */
@@ -93,7 +91,6 @@ export function useEmoji({ scopeId, accountIdHex, groupIdHex, composing, compose
         onBrowsePacks={() => setBrowsing(true)}
       />
     ),
-    openStickers: canSend ? () => setOpen("stickers") : undefined,
     emojiPicker: ({ onPick, onClose }) => <EmojiPickerSheet scopeId={scopeId} onPick={onPick} onClose={onClose} />,
     sticker: (row) =>
       row.sticker && <StickerMessage key={row.messageIdHex} scopeId={scopeId} sticker={row.sticker} mine={isMine(row, accountIdHex)} />,

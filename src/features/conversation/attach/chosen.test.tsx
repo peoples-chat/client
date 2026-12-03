@@ -44,7 +44,7 @@ describe("files from the computer's open panel", () => {
     const photos = (await chooseFiles(backend, "photosAndVideos")) ?? [];
     const files = (await chooseFiles(backend, "files")) ?? [];
     expect(dialog.opened).toEqual([
-      { kind: "photosAndVideos", filterName: "Photos and Videos" },
+      { kind: "photosAndVideos", filterName: "Photos and videos" },
       { kind: "files", filterName: "Files" },
     ]);
     const adding = attach.add([...photos, ...files], "picked");
@@ -154,7 +154,7 @@ describe("the + of the composer", () => {
     );
     const inputs = ["photosAndVideos", "files"].map((picker) => screen.getByTestId(`attach-input-${picker}`) as HTMLInputElement);
     const clicked = inputs.map((input) => vi.spyOn(input, "click"));
-    for (const name of ["Photos and Videos", "Files"]) {
+    for (const name of ["Photos and videos", "File"]) {
       act(() => fireEvent.click(screen.getByTestId("attach-button")));
       act(() => fireEvent.click(screen.getByText(name)));
     }
@@ -167,7 +167,7 @@ describe("the + of the composer", () => {
       </BackendProvider>,
     );
     act(() => fireEvent.click(screen.getByTestId("attach-button")));
-    act(() => fireEvent.click(screen.getByText("Files")));
+    act(() => fireEvent.click(screen.getByText("File")));
     expect(clicked[1]).toHaveBeenCalledTimes(1);
     expect(onChooseFiles).toHaveBeenCalledTimes(2);
   });

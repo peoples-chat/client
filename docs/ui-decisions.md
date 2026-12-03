@@ -87,7 +87,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 77 | Groups | Leave notices, hand-over, rejoin | In a card above the chat; design rows | 233 |
 | 78 | Groups | Quarantined Groups | Settings page for everyone | 233 |
 | 79 | Media | Auto-download on phones | Photos and audio download on any network | 234 |
-| 80 | Media | Attachment menu | Phone sheet, desktop menu, WN's options | 236 |
+| 80 | Media | Attachment menu | Design's drawer of four with More; desktop menu in its order | 236, 1006 |
 | 81 | Media | Upload progress, camera, preview | On tiles (Mac); system camera; no preview | 236 |
 | 82 | Media | File size limit | 50 MB (WN 512 MiB) | 236 |
 | 83 | Media | Pictures and video sent as they are | HEIC refused; video metadata kept | 235 |
@@ -725,11 +725,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #234 (question).
 
 ### 80. Attachment menu
-- **Built:** on phones the design's bottom sheet; on desktop the Mac's menu. Options, order and titles are White Noise's; "Add attachment" (White Noise). No row of recent photos (a web view cannot read the library). Polls, stickers and others appear when their features exist.
+- **Built:** on phones the redrawn drawer (#1006): one row of Photos and videos, Camera, File and More, the rest (Poll, then Location, Contact, GIFs, Custom Emoji when they exist) on More's page; when all fit in four, one row without More (5.2.30). On desktop the Mac's menu, in the same order. Which options appear when is White Noise's; their names are the design's; "Add attachment" (White Noise). Stickers only through the smiley. No row of recent photos (a web view cannot read the library).
 - **White Noise:** iOS a dropdown; Camera, Photos and Videos, Files, GIFs, Stickers, Custom Emoji, Location, Contact, Poll.
-- **Design:** sheet with recent photos; Photos, Camera, File, Contact, Location, Sticker; "Add an attachment" (`m-attach`).
-- **Question for Brian:** keep?
-- **Where:** #236, `menu-phone-light.png`, `menu-desktop-light.png`.
+- **Design:** drawer with recent photos; Photos and videos, Camera, File, More; More: Poll, Location, Contact, Sticker (`m-attach`, `m-attach-more`, redrawn 2026-12-02). "Add an attachment".
+- **Decided (Brian, 2026-12-02):** the design, as redrawn.
+- **Where:** #236, #1006 (`evidence/1006/drawer-phone-light.png`, `more-phone-light.png`, `menu-desktop-light.png`).
 
 ### 81. Upload progress, camera and preview
 - **Built:** upload progress on the tray's tiles (Mac); the composer empties when the message is in. A failed upload offers "Retry upload". Camera is the system camera. No preview screen before sending (no caption pager).

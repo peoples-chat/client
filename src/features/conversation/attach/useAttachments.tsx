@@ -91,7 +91,6 @@ export function useAttachments({
     camera: phone,
     photoLibrary: phone || openPanel,
     gifs: handlers.gifs !== undefined,
-    stickers: handlers.stickers !== undefined,
     customEmoji: handlers.customEmoji !== undefined,
     location: handlers.location !== undefined,
     contact: handlers.contact !== undefined,

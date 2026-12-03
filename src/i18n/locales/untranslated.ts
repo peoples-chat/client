@@ -50,6 +50,7 @@ export const untranslated: Missing = {
   "app.starting": "all",
   "attach.chooser-failed": "all",
   "attach.limit-reached": "all",
+  "attach.option-file": "all",
   "attach.pasted-image": "all",
   "attach.retry-upload": "all",
   "attach.take-photo": "all",

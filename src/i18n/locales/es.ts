@@ -121,6 +121,7 @@ export const es: Translation = {
   "attach.cancelled": "Cancelada",
   "attach.dismiss": "Descartar",
   "attach.exceeds-batch-limit": "Estos archivos adjuntos son demasiado grandes para enviarlos juntos.",
+  "attach.more": "Más",
   "attach.option-camera": "Cámara",
   "attach.option-contact": "Contacto",
   "attach.option-custom-emoji": "Emojis personalizados",

@@ -212,6 +212,8 @@ export const icons = {
     </>
   ),
   flag: p("M5 21V4h11l-1.5 4L16 12H5"),
+  /** m-attach-more's Poll. */
+  poll: p("M6 20V10M12 20V4M18 20v-7"),
   smartphone: (
     <>
       <rect x="7" y="2" width="10" height="20" rx="2.5" />

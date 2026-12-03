@@ -33,11 +33,12 @@
   text-align: center;
 }
 
+/* m-attach and m-attach-more: one row of four. */
 .attach-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 8px;
-  padding: 4px 20px 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 4px;
+  padding: 4px 16px 12px;
 }
 
 .attach-option {

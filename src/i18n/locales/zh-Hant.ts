@@ -121,6 +121,7 @@ export const zhHant: Translation = {
   "attach.cancelled": "已取消",
   "attach.dismiss": "關閉",
   "attach.exceeds-batch-limit": "這些附件過大，無法一起傳送。",
+  "attach.more": "更多",
   "attach.option-camera": "相機",
   "attach.option-contact": "聯絡人",
   "attach.option-custom-emoji": "自訂表情符號",

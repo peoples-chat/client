@@ -3,19 +3,20 @@
 // ComposerAttachmentCapabilities.swift, ComposerBar.swift (ComposerAttachmentButtonAppearance) and
 // whitenoise-mac/whitenoise-mac/Views/ComposerAttachmentMenu.swift (ComposerAttachmentOption)
 // What the composer's + offers, in the order it offers it. The whole decision is here, so it can be tested without a screen.
+// Which options are offered when is White Noise's; their order and the drawer of four with More are the redrawn m-attach and
+// m-attach-more (#1006). Stickers are not among them: they are the smiley's.
 import type { IconName } from "../../../ui";
 
-/** The destinations, in the order they are shown (iOS's declaration order). */
+/** The destinations, in the order they are shown: m-attach's row, then m-attach-more's. */
 export const attachmentOptionOrder = [
-  "camera",
   "photosAndVideos",
+  "camera",
   "files",
-  "gifs",
-  "stickers",
-  "customEmoji",
+  "poll",
   "location",
   "contact",
-  "poll",
+  "gifs",
+  "customEmoji",
 ] as const;
 
 export type AttachmentOption = (typeof attachmentOptionOrder)[number];
@@ -28,7 +29,6 @@ export interface AttachmentCapabilities {
   photoLibrary: boolean;
   /** A GIPHY key in this build, and the conversation can send. */
   gifs: boolean;
-  stickers: boolean;
   customEmoji: boolean;
   /** iOS offers them always; only where there is something to open. */
   location: boolean;
@@ -49,8 +49,6 @@ export function availableOptions(can: AttachmentCapabilities): AttachmentOption[
         return true;
       case "gifs":
         return can.gifs;
-      case "stickers":
-        return can.stickers;
       case "customEmoji":
         return can.customEmoji;
       case "location":
@@ -63,13 +61,30 @@ export function availableOptions(can: AttachmentCapabilities): AttachmentOption[
   });
 }
 
-/** Their titles, under `attach.option-…`. */
+/** The phone's drawer has room for one row of this many. */
+export const drawerSlots = 4;
+
+/** What m-attach's row always shows, where it is offered; the rest is behind More. */
+const mainOptions: readonly AttachmentOption[] = ["photosAndVideos", "camera", "files"];
+
+/**
+ * The phone's drawer (m-attach): one row. When everything offered fits in it, it is all there and More is left out, as the
+ * simplified board 5.2.30 draws it; else the row is the main options and More, and More opens the rest (m-attach-more).
+ */
+export function drawer(options: readonly AttachmentOption[]): { row: AttachmentOption[]; more: AttachmentOption[] } {
+  if (options.length <= drawerSlots) return { row: [...options], more: [] };
+  return {
+    row: options.filter((option) => mainOptions.includes(option)),
+    more: options.filter((option) => !mainOptions.includes(option)),
+  };
+}
+
+/** Their titles, under `attach.option-…`: the design's words. */
 export const optionTitle = {
   camera: "attach.option-camera",
   photosAndVideos: "attach.option-photos",
-  files: "attach.option-files",
+  files: "attach.option-file",
   gifs: "attach.option-gifs",
-  stickers: "attach.option-stickers",
   customEmoji: "attach.option-custom-emoji",
   location: "attach.option-location",
   contact: "attach.option-contact",
@@ -82,11 +97,10 @@ export const optionIcon: Record<AttachmentOption, IconName> = {
   photosAndVideos: "picture",
   files: "file",
   gifs: "play",
-  stickers: "sticker",
   customEmoji: "smile",
   location: "location",
   contact: "user",
-  poll: "sliders",
+  poll: "poll",
 };
 
 /**

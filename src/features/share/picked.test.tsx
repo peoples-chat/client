@@ -115,7 +115,7 @@ describe("the + of the composer", () => {
     const input = screen.getByTestId("attach-input-photosAndVideos") as HTMLInputElement;
     const clicked = vi.spyOn(input, "click");
     act(() => fireEvent.click(screen.getByTestId("attach-button")));
-    act(() => fireEvent.click(screen.getByText("Photos and Videos")));
+    act(() => fireEvent.click(screen.getByText("Photos and videos")));
     expect(onPickPhotos).toHaveBeenCalledTimes(1);
     expect(clicked).not.toHaveBeenCalled();
 
@@ -125,7 +125,7 @@ describe("the + of the composer", () => {
       </BackendProvider>,
     );
     act(() => fireEvent.click(screen.getByTestId("attach-button")));
-    act(() => fireEvent.click(screen.getByText("Photos and Videos")));
+    act(() => fireEvent.click(screen.getByText("Photos and videos")));
     expect(clicked).toHaveBeenCalledTimes(1);
     expect(onPickPhotos).toHaveBeenCalledTimes(1);
   });

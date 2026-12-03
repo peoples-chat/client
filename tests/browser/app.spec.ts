@@ -222,19 +222,21 @@ test.describe("a conversation in the app", () => {
     await page.getByTestId("attach-button").click();
     const option = (id: string) =>
       isDesktop(testInfo) ? page.getByRole("menuitem", { name: id }) : page.getByTestId("attach-sheet").getByRole("button", { name: id });
-    await expect(option("Files")).toBeVisible();
-    await expect(option("Stickers")).toBeVisible();
+    await expect(option("File")).toBeVisible();
     await expect(option("Poll")).toBeVisible();
+    // Stickers are the smiley's alone (#1006).
+    await expect(option("Stickers")).toHaveCount(0);
     await shotOfChat(page, "attach-menu", testInfo);
     await option("Poll").click();
     await expect(page.getByTestId("poll-composer")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("poll-composer")).toHaveCount(0);
 
-    // Stickers of the menu open the tray on its stickers; the button after the text opens it on the emoji.
-    await page.getByTestId("attach-button").click();
-    await option("Stickers").click();
+    // The smiley opens the tray on its emoji, with the stickers a tab away.
+    await page.getByTestId("emoji-button").click();
     await expect(page.getByTestId("composer-tray")).toBeVisible();
+    await expect(page.getByTestId("tray-tab-emoji")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("tray-tab-stickers").click();
     await expect(page.getByTestId("tray-tab-stickers")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("emoji-button").click();
     await expect(page.getByTestId("composer-tray")).toHaveCount(0);

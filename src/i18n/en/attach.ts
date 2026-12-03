@@ -11,13 +11,19 @@ export const attach = {
   dismiss: "Dismiss",
   "exceeds-batch-limit": "These attachments are too large to send together.",
   "limit-reached": { one: "You can send up to {count} attachment at once", other: "You can send up to {count} attachments at once" },
+  /** The phone's drawer: what opens the rest of the options (m-attach, m-attach-more). */
+  more: "More",
   "option-camera": "Camera",
   "option-contact": "Contact",
   "option-custom-emoji": "Custom Emoji",
+  /** The option (m-attach). */
+  "option-file": "File",
+  /** The title of the computer's open panel (White Noise's). */
   "option-files": "Files",
   "option-gifs": "GIFs",
   "option-location": "Location",
-  "option-photos": "Photos and Videos",
+  /** The option (m-attach) and the title of the computer's open panel. */
+  "option-photos": "Photos and videos",
   "option-poll": "Poll",
   "option-stickers": "Stickers",
   "pasted-image": "Pasted image",

@@ -75,10 +75,10 @@ async function withTwo(page: Page) {
   await expect(tiles(page)).toHaveCount(2);
 }
 
-test("+ offers what this device and conversation can do, in White Noise's order", async ({ page }, testInfo) => {
+test("+ offers what this device and conversation can do, in the redrawn board's order, and no stickers", async ({ page }, testInfo) => {
   await open(page, "&phone-media&others");
   await plus(page).click();
-  const names = ["Camera", "Photos and Videos", "Files", "Stickers", "Poll"];
+  const names = ["Photos and videos", "Camera", "File", "Poll"];
   if (isDesktop(testInfo)) {
     const menu = page.getByRole("menu", { name: "Add attachment" });
     await expect(menu.getByRole("menuitem")).toHaveText(names);
@@ -100,12 +100,12 @@ test("a desktop has files only, and + works from the keyboard", async ({ page },
   await plus(page).focus();
   await page.keyboard.press("Enter");
   if (isDesktop(testInfo)) {
-    await expect(page.getByRole("menuitem")).toHaveText(["Files"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["File"]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(plus(page)).toBeFocused();
   } else {
-    await expect(page.getByRole("dialog", { name: "Add attachment" }).locator(".attach-option")).toHaveText(["Files"]);
+    await expect(page.getByRole("dialog", { name: "Add attachment" }).locator(".attach-option")).toHaveText(["File"]);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }

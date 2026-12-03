@@ -149,9 +149,9 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     scopeId,
     groupIdHex,
     mediaEnabled,
-    // The + has the entries of the features that are there; the composer has one place before its text.
+    // The + has the entries of the features that are there; the composer has one place before its text. Stickers are the
+    // smiley's alone (#1006).
     handlers: {
-      ...(emoji.openStickers && { stickers: emoji.openStickers }),
       ...(polls.canCreate && { poll: polls.openComposer }),
     },
   });
