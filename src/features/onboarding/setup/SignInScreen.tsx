@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/ImportIdentityView.swift and
-// whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingSignInView.swift and OnboardingKeyField.swift
+// whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingSignInView.swift and OnboardingKeyField.swift; the scanner and the
+// password-protected copy: whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt
+// and whitenoise-ios/whitenoise-ios/Onboarding/PrivateKeyQRScanner.swift
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp, useSession } from "../../../app/context";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { hasCode } from "../../../backend/call";
 import { presentError, useT } from "../../../i18n";
-import { Button, ConfirmDialog, IconButton, LoadingState, TextField, toasts } from "../../../ui";
+import { Button, ConfirmDialog, IconButton, LoadingState, Sheet, TextField, toasts } from "../../../ui";
+import { usePhoneSystem } from "../../lock/phoneSystem";
+import { CodeScanner } from "../../lock/scanner/Scanner";
 import { useAccountSetup, useSignIn } from "../context";
 import { createRecovery, type RecoveryProfile } from "../relays/recovery";
 import { RecoveryIdentity, RecoveryScreen } from "../relays/RecoveryScreen";
 import type { IdentityAccount } from "../service";
 import { StepBack } from "../StepBack";
 import { AccountSetupScreen } from "./AccountSetupScreen";
-import { normalizedNsec, pastedKey } from "./nsec";
+import { normalizedNsec, pastedKey, protectedKey, readKey } from "./nsec";
 import { createPasteTracker } from "./sensitiveClipboard";
 import "./setup.css";
 import type { SignInQuestion } from "./signIn";
@@ -132,9 +136,20 @@ function KeyForm({
   const field = useRef<HTMLInputElement>(null);
   /** The field is disabled meanwhile; `busy` in the state comes too late for a second press. */
   const importing = useRef(false);
+  /** The password-protected copy that waits for its password. */
+  const [locked, setLocked] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  /** What a scan, a file or the back end said about the key; it goes with the next change. */
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  /** Scanning is for phones; a computer pastes or opens a file. */
+  const canScan = usePhoneSystem() !== null;
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const empty = key.trim() === "";
-  const valid = normalizedNsec(key) !== null;
+  const nsec = normalizedNsec(key);
+  const copy = nsec === null ? protectedKey(key) : null;
+  const valid = nsec !== null || copy !== null;
 
   const resolve = (goesOn: boolean) => {
     answer.current?.(goesOn);
@@ -161,6 +176,7 @@ function KeyForm({
     // Typed spaces are left to see; what was put in at once is a key that was copied with them.
     const value = next.length - key.length > 1 ? pastedKey(next) : next;
     setKey(value);
+    setKeyError(null);
     pastes.changed(value);
     if (value === "") setShown(false);
   };
@@ -170,7 +186,10 @@ function KeyForm({
     let text = "";
     try {
       text = pastedKey(await navigator.clipboard.readText());
-      if (text) setKey(text);
+      if (text) {
+        setKey(text);
+        setKeyError(null);
+      }
     } catch {
       // The system said no. The keyboard's way still works.
     }
@@ -178,8 +197,48 @@ function KeyForm({
     field.current?.focus();
   };
 
+  /** A protected copy asks for its password at once; a private key is only filled in, to be checked first (IdentityEntryForm). */
+  const take = (read: ReturnType<typeof readKey>, unreadable: string) => {
+    if (!read) {
+      setKeyError(unreadable);
+      return;
+    }
+    setKeyError(null);
+    if (read.kind === "nsec") {
+      setKey(read.text);
+      pastes.changed(read.text);
+      field.current?.focus();
+      return;
+    }
+    setKey("");
+    setShown(false);
+    setPasswordError(null);
+    setLocked(read.text);
+  };
+
+  const openFile = async (file: File | undefined) => {
+    if (!file) return;
+    // A key file holds one line; anything much longer is no key file.
+    if (file.size > 4096) {
+      take(null, t("onboarding.not-a-key-file"));
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setKeyError(t("onboarding.key-file-unreadable"));
+      return;
+    }
+    take(readKey(text), t("onboarding.not-a-key-file"));
+  };
+
   const submit = async () => {
     if (!valid || importing.current) return;
+    if (copy !== null) {
+      take({ kind: "protected", text: copy }, "");
+      return;
+    }
     importing.current = true;
     const taken = key;
     const clearPasted = pastes.consume(taken);
@@ -188,6 +247,41 @@ function KeyForm({
     setShown(false);
     setBusy(true);
     onImporting(true);
+    await runImport(taken, clearPasted);
+  };
+
+  /** Opens the protected copy with `password` in the back end, and signs in with what it holds. */
+  const unlock = async (password: string) => {
+    const protectedCopy = locked;
+    if (protectedCopy === null || password === "" || importing.current) return;
+    importing.current = true;
+    setPasswordError(null);
+    setBusy(true);
+    onImporting(true);
+    const opened = await backend.commands.openProtectedKey(protectedCopy, password).catch(() => null);
+    if (opened?.type === "opened") {
+      await runImport(opened.nsec, async () => {});
+      // Signed in, or back at the key to try again: the copy has done its part.
+      setLocked(null);
+      return;
+    }
+    importing.current = false;
+    setBusy(false);
+    onImporting(false);
+    if (opened === null) {
+      toasts.error({ title: t("onboarding.import-failed"), message: t("onboarding.key-invalid") });
+    } else if (opened.type === "wrongPassword") {
+      setPasswordError(t("onboarding.wrong-password"));
+    } else {
+      // Not one to open here: back to the key, to see what it is.
+      setLocked(null);
+      setKey(protectedCopy);
+      setKeyError(t(opened.type === "unsupported" ? "onboarding.key-unsupported" : "onboarding.key-invalid"));
+    }
+  };
+
+  /** Signs in with a private key. `importing` is set already. */
+  const runImport = async (taken: string, clearPasted: () => Promise<void>) => {
     const ask = (asked: SignInQuestion) =>
       new Promise<boolean>((resolveAnswer) => {
         answer.current = resolveAnswer;
@@ -214,6 +308,42 @@ function KeyForm({
       onImporting(false);
     }
   };
+
+  const confirm = question && (
+    <ConfirmDialog
+      title={t(question === "recover" ? "onboarding.recover-question" : "onboarding.unlinked-question")}
+      message={t(question === "recover" ? "onboarding.recover-message" : "onboarding.unlinked-message")}
+      action={{
+        label: t(question === "recover" ? "onboarding.recover-identity" : "onboarding.remove-and-sign-in"),
+        destructive: true,
+      }}
+      // It closes first, and only then is it confirmed.
+      onConfirm={() => resolve(true)}
+      onClose={() => {
+        setQuestion(null);
+        queueMicrotask(() => resolve(false));
+      }}
+      data-testid="import-question"
+    />
+  );
+
+  if (locked !== null) {
+    return (
+      <>
+        <PasswordStep
+          busy={busy}
+          error={passwordError}
+          onEdit={() => setPasswordError(null)}
+          onSubmit={(password) => void unlock(password)}
+          onBack={() => {
+            setLocked(null);
+            setPasswordError(null);
+          }}
+        />
+        {confirm}
+      </>
+    );
+  }
 
   return (
     <div className="onboarding onboarding-form" data-testid="sign-in-screen">
@@ -244,8 +374,10 @@ function KeyForm({
               kind={shown ? "text" : "secure"}
               value={key}
               onChange={change}
-              helper={empty || valid ? t("onboarding.key-hint") : undefined}
-              error={empty || valid ? undefined : t("onboarding.key-invalid")}
+              helper={
+                keyError ? undefined : copy !== null ? t("onboarding.protected-key-hint") : empty || valid ? t("onboarding.key-hint") : undefined
+              }
+              error={keyError ?? (empty || valid ? undefined : t("onboarding.key-invalid"))}
               disabled={busy}
               enterKeyHint="go"
               onSubmit={() => void submit()}
@@ -284,6 +416,45 @@ function KeyForm({
               }
               data-testid="key"
             />
+            <div className="sign-in-sources">
+              {canScan && (
+                <Button
+                  icon="qr-code"
+                  emphasis="secondary"
+                  size="standard"
+                  disabled={busy}
+                  onClick={() => setScanning(true)}
+                  data-testid="key-scan"
+                >
+                  {t("lock.scan")}
+                </Button>
+              )}
+              <Button
+                icon="file"
+                emphasis="secondary"
+                size="standard"
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+                data-testid="key-file"
+              >
+                {t("onboarding.open-key-file")}
+              </Button>
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".txt,text/plain"
+                hidden
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => {
+                  const chosen = event.currentTarget.files?.[0];
+                  // The same file can be chosen again.
+                  event.currentTarget.value = "";
+                  void openFile(chosen);
+                }}
+                data-testid="key-file-input"
+              />
+            </div>
           </main>
           <footer className="profile-footer">
             <Button type="submit" loading={busy} disabled={!busy && !valid} data-testid="submit-key">
@@ -295,23 +466,112 @@ function KeyForm({
           </footer>
         </form>
       </div>
-      {question && (
-        <ConfirmDialog
-          title={t(question === "recover" ? "onboarding.recover-question" : "onboarding.unlinked-question")}
-          message={t(question === "recover" ? "onboarding.recover-message" : "onboarding.unlinked-message")}
-          action={{
-            label: t(question === "recover" ? "onboarding.recover-identity" : "onboarding.remove-and-sign-in"),
-            destructive: true,
-          }}
-          // It closes first, and only then is it confirmed.
-          onConfirm={() => resolve(true)}
-          onClose={() => {
-            setQuestion(null);
-            queueMicrotask(() => resolve(false));
-          }}
-          data-testid="import-question"
-        />
+      {scanning && (
+        <Sheet title={t("lock.scan")} onClose={() => setScanning(false)} data-testid="key-scanner">
+          <CodeScanner
+            validate={(payload) => readKey(payload) !== null}
+            onScan={(payload) => {
+              setScanning(false);
+              take(readKey(payload), t("onboarding.not-a-key-code"));
+            }}
+            hint={t("onboarding.scan-key-hint")}
+            invalidHint={t("onboarding.not-a-key-code")}
+          />
+        </Sheet>
       )}
+      {confirm}
+    </div>
+  );
+}
+
+/** The password of a protected copy. It is let go of as soon as it is sent, and never shown unless asked. */
+function PasswordStep({
+  busy,
+  error,
+  onEdit,
+  onSubmit,
+  onBack,
+}: {
+  busy: boolean;
+  error: string | null;
+  onEdit: () => void;
+  onSubmit: (password: string) => void;
+  onBack: () => void;
+}) {
+  const t = useT();
+  const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const empty = password === "";
+
+  // At first, and after a password that did not open it.
+  useEffect(() => {
+    if (!busy) field.current?.focus();
+  }, [busy]);
+
+  const submit = () => {
+    if (empty || busy) return;
+    const sent = password;
+    setPassword("");
+    setShown(false);
+    onSubmit(sent);
+  };
+
+  return (
+    <div className="onboarding onboarding-form" data-testid="key-password-step">
+      <div className="onboarding-panel">
+        <header className="onboarding-header">
+          <StepBack disabled={busy} onClick={onBack} />
+          <h1>{t("onboarding.key-password-title")}</h1>
+        </header>
+        <form
+          className="profile-form"
+          aria-label={t("onboarding.key-password-title")}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <main className="profile-fields">
+            <p className="sign-in-intro">{t("onboarding.key-password-text")}</p>
+            <TextField
+              ref={field as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
+              label={t("onboarding.key-password")}
+              kind={shown ? "text" : "secure"}
+              value={password}
+              onChange={(value) => {
+                setPassword(value);
+                if (error) onEdit();
+              }}
+              error={error ?? undefined}
+              disabled={busy}
+              enterKeyHint="go"
+              autoComplete="current-password"
+              onSubmit={submit}
+              trailing={
+                !empty && (
+                  <IconButton
+                    icon="eye"
+                    size={20}
+                    label={t(shown ? "onboarding.hide-password" : "onboarding.show-password")}
+                    onClick={() => setShown(!shown)}
+                    data-testid="key-password-reveal"
+                  />
+                )
+              }
+              data-testid="key-password"
+            />
+          </main>
+          <footer className="profile-footer">
+            <Button type="submit" loading={busy} disabled={!busy && empty} data-testid="submit-password">
+              {t(busy ? "onboarding.signing-in" : "onboarding.sign-in")}
+            </Button>
+            <p className="ui-visually-hidden" role="status">
+              {busy ? t("onboarding.opening-key") : ""}
+            </p>
+          </footer>
+        </form>
+      </div>
     </div>
   );
 }

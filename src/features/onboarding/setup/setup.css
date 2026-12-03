@@ -1,5 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* The setup check, which the design does not draw: with the form and the cards of m-profile-create and m-welcome-back. */
+
+/* Welcome back: other ways to bring the key than typing it. */
+.sign-in-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sign-in-intro {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
 .setup-bar-title {
   flex: 1;
   min-width: 0;

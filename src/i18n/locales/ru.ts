@@ -1123,6 +1123,8 @@ export const ru: Translation = {
   "onboarding.key-invalid": "Этот приватный ключ недействителен. Проверьте его и повторите попытку.",
   "onboarding.show-key": "Показать закрытый ключ",
   "onboarding.hide-key": "Скрыть закрытый ключ",
+  "onboarding.not-a-key-code": "Этот QR-код не содержит приватного ключа.",
+  "onboarding.key-password": "Пароль",
   "onboarding.sign-in": "Войти",
   "onboarding.signing-in": "Выполняется вход",
   "onboarding.import-failed": "Импорт не удался",

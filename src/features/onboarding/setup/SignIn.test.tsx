@@ -12,10 +12,15 @@ import {
   createFakeBackend,
   type FakeBackend,
   fakeAccount,
+  fakeCostlyKey,
+  fakeKeyPassword,
   fakeOnboarding,
   fakeOnboardingProposal,
   fakeOnboardingStep,
+  fakeOpenedKey,
   fakePeople,
+  fakePhone,
+  fakeProtectedKey,
   ok,
 } from "../../../backend/fake";
 import { toasts } from "../../../ui";
@@ -956,5 +961,183 @@ describe("a relay step", () => {
     const text = await callout();
     expect(text).toContain("paid.example requires payment.");
     expect(text).toContain("Add peoples.chat’s default relays to your relay list to continue.");
+  });
+});
+
+describe("the password-protected copy of a key (#1010)", () => {
+  const passwordField = () => screen.getByTestId<HTMLInputElement>("key-password");
+  const typePassword = (value: string) => fireEvent.change(passwordField(), { target: { value } });
+  const keyFile = (text: string, name = "peoples.chat account key.txt") => {
+    const file = new File([text], name, { type: "text/plain" });
+    fireEvent.change(screen.getByTestId("key-file-input"), { target: { files: [file] } });
+  };
+  const asPhone = (camera: "denied" | "notDetermined" = "notDetermined") => {
+    backend = createFakeBackend({}, { phone: fakePhone({ system: "android", camera }) });
+    backend.setAccounts([]);
+    signIn = createSignIn({ backend });
+  };
+
+  it("is taken in the key's field, and asks for its password before anything is opened", async () => {
+    await openForm();
+    type(` ${fakeProtectedKey.slice(0, 80)}\n${fakeProtectedKey.slice(80)} `);
+    expect(field().value).toBe(fakeProtectedKey);
+    expect(screen.getByText("Protected with a password. You enter it next.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await press("submit-key");
+    await screen.findByTestId("key-password-step");
+    expect(title()).toBe("Enter the password");
+    expect(document.activeElement).toBe(passwordField());
+    expect(passwordField().type).toBe("password");
+    expect(button("submit-password").disabled).toBe(true);
+    expect(backend.calls("openProtectedKey")).toEqual([]);
+    expect(backend.calls("beginOnboarding")).toEqual([]);
+  });
+
+  it("stays at the password when it is wrong, and signs in with the right one", async () => {
+    await openForm();
+    type(fakeProtectedKey);
+    await press("submit-key");
+    await screen.findByTestId("key-password-step");
+    typePassword("not the password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(passwordField().type).toBe("text");
+    await press("submit-password");
+    expect((await screen.findByRole("alert")).textContent).toBe("That password doesn’t open this key. Check it and try again.");
+    // The password is let go of: the field is empty, hidden again, and nothing went to the key's import.
+    expect(passwordField().value).toBe("");
+    expect(passwordField().type).toBe("password");
+    expect(backend.calls("beginOnboarding")).toEqual([]);
+    typePassword("x");
+    expect(screen.queryByRole("alert")).toBeNull();
+    typePassword(fakeKeyPassword);
+    await press("submit-password");
+    await screen.findByTestId("account-setup");
+    expect(backend.calls("openProtectedKey")).toEqual([
+      [fakeProtectedKey, "not the password"],
+      [fakeProtectedKey, fakeKeyPassword],
+    ]);
+    expect(backend.calls("beginOnboarding")).toEqual([[fakeOpenedKey]]);
+    // Neither the key nor the password went to a toast.
+    expect(document.body.textContent).not.toContain(fakeKeyPassword);
+    expect(document.body.textContent).not.toContain(fakeOpenedKey);
+  });
+
+  it("is busy once while it opens", async () => {
+    await openForm();
+    type(fakeProtectedKey);
+    await press("submit-key");
+    await screen.findByTestId("key-password-step");
+    const gate = backend.hold("openProtectedKey");
+    typePassword(fakeKeyPassword);
+    const form = passwordField().closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(passwordField().disabled).toBe(true);
+    expect(button("onboarding-back").disabled).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("Opening Key");
+    gate.release();
+    await screen.findByTestId("account-setup");
+    expect(backend.calls("openProtectedKey")).toHaveLength(1);
+  });
+
+  it("goes back to the key from the password", async () => {
+    await openForm();
+    type(fakeProtectedKey);
+    await press("submit-key");
+    await press("onboarding-back");
+    expect(await screen.findByTestId("sign-in-screen")).toBeTruthy();
+    expect(title()).toBe("Welcome back");
+  });
+
+  it("goes back to the key when the back end finds no key in it, or one it cannot open here", async () => {
+    for (const [answer, message] of [
+      [{ type: "notAKey" }, "That private key isn't valid. Check it and try again."],
+      [{ type: "unsupported" }, "This protected key can’t be opened on this device. Use the private key itself."],
+    ] as const) {
+      cleanup();
+      backend = createFakeBackend({ openProtectedKey: async () => answer });
+      backend.setAccounts([]);
+      signIn = createSignIn({ backend });
+      await openForm();
+      type(fakeProtectedKey);
+      await press("submit-key");
+      await screen.findByTestId("key-password-step");
+      typePassword("a password");
+      await press("submit-password");
+      await screen.findByTestId("sign-in-screen");
+      expect(screen.getByRole("alert").textContent).toBe(message);
+      expect(field().value).toBe(fakeProtectedKey);
+      expect(backend.calls("beginOnboarding")).toEqual([]);
+      // The next change leaves the message.
+      type(exampleNsec);
+      expect(screen.queryByRole("alert")).toBeNull();
+    }
+  });
+
+  it("the fake's copy that asks too much of the device is not opened", async () => {
+    await openForm();
+    type(fakeCostlyKey);
+    await press("submit-key");
+    await screen.findByTestId("key-password-step");
+    typePassword(fakeKeyPassword);
+    await press("submit-password");
+    await screen.findByTestId("sign-in-screen");
+    expect(screen.getByRole("alert").textContent).toBe("This protected key can’t be opened on this device. Use the private key itself.");
+  });
+
+  it("is opened as a file: a protected copy asks for its password, a key fills the field, anything else says so", async () => {
+    await openForm();
+    expect(screen.getByTestId("key-file").textContent).toBe("Open a file");
+    keyFile("hello\n");
+    expect((await screen.findByRole("alert")).textContent).toBe("This file doesn't contain a private key.");
+    keyFile("x".repeat(5000));
+    await screen.findByRole("alert");
+    keyFile(`${exampleNsec}\n`);
+    await waitFor(() => expect(field().value).toBe(exampleNsec));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(backend.calls("beginOnboarding")).toEqual([]);
+    type("");
+    keyFile(`${fakeProtectedKey}\n`);
+    await screen.findByTestId("key-password-step");
+    typePassword(fakeKeyPassword);
+    await press("submit-password");
+    await screen.findByTestId("account-setup");
+    expect(backend.calls("openProtectedKey")).toEqual([[fakeProtectedKey, fakeKeyPassword]]);
+  });
+
+  it("says so when a file cannot be read", async () => {
+    await openForm();
+    const file = new File(["x"], "key.txt", { type: "text/plain" });
+    Object.defineProperty(file, "text", { value: () => Promise.reject(new Error("gone")) });
+    fireEvent.change(screen.getByTestId("key-file-input"), { target: { files: [file] } });
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn’t open the file. Try again.");
+  });
+
+  it("is scanned on a phone, and a computer pastes or opens a file", async () => {
+    await openForm();
+    await screen.findByTestId("key-file");
+    await act(async () => {});
+    expect(screen.queryByTestId("key-scan")).toBeNull();
+    expect(screen.getByTestId("key-paste")).toBeTruthy();
+
+    cleanup();
+    asPhone();
+    await openForm();
+    expect((await screen.findByTestId("key-scan")).textContent).toBe("Scan a QR code");
+    expect(screen.getByTestId("key-paste")).toBeTruthy();
+    expect(screen.getByTestId("key-file")).toBeTruthy();
+  });
+
+  it("tells why the camera cannot scan when it was refused, and closes again", async () => {
+    asPhone("denied");
+    await openForm();
+    await press("key-scan");
+    const sheet = await screen.findByTestId("key-scanner");
+    expect(within(sheet).getByTestId("scanner-denied").textContent).toContain(
+      "Camera access denied. Enable it in Settings to scan QR codes.",
+    );
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("key-scanner")).toBeNull());
+    expect(screen.getByTestId("sign-in-screen")).toBeTruthy();
   });
 });

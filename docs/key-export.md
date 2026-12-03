@@ -10,6 +10,7 @@ Settings → Account → Export account key (board 1.8.4, `m-key-export`), and t
 | `src-tauri/src/key_export/` | The file (`file.rs`), the clipboard (`clipboard.rs`), and the commands' work (`mod.rs`) |
 | `src-tauri/src/commands/key_export.rs` | `saveAccountKey`, `copySecretText` |
 | `plugins/phone` | `copySecret`: the phone's clipboard |
+| `src-tauri/src/onboarding/protected_key.rs` | `openProtectedKey`: the protected copy opened at sign-in (#1010) |
 
 ## The export
 
@@ -30,6 +31,26 @@ Settings → Account → Export account key (board 1.8.4, `m-key-export`), and t
 - **Show as a QR code**: the protected copy as a code of 53 modules (version 9), black on white in both themes, with its text
   and a copy button below. Only the protected copy has a code (#1010 scans it at sign-in).
 - The password is emptied however an action ends; the copy shown is let go of when its sheet closes.
+
+## Signing in with the protected copy (#1010)
+
+Welcome back (`src/features/onboarding/setup/SignInScreen.tsx`) takes the protected copy as well as a plain key, so a new
+device gets the key without typing it, and then goes on to the setup and the emoji device link as with a plain key.
+
+- **Paste** it in the key's field (the paste button or the keyboard), **Open a file** (the file Save as a file wrote: at most
+  4 KB of text, read in the page), or, on a phone, **Scan a QR code** (the code Show as a QR code shows; the scanner of
+  `src/features/lock/scanner/`, with its camera states). Spaces, line breaks, upper case and `nostr:` in front do not matter.
+  A scanned or opened plain key only fills the field, as White Noise's `IdentityEntryForm.kt`; a protected copy goes to its
+  password at once.
+- **The password step** sends the copy and the password to `openProtectedKey(text, password)`
+  (`src-tauri/src/onboarding/protected_key.rs`), which opens it with NIP-49 off the async workers and answers `opened` with the
+  `nsec`, `wrongPassword`, `notAKey` or `unsupported` (scrypt's `LOG_N` above 18, about 256 MB; MDK's own copies use 18). The
+  page then signs in with the `nsec` through `beginOnboarding`, as a typed key.
+- A wrong password stays on the step with an empty field. A copy that is no key, or cannot be opened here, goes back to the
+  key's field with the reason. The password is emptied as soon as it is sent; neither it nor the key is logged, kept, put in
+  the address or in a toast, and the outcome's `Debug` hides the key.
+- Shape only in the page (`protectedKey` in `nsec.ts`, as White Noise's `IdentityEntryInput.kt`): `ncryptsec1` and 50 to 300
+  of bech32's letters. The back end decides.
 
 ## The clipboard
 

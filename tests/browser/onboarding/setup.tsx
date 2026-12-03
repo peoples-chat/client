@@ -4,11 +4,13 @@
 //   ?broken=2&out=1         two profiles' setups cannot be read, and one profile is signed out
 //   ?hold=advanceOnboarding the command never answers
 //   ?fail=beginOnboarding:AccountSetupRecoveryRequired the next call answers with that error
+//   ?phone=android&camera=denied an Android phone (or `ios`), and what its system says about the camera
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import type {
+  CameraAccess,
   CommandError,
   CommandName,
   FallibleCommandName,
@@ -25,6 +27,7 @@ import {
   fakeOnboardingProposal,
   fakeOnboardingStep,
   fakePeople,
+  fakePhone,
   ok,
 } from "../../../src/backend/fake";
 import { SignInProvider, SignUpProvider } from "../../../src/features/onboarding/context";
@@ -219,7 +222,10 @@ const setups: Record<string, OnboardingSnapshot> = {
 const name = params.get("setup");
 const setup = name === null ? null : setups[name];
 if (setup === undefined) throw new Error(`There is no setup ${name}`);
-const backend = createFakeBackend(name === "stalled" && setup ? { advanceOnboarding: async () => ok(setup) } : {});
+const phone = params.has("phone")
+  ? fakePhone({ system: params.get("phone") === "ios" ? "ios" : "android", camera: (params.get("camera") ?? "notDetermined") as CameraAccess })
+  : null;
+const backend = createFakeBackend(name === "stalled" && setup ? { advanceOnboarding: async () => ok(setup) } : {}, { phone });
 backend.setAccounts(setup ? [account] : []);
 const brokenCount = Number(params.get("broken") ?? 0);
 const outCount = Number(params.get("out") ?? 0);

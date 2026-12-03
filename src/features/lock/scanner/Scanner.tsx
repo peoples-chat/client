@@ -55,15 +55,6 @@ export function ScannerSheet({ onClose, onLeft }: { onClose: () => void; onLeft:
   const t = useT();
   const { items, section, pendingChat } = useNavigation();
   const [profile, setProfile] = useState<string | null>(null);
-  const [failure, setFailure] = useState<CameraFailure | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  // Not while a system alert or the app switcher is over the app.
-  const [active, setActive] = useState(true);
-  useBackendEvent("scenePhaseChanged", ({ change }) => {
-    setActive(change.phase === "active");
-    // The camera can have been allowed in the system's settings meanwhile.
-    if (change.phase === "active") setFailure(null);
-  });
 
   // The profile led to a chat.
   const place = `${section}/${items.chats}/${pendingChat?.groupIdHex ?? ""}`;
@@ -78,49 +69,78 @@ export function ScannerSheet({ onClose, onLeft }: { onClose: () => void; onLeft:
 
   return (
     <Sheet title={t("lock.scan")} onClose={onClose} data-testid="scanner">
-      {failure ? (
-        <Unavailable
-          failure={failure}
-          onRetry={() => {
-            setFailure(null);
-            setAttempt((count) => count + 1);
-          }}
-        />
-      ) : active ? (
-        <Camera key={attempt} paused={profile !== null} onProfile={setProfile} onFailure={setFailure} />
-      ) : (
-        <div className="scanner" />
-      )}
+      <CodeScanner
+        paused={profile !== null}
+        validate={(payload) => scannedProfile(payload) !== null}
+        onScan={(payload) => setProfile(scannedProfile(payload))}
+        hint={t("lock.scan-hint")}
+        invalidHint={t("lock.not-a-profile")}
+      />
       {profile !== null && <ProfileSheet npub={profile} onClose={() => setProfile(null)} />}
     </Sheet>
   );
 }
 
+export interface CodeScannerProps {
+  /** While something that was scanned is shown. */
+  paused?: boolean;
+  /** Whether a code is one this scanner is for. */
+  validate: (payload: string) => boolean;
+  /** A code that `validate` took. */
+  onScan: (payload: string) => void;
+  hint: string;
+  /** Shown while another code is in front of the camera. */
+  invalidHint: string;
+}
+
+/** The camera and what it reads, or why there is none: the inside of a scanner's sheet. */
+export function CodeScanner(props: CodeScannerProps) {
+  const [failure, setFailure] = useState<CameraFailure | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Not while a system alert or the app switcher is over the app.
+  const [active, setActive] = useState(true);
+  useBackendEvent("scenePhaseChanged", ({ change }) => {
+    setActive(change.phase === "active");
+    // The camera can have been allowed in the system's settings meanwhile.
+    if (change.phase === "active") setFailure(null);
+  });
+  if (failure) {
+    return (
+      <Unavailable
+        failure={failure}
+        onRetry={() => {
+          setFailure(null);
+          setAttempt((count) => count + 1);
+        }}
+      />
+    );
+  }
+  return active ? <Camera key={attempt} {...props} onFailure={setFailure} /> : <div className="scanner" />;
+}
+
 function Camera({
-  paused,
-  onProfile,
+  paused = false,
+  validate,
+  onScan,
+  hint,
+  invalidHint,
   onFailure,
-}: {
-  paused: boolean;
-  onProfile: (npub: string) => void;
-  onFailure: (failure: CameraFailure) => void;
-}) {
+}: CodeScannerProps & { onFailure: (failure: CameraFailure) => void }) {
   const t = useT();
   const { commands } = useBackend();
   const video = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const latest = useRef({ onProfile, onFailure });
+  const latest = useRef({ validate, onScan, onFailure });
   useEffect(() => {
-    latest.current = { onProfile, onFailure };
+    latest.current = { validate, onScan, onFailure };
   });
   const [reader] = useState(() =>
     createReader({
-      validate: (payload) => scannedProfile(payload) !== null,
+      validate: (payload) => latest.current.validate(payload),
       onScan: (payload) => {
         setInvalid(false);
-        const npub = scannedProfile(payload);
-        if (npub !== null) latest.current.onProfile(npub);
+        latest.current.onScan(payload);
       },
       onInvalid: () => setInvalid(true),
       onInvalidCleared: () => setInvalid(false),
@@ -175,7 +195,7 @@ function Camera({
           </svg>
           <div className="scanner-hint" role="status" data-testid="scanner-hint">
             <Icon name="qr-code" size={20} />
-            <span>{t(invalid ? "lock.not-a-profile" : "lock.scan-hint")}</span>
+            <span>{invalid ? invalidHint : hint}</span>
           </div>
         </>
       ) : (

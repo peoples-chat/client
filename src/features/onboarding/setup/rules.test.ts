@@ -7,7 +7,7 @@ import { fakeOnboarding, fakeOnboardingProposal, fakeOnboardingStep, fakePeople 
 import type { SetupState } from "./accountSetup";
 import { accountRelays, inboxRelays } from "./defaultRelays";
 import { exampleNsec } from "./fakeSource";
-import { normalizedNsec, pastedKey } from "./nsec";
+import { normalizedNsec, pastedKey, protectedKey, readKey } from "./nsec";
 import { profilePlan, profileToSave } from "./plans";
 import {
   checkFailures,
@@ -87,6 +87,36 @@ describe("a private key", () => {
 
   it("is put together again when it was copied over several lines", () => {
     expect(pastedKey(` nsec1vl029mgpsp\n  ${exampleNsec.slice(15)} `)).toBe(exampleNsec);
+  });
+});
+
+describe("a password-protected copy of a key (#1010)", () => {
+  /** NIP-49's example. */
+  const copy =
+    "ncryptsec1qgg9947rlpvqu76pj5ecreduf9jxhselq2nae2kghhvd5g7dgjtcxfqtd67p9m0w57lspw8gsq6yphnm8623nsl8xn9j4jdzz84zm3frztj3z7s35vpzmqf6ksu8r89qk5z2zxfmu5gv8th8wclt0h4p";
+
+  it("is an ncryptsec of NIP-49's letters, wrapped, in either case, also after nostr:", () => {
+    expect(protectedKey(copy)).toBe(copy);
+    expect(protectedKey(`  ${copy.slice(0, 70)}\n${copy.slice(70)}\n`)).toBe(copy);
+    expect(protectedKey(copy.toUpperCase())).toBe(copy);
+    expect(protectedKey(`nostr:${copy}`)).toBe(copy);
+  });
+
+  it("is nothing else: whether it opens is the back end's to say", () => {
+    const mixed = copy.replace("qgg9", "QGG9");
+    const others = ["", "ncryptsec1", `ncryptsec1${"q".repeat(49)}`, `ncryptsec1${"q".repeat(301)}`, copy.replace("qgg", "qbg")];
+    for (const raw of [...others, mixed, exampleNsec, fakePeople[0]?.npub ?? "", "https://example.com/menu", "x".repeat(5000)]) {
+      expect(protectedKey(raw), raw).toBeNull();
+    }
+  });
+
+  it("is told from a private key in what a code or a file holds", () => {
+    expect(readKey(`${exampleNsec}\n`)).toEqual({ kind: "nsec", text: exampleNsec });
+    expect(readKey(`nostr:${exampleNsec}`)).toEqual({ kind: "nsec", text: exampleNsec });
+    expect(readKey(`${copy}\n`)).toEqual({ kind: "protected", text: copy });
+    for (const other of [fakePeople[0]?.npub ?? "", `marmot://profile/${fakePeople[0]?.npub}`, "hello", ""]) {
+      expect(readKey(other), other).toBeNull();
+    }
   });
 });
 

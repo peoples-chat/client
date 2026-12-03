@@ -675,6 +675,11 @@ export const commands = {
 	 */
 	pastedKeyGeneration: (options?: InvokeOptions) => __TAURI_INVOKE<number | null>("pasted_key_generation", undefined, options),
 	/**
+	 *  Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
+	 *  the copy, the password nor the key is logged or kept.
+	 */
+	openProtectedKey: (text: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<ProtectedKeyOutcome>("open_protected_key", { text, password }, options),
+	/**
 	 *  Takes a pasted private key off the clipboard once it was used, when the clipboard has not changed since the paste
 	 *  (`SensitiveClipboard.clear(matching:)`). True when it was cleared.
 	 */
@@ -5434,6 +5439,20 @@ export type PresentedChatRow_Serialize = {
 	presentation: ConversationPresentation_Serialize,
 	avatarAsset: AvatarAsset_Serialize | null,
 };
+
+/**  What became of a protected copy and its password. */
+export type ProtectedKeyOutcome = 
+/**  The password opened it: the private key (`nsec1…`), to sign in with at once. */
+{ type: "opened"; nsec: string } | 
+/**  The password does not open it. The copy itself is fine. */
+{ type: "wrongPassword" } | 
+/**  The text is no protected copy of a key. */
+{ type: "notAKey" } | 
+/**
+ *  A protected copy, made with more work than this device does for it (NIP-49's `LOG_N` above
+ *  [`EncryptedSecretKey::MAX_LOG_N`]).
+ */
+{ type: "unsupported" };
 
 export type ProtocolProfile = "legacy" | "current";
 

@@ -244,6 +244,7 @@ export type {
   PollVote,
   PollVotePage,
   PresentedChatRow_Serialize as PresentedChatRow,
+  ProtectedKeyOutcome,
   ChatNotifyMode,
   ChatNotifyState_Serialize as ChatNotifyState,
   NotificationFocus_Serialize as NotificationFocus,

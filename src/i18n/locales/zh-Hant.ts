@@ -1123,6 +1123,8 @@ export const zhHant: Translation = {
   "onboarding.key-invalid": "此私鑰無效。請檢查後再試一次。",
   "onboarding.show-key": "顯示私鑰",
   "onboarding.hide-key": "隱藏私鑰",
+  "onboarding.not-a-key-code": "此 QR 碼不包含私鑰。",
+  "onboarding.key-password": "密碼",
   "onboarding.sign-in": "登入",
   "onboarding.signing-in": "正在登入",
   "onboarding.import-failed": "導入失敗",

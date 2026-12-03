@@ -318,7 +318,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #1006; priority 61
 - [ ] **#1008** Share a location
   <br>mobile, M; needs #1006; priority 62
-- [ ] **#1010** Sign in on a new device by scanning the key's QR code
+- [x] **#1010** Sign in on a new device by scanning the key's QR code
   <br>frontend, M; needs #976; priority 20
 
 ## Calls

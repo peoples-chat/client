@@ -1123,6 +1123,8 @@ export const es: Translation = {
   "onboarding.key-invalid": "Esa llave privada no es válida. Revísala e inténtalo de nuevo.",
   "onboarding.show-key": "Mostrar clave privada",
   "onboarding.hide-key": "Ocultar clave privada",
+  "onboarding.not-a-key-code": "Este código QR no contiene una clave privada.",
+  "onboarding.key-password": "Contraseña",
   "onboarding.sign-in": "Iniciar sesión",
   "onboarding.signing-in": "Iniciando sesión",
   "onboarding.import-failed": "Importación fallida",

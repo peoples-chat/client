@@ -63,6 +63,7 @@ export const shared: Shared = {
   "notificationText.sticker": ["de","es","it"],
   "notificationText.gif": ["fr","pt"],
   "onboarding.name": ["de"],
+  "onboarding.key-password": ["it"],
   "people.conversation": ["fr"],
   "polls.option": ["de","fr"],
   "polls.options": ["fr"],

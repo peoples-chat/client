@@ -1123,6 +1123,8 @@ export const zhHans: Translation = {
   "onboarding.key-invalid": "该私钥无效。请检查后重试。",
   "onboarding.show-key": "显示私钥",
   "onboarding.hide-key": "隐藏私钥",
+  "onboarding.not-a-key-code": "此二维码不包含私钥。",
+  "onboarding.key-password": "密码",
   "onboarding.sign-in": "登录",
   "onboarding.signing-in": "正在登录",
   "onboarding.import-failed": "导入失败",

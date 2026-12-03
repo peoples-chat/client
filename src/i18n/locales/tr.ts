@@ -1103,6 +1103,8 @@ export const tr: Translation = {
   "onboarding.key-invalid": "Bu özel anahtar geçerli değil. Kontrol edip tekrar deneyin.",
   "onboarding.show-key": "Özel anahtarı göster",
   "onboarding.hide-key": "Özel anahtarı gizle",
+  "onboarding.not-a-key-code": "Bu QR kodu özel anahtar içermiyor.",
+  "onboarding.key-password": "Parola",
   "onboarding.sign-in": "Oturum Aç",
   "onboarding.signing-in": "Oturum açılıyor",
   "onboarding.import-failed": "İçe aktarma başarısız oldu",

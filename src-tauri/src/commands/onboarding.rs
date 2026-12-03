@@ -11,6 +11,7 @@ use crate::{
     onboarding::{
         self, AccountOnboarding, BegunOnboarding, CancelledOnboarding, Onboarding,
         OnboardingSnapshot, OnboardingStep, RecoveredOnboarding,
+        protected_key::{self, ProtectedKeyOutcome},
     },
     runtime::AppRuntime,
     scope::SessionState,
@@ -382,8 +383,21 @@ pub fn clear_pasted_key(generation: u32) -> bool {
     onboarding::clipboard::clear_system(generation)
 }
 
+/// Opens the password-protected copy of a key (NIP-49, `ncryptsec1…`) that was pasted, opened as a file or scanned. Neither
+/// the copy, the password nor the key is logged or kept.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_protected_key(text: String, password: String) -> ProtectedKeyOutcome {
+    let text = Zeroizing::new(text);
+    let password = Zeroizing::new(password);
+    tauri::async_runtime::spawn_blocking(move || protected_key::open(&text, &password))
+        .await
+        .unwrap_or(ProtectedKeyOutcome::NotAKey)
+}
+
 area_commands!($ onboarding [
     pasted_key_generation,
+    open_protected_key,
     clear_pasted_key,
     list_onboarding,
     begin_onboarding,

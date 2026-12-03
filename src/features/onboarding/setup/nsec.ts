@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/Shared/NostrProfileReference.swift (normalizedNsec) and
-// whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingKeyField.swift (singleLine)
+// Translated from White Noise: whitenoise-ios/Shared/NostrProfileReference.swift (normalizedNsec),
+// whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingKeyField.swift (singleLine) and
+// whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/core/IdentityEntryInput.kt (encrypted secret keys,
+// scannedValue)
 
 const alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 const generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
@@ -35,3 +37,28 @@ export function normalizedNsec(raw: string): string | null {
 
 /** A key copied from a note or a terminal can be wrapped over lines. It has no spaces of its own. */
 export const pastedKey = (text: string): string => text.replace(/\s+/g, "");
+
+// NIP-49 copies are not of one length, so only their shape is checked here: the back end opens them (IdentityEntryInput).
+const protectedBody = /^ncryptsec1[ac-hj-np-z02-9]{50,300}$/;
+
+/**
+ * A password-protected copy of a private key (NIP-49, `ncryptsec1…`) as it was pasted, scanned or read from a file: without
+ * spaces, line breaks and a `nostr:` in front, in lower case. `null` for anything else. Whether it opens is the back end's.
+ */
+export function protectedKey(raw: string): string | null {
+  const text = pastedKey(raw);
+  if (text.length > maxLength) return null;
+  if (text !== text.toLowerCase() && text !== text.toUpperCase()) return null;
+  const lower = text.toLowerCase();
+  const bare = lower.startsWith("nostr:") ? lower.slice("nostr:".length) : lower;
+  return protectedBody.test(bare) ? bare : null;
+}
+
+/** What a code or a file holds that the key form takes: a private key, or its protected copy. `null` for anything else. */
+export function readKey(raw: string): { kind: "nsec" | "protected"; text: string } | null {
+  const text = pastedKey(raw);
+  const nsec = normalizedNsec(text.toLowerCase().startsWith("nostr:") ? text.slice("nostr:".length) : text);
+  if (nsec) return { kind: "nsec", text: nsec };
+  const copy = protectedKey(text);
+  return copy ? { kind: "protected", text: copy } : null;
+}

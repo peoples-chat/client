@@ -2,11 +2,23 @@
 // The account key as a file and on the clipboard (src-tauri/src/commands/key_export.rs). A computer "saves" under the name it
 // was offered; the fake phone hands the file to its share sheet (`phone.share.shared`) and answers as the sheet does. The
 // clipboard is the browser's, where it lets the page write; the fake keeps the last copy for tests.
-import type { CommandError, CopySecretOutcome, KeyFileOutcome, RuntimeError } from "../../backend";
+import type { CommandError, CopySecretOutcome, KeyFileOutcome, ProtectedKeyOutcome, RuntimeError } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
-/** The protected copy the fake makes: as long as a real one (NIP-49 is 162 characters), and plainly not a key. */
-export const fakeProtectedKey = `ncryptsec1${"thisisnotakeyitisonlyshownbythefake".repeat(5)}`.slice(0, 162);
+/**
+ * The protected copy the fake makes: as long as a real one (NIP-49 is 162 characters), of its letters, and plainly not a
+ * key. The fake opens it with `fakeKeyPassword`, as `openProtectedKey`.
+ */
+export const fakeProtectedKey = `ncryptsec1${"thefakesecret".repeat(13)}`.slice(0, 162);
+/** The password that opens `fakeProtectedKey`, whatever it was saved with. */
+export const fakeKeyPassword = "correct horse battery";
+/** A protected copy that asks more of the device than it gives (NIP-49's LOG_N too high). */
+export const fakeCostlyKey = `ncryptsec1${"thecqstlycqpy".repeat(13)}`.slice(0, 162);
+/** What `fakeProtectedKey` opens to: NIP-19's example. */
+export const fakeOpenedKey = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+
+/** As the back end: spaces, a `nostr:` in front and the case do not matter. */
+const copyIn = (text: string) => text.replace(/\s+/g, "").toLowerCase().replace(/^nostr:/, "");
 
 /** As the back end names the file: no folders, not hidden, `.txt` at the end. */
 export function fakeKeyFileName(offered: string): string {
@@ -43,6 +55,14 @@ export const key_export = (({ accounts: state, runtime, phone }: FakeContext) =>
         if (answer.type === "noTarget") return ok<KeyFileOutcome>({ type: "noTarget" });
         return ok<KeyFileOutcome>({ type: "failed" });
       }),
+    /** Opens only its own copy; any other one is "made with another password". */
+    openProtectedKey: async (text: string, password: string): Promise<ProtectedKeyOutcome> => {
+      const copy = copyIn(text);
+      if (!/^ncryptsec1[ac-hj-np-z02-9]{50,300}$/.test(copy)) return { type: "notAKey" };
+      if (copy === fakeCostlyKey) return { type: "unsupported" };
+      if (copy === fakeProtectedKey && password === fakeKeyPassword) return { type: "opened", nsec: fakeOpenedKey };
+      return { type: "wrongPassword" };
+    },
     copySecretText: async (text: string): Promise<CopySecretOutcome> => {
       if (text.trim() === "") return { type: "failed" };
       fakeClipboard.last = text;

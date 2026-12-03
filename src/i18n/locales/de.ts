@@ -1123,6 +1123,8 @@ export const de: Translation = {
   "onboarding.key-invalid": "Dieser private Schlüssel ist ungültig. Überprüfe ihn und versuche es erneut.",
   "onboarding.show-key": "Privaten Schlüssel anzeigen",
   "onboarding.hide-key": "Privaten Schlüssel verbergen",
+  "onboarding.not-a-key-code": "Dieser QR-Code enthält keinen privaten Schlüssel.",
+  "onboarding.key-password": "Passwort",
   "onboarding.sign-in": "Anmelden",
   "onboarding.signing-in": "Anmeldung läuft",
   "onboarding.import-failed": "Der Import ist fehlgeschlagen",

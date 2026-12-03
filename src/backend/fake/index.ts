@@ -33,6 +33,7 @@ import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fakeAccount } from "./accounts";
+export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";
 export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone } from "./areas/phone";
 export { fail, ok } from "./context";

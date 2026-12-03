@@ -1114,6 +1114,8 @@ export const fi: Translation = {
   "onboarding.key-invalid": "Yksityinen avain ei kelpaa. Tarkista se ja yritä uudelleen.",
   "onboarding.show-key": "Näytä yksityinen avain",
   "onboarding.hide-key": "Piilota yksityinen avain",
+  "onboarding.not-a-key-code": "Tämä QR-koodi ei sisällä yksityistä avainta.",
+  "onboarding.key-password": "Salasana",
   "onboarding.sign-in": "Kirjaudu sisään",
   "onboarding.signing-in": "Kirjaudutaan sisään",
   "onboarding.import-failed": "Tuonti epäonnistui",
