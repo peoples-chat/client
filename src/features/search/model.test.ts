@@ -15,7 +15,7 @@ import { unwrap } from "../../backend/call";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { createConversationSearch, currentMatchOf, positionOf } from "./conversationSearch";
-import { loadCorpus, RESULT_LIMIT, searchAllMessages, type SenderNames } from "./engine";
+import { findConversationMatches, RESULT_LIMIT, searchAllMessages, type SenderNames } from "./engine";
 import { createSharedMediaLibrary, HISTORY_PAGE_LIMIT } from "./libraryModel";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
@@ -42,24 +42,28 @@ describe("the search of a conversation", () => {
     const groupIdHex = groupOf(title);
     const shown: string[] = [];
     const search = createConversationSearch({
-      loadCorpus: (signal) => loadCorpus(backend, scopeId, groupIdHex, signal),
+      findMatches: (words) => findConversationMatches(backend, scopeId, groupIdHex, words),
       navigate: (id) => shown.push(id),
     });
     return { backend, scopeId, groupIdHex, search, shown };
   }
 
-  it("reads the whole history once, past the 200 of one page, and counts every match", async () => {
+  it("asks Rust for every match of the history, once for each query, and never reads the pages itself", async () => {
     const { backend, search, groupIdHex } = await opened();
     search.activate();
-    search.setQuery("thanks");
     await pass(120);
-    const reads = backend.calls("timelineMessages").filter(([, query]) => query.groupIdHex === groupIdHex);
-    expect(reads.length).toBe(2);
-    // Weekend trip: 260 messages, every sixth of the earlier ones says "Thanks".
+    expect(backend.calls("conversationSearchMatches")).toEqual([]);
+    search.setQuery("Thanks!");
+    await pass(120);
+    expect(backend.calls("conversationSearchMatches").map(([, group, words]) => [group, words])).toEqual([
+      [groupIdHex, ["thanks"]],
+    ]);
+    // Weekend trip: 260 messages, every sixth of the earlier ones says "Thanks": more than one page of 200.
     expect(search.state().matches.length).toBe(43);
     search.setQuery("thank");
     await pass(120);
-    expect(backend.calls("timelineMessages").length).toBe(2);
+    expect(backend.calls("conversationSearchMatches").length).toBe(2);
+    expect(backend.calls("timelineMessages")).toEqual([]);
   });
 
   it("lands on the newest match, which reads 1 of all, and brings it on screen", async () => {
@@ -104,20 +108,20 @@ describe("the search of a conversation", () => {
     expect(search.state()).toMatchObject({ matches: [], currentIndex: null, searching: false });
   });
 
-  it("fails when the history cannot be read, and a refresh that fails keeps what was read", async () => {
+  it("fails when the matches cannot be found, and a refresh that fails keeps what was found", async () => {
     const { backend, search } = await opened("Book club");
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("conversationSearchMatches", { code: "AccountWorkerBusy" });
     search.activate();
     search.setQuery("morning");
     await pass(120);
-    expect(search.state()).toMatchObject({ failed: true, searching: false });
+    expect(search.state()).toMatchObject({ failed: true, searching: false, matches: [] });
 
-    search.end();
-    search.activate();
-    search.setQuery("morning");
+    // The next query tries again.
+    search.setQuery("morning ");
     await pass(120);
+    expect(search.state()).toMatchObject({ failed: false });
     expect(search.state().matches.length).toBe(2);
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("conversationSearchMatches", { code: "AccountWorkerBusy" });
     search.historyDidChange();
     await pass(400);
     expect(search.state()).toMatchObject({ failed: false });
@@ -181,7 +185,7 @@ describe("the search of a conversation", () => {
 
   it("drops a read that lands after it was closed", async () => {
     const { backend, search } = await opened("Book club");
-    const gate = backend.hold("timelineMessages");
+    const gate = backend.hold("conversationSearchMatches");
     search.activate();
     search.setQuery("morning");
     await pass(120);
@@ -226,23 +230,27 @@ describe("the search of all messages", () => {
     expect(result?.senderName).toMatch(/^name of /);
   });
 
-  it("finds nothing for a query without words, and does not read", async () => {
+  it("finds nothing for a query without words, and does not ask", async () => {
     const { backend, scopeId } = await scoped();
     expect(await searchAllMessages(backend, scopeId, scopes("Book club"), " ?! ", names)).toEqual([]);
-    expect(backend.calls("timelineMessages")).toEqual([]);
+    expect(await searchAllMessages(backend, scopeId, [], "plan", names)).toEqual([]);
+    expect(backend.calls("searchMessages")).toEqual([]);
   });
 
-  it("stops reading a chat once its pages are older than the oldest of 50 found", async () => {
+  it("asks Rust once, with the chats and the words, and never reads the pages itself", async () => {
     const { backend, scopeId } = await scoped();
     const many = groupOf("Weekend trip");
     for (let index = 0; index < RESULT_LIMIT; index += 1) backend.receiveMessage(many, `thanks ${index}`);
-    await searchAllMessages(backend, scopeId, scopes("Weekend trip"), "thanks", names);
-    expect(backend.calls("timelineMessages").length).toBe(1);
+    const found = await searchAllMessages(backend, scopeId, scopes("Weekend trip", "Book club"), "Thanks!", names);
+    expect(found.length).toBe(RESULT_LIMIT);
+    expect(found.every(({ snippet }) => snippet.match.toLowerCase() === "thanks")).toBe(true);
+    expect(backend.calls("searchMessages")).toEqual([[scopeId, [many, groupOf("Book club")], ["thanks"]]]);
+    expect(backend.calls("timelineMessages")).toEqual([]);
   });
 
   it("fails as the back end does", async () => {
     const { backend, scopeId } = await scoped();
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("searchMessages", { code: "AccountWorkerBusy" });
     await expect(searchAllMessages(backend, scopeId, scopes("Book club"), "plan", names)).rejects.toThrow("AccountWorkerBusy");
   });
 });

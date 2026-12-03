@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationSearchViewModel.swift
 // Searching in one conversation: the query, every match in the chat's history, and the cursor the reader steps with.
-// The history is read once per search; each keystroke then matches that read again. The conversation learns of a match
-// only through `navigate`, which it answers by bringing the message on screen.
+// Rust matches the whole history for each query (the Mac reads it once and matches each keystroke in its own process;
+// here that read would cross IPC). The conversation learns of a match only through `navigate`, which it answers by
+// bringing the message on screen.
 import {
   type ConversationSearchEntry,
   type ConversationSearchExclusions,
@@ -25,16 +26,17 @@ export interface ConversationSearchState {
   /** The matching messages, oldest first. */
   matches: readonly string[];
   currentIndex: number | null;
-  /** The history is still being read, or a query waits for its matches. */
+  /** A query waits for its matches. */
   searching: boolean;
-  /** Reading the history failed: there is nothing to match against. */
+  /** The matches of the query could not be found. */
   failed: boolean;
   /** Changes each time the search is opened, also when it was open: the field takes the focus again. */
   focusRequest: number;
 }
 
 export interface ConversationSearchOptions {
-  loadCorpus: (signal: AbortSignal) => Promise<ConversationSearchEntry[]>;
+  /** Every message of the chat with the words, in order, oldest first. */
+  findMatches: (words: string[]) => Promise<ConversationSearchEntry[]>;
   /** Brings a match on screen. Each step asks again, also for the match that is already shown. */
   navigate: (messageId: string) => void;
   queryDebounceMs?: number;
@@ -52,18 +54,18 @@ const closed: ConversationSearchState = {
 };
 
 export function createConversationSearch({
-  loadCorpus,
+  findMatches,
   navigate,
   queryDebounceMs = QUERY_DEBOUNCE_MS,
   refreshDebounceMs = REFRESH_DEBOUNCE_MS,
 }: ConversationSearchOptions) {
   let state = closed;
   const listeners = new Set<() => void>();
-  let corpus: ConversationSearchEntry[] | null = null;
+  /** What the current query found, before the exclusions; null until it was found. */
+  let found: ConversationSearchEntry[] | null = null;
   let exclusions: ConversationSearchExclusions = noExclusions;
-  /** Cancelling it is how a late read never lands: a newer one replaces it, and `end` drops it. */
-  let corpusRead: { stop: AbortController; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  let matchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The search waiting or under way. A newer one replaces it, and `end` drops it, so a late answer never lands. */
+  let pending: { timer: ReturnType<typeof setTimeout> | null } | null = null;
   /** The next result moves the reader to its newest match: after the query changed, not after a recount. */
   let scrollsOnNextResult = false;
   /** The last step went toward newer matches: a match that cannot be shown hands over to the next newer one. */
@@ -86,16 +88,9 @@ export function createConversationSearch({
     if (id !== null) navigate(id);
   }
 
-  function cancelMatching() {
-    if (matchTimer !== null) clearTimeout(matchTimer);
-    matchTimer = null;
-  }
-
-  function cancelRead() {
-    if (!corpusRead) return;
-    corpusRead.stop.abort();
-    if (corpusRead.timer !== null) clearTimeout(corpusRead.timer);
-    corpusRead = null;
+  function cancel() {
+    if (pending?.timer != null) clearTimeout(pending.timer);
+    pending = null;
   }
 
   function apply(found: string[]) {
@@ -118,53 +113,43 @@ export function createConversationSearch({
     }
   }
 
-  function scheduleMatching(delay: number) {
-    cancelMatching();
+  /**
+   * Finds the matches of the query after `delay`. A refresh (the history changed) counts again and keeps what was found
+   * when it fails; a new query says it is searching, and that it failed.
+   */
+  function find(delay: number, refresh: boolean) {
+    cancel();
     const words = tokens(state.query);
     if (words.length === 0) {
-      set({ matches: [], currentIndex: null, searching: false });
+      found = null;
+      set({ matches: [], currentIndex: null, searching: false, failed: false });
       return;
     }
-    // Without a corpus the read under way does this again when it lands.
-    if (corpus === null) {
-      set({ searching: !state.failed });
-      return;
+    if (!refresh || found === null) {
+      found = null;
+      set({ searching: true, failed: false });
     }
-    set({ searching: true });
-    const read = corpus;
-    const run = () => {
-      matchTimer = null;
-      apply(conversationMatches(words, read, exclusions));
-    };
-    if (delay > 0) matchTimer = setTimeout(run, delay);
-    else run();
-  }
-
-  function reloadCorpus(delay: number) {
-    cancelRead();
-    if (tokens(state.query).length > 0 && corpus === null) set({ searching: true });
-    const stop = new AbortController();
-    const read = { stop, timer: null as ReturnType<typeof setTimeout> | null };
-    corpusRead = read;
+    const run: { timer: ReturnType<typeof setTimeout> | null } = { timer: null };
+    pending = run;
     const start = () => {
-      read.timer = null;
-      loadCorpus(stop.signal).then(
+      run.timer = null;
+      findMatches(words).then(
         (entries) => {
-          if (stop.signal.aborted) return;
-          corpusRead = null;
-          corpus = entries;
+          if (pending !== run) return;
+          pending = null;
+          found = entries;
           set({ failed: false });
-          scheduleMatching(0);
+          apply(conversationMatches(entries, exclusions));
         },
         () => {
-          if (stop.signal.aborted) return;
-          corpusRead = null;
-          // A failed refresh keeps what was read; only a first read fails the search.
-          if (corpus === null) set({ failed: true, searching: false });
+          if (pending !== run) return;
+          pending = null;
+          if (found !== null) return;
+          set({ failed: true, searching: false, matches: [], currentIndex: null });
         },
       );
     };
-    if (delay > 0) read.timer = setTimeout(start, delay);
+    if (delay > 0) run.timer = setTimeout(start, delay);
     else start();
   }
 
@@ -188,7 +173,6 @@ export function createConversationSearch({
       set({ focusRequest: state.focusRequest + 1 });
       if (state.active) return;
       set({ active: true, failed: false });
-      reloadCorpus(0);
     },
 
     /** Opens it with a query, such as one coming from a search of all messages, landing on `anchorMessageId` if given. */
@@ -204,7 +188,7 @@ export function createConversationSearch({
       if (state.query === trimmed) {
         if (wasActive) {
           scrollsOnNextResult = true;
-          scheduleMatching(0);
+          find(0, true);
         }
       } else {
         search.setQuery(trimmed);
@@ -213,9 +197,8 @@ export function createConversationSearch({
 
     end() {
       if (!state.active) return;
-      cancelRead();
-      cancelMatching();
-      corpus = null;
+      cancel();
+      found = null;
       scrollsOnNextResult = false;
       stepsNewer = false;
       preferredAnchor = null;
@@ -226,18 +209,19 @@ export function createConversationSearch({
       if (!state.active || query === state.query) return;
       set({ query });
       scrollsOnNextResult = true;
-      scheduleMatching(queryDebounceMs);
+      find(queryDebounceMs, false);
     },
 
     /** What the conversation does not show. Changing it counts again without moving the reader. */
     setExclusions(next: ConversationSearchExclusions) {
       exclusions = next;
-      if (state.active) scheduleMatching(0);
+      // A search under way leaves them out when it lands.
+      if (state.active && found !== null && pending === null) apply(conversationMatches(found, exclusions));
     },
 
-    /** The chat's newest message changed. An open search reads the history again, a burst once, and counts again. */
+    /** The chat's newest message changed. An open search looks again, a burst once, and counts again. */
     historyDidChange() {
-      if (state.active) reloadCorpus(refreshDebounceMs);
+      if (state.active && tokens(state.query).length > 0) find(refreshDebounceMs, true);
     },
 
     goToOlder() {
@@ -257,7 +241,7 @@ export function createConversationSearch({
     matchUnavailable(messageId: string) {
       const index = state.matches.lastIndexOf(messageId);
       if (!state.active || index < 0) return;
-      corpus = corpus?.filter((entry) => entry.messageId !== messageId) ?? null;
+      found = found?.filter((entry) => entry.messageId !== messageId) ?? null;
       const wasCurrent = state.currentIndex === index;
       const matches = state.matches.filter((_, place) => place !== index);
       let currentIndex = state.currentIndex;
@@ -269,8 +253,7 @@ export function createConversationSearch({
     },
 
     dispose() {
-      cancelRead();
-      cancelMatching();
+      cancel();
       listeners.clear();
     },
   };

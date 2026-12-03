@@ -97,7 +97,7 @@ describe("searching in a conversation", () => {
 
   it("says No matches, and Searching… while the history is read", async () => {
     const backend = createFakeBackend();
-    const gate = backend.hold("timelineMessages");
+    const gate = backend.hold("conversationSearchMatches");
     await show("Book club", backend);
     fireEvent.click(screen.getByTestId("open-conversation-search"));
     type("zebra");
@@ -108,7 +108,7 @@ describe("searching in a conversation", () => {
 
   it("says Search failed when the history cannot be read", async () => {
     const backend = createFakeBackend();
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" });
+    backend.fail("conversationSearchMatches", { code: "AccountWorkerBusy" });
     await show("Book club", backend);
     fireEvent.click(screen.getByTestId("open-conversation-search"));
     type("morning");
@@ -234,7 +234,7 @@ describe("searching all messages", () => {
     const backend = createFakeBackend();
     showApp(backend);
     await field();
-    backend.fail("timelineMessages", { code: "AccountWorkerBusy" }, 1);
+    backend.fail("searchMessages", { code: "AccountWorkerBusy" }, 1);
     await type("everything");
     const failed = await screen.findByTestId("global-search-failed", {}, { timeout: 10_000 });
     expect(failed.textContent).toContain("Search failed");

@@ -37,6 +37,7 @@ pub mod push;
 pub mod runtime;
 pub mod safety;
 pub mod scope;
+pub mod search;
 #[cfg(desktop)]
 mod smoke;
 pub mod stickers;

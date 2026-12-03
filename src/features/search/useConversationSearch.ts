@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBackend } from "../../backend/context";
 import { createConversationSearch, type ConversationSearch, type ConversationSearchState } from "./conversationSearch";
-import { type ConversationSearchExclusions, loadCorpus, noExclusions } from "./engine";
+import { type ConversationSearchExclusions, findConversationMatches, noExclusions } from "./engine";
 import { takeHandOff } from "./handOff";
 
 export interface ConversationSearchInput {
@@ -13,7 +13,7 @@ export interface ConversationSearchInput {
   groupIdHex: string;
   /** Brings a message on screen, as the timeline's `showMessage`. */
   navigate: (messageId: string) => void;
-  /** The newest message of the chat: when it changes, an open search reads the history again. */
+  /** The newest message of the chat: when it changes, an open search looks again. */
   latestMessageId?: string | null;
   exclusions?: ConversationSearchExclusions;
 }
@@ -37,7 +37,7 @@ export function useConversationSearch({
   });
   const [search] = useState(() =>
     createConversationSearch({
-      loadCorpus: (signal) => loadCorpus(backend, scopeId, groupIdHex, signal),
+      findMatches: (words) => findConversationMatches(backend, scopeId, groupIdHex, words),
       navigate: (id) => latestNavigate.current(id),
     }),
   );

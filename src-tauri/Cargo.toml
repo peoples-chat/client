@@ -63,6 +63,8 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
 unicode-segmentation = "1.13"
+# A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
+unicode-normalization = "0.1.26"
 url = "2.5"
 zeroize = "1"
 

@@ -245,7 +245,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#956** Small front-end fixes
   <br>frontend, M; needs nothing; priority 10
-- [ ] **#957** Search in Rust, if it is slow
+- [x] **#957** Search in Rust, if it is slow
   <br>rust-core, M; needs nothing; priority 21
 - [x] **#958** Open chats follow expiry and pruning
   <br>frontend, M; needs nothing

@@ -7,7 +7,6 @@ import { t } from "../../i18n";
 import {
   abbreviated,
   conversationMatches,
-  corpusEntry,
   displayPosition,
   initialIndex,
   newerIndex,
@@ -29,7 +28,7 @@ import {
   visualItems,
   voiceItems,
 } from "./sharedMedia";
-import { matches, matchRanges, snippet, stripBidiControls, tokens } from "./text";
+import { isSearchableRecord, matches, matchRanges, snippet, stripBidiControls, tokens } from "./text";
 
 describe("the words of a query", () => {
   it("are folded to lower case and cut at everything that is not a letter, mark or digit", () => {
@@ -108,26 +107,26 @@ const record = (change: Partial<TimelineMessageRecord>): TimelineMessageRecord =
   }) as TimelineMessageRecord;
 
 describe("what a search looks at", () => {
-  it("is a chat message that stands and has text", () => {
-    expect(corpusEntry(record({}))).toEqual({ messageId: "aa", sender: "bb", searchableText: "hello" });
-    expect(corpusEntry(record({ deleted: true }))).toBeNull();
-    expect(corpusEntry(record({ invalidationStatus: "rejected" }))).toBeNull();
-    expect(corpusEntry(record({ kind: 1068 }))).toBeNull();
-    expect(corpusEntry(record({ plaintext: "  \n " }))).toBeNull();
-    expect(corpusEntry(record({ messageIdHex: "" }))).toBeNull();
+  // Rust has the same rule (src-tauri/src/search/tests.rs); this one is the fake's.
+  it("is a chat message that stands", () => {
+    expect(isSearchableRecord(record({}))).toBe(true);
+    expect(isSearchableRecord(record({ deleted: true }))).toBe(false);
+    expect(isSearchableRecord(record({ invalidationStatus: "rejected" }))).toBe(false);
+    expect(isSearchableRecord(record({ kind: 1068 }))).toBe(false);
+    expect(isSearchableRecord(record({ messageIdHex: "" }))).toBe(false);
   });
 
   it("leaves out what the conversation does not show: blocked people and hidden messages", () => {
     const entries = [
-      { messageId: "1", sender: "ana", searchableText: "lunch" },
-      { messageId: "2", sender: "ben", searchableText: "lunch" },
-      { messageId: "3", sender: "ana", searchableText: "lunch" },
+      { messageId: "1", sender: "ana" },
+      { messageId: "2", sender: "ben" },
+      { messageId: "3", sender: "ana" },
     ];
-    expect(conversationMatches(tokens("lunch"), entries)).toEqual(["1", "2", "3"]);
+    expect(conversationMatches(entries)).toEqual(["1", "2", "3"]);
     expect(
-      conversationMatches(tokens("lunch"), entries, { blockedSenders: new Set(["ben"]), hiddenMessageIds: new Set(["3"]) }),
+      conversationMatches(entries, { blockedSenders: new Set(["ben"]), hiddenMessageIds: new Set(["3"]) }),
     ).toEqual(["1"]);
-    expect(conversationMatches([], entries)).toEqual([]);
+    expect(conversationMatches([])).toEqual([]);
   });
 });
 

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Features/Conversation/ConversationSearch.swift
-// (ConversationSearchCorpus, ConversationSearchEngine, ConversationSearchExclusions),
+// (ConversationSearchEngine, ConversationSearchExclusions),
 // whitenoise-mac/whitenoise-mac/Core/WorkspaceState+GlobalMessageSearch.swift (GlobalMessageSearchEngine) and
 // whitenoise-mac/whitenoise-mac/Core/GlobalMessageSearchSelection.swift
-// Reading a chat's history for a search, finding the newest matches across chats, and the cursors that step through them.
+// Finding the matches of a conversation and the newest of all chats, and the cursors that step through them. The pages
+// are read and matched in Rust (src-tauri/src/search/), where the Mac reads them in its own process: across IPC they were
+// 61.8 MB for 50,000 messages. What is shown is made here: the sender's name, the snippet, what the conversation hides.
 import type { Backend, TimelineMessageRecord, TimelinePage } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
-import { isSearchableRecord, matchesSearchable, searchableText, type Snippet, snippet, tokens } from "./text";
+import { type Snippet, snippet, tokens } from "./text";
 
 /** Messages read at once. */
 export const PAGE_LIMIT = 200;
@@ -16,12 +18,11 @@ export const RESULT_LIMIT = 50;
 // ---------------------------------------------------------------------------------------------------------------------
 // In a conversation
 
-/** One message a conversation's search can find: its text already folded. */
+/** One message a conversation's search found. */
 export interface ConversationSearchEntry {
   messageId: string;
   /** In lower case, as the list of blocked people holds it. */
   sender: string;
-  searchableText: string;
 }
 
 /** What the conversation does not show, which a search must neither count nor land on. */
@@ -35,19 +36,9 @@ export const noExclusions: ConversationSearchExclusions = { blockedSenders: new 
 const excludes = (exclusions: ConversationSearchExclusions, entry: ConversationSearchEntry) =>
   exclusions.blockedSenders.has(entry.sender) || exclusions.hiddenMessageIds.has(entry.messageId);
 
-/** The same rows the account-wide search looks at. A row with nothing to read, such as a picture alone, never matches. */
-export function corpusEntry(record: TimelineMessageRecord): ConversationSearchEntry | null {
-  if (!isSearchableRecord(record) || record.plaintext.trim() === "") return null;
-  return {
-    messageId: record.messageIdHex,
-    sender: record.sender.toLowerCase(),
-    searchableText: searchableText(record.plaintext),
-  };
-}
-
 /**
  * The pages of a chat's history, newest first, each oldest first inside. Unlike the conversation's window, which holds a
- * few hundred rows, this reads all of it, so a count is the chat's real count. It stops when the cursor does not move.
+ * few hundred rows, this reads all of it. It stops when the cursor does not move. For the links of the library.
  */
 export async function* historyPages(
   backend: Backend,
@@ -79,32 +70,26 @@ export async function* historyPages(
 }
 
 /**
- * Every searchable message of a chat, oldest first. Unfiltered on purpose: MDK's `search` is one literal substring, while
- * a query here matches every word, and is matched again on each keystroke against this one read.
+ * Every message of a chat that has the words, in order, oldest first: the whole history, so a count is the chat's real
+ * count. None for no words, without asking.
  */
-export async function loadCorpus(
+export async function findConversationMatches(
   backend: Backend,
   scopeId: string,
   groupIdHex: string,
-  signal?: AbortSignal,
+  words: readonly string[],
 ): Promise<ConversationSearchEntry[]> {
-  const pagesNewestFirst: ConversationSearchEntry[][] = [];
-  for await (const { messages } of historyPages(backend, scopeId, groupIdHex, signal)) {
-    pagesNewestFirst.push(messages.flatMap((record) => corpusEntry(record) ?? []));
-  }
-  return pagesNewestFirst.reverse().flat();
+  if (words.length === 0) return [];
+  const found = await unwrap(backend.commands.conversationSearchMatches(scopeId, groupIdHex, [...words]));
+  return found.map(({ messageIdHex, sender }) => ({ messageId: messageIdHex, sender: sender.toLowerCase() }));
 }
 
-/** The ids of the matching messages, oldest first. */
+/** The ids of the matches the conversation shows, oldest first. */
 export function conversationMatches(
-  words: readonly string[],
   entries: readonly ConversationSearchEntry[],
   exclusions: ConversationSearchExclusions = noExclusions,
 ): string[] {
-  if (words.length === 0) return [];
-  return entries.flatMap((entry) =>
-    !excludes(exclusions, entry) && matchesSearchable(entry.searchableText, words) ? [entry.messageId] : [],
-  );
+  return entries.flatMap((entry) => (excludes(exclusions, entry) ? [] : [entry.messageId]));
 }
 
 /** A new query lands on the newest match, the one nearest the end of the conversation. */
@@ -154,22 +139,6 @@ export interface GlobalSearchResult {
   snippet: Snippet;
 }
 
-interface Hit {
-  record: TimelineMessageRecord;
-  chatTitle: string;
-}
-
-const isNewer = (a: TimelineMessageRecord, b: TimelineMessageRecord) =>
-  a.timelineAt !== b.timelineAt ? a.timelineAt > b.timelineAt : a.messageIdHex > b.messageIdHex;
-
-function retainNewest(hit: Hit, hits: Hit[]) {
-  const { groupIdHex, messageIdHex } = hit.record;
-  if (hits.some(({ record }) => record.groupIdHex === groupIdHex && record.messageIdHex === messageIdHex)) return;
-  hits.push(hit);
-  hits.sort((a, b) => (isNewer(a.record, b.record) ? -1 : 1));
-  if (hits.length > RESULT_LIMIT) hits.length = RESULT_LIMIT;
-}
-
 /** What a sender is called: the own name, a nickname, a published name, or the start and end of the key. */
 export type SenderNames = (senderIds: string[], signal?: AbortSignal) => Promise<Map<string, string>>;
 
@@ -178,8 +147,8 @@ export function abbreviated(value: string): string {
 }
 
 /**
- * The newest 50 matches of the account's messages, newest first, from the chats in `scopes`. Each chat is read from its
- * newest message back, until a page is older than the oldest of 50 that were found.
+ * The newest 50 matches of the account's messages, newest first, from the chats in `scopes`. Rust reads each chat from
+ * its newest message back, until a page is older than the oldest of 50 that were found, and answers only the matches.
  */
 export async function searchAllMessages(
   backend: Backend,
@@ -190,30 +159,21 @@ export async function searchAllMessages(
   signal?: AbortSignal,
 ): Promise<GlobalSearchResult[]> {
   const words = tokens(query);
-  if (words.length === 0) return [];
-  const hits: Hit[] = [];
-  for (const scope of scopes) {
-    signal?.throwIfAborted();
-    for await (const { messages: page } of historyPages(backend, scopeId, scope.groupId, signal)) {
-      for (const record of [...page].reverse()) {
-        if (!isSearchableRecord(record) || !matchesSearchable(searchableText(record.plaintext), words)) continue;
-        retainNewest({ record, chatTitle: scope.title }, hits);
-      }
-      const oldest = page[0];
-      const cutoff = hits.at(-1);
-      if (hits.length === RESULT_LIMIT && oldest && cutoff && !isNewer(oldest, cutoff.record)) break;
-    }
-  }
+  if (words.length === 0 || scopes.length === 0) return [];
   signal?.throwIfAborted();
-  const names = await senderNames([...new Set(hits.map(({ record }) => record.sender))], signal);
-  return hits.map(({ record, chatTitle }) => ({
-    id: `${record.groupIdHex}:${record.messageIdHex}`,
-    messageId: record.messageIdHex,
-    groupId: record.groupIdHex,
-    chatTitle,
-    senderName: names.get(record.sender) ?? abbreviated(record.sender),
-    timelineAt: record.timelineAt,
-    snippet: snippet(record.plaintext, words),
+  const groupIds = scopes.map(({ groupId }) => groupId);
+  const hits = await unwrap(backend.commands.searchMessages(scopeId, groupIds, words));
+  signal?.throwIfAborted();
+  const titles = new Map(scopes.map(({ groupId, title }) => [groupId, title]));
+  const names = await senderNames([...new Set(hits.map(({ sender }) => sender))], signal);
+  return hits.map((hit) => ({
+    id: `${hit.groupIdHex}:${hit.messageIdHex}`,
+    messageId: hit.messageIdHex,
+    groupId: hit.groupIdHex,
+    chatTitle: titles.get(hit.groupIdHex) ?? "",
+    senderName: names.get(hit.sender) ?? abbreviated(hit.sender),
+    timelineAt: hit.timelineAt,
+    snippet: snippet(hit.plaintext, words),
   }));
 }
 

@@ -863,6 +863,14 @@ export const commands = {
 	setUsageDiagnosticsConsent: (enabled: boolean, options?: InvokeOptions) => typedError<UsageDiagnosticsSettings, OpenError>(__TAURI_INVOKE("set_usage_diagnostics_consent", { enabled }, options)),
 	/**  What the exporters do. This app has no destination for them, whatever was answered. */
 	usageDiagnosticsStatus: (options?: InvokeOptions) => typedError<UsageDiagnosticsStatus, OpenError>(__TAURI_INVOKE("usage_diagnostics_status", undefined, options)),
+	/**
+	 *  The newest 50 messages of the chats named that have every word, in order, newest first. `words` are the query's words
+	 *  as `tokens` in `text.ts` cuts them; none finds nothing. A search asked for after this one makes it stop with
+	 *  `Runtime`.
+	 */
+	searchMessages: (scopeId: U64Text, groupIdsHex: string[], words: string[], options?: InvokeOptions) => typedError<MessageSearchHit[], OpenError>(__TAURI_INVOKE("search_messages", { scopeId, groupIdsHex, words }, options)),
+	/**  Every message of one chat that has every word, in order, oldest first. As `search_messages` otherwise. */
+	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, words: string[], options?: InvokeOptions) => typedError<ConversationSearchMatch[], OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, words }, options)),
 	/**  What the system offers: a share sheet and a photo picker on phones, neither on a desktop system. */
 	shareCapability: (options?: InvokeOptions) => __TAURI_INVOKE<ShareCapability>("share_capability", undefined, options),
 	/**
@@ -2591,6 +2599,13 @@ export type ConversationReactions_Serialize = {
 	totalKinds: number,
 	items: ConversationReaction_Serialize[],
 	omittedKinds: number,
+};
+
+/**  A match in one conversation. */
+export type ConversationSearchMatch = {
+	messageIdHex: string,
+	/**  So that the conversation can leave out people it hides. */
+	sender: string,
 };
 
 export type ConversationSystemReferences = ConversationSystemReferences_Serialize | ConversationSystemReferences_Deserialize;
@@ -4563,6 +4578,15 @@ export type MessageDraftAttachmentInput =
 { type: "retained"; id: string } | 
 /**  Removes it and its file. An id the draft does not have changes nothing. */
 { type: "removed"; id: string };
+
+/**  A match of a search of all messages. The front end names the sender and the chat and cuts the snippet. */
+export type MessageSearchHit = {
+	groupIdHex: string,
+	messageIdHex: string,
+	sender: string,
+	timelineAt: number,
+	plaintext: string,
+};
 
 /**  One Nostr tag of a message, such as `["e", "<id>"]`. */
 export type MessageTag = {

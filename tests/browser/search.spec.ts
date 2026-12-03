@@ -93,12 +93,12 @@ test("a result opens its chat at the message, with the same search", async ({ pa
 });
 
 test("searching all messages while it searches, and when it fails", async ({ page }, testInfo) => {
-  await open(page, "hold=timelineMessages");
+  await open(page, "hold=searchMessages");
   await listField(page).fill("plan");
   await expect(page.getByTestId("global-search-searching")).toContainText("Searching message history…");
   await shot927(page, "list-search-searching", testInfo);
 
-  await open(page, "fail=timelineMessages:StorageBusy");
+  await open(page, "fail=searchMessages:StorageBusy");
   await listField(page).fill("plan");
   const failed = page.getByTestId("global-search-failed");
   await expect(failed).toContainText("Search failed");
@@ -154,19 +154,51 @@ test("searching in a conversation", async ({ page }, testInfo) => {
 });
 
 test("searching in a conversation while it reads, and when it cannot", async ({ page }, testInfo) => {
-  await open(page, "hold=timelineMessages");
+  await open(page, "hold=conversationSearchMatches");
   await openChat(page, "Weekend trip");
   await page.getByRole("button", { name: "Search messages" }).click();
   await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
   await expect(page.getByTestId("conversation-search-status")).toHaveText("Searching…");
   await shot(page, "conversation-search-reading", testInfo);
 
-  await open(page, "fail=timelineMessages:StorageBusy");
+  await open(page, "fail=conversationSearchMatches:StorageBusy");
   await openChat(page, "Weekend trip");
   await page.getByRole("button", { name: "Search messages" }).click();
   await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
   await expect(page.getByTestId("conversation-search-status")).toHaveText("Search failed");
   await shot(page, "conversation-search-failed", testInfo);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+const shot957 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/957/${name}-${project.name}.png` });
+
+/** #957: Rust reads and matches the pages; the web view asks once per query and reads no page of history itself. */
+test("both searches ask Rust for their matches and read no page themselves", async ({ page }, testInfo) => {
+  await open(page);
+  const calls = (name: "searchMessages" | "conversationSearchMatches" | "timelineMessages") =>
+    page.evaluate((command) => window.fake.calls(command).length, name);
+  const field = listField(page);
+  await field.fill("plan");
+  const results = page.getByTestId("global-search-results");
+  await expect(results.getByRole("option").first()).toBeVisible();
+  await expect(results.locator(".search-mark").first()).toHaveText(/^plan$/i);
+  expect(await calls("searchMessages")).toBe(1);
+  expect(await calls("timelineMessages")).toBe(0);
+  await fits(page);
+  await shot957(page, "all-messages", testInfo);
+
+  await field.fill("");
+  await openChat(page, "Weekend trip");
+  const before = await calls("timelineMessages");
+  await page.getByRole("button", { name: "Search messages" }).click();
+  await page.getByRole("searchbox", { name: "Search messages" }).fill("plan");
+  await expect(page.getByTestId("conversation-search-status")).toHaveText("1 of 43");
+  expect(await calls("conversationSearchMatches")).toBe(1);
+  expect(await calls("timelineMessages")).toBe(before);
+  await fits(page);
+  await shot957(page, "conversation", testInfo);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

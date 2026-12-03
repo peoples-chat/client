@@ -35,6 +35,10 @@ mod messages;
 #[path = "../mutations/command_tests.rs"]
 mod mutations;
 
+/// Those for searching messages.
+#[path = "../search/command_tests.rs"]
+mod search;
+
 /// Those for reading attachments.
 #[path = "../media/read/command_tests.rs"]
 mod attachments;

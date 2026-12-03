@@ -60,6 +60,7 @@ pub mod people;
 pub mod phone;
 pub mod polls;
 pub mod safety;
+pub mod search;
 pub mod share;
 pub mod stickers;
 pub mod storage;
@@ -109,6 +110,7 @@ areas! {
     phone,
     polls,
     safety,
+    search,
     share,
     stickers,
     storage,
