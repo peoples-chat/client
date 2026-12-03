@@ -60,6 +60,8 @@ targets:
           - CFBundleTypeRole: Viewer
             CFBundleURLName: chat.peoples.app
             CFBundleURLSchemes: [peopleschat, marmot, nostr]
+        # As whitenoise-ios/Info.plist: App Store Connect then asks no export-compliance question for each upload.
+        ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.social-networking
         LSRequiresIPhoneOS: true
         NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.

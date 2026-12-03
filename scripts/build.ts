@@ -38,8 +38,12 @@ export interface Build {
   named: Record<string, string>;
 }
 
-/** `-` is an ad-hoc signature: no certificate, so no team. The bundler then signs the app inside the `.dmg` too. */
-export const AD_HOC = { bundle: { macOS: { signingIdentity: "-" } } };
+/** The ad-hoc build's entitlements, from src-tauri/ (where Tauri resolves the path). */
+export const MACOS_ENTITLEMENTS = "src-tauri/Entitlements.adhoc.plist";
+
+/** `-` is an ad-hoc signature: no certificate, so no team. The bundler then signs the app inside the `.dmg` too.
+ *  The hardened runtime stays on, so the app gets the microphone only with the audio-input entitlement. */
+export const AD_HOC = { bundle: { macOS: { signingIdentity: "-", entitlements: "Entitlements.adhoc.plist" } } };
 
 /** A merge patch on tauri.conf.json: null removes the dev server's address. A release build never loads it, but Tauri
  *  would otherwise keep the whole configuration, address and all, in the binary. */
@@ -140,6 +144,25 @@ function noDevUrl(file: string, url: string) {
   if (containsDevUrl(readFileSync(file), url)) throw new DevError(`${file} contains ${url}: it would load the front end from a dev server`);
 }
 
+/** The macOS app's own keys, which tauri.conf.json's bundle.macOS.infoPlist names. */
+export const MACOS_INFO_PLIST = "src-tauri/Info.macos.plist";
+
+/** The keys of src-tauri/Info.macos.plist the packaged app's Info.plist lacks, or has with another value. */
+export function missingBundleKeys(packaged: Record<string, unknown>, wanted: Record<string, unknown>): string[] {
+  return Object.keys(wanted).filter((key) => JSON.stringify(packaged[key]) !== JSON.stringify(wanted[key]));
+}
+
+function plistJson(root: string, path: string): Record<string, unknown> {
+  return JSON.parse(run({ program: "plutil", args: ["-convert", "json", "-o", "-", path] }, root));
+}
+
+/** A property list given as text, as `codesign -d --entitlements - --xml` prints it. */
+function plistJsonOf(root: string, text: string): Record<string, unknown> {
+  const { status, stdout, stderr } = spawnSync("plutil", ["-convert", "json", "-o", "-", "-"], { cwd: root, input: text, encoding: "utf8" });
+  if (status !== 0) throw new DevError(`plutil could not read the signed entitlements: ${stderr.trim()}`);
+  return JSON.parse(stdout);
+}
+
 function macos(system: System, version: string): string[] {
   const build = planMacos(system, version);
   tauri(system.root, build);
@@ -149,10 +172,17 @@ function macos(system: System, version: string): string[] {
   cpSync(join(system.root, build.made.app!), app, { recursive: true, verbatimSymlinks: true });
   cpSync(join(system.root, build.made.dmg!), dmg);
   noDevUrl(join(app, "Contents/MacOS/peoples-chat"), devUrl(system.root));
+  // Without NSMicrophoneUsageDescription macOS refuses the microphone, or ends the app, when a voice message starts.
+  const missing = missingBundleKeys(plistJson(system.root, join(app, "Contents/Info.plist")), plistJson(system.root, MACOS_INFO_PLIST));
+  if (missing.length > 0) throw new DevError(`${app} lacks ${missing.join(", ")} of ${MACOS_INFO_PLIST}`);
   run({ program: "codesign", args: ["--verify", "--deep", "--strict", app] }, system.root);
   // codesign -d writes to standard error.
   const details = spawnSync("codesign", ["-dv", app], { encoding: "utf8" }).stderr;
   if (!/Signature=adhoc/.test(details)) throw new DevError(`${app} is not ad-hoc signed:\n${details}`);
+  // Without com.apple.security.device.audio-input the hardened runtime refuses the microphone, prompt and all.
+  const signed = run({ program: "codesign", args: ["-d", "--entitlements", "-", "--xml", app] }, system.root);
+  const lacking = missingBundleKeys(signed.trim() ? plistJsonOf(system.root, signed) : {}, plistJson(system.root, MACOS_ENTITLEMENTS));
+  if (lacking.length > 0) throw new DevError(`${app} is signed without ${lacking.join(", ")} of ${MACOS_ENTITLEMENTS}`);
   run({ program: "hdiutil", args: ["verify", dmg] }, system.root);
   return [app, dmg];
 }

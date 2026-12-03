@@ -163,6 +163,11 @@ describe("identity", () => {
     );
   });
 
+  it("declares no non-exempt encryption, as whitenoise-ios/Info.plist does, in the plist and its source (#937)", () => {
+    expect(info.ITSAppUsesNonExemptEncryption).toBe(false);
+    expect(target.info.properties.ITSAppUsesNonExemptEncryption).toBe(false);
+  });
+
   it("carries no White Noise name", () => {
     const committed = [info, entitlements].map((value) => JSON.stringify(value));
     expect(committed.join() + [...config].join()).not.toMatch(/white ?noise|dev\.ipf/i);

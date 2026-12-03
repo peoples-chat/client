@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Translated from whitenoise-mac/Config/Info.plist: the keys Tauri's bundler does not write itself. -->
+<!-- tauri.conf.json (bundle.macOS.infoPlist) merges it into the macOS app's Contents/Info.plist. Not named Info.plist:
+     Tauri merges a src-tauri/Info.plist into the iOS app too, over the iOS texts of gen/apple/project.yml. -->
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>peoples.chat needs microphone access to record voice messages on this Mac.</string>
+</dict>
+</plist>

@@ -53,6 +53,20 @@ Or, in Terminal, after copying it: `xattr -dr com.apple.quarantine /Applications
 On first use macOS asks whether the app may use the keychain; allow it ("Always Allow" saves asking on each start). Every new
 build is another app to macOS, which asks again.
 
+`src-tauri/Info.macos.plist` (named by `bundle.macOS.infoPlist` in `tauri.conf.json`; a plain `src-tauri/Info.plist`
+would be merged into the iOS app too, over its own texts) holds the keys Tauri's bundler does not write, as
+`whitenoise-mac/Config/Info.plist` has them:
+`NSMicrophoneUsageDescription` (macOS asks for the microphone with that text when a voice message starts, and refuses it
+without one) and `ITSAppUsesNonExemptEncryption` (`false`, so App Store Connect asks no export question). The command checks
+that the built app's `Contents/Info.plist` has both. iOS has the same encryption key in `src-tauri/gen/apple/project.yml`.
+The ad-hoc build keeps Tauri's hardened runtime, under which macOS gives the app the microphone only with the
+`com.apple.security.device.audio-input` entitlement: it signs with `src-tauri/Entitlements.adhoc.plist`, which holds that
+one entitlement (`bundle.macOS.entitlements` in `AD_HOC`, `scripts/build.ts`), and the command checks that the signed app
+has it (`codesign -d --entitlements - --xml`).
+The App Store build's `src-tauri/entitlements.plist`, still to be written (see below), needs
+`com.apple.security.device.audio-input` besides the sandbox, network and keychain entitlements, as
+`whitenoise-mac/whitenoise-mac/whitenoise-mac.entitlements` has: a sandboxed app gets no microphone without it.
+
 ### Android: `npm run build:android`
 
 A release APK for arm64 phones (every Pixel since the 3, and the Android emulator on an Apple silicon Mac), signed with the
@@ -139,7 +153,8 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 
 A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
 while there is no `src-tauri/entitlements.plist`. That file is signing configuration, so it is left for a person to decide:
-the App Store asks for the sandbox, network and keychain entitlements.
+the App Store asks for the sandbox, network and keychain entitlements, and voice messages need
+`com.apple.security.device.audio-input`.
 
 Secrets reach the steps as environment variables and are decoded into `$RUNNER_TEMP` only, and removed at the end. Two
 things leave it by design: the provisioning profile is inside the signed app (Apple requires that, and the `.pkg` and IPA

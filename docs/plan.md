@@ -211,7 +211,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#936** Small privacy and correctness fixes in the back end
   <br>rust-core, M; needs nothing
-- [ ] **#937** macOS and iOS bundle keys: microphone, encryption
+- [x] **#937** macOS and iOS bundle keys: microphone, encryption
   <br>infra, S; needs nothing; priority 9
 - [x] **#939** Notification settings reach the notifier
   <br>frontend, M; needs nothing
