@@ -106,17 +106,16 @@ test("a group: a member leaves, and the others see it", async ({ alice, bob }) =
   await openDetails(bob);
   await bob.page.getByTestId("group-leave").click();
   await bob.page.getByTestId("leave-confirm").getByTestId("confirm").click();
-  await expect(chatRow(bob.page, "Readers")).toHaveCount(0);
+  // The group stays in Bob's list, saying that he left (#978).
+  await expect(chatRow(bob.page, "Readers")).toContainText(/You left|Leaving…/);
   await expect(chatRow(alice.page, "Readers")).toContainText("Bob left");
   await expect(timelineRow(alice.page, "Bob left")).toBeVisible();
   await expect(alice.page.getByTestId("chat-secondary")).toContainText("1 member");
   await alice.shot("groups-6-left");
   await bob.shot("groups-6-left");
 
-  await test.step("the chat is among those Bob left", async () => {
-    await bob.page.getByTestId("more-filters").click();
-    await bob.page.getByRole("menuitem", { name: "Left" }).click();
-    await expect(chatRow(bob.page, "Readers")).toBeVisible();
+  await test.step("the chat stays in Bob's list as one he left", async () => {
+    await expect(chatRow(bob.page, "Readers")).toContainText("You left");
   });
 });
 

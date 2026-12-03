@@ -41,7 +41,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 31 | Settings | Copied key on the clipboard | Stays there | 247 |
 | 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
 | 33 | Settings | Erase app data | On Account page; removes accounts only | 247 |
-| 34 | Chat list | Filters | Chips All/Unread/Groups + menu Archived/Left | 219 |
+| 34 | Chat list | Filters | Chips; an Archived row and page; left groups stay in the list | 219, 978 |
 | 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
 | 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
 | 37 | Chat list | Search | Field always there; MDK search | 219 |
@@ -372,11 +372,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 5. Chat list
 
 ### 34. Filters
-- **Built:** the design's chips All, Unread, Groups, and a menu beside them with Archived and Left. Groups is the design's; White Noise has none.
-- **White Noise:** a menu with Chats, Unread, Archived, Left (`ChatsListView.swift`).
-- **Design:** chips All, Unread, Groups (`m-chats`, `d-chats`).
-- **Question for Brian:** keep chips plus the extra menu?
-- **Where:** #219, `filter-archived-*`, `more-filters-*`.
+- **Built (#978, Brian's answer of 2026-12-02: the design):** the chips, with no menu beside them. An "Archived" row heads the whole list while something is archived and opens an Archived page with the same rows under a back header. A group you left or were removed from stays in the list where its activity puts it, with the preview "You left" / "You were removed". A left group that is archived, as a declined request is (MDK archives it on decline), is on the Archived page instead.
+- **White Noise:** a menu with Chats, Unread, Archived, Left (`ChatsListView.swift`); the preview "You left this chat."
+- **Design:** chips All, Unread, Groups (`m-chats`, `d-chats`); the Archived row, the left group and the Archived page (`s-m-chats-requests`, `s-m-archived`).
+- **Open:** the default folder chip "Archived" from #918 (White Noise Android's system folder) is still offered beside the row.
+- **Where:** #219, #978, `list-top-*`, `list-left-*`, `archived-*`, `all-archived-*`.
 
 ### 35. Holding a chat row
 - **Built:** the design's action sheet.

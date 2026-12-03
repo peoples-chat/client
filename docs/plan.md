@@ -311,7 +311,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#977** Chat list rows in the design's words
   <br>frontend, S; needs nothing
-- [ ] **#978** Archived as a row, no Left filter
+- [x] **#978** Archived as a row, no Left filter
   <br>frontend, M; needs nothing; priority 27
 - [x] **#979** Delete chat and Leave group from the chat list
   <br>frontend, M; needs nothing

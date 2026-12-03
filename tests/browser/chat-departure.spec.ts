@@ -73,7 +73,8 @@ test("a group ends its menu with Leave group, asks, and is left", async ({ page 
   await fits(page);
   await shot(page, "leave-confirm", testInfo);
   await confirm.getByRole("button", { name: "Leave group" }).click();
-  await expect(chat(page, 3)).toHaveCount(0);
+  // A group you left stays in the list and says so (#978).
+  await expect(chat(page, 3)).toContainText("You left");
 });
 
 test("the only admin chooses who takes over before leaving", async ({ page }, testInfo) => {
@@ -85,13 +86,12 @@ test("the only admin chooses who takes over before leaving", async ({ page }, te
   await fits(page);
   await shot(page, "handoff", testInfo);
   await page.getByTestId("admin-handoff-confirm").click();
-  await expect(chat(page, 1)).toHaveCount(0);
+  await expect(chat(page, 1)).toContainText("You left");
 });
 
 test("a group that was left ends its menu with Delete chat", async ({ page }, testInfo) => {
-  await page.getByTestId("more-filters").click();
-  await page.getByRole("menuitem", { name: "Left" }).click();
-  await expect(chat(page, 8)).toBeVisible();
+  // In the list itself (#978), not under a Left filter.
+  await expect(chat(page, 8)).toContainText("You left");
   const items = await menuOf(page, 8, testInfo);
   await expect(items.last()).toHaveText("Delete chat");
   await fits(page);

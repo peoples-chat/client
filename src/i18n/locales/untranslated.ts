@@ -84,8 +84,6 @@ export const untranslated: Missing = {
   "chats.delete-message": "all",
   "chats.empty-groups": "all",
   "chats.empty-hint": "all",
-  "chats.filter-clear": "all",
-  "chats.filter-more": "all",
   "chats.first-invite": "all",
   "chats.first-invite-hint": "all",
   "chats.first-link": "all",

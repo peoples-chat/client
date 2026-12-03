@@ -29,7 +29,8 @@ test("the list, its rows and filters", async ({ page }, testInfo) => {
   });
   await open(page);
   const list = page.getByRole("list", { name: "Chats" });
-  await expect(list.getByRole("listitem")).toHaveCount(8);
+  // With the two groups you left or were removed from (#978).
+  await expect(list.getByRole("listitem")).toHaveCount(10);
   await expect(list.getByRole("listitem").first()).toContainText("Astrid Holm");
   await expect(chat(page, 2)).toHaveAccessibleName(/Familien.*Mor: Dinner at ours on Sunday\?.*2 unread messages/);
   await expect(chat(page, 3)).toContainText("Karen Winther");
@@ -45,22 +46,58 @@ test("the list, its rows and filters", async ({ page }, testInfo) => {
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await shot(page, "filter-unread", testInfo);
   await page.getByTestId("folder-chip-system:groups").click();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem")).toHaveCount(4);
   await shot(page, "filter-groups", testInfo);
+  await page.getByTestId("folder-chip-system:chats").click();
+  await expect(list.getByRole("listitem")).toHaveCount(10);
+  expect(errors).toEqual([]);
+});
 
-  await page.getByTestId("more-filters").click();
-  await shot(page, "more-filters", testInfo);
-  await page.getByRole("menuitem", { name: "Archived" }).click();
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByTestId("filter-kept")).toContainText("Archived");
-  await shot(page, "filter-archived", testInfo);
-  await page.getByTestId("more-filters").click();
-  await page.getByRole("menuitem", { name: "Left" }).click();
-  await expect(list.getByRole("listitem")).toHaveText([/You left this chat\./, /You were removed from this chat\./]);
+/** Pictures of #978: the Archived row, its page, and the groups you left in the list. */
+const shot978 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/978/${name}-${project.name}.png` });
+
+test("Archived as a row and a page, and the groups you left in the list (#978)", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page);
+  const list = page.getByRole("list", { name: "Chats" });
+  await expect(list.getByRole("listitem")).toHaveCount(10);
+  // No menu beside the chips.
+  await expect(page.getByTestId("more-filters")).toHaveCount(0);
+  const row = page.getByTestId("archived-row");
+  await expect(row).toHaveText("Archived");
+  await expect(row).toBeVisible();
+  const rowBox = await row.boundingBox();
+  const firstBox = await chat(page, 1).boundingBox();
+  expect(rowBox && firstBox && rowBox.y < firstBox.y).toBe(true);
   await fits(page);
-  await shot(page, "filter-left", testInfo);
-  await page.getByTestId("filter-clear").click();
-  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await shot978(page, "list-top", testInfo);
+
+  // The groups you left or were removed from, at the end by their activity.
+  await expect(list.getByRole("listitem").nth(8)).toContainText("You left");
+  await expect(list.getByRole("listitem").nth(9)).toContainText("You were removed");
+  await chat(page, 11).scrollIntoViewIfNeeded();
+  await shot978(page, "list-left", testInfo);
+
+  await row.click();
+  const archived = page.getByTestId("archived-page");
+  await expect(archived.getByRole("heading", { name: "Archived" })).toBeVisible();
+  await expect(archived.getByRole("list", { name: "Archived" }).getByRole("listitem")).toHaveCount(1);
+  await expect(chat(page, 9)).toContainText("Old flat");
+  await fits(page);
+  await shot978(page, "archived", testInfo);
+  await chat(page, 9).click();
+  await expect(page.getByTestId("chat-title")).toHaveText("Old flat");
+  if (isDesktop(testInfo)) {
+    await expect(archived).toBeVisible();
+    await shot978(page, "archived-open", testInfo);
+  } else {
+    await page.getByTestId("back").click();
+  }
+  await page.getByTestId("archived-back").click();
+  await expect(archived).toHaveCount(0);
+  await expect(list.getByRole("listitem")).toHaveCount(10);
   expect(errors).toEqual([]);
 });
 
@@ -145,8 +182,10 @@ test("with the keyboard", async ({ page }, testInfo) => {
   await chat(page, 1).focus();
   await page.keyboard.press("ArrowDown");
   await expect(chat(page, 2)).toBeFocused();
+  // The last row is the oldest group you were removed from (#978); the left groups load after the chats.
+  await expect(chat(page, 11)).toHaveCount(1);
   await page.keyboard.press("End");
-  await expect(chat(page, 8)).toBeFocused();
+  await expect(chat(page, 11)).toBeFocused();
   await page.keyboard.press("Home");
   await expect(chat(page, 1)).toBeFocused();
   await page.keyboard.press("Tab");
@@ -242,6 +281,9 @@ test("a long list is drawn in part, pages, and keeps its place", async ({ page }
   // Pressed without scrolling to it, which would page back instead.
   await page.getByTestId("return-to-newest").evaluate((button) => (button as HTMLElement).click());
   await expect(items.first()).toContainText("Group 1");
+  expect(await scroller.evaluate((box) => box.scrollTop)).toBe(0);
+  // Once the list has settled where it was shown, the Archived row above the first chat is still on screen (#978).
+  await page.waitForTimeout(1000);
   expect(await scroller.evaluate((box) => box.scrollTop)).toBe(0);
 });
 
@@ -340,7 +382,7 @@ test("searching", async ({ page }, testInfo) => {
   await expect(page.getByText("No Results")).toBeVisible();
   await shot(page, "search-none", testInfo);
   await page.getByTestId("chat-search").press("Escape");
-  await expect(items).toHaveCount(8);
+  await expect(items).toHaveCount(10);
 
   await open(page, "hold=chatListIds");
   await page.getByTestId("chat-search").fill("lift");
@@ -362,12 +404,8 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
   await expect(page.getByTestId("folder-chip-system:chats")).toBeVisible();
   await expect(page.getByTestId("folder-chip-system:unread")).toHaveCount(0);
   await expect(page.getByTestId("folder-chip-system:groups")).toHaveCount(0);
-  for (const filter of ["Archived", "Left"]) {
-    await page.getByTestId("more-filters").click();
-    await page.getByRole("menuitem", { name: filter }).click();
-    await expect(page.getByText(`No ${filter} Chats`)).toBeVisible();
-    await shot(page, `empty-${filter.toLowerCase()}`, testInfo);
-  }
+  // Nothing archived: no Archived row (#978).
+  await expect(page.getByTestId("archived-row")).toHaveCount(0);
 
   await open(page, "chats=none&first");
   await expect(page.getByTestId("first-invite")).toBeVisible();
@@ -377,6 +415,9 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
   await open(page, "chats=archived");
   await expect(page.getByText("No chats yet")).toHaveCount(1);
   if (isDesktop(testInfo)) await expect(page.getByText("Select a chat")).toBeVisible();
+  // Everything archived: the row still leads to them (#978).
+  await expect(page.getByTestId("archived-row")).toBeVisible();
+  await shot978(page, "all-archived", testInfo);
 
   await open(page, "hold=openChatListWindow");
   await expect(page.getByTestId("list").getByRole("status")).toContainText("Loading");
@@ -405,6 +446,14 @@ test("the narrow list", async ({ page }, testInfo) => {
   await shot(page, "collapsed", testInfo);
   await chat(page, 2).click();
   await expect(page.getByTestId("chat-title")).toHaveText("Familien");
+  // The Archived row as its icon, named for a screen reader, and its page in the same width (#978).
+  await expect(page.getByTestId("archived-row")).toHaveAccessibleName("Archived");
+  await page.getByTestId("archived-row").click();
+  await expect(chat(page, 9)).toHaveAccessibleName(/^Old flat/);
+  await fits(page);
+  await shot978(page, "collapsed-archived", testInfo);
+  await page.getByTestId("archived-back").click();
+  await expect(page.getByTestId("archived-page")).toHaveCount(0);
 });
 
 // #941: a direct chat with somebody blocked does not show their last message.

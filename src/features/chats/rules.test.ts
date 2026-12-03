@@ -119,8 +119,10 @@ describe("the state of a row", () => {
 
   it("takes the preview's place when the chat is over", () => {
     expect(preview({ message: "Hi", row: { leaveRequestPending: true } }).text).toBe("Leaving…");
-    expect(preview({ message: "Hi", row: { selfMembership: "left" } }).text).toBe("You left this chat.");
-    expect(preview({ message: "Hi", row: { selfMembership: "removed" } }).text).toBe("You were removed from this chat.");
+    // The design's words for a group that stays in the list (s-m-chats-requests).
+    expect(preview({ message: "Hi", row: { selfMembership: "left" } }).text).toBe("You left");
+    expect(preview({ message: "Hi", row: { selfMembership: "removed" } }).text).toBe("You were removed");
+    expect(preview({ message: "Hi", row: { selfMembership: "deviceRemoved" } }).text).toBe("You were removed");
   });
 });
 
@@ -226,7 +228,7 @@ describe("the preview", () => {
       expect(shown({ direct: true }).text).toBe("No messages yet");
       const draft = { text: "Sorry", textTruncated: false, attachmentCount: 0, attachmentKind: null };
       expect(shown({ direct: true, message: "Hi", preview: { type: "draft", draft } }).text).toBe("Draft: Sorry");
-      expect(shown({ direct: true, message: "Hi", row: { selfMembership: "left" } }).text).toBe("You left this chat.");
+      expect(shown({ direct: true, message: "Hi", row: { selfMembership: "left" } }).text).toBe("You left");
     });
 
     it("keeps the time of the message", () => {
@@ -443,6 +445,11 @@ describe("the viewport", () => {
     const moved = ["150", ...ids(0, 150)];
     expect(restoredScroll(at(440), ids(0, 150), moved, { type: "top" }, false)).toBe(484);
     expect(restoredScroll(at(0), ids(0, 150), moved, { type: "top" }, false)).toBeNull();
+  });
+
+  it("keeps what is above the first row on screen, as the Archived row (#978)", () => {
+    const retained = { type: "retained", groupIdHex: "0", index: 0 } as const;
+    expect(restoredScroll(at(-72), ids(0, 150), ids(0, 150), retained, false)).toBe(-72);
   });
 
   it("leaves it when the row is not in the new window", () => {

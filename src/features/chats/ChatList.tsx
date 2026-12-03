@@ -2,21 +2,21 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatsListView.swift and, for a desktop,
 // whitenoise-mac/whitenoise-mac/Views/SidebarViews.swift (ChatListDrawerView), drawn as m-chats and d-chats; its search
 // field also searches all messages (whitenoise-mac/.../Features/ChatList/SidebarGlobalSearchView.swift), drawn as m-search
-import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import type { ChatListViewQuery, PresentedChatRow } from "../../backend/backend";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { useLayout } from "../../shell/layout";
+import { BackStep } from "../../shell/useHistoryDepth";
 import {
+  BackButton,
   classes,
   EmptyState,
   ErrorState,
   Icon,
   IconButton,
   LoadingState,
-  Menu,
   SearchField,
-  type IconName,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
 import {
@@ -42,9 +42,9 @@ import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
 import {
-  type ChatFilter,
+  allChatsQuery,
+  archivedQuery,
   type ChatScope,
-  filterQuery,
   searchRows,
   useChatScope,
   useChatSearch,
@@ -52,6 +52,7 @@ import {
   useHasChats,
   useRememberRows,
 } from "./useChats";
+import { leftQuery, useChatWindowWithLeft } from "./withLeft";
 
 interface ListProps {
   collapsed: boolean;
@@ -82,19 +83,26 @@ interface OpenMenu {
 function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: boolean; firstSteps: FirstSteps }) {
   const t = useT();
   const phone = useLayout().columns === 1;
-  const [filter, setFilter] = useState<ChatFilter>("all");
   const folders = useChatFolders(scope.accountIdHex);
   const [folderId, setFolderId] = useState<string | null>(null);
-  const folder = filter === "all" ? folders.find((entry) => entry.folder.id === folderId) : undefined;
-  const query = folder ? folder.query.chats : filterQuery(filter);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const folder = folders.find((entry) => entry.folder.id === folderId);
+  const query = folder ? folder.query.chats : allChatsQuery;
   // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
   const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
   const { query: text, setQuery: setText } = messages.searching;
   const listId = useId();
-  // Here, and not in a window: what is under way outlives a change of the filter or the search.
+  // Here, and not in a window: what is under way outlives a change of the folder or the search.
   const actions = useChatActions(scope.scopeId);
-  const shared = { scope, collapsed, filter, firstSteps, actions, onOpened: () => phone && setText("") };
+  const shared = { scope, collapsed, firstSteps, actions, onOpened: () => phone && setText("") };
   const searching = !collapsed && text.trim() !== "";
+  // The Archived row heads the whole list only (s-m-chats-requests), not a folder or a search.
+  const whole = query.view === "chats" && query.filter.length === 0;
+  // Known here, so that the list under it is drawn again when the row comes or goes.
+  const hasArchived = useHasArchived(scope.scopeId, whole);
+  const archivedRow = whole && hasArchived && (
+    <ArchivedRow collapsed={collapsed} onOpen={() => setArchivedOpen(true)} />
+  );
 
   return (
     <div className="chats" data-testid="chats">
@@ -109,25 +117,14 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
               data-testid="chat-search"
             />
           </div>
-          <Filters
-            filter={filter}
-            onChange={(next) => {
-              // Archived and Left stand apart from the folders: clearing them returns to the whole list.
-              setFilter(next);
-              setFolderId(null);
-            }}
-            folders={
-              <ChatFolders
-                scope={scope}
-                entries={folders}
-                selected={filter === "all" ? (folder?.folder.id ?? null) : undefined}
-                onSelect={(id) => {
-                  setFolderId(id);
-                  setFilter("all");
-                }}
-              />
-            }
-          />
+          <div className="chat-filters">
+            <ChatFolders
+              scope={scope}
+              entries={folders}
+              selected={folder?.folder.id ?? null}
+              onSelect={setFolderId}
+            />
+          </div>
           <AccountHistoryNotices scopeId={scope.scopeId} />
           <DeviceBanner />
         </>
@@ -135,8 +132,9 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       {searching ? (
         <SearchResults {...shared} text={text} messages={messages} listId={listId} />
       ) : (
-        <WindowOf key={JSON.stringify(query)} {...shared} query={query} folder={folder} />
+        <WindowOf key={JSON.stringify(query)} {...shared} query={query} folder={folder} top={archivedRow} />
       )}
+      {archivedOpen && <ArchivedPage {...shared} onClose={() => setArchivedOpen(false)} />}
       {actions.departures.map((departure) => (
         <ChatDeparture
           key={departure.id}
@@ -150,46 +148,73 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   );
 }
 
-function Filters({
-  filter,
-  onChange,
-  folders,
-}: {
-  filter: ChatFilter;
-  onChange: (filter: ChatFilter) => void;
-  folders: ReactNode;
-}) {
+const archivedLeftQuery = leftQuery(archivedQuery);
+
+/**
+ * Follows whether the account has an archived chat, or an archived group it left (such as a declined request): the
+ * Archived row is there only then. The left groups are few; the first hundred are looked at.
+ */
+function useHasArchived(scopeId: string, wanted: boolean): boolean {
+  const archived = useChatWindow(scopeId, wanted ? archivedQuery : null, 1);
+  const left = useChatWindow(scopeId, wanted ? archivedLeftQuery : null, 100);
+  return (archived.list?.rows.length ?? 0) > 0 || (left.list?.rows.some(({ row }) => row.archived) ?? false);
+}
+
+/** The first row of the whole list while something is archived; it opens the Archived page (s-m-chats-requests). */
+function ArchivedRow({ collapsed, onOpen }: { collapsed: boolean; onOpen: () => void }) {
   const t = useT();
-  const kept = filter === "archived" || filter === "left" ? filter : null;
+  const phone = useLayout().columns === 1;
+  const label = t("chats.archived");
   return (
-    <>
-      <div className="chat-filters">
-        {folders}
-        <Menu
-          label={t("chats.filter-more")}
-          data-testid="more-filters"
-          items={[
-            { id: "archived", label: t("chats.filter-archived"), icon: "archive" },
-            { id: "left", label: t("chats.filter-left"), icon: "arrow-up-right" },
-          ]}
-          onSelect={(id: "archived" | "left") => onChange(id)}
-        />
-      </div>
-      {kept && (
-        <div className="chat-filter-kept" role="status" data-testid="filter-kept">
-          <Icon name={kept === "archived" ? "archive" : "arrow-up-right"} size={18} />
-          <span>{t(`chats.filter-${kept}`)}</span>
-          <IconButton icon="close" size={18} label={t("chats.filter-clear")} data-testid="filter-clear" onClick={() => onChange("all")} />
-        </div>
-      )}
-    </>
+    <div className="chat-archived-row">
+      <button
+        type="button"
+        className="chat-open"
+        aria-label={collapsed ? label : undefined}
+        title={collapsed ? label : undefined}
+        data-testid="archived-row"
+        onClick={onOpen}
+      >
+        <span className="chat-archived-icon" style={{ "--size": `${collapsed || !phone ? 48 : 52}px` } as CSSProperties}>
+          <Icon name="archive" size={22} />
+        </span>
+        {!collapsed && (
+          <>
+            <span className="chat-row-text">
+              <span className="chat-row-title">{label}</span>
+            </span>
+            <Icon name="chevron-right" size={18} />
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The archived chats over the list, under a back header (s-m-archived): the same rows and actions as the list's. Back
+ * closes it; on a phone, only while no chat is open over it.
+ */
+function ArchivedPage({ onClose, ...shared }: Omit<WindowProps, "onOpened"> & { onOpened: () => void; onClose: () => void }) {
+  const t = useT();
+  const phone = useLayout().columns === 1;
+  const { items } = useNavigation();
+  const title = t("chats.archived");
+  return (
+    <section className="chat-archived-page" aria-label={title} data-testid="archived-page">
+      {(!phone || items.chats === null) && <BackStep onBack={onClose} />}
+      <header className="chat-archived-header">
+        <BackButton data-testid="archived-back" onClick={onClose} />
+        {!shared.collapsed && <h2>{title}</h2>}
+      </header>
+      <WindowOf {...shared} query={archivedQuery} archived />
+    </section>
   );
 }
 
 interface WindowProps {
   scope: ChatScope;
   collapsed: boolean;
-  filter: ChatFilter;
   firstSteps: FirstSteps;
   actions: ChatActions;
   /** The user opened a chat. */
@@ -210,7 +235,7 @@ function SearchResults({
   ...shared
 }: WindowProps & { text: string; messages: MessageSearch; listId: string }) {
   const t = useT();
-  const { search, retry } = useChatSearch(shared.scope.scopeId, text, shared.filter);
+  const { search, retry } = useChatSearch(shared.scope.scopeId, text);
   const matches = (alone: boolean) => <MessageMatches search={messages} listId={listId} alone={alone} />;
   if (search.phase === "searching") return <LoadingState label={t("chats.searching")} />;
   if (search.phase === "failed") {
@@ -221,11 +246,12 @@ function SearchResults({
       </div>
     );
   }
-  if (!search.query) return <div className="chat-search-results">{matches(true)}</div>;
+  if (!search.query && !search.left) return <div className="chat-search-results">{matches(true)}</div>;
   return (
     <WindowOf
       {...shared}
       query={search.query}
+      left={search.left}
       initialRows={searchRows}
       found={{ truncated: search.truncated, messages: matches }}
     />
@@ -235,17 +261,35 @@ function SearchResults({
 function WindowOf({
   scope,
   collapsed,
-  filter,
   firstSteps,
   actions,
   onOpened,
   query,
+  left = query && leftQuery(query),
   initialRows = null,
   found,
   folder,
-}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; found?: Found; folder?: FolderEntry }) {
+  archived = false,
+  top,
+}: WindowProps & {
+  /** The chats; nothing when a search matched only left groups. */
+  query: ChatListViewQuery | null;
+  /** The left groups shown among the chats; by default those the same filter matches. */
+  left?: ChatListViewQuery | null;
+  initialRows?: number | null;
+  found?: Found;
+  folder?: FolderEntry;
+  /** The Archived page's rows: the archived chats and the archived groups you left. */
+  archived?: boolean;
+  /** Above the first row: the Archived row. */
+  top?: ReactNode;
+}) {
   const t = useT();
-  const chats = useChatWindow(scope.scopeId, query, initialRows);
+  // Over the Archived view (the page, or an archived folder) the left groups that are archived; else those that are not.
+  const chats = useChatWindowWithLeft(scope.scopeId, query, left, {
+    initialRows,
+    archived: archived || query?.view === "archived",
+  });
   const { list, error } = chats;
   useRememberRows(scope.scopeId, list?.rows);
   useWarmPeerProfiles(list?.rows);
@@ -265,14 +309,17 @@ function WindowOf({
         ) : folder ? (
           !collapsed && <FolderEmpty entry={folder} />
         ) : (
-          !collapsed && <EmptyList scope={scope} filter={filter} firstSteps={firstSteps} />
+          <>
+            {top}
+            {!collapsed && <EmptyList scope={scope} archived={archived} firstSteps={firstSteps} />}
+          </>
         )
       ) : (
         <ChatRows
           list={list}
           window={chats}
-          label={t("chats.title")}
-          heading={found && <ChatMatchesHeading />}
+          label={t(archived ? "chats.archived" : "chats.title")}
+          heading={found ? <ChatMatchesHeading /> : top}
           renderRow={rowActions.render}
           onScroll={rowActions.closeSwipe}
           notice={
@@ -434,21 +481,15 @@ function useRowActions({
   return { render, overlays, closeSwipe: () => setSwiped(null) };
 }
 
-const emptyIcons: Record<Exclude<ChatFilter, "all">, IconName> = {
-  unread: "message",
-  groups: "users",
-  archived: "archive",
-  left: "arrow-up-right",
-};
-
-function EmptyList({ scope, filter, firstSteps }: { scope: ChatScope; filter: ChatFilter; firstSteps: FirstSteps }) {
+function EmptyList({ scope, archived, firstSteps }: { scope: ChatScope; archived: boolean; firstSteps: FirstSteps }) {
   const t = useT();
   const hasChats = useHasChats(scope.scopeId);
-  if (filter === "all") return hasChats === null ? null : <NoChats hasChats={hasChats} firstSteps={firstSteps} />;
+  if (!archived) return hasChats === null ? null : <NoChats hasChats={hasChats} firstSteps={firstSteps} />;
+  // The last archived chat was taken out while the page is open.
   return (
     <div className="chat-empty">
-      <EmptyState icon={emptyIcons[filter]} title={t(`chats.empty-${filter}`)}>
-        {filter !== "groups" && t(`chats.empty-${filter}-hint`)}
+      <EmptyState icon="archive" title={t("chats.empty-archived")}>
+        {t("chats.empty-archived-hint")}
       </EmptyState>
     </div>
   );

@@ -65,5 +65,6 @@ export function restoredScroll(
   // A row that takes the place of the one that left gets its place on screen.
   const stays = visibleStays || (anchor.type !== "recovered" && before.includes(kept));
   const offset = stays ? place(kept) : visible === undefined ? 0 : place(visible);
-  return Math.max(0, index * rowHeight - offset);
+  // Not clamped at the first row: above it are the list's own rows (the Archived row, #978), and the browser stops at the top.
+  return index * rowHeight - offset;
 }

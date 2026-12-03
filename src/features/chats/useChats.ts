@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp } from "../../app/context";
 import type {
-  ChatListCondition,
   ChatListPageDirection,
   ChatListView,
   ChatListViewQuery,
@@ -46,8 +45,12 @@ export interface ChatWindow {
   retry(): void;
 }
 
-/** Follows the chats that `query` matches. */
-export function useChatWindow(scopeId: string, query: ChatListViewQuery, initialRows: number | null = null): ChatWindow {
+/** Follows the chats that `query` matches; nothing for no query. */
+export function useChatWindow(
+  scopeId: string,
+  query: ChatListViewQuery | null,
+  initialRows: number | null = null,
+): ChatWindow {
   const backend = useBackend();
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([scopeId, query, initialRows, attempt]);
@@ -56,7 +59,8 @@ export function useChatWindow(scopeId: string, query: ChatListViewQuery, initial
   const opened = useRef<ChatListWindow | null>(null);
 
   useEffect(() => {
-    const [, asked] = JSON.parse(key) as [string, ChatListViewQuery];
+    const [, asked] = JSON.parse(key) as [string, ChatListViewQuery | null];
+    if (asked === null) return;
     const window = followChatList(
       backend,
       scopeId,
@@ -101,55 +105,53 @@ export function useChatWindow(scopeId: string, query: ChatListViewQuery, initial
   };
 }
 
-/** The filters above the list. MDK has no view of its own for groups. */
-export const filters = ["all", "unread", "groups", "archived", "left"] as const;
-export type ChatFilter = (typeof filters)[number];
+/** The whole list: the Chats view, with the groups of the Left view among them (see `withLeft.ts`). */
+export const allChatsQuery: ChatListViewQuery = unfilteredQuery("chats");
 
-const filterQueries: Record<ChatFilter, { view: ChatListView; condition?: ChatListCondition }> = {
-  all: { view: "chats" },
-  unread: { view: "unread" },
-  groups: { view: "chats", condition: "group" },
-  archived: { view: "archived" },
-  left: { view: "left" },
-};
-
-export function filterQuery(filter: ChatFilter): ChatListViewQuery {
-  const { view, condition } = filterQueries[filter];
-  return unfilteredQuery(view, condition);
-}
+/** The Archived page (s-m-archived): archived chats that were not left. */
+export const archivedQuery: ChatListViewQuery = unfilteredQuery("archived");
 
 const SEARCH_DEBOUNCE_MS = 200;
 
 export type ChatSearch =
   | { phase: "searching" }
   | { phase: "failed" }
-  /** `query` is the window that shows the matches; nothing when there are none. */
-  | { phase: "ready"; query: ChatListViewQuery | null; truncated: boolean };
+  /**
+   * `query` is the window that shows the matching chats, `left` the one of the matching left groups among them; nothing
+   * when there are none.
+   */
+  | { phase: "ready"; query: ChatListViewQuery | null; left: ChatListViewQuery | null; truncated: boolean };
 
-/** What `text`, which is not blank, finds in a filter. The matches are read once; the window keeps them live. */
-export function useChatSearch(scopeId: string, text: string, filter: ChatFilter): { search: ChatSearch; retry(): void } {
+/** What `text`, which is not blank, finds in the list. The matches are read once; the windows keep them live. */
+export function useChatSearch(scopeId: string, text: string): { search: ChatSearch; retry(): void } {
   const { commands } = useBackend();
   const [attempt, setAttempt] = useState(0);
   const trimmed = text.trim();
-  const key = JSON.stringify([scopeId, trimmed, filter, attempt]);
+  const key = JSON.stringify([scopeId, trimmed, attempt]);
   const [settled, setSettled] = useState<{ key: string; search: ChatSearch }>();
 
   useEffect(() => {
-    const { view, condition } = filterQueries[filter];
-    const query = searchQuery(trimmed, view, condition);
-    if (!query) return;
+    // The chats and the groups that stay among them after you left.
+    const chatsQuery = searchQuery(trimmed, "chats");
+    const leftQuery = searchQuery(trimmed, "left");
+    if (!chatsQuery || !leftQuery) return;
     const stop = new AbortController();
     const settle = (search: ChatSearch) => {
       if (!stop.signal.aborted) setSettled({ key, search });
     };
+    const find = async (view: ChatListView, query: ChatListViewQuery) => {
+      const read = () => commands.chatListIds(scopeId, query);
+      const ids = await unwrap(untilListReady(read, { signal: stop.signal }));
+      return { ids, query: ids.length === 0 ? null : searchWindowQuery(ids, view) };
+    };
     const run = async () => {
       try {
-        const read = () => commands.chatListIds(scopeId, query);
-        const ids = await unwrap(untilListReady(read, { signal: stop.signal }));
+        const [chats, left] = await Promise.all([find("chats", chatsQuery), find("left", leftQuery)]);
         settle({
           phase: "ready",
-          query: ids.length === 0 ? null : searchWindowQuery(ids, view, condition),
-          truncated: ids.length > MAX_SHOWN_MATCHES,
+          query: chats.query,
+          left: left.query,
+          truncated: chats.ids.length + left.ids.length > MAX_SHOWN_MATCHES,
         });
       } catch {
         settle({ phase: "failed" });
@@ -160,7 +162,7 @@ export function useChatSearch(scopeId: string, text: string, filter: ChatFilter)
       clearTimeout(timer);
       stop.abort();
     };
-  }, [commands, scopeId, trimmed, filter, key]);
+  }, [commands, scopeId, trimmed, key]);
 
   return {
     search: settled?.key === key ? settled.search : { phase: "searching" },

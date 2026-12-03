@@ -14,7 +14,7 @@ import { t as translate, useT } from "../../i18n";
 import { ListRow, LoadingState, SearchField, Sheet, toasts } from "../../ui";
 import { ChatAvatar } from "../chats/ChatRow";
 import { departureOf, titleOf } from "../chats/preview";
-import { filterQuery, useChatScope, useChatSearch, useChatWindow } from "../chats/useChats";
+import { allChatsQuery, useChatScope, useChatSearch, useChatWindow } from "../chats/useChats";
 import { appLockOf } from "../lock/appLock";
 import { asPicked, dropShare, type HandedOver, handOver } from "./incoming";
 import "./share.css";
@@ -87,9 +87,10 @@ function ShareTo({ onChoose, onClose }: { onChoose: (groupIdHex: string) => void
 function Destinations({ scopeId, query, onChoose }: { scopeId: string; query: string; onChoose: (groupIdHex: string) => void }) {
   const t = useT();
   const searching = query.trim() !== "";
-  const { search } = useChatSearch(scopeId, query, "all");
+  const { search } = useChatSearch(scopeId, query);
+  // The chats only: the groups you left take no message.
   const found = searching && search.phase === "ready" ? search.query : null;
-  const chats = useChatWindow(scopeId, found ?? filterQuery("all"), shownChats);
+  const chats = useChatWindow(scopeId, found ?? allChatsQuery, shownChats);
   if (searching && search.phase === "searching") return <LoadingState />;
   if (searching && (search.phase === "failed" || found === null)) {
     return <p className="share-to-note">{t(search.phase === "failed" ? "chats.search-failed" : "chats.no-results")}</p>;

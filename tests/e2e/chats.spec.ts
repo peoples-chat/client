@@ -90,12 +90,15 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
     await chatAction(bob, group, "archive");
     await expect(atBob).toHaveCount(0);
     await send(alice, "Did you archive me?");
-    await bob.page.getByTestId("more-filters").click();
-    await bob.page.getByRole("menuitem", { name: "Archived" }).click();
+    // The Archived row heads the list and opens the archived chats (#978).
+    await bob.page.getByTestId("archived-row").click();
+    await expect(bob.page.getByTestId("archived-page")).toBeVisible();
     await expect(atBob).toContainText("Did you archive me?");
     await bob.shot("chats-4-archived");
     await chatAction(bob, group, "unarchive");
-    await bob.page.getByTestId("filter-clear").click();
+    await expect(bob.page.getByTestId("archived-page").getByTestId("empty-state")).toBeVisible();
+    await bob.page.getByTestId("archived-back").click();
+    await expect(bob.page.getByTestId("archived-row")).toHaveCount(0);
     await expect(atBob).toContainText("Did you archive me?");
   });
 });

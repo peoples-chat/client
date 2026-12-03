@@ -31,11 +31,7 @@ const load = (page: Page, query = "") => page.goto(`/tests/browser/group-lifecyc
 async function openChat(page: Page, group: string, query = "") {
   await load(page, query);
   await page.getByTestId("chats").waitFor();
-  // A chat that was left is in its own view.
-  if (group === running) {
-    await page.getByTestId("more-filters").click();
-    await page.getByRole("menuitem", { name: "Left" }).click();
-  }
+  // A chat that was left stays among the others (#978).
   await page.getByTestId(`chat-${group}`).click();
 }
 

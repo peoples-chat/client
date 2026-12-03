@@ -147,7 +147,8 @@ export function ChatRows({
   // After the above, so that it is put back among the rows of now; and before the shell gives a row the focus.
   useLayoutEffect(() => {
     latest.current = isShown;
-    isShown();
+    // What is above the rows can change between two windows: the Archived row comes when its own windows answer (#978).
+    if (isShown() && before.current) before.current.top = rows.current?.offsetTop ?? 0;
   });
 
   useEffect(() => {

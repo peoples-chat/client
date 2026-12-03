@@ -92,7 +92,8 @@ describe("the chips on the chat list", () => {
     expect((await chip(direct?.id ?? "")).getAttribute("aria-pressed")).toBe("true");
     await waitFor(async () => expect((await chip(direct?.id ?? "")).getAttribute("aria-label")).toBe("Direct, 1 chat"));
     press("folder-chip-system:chats");
-    await waitFor(() => expect(titles().length).toBe(8));
+    // With the groups you left among them.
+    await waitFor(() => expect(titles().length).toBe(10));
   });
 
   it("show the chats chosen by hand next to those the rule matches", async () => {
@@ -124,23 +125,29 @@ describe("the chips on the chat list", () => {
     expect(all.textContent).toBe("All chats");
     expect(all.getAttribute("aria-pressed")).toBe("true");
     press("folder-chip-system:groups");
-    await waitFor(() => expect(titles()).toEqual(numbers(2, 8)));
+    await waitFor(() => expect(titles()).toEqual(numbers(2, 8, 10, 11)));
     press("folder-chip-all");
-    await waitFor(() => expect(titles().length).toBe(8));
+    await waitFor(() => expect(titles().length).toBe(10));
   });
 
-  it("select none while Archived or Left of the menu is kept", async () => {
+  it("show only archived chats in the Archived folder, not the groups you left that are not archived", async () => {
+    show();
+    fireEvent.click(await chip("system:archived"));
+    await waitFor(() => expect(titles()).toEqual(numbers(9)));
+  });
+
+  it("always have one chip selected: no menu keeps Archived or Left beside them", async () => {
     show();
     await chip("system:chats");
-    press("more-filters");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Left" }));
-    await waitFor(() => expect(titles()).toEqual(numbers(10, 11)));
-    for (const button of within(screen.getByTestId("folder-chips")).getAllByRole("button")) {
-      expect(button.getAttribute("aria-pressed")).toBe("false");
-    }
+    expect(screen.queryByTestId("more-filters")).toBeNull();
+    const pressed = () =>
+      within(screen.getByTestId("folder-chips"))
+        .getAllByRole("button")
+        .filter((button) => button.getAttribute("aria-pressed") === "true");
+    expect(pressed().map((button) => button.dataset.testid)).toEqual(["folder-chip-system:chats"]);
     press("folder-chip-system:unread");
     await waitFor(() => expect(titles()).toEqual(numbers(2, 7, 8)));
-    expect(screen.queryByTestId("filter-kept")).toBeNull();
+    expect(pressed().map((button) => button.dataset.testid)).toEqual(["folder-chip-system:unread"]);
   });
 
   it("open the Folders of the settings from Manage folders, and a folder's editor from its menu key", async () => {
