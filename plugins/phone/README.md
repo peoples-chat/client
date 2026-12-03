@@ -1,7 +1,8 @@
 # Phone
 
-What only the phone's system can do for the app: authenticate its owner, cover the app, and say whether the camera may be
-used. Around it: the app lock, screen privacy, the QR scanner, and links that open the app.
+What only the phone's system can do for the app: authenticate its owner, cover the app, say whether the camera may be used,
+and keep a copied secret on the clipboard for a while only. Around it: the app lock, screen privacy, the QR scanner, and links
+that open the app.
 
 | Where | What it holds |
 | --- | --- |
@@ -48,6 +49,12 @@ The web view's camera (`getUserMedia`) and jsQR, so there is no native code in i
 code opens the profile over the camera; another code gets a hint until it has been away for a second. The camera is off while
 the app is not in use. It is offered on phones and tablets only: macOS ends an app that uses the camera without saying why in
 its Info.plist.
+
+## A copied secret
+
+`Phone::copy_secret(text, seconds)`, which the back end's `copySecretText` calls (see [key-export](../../docs/key-export.md)).
+iOS lets the clipboard item expire then and keeps it off Universal Clipboard (`expirationDate`, `localOnly`). Android marks it
+sensitive and clears it then, unless something else was copied since. The page has no command of its own here.
 
 ## Links
 

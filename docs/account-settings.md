@@ -26,6 +26,7 @@ language.
 - An account is left only when the back end says that it is signed out (`signOut`) or gone (`removed`).
 - `reason` of an outcome is never kept or shown.
 - A key that arrives when its screen is gone is dropped. Passwords are emptied however the export ends.
+- Exporting the key: see [key-export](key-export.md).
 - While a profile is still to be chosen, the report of a wipe closes by its button only.
 - Erasing is noted before it begins and until it is finished. A start in between shows Retry, and nothing else.
 - Erasing signs each account out and then removes it, which is local: no group is left. An account whose cleanup did not

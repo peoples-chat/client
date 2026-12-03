@@ -3,7 +3,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { AccountAttention, AccountItem, AccountList, OpenError } from "./backend";
 import { unwrap } from "./call";
-import { createFakeBackend, type FakeBackend, fail, fakeAccount, fakePeople } from "./fake";
+import { createFakeBackend, type FakeBackend, fail, fakeAccount, fakePeople, fakePhone } from "./fake";
+import { fakeShare } from "./fake/areas/share";
 import { followSubscription } from "./subscription";
 
 const [alice, bob, carol] = fakePeople;
@@ -164,6 +165,35 @@ describe("keys", () => {
     expect(await unwrap(backend.commands.revealNsec(alice.npub))).toMatch(/^nsec1/);
     expect(await unwrap(backend.commands.exportEncryptedSecretKey(alice.npub, "long"))).toMatch(/^ncryptsec1/);
     expect(await backend.commands.exportEncryptedSecretKey(alice.npub, "")).toEqual(fail({ code: "EmptyPassphrase" }));
+  });
+
+  it("are saved as a file on a computer, and go to the share sheet as one on a phone", async () => {
+    const computer = createFakeBackend();
+    expect(await unwrap(computer.commands.saveAccountKey(alice.npub, "long password", "../My key", "Share"))).toEqual({
+      type: "saved",
+      fileName: "My key.txt",
+    });
+    expect(await computer.commands.saveAccountKey(alice.npub, "", "key", "Share")).toEqual(
+      fail({ code: "EmptyPassphrase" }),
+    );
+    expect(await computer.commands.saveAccountKey("nobody", "long password", "key", "Share")).toEqual(
+      fail({ code: "UnknownAccount", accountRef: "nobody" }),
+    );
+
+    const phone = fakePhone({ share: fakeShare({ answer: { type: "noTarget" } }) });
+    const onPhone = createFakeBackend({}, { phone });
+    expect(await unwrap(onPhone.commands.saveAccountKey(alice.npub, "long password", "key.txt", "Share"))).toEqual({
+      type: "noTarget",
+    });
+    expect(phone.share.shared).toEqual([
+      { text: null, leases: [], title: "Share", files: [{ fileName: "key.txt", mediaType: "text/plain" }] },
+    ]);
+  });
+
+  it("are copied to the clipboard for two minutes, and blank text is not", async () => {
+    const backend = createFakeBackend();
+    expect(await backend.commands.copySecretText("ncryptsec1abc")).toEqual({ type: "copied", seconds: 120 });
+    expect(await backend.commands.copySecretText("  ")).toEqual({ type: "failed" });
   });
 });
 

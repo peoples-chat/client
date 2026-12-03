@@ -70,6 +70,7 @@ zeroize = "1"
 
 # The computer's own integration: see docs/desktop.md. The plugins of Tauri's own workspace, for what the shell cannot do.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+arboard = { version = "3", default-features = false }
 # Notifications the user can click: Tauri's notification plugin hears no click on a computer.
 notify-rust = "4"
 tauri-plugin-autostart = "2"

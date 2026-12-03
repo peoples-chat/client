@@ -241,6 +241,29 @@
   user-select: text;
 }
 
+/* m-key-export's footer: the file first, the code below it. */
+.key-export-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Black on white in both themes, so that every camera reads it. */
+.key-qr {
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  align-self: center;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.key-qr-hint {
+  padding-inline: 0;
+  text-align: center;
+}
+
 .mark {
   display: flex;
   flex-shrink: 0;

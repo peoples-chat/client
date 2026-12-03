@@ -3,7 +3,13 @@
 // unreadBadgeCount, Status), Settings/ProfileExitConfirmation.swift, Shared/IdentityFormatter.swift and
 // Settings/IdentityKeyExportPresentation.swift
 import type { AccountsSource } from "../../../app/session";
-import { type AccountAttentionState, type AccountItem, type Backend, commandErrorOf } from "../../../backend/backend";
+import {
+  type AccountAttentionState,
+  type AccountItem,
+  type Backend,
+  commandErrorOf,
+  type KeyFileOutcome,
+} from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { t, userFacingError } from "../../../i18n";
 
@@ -101,6 +107,35 @@ export function keyExportError(error: unknown): string {
       return t("accountSettings.encryption-failed", { message: userFacingError(error) });
     default:
       return userFacingError(error);
+  }
+}
+
+/** The shortest password a protected copy takes (the design's `m-key-export`; White Noise asks for none). */
+export const keyPasswordMinimum = 12;
+
+/** Counted as the user sees characters, as Swift's `String.count` does: an emoji is one. */
+export function keyPasswordLength(password: string): number {
+  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(password)].length;
+}
+
+export const isKeyPasswordLongEnough = (password: string) => keyPasswordLength(password) >= keyPasswordMinimum;
+
+/**
+ * After "Save as a file": whether the export is done (the sheet closes), and what the user is told. A cancelled panel, or a
+ * share sheet closed without a choice, says nothing and keeps the export open.
+ */
+export function keyFileMessage(outcome: KeyFileOutcome): { done: boolean; error?: string; saved?: string } {
+  switch (outcome.type) {
+    case "saved":
+      return { done: true, saved: t("accountSettings.saved-as", { name: outcome.fileName }) };
+    case "shared":
+      return { done: outcome.completed };
+    case "cancelled":
+      return { done: false };
+    case "noTarget":
+      return { done: false, error: t("share.no-target") };
+    case "failed":
+      return { done: false, error: t("accountSettings.could-not-save") };
   }
 }
 

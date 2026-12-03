@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt
 // (APP_LOCK_ALLOWED_AUTHENTICATORS, isAppLockCredentialAvailable), MainActivity.kt (the prompt, and the window's secure
-// flag while the app is in the background; syncSystemBarsAndHostReadiness, the bars' icons), ui/common/WindowSecureFlag.kt
-// and ui/qr/QrScannerSheet.kt (camera permission)
+// flag while the app is in the background; syncSystemBarsAndHostReadiness, the bars' icons), ui/common/WindowSecureFlag.kt,
+// ui/qr/QrScannerSheet.kt (camera permission) and ui/common/Clipboard.kt (copySensitiveToClipboard,
+// clearSensitiveClipIfUnchanged)
 package chat.peoples.phone
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PersistableBundle
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.View
@@ -27,6 +34,7 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.security.MessageDigest
 
 @InvokeArg
 internal class ListenArgs {
@@ -51,9 +59,20 @@ internal class ReleaseArgs {
 }
 
 @InvokeArg
+internal class CopySecretArgs {
+    var text: String = ""
+    var seconds: Long = 120
+}
+
+@InvokeArg
 internal class AppearanceArgs {
     var dark: Boolean = false
 }
+
+/** `ClipDescription.EXTRA_IS_SENSITIVE`, which Android 13 names; earlier versions read the same key. */
+private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+private fun digest(text: String): ByteArray = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
 
 private const val AUTHENTICATORS =
     BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -168,6 +187,50 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         answer(invoke, "opened", runCatching { activity.startActivity(settings) }.isSuccess)
+    }
+
+    /** The copy last made, as a digest only, and its pending clear: a later copy replaces it. */
+    private val clipboardTimer = Handler(Looper.getMainLooper())
+    private var copied: ByteArray? = null
+
+    /**
+     * Marked sensitive, so the keyboard and the system's preview do not show it, and cleared after `seconds` while it is
+     * still the copy. A clip the app cannot read then is cleared anyway, as White Noise does: leaving a key is worse.
+     */
+    @Command
+    fun copySecret(invoke: Invoke) {
+        val args = invoke.parseArgs(CopySecretArgs::class.java)
+        activity.runOnUiThread {
+            val clipboard = activity.getSystemService(ClipboardManager::class.java)
+            if (clipboard == null) {
+                invoke.reject("No clipboard")
+                return@runOnUiThread
+            }
+            val clip = ClipData.newPlainText("", args.text)
+            clip.description.extras = PersistableBundle().apply { putBoolean(EXTRA_IS_SENSITIVE, true) }
+            val put = runCatching { clipboard.setPrimaryClip(clip) }
+            if (put.isFailure) {
+                invoke.reject("The clipboard refused it")
+                return@runOnUiThread
+            }
+            copied = digest(args.text)
+            clipboardTimer.removeCallbacksAndMessages(null)
+            clipboardTimer.postDelayed({ clearIfUnchanged(clipboard) }, args.seconds * 1000)
+            invoke.resolve()
+        }
+    }
+
+    private fun clearIfUnchanged(clipboard: ClipboardManager) {
+        val expected = copied ?: return
+        copied = null
+        val current = runCatching { clipboard.primaryClip }.getOrNull()
+        val text = current?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        if (current != null && (text == null || !MessageDigest.isEqual(digest(text), expected))) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            clipboard.clearPrimaryClip()
+        } else {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        }
     }
 
     override fun onPause(activity: AppCompatActivity) {

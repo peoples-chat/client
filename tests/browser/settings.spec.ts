@@ -146,48 +146,79 @@ test("account", async ({ page }, testInfo) => {
   await shot(page, "key-loading", testInfo);
 });
 
+const shot976 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/976/${name}-${project.name}.png` });
+
 test("exporting the key", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "account");
   await page.getByTestId("export-key").click();
   await fits(page);
-  await shot(page, "export", testInfo);
+  await expect(page.getByTestId("save-key-file")).toBeDisabled();
+  await shot976(page, "export", testInfo);
+  await page.getByTestId("password").fill("short");
+  await expect(page.getByTestId("show-key-qr")).toBeDisabled();
+  await shot976(page, "export-short", testInfo);
   await page.getByTestId("password").fill("correct horse battery");
-  await page.getByTestId("password").press("Enter");
-  await expect(page.getByTestId("confirm-password")).toBeFocused();
-  await page.getByTestId("confirm-password").fill("correct horse");
-  await shot(page, "export-differ", testInfo);
-  await page.getByTestId("confirm-password").fill("correct horse battery");
-  await page.getByTestId("export").click();
+  await expect(page.getByTestId("save-key-file")).toBeEnabled();
+  await shot976(page, "export-ready", testInfo);
+
+  // A computer saves where its panel says, and the export closes.
+  await page.getByTestId("save-key-file").click();
+  await expect(page.getByTestId("export-sheet")).toHaveCount(0);
+  await expect(page.getByText("Saved as “peoples.chat account key.txt”.")).toBeVisible();
+  await shot976(page, "saved", testInfo);
+
+  await openPage(page, testInfo, "account");
+  await page.getByTestId("export-key").click();
+  await page.getByTestId("password").fill("correct horse battery");
+  await page.getByTestId("show-key-qr").click();
   await expect(page.getByTestId("exported-key")).toContainText("ncryptsec1");
+  const code = page.getByTestId("key-qr").getByRole("img");
+  await expect(code).toBeVisible();
+  // Room for a camera: at least two points a module.
+  expect((await code.boundingBox())?.width).toBeGreaterThanOrEqual(2 * 61);
   await fits(page);
-  await shot(page, "exported", testInfo);
+  await shot976(page, "qr", testInfo);
+  await page.getByTestId("copy-exported-key").click();
+  await expect(page.getByTestId("exported-copied")).toHaveText("Copied. It leaves the clipboard in two minutes.");
+  await shot976(page, "qr-copied", testInfo);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("export-key")).toBeFocused();
 
   await page.getByTestId("export-key").click();
   await page.getByRole("radio", { name: /Plain key/ }).click();
-  await shot(page, "export-plain", testInfo);
-  await page.getByTestId("export").click();
+  await shot976(page, "export-plain", testInfo);
+  await page.getByTestId("show-plain-key").click();
   await shot(page, "export-plain-consent", testInfo);
   await page.getByTestId("confirm").click();
   await expect(page.getByTestId("exported-key")).toContainText("nsec1");
-  await shot(page, "exported-plain", testInfo);
+  await shot976(page, "exported-plain", testInfo);
 
   await openPage(page, testInfo, "account", "?fail=exportEncryptedSecretKey:EncryptionFailed");
   await page.getByTestId("export-key").click();
-  await page.getByTestId("password").fill("p");
-  await page.getByTestId("confirm-password").fill("p");
-  await page.getByTestId("export").click();
+  await page.getByTestId("password").fill("correct horse battery");
+  await page.getByTestId("show-key-qr").click();
   await expect(page.getByTestId("export-error")).toBeVisible();
-  await shot(page, "export-failed", testInfo);
+  await shot976(page, "export-failed", testInfo);
 
-  await openPage(page, testInfo, "account", "?hold=exportEncryptedSecretKey");
+  await openPage(page, testInfo, "account", "?hold=saveAccountKey");
   await page.getByTestId("export-key").click();
-  await page.getByTestId("password").fill("p");
-  await page.getByTestId("confirm-password").fill("p");
-  await page.getByTestId("export").click();
-  await expect(page.getByTestId("export")).toHaveAttribute("aria-busy", "true");
-  await shot(page, "export-loading", testInfo);
+  await page.getByTestId("password").fill("correct horse battery");
+  await page.getByTestId("save-key-file").click();
+  await expect(page.getByTestId("save-key-file")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByTestId("show-key-qr")).toBeDisabled();
+  await shot976(page, "export-loading", testInfo);
+});
+
+test("a phone hands the key file to its share sheet", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "account", "?phone");
+  await page.getByTestId("export-key").click();
+  await page.getByTestId("password").fill("correct horse battery");
+  await page.getByTestId("save-key-file").click();
+  // The sheet took it: the export closes, and nothing is said.
+  await expect(page.getByTestId("export-sheet")).toHaveCount(0);
+  await expect(page.getByText(/Saved as/)).toHaveCount(0);
+  await expect(page.getByTestId("export-key")).toBeVisible();
 });
 
 test("signing out", async ({ page }, testInfo) => {
@@ -351,7 +382,7 @@ test("the account list loading and failed", async ({ page }, testInfo) => {
 test("a low window scrolls to the end of each sheet", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
   await openPage(page, testInfo, "account");
-  for (const [row, last] of [["delete-profile", "leave-confirm"], ["erase-app-data", "erase"], ["export-key", "export"]] as const) {
+  for (const [row, last] of [["delete-profile", "leave-confirm"], ["erase-app-data", "erase"], ["export-key", "show-key-qr"]] as const) {
     await page.getByTestId(row).click();
     await page.getByTestId(last).scrollIntoViewIfNeeded();
     await expect(page.getByTestId(last)).toBeInViewport();

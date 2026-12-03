@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/AppLock.swift (AppLockCapability, systemAuthenticate) and
 // Profile/QRScannerFailure.swift, QRScannerUnavailableView.swift (camera authorisation, openSettings) and
+// Onboarding/SensitiveClipboard.swift (copy: the secret expires and stays on this device) and
 // Core/AppAppearance.swift (AppAppearanceRuntime.apply)
 
 import AVFoundation
@@ -24,6 +25,11 @@ struct PrivacyArgs: Decodable {
 
 struct ReleaseArgs: Decodable {
   let cover: Int
+}
+
+struct CopySecretArgs: Decodable {
+  let text: String
+  let seconds: Double
 }
 
 struct AppearanceArgs: Decodable {
@@ -114,6 +120,18 @@ class PhonePlugin: Plugin {
       UIApplication.shared.open(url) { opened in
         invoke.resolve(["opened": opened] as JsonObject)
       }
+    }
+  }
+
+  /// The system takes it away at the deadline, also when the app is not running, and never hands it to other devices.
+  @objc func copySecret(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(CopySecretArgs.self)
+    DispatchQueue.main.async {
+      UIPasteboard.general.setItems(
+        [[UIPasteboard.typeAutomatic: args.text]],
+        options: [.expirationDate: Date().addingTimeInterval(args.seconds), .localOnly: true]
+      )
+      invoke.resolve()
     }
   }
 

@@ -270,7 +270,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #971; priority 28
 - [ ] **#975** Create profile as the original board
   <br>frontend, S; needs nothing; priority 29
-- [ ] **#976** Export account key: file, QR code and clipboard
+- [x] **#976** Export account key: file, QR code and clipboard
   <br>rust-core, M; needs nothing; priority 9
 - [ ] **#977** Chat list rows in the design's words
   <br>frontend, S; needs nothing; priority 30

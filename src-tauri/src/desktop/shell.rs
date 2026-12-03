@@ -640,7 +640,12 @@ pub(crate) async fn choose_attachments(
     )
 }
 
-async fn choose_file(app: &AppHandle, name: String, open_in: Option<PathBuf>) -> Option<PathBuf> {
+/// The save panel, offering `name` in `open_in`. None when the user closed it.
+pub(crate) async fn choose_file(
+    app: &AppHandle,
+    name: String,
+    open_in: Option<PathBuf>,
+) -> Option<PathBuf> {
     let mut dialog = app
         .dialog()
         .file()

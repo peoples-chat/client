@@ -23,6 +23,7 @@ pub mod executor;
 pub mod groups;
 pub mod ids;
 pub mod ipc;
+pub mod key_export;
 pub mod media;
 pub mod messages;
 pub mod mutations;
@@ -112,6 +113,7 @@ pub fn run() {
             devices::events::launch(app.handle());
             desktop::launch(app.handle());
             nip46::launch(app.handle());
+            key_export::launch(app.handle());
             Ok(())
         })
         .on_page_load(|webview, payload| {
@@ -137,7 +139,10 @@ pub fn run() {
             tauri::RunEvent::ActivityRequested { activity_id, .. } => {
                 runtime::launch::activity_requested(app, activity_id)
             }
-            tauri::RunEvent::Exit => runtime::launch::exit(app),
+            tauri::RunEvent::Exit => {
+                key_export::exit(app);
+                runtime::launch::exit(app);
+            }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => desktop::reopen(app),
             #[cfg(mobile)]

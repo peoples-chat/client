@@ -4,6 +4,7 @@ import type { AccountAttention, ChannelId, CommandError, LocalCleanupReport, Run
 import { fakeAccount } from "../accounts";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import { newKeys, npub } from "../fixtures";
+import { fakeProtectedKey } from "./key_export";
 
 const cleaned: LocalCleanupReport = { completed: true, reason: null };
 
@@ -119,7 +120,7 @@ export const accounts = (({ accounts: state, runtime, subscriptions }: FakeConte
       whileOpen(() => {
         if (!state.find(accountRef)) return unknown(accountRef);
         if (passphrase === "") return fail({ code: "EmptyPassphrase" });
-        return ok("ncryptsec1thisisnotakeyitisonlyshownbythefake");
+        return ok(fakeProtectedKey);
       }),
     openAccountAttention: async (channel: ChannelId) => {
       const signedIn = state.list().accounts.filter((account) => !account.signedOut);

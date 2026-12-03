@@ -13,11 +13,33 @@ const rust = read("plugins/phone/src/lib.rs");
 describe("both", () => {
   it("answer the commands Rust calls, and no others", () => {
     const called = [...new Set([...rust.matchAll(/\.call\(\s*"(\w+)"/g)].map(([, name]) => name))].sort();
-    expect(called).toEqual(["authenticate", "cameraAccess", "capability", "listen", "openSettings", "releaseCover", "setAppearance", "setPrivacy"]);
+    expect(called).toEqual([
+      "authenticate",
+      "cameraAccess",
+      "capability",
+      "copySecret",
+      "listen",
+      "openSettings",
+      "releaseCover",
+      "setAppearance",
+      "setPrivacy",
+    ]);
     const onAndroid = [...kotlin.matchAll(/@Command\s+fun (\w+)/g)].map(([, name]) => name).sort();
     const onIos = [...swift.matchAll(/@objc func (\w+)\(_ invoke/g)].map(([, name]) => name).sort();
     expect(onAndroid).toEqual(called);
     expect(onIos).toEqual(called);
+  });
+
+  it("keep a copied secret on this phone, and only for the seconds Rust gives (#976)", () => {
+    // iOS: the system lets it expire and keeps it off Universal Clipboard.
+    expect(swift).toMatch(/\.expirationDate: Date\(\)\.addingTimeInterval\(args\.seconds\)/);
+    expect(swift).toContain(".localOnly: true");
+    // Android: marked sensitive, a later copy replaces the pending clear, and only the copy itself is cleared.
+    expect(kotlin).toContain('"android.content.extra.IS_SENSITIVE"');
+    expect(kotlin).toContain("clipboardTimer.removeCallbacksAndMessages(null)");
+    expect(kotlin).toContain("postDelayed({ clearIfUnchanged(clipboard) }, args.seconds * 1000)");
+    expect(kotlin).toContain("MessageDigest.isEqual(digest(text), expected)");
+    expect(rust).toMatch(/copy_secret\(&self, text: String, seconds: u64\)/);
   });
 
   it("tell the page of every phase, with the time it happened and the cover it began", () => {

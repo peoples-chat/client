@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After whitenoise-ios: ContactNicknameTests, ProfileEditMetadataDraftTests, ProfileEditSaveTests, ProfileFollowTests,
 // QRCodeTests and ContentSanitizer's profileAddress.
+import jsQR from "jsqr";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UserProfile } from "../../backend/backend";
 import { t } from "../../i18n";
@@ -20,7 +21,7 @@ import {
   storedNickname,
   storeNickname,
 } from "./nicknames";
-import { formatBits, qrModules, qrPath, quietZone } from "./qrCode";
+import { formatBits, qrModules, qrPath, quietZone, versionBits } from "./qrCode";
 import {
   canFollow,
   draftOf,
@@ -248,9 +249,49 @@ describe("the code", () => {
     }
   });
 
+  /** Reads a symbol as a camera would: jsQR, with error correction, from a picture of it. */
+  function scanned(grid: boolean[][]): string | null {
+    const scale = 4;
+    const size = (grid.length + 2 * quietZone) * scale;
+    const pixels = new Uint8ClampedArray(size * size * 4).fill(255);
+    grid.forEach((row, y) =>
+      row.forEach((on, x) => {
+        if (!on) return;
+        for (let dy = 0; dy < scale; dy++) {
+          for (let dx = 0; dx < scale; dx++) {
+            const at = (((y + quietZone) * scale + dy) * size + (x + quietZone) * scale + dx) * 4;
+            pixels.fill(0, at, at + 3);
+          }
+        }
+      }),
+    );
+    return jsQR(pixels, size, size)?.data ?? null;
+  }
+
+  it("has the standard's version information from version 7", () => {
+    expect(versionBits(7).toString(16)).toBe("7c94");
+    expect(versionBits(8).toString(16)).toBe("85bc");
+    expect(versionBits(9).toString(16)).toBe("9a99");
+  });
+
+  it("is read by a scanner in every size, up to a password-protected key", () => {
+    const key = `ncryptsec1${"qpzry9x8gf2tvdw0s3jn54khce6mua7l".repeat(6)}`.slice(0, 162);
+    // The largest text of each version from 1 to 9, and a key of NIP-49's length.
+    for (const length of [14, 26, 42, 62, 84, 106, 122, 152, 180]) {
+      const text = "k".repeat(length);
+      const grid = qrModules(text);
+      expect(grid).toHaveLength(17 + 4 * ([14, 26, 42, 62, 84, 106, 122, 152, 180].indexOf(length) + 1));
+      expect(grid && scanned(grid)).toBe(text);
+    }
+    const grid = qrModules(key);
+    expect(grid).toHaveLength(53);
+    expect(grid && scanned(grid)).toBe(key);
+    expect(scanned(qrModules(link) ?? [])).toBe(link);
+  });
+
   it("is none for text that is too long", () => {
-    expect(qrModules("x".repeat(107))).toBeNull();
-    expect(qrPath("x".repeat(107))).toBeNull();
+    expect(qrModules("x".repeat(181))).toBeNull();
+    expect(qrPath("x".repeat(181))).toBeNull();
   });
 
   it("has white around it", () => {

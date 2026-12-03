@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/AppLock.swift (AppLockCapability), Core/WindowCaptureProtection.swift
-// and Profile/QRScannerFailure.swift (camera authorisation), as the back end sees them
-//! What only the phone's system can do for the app: authenticate the owner, cover the app, and say whether the camera
-//! may be used. See README.md.
+// , Profile/QRScannerFailure.swift (camera authorisation) and Onboarding/SensitiveClipboard.swift (a secret on the clipboard),
+// as the back end sees them
+//! What only the phone's system can do for the app: authenticate the owner, cover the app, say whether the camera may be
+//! used, and keep a copied secret on the clipboard for a while only. See README.md.
 //!
 //! The page has no command here: the back end calls `Phone`.
 
@@ -199,6 +200,17 @@ impl<R: Runtime> Phone<R> {
         Ok(answer.opened)
     }
 
+    /// Puts a secret on the clipboard for `seconds`, on this phone only: iOS lets it expire and keeps it from other devices;
+    /// Android marks it sensitive and clears it then, unless something else was copied meanwhile.
+    pub async fn copy_secret(&self, text: String, seconds: u64) -> Result<(), Error> {
+        #[derive(Serialize)]
+        struct Args {
+            text: String,
+            seconds: u64,
+        }
+        self.call("copySecret", Args { text, seconds }).await
+    }
+
     async fn call<T: serde::de::DeserializeOwned>(
         &self,
         command: &str,
@@ -246,6 +258,11 @@ impl<R: Runtime> Phone<R> {
     }
 
     pub async fn open_settings(&self) -> Result<bool, Error> {
+        Err(Error::Unsupported)
+    }
+
+    /// A computer's clipboard is the back end's own.
+    pub async fn copy_secret(&self, _text: String, _seconds: u64) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 }

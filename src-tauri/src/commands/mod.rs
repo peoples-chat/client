@@ -46,6 +46,7 @@ pub mod devices;
 pub mod emoji;
 pub mod group_lifecycle;
 pub mod groups;
+pub mod key_export;
 pub mod lifecycle;
 pub mod local_notifications;
 pub mod media_read;
@@ -96,6 +97,7 @@ areas! {
     emoji,
     group_lifecycle,
     groups,
+    key_export,
     lifecycle,
     local_notifications,
     media_read,

@@ -315,58 +315,142 @@ describe("the keys", () => {
     expect(screen.queryByTestId("export-key")).toBeNull();
   });
 
-  it("are exported with a password typed twice", async () => {
+  it("copy through the back end, which takes the key off the clipboard after two minutes", async () => {
+    const backend = await openSettings(1);
+    press("copy-private-key");
+    press("confirm");
+    await waitFor(() => expect(backend.calls("copySecretText")).toEqual([[secret]]));
+    expect(screen.getByTestId("private-key-hint").textContent).toBe("Copied. It leaves the clipboard in two minutes.");
+  });
+
+  it("say when the clipboard could not take the key", async () => {
+    await openSettings(1, { backend: createFakeBackend({ copySecretText: async () => ({ type: "failed" as const }) }) });
+    press("copy-private-key");
+    press("confirm");
+    expect((await screen.findByTestId("key-error")).textContent).toBe("Couldn’t copy the key. Try again.");
+    expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copy private key");
+  });
+
+  it("ask for a password of at least 12 characters, typed once", async () => {
+    await openSettings(1);
+    press("export-key");
+    expect(screen.queryByTestId("confirm-password")).toBeNull();
+    const password = screen.getByTestId("password");
+    expect(password.getAttribute("placeholder")).toBe("At least 12 characters");
+    expect(screen.getByText("You need it to open the copy. Nobody can reset it.")).toBeTruthy();
+    for (const button of ["save-key-file", "show-key-qr"]) expect(screen.getByTestId(button)).toHaveProperty("disabled", true);
+    type("password", "elevenchars");
+    expect(screen.getByText("Use at least 12 characters. You need it to open the copy.")).toBeTruthy();
+    for (const button of ["save-key-file", "show-key-qr"]) expect(screen.getByTestId(button)).toHaveProperty("disabled", true);
+    // Characters as the user sees them: an emoji is one.
+    type("password", "elevenchars👍🏽");
+    for (const button of ["save-key-file", "show-key-qr"]) expect(screen.getByTestId(button)).toHaveProperty("disabled", false);
+    expect(screen.getByTestId("save-key-file").textContent).toBe("Save as a file");
+    expect(screen.getByTestId("show-key-qr").textContent).toBe("Show as a QR code");
+  });
+
+  it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openSettings(1);
     press("export-key");
-    const button = () => screen.getByTestId("export");
-    expect(button()).toHaveProperty("disabled", true);
-    type("password", "hunter2hunter2");
-    type("confirm-password", "hunter2");
-    expect(screen.getByText("Passwords don’t match.")).toBeTruthy();
-    expect(button()).toHaveProperty("disabled", true);
-    type("confirm-password", "hunter2hunter2");
-    press("export");
-    expect((await screen.findByTestId("exported-key")).textContent).toMatch(/^ncryptsec1/);
-    expect(backend.calls("exportEncryptedSecretKey")).toEqual([[id(0), "hunter2hunter2"]]);
+    type("password", "correct horse battery");
+    press("save-key-file");
+    await waitFor(() => expect(screen.queryByTestId("export-sheet")).toBeNull());
+    expect(backend.calls("saveAccountKey")).toEqual([
+      [id(0), "correct horse battery", "peoples.chat account key", "Share"],
+    ]);
+    expect(backend.calls("exportEncryptedSecretKey")).toEqual([]);
     expect(backend.calls("revealNsec")).toEqual([]);
+    expect(screen.getByText("Saved as “peoples.chat account key.txt”.")).toBeTruthy();
+  });
+
+  it.each([
+    [{ type: "cancelled" as const }, null],
+    [{ type: "shared" as const, completed: false }, null],
+    [{ type: "noTarget" as const }, "No share target available"],
+    [{ type: "failed" as const }, "Couldn’t save the file. Try again."],
+  ])("keep the export open when the file was not saved: %o", async (outcome, message) => {
+    const backend = await openSettings(1, {
+      backend: createFakeBackend({ saveAccountKey: async () => ({ status: "ok" as const, data: outcome }) }),
+    });
+    press("export-key");
+    type("password", "correct horse battery");
+    press("save-key-file");
+    await waitFor(() => expect(backend.calls("saveAccountKey")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("save-key-file").getAttribute("aria-busy")).toBeNull());
+    expect(screen.getByTestId("export-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("export-error")?.textContent ?? null).toBe(message);
+    expect(screen.getByTestId("password")).toHaveProperty("value", "");
+  });
+
+  it("close the export once a phone's share sheet took the file", async () => {
+    const shared = { status: "ok" as const, data: { type: "shared" as const, completed: true } };
+    await openSettings(1, { backend: createFakeBackend({ saveAccountKey: async () => shared }) });
+    press("export-key");
+    type("password", "correct horse battery");
+    press("save-key-file");
+    await waitFor(() => expect(screen.queryByTestId("export-sheet")).toBeNull());
+  });
+
+  it("show the protected copy as a QR code a scanner reads", async () => {
+    const backend = await openSettings(1);
+    press("export-key");
+    type("password", "correct horse battery");
+    press("show-key-qr");
+    const tile = await screen.findByTestId("key-qr");
+    const code = within(tile).getByRole("img", { name: "QR code of the protected copy" });
+    expect(code).toBeTruthy();
+    const key = screen.getByTestId("exported-key").textContent ?? "";
+    expect(key).toMatch(/^ncryptsec1/);
+    expect(key).toHaveLength(162);
+    expect(backend.calls("exportEncryptedSecretKey")).toEqual([[id(0), "correct horse battery"]]);
+    expect(backend.calls("revealNsec")).toEqual([]);
+    expect(screen.getByText("Scan it with your other device. It opens there with the password.")).toBeTruthy();
+    press("copy-exported-key");
+    await waitFor(() => expect(backend.calls("copySecretText")).toEqual([[key]]));
+    await waitFor(() =>
+      expect(screen.getByTestId("exported-copied").textContent).toBe("Copied. It leaves the clipboard in two minutes."),
+    );
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByText(/ncryptsec1/)).toBeNull();
   });
 
-  it("keep the sheet open on a failure, with the fields emptied", async () => {
+  it("keep the sheet open on a failure, with the field emptied", async () => {
     const backend = await openSettings(1);
     backend.fail("exportEncryptedSecretKey", { code: "KeystoreUnavailable", details: "x" });
     press("export-key");
     type("password", "long password");
-    type("confirm-password", "long password");
-    press("export");
+    press("show-key-qr");
     expect((await screen.findByTestId("export-error")).textContent).toContain("keystore is unavailable");
     expect(screen.getByTestId("password")).toHaveProperty("value", "");
-    expect(screen.getByTestId("confirm-password")).toHaveProperty("value", "");
   });
 
-  it("are exported without a password only after another question", async () => {
+  it("are exported without a password only after another question, as text", async () => {
     const backend = await openSettings(1);
     press("export-key");
     fireEvent.click(screen.getByRole("radio", { name: /Plain key/ }));
     expect(screen.queryByTestId("password")).toBeNull();
-    press("export");
+    expect(screen.queryByTestId("save-key-file")).toBeNull();
+    expect(screen.queryByTestId("show-key-qr")).toBeNull();
+    press("show-plain-key");
     expect(backend.calls("revealNsec")).toEqual([]);
     expect(screen.getByTestId("key-consent").textContent).toContain("Export without a password?");
     press("confirm");
     expect((await screen.findByTestId("exported-key")).textContent).toBe(secret);
+    expect(screen.queryByTestId("key-qr")).toBeNull();
+    press("copy-exported-key");
+    await waitFor(() => expect(backend.calls("copySecretText")).toEqual([[secret]]));
   });
 
-  it("are shared where the system can", async () => {
+  it("share a plain key where the system can", async () => {
     const shared: unknown[] = [];
     Object.defineProperty(navigator, "share", { configurable: true, value: async (data: unknown) => void shared.push(data) });
     await openSettings(1);
     press("export-key");
-    type("password", "p");
-    type("confirm-password", "p");
-    press("export");
+    fireEvent.click(screen.getByRole("radio", { name: /Plain key/ }));
+    press("show-plain-key");
+    press("confirm");
     fireEvent.click(await screen.findByTestId("share-key"));
-    await waitFor(() => expect(shared).toEqual([{ text: expect.stringMatching(/^ncryptsec1/) }]));
+    await waitFor(() => expect(shared).toEqual([{ text: secret }]));
   });
 });
 

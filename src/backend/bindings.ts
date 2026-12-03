@@ -339,6 +339,17 @@ export const commands = {
 	declineGroupInvite: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<GroupInviteDeclineResult_Serialize, OpenError>(__TAURI_INVOKE("decline_group_invite", { scopeId, groupIdHex }, options)),
 	/**  The invitations that are still owed to people who were added, the oldest first. */
 	pendingWelcomeDeliveries: (scopeId: U64Text, options?: InvokeOptions) => typedError<PendingWelcomeDelivery_Serialize[], OpenError>(__TAURI_INVOKE("pending_welcome_deliveries", { scopeId }, options)),
+	/**
+	 *  Makes the protected copy (NIP-49, `ncryptsec1…`) of the account's key with `passphrase`, and saves it as a file: where
+	 *  the computer's save panel says, or through the phone's share sheet. `fileName` is the name it is offered under (`.txt` is
+	 *  added); `title` is the title of Android's chooser. Neither the key nor a path reaches the page.
+	 */
+	saveAccountKey: (accountRef: string, passphrase: string, fileName: string, title: string, options?: InvokeOptions) => typedError<KeyFileOutcome, OpenError>(__TAURI_INVOKE("save_account_key", { accountRef, passphrase, fileName, title }, options)),
+	/**
+	 *  Puts a key on the clipboard for two minutes, on this device only: kept out of clipboard history and the cloud clipboard,
+	 *  and taken away after `seconds` unless the user copied something else meanwhile.
+	 */
+	copySecretText: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<CopySecretOutcome>("copy_secret_text", { text }, options),
 	/**  Where the runtime is in its life. `runtimeStateChanged` follows it. */
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
@@ -2687,6 +2698,12 @@ export type ConversationWindowUpdate_Serialize = {
 	hasMoreAfter: boolean,
 };
 
+export type CopySecretOutcome = 
+/**  On the clipboard, until it is taken away after `seconds`, or the user copies something else. */
+{ type: "copied"; seconds: number } | 
+/**  The system's clipboard could not be written. Nothing was copied. */
+{ type: "failed" };
+
 export type CreateGroupOptions = CreateGroupOptions_Serialize | CreateGroupOptions_Deserialize;
 
 export type CreateGroupOptions_Deserialize = {
@@ -4157,6 +4174,18 @@ export type InviteMembersResult_Serialize = {
 	/**  In the order of the request. */
 	memberOutcomes: MemberResolutionOutcome[],
 };
+
+export type KeyFileOutcome = 
+/**  Written where the user chose (a computer), under this name. */
+{ type: "saved"; fileName: string } | 
+/**  The share sheet is gone (a phone). `completed`: the user chose where it went (iOS); Android cannot say. */
+{ type: "shared"; completed: boolean } | 
+/**  The user closed the panel. Nothing was written. */
+{ type: "cancelled" } | 
+/**  Android: no app takes a file. */
+{ type: "noTarget" } | 
+/**  It could not be written, or the sheet did not open. Nothing is left behind. */
+{ type: "failed" };
 
 /**  Somebody the account has a chat with. */
 export type KnownPerson = KnownPerson_Serialize | KnownPerson_Deserialize;
