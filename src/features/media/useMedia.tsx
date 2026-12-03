@@ -24,6 +24,8 @@ export interface MediaOptions {
   blocked?: ReadonlySet<string>;
   /** As `timeline.showMessage`. */
   showMessage: (messageIdHex: string) => void;
+  /** As `acting.deleteFlow`: the viewer's Delete. Without it the viewer has none. */
+  deleteFlow?: (messageIdHex: string) => (() => void) | null;
 }
 
 export interface Media {
@@ -38,7 +40,7 @@ export interface Media {
 const nobody: ReadonlySet<string> = new Set();
 
 export function useMedia(options: MediaOptions): Media {
-  const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage } = options;
+  const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage, deleteFlow } = options;
   const [opening, setOpening] = useState<MediaItem | null>(null);
   const intent = useRef(0);
   // Another conversation starts with nothing open, and nothing about to be.
@@ -73,6 +75,7 @@ export function useMedia(options: MediaOptions): Media {
         window={shown}
         isHidden={isHidden}
         showMessage={showMessage}
+        deleteFlow={deleteFlow}
         onClose={() => setOpening(null)}
       />
     ),

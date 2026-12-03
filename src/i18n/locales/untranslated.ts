@@ -333,6 +333,7 @@ export const untranslated: Missing = {
   "media.more-of": "all",
   "media.play-gif": "all",
   "media.previous": "all",
+  "media.save-to-phone": "all",
   "media.viewer": "all",
   "media.zoom-in": "all",
   "media.zoom-out": "all",

@@ -758,6 +758,12 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** Forward, "Save to phone" and Delete at the bottom; always dark (`m-media-viewer`).
 - **Question for Brian:** keep, and should Delete be in the viewer as the design shows?
 - **Where:** #237, `viewer-phone-light.png`.
+- **Changed in #989:** the design's, after Brian's decision of 2026-12-02 (follow the design). The bar has Save ("Save to
+  phone" on a phone) and Delete, which closes the viewer and opens the message's delete sheet; it is there where the message
+  menu offers Delete, for a message among the loaded ones. On a phone Save hands the file to the system's share sheet (its
+  Save Image / Save to Files), since the app saves to a folder only on a computer. The separate Share button is gone. More
+  holds only "Go to message"; newer media are read by themselves, and older ones while the oldest is shown; zoom is the
+  picture's own (pinch, double press, + and -). Forward joins the bar with #915. Evidence: `evidence/989/`.
 
 ### 85. Photo size in a bubble
 - **Built:** White Noise's sizing rule within the design's width; a 16:9 photo is 236 × 133 as drawn, others keep their shape.

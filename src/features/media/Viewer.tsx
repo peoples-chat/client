@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: TranscriptMediaSheet.swift,
 // TranscriptHistoryGalleryView.swift, MediaViewerPresentation.swift and MessageBubble.swift (MessageMediaFullscreenGalleryView,
-// MessageMediaFullscreenImagePage, MessageMediaFullscreenVideoPage). Drawn as m-media-viewer.
+// MessageMediaFullscreenImagePage, MessageMediaFullscreenVideoPage) and MessageMediaFullscreenGalleryChrome.swift. Drawn as
+// m-media-viewer and s-m-media-viewer-save (5.2.31): the bar and the More menu are the design's (#989).
 // One picture or film on the whole screen, and the others of the chat beside it.
 import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keptAttachment, tapDemand } from "../../backend/attachments";
@@ -10,6 +11,7 @@ import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { useLanguage, useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
+import { usePhoneSystem } from "../lock/phoneSystem";
 import { Button, classes, ConfirmDialog, Dialog, Icon, IconButton, LoadingState, Menu, Spinner } from "../../ui";
 import { messageBody } from "../conversation/messages/sanitize";
 import { nameOf } from "../conversation/messages/rules";
@@ -39,6 +41,11 @@ export interface ViewerProps {
    * it loaded them (SharedMediaLibraryView's MessageMediaGallery). The history of the chat is not read then.
    */
   gallery?: readonly MediaItem[];
+  /**
+   * The conversation's delete flow for a message, when it may be deleted and is among the loaded messages: it opens the
+   * delete sheet. Without it, or with `null`, the viewer has no Delete.
+   */
+  deleteFlow?: (messageIdHex: string) => (() => void) | null;
 }
 
 const panStep = 60;
@@ -52,6 +59,7 @@ export function Viewer({
   showMessage,
   onClose,
   gallery,
+  deleteFlow,
 }: ViewerProps) {
   const t = useT();
   const { locale } = useLanguage();
@@ -106,7 +114,6 @@ export function Viewer({
     setChrome(true);
     setZoomed(false);
     setPrepared(null);
-    if (id === items[0]?.id && !fixed) void history.load();
   };
 
   // What is shown is gone. In the history it may only not be known, or be looked for.
@@ -126,10 +133,19 @@ export function Viewer({
     if (target && !zoomed) select(target.id);
   };
 
+  // Save, "Save to phone" on a phone (m-media-viewer). A phone keeps what is saved through its own share sheet, where its
+  // Save Image and Save to Files are (TranscriptMediaSheet's Share): the app has no folder to save to there.
+  const phone = usePhoneSystem() !== null;
+  const capability = useShareCapability();
+  const viaShareSheet = phone && capability.share;
   const save = async () => {
     if (!item?.target || saving) return;
     setSaving(true);
     try {
+      if (viaShareSheet) {
+        reportShare(await shareAttachment(backend, { scopeId, groupIdHex, target: item.target }));
+        return;
+      }
       // Still there, and still to be seen.
       const source = await keptAttachment(backend, { scopeId, groupIdHex, target: item.target }, item.reference.mediaType);
       if (!source) setProblem(t("media.unavailable"));
@@ -142,18 +158,16 @@ export function Viewer({
     }
   };
 
-  // The bottom bar's Share (TranscriptMediaSheet): the shown picture or film to the system's share sheet.
-  const capability = useShareCapability();
-  const [sharing, setSharing] = useState(false);
-  const share = async () => {
-    if (!item?.target || sharing) return;
-    setSharing(true);
-    try {
-      reportShare(await shareAttachment(backend, { scopeId, groupIdHex, target: item.target }));
-    } finally {
-      setSharing(false);
-    }
-  };
+  // Delete: the conversation's own delete sheet, over the chat once the viewer is closed.
+  const startDelete = item ? (deleteFlow?.(item.messageIdHex) ?? null) : null;
+
+  // What the More menu once offered happens by itself: newer ones are read when there are, older ones when the oldest is shown.
+  useEffect(() => {
+    if (!fixed && past.hasAdditions && !past.loading && !past.failed) void history.refresh();
+  }, [fixed, history, past.hasAdditions, past.loading, past.failed]);
+  useEffect(() => {
+    if (!fixed && index === 0 && past.hasMore && !past.loading && !past.failed) void history.load();
+  }, [fixed, history, index, past.hasMore, past.loading, past.failed]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -173,25 +187,12 @@ export function Viewer({
     else if (event.key === "-") zoom.current?.zoomBy(-1);
   };
 
-  type Command = "refresh" | "more" | "message" | "in" | "out";
-  const menu: { id: Command; label: string }[] = [];
-  // The library's own Refresh and Load more are where it was opened.
-  if (!fixed && past.hasAdditions && !past.loading) menu.push({ id: "refresh", label: t("media.refresh") });
-  if (!fixed && past.hasMore && !past.loading) menu.push({ id: "more", label: t("media.load-more") });
-  if (item?.kind === "image" && prepared === item.id) {
-    menu.push({ id: "in", label: t("media.zoom-in") }, { id: "out", label: t("media.zoom-out") });
-  }
-  if (item) menu.push({ id: "message", label: t("media.go-to-message") });
-  const run: Record<Command, () => void> = {
-    refresh: () => void history.refresh(),
-    more: () => void history.load(),
-    in: () => zoom.current?.zoomBy(1),
-    out: () => zoom.current?.zoomBy(-1),
-    message: () => {
-      if (!item) return;
-      onClose();
-      showMessage(item.messageIdHex);
-    },
+  // More holds only Go to message (5.2.31); zooming is the picture's own, with a pinch, a double press or + and -.
+  const menu = item ? [{ id: "message" as const, label: t("media.go-to-message") }] : [];
+  const goToMessage = () => {
+    if (!item) return;
+    onClose();
+    showMessage(item.messageIdHex);
   };
 
   const row = messages?.find(({ timeline }) => timeline.messageIdHex === item?.messageIdHex)?.timeline;
@@ -259,7 +260,7 @@ export function Viewer({
             {item && items.length > 1 ? t("media.page-of", { page: index + 1, total: items.length }) : ""}
           </span>
           {menu.length > 0 && (
-            <Menu label={t("media.more")} items={menu} onSelect={(id) => run[id]()} data-testid="viewer-more" />
+            <Menu label={t("media.more")} items={menu} onSelect={goToMessage} data-testid="viewer-more" />
           )}
         </header>
         <div className="viewer-main">
@@ -310,24 +311,26 @@ export function Viewer({
                 </button>
               </span>
             )}
-            {capability.share && (
-              <IconButton
-                icon="share"
-                label={t("share.share")}
-                disabled={!item || prepared !== item.id}
-                loading={sharing}
-                data-testid="viewer-share"
-                onClick={() => void share()}
-              />
-            )}
             <IconButton
               icon="download"
-              label={t("media.save")}
+              label={t(phone ? "media.save-to-phone" : "media.save")}
               disabled={!item || prepared !== item.id}
               loading={saving}
               data-testid="viewer-save"
               onClick={() => void save()}
             />
+            {startDelete && (
+              <IconButton
+                icon="trash"
+                label={t("messageActions.delete")}
+                popup="dialog"
+                data-testid="viewer-delete"
+                onClick={() => {
+                  onClose();
+                  startDelete();
+                }}
+              />
+            )}
           </div>
         </footer>
       </div>

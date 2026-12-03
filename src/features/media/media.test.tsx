@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, type FakeBackend } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
 import { fakeGif } from "../../backend/fake/attachments";
 import { createTauriBackend } from "../../backend/tauri";
 import { seedChats } from "../../backend/fake/chats";
@@ -40,11 +40,19 @@ interface Shown {
   showMessage: ReturnType<typeof vi.fn>;
 }
 
+interface ShowOptions {
+  online?: boolean;
+  blocked?: Set<string>;
+  remoteGif?: FakeBackend["remoteGif"];
+  phone?: boolean;
+  deleteFlow?: (messageIdHex: string) => (() => void) | null;
+}
+
 async function show(
   events: FakeEvent[],
-  { online = true, blocked = new Set<string>(), remoteGif }: { online?: boolean; blocked?: Set<string>; remoteGif?: FakeBackend["remoteGif"] } = {},
+  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow }: ShowOptions = {},
 ): Promise<Shown> {
-  const backend = createFakeBackend();
+  const backend = createFakeBackend({}, { phone: phone ? fakePhone() : null });
   if (remoteGif) backend.remoteGif = remoteGif;
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   if (online) await backend.commands.setMediaConnectivity(true);
@@ -52,7 +60,7 @@ async function show(
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage });
+    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow });
     return (
       <>
         <Timeline
@@ -158,8 +166,8 @@ describe("an album", () => {
 });
 
 describe("the viewer", () => {
-  async function opened(events = [withMedia(ana, "Sunset", photo())]) {
-    const shown = await show(events);
+  async function opened(events = [withMedia(ana, "Sunset", photo())], options: ShowOptions = {}) {
+    const shown = await show(events, options);
     await waitFor(() => expect(stateOf()).toBe("ready"));
     fireEvent.click(tile());
     const viewer = await screen.findByTestId("viewer");
@@ -223,12 +231,102 @@ describe("the viewer", () => {
     }
   });
 
-  it("goes to the message", async () => {
+  it("goes to the message, the only entry of More", async () => {
     const { viewer, ids, showMessage } = await opened();
     fireEvent.click(within(viewer).getByTestId("viewer-more"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Go to Message" }));
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go to message" }));
     expect(showMessage).toHaveBeenCalledWith(ids[0]);
     expect(screen.queryByTestId("viewer")).toBeNull();
+  });
+
+  describe("its bottom bar (5.2.31)", () => {
+    const bar = (viewer: HTMLElement) =>
+      [...(viewer.querySelector(".viewer-actions")?.querySelectorAll("button[aria-label]") ?? [])].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+
+    it("on a computer: Save, and Delete where the conversation offers it; no Share", async () => {
+      const opener = vi.fn();
+      const deleteFlow = vi.fn(() => opener);
+      const { viewer, ids } = await opened(undefined, { deleteFlow });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save", "Delete"]));
+      expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
+      expect(deleteFlow).toHaveBeenCalledWith(ids[0]);
+
+      // The conversation's delete flow, with the viewer closed.
+      fireEvent.click(within(viewer).getByTestId("viewer-delete"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+      expect(opener).toHaveBeenCalledTimes(1);
+    });
+
+    it("has no Delete where the conversation offers none", async () => {
+      const { viewer } = await opened(undefined, { deleteFlow: () => null });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save"]));
+      expect(within(viewer).queryByTestId("viewer-delete")).toBeNull();
+    });
+
+    it("on a phone: Save to phone, through the phone's share sheet", async () => {
+      const { viewer, backend } = await opened(undefined, { phone: true, deleteFlow: () => () => {} });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save to phone", "Delete"]));
+      const save = within(viewer).getByTestId("viewer-save");
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+      fireEvent.click(save);
+      await waitFor(() => expect(backend.calls("shareOut")).toHaveLength(1));
+      expect(backend.calls("shareOut")[0]?.[0]?.leases).toHaveLength(1);
+      expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
+    });
+  });
+
+  describe("reads the chat's history by itself", () => {
+    /** One attachment a page, so that there is more to read. */
+    function pageByPage(backend: FakeBackend) {
+      const read = backend.commands.attachmentHistoryPage;
+      return vi
+        .spyOn(backend.commands, "attachmentHistoryPage")
+        .mockImplementation((scopeId, group, _limit, cursor) => read(scopeId, group, 1, cursor));
+    }
+    const three = () => ["one.jpg", "two.jpg", "three.jpg"].map((name) => withMedia(ana, "", photo(name)));
+
+    it("further back while the oldest one is shown, without Load more", async () => {
+      const shown = await show(three());
+      const pages = pageByPage(shown.backend);
+      await waitFor(() => expect(stateOf(0)).toBe("ready"));
+      fireEvent.click(tile(0));
+      const viewer = await screen.findByTestId("viewer");
+      // Newest first: three, two, one, and then there is no more.
+      await waitFor(() => expect(pages).toHaveBeenCalledTimes(3));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pages).toHaveBeenCalledTimes(3);
+      fireEvent.click(within(viewer).getByTestId("viewer-more"));
+      expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
+    });
+
+    it("not while a newer one is shown, until the oldest is paged to", async () => {
+      const shown = await show(three());
+      const pages = pageByPage(shown.backend);
+      await waitFor(() => expect(stateOf(1)).toBe("ready"));
+      fireEvent.click(tile(1));
+      const viewer = await screen.findByTestId("viewer");
+      await waitFor(() => expect(pages).toHaveBeenCalledTimes(1));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pages).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3"));
+      await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(1));
+    });
+
+    it("again when newer ones came, without Refresh", async () => {
+      const { backend, viewer } = await opened();
+      await waitFor(() => expect(backend.calls("attachmentHistoryPage")).toHaveLength(1));
+      act(() => {
+        backend.receiveEvent(groupIdHex, withMedia(ana, "", photo("new.jpg")));
+      });
+      // The history is read from the newest again.
+      await waitFor(() => expect(backend.calls("attachmentHistoryPage").length).toBeGreaterThan(1));
+      expect(backend.calls("attachmentHistoryPage").at(-1)?.[3]).toBeNull();
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 2"));
+    });
   });
 
   it("closes when what it shows is gone", async () => {

@@ -33,16 +33,18 @@ async function fits(page: Page) {
 /** What went to the share sheet. */
 const shared = (page: Page) => page.evaluate(() => window.fake.calls("shareOut").map(([request]) => request));
 
-test("the viewer shares the picture that is shown, and releases its copy", async ({ page }, testInfo) => {
+test("the viewer's Save to phone shares the picture that is shown, and releases its copy", async ({ page }, testInfo) => {
   await openMedia(page);
   const photo = row(page, 0).getByTestId("media-tile");
   await into(photo);
   await photo.click();
   const viewer = page.getByTestId("viewer");
   await expect(viewer.getByTestId("viewer-image")).toHaveAttribute("data-loaded", "true");
-  const share = viewer.getByTestId("viewer-share");
+  // The phone keeps it through its share sheet (#989): there is no Share of its own.
+  await expect(viewer.getByTestId("viewer-share")).toHaveCount(0);
+  const share = viewer.getByTestId("viewer-save");
   await expect(share).toBeEnabled();
-  await expect(share).toHaveAccessibleName("Share");
+  await expect(share).toHaveAccessibleName("Save to phone");
   await fits(page);
   await shot(page, "viewer-share", testInfo);
 
@@ -55,17 +57,16 @@ test("the viewer shares the picture that is shown, and releases its copy", async
   expect(await page.evaluate(() => window.fake.calls("openAttachmentHandoff").length)).toBe(1);
   expect(request?.title).toBe("Share");
   await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(1);
-  // Save is still there.
   await expect(viewer.getByTestId("viewer-save")).toBeVisible();
 });
 
-test("a computer has no Share in the viewer", async ({ page }) => {
+test("a computer has no Share in the viewer, and saves", async ({ page }) => {
   await openMedia(page, "");
   const photo = row(page, 0).getByTestId("media-tile");
   await into(photo);
   await photo.click();
   await expect(page.getByTestId("viewer-image")).toHaveAttribute("data-loaded", "true");
-  await expect(page.getByTestId("viewer-save")).toBeVisible();
+  await expect(page.getByTestId("viewer-save")).toHaveAccessibleName("Save");
   await expect(page.getByTestId("viewer-share")).toHaveCount(0);
 });
 

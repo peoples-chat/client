@@ -100,6 +100,7 @@ function Pane({ scopeId }: { scopeId: string }) {
     accountIdHex: self,
     groupIdHex,
     showMessage: (id) => timeline.current?.showMessage(id),
+    deleteFlow: acting.deleteFlow,
   });
   const actions = useMessageActions(acting.bubble);
   const message = (row: TimelineRow) => (

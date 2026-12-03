@@ -85,6 +85,11 @@ export interface Acting {
   edit: EditComposer | null;
   /** For the composer: the arrow up in an empty one. */
   editLast: () => void;
+  /**
+   * For the media viewer's Delete: what the menu's Delete does for a loaded message, or `null` where the menu has no Delete
+   * for it, or none can be opened now.
+   */
+  deleteFlow: (messageIdHex: string) => (() => void) | null;
 }
 
 export function useActing(options: ActingOptions): Acting {
@@ -267,6 +272,17 @@ export function useActing(options: ActingOptions): Acting {
       if (open.state.window?.hasMoreAfter) return;
       const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline, t) && canEdit(timeline, viewer));
       if (last) editing.begin(last.timeline);
+    },
+    deleteFlow: (messageIdHex) => {
+      const row = shown.find(({ timeline }) => timeline.messageIdHex === messageIdHex);
+      if (!row || chosen !== null) return null;
+      // Where the menu offers Delete (availableActions).
+      const { forMe, forEveryone } = model.capability(row.timeline);
+      if (!forMe && !forEveryone) return null;
+      return () => {
+        setMenu(null);
+        showSheet({ type: isUnsent(row.timeline) ? "failed" : "delete", messageIdHex });
+      };
     },
   };
 }

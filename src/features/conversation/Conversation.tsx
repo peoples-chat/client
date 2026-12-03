@@ -166,7 +166,16 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     return without === window ? acting.open : { ...acting.open, state: { ...acting.open.state, window: without } };
   }, [acting.open, blockedKey]);
   const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
-  const media = useMedia({ open: visible, scopeId, accountIdHex, groupIdHex, blocked: safety.blocked, showMessage });
+  const media = useMedia({
+    open: visible,
+    scopeId,
+    accountIdHex,
+    groupIdHex,
+    blocked: safety.blocked,
+    showMessage,
+    // An invitation is read, and nothing is done in it.
+    deleteFlow: invitation.pending ? undefined : acting.deleteFlow,
+  });
   const preview = usePreviewPart(scopeId, safety.blocked);
   // An invitation is read, and nothing is done in it.
   const actions = useMessageActions(invitation.pending ? undefined : acting.bubble);

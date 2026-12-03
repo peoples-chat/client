@@ -333,7 +333,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing; not now
 - [x] **#988** Message menu, reactions and message info
   <br>frontend, S; needs nothing
-- [ ] **#989** Media viewer bar
+- [x] **#989** Media viewer bar
   <br>frontend, S; needs nothing; priority 33
 - [x] **#990** Conversation header, camera button and timer line
   <br>frontend, S; needs nothing; priority 23

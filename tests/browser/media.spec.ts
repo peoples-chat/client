@@ -187,7 +187,7 @@ test("the viewer: open, page, zoom, save and close", async ({ page }, testInfo) 
   expect((await download).suggestedFilename()).toBe("mast.jpg");
 
   await viewer.getByTestId("viewer-more").click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Zoom in", "Zoom out", "Go to Message"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Go to message"]);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);

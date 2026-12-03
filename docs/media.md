@@ -56,7 +56,10 @@ const media = useMedia({ open: acting.open, scopeId, accountIdHex, groupIdHex, b
   them back.
 - A film plays when it was pressed or Play was; it starts again at the end.
 - Save is there once the picture or film is: it checks that the attachment is still kept and may be seen, and then saves.
-  Otherwise "Media unavailable".
+  Otherwise "Media unavailable". On a phone it reads "Save to phone" and goes through the share sheet (below).
+- The bottom bar is Save and Delete (5.2.31, #989); Delete closes the viewer and opens the message's delete sheet, where the
+  message menu would offer Delete. More holds only "Go to message". Newer media are read by themselves, older ones while the
+  oldest is shown.
 
 ## What is not there yet
 
