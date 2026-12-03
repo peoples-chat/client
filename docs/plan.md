@@ -323,7 +323,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 ## Calls
 
-- [ ] **#992** Spike: WebRTC in the app's web views
+- [ ] **#992** Spike: Google's libwebrtc from the Rust core on every platform
   <br>mobile, M; needs nothing
 - [ ] **#993** Call signalling protocol and back-end commands
   <br>rust-core, M; needs nothing
@@ -341,12 +341,14 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #993 #997
 - [ ] **#1000** Phone call plugin: system call UI and audio routing
   <br>mobile, M; needs #996
+- [ ] **#1013** Group calls up to four people as a mesh
+  <br>rust-core, M; needs #996 #998
 
 ## Research
 
-- [ ] **#1009** Guardian recovery: research and a protocol description for security review
+- [x] **#1009** Guardian recovery: research and a protocol description for security review
   <br>infra, M; needs nothing
-- [ ] **#1011** Keyless device linking: research and a protocol description for security review
+- [x] **#1011** Keyless device linking: research and a protocol description for security review
   <br>infra, M; needs nothing
 
 ## Tooling and tests
