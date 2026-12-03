@@ -293,7 +293,8 @@ impl Screen {
             assert!(self.rows.remove(&text(&id)).is_some(), "it was there");
         }
         for row in list("upserts") {
-            self.rows.insert(text(&row["timeline"]["messageIdHex"]), row);
+            self.rows
+                .insert(text(&row["timeline"]["messageIdHex"]), row);
         }
         for id in list("identitiesRemoved") {
             assert!(self.identities.remove(&text(&id)).is_some());
@@ -377,7 +378,11 @@ async fn a_window_shows_the_local_state_first_and_then_the_groups() {
     assert_eq!(first["hasMoreAfter"], false);
     assert_eq!(first["pendingConfirmation"], false);
     assert_eq!(first["draft"], json!({ "revision": "1", "draft": null }));
-    assert!(first["identityUpserts"].as_array().is_some_and(|all| !all.is_empty()));
+    assert!(
+        first["identityUpserts"]
+            .as_array()
+            .is_some_and(|all| !all.is_empty())
+    );
     let row = &first["upserts"][1];
     let text = row["timeline"]["plaintext"].as_str().expect("text");
     assert!(text.starts_with("**message** "));
@@ -410,15 +415,22 @@ async fn a_window_pages_anchors_jumps_and_returns() {
     let (id, mut messages, mut screen) = kit.open_live(latest(), 2).await;
     let before = screen.revision();
 
-    let answer = kit.page(id, before.clone(), ConversationPageDirection::Older, 2).await;
+    let answer = kit
+        .page(id, before.clone(), ConversationPageDirection::Older, 2)
+        .await;
     kit.until(&mut messages, &mut screen, answer).await;
     assert_eq!(screen.order().len(), 4);
     assert_eq!(screen.upserts(), 2, "only the new rows");
     assert_eq!(screen.revision().generation, before.generation);
-    assert_eq!(code(kit.latest(id, before).await), "ConversationWindowStale");
+    assert_eq!(
+        code(kit.latest(id, before).await),
+        "ConversationWindowStale"
+    );
 
     let oldest = screen.order()[0].clone();
-    let answer = kit.anchor(id, screen.revision(), &oldest.to_uppercase()).await;
+    let answer = kit
+        .anchor(id, screen.revision(), &oldest.to_uppercase())
+        .await;
     kit.until(&mut messages, &mut screen, answer).await;
     assert_eq!(screen.anchor(), ("retained".to_owned(), oldest.clone()));
     assert_eq!(screen.upserts(), 0);
@@ -457,7 +469,9 @@ async fn bad_commands_are_refused_and_leave_the_window_as_it_is() {
     let newest = screen.order()[1].clone();
 
     for count in [0, 201] {
-        let refused = kit.page(id, now.clone(), ConversationPageDirection::Newer, count).await;
+        let refused = kit
+            .page(id, now.clone(), ConversationPageDirection::Newer, count)
+            .await;
         assert_eq!(code(refused), "ConversationWindowInvalidLimit");
     }
     let missing = "00".repeat(32);
@@ -541,7 +555,10 @@ async fn a_window_opens_where_it_is_asked_to() {
     assert_eq!(screen.anchor().0, "latest");
 
     for (target, expected) in [
-        (message(&"00".repeat(32)), "ConversationWindowMessageNotRetained"),
+        (
+            message(&"00".repeat(32)),
+            "ConversationWindowMessageNotRetained",
+        ),
         (message(" "), "ConversationWindowInvalidTarget"),
         (message("zz"), "InvalidHex"),
     ] {
@@ -588,7 +605,10 @@ async fn a_draft_comes_with_the_window_and_its_revision_stays_in_rust() {
         kit.next(&mut messages, &mut screen).await;
     }
     assert_eq!(screen.state["draft"]["draft"]["content"], "unsent");
-    assert_eq!(screen.state["draft"]["draft"]["groupIdHex"], kit.group_hex());
+    assert_eq!(
+        screen.state["draft"]["draft"]["groupIdHex"],
+        kit.group_hex()
+    );
     assert_eq!(screen.upserts(), 0);
     let second: U64Text =
         serde_json::from_value(screen.state["draft"]["revision"].clone()).expect("text");
@@ -649,7 +669,10 @@ async fn only_what_changed_is_sent_and_every_part_counts() {
     removed.sort_unstable();
     assert_eq!(small.removed, removed);
     let back = diff.update(snapshot.clone());
-    assert_eq!(back.upserts.len(), 3 - usize::from(small.upserts.is_empty()));
+    assert_eq!(
+        back.upserts.len(),
+        3 - usize::from(small.upserts.is_empty())
+    );
 
     snapshot.presentation.identities.clear();
     let update = diff.update(snapshot);

@@ -89,7 +89,10 @@ fn accounts_are_driven_by_commands() {
     let active = call("activate_account_scope", account(&bob)).expect("activate");
     assert_eq!(active["accountIdHex"], bob.as_str());
 
-    let opened = call("open_account_attention", json!({ "channel": "__CHANNEL__:7" }));
+    let opened = call(
+        "open_account_attention",
+        json!({ "channel": "__CHANNEL__:7" }),
+    );
     let snapshot = opened.expect("open")["snapshot"].clone();
     assert_eq!(snapshot["accounts"].as_array().expect("accounts").len(), 2);
     assert_eq!(registry.count(), 1);
@@ -118,7 +121,10 @@ fn accounts_are_driven_by_commands() {
     };
     let wants_push = || {
         let lease = owner.lease().expect("lease");
-        let settings = lease.runtime.notification_settings("bob").expect("settings");
+        let settings = lease
+            .runtime
+            .notification_settings("bob")
+            .expect("settings");
         settings.native_push_enabled
     };
     push(cfg!(feature = "push"));
@@ -149,7 +155,10 @@ fn accounts_are_driven_by_commands() {
 
     // Without the network: an unlinked account, then everything.
     let gone = call("remove_account_locally", account("bob")).expect("remove here");
-    assert_eq!((&gone["removed"], &gone["outcome"]), (&json!(true), &Value::Null));
+    assert_eq!(
+        (&gone["removed"], &gone["outcome"]),
+        (&json!(true), &Value::Null)
+    );
     home.create_account("carol").expect("create");
     std::fs::write(root.join("left-behind"), "x").expect("write");
     let erased = call("erase_app_data", json!({})).expect("erase");

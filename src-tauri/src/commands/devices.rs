@@ -339,10 +339,11 @@ pub async fn answer_sign_in(
     session: State<'_, SessionState>,
 ) -> Result<(), OpenError> {
     let asked = Asked::to_change(scope_id, &runtime, &session).await?;
-    let answered = asked
-        .lease
-        .runtime
-        .answer_sign_in(asked.account(), &slot_id_hex, response.into());
+    let answered =
+        asked
+            .lease
+            .runtime
+            .answer_sign_in(asked.account(), &slot_id_hex, response.into());
     Ok(answered.await?)
 }
 

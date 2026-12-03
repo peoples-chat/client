@@ -128,11 +128,7 @@ impl Kit {
             .group_id_hex
     }
 
-    pub(crate) async fn snapshot(
-        &self,
-        scope: U64Text,
-        group: &str,
-    ) -> GroupConversationSnapshot {
+    pub(crate) async fn snapshot(&self, scope: U64Text, group: &str) -> GroupConversationSnapshot {
         let (runtime, session) = (self.runtime(), self.session());
         group_conversation_snapshot(scope, group.into(), runtime, session)
             .await
@@ -359,7 +355,10 @@ async fn a_group_is_created_with_those_who_can_be_added() {
     assert_eq!(group.members.len(), 2);
 
     let owed = pending_welcome_deliveries(scope, kit.runtime(), kit.session()).await;
-    assert!(owed.expect("read").is_empty(), "the relay took the invitation");
+    assert!(
+        owed.expect("read").is_empty(),
+        "the relay took the invitation"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -431,9 +430,7 @@ async fn a_group_is_read_as_its_members_and_what_can_be_done() {
     let roster = roster.await.expect("read");
     assert_eq!(roster.member_count, 2);
     assert!(roster.members == details.members);
-    let page = |ids: Vec<String>| {
-        group_member_ids_page(scope, ids, kit.runtime(), kit.session())
-    };
+    let page = |ids: Vec<String>| group_member_ids_page(scope, ids, kit.runtime(), kit.session());
     let ids = page(vec![group.clone()]).await.expect("read");
     assert_eq!(ids.len(), 1);
     let mut members = ids[0].member_ids_hex.clone();
@@ -451,12 +448,7 @@ async fn a_group_is_read_as_its_members_and_what_can_be_done() {
     assert_eq!(code(page(vec!["nothex".into()]).await), "InvalidHex");
     let unknown = page(vec![group, "ab".repeat(16)]).await;
     assert_eq!(code(unknown), "UnknownGroup");
-    let unknown = group_conversation_snapshot(
-        scope,
-        "ab".repeat(16),
-        kit.runtime(),
-        kit.session(),
-    );
+    let unknown = group_conversation_snapshot(scope, "ab".repeat(16), kit.runtime(), kit.session());
     assert_eq!(code(unknown.await), "UnknownGroup");
 }
 
@@ -514,7 +506,13 @@ async fn members_are_invited_made_admins_and_removed() {
 
     let removed = kit.remove(scope, &group, &[&link]).await.expect("remove");
     assert_eq!(removed.details.members.len(), 2);
-    assert!(removed.details.members.iter().all(|m| m.member_id_hex != cleo_id));
+    assert!(
+        removed
+            .details
+            .members
+            .iter()
+            .all(|m| m.member_id_hex != cleo_id)
+    );
 
     let down = kit.step_down(scope, &group).await.expect("step down");
     assert!(!down.management_state.is_self_admin);
@@ -723,10 +721,7 @@ async fn an_invitation_is_accepted_once() {
     let after = kit.snapshot(bos, &group).await;
     assert!(!after.details.group.pending_confirmation);
     assert!(after.management_state.can_leave);
-    assert_eq!(
-        code(kit.accept(bos, &group).await),
-        "GroupInviteNotPending"
-    );
+    assert_eq!(code(kit.accept(bos, &group).await), "GroupInviteNotPending");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -744,10 +739,7 @@ async fn an_invitation_is_declined() {
         declined.summary.accept_disposition,
         SendAcceptDisposition::Published
     );
-    assert_eq!(
-        code(kit.accept(bos, &group).await),
-        "GroupInviteNotPending"
-    );
+    assert_eq!(code(kit.accept(bos, &group).await), "GroupInviteNotPending");
     // Declining is leaving, which takes effect a moment later.
     let left = async {
         while kit
@@ -775,9 +767,13 @@ async fn a_direct_chat_is_started_once() {
     let refused = kit.direct(scope, STRANGER, 0).await;
     let refused = wire(refused.expect_err("a stranger cannot be added"));
     assert!(
-        ["MissingKeyPackage", "MissingMemberInboxRoute", "DirectoryLookupIncomplete"]
-            .map(Value::from)
-            .contains(&refused["code"]),
+        [
+            "MissingKeyPackage",
+            "MissingMemberInboxRoute",
+            "DirectoryLookupIncomplete"
+        ]
+        .map(Value::from)
+        .contains(&refused["code"]),
         "{refused}"
     );
     let direct = kit.direct(scope, &format!("nostr:{bo_id}"), 60).await;
@@ -793,7 +789,10 @@ async fn a_direct_chat_is_started_once() {
     assert!(known.reusable && !known.archived && !known.pending_confirmation);
     assert!(kit.existing(scope, STRANGER).await.expect("ask").is_none());
     assert_eq!(code(kit.existing(scope, "nobody").await), "InvalidIdentity");
-    assert_eq!(code(kit.direct(scope, "nobody", 0).await), "InvalidIdentity");
+    assert_eq!(
+        code(kit.direct(scope, "nobody", 0).await),
+        "InvalidIdentity"
+    );
 }
 
 /// Add members (#924): people are added to a group after it was made, and the refusals are typed.

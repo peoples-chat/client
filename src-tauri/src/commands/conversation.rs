@@ -58,11 +58,9 @@ pub async fn open_conversation_window(
         &scope,
         deadline(
             timeout_ms,
-            lease.runtime.open_conversation_window(
-                &scope.account().account_ref,
-                &group,
-                query,
-            ),
+            lease
+                .runtime
+                .open_conversation_window(&scope.account().account_ref, &group, query),
         ),
     ))
     .await??;
@@ -182,10 +180,8 @@ async fn deadline<T>(
 
 /// An open window, and the state of it that a command is for.
 struct OpenWindow {
-    handle: crate::subscriptions::SubscriptionHandle<
-        ConversationCommands,
-        ConversationWindowSnapshot,
-    >,
+    handle:
+        crate::subscriptions::SubscriptionHandle<ConversationCommands, ConversationWindowSnapshot>,
     revision: marmot_app::ConversationWindowRevision,
 }
 

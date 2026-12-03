@@ -548,7 +548,10 @@ async fn messages_disappear_by_the_groups_timer() {
     let runtime = kit.app.state::<AppRuntime>().inner().clone();
     let expired = sweep::sweep_accounts(&runtime).await;
     assert_eq!(expired.len(), 1);
-    assert_eq!(expired[0].account_id_hex, kit.scope.account().account_id_hex);
+    assert_eq!(
+        expired[0].account_id_hex,
+        kit.scope.account().account_id_hex
+    );
     assert_eq!(expired[0].group_ids_hex, [kit.group_hex()]);
     assert_eq!(format!("{:?}", expired[0]), "MessagesExpired { .. }");
     assert!(sweep::sweep_accounts(&runtime).await.is_empty());
@@ -639,18 +642,14 @@ async fn an_admin_deletes_what_a_member_wrote() {
     );
     let deletion = sent_one(kit.delete(&id).await);
     let deleted = |row: &Value| row["timeline"]["deleted"] == true;
-    let row = kit
-        .row_that(&mut messages, &mut screen, &id, deleted)
-        .await;
+    let row = kit.row_that(&mut messages, &mut screen, &id, deleted).await;
     assert_eq!(row["timeline"]["deletionSource"], "admin");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
 
     // The member sees it the same way.
     kit.switch_to(&member).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
-    let row = kit
-        .row_that(&mut messages, &mut screen, &id, deleted)
-        .await;
+    let row = kit.row_that(&mut messages, &mut screen, &id, deleted).await;
     assert_eq!(row["timeline"]["deletionSource"], "admin");
     assert_eq!(row["timeline"]["deletedByMessageIdHex"], deletion);
     kit.owner.shut_down().await;
@@ -718,7 +717,8 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     assert_eq!(shown["question"], "When?");
     assert_eq!(shown["pollType"], "singleChoice");
     assert_eq!(shown["open"], true);
-    let option = |id: &str, label: &str, votes: u32| json!({ "id": id, "label": label, "votes": votes });
+    let option =
+        |id: &str, label: &str, votes: u32| json!({ "id": id, "label": label, "votes": votes });
     assert_eq!(
         shown["options"],
         json!([option("0", "Today", 0), option("1", "Tomorrow", 0)])

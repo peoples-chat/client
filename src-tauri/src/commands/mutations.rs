@@ -96,9 +96,7 @@ pub async fn unreact_from_message(
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
-    let sent = lease
-        .runtime
-        .unreact_from_message(account, &group, &target);
+    let sent = lease.runtime.unreact_from_message(account, &group, &target);
     Ok(sent.await?.into())
 }
 

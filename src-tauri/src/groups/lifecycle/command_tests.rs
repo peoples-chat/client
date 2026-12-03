@@ -109,7 +109,12 @@ async fn a_group_is_deleted_here_only() {
     let scope = kit.activate(&me).await;
     let group = kit.group(scope, &[&bo.account_id_hex]).await;
     let runtime = kit.owner.lease().expect("lease").runtime.clone();
-    let rows = || runtime.chat_list(&me.account_ref, true).expect("read").len();
+    let rows = || {
+        runtime
+            .chat_list(&me.account_ref, true)
+            .expect("read")
+            .len()
+    };
     assert_eq!(rows(), 1);
     let delete = || delete_group_local(scope, group.clone(), kit.runtime(), kit.session());
     assert!(settled(delete).await.expect("delete"));
@@ -194,8 +199,7 @@ async fn a_healthy_group_has_nothing_to_acknowledge_or_recover() {
     let changes = group_changes_not_delivered(scope, id(), runtime(), session()).await;
     assert!(changes.expect("read").is_empty());
     let commit = "01".repeat(32);
-    let removed =
-        acknowledge_change_not_delivered(scope, id(), commit, runtime(), session()).await;
+    let removed = acknowledge_change_not_delivered(scope, id(), commit, runtime(), session()).await;
     assert!(!removed.expect("ask"));
     let status = group_recovery_status(scope, id(), runtime(), session()).await;
     assert_eq!(
@@ -231,7 +235,10 @@ async fn what_names_a_group_or_an_offer_is_checked() {
     };
     assert_eq!(code(confirm("nothex", &token).await), "InvalidHex");
     assert_eq!(code(confirm("01", "01").await), "InvalidHex");
-    assert!(confirm(&token, &token).await.is_err(), "there is no such offer");
+    assert!(
+        confirm(&token, &token).await.is_err(),
+        "there is no such offer"
+    );
     let declined = decline_group_rejoin(scope, "nothex".into(), runtime(), session()).await;
     assert_eq!(code(declined), "InvalidHex");
 }

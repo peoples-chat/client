@@ -375,7 +375,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, M; needs nothing
 - [x] **#923** End-to-end scenarios for every migrated feature
   <br>infra, M; needs #922 #925
-- [ ] **#938** Rust formatting checks every source file
+- [x] **#938** Rust formatting checks every source file
   <br>rust-core, S; needs nothing
 - [x] **#948** dev:ios and plain-launches pass the local relay to the simulator
   <br>infra, S; needs nothing

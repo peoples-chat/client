@@ -173,13 +173,8 @@ impl Kit {
     }
 
     async fn initialize(&self, id: &str) -> Result<Option<ChatListRow>, OpenError> {
-        initialize_chat_read_state(
-            self.scope(),
-            id.to_owned(),
-            self.runtime(),
-            self.session(),
-        )
-        .await
+        initialize_chat_read_state(self.scope(), id.to_owned(), self.runtime(), self.session())
+            .await
     }
 
     /// The next update that `wanted` accepts. Every one is answered, as the front end does.
@@ -303,14 +298,10 @@ async fn a_window_pages_keeps_its_anchor_and_sends_what_changed() {
     assert_eq!(code(bad), "InvalidHex");
 
     let anchor = update["order"][1].as_str().expect("an id").to_owned();
-    let anchored = set_chat_list_window_anchor(
-        opened.sub_id,
-        page,
-        anchor.to_uppercase(),
-        kit.registry(),
-    )
-    .await
-    .expect("anchor");
+    let anchored =
+        set_chat_list_window_anchor(opened.sub_id, page, anchor.to_uppercase(), kit.registry())
+            .await
+            .expect("anchor");
     let update = kit
         .until(&mut messages, |data| {
             data["sequence"] == anchored.to_string()
@@ -506,7 +497,10 @@ async fn pins_lead_the_list_in_the_users_order() {
         .until(&mut messages, |data| data["order"][0] == last.as_str())
         .await;
     let row = &upsert(&update, &last).expect("the row")["row"];
-    assert_eq!((&row["pinned"], &row["pinnedPosition"]), (&json!(true), &json!(0)));
+    assert_eq!(
+        (&row["pinned"], &row["pinnedPosition"]),
+        (&json!(true), &json!(0))
+    );
 
     let pins = kit.pin(&middle, true).await.expect("pin");
     assert_eq!(pins.ordered_group_ids, [middle.clone(), last.clone()]);
@@ -536,7 +530,10 @@ async fn pins_lead_the_list_in_the_users_order() {
     assert_eq!(code(kit.pin(&last, true).await), "InvalidChatPin");
     assert_eq!(code(kit.pin("abcd", true).await), "UnknownGroup");
     let pins = kit.pin(&middle, false).await.expect("unpin");
-    assert!(pins.ordered_group_ids.is_empty(), "archiving unpinned the other");
+    assert!(
+        pins.ordered_group_ids.is_empty(),
+        "archiving unpinned the other"
+    );
     kit.owner.shut_down().await;
 }
 
@@ -573,7 +570,10 @@ async fn mutes_are_indefinite_or_end_by_themselves() {
     let row = upsert(&update, &id).expect("the row");
     assert_eq!(row["row"]["mutedUntilMs"], Value::Null);
     assert_eq!(row["actions"]["canUnmute"], true);
-    assert_eq!(kit.ids(muted_query.clone()).await.expect("ids"), [id.as_str()]);
+    assert_eq!(
+        kit.ids(muted_query.clone()).await.expect("ids"),
+        [id.as_str()]
+    );
 
     let cleared = clear_chat_muted(kit.scope(), id.clone(), kit.runtime(), kit.session())
         .await
@@ -644,9 +644,8 @@ async fn queries_select_the_same_chats_in_a_window_and_outside_it() {
     kit.until(&mut messages, |data| data["removed"] == json!([all[0]]))
         .await;
 
-    let search = |text: &str| {
-        json!({ "view": "chats", "filter": [{ "type": "text", "text": text }] })
-    };
+    let search =
+        |text: &str| json!({ "view": "chats", "filter": [{ "type": "text", "text": text }] });
     let found = kit.ids(search(" tWO ")).await.expect("ids");
     assert_eq!(found.len(), 1);
     let (window, _messages) = kit.open(search(" tWO "), None).await.expect("open");
@@ -654,7 +653,12 @@ async fn queries_select_the_same_chats_in_a_window_and_outside_it() {
 
     let messages_query =
         json!({ "view": "chats", "filter": [{ "type": "messageText", "text": "friday" }] });
-    assert!(kit.ids(messages_query.clone()).await.expect("ids").is_empty());
+    assert!(
+        kit.ids(messages_query.clone())
+            .await
+            .expect("ids")
+            .is_empty()
+    );
     let group = group_id_from_hex(&found[0]).expect("a group id");
     let lease = kit.owner.lease().expect("lease");
     lease

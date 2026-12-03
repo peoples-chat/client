@@ -57,7 +57,11 @@ impl Kit {
             publish_initial_key_package: true,
             ..Default::default()
         };
-        let account = runtime.create_identity(request).await.expect("account").account;
+        let account = runtime
+            .create_identity(request)
+            .await
+            .expect("account")
+            .account;
         let group = runtime
             .create_group(&account.account_id_hex, "Climbers", &[], None)
             .await
@@ -156,7 +160,11 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-fn state(mode: ChatNotifyMode, after_mute: ChatNotifyMode, muted_until_ms: Option<i64>) -> ChatNotifyState {
+fn state(
+    mode: ChatNotifyMode,
+    after_mute: ChatNotifyMode,
+    muted_until_ms: Option<i64>,
+) -> ChatNotifyState {
     ChatNotifyState {
         mode,
         muted_until_ms: muted_until_ms.map(EpochMs),
@@ -170,7 +178,10 @@ async fn a_chat_notifies_everything_until_set_to_mentions_only_or_muted_and_back
     let kit = Kit::new().await;
     assert_eq!(kit.mode().await, state(All, All, None));
 
-    assert_eq!(kit.set(MentionsOnly).await, state(MentionsOnly, MentionsOnly, None));
+    assert_eq!(
+        kit.set(MentionsOnly).await,
+        state(MentionsOnly, MentionsOnly, None)
+    );
     assert_eq!(kit.mode().await, state(MentionsOnly, MentionsOnly, None));
 
     // Muting is MDK's: the chat list and a wake see it.
@@ -216,7 +227,9 @@ async fn a_mute_for_a_while_keeps_mentions_only_for_after_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
     let kit = Kit::new().await;
-    let defaults = notification_preferences(kit.app.state()).await.expect("read");
+    let defaults = notification_preferences(kit.app.state())
+        .await
+        .expect("read");
     assert_eq!(
         defaults,
         NotificationPreferences {
@@ -237,7 +250,10 @@ async fn device_choices_are_kept_beside_mdk_s_folder_where_a_wake_reads_them() {
         .expect("write");
     assert!(!changed.mentions_break_through_mute);
     let wake_reads = crate::notify::PreferencesStore::in_folder(kit.app_data.path()).snapshot();
-    assert_eq!(wake_reads.preview_mode(), NotificationPreviewMode::SenderOnly);
+    assert_eq!(
+        wake_reads.preview_mode(),
+        NotificationPreviewMode::SenderOnly
+    );
     assert!(!wake_reads.mentions_break_through_mute());
 }
 
@@ -264,9 +280,13 @@ async fn the_preview_mode_and_the_mentions_switch_reach_the_notifications() {
         kit.present(&kit.message("m2", false)),
         Some(("Climbers".into(), "Alice: see you at the wall".into()))
     );
-    set_notification_preview_mode(NotificationPreviewMode::SenderOnly, kit.app.state(), kit.app.state())
-        .await
-        .expect("write");
+    set_notification_preview_mode(
+        NotificationPreviewMode::SenderOnly,
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("write");
     assert_eq!(
         kit.present(&kit.message("m3", false)),
         Some(("Climbers".into(), "Alice sent a message".into()))
@@ -296,7 +316,10 @@ async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable(
         kit.app.state(),
     )
     .await;
-    assert!(matches!(bad, Err(NotifyError::Open(OpenError::Command(_)))), "{bad:?}");
+    assert!(
+        matches!(bad, Err(NotifyError::Open(OpenError::Command(_)))),
+        "{bad:?}"
+    );
 
     let unknown_scope = chat_notify_mode(
         U64Text(999_999),
@@ -305,7 +328,10 @@ async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable(
         kit.app.state(),
     )
     .await;
-    assert_eq!(unknown_scope, Err(NotifyError::Open(OpenError::SCOPE_CLOSED)));
+    assert_eq!(
+        unknown_scope,
+        Err(NotifyError::Open(OpenError::SCOPE_CLOSED))
+    );
 
     let no_folder: AppRuntime = RuntimeOwner::new(MarmotHost::new(
         None,

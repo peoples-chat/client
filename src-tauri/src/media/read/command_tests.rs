@@ -122,7 +122,11 @@ async fn received(client: &mut tokio::net::TcpStream) -> Option<(String, Vec<u8>
     let mut request = Vec::new();
     let mut buffer = [0; 8192];
     let end = loop {
-        let read = client.read(&mut buffer).await.ok().filter(|read| *read > 0)?;
+        let read = client
+            .read(&mut buffer)
+            .await
+            .ok()
+            .filter(|read| *read > 0)?;
         request.extend_from_slice(&buffer[..read]);
         if let Some(end) = request.windows(4).position(|part| part == b"\r\n\r\n") {
             break end + 4;
@@ -131,7 +135,11 @@ async fn received(client: &mut tokio::net::TcpStream) -> Option<(String, Vec<u8>
     let head = String::from_utf8_lossy(&request[..end]).into_owned();
     let length = header(&head, "content-length").map_or(0, |text| text.parse().expect("a length"));
     while request.len() < end + length {
-        let read = client.read(&mut buffer).await.ok().filter(|read| *read > 0)?;
+        let read = client
+            .read(&mut buffer)
+            .await
+            .ok()
+            .filter(|read| *read > 0)?;
         request.extend_from_slice(&buffer[..read]);
     }
     Some((head, request[end..].to_vec()))
@@ -189,7 +197,12 @@ async fn until<F: Future<Output = bool>>(passes: impl Fn() -> F) {
 
 impl Kit {
     /// Sends attachments as an account, over the media server.
-    async fn attach(&self, account: &str, server: &MediaServer, files: Vec<MediaUploadAttachmentRequest>) {
+    async fn attach(
+        &self,
+        account: &str,
+        server: &MediaServer,
+        files: Vec<MediaUploadAttachmentRequest>,
+    ) {
         let lease = self.owner.lease().expect("lease");
         let request = MediaUploadRequest {
             attachments: files,
@@ -271,7 +284,11 @@ impl Kit {
         until(|| async { self.transfer(target).await["state"] == state }).await;
     }
 
-    async fn control(&self, reference: &str, control: AttachmentControl) -> Result<bool, OpenError> {
+    async fn control(
+        &self,
+        reference: &str,
+        control: AttachmentControl,
+    ) -> Result<bool, OpenError> {
         control_attachment(
             self.id(),
             reference.to_owned(),
@@ -460,7 +477,12 @@ async fn bytes_are_served_whole_and_in_ranges() {
     );
 
     // An address never shows another attachment, nor one of another account or of one that is gone.
-    let other = target_of(entries.iter().find(|entry| *entry != image).expect("the other"));
+    let other = target_of(
+        entries
+            .iter()
+            .find(|entry| *entry != image)
+            .expect("the other"),
+    );
     let pages = kit.asset(&other).await;
     let pages = pages["reference"].as_str().expect("a reference");
     for wrong in [
@@ -529,7 +551,9 @@ async fn a_removed_attachment_is_downloaded_again_and_its_transfer_is_followed()
     assert_eq!(states(&first), ["ready", "unavailable", "ready"]);
     assert_eq!(server.downloads(), 0, "what is sent is kept");
 
-    let reference = first["items"][0]["reference"].as_str().expect("a reference");
+    let reference = first["items"][0]["reference"]
+        .as_str()
+        .expect("a reference");
     let removed = kit.control(reference, AttachmentControl::Remove).await;
     assert!(removed.expect("removed"));
     let mut next = async || {
@@ -650,19 +674,29 @@ async fn a_received_attachment_waits_for_the_network_and_comes_by_itself() {
     assert!(now(MediaAutoDownloadType::Image).await.expect("an answer"));
     assert!(!now(MediaAutoDownloadType::Video).await.expect("an answer"));
     let reference = kit.asset(&image).await["reference"].clone();
-    let path = kit.address(&image, reference.as_str().expect("a reference"), "image/png");
+    let path = kit.address(
+        &image,
+        reference.as_str().expect("a reference"),
+        "image/png",
+    );
     assert_eq!(kit.served(&path).await, (200, b"a picture".to_vec()));
 
     // A tap downloads what is not allowed automatically, and is cancelled for good.
     let hold = server.hold();
-    kit.explicit(video.clone()).await.expect("asked").expect("a reference");
+    kit.explicit(video.clone())
+        .await
+        .expect("asked")
+        .expect("a reference");
     until(|| async { server.downloads() == 2 }).await;
     let reference = kit.transfer(&video).await["reference"].clone();
     let reference = reference.as_str().expect("a reference").to_owned();
     let cancelled = kit.control(&reference, AttachmentControl::Cancel).await;
     assert!(cancelled.expect("cancelled"));
     kit.until_state(&video, "cancelled").await;
-    assert_eq!(kit.asset(&video).await, json!({ "reference": null, "byteCount": 0 }));
+    assert_eq!(
+        kit.asset(&video).await,
+        json!({ "reference": null, "byteCount": 0 })
+    );
     let retried = kit.control(&reference, AttachmentControl::Retry).await;
     assert!(retried.expect("retried"));
     until(|| async {
@@ -748,7 +782,10 @@ async fn the_history_is_paged_and_says_what_changed() {
     assert_eq!(first["hasMore"], true);
     let cursor: U64Text = serde_json::from_value(first["nextCursor"].clone()).expect("a cursor");
     let second = kit.attachments(1, Some(cursor)).await;
-    assert_eq!((&second["hasMore"], &second["nextCursor"]), (&json!(false), &Value::Null));
+    assert_eq!(
+        (&second["hasMore"], &second["nextCursor"]),
+        (&json!(false), &Value::Null)
+    );
     let mut seen: Vec<_> = [&first, &second]
         .into_iter()
         .map(|page| {
@@ -757,7 +794,9 @@ async fn the_history_is_paged_and_says_what_changed() {
             assert_eq!(entry["role"], "shared");
             assert!(entry["sourceEpoch"].is_string(), "exact as text");
             (
-                entry["attachment"]["attachmentIndex"].as_u64().expect("a place"),
+                entry["attachment"]["attachmentIndex"]
+                    .as_u64()
+                    .expect("a place"),
                 entry["category"].as_str().expect("a category").to_owned(),
             )
         })
@@ -778,11 +817,18 @@ async fn the_history_is_paged_and_says_what_changed() {
         kit.history_in("ab".repeat(16), 1, Some(cursor)).await["type"],
         "cursorMismatch"
     );
-    assert_eq!(kit.attachments(1, Some(U64Text(99_999))).await["type"], "cursorMismatch");
-    assert_eq!(kit.change_since(&json!("99999")).await["change"], "restartRequired");
+    assert_eq!(
+        kit.attachments(1, Some(U64Text(99_999))).await["type"],
+        "cursorMismatch"
+    );
+    assert_eq!(
+        kit.change_since(&json!("99999")).await["change"],
+        "restartRequired"
+    );
 
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    kit.attach_own(&server, vec![file("application/pdf", b"three".to_vec())]).await;
+    kit.attach_own(&server, vec![file("application/pdf", b"three".to_vec())])
+        .await;
     assert_eq!(kit.change_since(&baseline).await["change"], "additions");
     assert_eq!(kit.attachments(1, Some(cursor)).await["type"], "page");
     let message = first["entries"][0]["messageIdHex"].as_str().expect("an id");
@@ -791,16 +837,28 @@ async fn the_history_is_paged_and_says_what_changed() {
     let deleted = lease.runtime.delete_message(account, &kit.group, message);
     deleted.await.expect("deleted");
     drop(lease);
-    assert_eq!(kit.change_since(&baseline).await["change"], "restartRequired");
-    assert_eq!(kit.attachments(1, Some(cursor)).await["type"], "restartRequired");
+    assert_eq!(
+        kit.change_since(&baseline).await["change"],
+        "restartRequired"
+    );
+    assert_eq!(
+        kit.attachments(1, Some(cursor)).await["type"],
+        "restartRequired"
+    );
     let fresh = kit.attachments(10, None).await;
     assert_eq!(fresh["entries"].as_array().map(Vec::len), Some(1));
 
     // Cursors and versions mean nothing to the next runtime.
     kit.owner.suspend().await;
     kit.owner.resume().await.expect("resume");
-    assert_eq!(kit.change_since(&fresh["version"]).await["change"], "restartRequired");
-    assert_eq!(kit.attachments(1, Some(cursor)).await["type"], "cursorMismatch");
+    assert_eq!(
+        kit.change_since(&fresh["version"]).await["change"],
+        "restartRequired"
+    );
+    assert_eq!(
+        kit.attachments(1, Some(cursor)).await["type"],
+        "cursorMismatch"
+    );
     let reaction = |id: &str| {
         reaction_attachment(
             kit.id(),
@@ -810,7 +868,12 @@ async fn the_history_is_paged_and_says_what_changed() {
             kit.app.state(),
         )
     };
-    assert!(reaction(&"aa".repeat(32)).await.expect("an answer").is_none());
+    assert!(
+        reaction(&"aa".repeat(32))
+            .await
+            .expect("an answer")
+            .is_none()
+    );
     assert_eq!(code(reaction("aa").await), "InvalidMediaReference");
     kit.owner.shut_down().await;
 }
@@ -951,12 +1014,21 @@ async fn bad_calls_are_refused_and_nothing_reaches_another_account() {
     );
     let mut bad = nothing();
     bad.message_id_hex = "zz".to_owned();
-    assert_eq!(code(kit.assets(vec![bad.clone()]).await), "InvalidMediaReference");
-    assert_eq!(code(kit.explicit(bad.clone()).await), "InvalidMediaReference");
+    assert_eq!(
+        code(kit.assets(vec![bad.clone()]).await),
+        "InvalidMediaReference"
+    );
+    assert_eq!(
+        code(kit.explicit(bad.clone()).await),
+        "InvalidMediaReference"
+    );
     assert_eq!(code(kit.again(bad).await), "InvalidMediaReference");
     assert_eq!(kit.explicit(nothing()).await.expect("an answer"), None);
     assert_eq!(kit.again(nothing()).await.expect("an answer"), None);
-    assert_eq!(code(kit.control("bad", AttachmentControl::Retry).await), "Runtime");
+    assert_eq!(
+        code(kit.control("bad", AttachmentControl::Retry).await),
+        "Runtime"
+    );
     let absent = format!("1:{}:{}", "00".repeat(16), "00".repeat(16));
     let retried = kit.control(&absent, AttachmentControl::Retry).await;
     assert!(!retried.expect("an answer"), "out of date");

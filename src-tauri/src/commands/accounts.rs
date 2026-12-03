@@ -7,8 +7,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     accounts::{
-        self, AccountAttention, AccountList, AccountNext, AccountSetupReadiness, Accounts, CreatedIdentity,
-        RemovedAccount, SecretText, SignedInAccount, SignedOutAccount,
+        self, AccountAttention, AccountList, AccountNext, AccountSetupReadiness, Accounts,
+        CreatedIdentity, RemovedAccount, SecretText, SignedInAccount, SignedOutAccount,
         UserProfile,
     },
     error::CommandError,

@@ -13,7 +13,6 @@ use crate::{
     ids::group_id_from_hex,
     ipc::U64Text,
     media::giphy::{self, RemoteGifLoad},
-    people::People,
     media::read::{
         AttachmentControl, AttachmentDownloadPolicy, AttachmentEntry, AttachmentHandoffOpening,
         AttachmentHandoffProgress, AttachmentHandoffReleaseOutcome, AttachmentHistoryVersion,
@@ -26,6 +25,7 @@ use crate::{
         policy::{AttachmentPolicy, Limits},
         transfers::TransferSource,
     },
+    people::People,
     runtime::AppRuntime,
     scope::SessionState,
     subscriptions::{

@@ -65,7 +65,10 @@ pub async fn connect_remote_signer_pairing(
     signers: State<'_, RemoteSigners>,
 ) -> Result<String, OpenError> {
     let session = signers.pairing(pairing_id)?;
-    let user = session.connect_async().await.map_err(crate::error::CommandError::from)?;
+    let user = session
+        .connect_async()
+        .await
+        .map_err(crate::error::CommandError::from)?;
     Ok(user)
 }
 

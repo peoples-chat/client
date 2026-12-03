@@ -6,14 +6,8 @@ use tauri::State;
 
 use super::messages::{for_user, local, message_id};
 use crate::{
-    conversation::PollType,
-    error::CommandError,
-    ids::group_id_from_hex,
-    ipc::U64Text,
-    messages::SendSummary,
-    polls::PollVotePage,
-    runtime::AppRuntime,
-    scope::SessionState,
+    conversation::PollType, error::CommandError, ids::group_id_from_hex, ipc::U64Text,
+    messages::SendSummary, polls::PollVotePage, runtime::AppRuntime, scope::SessionState,
     subscriptions::OpenError,
 };
 

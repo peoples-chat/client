@@ -387,15 +387,8 @@ async fn a_report_reaches_the_admins_who_dismiss_it() {
     let others = kit.reports(scope, &group_hex, Some(&missing), None, 100);
     assert!(others.await.expect("read").reports.is_empty());
 
-    let read = |id: String| {
-        reported_message(
-            scope,
-            group_hex.clone(),
-            id,
-            kit.runtime(),
-            kit.session(),
-        )
-    };
+    let read =
+        |id: String| reported_message(scope, group_hex.clone(), id, kit.runtime(), kit.session());
     let reported = read(message.clone()).await.expect("read");
     assert_eq!(wire(reported)["plaintext"], "bad words");
     assert!(read("00".repeat(32)).await.expect("read").is_none());
@@ -652,7 +645,11 @@ async fn relay_lists_are_read_changed_and_never_emptied() {
 async fn relays_are_classified_and_their_connections_shown() {
     let (kit, _account, scope) = Kit::with_account().await;
     let url = kit.relay.url().to_owned();
-    let asked = owned(&["wss://relay.example/", "not a relay", "wss://relay.example/"]);
+    let asked = owned(&[
+        "wss://relay.example/",
+        "not a relay",
+        "wss://relay.example/",
+    ]);
     let classified = classify_relay_endpoints(asked.clone(), kit.runtime()).await;
     let classified = classified.expect("classify");
     let order: Vec<&str> = classified.iter().map(|one| one.endpoint.as_str()).collect();
@@ -695,9 +692,8 @@ async fn relays_are_classified_and_their_connections_shown() {
     };
     assert!(row["status"].is_string(), "{row}");
 
-    let reconnect = |url: &str| {
-        reconnect_relay(scope, url.to_owned(), kit.runtime(), kit.session())
-    };
+    let reconnect =
+        |url: &str| reconnect_relay(scope, url.to_owned(), kit.runtime(), kit.session());
     // Only what the lists name: nothing else is ever contacted.
     assert_eq!(code(reconnect("wss://relay.example").await), "Runtime");
     let row = wire(reconnect(&url).await.expect("reconnect"));
@@ -763,7 +759,10 @@ async fn key_packages_are_listed_replaced_and_deleted() {
     // What was deleted is gone, and publishing the same event again is refused. A new one is not.
     let left = account_key_package_relay_events(scope, kit.runtime(), kit.session()).await;
     let left = left.expect("read");
-    assert!(left.iter().all(|one| one.key_package_event_id != event.key_package_event_id));
+    assert!(
+        left.iter()
+            .all(|one| one.key_package_event_id != event.key_package_event_id)
+    );
     let again = republish_key_package(scope, kit.runtime(), kit.session()).await;
     assert_eq!(code(again), "Runtime");
     let rotated = rotate_key_package(scope, kit.runtime(), kit.session()).await;
@@ -779,7 +778,11 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
     let usage = attachment_storage_usage(scope, kit.runtime(), kit.session()).await;
     let usage = usage.expect("read");
     assert_eq!(
-        (usage.media_bytes, usage.legacy_bytes, usage.attachment_count),
+        (
+            usage.media_bytes,
+            usage.legacy_bytes,
+            usage.attachment_count
+        ),
         (0, 0, 0)
     );
     assert!(usage.database_bytes > 0);
@@ -794,7 +797,13 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
         bytes: 9,
         group_id_hex: group(),
     };
-    assert!(by_chat(8, Some(cursor)).await.expect("read").chats.is_empty());
+    assert!(
+        by_chat(8, Some(cursor))
+            .await
+            .expect("read")
+            .chats
+            .is_empty()
+    );
 
     let largest = |group: Option<String>, limit, cursor| {
         largest_retained_attachments(scope, group, limit, cursor, kit.runtime(), kit.session())
@@ -813,9 +822,8 @@ async fn an_account_without_attachments_takes_no_space_for_them() {
     let page = largest(None, 8, Some(cursor)).await.expect("read");
     assert!(page.attachments.is_empty());
 
-    let remove = |group: String| {
-        remove_chat_attachments(scope, group, kit.runtime(), kit.session())
-    };
+    let remove =
+        |group: String| remove_chat_attachments(scope, group, kit.runtime(), kit.session());
     assert_eq!(remove(group()).await.expect("remove"), 0);
     assert_eq!(code(remove("not-hex".to_owned()).await), "InvalidHex");
     let older = |group: Option<String>| {
@@ -851,9 +859,8 @@ async fn how_long_attachments_stay_is_kept_for_the_account() {
     );
     assert_eq!(code(read(scope).await), "scopeClosed");
 
-    let removals = |cursor, limit| {
-        attachment_removals(other, cursor, limit, kit.runtime(), kit.session())
-    };
+    let removals =
+        |cursor, limit| attachment_removals(other, cursor, limit, kit.runtime(), kit.session());
     // The first page only says where to go on from.
     let first = removals(None, 8).await.expect("read");
     assert!(first.reset_required && first.removals.is_empty());

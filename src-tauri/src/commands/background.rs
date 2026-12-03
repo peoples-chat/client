@@ -16,7 +16,9 @@ use crate::{
 /// The device's background connection. Unavailable everywhere but on Android.
 #[tauri::command]
 #[specta::specta]
-pub async fn background_connection(app: AppHandle) -> Result<BackgroundConnection, BackgroundError> {
+pub async fn background_connection(
+    app: AppHandle,
+) -> Result<BackgroundConnection, BackgroundError> {
     PluginDevice(app).status().await
 }
 

@@ -12,7 +12,9 @@ use tokio::net::TcpListener;
 
 use super::{attachments::MediaServer, *};
 use crate::{
-    commands::{media_read::attachment_history_page, media_write::*, messages::selected_message_draft},
+    commands::{
+        media_read::attachment_history_page, media_write::*, messages::selected_message_draft,
+    },
     media::write::{DraftAttachmentRequest, chosen::ChosenFiles, flow, prepare::StagingDirectory},
     plugins::share::PickedFiles,
     runtime::OpenRuntime,
@@ -41,7 +43,9 @@ fn png_with_text() -> Vec<u8> {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 fn json<T: serde::Serialize>(value: T) -> Value {
@@ -63,7 +67,15 @@ async fn stage_with(
     transfer: &str,
 ) -> Result<Value, OpenError> {
     let (picked, chosen) = (PickedFiles::default(), ChosenFiles::default());
-    stage_from(kit, staging, (&picked, &chosen), revision, request, transfer).await
+    stage_from(
+        kit,
+        staging,
+        (&picked, &chosen),
+        revision,
+        request,
+        transfer,
+    )
+    .await
 }
 
 async fn stage_picked(
@@ -119,12 +131,19 @@ async fn stage_from(
 fn pick(picked: &PickedFiles, path: &Path) -> String {
     let kept = picked.keep(vec![Picked {
         path: path.to_string_lossy().into_owned(),
-        file_name: path.file_name().expect("a name").to_string_lossy().into_owned(),
+        file_name: path
+            .file_name()
+            .expect("a name")
+            .to_string_lossy()
+            .into_owned(),
         media_type: String::new(),
         byte_count: std::fs::metadata(path).map_or(0, |meta| meta.len()),
     }]);
     let shown = json(&kept[0]);
-    assert!(shown.get("path").is_none(), "the page is not told where it is: {shown}");
+    assert!(
+        shown.get("path").is_none(),
+        "the page is not told where it is: {shown}"
+    );
     kept[0].handle.clone()
 }
 
@@ -138,20 +157,44 @@ fn picture_request(id: &str) -> Value {
     })
 }
 
-async fn upload(kit: &Kit, revision: U64Text, ids: &[&str], transfer: &str) -> Result<Value, OpenError> {
+async fn upload(
+    kit: &Kit,
+    revision: U64Text,
+    ids: &[&str],
+    transfer: &str,
+) -> Result<Value, OpenError> {
     let ids = ids.iter().map(|id| (*id).to_owned()).collect();
     let (runtime, session) = (kit.app.state(), kit.app.state());
-    upload_draft_attachments(kit.id(), revision, ids, transfer.to_owned(), runtime, session)
-        .await
-        .map(json)
+    upload_draft_attachments(
+        kit.id(),
+        revision,
+        ids,
+        transfer.to_owned(),
+        runtime,
+        session,
+    )
+    .await
+    .map(json)
 }
 
-async fn send(kit: &Kit, revision: U64Text, upload_id: &Value, token: &str) -> Result<Value, OpenError> {
+async fn send(
+    kit: &Kit,
+    revision: U64Text,
+    upload_id: &Value,
+    token: &str,
+) -> Result<Value, OpenError> {
     let upload_id = serde_json::from_value(upload_id.clone()).expect("an id");
     let (runtime, session) = (kit.app.state(), kit.app.state());
-    send_message_draft_with_uploads(kit.id(), revision, upload_id, token.to_owned(), runtime, session)
-        .await
-        .map(json)
+    send_message_draft_with_uploads(
+        kit.id(),
+        revision,
+        upload_id,
+        token.to_owned(),
+        runtime,
+        session,
+    )
+    .await
+    .map(json)
 }
 
 fn code(error: OpenError) -> String {
@@ -173,12 +216,17 @@ async fn a_picture_goes_into_the_draft_without_its_metadata() {
     assert_eq!(attachment["mediaType"], "image/jpeg");
     assert_eq!(attachment["dim"], "64x32");
     assert_eq!(attachment["fileBacked"], true);
-    assert!(attachment["thumbhash"].as_str().is_some_and(|hash| !hash.is_empty()));
+    assert!(
+        attachment["thumbhash"]
+            .as_str()
+            .is_some_and(|hash| !hash.is_empty())
+    );
     // The copy for MDK is gone, and nothing is left behind.
     assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0);
 
     // What the draft holds is a JPEG without the text.
-    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
     let read = read_draft_attachment(
         kit.id(),
         revision,
@@ -192,7 +240,10 @@ async fn a_picture_goes_into_the_draft_without_its_metadata() {
     .expect("read")
     .expect("there");
     let bytes = STANDARD.decode(read).expect("base64");
-    assert_eq!(image::guess_format(&bytes).expect("a format"), ImageFormat::Jpeg);
+    assert_eq!(
+        image::guess_format(&bytes).expect("a format"),
+        ImageFormat::Jpeg
+    );
     assert!(!contains(&bytes, PRIVATE));
     assert_eq!(
         attachment["plaintextSize"].as_u64(),
@@ -212,7 +263,10 @@ async fn a_picture_goes_into_the_draft_without_its_metadata() {
 
     // The revision it was added to is old now.
     let late = stage_with(&kit, staging.path(), first, picture_request("p2"), "copy-2").await;
-    assert_eq!(code(late.expect_err("a conflict")), "MessageDraftRevisionConflict");
+    assert_eq!(
+        code(late.expect_err("a conflict")),
+        "MessageDraftRevisionConflict"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -233,7 +287,9 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
         "mediaType": null,
         "durationSeconds": null,
     });
-    let staged = stage_picked(&kit, staging.path(), &copies, first, document, "copy").await.expect("staged");
+    let staged = stage_picked(&kit, staging.path(), &copies, first, document, "copy")
+        .await
+        .expect("staged");
     let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
     assert_eq!(attachment["fileName"], "Report-2026.pdf");
     assert_eq!(attachment["mediaType"], "application/pdf");
@@ -248,7 +304,9 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
         "mediaType": "application/x-msdownload",
         "durationSeconds": null,
     });
-    let refused = stage_with(&kit, staging.path(), current, program, "copy-x").await.expect("an answer");
+    let refused = stage_with(&kit, staging.path(), current, program, "copy-x")
+        .await
+        .expect("an answer");
     assert_eq!(
         refused,
         json!({ "type": "refused", "refusal": { "reason": "unsupportedAttachment" } })
@@ -260,12 +318,18 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
         "durationSeconds": 2.5,
         "waveformSamples": [0.1, 0.9],
     });
-    let staged = stage_with(&kit, staging.path(), current, voice, "copy-v").await.expect("staged");
+    let staged = stage_with(&kit, staging.path(), current, voice, "copy-v")
+        .await
+        .expect("staged");
     let note = &staged["draft"]["draft"]["mediaAttachments"][1];
     assert_eq!(note["mediaType"], "audio/mp4");
     assert_eq!(note["durationSeconds"], 2.5);
     assert_eq!(note["waveformSamples"].as_array().map(Vec::len), Some(36));
-    assert!(before["draft"]["mediaAttachments"].as_array().is_some_and(|all| all.len() == 1));
+    assert!(
+        before["draft"]["mediaAttachments"]
+            .as_array()
+            .is_some_and(|all| all.len() == 1)
+    );
 
     let (current, _) = current_draft(&kit).await;
     let too_large = json!({
@@ -273,7 +337,9 @@ async fn files_are_copied_and_what_cannot_be_sent_is_refused() {
         "source": { "type": "bytes", "base64": "A".repeat(70 * 1024 * 1024) },
         "durationSeconds": null,
     });
-    let refused = stage_with(&kit, staging.path(), current, too_large, "copy-big").await.expect("an answer");
+    let refused = stage_with(&kit, staging.path(), current, too_large, "copy-big")
+        .await
+        .expect("an answer");
     assert_eq!(refused["refusal"]["reason"], "attachmentTooLarge");
 }
 
@@ -310,7 +376,9 @@ async fn a_path_the_back_end_did_not_issue_is_refused() {
             "fileName": "secret.pdf",
             "durationSeconds": null,
         });
-        let answer = stage_picked(&kit, staging.path(), &copies, first, request, "copy-h").await.expect("an answer");
+        let answer = stage_picked(&kit, staging.path(), &copies, first, request, "copy-h")
+            .await
+            .expect("an answer");
         assert_eq!(
             answer,
             json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } }),
@@ -320,26 +388,43 @@ async fn a_path_the_back_end_did_not_issue_is_refused() {
     let (now, after) = current_draft(&kit).await;
     assert_eq!(now, first, "the draft is as it was");
     assert_eq!(after, before);
-    assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0, "nothing was copied");
+    assert_eq!(
+        std::fs::read_dir(staging.path()).expect("dir").count(),
+        0,
+        "nothing was copied"
+    );
 
     // Nor is a chosen handle the open panel did not give, or a path in its place.
     let chosen = ChosenFiles::default();
-    for handle in ["chosen-999".to_owned(), secret.to_string_lossy().into_owned()] {
+    for handle in [
+        "chosen-999".to_owned(),
+        secret.to_string_lossy().into_owned(),
+    ] {
         let request = json!({
             "attachmentId": "c",
             "source": { "type": "chosen", "handle": handle },
             "fileName": "secret.pdf",
             "durationSeconds": null,
         });
-        let answer = stage_chosen(&kit, staging.path(), &chosen, first, request, "copy-c").await.expect("an answer");
+        let answer = stage_chosen(&kit, staging.path(), &chosen, first, request, "copy-c")
+            .await
+            .expect("an answer");
         assert_eq!(
             answer,
             json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } }),
             "{handle:?}"
         );
     }
-    assert_eq!(current_draft(&kit).await.1, before, "the draft is as it was");
-    assert_eq!(std::fs::read_dir(staging.path()).expect("dir").count(), 0, "nothing was copied");
+    assert_eq!(
+        current_draft(&kit).await.1,
+        before,
+        "the draft is as it was"
+    );
+    assert_eq!(
+        std::fs::read_dir(staging.path()).expect("dir").count(),
+        0,
+        "nothing was copied"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -386,10 +471,18 @@ async fn files_from_the_open_panel_go_in_by_their_handle_once_and_a_path_is_no_h
         .as_array()
         .expect("attachments")
         .iter()
-        .map(|attachment| attachment["mediaType"].as_str().unwrap_or_default().to_owned())
+        .map(|attachment| {
+            attachment["mediaType"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
         .collect();
     assert_eq!(types, ["image/jpeg", "video/quicktime", "application/pdf"]);
-    assert!(photo.exists() && clip.exists() && pdf.exists(), "the user's files stay");
+    assert!(
+        photo.exists() && clip.exists() && pdf.exists(),
+        "the user's files stay"
+    );
 
     // Taken once: the same handle again, a handle never given, and a path in its place are refused.
     let unavailable = json!({ "type": "refused", "refusal": { "reason": "sourceUnavailable" } });
@@ -424,9 +517,15 @@ fn a_chosen_file_that_is_not_wanted_is_forgotten_and_stays() {
     let (files, _) = app.state::<ChosenFiles>().keep(vec![pdf.clone()]);
 
     assert!(!release_chosen_file("chosen-404".into(), app.state()));
-    assert!(!release_chosen_file(pdf.to_string_lossy().into_owned(), app.state()));
+    assert!(!release_chosen_file(
+        pdf.to_string_lossy().into_owned(),
+        app.state()
+    ));
     assert!(release_chosen_file(files[0].handle.clone(), app.state()));
-    assert!(!release_chosen_file(files[0].handle.clone(), app.state()), "once");
+    assert!(
+        !release_chosen_file(files[0].handle.clone(), app.state()),
+        "once"
+    );
     assert!(pdf.exists(), "the user's file stays");
     assert_eq!(app.state::<ChosenFiles>().take(&files[0].handle), None);
 }
@@ -436,18 +535,30 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     let (_server, kit) = MediaServer::kit().await;
     let staging = tempfile::tempdir().expect("dir");
     let (first, _) = current_draft(&kit).await;
-    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy").await.expect("staged");
-    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy")
+        .await
+        .expect("staged");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
 
-    let uploaded = upload(&kit, revision, &["p1"], "up-1").await.expect("uploaded");
+    let uploaded = upload(&kit, revision, &["p1"], "up-1")
+        .await
+        .expect("uploaded");
     assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
     let attachment = &uploaded["attachments"][0];
     assert_eq!(attachment["fileName"], "Holiday-photo.png.jpg");
     assert_eq!(attachment["mediaType"], "image/jpeg");
     assert_eq!(attachment["dim"], "64x32");
-    assert!(attachment["encryptedSizeBytes"].as_u64().is_some_and(|size| size > 16));
+    assert!(
+        attachment["encryptedSizeBytes"]
+            .as_u64()
+            .is_some_and(|size| size > 16)
+    );
     let text = uploaded.to_string();
-    assert!(!text.contains("nonce") && !text.contains("locators"), "no key leaves Rust: {text}");
+    assert!(
+        !text.contains("nonce") && !text.contains("locators"),
+        "no key leaves Rust: {text}"
+    );
     let progress = draft_transfer_progress(kit.id(), "up-1".to_owned(), kit.app.state());
     assert_eq!(progress.await.expect("progress"), None, "it ended");
 
@@ -455,33 +566,57 @@ async fn a_draft_is_sent_with_its_uploaded_attachments() {
     let unknown = send(&kit, revision, &json!("999"), "token-0").await;
     assert_eq!(code(unknown.expect_err("unknown")), "InvalidMessageDraft");
 
-    let sent = send(&kit, revision, &uploaded["uploadId"], "token-1").await.expect("sent");
+    let sent = send(&kit, revision, &uploaded["uploadId"], "token-1")
+        .await
+        .expect("sent");
     assert_eq!(sent["clientToken"], "token-1");
     // The same call again answers as the first time.
-    let again = send(&kit, revision, &uploaded["uploadId"], "token-1").await.expect("sent");
+    let again = send(&kit, revision, &uploaded["uploadId"], "token-1")
+        .await
+        .expect("sent");
     assert_eq!(again, sent);
     let (_, draft) = current_draft(&kit).await;
-    assert_eq!(draft["draft"], Value::Null, "the draft went with the message");
+    assert_eq!(
+        draft["draft"],
+        Value::Null,
+        "the draft went with the message"
+    );
 
     // The message is in the chat with its attachment once MDK has published it.
     let entries = async {
         loop {
-            let page = attachment_history_page(kit.id(), kit.group_hex(), 10, None, kit.app.state(), kit.app.state());
+            let page = attachment_history_page(
+                kit.id(),
+                kit.group_hex(),
+                10,
+                None,
+                kit.app.state(),
+                kit.app.state(),
+            );
             let page = json(page.await.expect("history"));
-            if let Some(entries) = page["entries"].as_array().filter(|entries| !entries.is_empty()) {
+            if let Some(entries) = page["entries"]
+                .as_array()
+                .filter(|entries| !entries.is_empty())
+            {
                 break entries.clone();
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     };
-    let entries = tokio::time::timeout(Duration::from_secs(60), entries).await.expect("in time");
+    let entries = tokio::time::timeout(Duration::from_secs(60), entries)
+        .await
+        .expect("in time");
     assert_eq!(entries.len(), 1);
     let reference = &entries[0]["attachment"]["reference"];
     assert_eq!(reference["fileName"], "Holiday-photo.png.jpg");
     assert_eq!(reference["dim"], "64x32");
     assert_eq!(reference["thumbhash"], attachment["thumbhash"]);
 
-    let release = release_draft_upload(kit.id(), serde_json::from_value(uploaded["uploadId"].clone()).expect("id"), kit.app.state());
+    let release = release_draft_upload(
+        kit.id(),
+        serde_json::from_value(uploaded["uploadId"].clone()).expect("id"),
+        kit.app.state(),
+    );
     release.await.expect("released");
     let gone = send(&kit, revision, &uploaded["uploadId"], "token-1").await;
     assert_eq!(code(gone.expect_err("released")), "InvalidMessageDraft");
@@ -504,29 +639,48 @@ async fn a_sent_video_carries_its_size() {
         "durationSeconds": null,
     });
     let (first, _) = current_draft(&kit).await;
-    let staged = stage_picked(&kit, staging.path(), &copies, first, request, "copy-m").await.expect("staged");
+    let staged = stage_picked(&kit, staging.path(), &copies, first, request, "copy-m")
+        .await
+        .expect("staged");
     assert_eq!(staged["type"], "staged", "{staged}");
     let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
     assert_eq!(attachment["mediaType"], "video/quicktime");
     assert_eq!(attachment["dim"], "720x1280");
-    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
 
-    let uploaded = upload(&kit, revision, &["m1"], "up-m").await.expect("uploaded");
+    let uploaded = upload(&kit, revision, &["m1"], "up-m")
+        .await
+        .expect("uploaded");
     assert_eq!(uploaded["attachments"][0]["dim"], "720x1280", "{uploaded}");
-    send(&kit, revision, &uploaded["uploadId"], "token-m").await.expect("sent");
+    send(&kit, revision, &uploaded["uploadId"], "token-m")
+        .await
+        .expect("sent");
 
     // What the chat holds, and what the other members receive, has the size.
     let entries = async {
         loop {
-            let page = attachment_history_page(kit.id(), kit.group_hex(), 10, None, kit.app.state(), kit.app.state());
+            let page = attachment_history_page(
+                kit.id(),
+                kit.group_hex(),
+                10,
+                None,
+                kit.app.state(),
+                kit.app.state(),
+            );
             let page = json(page.await.expect("history"));
-            if let Some(entries) = page["entries"].as_array().filter(|entries| !entries.is_empty()) {
+            if let Some(entries) = page["entries"]
+                .as_array()
+                .filter(|entries| !entries.is_empty())
+            {
                 break entries.clone();
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     };
-    let entries = tokio::time::timeout(Duration::from_secs(60), entries).await.expect("in time");
+    let entries = tokio::time::timeout(Duration::from_secs(60), entries)
+        .await
+        .expect("in time");
     let reference = &entries[0]["attachment"]["reference"];
     assert_eq!(reference["mediaType"], "video/quicktime");
     assert_eq!(reference["dim"], "720x1280");
@@ -551,12 +705,22 @@ async fn an_upload_can_be_followed_and_cancelled() {
     let kit = Kit::with_media_servers(0, vec![url]).await;
     let staging = tempfile::tempdir().expect("dir");
     let (first, _) = current_draft(&kit).await;
-    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy").await.expect("staged");
-    let revision: U64Text = serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+    let staged = stage_with(&kit, staging.path(), first, picture_request("p1"), "copy")
+        .await
+        .expect("staged");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
 
     let scope = kit.id();
     let (runtime, session) = (kit.app.state(), kit.app.state());
-    let running = upload_draft_attachments(scope, revision, vec!["p1".to_owned()], "up".to_owned(), runtime, session);
+    let running = upload_draft_attachments(
+        scope,
+        revision,
+        vec!["p1".to_owned()],
+        "up".to_owned(),
+        runtime,
+        session,
+    );
     let watch = async {
         let progress = loop {
             if let Some(progress) = draft_transfer_progress(scope, "up".to_owned(), kit.app.state())
@@ -574,17 +738,27 @@ async fn an_upload_can_be_followed_and_cancelled() {
         // A second transfer may not take its name.
         let taken = upload(&kit, revision, &["p1"], "up").await;
         assert_eq!(code(taken.expect_err("taken")), "Runtime");
-        cancel_draft_transfer(scope, "up".to_owned(), kit.app.state()).await.expect("cancel");
+        cancel_draft_transfer(scope, "up".to_owned(), kit.app.state())
+            .await
+            .expect("cancel");
     };
-    let (answer, ()) = tokio::time::timeout(Duration::from_secs(60), async { tokio::join!(running, watch) })
-        .await
-        .expect("in time");
-    assert_eq!(json(answer.expect("an answer")), json!({ "type": "cancelled" }));
+    let (answer, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(running, watch)
+    })
+    .await
+    .expect("in time");
+    assert_eq!(
+        json(answer.expect("an answer")),
+        json!({ "type": "cancelled" })
+    );
     let progress = draft_transfer_progress(scope, "up".to_owned(), kit.app.state());
     assert_eq!(progress.await.expect("progress"), None);
     // Nothing was sent, and the draft keeps its attachment.
     let (_, draft) = current_draft(&kit).await;
-    assert_eq!(draft["draft"]["mediaAttachments"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        draft["draft"]["mediaAttachments"].as_array().map(Vec::len),
+        Some(1)
+    );
     server.abort();
 }
 

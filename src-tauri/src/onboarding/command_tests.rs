@@ -187,13 +187,19 @@ fn a_setup_is_driven_by_commands() {
     assert_eq!(advanced["steps"][0]["status"], "retryableFailure");
     for command in ["run_onboarding", "search_onboarding_default_relays"] {
         let answer = call(command, account.clone()).expect(command);
-        assert_eq!(answer["steps"][0]["status"], "retryableFailure", "{command}");
+        assert_eq!(
+            answer["steps"][0]["status"], "retryableFailure",
+            "{command}"
+        );
     }
 
     let cancelled = call("cancel_onboarding", account.clone()).expect("cancel");
     assert_eq!(cancelled, json!({ "next": { "type": "onboarding" } }));
     assert_eq!(registry.count(), 0);
-    assert_eq!(call("onboarding_snapshot", account.clone()), Ok(Value::Null));
+    assert_eq!(
+        call("onboarding_snapshot", account.clone()),
+        Ok(Value::Null)
+    );
     tauri::async_runtime::block_on(owner.shut_down());
     assert_eq!(
         call("list_onboarding", json!({})),

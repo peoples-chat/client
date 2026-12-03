@@ -22,8 +22,7 @@ use crate::{
     safety::{
         AccountRecoveryStatus, BlockListSnapshot, BlockedUser, ContentReportPage, HistoryNotice,
         ModerationReportOrigin, ModerationReportOutcome, ReportDismissalPage, ReportReason,
-        UsageDiagnosticsSettings, UsageDiagnosticsStatus,
-        recovery::RecoverySource,
+        UsageDiagnosticsSettings, UsageDiagnosticsStatus, recovery::RecoverySource,
     },
     scope::SessionState,
     subscriptions::{

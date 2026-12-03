@@ -47,7 +47,8 @@ fn remote_signers_are_driven_by_commands() {
         testing::config(Vec::new(), secrets.clone()),
     ));
     tauri::async_runtime::block_on(owner.start()).expect("start");
-    let home = AccountHome::open_with_secret_store(app_data.path().join("Marmot"), Arc::new(secrets));
+    let home =
+        AccountHome::open_with_secret_store(app_data.path().join("Marmot"), Arc::new(secrets));
     let local = home.create_account("alice").expect("create").account_id_hex;
 
     let registry = SubscriptionRegistry::new(owner.subscribe());
@@ -77,13 +78,19 @@ fn remote_signers_are_driven_by_commands() {
     let refused = |reason: &str| Err(json!({ "code": "Nip46", "reason": reason }));
 
     let not_a_link = json!({ "method": { "type": "bunkerLink", "link": "nsec1abc" } });
-    assert_eq!(call("start_remote_signer_pairing", not_a_link), refused("invalid"));
+    assert_eq!(
+        call("start_remote_signer_pairing", not_a_link),
+        refused("invalid")
+    );
 
     let code = json!({ "method": { "type": "connectionCode" } });
     let pairing = call("start_remote_signer_pairing", code).expect("start");
     assert_eq!(pairing["pairingId"], json!(1));
     assert_eq!(pairing["permissions"]["version"], json!(1));
-    assert_eq!(pairing["permissions"]["grants"].as_array().map(Vec::len), Some(15));
+    assert_eq!(
+        pairing["permissions"]["grants"].as_array().map(Vec::len),
+        Some(15)
+    );
     let id = json!({ "pairingId": 1 });
     assert_eq!(
         call("remote_signer_pairing_status", id.clone()),
@@ -100,24 +107,45 @@ fn remote_signers_are_driven_by_commands() {
         refused("permissionApprovalRequired")
     );
     let approved = json!({ "pairingId": 1, "permissions": pairing["permissions"] });
-    assert_eq!(call("approve_remote_signer_pairing", approved), Ok(Value::Null));
+    assert_eq!(
+        call("approve_remote_signer_pairing", approved),
+        Ok(Value::Null)
+    );
     let status = call("remote_signer_pairing_status", id.clone()).expect("status");
     assert_eq!(status["state"], json!("unavailable"));
     assert_eq!(status["lastError"], Value::Null);
     let stale = json!({ "pairingId": 1, "requestId": "gone" });
     let status = call("complete_remote_signer_pairing_approval", stale).expect("ignored");
     assert_eq!(status["approval"], Value::Null);
-    assert_eq!(call("sign_in_with_remote_signer", id.clone()), refused("unavailable"));
+    assert_eq!(
+        call("sign_in_with_remote_signer", id.clone()),
+        refused("unavailable")
+    );
 
-    assert_eq!(call("cancel_remote_signer_pairing", id.clone()), Ok(Value::Null));
-    assert_eq!(call("remote_signer_pairing_status", id.clone()), refused("cancelled"));
+    assert_eq!(
+        call("cancel_remote_signer_pairing", id.clone()),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        call("remote_signer_pairing_status", id.clone()),
+        refused("cancelled")
+    );
     assert_eq!(call("cancel_remote_signer_pairing", id), Ok(Value::Null));
 
     // An account with a key of its own has no signer.
     let account = json!({ "accountRef": local });
-    assert_eq!(call("remote_signer_status", account.clone()), Ok(Value::Null));
-    assert_eq!(call("reconnect_remote_signer", account.clone()), refused("unavailable"));
-    assert_eq!(call("remove_remote_signer", account), refused("unavailable"));
+    assert_eq!(
+        call("remote_signer_status", account.clone()),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        call("reconnect_remote_signer", account.clone()),
+        refused("unavailable")
+    );
+    assert_eq!(
+        call("remove_remote_signer", account),
+        refused("unavailable")
+    );
     let nobody = json!({ "accountRef": "nobody" });
     assert_eq!(
         call("remote_signer_status", nobody),

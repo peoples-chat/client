@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use marmot_app::{MessageDraftAttachment,MessageDraftAttachmentInput as NativeInput};
+use marmot_app::{MessageDraftAttachment, MessageDraftAttachmentInput as NativeInput};
 
 use super::*;
 use crate::{
@@ -253,7 +253,9 @@ async fn a_send_is_known_by_its_token_and_the_same_one_is_sent_once() {
         assert_eq!(code(changed), "Runtime", "the token is another message's");
     }
 
-    let row = kit.until_row(&mut messages, &mut screen, &id, delivered).await;
+    let row = kit
+        .until_row(&mut messages, &mut screen, &id, delivered)
+        .await;
     assert_eq!(row["timeline"]["clientToken"], "token");
     assert_eq!(row["timeline"]["plaintext"], "hello");
     assert_eq!(row["timeline"]["direction"], "sent");
@@ -343,7 +345,10 @@ async fn mdk_tags_the_people_mentioned_and_the_message_answered() {
 
     let text = format!("hi @{npub}, and nostr:{npub}");
     let emoji = vec![tag(&["emoji", "party", "https://example.com/party.png"])];
-    let sent = kit.send_text(&text, emoji.clone(), "mention").await.expect("sent");
+    let sent = kit
+        .send_text(&text, emoji.clone(), "mention")
+        .await
+        .expect("sent");
     let row = kit
         .until_row(&mut messages, &mut screen, &sent.message_id_hex, delivered)
         .await;
@@ -356,9 +361,17 @@ async fn mdk_tags_the_people_mentioned_and_the_message_answered() {
     assert_eq!(tags_of(&sent.message_id_hex), expected);
 
     let upper = target.to_uppercase();
-    let answer = kit.reply(&upper, &text, emoji.clone(), "reply").await.expect("sent");
+    let answer = kit
+        .reply(&upper, &text, emoji.clone(), "reply")
+        .await
+        .expect("sent");
     let row = kit
-        .until_row(&mut messages, &mut screen, &answer.message_id_hex, delivered)
+        .until_row(
+            &mut messages,
+            &mut screen,
+            &answer.message_id_hex,
+            delivered,
+        )
         .await;
     assert_eq!(row["timeline"]["replyToMessageIdHex"], target);
     assert_eq!(row["timeline"]["replyPreview"]["messageIdHex"], target);
@@ -434,8 +447,16 @@ async fn a_draft_is_saved_and_cleared_by_its_revision() {
 
     let next = kit.save(saved.revision, "more", Some(" "), json!([])).await;
     let next = next.expect("saved");
-    assert!(next.draft.as_ref().expect("a draft").reply_to_message_id_hex.is_none());
-    let bad = kit.save(next.revision, "more", Some("abcd"), json!([])).await;
+    assert!(
+        next.draft
+            .as_ref()
+            .expect("a draft")
+            .reply_to_message_id_hex
+            .is_none()
+    );
+    let bad = kit
+        .save(next.revision, "more", Some("abcd"), json!([]))
+        .await;
     assert_eq!(code(bad), "InvalidHex");
 
     let cleared = kit.clear(next.revision).await.expect("cleared");
@@ -483,7 +504,10 @@ async fn saving_a_draft_keeps_what_it_does_not_name_and_removes_what_it_says() {
         .expect("save the files");
     drop(lease);
     let ids = |draft: &SelectedMessageDraft| -> Vec<String> {
-        let all = draft.draft.iter().flat_map(|draft| &draft.media_attachments);
+        let all = draft
+            .draft
+            .iter()
+            .flat_map(|draft| &draft.media_attachments);
         all.map(|attachment| attachment.id.clone()).collect()
     };
 
@@ -564,7 +588,10 @@ async fn a_draft_is_sent_once_and_what_was_typed_since_stays() {
 async fn a_send_that_did_not_fail_is_not_discarded() {
     let kit = Kit::new(0).await;
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
-    let sent = kit.send_text("delivered", vec![], "ok").await.expect("sent");
+    let sent = kit
+        .send_text("delivered", vec![], "ok")
+        .await
+        .expect("sent");
     kit.until_row(&mut messages, &mut screen, &sent.message_id_hex, delivered)
         .await;
     for id in [sent.message_id_hex.clone(), "00".repeat(32)] {
@@ -582,14 +609,20 @@ async fn a_send_that_relays_refuse_fails_and_is_discarded() {
     let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
     let before = screen.order();
     kit._relay.refuse_group_events(true);
-    let sent = kit.send_text("refused", vec![], "refused").await.expect("sent");
+    let sent = kit
+        .send_text("refused", vec![], "refused")
+        .await
+        .expect("sent");
     let id = sent.message_id_hex.clone();
     let row = kit
         .until_row(&mut messages, &mut screen, &id, |row| {
             !row["timeline"]["invalidationStatus"].is_null()
         })
         .await;
-    assert_eq!(row["timeline"]["invalidationStatus"], "local_publish_failed");
+    assert_eq!(
+        row["timeline"]["invalidationStatus"],
+        "local_publish_failed"
+    );
     assert_eq!(row["timeline"]["sourceMessageIdHex"], Value::Null);
     assert_eq!(row["timeline"]["clientToken"], "refused");
 
@@ -618,13 +651,19 @@ async fn a_send_that_relays_refuse_fails_and_is_discarded() {
     }
     // Messages of the same second are in no certain order.
     let expected: BTreeSet<_> = before.into_iter().chain([other.message_id_hex]).collect();
-    assert_eq!(screen.order().into_iter().collect::<BTreeSet<_>>(), expected);
+    assert_eq!(
+        screen.order().into_iter().collect::<BTreeSet<_>>(),
+        expected
+    );
     let result = kit.discard(&id).await.expect("an answer");
     assert_eq!(result["outcome"], "notFailedSend");
 
     // Its token went with it, so the same call is a new send.
     assert!(kit.status("refused").await.expect("a status").is_none());
-    let new = kit.send_text("refused", vec![], "refused").await.expect("sent");
+    let new = kit
+        .send_text("refused", vec![], "refused")
+        .await
+        .expect("sent");
     kit.until_row(&mut messages, &mut screen, &new.message_id_hex, delivered)
         .await;
     kit.owner.shut_down().await;
@@ -685,7 +724,10 @@ async fn what_was_seen_is_read_and_nothing_goes_back() {
 
     let last = kit.mark_read(group_hex.clone(), &id_of("three")).await;
     let last = last.expect("marked");
-    assert_eq!((&last["unreadCount"], &last["hasUnread"]), (&json!(0), &json!(false)));
+    assert_eq!(
+        (&last["unreadCount"], &last["hasUnread"]),
+        (&json!(0), &json!(false))
+    );
 
     // The user's own unread mark is answered by seeing the chat.
     lease

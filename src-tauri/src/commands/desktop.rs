@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! The computer's integration: see docs/desktop.md. On a phone every command answers `unsupported`, or nothing.
 
-use tauri::{AppHandle, State};
 #[cfg(desktop)]
 use tauri::Manager;
+use tauri::{AppHandle, State};
 
-#[cfg(desktop)]
-use crate::desktop::{
-    apply_labels, apply_menu_state, apply_preferences, choose_folder, launch_at_login_service,
-    lock, save_attachment as save, show_notification,
-};
 use crate::desktop::{
     Desktop, DesktopError, DesktopErrorCode, DesktopSystem, SaveOutcome,
     launch_at_login::LaunchAtLoginState,
     menu::{DesktopLabels, MenuState},
     notifications::{ShownNotification, VisibleChat},
     preferences::DesktopPreferences,
+};
+#[cfg(desktop)]
+use crate::desktop::{
+    apply_labels, apply_menu_state, apply_preferences, choose_folder, launch_at_login_service,
+    lock, save_attachment as save, show_notification,
 };
 use crate::notify::NotificationRoute;
 
@@ -105,7 +105,10 @@ pub fn desktop_preferences(
 /// Close to tray: closing the window hides it while the tray is there.
 #[tauri::command]
 #[specta::specta]
-pub fn set_close_to_tray(enabled: bool, app: AppHandle) -> Result<DesktopPreferences, DesktopError> {
+pub fn set_close_to_tray(
+    enabled: bool,
+    app: AppHandle,
+) -> Result<DesktopPreferences, DesktopError> {
     #[cfg(desktop)]
     return apply_preferences(&app, |stored| stored.close_to_tray = enabled);
     #[cfg(not(desktop))]
@@ -118,7 +121,10 @@ pub fn set_close_to_tray(enabled: bool, app: AppHandle) -> Result<DesktopPrefere
 /// Start minimized to tray: from the next launch.
 #[tauri::command]
 #[specta::specta]
-pub fn set_start_in_tray(enabled: bool, app: AppHandle) -> Result<DesktopPreferences, DesktopError> {
+pub fn set_start_in_tray(
+    enabled: bool,
+    app: AppHandle,
+) -> Result<DesktopPreferences, DesktopError> {
     #[cfg(desktop)]
     return apply_preferences(&app, |stored| stored.start_in_tray = enabled);
     #[cfg(not(desktop))]

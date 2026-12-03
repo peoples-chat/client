@@ -125,7 +125,11 @@ fn shared(answer: Result<bool, Error>) -> ShareOutcome {
 /// with `releasePickedMedia` once it is in a draft or not wanted.
 #[tauri::command]
 #[specta::specta]
-pub async fn pick_media(limit: u32, app: AppHandle, picked: State<'_, PickedFiles>) -> Result<PickOutcome, CommandError> {
+pub async fn pick_media(
+    limit: u32,
+    app: AppHandle,
+    picked: State<'_, PickedFiles>,
+) -> Result<PickOutcome, CommandError> {
     Ok(match app.share().pick_media(limit.max(1)).await {
         Ok(media) => PickOutcome::Picked {
             files: picked.keep(media.files),
@@ -161,10 +165,7 @@ mod tests {
 
     #[test]
     fn what_the_system_answered_is_told_as_it_was() {
-        assert_eq!(
-            shared(Ok(false)),
-            ShareOutcome::Shared { completed: false }
-        );
+        assert_eq!(shared(Ok(false)), ShareOutcome::Shared { completed: false });
         assert_eq!(shared(Ok(true)), ShareOutcome::Shared { completed: true });
         assert_eq!(shared(Err(Error::NoTarget)), ShareOutcome::NoTarget);
         assert_eq!(shared(Err(Error::Unsupported)), ShareOutcome::Unsupported);
@@ -227,7 +228,10 @@ mod tests {
         handoffs.lend(handoff("two", "/handoffs/two/Report.pdf"));
         let files = lent(Some(&handoffs), &["two".into(), "one".into()]).expect("lent");
         assert_eq!(
-            files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(),
+            files
+                .iter()
+                .map(|file| file.path.as_str())
+                .collect::<Vec<_>>(),
             ["/handoffs/two/Report.pdf", "/handoffs/one/Report.pdf"],
             "in the order named, from where the back end put them"
         );

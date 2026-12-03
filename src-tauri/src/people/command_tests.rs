@@ -490,12 +490,7 @@ async fn the_people_of_chats_are_known_with_what_they_share() {
     );
 
     let groups = |person: &str| {
-        groups_with_person(
-            kit.scope(),
-            person.to_owned(),
-            kit.runtime(),
-            kit.session(),
-        )
+        groups_with_person(kit.scope(), person.to_owned(), kit.runtime(), kit.session())
     };
     let with_bo = groups(&bo).await.expect("read");
     let mut shared: Vec<_> = with_bo.shared.iter().map(|g| &g.group_id_hex).collect();
@@ -521,24 +516,11 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
         .await
         .expect("read");
     assert!(follows.is_empty());
-    let following = |person: &str| {
-        is_following(
-            kit.scope(),
-            person.to_owned(),
-            kit.runtime(),
-            kit.session(),
-        )
-    };
+    let following =
+        |person: &str| is_following(kit.scope(), person.to_owned(), kit.runtime(), kit.session());
     assert_eq!(following(STRANGER).await, Ok(false));
     assert_eq!(code(following("nobody").await), "InvalidIdentity");
-    let follow = || {
-        follow_user(
-            kit.scope(),
-            STRANGER.into(),
-            kit.runtime(),
-            kit.session(),
-        )
-    };
+    let follow = || follow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
     // The list another app of the account published.
     let other = "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
     let relays = vec![TransportEndpoint(kit.relay.url().to_owned())];
@@ -552,14 +534,12 @@ async fn a_follow_keeps_the_rest_of_the_published_list() {
         )
         .await
         .expect("publish a list");
-    assert_eq!(follow().await, Ok(vec![STRANGER.to_owned(), other.to_owned()]));
-    assert_eq!(following(STRANGER).await, Ok(true));
-    let left = unfollow_user(
-        kit.scope(),
-        STRANGER.into(),
-        kit.runtime(),
-        kit.session(),
+    assert_eq!(
+        follow().await,
+        Ok(vec![STRANGER.to_owned(), other.to_owned()])
     );
+    assert_eq!(following(STRANGER).await, Ok(true));
+    let left = unfollow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
     assert_eq!(left.await, Ok(vec![other.to_owned()]));
     assert_eq!(following(STRANGER).await, Ok(false));
     let read = account_follows(kit.scope(), kit.runtime(), kit.session());
@@ -571,19 +551,9 @@ async fn a_follow_changes_nothing_when_the_list_cannot_be_read() {
     let mut kit = Kit::new().await;
     // The account's relay goes away.
     kit.relay = relay::TestRelay::start().await;
-    let followed = follow_user(
-        kit.scope(),
-        STRANGER.into(),
-        kit.runtime(),
-        kit.session(),
-    );
+    let followed = follow_user(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
     assert_eq!(code(followed.await), "FollowListUnavailable");
-    let following = is_following(
-        kit.scope(),
-        STRANGER.into(),
-        kit.runtime(),
-        kit.session(),
-    );
+    let following = is_following(kit.scope(), STRANGER.into(), kit.runtime(), kit.session());
     assert_eq!(following.await, Ok(false));
 }
 
@@ -621,9 +591,8 @@ async fn addresses_are_resolved_and_verified_over_the_areas_transport() {
     let none = resolve_recipient("Bo".into(), kit.people()).await;
     let wire = serde_json::to_value(none.expect("answer")).expect("serialise");
     assert_eq!(wire, json!({ "type": "none" }));
-    let verify = |person: &str| {
-        verify_nip05("bo@example.com".into(), person.to_owned(), kit.people())
-    };
+    let verify =
+        |person: &str| verify_nip05("bo@example.com".into(), person.to_owned(), kit.people());
     assert_eq!(verify(STRANGER).await, Ok(Nip05Verification::Verified));
     assert_eq!(verify(&kit.me()).await, Ok(Nip05Verification::Mismatch));
     assert_eq!(code(verify("nobody").await), "InvalidIdentity");

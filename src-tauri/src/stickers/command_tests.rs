@@ -239,15 +239,25 @@ async fn an_emoji_set_is_found_installed_and_removed() {
 
     let preview = kit.preview(&set, &version, "wave").await.expect("fetched");
     assert_eq!(preview["shortcode"], "wave");
-    assert_eq!((&preview["width"], &preview["mime"]), (&json!(1), &json!("image/png")));
+    assert_eq!(
+        (&preview["width"], &preview["mime"]),
+        (&json!(1), &json!("image/png"))
+    );
     let (status, bytes) = kit.shown(kit.id(), &preview["pictureId"]);
-    assert_eq!((status, bytes), (200, STANDARD.decode(PNG).expect("base64")));
+    assert_eq!(
+        (status, bytes),
+        (200, STANDARD.decode(PNG).expect("base64"))
+    );
     let asked = server.asked();
     let changed = kit.preview(&set, &"00".repeat(32), "wave").await;
     assert_eq!(code(changed), "EmojiSetChanged");
     let refused = kit.install_set("other", &set, &"00".repeat(32)).await;
     assert_eq!(code(refused), "EmojiSetChanged");
-    assert_eq!(server.asked(), asked, "nothing is loaded for another version");
+    assert_eq!(
+        server.asked(),
+        asked,
+        "nothing is loaded for another version"
+    );
     assert_eq!(
         code(kit.preview(&set, &version, "unknown").await),
         "EmojiSetNotFound"
@@ -287,7 +297,11 @@ async fn an_emoji_set_is_found_installed_and_removed() {
     let read = serde_json::to_value(read.await.expect("read")).expect("serialise");
     assert_eq!(read["pictureId"], picker[0]["sha256"]);
     assert_eq!(kit.shown(kit.id(), &read["pictureId"]).0, 200);
-    assert_eq!(server.asked(), asked, "installed ones never touch the network");
+    assert_eq!(
+        server.asked(),
+        asked,
+        "installed ones never touch the network"
+    );
 
     let removed = uninstall_emoji_set(kit.id(), set.clone(), kit.app.state(), kit.app.state());
     assert!(removed.await.expect("removed"));
@@ -315,9 +329,8 @@ async fn an_install_says_how_far_it_is_and_is_cancelled() {
     let fetched = fetch_emoji_set(kit.id(), set.clone(), kit.app.state(), kit.app.state());
     assert_eq!(fetched.await.expect("fetched").event_id_hex, version);
 
-    let progress = |name: &str| {
-        emoji_set_install_progress(kit.id(), name.to_owned(), kit.app.state())
-    };
+    let progress =
+        |name: &str| emoji_set_install_progress(kit.id(), name.to_owned(), kit.app.state());
     assert_eq!(progress("a").await, Ok(None));
     let cancel = |name: &str| cancel_emoji_set_install(kit.id(), name.to_owned(), kit.app.state());
     cancel("a").await.expect("no error");
@@ -355,7 +368,10 @@ async fn the_accounts_own_list_suggests_sets() {
     let list = serde_json::to_value(list.await.expect("read")).expect("serialise");
     assert_eq!(list["eventIdHex"], Value::Null);
     assert_eq!(list["ownEmoji"], Value::Null);
-    assert_eq!((&list["sets"], &list["missingSetCoordinates"]), (&json!([]), &json!([])));
+    assert_eq!(
+        (&list["sets"], &list["missingSetCoordinates"]),
+        (&json!([]), &json!([]))
+    );
     for bad in ["", "nothing", "30031:abc:x"] {
         let refused = fetch_emoji_set(kit.id(), bad.to_owned(), kit.app.state(), kit.app.state());
         assert_eq!(code(refused.await), "InvalidEmojiSet");
@@ -450,12 +466,7 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     let mine = kit.packs(true, None).await.expect("the packs");
     assert_eq!(mine[0]["installed"], true);
 
-    let asset = fetch_sticker_asset(
-        kit.id(),
-        sticker.clone(),
-        kit.app.state(),
-        kit.app.state(),
-    );
+    let asset = fetch_sticker_asset(kit.id(), sticker.clone(), kit.app.state(), kit.app.state());
     assert_eq!(code(asset.await), "StickerNetwork");
     assert_eq!(kit.shown(kit.id(), &json!(hash)).0, 200, "the preview");
 
@@ -492,12 +503,8 @@ async fn a_sticker_pack_is_installed_shown_sent_and_removed() {
     assert!(!fetched.await.expect("fetched").installed);
 
     for bad in ["", "nothing", "https://example.com/stickers?a=x"] {
-        let refused = fetch_sticker_pack(
-            kit.id(),
-            bad.to_owned(),
-            kit.app.state(),
-            kit.app.state(),
-        );
+        let refused =
+            fetch_sticker_pack(kit.id(), bad.to_owned(), kit.app.state(), kit.app.state());
         assert_eq!(code(refused.await), "InvalidSticker");
     }
 

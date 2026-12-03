@@ -13,9 +13,11 @@ use crate::{
     error::CommandError,
     ipc::U64Text,
     media::write::{
+        DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits,
+        TransferProgress,
         chosen::{ChooseOutcome, ChooserKind, ChosenFiles, allowed_extensions},
-        DraftAttachmentRequest, DraftAttachmentStaging, DraftAttachmentUpload, MediaUploadLimits, TransferProgress,
-        flow, limits, prepare::StagingDirectory,
+        flow, limits,
+        prepare::StagingDirectory,
     },
     messages::LocalSendAcceptance,
     plugins::share::PickedFiles,
@@ -109,7 +111,14 @@ pub async fn send_message_draft_with_uploads(
 ) -> Result<LocalSendAcceptance, OpenError> {
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let revision = scope.drafts().get(revision)?;
-    flow::send(scope, OpenRuntime::clone(&lease), revision, upload_id, client_token).await
+    flow::send(
+        scope,
+        OpenRuntime::clone(&lease),
+        revision,
+        upload_id,
+        client_token,
+    )
+    .await
 }
 
 /// Forgets an upload that will not be sent, as when the draft changed. One that is not known is no error.

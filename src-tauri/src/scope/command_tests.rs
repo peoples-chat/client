@@ -36,11 +36,7 @@ async fn open_example(
     let source = runtime
         .lease()?
         .runtime
-        .open_chat_list_window(
-            &scope.account().account_ref,
-            ChatListView::Chats,
-            None,
-        )
+        .open_chat_list_window(&scope.account().account_ref, ChatListView::Chats, None)
         .await?;
     registry.open(
         ticket,
@@ -132,7 +128,10 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
     let kept = open(&first).expect("open another");
     assert_ne!(opened["subId"], kept["subId"]);
     let id = json!({ "subId": opened["subId"] });
-    assert_eq!(call(&webview, "ack_subscription", id.clone()), Ok(Value::Null));
+    assert_eq!(
+        call(&webview, "ack_subscription", id.clone()),
+        Ok(Value::Null)
+    );
     for _ in 0..2 {
         let answer = call(&webview, "close_subscription", id.clone());
         assert_eq!(answer, Ok(Value::Null));

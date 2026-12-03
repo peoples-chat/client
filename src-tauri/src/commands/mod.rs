@@ -34,11 +34,40 @@ macro_rules! collect_areas {
 }
 pub(crate) use collect_areas;
 
-/// Declares the areas' modules, and collects the commands of all of them.
+// The modules are declared one by one, outside any macro: rustfmt finds files through `mod` items only and does not
+// see the ones a macro makes. `every_area_is_declared_for_rustfmt` keeps this list and the one of `areas!` the same.
+pub mod accounts;
+pub mod app;
+pub mod background;
+pub mod chats;
+pub mod conversation;
+pub mod desktop;
+pub mod devices;
+pub mod emoji;
+pub mod group_lifecycle;
+pub mod groups;
+pub mod lifecycle;
+pub mod local_notifications;
+pub mod media_read;
+pub mod media_write;
+pub mod messages;
+pub mod mutations;
+pub mod network;
+pub mod nip46;
+pub mod notifications;
+pub mod onboarding;
+pub mod people;
+pub mod phone;
+pub mod polls;
+pub mod safety;
+pub mod share;
+pub mod stickers;
+pub mod storage;
+pub mod subscriptions;
+
+/// Collects the commands of all the areas named. Their modules are declared above.
 macro_rules! areas {
     ($($area:ident,)+) => {
-        $(pub mod $area;)+
-
         /// Every command of every area.
         pub(crate) fn all() -> tauri_specta::Commands<tauri::Wry> {
             use crate::commands;
@@ -102,5 +131,16 @@ mod tests {
             .filter(|name| name != "mod")
             .collect();
         assert_eq!(files, AREAS.iter().map(|area| (*area).to_owned()).collect());
+    }
+
+    /// `cargo fmt` checks a file only when a `mod` item outside a macro names it, so every area needs its own line.
+    #[test]
+    fn every_area_is_declared_for_rustfmt() {
+        let source = include_str!("mod.rs");
+        let declared: BTreeSet<&str> = source
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub mod ")?.strip_suffix(';'))
+            .collect();
+        assert_eq!(declared, AREAS.iter().copied().collect());
     }
 }

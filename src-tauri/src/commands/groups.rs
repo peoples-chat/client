@@ -13,10 +13,10 @@ use tauri::State;
 use crate::{
     error::CommandError,
     groups::{
-        CreateGroupOptions, ExistingDirectConversation, GroupConversationSnapshot, GroupCreationResult,
-        GroupInviteDeclineResult, GroupInviteResult, GroupManagementState, GroupMemberIds,
-        GroupMutationResult, GroupRecord, GroupRoster, MemberKeyPackagePrewarmSummary,
-        PendingWelcomeDelivery, rules,
+        CreateGroupOptions, ExistingDirectConversation, GroupConversationSnapshot,
+        GroupCreationResult, GroupInviteDeclineResult, GroupInviteResult, GroupManagementState,
+        GroupMemberIds, GroupMutationResult, GroupRecord, GroupRoster,
+        MemberKeyPackagePrewarmSummary, PendingWelcomeDelivery, rules,
     },
     ids::{group_id_from_hex, normalize_member_ref},
     ipc::U64Text,
@@ -194,10 +194,11 @@ pub async fn invite_members(
 ) -> Result<GroupInviteResult, OpenError> {
     let group_id = group_id_from_hex(&group_id_hex)?;
     let asked = Asked::to_change(scope_id, &runtime, &session).await?;
-    asked
-        .check(&group_id, rules::ensure_group_admin)
-        .await?;
-    let (members, initial_admins) = (account_ids(&member_refs)?, account_ids(&initial_admin_refs)?);
+    asked.check(&group_id, rules::ensure_group_admin).await?;
+    let (members, initial_admins) = (
+        account_ids(&member_refs)?,
+        account_ids(&initial_admin_refs)?,
+    );
     let invite = asked
         .lease
         .runtime
@@ -512,7 +513,10 @@ impl Asked {
         &self.scope.account().account_ref
     }
 
-    async fn snapshot(&self, group_id: &GroupId) -> Result<GroupConversationSnapshot, CommandError> {
+    async fn snapshot(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<GroupConversationSnapshot, CommandError> {
         let started_at = Instant::now();
         let read = self
             .lease

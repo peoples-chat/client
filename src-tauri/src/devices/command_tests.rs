@@ -239,12 +239,36 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     assert!(first.was_told(&json!({ "accountIdHex": account, "part": "link" })));
 
     // A bad name is refused, and a good one links once both users agreed.
-    let unnamed = || link_device(scope, prompt_id.clone(), choices("  "), runtime(), session());
+    let unnamed = || {
+        link_device(
+            scope,
+            prompt_id.clone(),
+            choices("  "),
+            runtime(),
+            session(),
+        )
+    };
     assert_eq!(refusal(settled(unnamed).await), "label_invalid");
     let long = "x".repeat(65);
-    let named = || link_device(scope, prompt_id.clone(), choices(&long), runtime(), session());
+    let named = || {
+        link_device(
+            scope,
+            prompt_id.clone(),
+            choices(&long),
+            runtime(),
+            session(),
+        )
+    };
     assert_eq!(refusal(settled(named).await), "label_invalid");
-    let linking = || link_device(scope, prompt_id.clone(), choices(" Phone "), runtime(), session());
+    let linking = || {
+        link_device(
+            scope,
+            prompt_id.clone(),
+            choices(" Phone "),
+            runtime(),
+            session(),
+        )
+    };
     settled(linking).await.expect("link");
     let confirm = || confirm_device_link_match(second.scope, second.runtime(), second.session());
     settled(confirm).await.expect("confirm");
@@ -276,7 +300,13 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
                 rename_linked_device(scope, phone.clone(), label, runtime(), session())
             };
             match settled(rename).await {
-                Err(error) if wire(&error)["details"].as_str().is_some_and(|d| d.ends_with("device_group_busy")) => None,
+                Err(error)
+                    if wire(&error)["details"]
+                        .as_str()
+                        .is_some_and(|d| d.ends_with("device_group_busy")) =>
+                {
+                    None
+                }
                 answer => Some(answer),
             }
         })
@@ -291,7 +321,8 @@ async fn two_devices_compare_a_code_are_linked_and_one_removes_the_other() {
     eventually("the name on the other device", named).await;
     eventually("the settings", || async {
         let change = settings(json!({ "bringHistory": true, "keepWhileInactive": true }));
-        let update = || update_linked_device_settings(scope, phone.clone(), change, runtime(), session());
+        let update =
+            || update_linked_device_settings(scope, phone.clone(), change, runtime(), session());
         settled(update).await.ok()
     })
     .await;
@@ -390,7 +421,15 @@ async fn a_link_is_declined_cancelled_and_a_sign_in_rejected() {
     })
     .await;
     let sign_in = listed[0]["slotIdHex"].as_str().expect("a slot").to_owned();
-    let reject = || answer_sign_in(scope, sign_in.clone(), SignInResponse::Reject, runtime(), session());
+    let reject = || {
+        answer_sign_in(
+            scope,
+            sign_in.clone(),
+            SignInResponse::Reject,
+            runtime(),
+            session(),
+        )
+    };
     settled(reject).await.expect("reject");
     let read = || unrecognized_sign_ins(scope, runtime(), session());
     assert_eq!(wire(settled(read).await.expect("read")), json!([]));
@@ -499,9 +538,9 @@ async fn asking(
     let ask = || {
         *asked.lock().expect("asked") += 1;
         let refusal = refusals.lock().expect("refusals").pop();
-        std::future::ready(refusal.map_or(Ok(()), |reason| {
-            Err(AppError::DeviceGroupRefused(reason))
-        }))
+        std::future::ready(
+            refusal.map_or(Ok(()), |reason| Err(AppError::DeviceGroupRefused(reason))),
+        )
     };
     let publish = || {
         *publications.lock().expect("published") += 1;
@@ -530,7 +569,11 @@ async fn a_key_package_is_published_once_and_only_when_a_link_lacks_it() {
     ));
     assert!(matches!(
         asking(vec!["pairing_in_progress"], Ok(())).await,
-        (Err(AppError::DeviceGroupRefused("pairing_in_progress")), 1, 0)
+        (
+            Err(AppError::DeviceGroupRefused("pairing_in_progress")),
+            1,
+            0
+        )
     ));
     assert!(matches!(
         asking(vec![MISSING], Err(AppError::TransportClosed)).await,
