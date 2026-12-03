@@ -135,6 +135,42 @@ describe("leaving", () => {
   });
 });
 
+// GroupDetailsViewModel.leave: an admin who has to step down first is shown no longer one while the step down is published.
+describe("an admin who steps down to leave", () => {
+  const stepsDownFirst: (real: Snapshot) => Snapshot = (real) => async (scopeId, groupIdHex) => {
+    const answer = await real(scopeId, groupIdHex);
+    if (answer.status !== "ok") return answer;
+    const { managementState } = answer.data;
+    const admin = managementState.isSelfAdmin;
+    return {
+      status: "ok",
+      data: {
+        ...answer.data,
+        managementState: { ...managementState, requiresSelfDemoteBeforeLeave: admin, canLeave: true },
+      },
+    };
+  };
+  const ownRow = () => screen.getByTestId(`member-${self.accountIdHex}`);
+
+  it("is shown no longer an admin at once, and an admin again when the step down fails", async () => {
+    await show(neighbours, {
+      snapshot: stepsDownFirst,
+      prepare: (fake) => fake.fail("selfDemoteAdmin", { code: "NotGroupAdmin", groupIdHex: neighbours }),
+    });
+    expect(ownRow().textContent).toContain("Admin");
+    const gate = backend.hold("selfDemoteAdmin");
+    fireEvent.click(screen.getByTestId("group-leave"));
+    await press("leave-confirm", "Leave Chat");
+    await gate.reached;
+    await waitFor(() => expect(ownRow().textContent).not.toContain("Admin"));
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+    gate.release();
+    await dialog("leave-alert");
+    await waitFor(() => expect(ownRow().textContent).toContain("Admin"));
+    expect(backend.calls("leaveGroup")).toHaveLength(0);
+  });
+});
+
 describe("the only admin", () => {
   it("says a successor is picked first, and hands over with nobody chosen in advance", async () => {
     await show(trip);
@@ -155,6 +191,30 @@ describe("the only admin", () => {
     await waitFor(() => expect(screen.queryByTestId("group-details")).toBeNull());
     expect(backend.calls("promoteAdmin")).toEqual([[expect.any(String), trip, bo.accountIdHex]]);
     expect(backend.calls("leaveGroup")).toHaveLength(1);
+  });
+
+  // whitenoise-mac MessengerModels.swift areInRosterOrder: the successors by name, whatever order MDK lists them in.
+  it("lists who can take over by name, not in MDK's order", async () => {
+    const names: string[][] = [];
+    await show(trip, {
+      snapshot: (real) => async (scopeId, groupIdHex) => {
+        const answer = await real(scopeId, groupIdHex);
+        if (answer.status !== "ok") return answer;
+        const members = [...answer.data.details.members].reverse();
+        names.push(members.filter((member) => !member.isSelf).map((member) => member.displayName ?? ""));
+        return { status: "ok", data: { ...answer.data, details: { ...answer.data.details, members } } };
+      },
+    });
+    fireEvent.click(screen.getByTestId("group-leave"));
+    await dialog("admin-handoff");
+    const shown = within(screen.getByTestId("admin-handoff-candidates"))
+      .getAllByRole("radio")
+      .map((radio) => radio.textContent ?? "");
+    const given = names.at(-1) ?? [];
+    const sorted = [...given].sort((a, b) => a.localeCompare(b));
+    expect(given).not.toEqual(sorted);
+    expect(shown).toHaveLength(sorted.length);
+    sorted.forEach((name, index) => expect(shown[index]).toContain(name));
   });
 
   it("preselects the one member who can take over", async () => {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Groups.swift (prepareChatLeave,
 // presentChatLeaveDecision, reportLeaveBlocker, resolveLastAdminLeaveBlock, confirmChatAdminHandoff, confirmChatLeave,
-// requestChatLocalDelete, confirmChatLocalDelete, deleteGroupLocally)
+// requestChatLocalDelete, confirmChatLocalDelete, deleteGroupLocally) and whitenoise-mac/whitenoise-mac/Models/
+// MessengerModels.swift (GroupMemberItem.areInRosterOrder, for the hand-over list)
 // Leaving a group from its details: the question first, a successor for a last admin, the deletion for one who is alone.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, useSession } from "../../../app/context";
@@ -10,7 +11,7 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { t } from "../../../i18n";
 import { wasLeft } from "../../people/useDirectChat";
-import { memberName } from "../details/rules";
+import { memberName, orderedMembers } from "../details/rules";
 import {
   type AdvisoryPrompter,
   advisoryDeclinedMessage,
@@ -60,7 +61,16 @@ export interface LeaveFlow {
 export function useLeaveFlow(
   scopeId: string,
   groupIdHex: string,
-  { prompter, refresh }: { prompter: AdvisoryPrompter; refresh: () => Promise<void> },
+  {
+    prompter,
+    refresh,
+    showSteppedDown,
+  }: {
+    prompter: AdvisoryPrompter;
+    refresh: () => Promise<void>;
+    /** Shows the account no longer an admin while its step down before leaving is published. */
+    showSteppedDown?: () => void;
+  },
 ): LeaveFlow {
   const backend = useBackend();
   const { commands } = backend;
@@ -98,7 +108,11 @@ export function useLeaveFlow(
       const resolution = lastAdminResolution(state.memberActions);
       if (resolution === "handOffAdmin") {
         const ids = new Set(adminHandoffCandidates(state.memberActions).map((member) => member.memberIdHex));
-        const candidates = details.members.filter((member) => ids.has(member.memberIdHex));
+        // In the roster's order, as the details list them (areInRosterOrder): by the name shown.
+        const candidates = orderedMembers(
+          details.members.filter((member) => ids.has(member.memberIdHex)),
+          (member) => memberName(member),
+        );
         setStep({ type: "handoff", subject, candidates });
         return true;
       }
@@ -139,10 +153,18 @@ export function useLeaveFlow(
         const blocker = leaveBlocker(details.group.selfMembership, managementState);
         return leaveStateOf(managementState, details.group.selfMembership, blocker ? leaveBlockerMessage(blocker) : "");
       },
-      selfDemote: () =>
-        performGroupChange(backend, scopeId, groupIdHex, { prompter, consents, signal }, () =>
-          unwrap(commands.selfDemoteAdmin(scopeId, groupIdHex)),
-        ),
+      // Shown as done before MDK answers (GroupDetailsViewModel.leave's applyOptimisticAdminStatus); read again if not.
+      async selfDemote() {
+        showSteppedDown?.();
+        try {
+          return await performGroupChange(backend, scopeId, groupIdHex, { prompter, consents, signal }, () =>
+            unwrap(commands.selfDemoteAdmin(scopeId, groupIdHex)),
+          );
+        } catch (error) {
+          if (showSteppedDown && isCurrent()) await refresh();
+          throw error;
+        }
+      },
       leave: () => unwrap(commands.leaveGroup(scopeId, groupIdHex)),
     });
     switch (result.type) {

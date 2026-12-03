@@ -47,6 +47,7 @@ import {
   canSelfDemote,
   excludedInviteAccountIds,
   filteredMembers,
+  isDisbandingOrDisbanded,
   type MemberAction,
   memberActions,
   memberName,
@@ -246,8 +247,8 @@ function Loaded({
         />
       )}
 
-      <ModerationSection scopeId={scope.scopeId} groupIdHex={group.groupIdHex} isAdmin={isAdmin} nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null} />
-      <LeaveSection scopeId={scope.scopeId} snapshot={snapshot} busy={busy} prompter={model.prompter} refresh={model.refresh} />
+      <ModerationSection scopeId={scope.scopeId} groupIdHex={group.groupIdHex} isAdmin={management.isSelfAdmin && !isDisbandingOrDisbanded(group, management)}nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null} />
+      <LeaveSection scopeId={scope.scopeId} snapshot={snapshot} busy={busy} prompter={model.prompter} refresh={model.refresh} showSteppedDown={model.showSteppedDown} />
 
       <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
       <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />

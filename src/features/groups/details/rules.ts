@@ -4,10 +4,12 @@
 // GroupMemberRow.swift (GroupMemberDetailsPresentation), GroupDetailsViewModel.swift (canSaveGroupInfo, actionMessage,
 // publishMessage), GroupDetailsView.swift (validatedGroupName, normalizedGroupDescriptionForUpdate, canInviteMembers),
 // AddMembersPresentation.swift (excludedInviteAccountIds, existingMemberMessage, canInvite) and
-// whitenoise-ios/whitenoise-ios/Recipients/GroupMemberOutcomePresentation.swift (GroupMembersUnavailableError)
+// whitenoise-ios/whitenoise-ios/Recipients/GroupMemberOutcomePresentation.swift (GroupMembersUnavailableError),
+// whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift (canEditGroup, applyOptimisticAdminStatus)
 // The rules of a group's details, without a screen.
 import {
   commandErrorOf,
+  type GroupConversationSnapshot,
   type GroupManagementState,
   type GroupMemberActionState,
   type GroupMemberDetails,
@@ -105,13 +107,61 @@ export function isDisbandingOrDisbanded(group: GroupRecord, state: GroupManageme
   return group.disbanding || group.disbanded || state?.disbanding === true || state?.lifecycleState === "disbanded";
 }
 
-/** Whether the account may change the group's name, picture and timer. */
+/**
+ * Whether the account may change the group's name, picture and timer (GroupDetailsView's isAdmin: the conversation's
+ * canEditGroup, while the group is not ending). MDK's selector (marmot-app conversation_presentation/capabilities.rs)
+ * gives `can_edit_group` and `can_invite` the same value, `manage`: an admin who is an active member of a group that is
+ * not ending and can be recovered. The back end reads the group's state through that selector, so `canInvite` is
+ * `canEditGroup`: an admin whose leave is pending, whose invitation is pending, or whose group is unrecoverable may not.
+ */
 export const canEditGroup = (group: GroupRecord, state: GroupManagementState | null) =>
-  state?.isSelfAdmin === true && !isDisbandingOrDisbanded(group, state);
+  state?.canInvite === true && !isDisbandingOrDisbanded(group, state);
 
-/** The Step Down row is shown to an admin, and to who has to step down before leaving. */
+/** The Step Down row is shown to who may edit the group, and to who has to step down before leaving. */
 export const showsSelfDemote = (group: GroupRecord, state: GroupManagementState | null) =>
   canEditGroup(group, state) || state?.requiresSelfDemoteBeforeLeave === true;
+
+/**
+ * The group as it will be once a member is made or no longer an admin, shown while the change is published
+ * (ConversationViewModel's applyOptimisticAdminStatus). What MDK answers, or a new read after a failure, replaces it.
+ */
+export function withAdminStatus(snapshot: GroupConversationSnapshot, memberIdHex: string, isAdmin: boolean) {
+  const id = memberIdHex.toLowerCase();
+  const same = (other: string) => other.toLowerCase() === id;
+  const { group, members } = snapshot.details;
+  const admins = isAdmin
+    ? group.admins.some(same)
+      ? group.admins
+      : [...group.admins, memberIdHex]
+    : group.admins.filter((admin) => !same(admin));
+  const details = {
+    ...snapshot.details,
+    group: { ...group, admins },
+    members: members.map((member) => (same(member.memberIdHex) ? { ...member, isAdmin } : member)),
+  };
+  const state = { ...snapshot.managementState };
+  const self = same(state.myAccountIdHex);
+  if (self) {
+    state.isSelfAdmin = isAdmin;
+    // MDK's `manage` is an admin's (capabilities.rs): who steps down manages nothing, nor anybody, any more.
+    state.canInvite = state.canInvite && isAdmin;
+  }
+  state.memberActions = state.memberActions.map((action) => {
+    if (same(action.memberIdHex)) {
+      return {
+        ...action,
+        isAdmin,
+        canPromote: state.isSelfAdmin && !action.isSelf && !isAdmin,
+        canDemote: state.isSelfAdmin && !action.isSelf && isAdmin,
+      };
+    }
+    return self && !isAdmin ? { ...action, canRemove: false, canPromote: false, canDemote: false } : action;
+  });
+  state.isLastAdmin = state.isSelfAdmin && admins.length <= 1;
+  state.requiresSelfDemoteBeforeLeave = state.isSelfAdmin;
+  state.canLeave = !state.requiresSelfDemoteBeforeLeave && !state.leaveRequestPending;
+  return { details, managementState: state } as GroupConversationSnapshot;
+}
 
 // Adding people (AddMembersPresentation.swift)
 

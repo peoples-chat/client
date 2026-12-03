@@ -248,6 +248,42 @@ describe("members", () => {
     expect(toast()?.title).toBe("Admin removed");
   });
 
+  // GroupDetailsViewModel.setAdmin: applyOptimisticAdminStatus before the change goes out, a new read after a failure.
+  it("shows a new admin at once, before MDK answers, and takes it back when the change fails", async () => {
+    await show(neighbours);
+    await details();
+    let gate = backend.hold("promoteAdmin");
+    await choose(cy, "Make Admin");
+    await gate.reached;
+    expect(row(cy).textContent).toContain("Admin");
+    expect(toast()?.title).toBe("Making admin…");
+    gate.release();
+    await waitFor(() => expect(toast()?.title).toBe("Made admin"));
+    expect(row(cy).textContent).toContain("Admin");
+
+    gate = backend.hold("promoteAdmin");
+    backend.fail("promoteAdmin", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    await choose(dani, "Make Admin");
+    await gate.reached;
+    expect(row(dani).textContent).toContain("Admin");
+    gate.release();
+    await waitFor(() => expect(row(dani).textContent).not.toContain("Admin"));
+    expect(toast()).toMatchObject({ title: "Couldn't change admin", style: "error" });
+    expect(row(cy).textContent).toContain("Admin");
+  });
+
+  it("removes an admin at once, before MDK answers", async () => {
+    await show(neighbours);
+    await details();
+    const gate = backend.hold("demoteAdmin");
+    await choose(bo, "Remove Admin");
+    await gate.reached;
+    expect(row(bo).textContent).not.toContain("Admin");
+    gate.release();
+    await waitFor(() => expect(toast()?.title).toBe("Admin removed"));
+    expect(row(bo).textContent).not.toContain("Admin");
+  });
+
   it("removes a member after asking", async () => {
     await show(neighbours);
     await details();
@@ -360,6 +396,75 @@ describe("stepping down", () => {
     expect(row(self).textContent).not.toContain("Admin");
     expect(screen.queryByTestId("group-details-step-down")).toBeNull();
     expect(screen.getByText("Only admins can add or manage members.")).toBeTruthy();
+  });
+
+  it("shows the account no longer an admin at once, and an admin again when it fails", async () => {
+    await show(neighbours);
+    await details();
+    const gate = backend.hold("selfDemoteAdmin");
+    backend.fail("selfDemoteAdmin", { code: "NotGroupAdmin", groupIdHex: neighbours });
+    fireEvent.click(button("group-details-step-down"));
+    fireEvent.click(within(await screen.findByTestId("step-down-confirm")).getByText("Step Down"));
+    await gate.reached;
+    expect(row(self).textContent).not.toContain("Admin");
+    expect(screen.queryByTestId("group-details-step-down")).toBeNull();
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+    gate.release();
+    await waitFor(() => expect(row(self).textContent).toContain("Admin"));
+    expect(screen.getByTestId("group-details-step-down")).toBeTruthy();
+    expect(screen.getByTestId("group-details-edit")).toBeTruthy();
+  });
+});
+
+// MDK's can_edit_group (conversation_presentation/capabilities.rs): only an admin who is an active member of a group that
+// can be recovered and is not ending. ConversationViewModel.canEditGroup reads it, and GroupDetailsView follows it.
+describe("an admin MDK lets change nothing", () => {
+  it("whose leave is pending, is offered no Edit, timer, Step Down, adding or member actions", async () => {
+    await show(neighbours, {
+      prepare: (fake) => fake.setGroupLifecycle(self.accountIdHex, neighbours, { leaveRequestedAtMs: Date.now() }),
+    });
+    await details();
+    expect(row(self).textContent).toContain("Admin");
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+    expect(screen.queryByTestId("group-details-add-description")).toBeNull();
+    expect(screen.queryByTestId("group-details-set-image")).toBeNull();
+    expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
+    expect(screen.queryByTestId("group-details-step-down")).toBeNull();
+    expect(screen.queryByTestId("group-details-add-members")).toBeNull();
+    expect(menuOf(bo)).toBeNull();
+  });
+
+  it("whose group cannot be recovered, though the account is still an admin", async () => {
+    await show(neighbours, {
+      snapshot: (real) => async (scopeId, groupIdHex) => {
+        const answer = await real(scopeId, groupIdHex);
+        if (answer.status !== "ok") return answer;
+        const { details, managementState } = answer.data;
+        // As the back end reads it through MDK's selector: still an admin, nothing to manage.
+        return {
+          status: "ok",
+          data: {
+            details: { ...details, group: { ...details.group, unrecoverable: true } },
+            managementState: {
+              ...managementState,
+              isSelfAdmin: true,
+              canInvite: false,
+              canLeave: false,
+              memberActions: managementState.memberActions.map((action) => ({
+                ...action,
+                canRemove: false,
+                canPromote: false,
+                canDemote: false,
+              })),
+            },
+          },
+        };
+      },
+    });
+    await details();
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+    expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
+    expect(screen.queryByTestId("group-details-step-down")).toBeNull();
   });
 });
 

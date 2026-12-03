@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsViewModel.swift (invite, remove, setAdmin,
 // selfDemote, saveGroupInfo, updateProfile, updateGroupImage, updateRetention, handleActionError, performGroupChange,
-// refreshAfterFailedMutation)
+// refreshAfterFailedMutation) and whitenoise-ios/whitenoise-ios/Conversation/ConversationViewModel.swift
+// (applyOptimisticAdminStatus, as setAdmin and selfDemote use it)
 // A group's details as they are read, and the changes the details screen makes.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -28,6 +29,7 @@ import {
   MembersUnavailable,
   publishMessage,
   validatedGroupName,
+  withAdminStatus,
 } from "./rules";
 
 /** Somebody chosen in Add members: whom to ask for, and what they are called, if anything. */
@@ -51,6 +53,8 @@ export interface GroupDetailsModel {
   remove: (member: GroupMemberDetails) => Promise<void>;
   setAdmin: (member: GroupMemberDetails, admin: boolean) => Promise<void>;
   selfDemote: () => Promise<void>;
+  /** Shows the account no longer an admin, as the leave flow steps it down; MDK's answer or a new read replaces it. */
+  showSteppedDown: () => void;
   /** True when somebody was added; the people who were not are named in a notice. */
   invite: (people: readonly Invitee[]) => Promise<boolean>;
   saveInfo: (draft: InfoDraft) => Promise<boolean>;
@@ -106,6 +110,18 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
   }, [read, prompter]);
 
   const reload = useCallback(() => void read(true), [read]);
+  const showSteppedDown = useCallback(
+    () =>
+      setState((current) =>
+        current.status === "ready"
+          ? {
+              status: "ready",
+              data: withAdminStatus(current.data, current.data.managementState.myAccountIdHex, false),
+            }
+          : current,
+      ),
+    [],
+  );
   const refresh = useCallback(() => read(false), [read]);
 
   const current = () => (state.status === "ready" ? state.data : null);
@@ -123,12 +139,26 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
   /** One change at a time, through the advisory loop; a failure reads the group again. */
   async function change<Data>(
     work: (backend: Backend) => Promise<Data>,
-    { progress, failure, isInvite = false }: { progress: string; failure: string; isInvite?: boolean },
+    {
+      progress,
+      failure,
+      isInvite = false,
+      optimistic,
+    }: {
+      progress: string;
+      failure: string;
+      isInvite?: boolean;
+      /** What is shown until MDK answers; a failure puts back what was shown before, then reads the group again. */
+      optimistic?: (snapshot: GroupConversationSnapshot) => GroupConversationSnapshot;
+    },
   ): Promise<{ data: Data } | null> {
     if (inFlight.current) return null;
     inFlight.current = true;
     setBusy(true);
     setActionError(null);
+    const before = state.status === "ready" ? state : null;
+    const guess = before && optimistic ? ({ status: "ready", data: optimistic(before.data) } as const) : null;
+    if (guess) setState(guess);
     toasts.warning({ title: progress, message: t("groupDetails.publishing") });
     try {
       const signal = shown.current?.signal;
@@ -137,6 +167,8 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
       );
       return { data };
     } catch (error) {
+      // Only the guess is taken back: a read that came in meanwhile stays.
+      if (guess) setState((current) => (current === guess && before ? before : current));
       await refresh();
       failed(error, failure);
       return null;
@@ -169,6 +201,7 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
       {
         progress: t(admin ? "groupDetails.making-admin" : "groupDetails.removing-admin"),
         failure: t("groupDetails.admin-failed"),
+        optimistic: (snapshot) => withAdminStatus(snapshot, member.memberIdHex, admin),
       },
     );
     if (!done) return;
@@ -182,6 +215,7 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
     const done = await change(({ commands }) => unwrap(commands.selfDemoteAdmin(scopeId, groupIdHex)), {
       progress: t("groupDetails.stepping-down"),
       failure: t("groupDetails.step-down-failed"),
+      optimistic: (snapshot) => withAdminStatus(snapshot, snapshot.managementState.myAccountIdHex, false),
     });
     if (!done) return;
     applied(done.data);
@@ -302,6 +336,7 @@ export function useGroupDetails(scopeId: string, groupIdHex: string): GroupDetai
     remove,
     setAdmin,
     selfDemote,
+    showSteppedDown,
     invite,
     saveInfo,
     updateRetention,

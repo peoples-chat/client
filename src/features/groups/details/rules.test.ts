@@ -2,11 +2,18 @@
 // After whitenoise-ios/whitenoise-iosTests/GroupMemberOrderingTests.swift, GroupRetentionPresentationTests.swift,
 // GroupManagementPresentationTests.swift and GroupDetailsViewModelTests.swift
 import { describe, expect, it } from "vitest";
-import type { GroupManagementState, GroupMemberActionState, GroupRecord, SendSummary } from "../../../backend/backend";
+import type {
+  GroupConversationSnapshot,
+  GroupManagementState,
+  GroupMemberActionState,
+  GroupRecord,
+  SendSummary,
+} from "../../../backend/backend";
 import { BackendError } from "../../../backend/call";
 import { GroupChangeAdvisoryDeclined } from "../lifecycle/advisory";
 import {
   actionMessage,
+  actionStateOf,
   canEditGroup,
   canInvite,
   canInviteMembers,
@@ -30,6 +37,7 @@ import {
   timerLabel,
   validatedGroupName,
   visibleMembers,
+  withAdminStatus,
 } from "./rules";
 
 const member = (id: string, name: string | null, more: { isSelf?: boolean; isAdmin?: boolean; npub?: string } = {}) => ({
@@ -107,7 +115,7 @@ const action = (more: Partial<GroupMemberActionState>): GroupMemberActionState =
   ...more,
 });
 const management = (more: Partial<GroupManagementState> = {}) =>
-  ({ isSelfAdmin: true, isLastAdmin: false, requiresSelfDemoteBeforeLeave: false, disbanding: false, lifecycleState: "stable", ...more }) as GroupManagementState;
+  ({ isSelfAdmin: true, isLastAdmin: false, canInvite: true, requiresSelfDemoteBeforeLeave: false, disbanding: false, lifecycleState: "stable", ...more }) as GroupManagementState;
 const group = (more: Partial<GroupRecord> = {}) =>
   ({ name: "Trip", description: "", disbanding: false, disbanded: false, imageHashHex: null, avatarUrl: null, ...more }) as GroupRecord;
 
@@ -129,16 +137,85 @@ describe("what can be done", () => {
 
   it("lets an admin edit only while the group is not ending", () => {
     expect(canEditGroup(group(), management())).toBe(true);
-    expect(canEditGroup(group(), management({ isSelfAdmin: false }))).toBe(false);
+    expect(canEditGroup(group(), management({ isSelfAdmin: false, canInvite: false }))).toBe(false);
     expect(canEditGroup(group({ disbanding: true }), management())).toBe(false);
     expect(canEditGroup(group(), management({ lifecycleState: "disbanded" }))).toBe(false);
     expect(canEditGroup(group(), null)).toBe(false);
   });
 
-  it("shows Step Down to admins and to who has to step down before leaving", () => {
+  // MDK's can_edit_group is can_invite (`manage`): an admin of an active group. The rows follow it, not the admin flag.
+  it("offers Edit, the timer and Step Down only where MDK lets the account manage the group", () => {
+    // An admin whose leave is pending, whose invitation is pending, or whose group cannot be recovered.
+    const adminWhoMayNot = management({ isSelfAdmin: true, canInvite: false });
+    expect(canEditGroup(group(), adminWhoMayNot)).toBe(false);
+    expect(showsSelfDemote(group(), adminWhoMayNot)).toBe(false);
+  });
+
+  it("shows Step Down to who may manage the group and to who has to step down before leaving", () => {
     expect(showsSelfDemote(group(), management())).toBe(true);
-    expect(showsSelfDemote(group(), management({ isSelfAdmin: false }))).toBe(false);
-    expect(showsSelfDemote(group(), management({ isSelfAdmin: false, requiresSelfDemoteBeforeLeave: true }))).toBe(true);
+    expect(showsSelfDemote(group(), management({ isSelfAdmin: false, canInvite: false }))).toBe(false);
+    expect(
+      showsSelfDemote(group(), management({ canInvite: false, requiresSelfDemoteBeforeLeave: true })),
+    ).toBe(true);
+  });
+});
+
+// After ConversationViewModel.swift's applyOptimisticAdminStatus
+describe("an admin change before MDK answers", () => {
+  const ids = ["aa", "bb", "cc"];
+  const snapshot = (admins: string[]) =>
+    ({
+      details: {
+        group: { ...group(), admins },
+        members: ids.map((id) => ({ memberIdHex: id, isAdmin: admins.includes(id), isSelf: id === "aa" })),
+      },
+      managementState: {
+        ...management({ myAccountIdHex: "AA", isLastAdmin: admins.length === 1, leaveRequestPending: false }),
+        memberActions: ids.map((id) =>
+          action({
+            memberIdHex: id,
+            isSelf: id === "aa",
+            isAdmin: admins.includes(id),
+            canPromote: id !== "aa" && !admins.includes(id),
+            canDemote: id !== "aa" && admins.includes(id),
+          }),
+        ),
+      },
+    }) as unknown as GroupConversationSnapshot;
+
+  it("shows a member made admin at once, with the actions that follow", () => {
+    const next = withAdminStatus(snapshot(["aa"]), "BB", true);
+    expect(next.details.group.admins).toEqual(["aa", "BB"]);
+    expect(next.details.members.map((member) => member.isAdmin)).toEqual([true, true, false]);
+    expect(actionStateOf(next.managementState, "bb")).toMatchObject({ isAdmin: true, canPromote: false, canDemote: true });
+    expect(next.managementState).toMatchObject({ isSelfAdmin: true, isLastAdmin: false });
+  });
+
+  it("takes an admin away, and stepping down leaves the account no admin rights", () => {
+    const demoted = withAdminStatus(snapshot(["aa", "bb"]), "bb", false);
+    expect(demoted.details.group.admins).toEqual(["aa"]);
+    expect(demoted.managementState.isLastAdmin).toBe(true);
+    expect(actionStateOf(demoted.managementState, "bb")).toMatchObject({ isAdmin: false, canPromote: true, canDemote: false });
+
+    const steppedDown = withAdminStatus(snapshot(["aa", "bb"]), "aa", false);
+    expect(steppedDown.managementState).toMatchObject({
+      isSelfAdmin: false,
+      isLastAdmin: false,
+      requiresSelfDemoteBeforeLeave: false,
+      canLeave: true,
+    });
+    expect(actionStateOf(steppedDown.managementState, "aa")).toMatchObject({ isAdmin: false });
+    // MDK's `manage` goes with the admin role: no Edit, timer or member actions are left.
+    expect(canEditGroup(steppedDown.details.group, steppedDown.managementState)).toBe(false);
+    expect(actionStateOf(steppedDown.managementState, "bb")).toMatchObject({ canDemote: false, canRemove: false });
+    expect(actionStateOf(steppedDown.managementState, "cc")).toMatchObject({ canPromote: false, canRemove: false });
+  });
+
+  it("leaves what it was given as it was", () => {
+    const before = snapshot(["aa"]);
+    withAdminStatus(before, "bb", true);
+    expect(before.details.group.admins).toEqual(["aa"]);
+    expect(before.details.members[1]?.isAdmin).toBe(false);
   });
 });
 

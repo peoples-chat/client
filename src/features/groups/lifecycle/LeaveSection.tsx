@@ -32,6 +32,7 @@ export function LeaveSection({
   busy,
   prompter,
   refresh,
+  showSteppedDown,
 }: {
   scopeId: string;
   snapshot: GroupConversationSnapshot;
@@ -39,6 +40,8 @@ export function LeaveSection({
   busy: boolean;
   prompter: AdvisoryPrompter;
   refresh: () => Promise<void>;
+  /** Shows the account no longer an admin while its step down before leaving is published. */
+  showSteppedDown?: () => void;
 }) {
   const t = useT();
   const backend = useBackend();
@@ -69,7 +72,7 @@ export function LeaveSection({
   const disband = ending.reconciled(reported);
   const { lifecycle } = disband;
 
-  const flow = useLeaveFlow(scopeId, groupIdHex, { prompter, refresh });
+  const flow = useLeaveFlow(scopeId, groupIdHex, { prompter, refresh, showSteppedDown });
   const cancelLeave = useCancelLeave(scopeId, groupIdHex, refresh);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
 

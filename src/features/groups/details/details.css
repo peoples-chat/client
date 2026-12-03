@@ -174,7 +174,7 @@
     padding-inline: 16px;
   }
 
-  .details[data-beside] .group-details-member > .ui-row {
+  .details[data-beside] .group-details-member > .ui-row:not(:only-child) {
     padding-inline-end: 4px;
   }
 

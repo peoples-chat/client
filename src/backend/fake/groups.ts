@@ -360,7 +360,8 @@ export function managementOf(group: FakeGroup, accountIdHex: string): GroupManag
   const isMember = group.memberIds.includes(accountIdHex) && group.membership === "member";
   const { lifecycle } = group;
   const leaving = lifecycle.leaveRequestedAtMs !== null;
-  const usable = isMember && !group.invited && !lifecycle.disbanding && !lifecycle.disbanded;
+  // MDK's `ordinary` (conversation_presentation/capabilities.rs): active, so not invited or leaving, and not ending.
+  const usable = isMember && !group.invited && !leaving && !lifecycle.disbanding && !lifecycle.disbanded;
   const isSelfAdmin = isMember && group.adminIds.includes(accountIdHex);
   const isLastAdmin = isSelfAdmin && group.adminIds.length === 1;
   return {
