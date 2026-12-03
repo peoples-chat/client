@@ -393,8 +393,13 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
 function focusAtEnd(field: HTMLTextAreaElement | null) {
   if (!field) return;
   field.focus();
-  // React writes the text first.
-  requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
+  const end = field.value.length;
+  field.setSelectionRange(end, end);
+  // React may write the text after this: its end then. A caret or a selection that was moved meanwhile, by the user's own
+  // typing or choosing, stays where it is.
+  requestAnimationFrame(() => {
+    if (field.selectionStart === end && field.selectionEnd === end) field.setSelectionRange(field.value.length, field.value.length);
+  });
 }
 
 function EditBanner({ original, saving, onCancel }: Editing) {

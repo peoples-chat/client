@@ -12,10 +12,30 @@ const shot = (page: Page, name: string, { project }: TestInfo) =>
 
 test.use({ timezoneId: "UTC", permissions: ["clipboard-read", "clipboard-write"] });
 
+const start = new Date("2026-03-02T09:30:00Z");
+
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
+  await page.clock.setFixedTime(start);
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
+
+/**
+ * The page's timers stand still meanwhile: a toast that goes after a few seconds is still there when it is looked at, however
+ * slow the machine is.
+ */
+async function stopped(page: Page, during: () => Promise<void>) {
+  await page.clock.pauseAt(start);
+  try {
+    await during();
+  } finally {
+    await page.clock.resume();
+  }
+}
+
+/** What was copied. Writing it takes its own time. */
+const clipboard = (page: Page) => expect.poll(() => page.evaluate(() => navigator.clipboard.readText()));
+/** The browser keeps the clipboard from one test to the next: an earlier copy of the same text is no copy. */
+const emptyClipboard = (page: Page) => page.evaluate(() => navigator.clipboard.writeText(""));
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const rows = (page: Page) => page.getByTestId("action-row");
@@ -206,14 +226,18 @@ test("a message is edited in the composer, and the draft is there again", async 
 
   await choose(page, row(page, "Yes, around three."), "edit");
   await text.fill("x".repeat(8001));
-  await text.press("Enter");
-  await expect(page.getByText("Shorten your message, then send again.")).toBeVisible();
+  await stopped(page, async () => {
+    await text.press("Enter");
+    await expect(page.getByText("Shorten your message, then send again.")).toBeVisible();
+  });
   await text.fill("Yes, at four.");
   await page.evaluate(() => window.fake.fail("editMessage", { code: "InvalidEditTarget" }));
-  await text.press("Enter");
-  await expect(page.getByText("Send failed")).toBeVisible();
-  await expect(text).toHaveValue("Yes, at four.");
-  await shot(page, "edit-failed", testInfo);
+  await stopped(page, async () => {
+    await text.press("Enter");
+    await expect(page.getByText("Send failed")).toBeVisible();
+    await expect(text).toHaveValue("Yes, at four.");
+    await shot(page, "edit-failed", testInfo);
+  });
   await save.click();
   await expect(page.getByTestId("composer-edit")).toBeHidden();
   await expect(text).toHaveValue("A draft");
@@ -232,6 +256,32 @@ test("the text of an edit stays when its message is deleted", async ({ page }) =
   await page.getByRole("button", { name: "Save edit" }).click();
   await expect(text).toHaveValue("Yes, at four.");
   expect(await page.evaluate(() => window.fake.calls("editMessage"))).toEqual([]);
+});
+
+test("what is chosen in the edit before the next frame is typed over", async ({ page }) => {
+  // The frame after the edit opened comes only once its whole text is chosen, as it can on a busy machine, between the
+  // choosing and the typing.
+  await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => {
+      if (document.activeElement instanceof HTMLTextAreaElement) held.push(callback);
+      else frame(callback);
+      return 0;
+    };
+    document.addEventListener("selectionchange", () => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLTextAreaElement) || field.value === "") return;
+      if (field.selectionStart !== 0 || field.selectionEnd !== field.value.length) return;
+      for (const callback of held.splice(0)) callback(performance.now());
+    });
+  });
+  await open(page);
+  await write(page);
+  await choose(page, row(page, "Yes, around three."), "edit");
+  const text = page.getByTestId("composer-text");
+  await text.fill("Yes, at four.");
+  await expect(text).toHaveValue("Yes, at four.");
 });
 
 test("the arrow up in an empty composer edits the last own message", async ({ page }) => {
@@ -451,8 +501,12 @@ test("reactions that load, that cannot be read, and none", async ({ page }, test
 test("a message is copied", async ({ page }) => {
   await open(page);
   await write(page);
-  await choose(page, row(page, "Are you coming?"), "copy");
-  await expect(page.getByText("Copied")).toBeVisible();
+  await emptyClipboard(page);
+  await stopped(page, async () => {
+    await choose(page, row(page, "Are you coming?"), "copy");
+    await expect(page.getByText("Copied")).toBeVisible();
+  });
+  // It says so once it was copied.
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Are you coming?");
 });
 
@@ -510,9 +564,10 @@ test("several messages are chosen, copied and deleted", async ({ page }, testInf
   await expect(bar.getByTestId("selection-delete")).toBeDisabled();
   await fits(page);
   await shot(page, "select", testInfo);
+  await emptyClipboard(page);
   await bar.getByTestId("selection-copy").click();
   await expect(bar).toBeHidden();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Yes, around three.\n\nSure?");
+  await clipboard(page).toBe("Yes, around three.\n\nSure?");
 
   await choose(page, row(page, "Yes, around three."), "select");
   // The whole row can be pressed.
@@ -636,9 +691,10 @@ test("a selection copies what its media is called", async ({ page }) => {
   await expect(bar.getByTestId("selection-copy")).toBeEnabled();
   await page.getByRole("checkbox", { name: /message: Yes, around three/ }).click();
   await expect(bar).toContainText("2 selected");
+  await emptyClipboard(page);
   await bar.getByTestId("selection-copy").click();
   await expect(bar).toBeHidden();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Yes, around three.\n\n📎 shopping.pdf");
+  await clipboard(page).toBe("Yes, around three.\n\n📎 shopping.pdf");
 });
 
 test("the button of a message shows under the mouse", async ({ page }, testInfo) => {

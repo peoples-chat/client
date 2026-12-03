@@ -168,10 +168,11 @@ test("nothing is sent until the draft was read", async ({ page }, testInfo) => {
 test("a draft that changed elsewhere", async ({ page }, testInfo) => {
   await open(page);
   await ready(page);
-  await text(page).fill("Mine");
-  await page.evaluate(async () => {
+  // Armed before the text changes: the save comes a quarter of a second after it, which is no time on a busy machine.
+  await page.evaluate(() => {
     window.fake.fail("saveMessageDraftInputsIfRevision", { code: "MessageDraftRevisionConflict" });
   });
+  await text(page).fill("Mine");
   const dialog = page.getByRole("dialog", { name: "Draft changed" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");

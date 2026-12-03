@@ -326,6 +326,12 @@ export function createTimelineViewport(conversation: ConversationWindow, events:
   /** Whether the timeline is somewhere else than it was put: the reader scrolled. */
   function noteReaderScroll(): boolean {
     if (!scroller || !settled || Math.abs(scroller.scrollTop - expectedTop) < 0.5) return false;
+    // The content became shorter than where it was, as when a font comes, and the browser moved it to its new end.
+    const end = scroller.scrollHeight - scroller.clientHeight;
+    if (expectedTop > end && Math.abs(scroller.scrollTop - end) < 0.5) {
+      expectedTop = scroller.scrollTop;
+      return false;
+    }
     expectedTop = scroller.scrollTop;
     held = null;
     userScrolling = true;

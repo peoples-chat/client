@@ -116,7 +116,8 @@ test("the camera is off while the app is not in use", async ({ sees }, testInfo)
     page.evaluate((value) => window.backend.emit("scenePhaseChanged", { change: { phase: value, atMs: Date.now(), cover: 1 } }), phase);
   await scene("inactive");
   await expect(page.getByTestId("scanner-camera")).toBeHidden();
-  expect(new Set(await cameraState(page))).toEqual(new Set(["ended"]));
+  // React stops it in the effects after the camera left the page, which can come a task later.
+  await expect.poll(async () => new Set(await cameraState(page))).toEqual(new Set(["ended"]));
   await scene("active");
   await expect(page.getByTestId("scanner-hint")).toBeVisible();
   expect((await cameraState(page)).at(-1)).toBe("live");

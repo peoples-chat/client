@@ -213,7 +213,9 @@ test("the viewer while it loads, and when it cannot show a picture", async ({ pa
   await page.evaluate(() => window.fake.holdDownloads(true));
   const album = row(page, 1);
   await into(album);
-  // The first press downloads a picture that waits for one; the next opens it.
+  // The first press downloads a picture that waits for one; the next opens it. Pressed before the tile knows that it waits,
+  // the press would download and open it at once.
+  await expect(tiles(album).first()).toHaveAttribute("data-state", "tap");
   await tiles(album).first().click();
   await expect(tiles(album).first()).toHaveAttribute("data-state", "loading");
   await page.evaluate(() => window.fake.holdDownloads(false));

@@ -346,6 +346,28 @@ test("a row that grows late does not move the reader", async ({ page }) => {
   expect((await row(page, place ?? "").boundingBox())?.y).toBeCloseTo(before, 0);
 });
 
+test("rows that become shorter at the end, as when the font comes, are no scrolling of the reader", async ({ page }) => {
+  await open(page);
+  await ready(page);
+  const last = await page.evaluate(() => window.visible.ids.at(-2) ?? "");
+  await row(page, last).evaluate((element) => {
+    element.style.minHeight = "300px";
+  });
+  await expect.poll(() => distance(page)).toBeLessThanOrEqual(1);
+  // Shorter again: the browser moves the timeline to its new end. A message comes before the reader could have done anything.
+  await row(page, last).evaluate(
+    (element) =>
+      new Promise<void>((resolve) => {
+        element.closest("[data-testid=timeline-scroller]")?.addEventListener("scroll", () => resolve(), { once: true });
+        element.style.minHeight = "";
+      }),
+  );
+  await receive(page, "Just in");
+  await expect(page.getByText("Just in", { exact: true })).toBeInViewport();
+  await expect.poll(() => distance(page)).toBeLessThanOrEqual(1);
+  await expect(page.getByTestId("scroll-down")).toBeHidden();
+});
+
 test("with the keyboard, and named for a screen reader", async ({ page }) => {
   await open(page);
   await ready(page);

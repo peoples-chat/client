@@ -161,7 +161,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs nothing
 - [ ] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
   <br>frontend, S; needs nothing; priority 33
-- [ ] **#1022** Make the flaky browser tests steady
+- [x] **#1022** Make the flaky browser tests steady
   <br>frontend, S; needs nothing; priority 20
 
 ## Device linking
