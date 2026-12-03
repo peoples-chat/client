@@ -8,6 +8,8 @@
 //! Nothing here logs, prints or formats a key, a secret, a frame or a QR code: the types that hold one have no `Debug`
 //! that shows it, and secrets are erased when they are dropped.
 
+pub mod device;
+pub mod flow_a;
 pub mod frame;
 pub mod limits;
 pub mod qr;
@@ -15,6 +17,8 @@ pub mod schedule;
 pub mod session;
 pub mod wire;
 
+#[cfg(test)]
+mod flow_a_tests;
 #[cfg(test)]
 mod tests;
 

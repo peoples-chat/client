@@ -49,6 +49,7 @@ pub mod groups;
 pub mod key_export;
 pub mod lifecycle;
 pub mod link_previews;
+pub mod linking;
 pub mod local_notifications;
 pub mod media_read;
 pub mod media_write;
@@ -102,6 +103,7 @@ areas! {
     key_export,
     lifecycle,
     link_previews,
+    linking,
     local_notifications,
     media_read,
     media_write,

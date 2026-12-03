@@ -373,6 +373,28 @@ export const commands = {
 	 *  answers with what is kept, without the network.
 	 */
 	resolveNostrEventPreview: (scopeId: U64Text, reference: string, options?: InvokeOptions) => typedError<NostrEventPreview_Serialize, OpenError>(__TAURI_INVOKE("resolve_nostr_event_preview", { scopeId, reference }, options)),
+	/**  Where a link by code stands on this device. */
+	codeLinkState: (options?: InvokeOptions) => __TAURI_INVOKE<CodeLinkState>("code_link_state", undefined, options),
+	/**
+	 *  On the new device: shows a code for the other device to scan, a new one every two minutes. `deviceName` is the
+	 *  name this device suggests for itself (at most 64 bytes), `platform` its system's name; both are only shown. Answers
+	 *  once the first code can be shown, or why not. Ends any link by code that runs here.
+	 */
+	showLinkCode: (deviceName: string, platform: string, options?: InvokeOptions) => typedError<CodeLinkState, OpenError>(__TAURI_INVOKE("show_link_code", { deviceName, platform }, options)),
+	/**
+	 *  On the old device: the text the live camera read on Settings → Devices → Link a new device, for the account of
+	 *  `scopeId`. Answers once the user can be asked to approve, or why not. Neither the text nor the key is logged.
+	 */
+	scanLinkCode: (scopeId: U64Text, text: string, options?: InvokeOptions) => typedError<CodeLinkState, OpenError>(__TAURI_INVOKE("scan_link_code", { scopeId, text }, options)),
+	/**
+	 *  On the old device: the user chose Link. Where the system can authenticate its owner, it asks first, with `reason` as
+	 *  its prompt (6.6). False when the owner was not proven or there is nothing to approve; the link waits then.
+	 */
+	approveCodeLink: (reason: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("approve_code_link", { reason }, options)),
+	/**  On the new device: the answer to "Sign in as …?". Nothing is stored before a yes. */
+	answerLinkSignIn: (accept: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("answer_link_sign_in", { accept }, options),
+	/**  Ends the link by code that runs here, on either device; the other device is told. False when none runs. */
+	cancelCodeLink: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_code_link", undefined, options),
 	/**  The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system. */
 	takeNotificationRoutes: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize[]>("take_notification_routes", undefined, options),
 	/**
@@ -1007,6 +1029,7 @@ export const events = {
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
+	codeLinkChanged: makeEvent<CodeLinkChanged, CodeLinkChanged>("code-link-changed"),
 	desktopNotificationDue: makeEvent<DesktopNotificationDue_Serialize, DesktopNotificationDue_Deserialize>("desktop-notification-due"),
 	desktopNotificationOpened: makeEvent<DesktopNotificationOpened, DesktopNotificationOpened>("desktop-notification-opened"),
 	deviceUnlinked: makeEvent<DeviceUnlinked, DeviceUnlinked>("device-unlinked"),
@@ -2219,6 +2242,86 @@ export type ChosenFile = {
 	mediaType: string,
 	byteCount: number,
 };
+
+/**  A link by code changed. `codeLinkState` reads the same. */
+export type CodeLinkChanged = {
+	state: CodeLinkState,
+};
+
+/**  Why a link by code ended. Nothing was shared, unless the reason says so. */
+export type CodeLinkEndReason = 
+/**  The user cancelled here. */
+"cancelled" | 
+/**  The other device cancelled, or its user said no. */
+"cancelledElsewhere" | 
+/**  "Sign in as …?" was answered "No, stop" on the new device. */
+"declined" | 
+/**  A limit of 6.8 ran out. */
+"timedOut" | 
+/**  The scanned code had no answer within ten seconds: scan again (section 7). */
+"noAnswer" | 
+/**  Two devices answered the same code. */
+"twoAnswers" | 
+/**  Not a linking code. */
+"notACode" | 
+/**  A linking code that is damaged, or of a later version. */
+"damagedCode" | 
+/**  A code shown by a device of this one's own role: two new devices, or two old ones. */
+"sameRole" | 
+/**  Ten links in the last hour on this device. */
+"rateLimited" | 
+/**  The account signs with a remote signer: there is no key to send. */
+"remoteSigner" | 
+/**  No relay could be reached. */
+"unreachable" | 
+/**  Another link started on this device. */
+"replaced" | 
+/**
+ *  The key arrived and this device is signed in, but MDK did not link it. It can be linked again from the devices
+ *  page, as after any sign-in.
+ */
+"linkFailed" | 
+/**
+ *  New device: signed in with the key, but the account's setup needs the user before MDK can link it. Finish the
+ *  setup, then link from the devices page. (The old device ends with `linkFailed` then.)
+ */
+"setupNeeded" | 
+/**  Anything else, including a key that did not install. Nothing was shared. */
+"failed";
+
+/**  Where a link by code stands, on this device. */
+export type CodeLinkState = 
+/**  No link by code. */
+{ type: "idle" } | 
+/**
+ *  New device: the code to show. Secret: it is drawn as a QR code and never logged. A new one comes before
+ *  `expiresAt` (Unix seconds).
+ */
+{ type: "showingCode"; code: string; expiresAt: number } | 
+/**  New device: the other device scanned the code; its user is asked to approve. */
+{ type: "waitingForApproval" } | 
+/**
+ *  New device: the key arrived. Ask "Sign in as …?" before anything is stored (6.4). The name and picture are the
+ *  other device's claims.
+ */
+{ type: "confirmSignIn"; accountIdHex: string; npub: string; displayName: string; picture: string } | 
+/**  New device: signing in with the key. */
+{ type: "signingIn" } | 
+/**  Old device: the code was scanned; the devices are setting up the channel. */
+{ type: "connecting" } | 
+/**  Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim. */
+{ type: "approve"; deviceName: string; platform: string; accountIdHex: string } | 
+/**  Old device: approved; the key is on its way. */
+{ type: "sending" } | 
+/**  Both: the key moved; MDK's pairing runs and the devices compare its emoji themselves. */
+{ type: "linking"; accountIdHex: string } | 
+/**
+ *  Both: the devices could not compare for the user, so the user compares MDK's emoji as after any sign-in
+ *  (`deviceLinkSnapshot`).
+ */
+{ type: "compareCodes"; accountIdHex: string } | 
+/**  Both: linked. */
+{ type: "linked"; accountIdHex: string } | { type: "ended"; reason: CodeLinkEndReason };
 
 /**  What a command failed with. */
 export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailable" } | { code: "BlockPublicationUncertain" } | 

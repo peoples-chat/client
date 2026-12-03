@@ -168,7 +168,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#1016** Linking: transport, QR code format and sealed frames
   <br>rust-core, M; needs nothing
-- [ ] **#1017** Linking flow A: new device shows the code, old device scans
+- [x] **#1017** Linking flow A: new device shows the code, old device scans
   <br>rust-core, M; needs #1016; priority 20
 - [ ] **#1018** Linking flow B: old device shows the code, new device scans
   <br>rust-core, M; needs #1016 #1017; priority 20

@@ -1,6 +1,6 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. The flows, the screens and the device-group step are not built yet.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B and the screens are not built yet.
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -298,9 +298,10 @@ The Target shows a new code, with a new key and secret, every two minutes.
 | A2 | Target | `tag_t` | Source recomputes `tag_t`. |
 
 ```
-transcript = purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce
-             ‖ target_nostr_pk ‖ source_nostr_pk
+transcript = purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce ‖ source_nostr_pk
 ```
+
+The first version also named `target_nostr_pk` here. The Source cannot know it: it sends `tag_s` in A1, to the rid, before the Target has said anything, and the Target's one-time key is not in the QR code. It is left out (6.11).
 
 **What each side knows afterwards.** The Source knows that only the device whose screen it scanned can read the channel. The Target knows the peer saw its screen. There is no emoji step in the handover.
 
@@ -383,7 +384,8 @@ After a link, every other linked device shows that a device was added. This is M
 2. The Target calls `startDeviceLink`. MDK publishes a KeyPackage and a pairing Request.
 3. The Source sees the request. Both sides now hold MDK's seven emoji for it.
 4. **Compared by the devices.** Each side sends S4 over the handover channel:
-   `HMAC-SHA256(k_bind, role ‖ MDK's seven emoji indexes ‖ the new device's KeyPackage reference)`.
+   `HMAC-SHA256(k_bind, role ‖ MDK's seven emoji indexes ‖ the new device's slot)`. (The first version bound the
+   KeyPackage reference, which MDK v0.19.0 does not show the existing device; see 6.11.)
    If both tags verify, the Target calls `confirmDeviceLinkMatch` and the Source calls `linkDevice`, without asking the user again.
 5. **Compared by the user.** If the tags do not arrive or do not match, or a different linked device answered the request first, both screens fall back to MDK's emoji comparison as it is today.
 
@@ -448,7 +450,24 @@ This document named the fields but left their byte layout open. `src-tauri/src/l
 - **Bind tag (6.7).** The role is one byte, as the QR flag: 0 Target, 1 Source.
 - **Checks before S3.** The Target derives the public key from the secret and refuses a secret that is not a valid key or whose public key differs from the one named.
 
-**Gap found while building.** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays (task #1020) before release; until then a session succeeds when at least one relay takes each message.
+**Gap found while building (#1016).** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays (task #1020) before release; until then a session succeeds when at least one relay takes each message.
+
+### 6.11 Flow A, as built (#1017)
+
+`src-tauri/src/linking/flow_a.rs` is the protocol; `src-tauri/src/linking/device.rs` drives it on both devices with MDK's pairing; `src-tauri/src/commands/linking.rs` offers it to the screens (`showLinkCode`, `scanLinkCode`, `approveCodeLink`, `answerLinkSignIn`, `cancelCodeLink`, `codeLinkState`, and the event `codeLinkChanged`). The tests are `linking/flow_a_tests.rs` (the protocol over a relay that hands everything to everybody) and `linking/command_tests.rs` (two installations of the app and a relay in the process).
+
+Deviations and gaps, each a decision of this implementation for reviewers:
+
+- **Flow A's transcript has no Target Nostr key** (6.2). Nothing is lost: the Target's one-time key only carries events, and what reaches the Target is bound by `Te_pub`, which only the QR code carries, and by `tag_t`, which only the holder of `te` can make. The pinned vectors of `linking/tests.rs` changed with it.
+- **The bind tag names the new device's slot, not its KeyPackage reference** (6.7 step 4). MDK v0.19.0 shows the existing device only the slot of a request (`DeviceLinkPrompt.slot_id_hex`); the new device reads its own from MDK's key-package record (`stable_slot_id`). MDK derives the slot from the KeyPackage the request names, and its seven emoji already bind the KeyPackage reference (`marmot-pairing/src/sas.rs`, `SessionBinding`), so equal emoji for one slot are what the user would have compared.
+- **Which prompt the Source links.** The Source waits for the Target's S4, then links the one prompt in `comparing` whose emoji and slot that tag verifies, and only then sends its own S4. No prompt within 30 seconds (another device answered, the emoji differ): the Source sends S5 "not matched" and both fall back to step 5. The Target falls back after 60 seconds without a matching S4, which is longer than the Source looks.
+- **The seven emoji's numbers** are read from MDK's emoji by Matrix's table (`marmot_pairing::SAS_EMOJI`); MDK's snapshot shows the emoji, not their numbers.
+- **The account's setup.** MDK links only a set-up account. After "Sign in as …? Yes", the Target runs the setup as far as it goes without the user (the app's `advanceOnboarding` with the single-device notice acknowledged). When a step needs the user (no published profile, a relay list to repair), the key stays installed, the Target ends with `setupNeeded` and the Source with `linkFailed`; the user finishes the setup and links from the devices page by MDK's emoji comparison.
+- **Device authentication** (6.6 item 2) is asked by `approveCodeLink` itself where the phone can authenticate its owner; a computer has no such prompt in this app. The app lock is the front end's.
+- **Live camera only** (6.6 item 3) is for the screens: the back end cannot tell where a text came from.
+- **Revealing the key on the Source** uses MDK's `reveal_nsec`, which audit-logs it and marks the key as handled insecurely for good, as an export does.
+- **S2's relay list** is the account's NIP-65 list (at most ten). The Target does not use it yet: MDK's setup reads the published lists.
+- **Timeouts.** After A2 the Source waits 30 seconds (as flow B's handshake) for S1; the Target's code renews every two minutes until A1 arrives; S2 and the device-group step each have the ten minutes of the approval and of MDK's pairing.
 
 ## 7. Failure cases
 

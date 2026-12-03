@@ -91,6 +91,18 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "attachmentRemovals",
     ],
   },
+  {
+    why: "#1019 Linking screens on phone and computer: #1017 built flow A's commands and event, the screens come next",
+    names: [
+      "codeLinkState",
+      "showLinkCode",
+      "scanLinkCode",
+      "approveCodeLink",
+      "answerLinkSignIn",
+      "cancelCodeLink",
+      "codeLinkChanged",
+    ],
+  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 

@@ -45,6 +45,9 @@ marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # Parses the Markdown of messages. marmot-app links it too, but does not export its types.
 marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
+# marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
+marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # The fork and revision MDK uses: marmot-account's secret store trait names its key type.
 nostr = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
 percent-encoding = "2.3"

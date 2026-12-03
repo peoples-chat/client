@@ -68,25 +68,25 @@ impl fmt::Debug for Transcript {
 }
 
 impl Transcript {
-    /// Flow A (6.2): `purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce ‖ target_nostr_pk ‖ source_nostr_pk`.
-    #[allow(clippy::too_many_arguments)]
+    /// Flow A (6.2): `purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce ‖ source_nostr_pk`.
+    ///
+    /// Without the Target's one-time Nostr key: the Source sends `tag_s` in A1, to the rid, before it can know that key,
+    /// which is not in the QR code (6.10, "Flow A's transcript").
     pub fn scan(
         purpose: Purpose,
         rid: Rid,
         te_pub: &[u8; 32],
         se_pub: &[u8; 32],
         source_nonce: &[u8; 16],
-        target_nostr_pk: &[u8; 32],
         source_nostr_pk: &[u8; 32],
     ) -> Self {
-        let mut out = Vec::with_capacity(16 + 4 + 16 + 32 * 4 + 16);
+        let mut out = Vec::with_capacity(16 + 4 + 16 + 32 * 3 + 16);
         out.extend_from_slice(purpose.as_bytes());
         out.extend_from_slice(b"scan");
         out.extend_from_slice(&rid.0);
         out.extend_from_slice(te_pub);
         out.extend_from_slice(se_pub);
         out.extend_from_slice(source_nonce);
-        out.extend_from_slice(target_nostr_pk);
         out.extend_from_slice(source_nostr_pk);
         Self(out)
     }

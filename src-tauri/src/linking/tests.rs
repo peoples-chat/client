@@ -67,7 +67,6 @@ fn scan_transcript() -> Transcript {
         &bytes32(TE_PUB),
         &bytes32(SE_PUB),
         &SOURCE_NONCE,
-        &TARGET_NOSTR,
         &SOURCE_NOSTR,
     )
 }
@@ -360,7 +359,7 @@ fn the_schedule_has_its_pinned_values() {
     let (scan, _) = both(scan_transcript());
     assert_eq!(
         hex::encode(scan.tag_s()),
-        "1bdb49fa1d3a0332949818d373861ce0beb1dca3dc3287f19203584368d52a98"
+        "d0b414ead1fe29094fa1bd21fffedff34d2e31cb47d87d29901734927a661a31"
     );
     let (shown, _) = both(shown_transcript());
     assert_eq!(
@@ -372,7 +371,7 @@ fn the_schedule_has_its_pinned_values() {
             hex::encode(shown.bind_tag(Role::Source, &[1, 2, 3, 4, 5, 6, 7], b"kp")),
         ],
         [
-            "1326bef907ec7d130e923c1c0402a4d45ca81e178743bf58187d41ad9731d72f",
+            "0a85b17d8161804cead54d9903bc58202c0cad4681ee86a6856de3ce1136c156",
             "79ab3422388daceba616d36fb9e2e4bd667c2a5a8fa6b13ee060d75828bb8c0c",
             "56c12af9c249516700295a9a844565d411f03e9b9370392cebf4729a2408abf7",
             "68bcdc",
@@ -387,8 +386,8 @@ fn the_transcripts_are_the_documents_concatenations() {
     scan.extend_from_slice(&rid().0);
     scan.extend_from_slice(&bytes32(TE_PUB));
     scan.extend_from_slice(&bytes32(SE_PUB));
+    // Flow A's has no Target Nostr key: the Source cannot know it when it sends A1 (6.10).
     scan.extend_from_slice(&SOURCE_NONCE);
-    scan.extend_from_slice(&TARGET_NOSTR);
     scan.extend_from_slice(&SOURCE_NOSTR);
     assert_eq!(scan_transcript().as_bytes(), scan);
 
@@ -463,7 +462,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &bytes32(TE_PUB),
             &bytes32(SE_PUB),
             &SOURCE_NONCE,
-            &TARGET_NOSTR,
             &SOURCE_NOSTR,
         ),
         Transcript::scan(
@@ -472,7 +470,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &bytes32(TE_PUB),
             &bytes32(SE_PUB),
             &SOURCE_NONCE,
-            &TARGET_NOSTR,
             &SOURCE_NOSTR,
         ),
         Transcript::scan(
@@ -481,7 +478,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &other,
             &bytes32(SE_PUB),
             &SOURCE_NONCE,
-            &TARGET_NOSTR,
             &SOURCE_NOSTR,
         ),
         Transcript::scan(
@@ -490,7 +486,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &bytes32(TE_PUB),
             &other,
             &SOURCE_NONCE,
-            &TARGET_NOSTR,
             &SOURCE_NOSTR,
         ),
         Transcript::scan(
@@ -499,7 +494,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &bytes32(TE_PUB),
             &bytes32(SE_PUB),
             &nonce,
-            &TARGET_NOSTR,
             &SOURCE_NOSTR,
         ),
         Transcript::scan(
@@ -508,16 +502,6 @@ fn every_field_of_a_transcript_changes_the_tags() {
             &bytes32(TE_PUB),
             &bytes32(SE_PUB),
             &SOURCE_NONCE,
-            &other,
-            &SOURCE_NOSTR,
-        ),
-        Transcript::scan(
-            Purpose::Link,
-            rid(),
-            &bytes32(TE_PUB),
-            &bytes32(SE_PUB),
-            &SOURCE_NONCE,
-            &TARGET_NOSTR,
             &other,
         ),
     ];
@@ -545,7 +529,7 @@ fn bind_tags_name_their_role_and_what_they_bind() {
 
 // ----- Sealed frames (6.5) -----
 
-fn identity() -> Identity {
+pub(super) fn identity() -> Identity {
     let keys = Keys::generate();
     Identity {
         account_pubkey: keys.public_key().to_bytes(),
@@ -1225,20 +1209,20 @@ async fn a_second_start_ends_the_first() {
 
 /// Every event to every listener, whatever the filters, as a hostile relay may.
 #[derive(Clone)]
-struct Bus {
+pub(super) struct Bus {
     events: broadcast::Sender<Event>,
-    published: Arc<Mutex<Vec<Event>>>,
+    pub(super) published: Arc<Mutex<Vec<Event>>>,
 }
 
 impl Bus {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             events: broadcast::channel(256).0,
             published: Arc::default(),
         }
     }
 
-    fn relays(&self) -> FakeRelays {
+    pub(super) fn relays(&self) -> FakeRelays {
         FakeRelays {
             bus: self.clone(),
             inbox: self.events.subscribe(),
@@ -1247,12 +1231,12 @@ impl Bus {
         }
     }
 
-    fn inject(&self, event: Event) {
+    pub(super) fn inject(&self, event: Event) {
         let _ = self.events.send(event);
     }
 }
 
-struct FakeRelays {
+pub(super) struct FakeRelays {
     bus: Bus,
     inbox: broadcast::Receiver<Event>,
     filters: Arc<Mutex<Vec<Filter>>>,
@@ -1606,19 +1590,17 @@ async fn two_devices_handshake_and_seal_over_a_real_relay() {
     .expect("scan");
     let source_ephemeral = EphemeralKey::generate();
     let nonce: [u8; 16] = [3; 16];
-    let transcript = |target_nostr: PublicKey, source_nostr: PublicKey| {
+    let transcript = |_target_nostr: PublicKey, source_nostr: PublicKey| {
         Transcript::scan(
             Purpose::Link,
             scanned.rid(),
             &scanned.shower_pub,
             &source_ephemeral.public(),
             &nonce,
-            &target_nostr.to_bytes(),
             &source_nostr.to_bytes(),
         )
     };
-    // The Source does not know the Target's Nostr key yet in flow A: in this test of the transport, the first message
-    // just carries bytes, and both sides then agree on the transcript.
+    // In this test of the transport, the first message just carries bytes; flow_a.rs and its tests do the real A1.
     let mut a1 = source_ephemeral.public().to_vec();
     a1.extend_from_slice(&nonce);
     a1.extend_from_slice(&[0; 32]);
