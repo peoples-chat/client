@@ -203,6 +203,40 @@ export function lastActive(device: LinkedDevice, t: Translate, now: Date, locale
   return t("devices.last-active", { when: relativeTime(device.lastActiveAt, now, locale) });
 }
 
+/** "2 March", with the year when it is not this year's. */
+export function shortDate(unixSeconds: number, now: Date, locale: string): string {
+  const date = new Date(unixSeconds * 1000);
+  const year = date.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year }).format(date);
+}
+
+const dayNumber = (date: Date) => Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+
+/** "today", "yesterday", "3 days ago" by calendar day for the last week; before that as relativeTime says it. */
+export function dayAgo(unixSeconds: number, now: Date, locale: string): string {
+  const days = dayNumber(now) - dayNumber(new Date(unixSeconds * 1000));
+  if (days < 0) return relativeTime(unixSeconds, now, locale);
+  if (days < 7) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-days, "day");
+  return relativeTime(unixSeconds, now, locale);
+}
+
+/**
+ * The row's line in m-devices: "Linked 3 November, active today"; this device is "Active now". White Noise shows the
+ * client and "Last active …" instead.
+ */
+export function linkedLine(device: LinkedDevice, t: Translate, now: Date, locale: string): string {
+  if (device.isThisDevice) return t("devices.active-now");
+  const date = shortDate(device.linkedAt, now, locale);
+  if (device.lastActiveAt === null) return t("devices.linked-on", { date });
+  return t("devices.linked-active", { date, when: dayAgo(device.lastActiveAt, now, locale) });
+}
+
+/**
+ * A sign-in that asks "Was this you?" as the yellow card of m-devices: one that appeared after this device and is still
+ * waiting for an answer. The others (earlier ones, put off with Not now, answered elsewhere) are listed under Advanced.
+ */
+export const isNewSignIn = (signIn: UnrecognizedSignIn) => signIn.state === "prompt" && !signIn.beforeThisDevice;
+
 /**
  * How far a newly linked device is through its chats, while some remain: on the device that approved, chats it added the
  * new one to; on the new device, chats it joined. Nothing once MDK reports nothing.

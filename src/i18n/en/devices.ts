@@ -5,11 +5,12 @@
 // whitenoise-mac/whitenoise-mac/Features/Devices/ (DeviceUnlinkMonitor.swift, ImportedHistoryViews.swift), with
 // "White Noise" as "peoples.chat" and "this Mac" or "this iPhone" as "this device".
 export const devices = {
-  title: "Devices",
-  // The list
-  "this-device-section": "This device",
-  "other-devices": "Your other devices",
-  "no-other-devices": "No other devices yet.",
+  title: "Linked devices",
+  // The list, as m-devices
+  "your-devices": "Your devices",
+  "linked-on": "Linked {date}",
+  "linked-active": "Linked {date}, active {when}",
+  advanced: "Advanced",
   "not-linked": "This device isn’t linked to any other devices.",
   "started-fresh": "This device started fresh. Only chats you’re invited to from now on appear here.",
   "closed-chats": {
@@ -21,11 +22,10 @@ export const devices = {
     other: "{count} chats still include a device you removed. A chat admin can remove it.",
   },
   "try-again": "Try again",
-  "add-device": "Add a new device",
+  "add-device": "Link a new device",
   "link-this-device": "Link to another device",
   "linking-in-progress": "Linking in progress…",
-  "link-footer":
-    "Use “Add a new device” on a device that already has your chats. Use “Link to another device” on the new device, to bring your chats to it.",
+  "link-footer": "Use this on a new device, to bring your chats to it from a device that already has them.",
   "already-linked-move":
     "This device is already linked to other devices. Linking it to another device moves it to that device’s list.",
   "finish-before-move":
@@ -55,9 +55,13 @@ export const devices = {
   "not-seen": "Not seen for 30 days",
   "joining-chats": "Joining chats: {done} of {total}",
   "adding-to-chats": "Adding to chats: {done} of {total}",
-  // Sign-ins
-  "sign-ins": "Sign-ins to review",
-  "no-sign-ins": "No sign-ins to review.",
+  // Sign-ins: a new one is the yellow card of m-devices, the rest are under Advanced
+  "new-sign-in-on": "New sign-in on {date}",
+  "new-sign-in-message": "A device signed in with your account key. Was this you?",
+  "it-was-me": "Yes, it was me",
+  "it-was-not-me": "No, it wasn’t me",
+  "earlier-sign-ins": "Earlier sign-ins",
+  "no-earlier-sign-ins": "No earlier sign-ins.",
   "sign-ins-footer":
     "Sign-ins this device doesn’t recognize. To link one that’s yours, tap it and follow the steps on that device; mark one you don’t recognize as not you.",
   "check-now": "Check now",
@@ -182,7 +186,7 @@ export const devices = {
   "match-and-link": "They match — link device",
   "mismatch-title": "Device not linked",
   "mismatch-alert":
-    "If you didn’t try to link a device, someone else may have your private key. Review sign-ins in Settings → Devices.",
+    "If you didn’t try to link a device, someone else may have your private key. Review sign-ins in Settings → Linked devices.",
   ok: "OK",
   "checking-title": "Checking the new device",
   "checking-message": "A device signed in to your profile wants to link. The emoji appear in a moment.",
@@ -203,7 +207,7 @@ export const devices = {
   // Adding a device
   "add-message": "Your new device asks to link, and you approve it here.",
   "add-step-1": "On the new device, install peoples.chat and sign in with this profile’s private key.",
-  "add-step-2": "There, open Settings → Devices and tap “Link to another device”.",
+  "add-step-2": "There, open Settings → Linked devices → Advanced and tap “Link to another device”.",
   "add-step-3": "Check that both devices show the same emoji, confirm on the new device, then approve here.",
   "show-keys": "Show this profile’s keys",
   "waiting-request": "Waiting for a request…",

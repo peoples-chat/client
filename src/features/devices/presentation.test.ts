@@ -20,7 +20,9 @@ import {
   endMessage,
   isInProgress,
   isLabelTooLong,
+  isNewSignIn,
   lastActive,
+  linkedLine,
   moveSiblings,
   moveTitle,
   needsAttention,
@@ -31,6 +33,7 @@ import {
   promptSummary,
   promptToPresent,
   relativeTime,
+  shortDate,
   shouldOfferNewDeviceLink,
   siblingMessage,
   signInDetail,
@@ -178,6 +181,24 @@ describe("the devices", () => {
     );
   });
 
+  // #974: m-devices' row line, "Linked 3 November, active today".
+  it("say when they were linked and last active, as m-devices does", () => {
+    const at = (date: string) => Date.parse(date) / 1000;
+    const today = new Date(2026, 2, 2, 12, 0);
+    const local = (y: number, m: number, d: number, h = 9) => new Date(y, m, d, h).getTime() / 1000;
+    const device = (lastActiveAt: number | null) =>
+      fakeLinkedDevice("a", { linkedAt: local(2026, 1, 1), lastActiveAt });
+    expect(linkedLine(device(local(2026, 2, 2)), t, today, locale)).toBe("Linked February 1, active today");
+    expect(linkedLine(device(local(2026, 2, 1, 23)), t, today, locale)).toBe("Linked February 1, active yesterday");
+    expect(linkedLine(device(local(2026, 1, 26)), t, today, locale)).toBe("Linked February 1, active 4 days ago");
+    expect(linkedLine(device(local(2026, 0, 20)), t, today, locale)).toBe("Linked February 1, active last month");
+    expect(linkedLine(device(null), t, today, locale)).toBe("Linked February 1");
+    expect(linkedLine(fakeLinkedDevice("a", { isThisDevice: true }), t, today, locale)).toBe("Active now");
+    // Another year's date says the year.
+    expect(shortDate(at("2025-11-03T12:00:00Z"), today, locale)).toBe("November 3, 2025");
+    expect(shortDate(at("2026-11-03T12:00:00Z"), today, "en-GB")).toBe("3 November");
+  });
+
   it("count the chats while some are left, on either side", () => {
     const device = fakeLinkedDevice("a");
     expect(chatProgress(device, [{ slotIdHex: "a", onNewDevice: false, total: 5, remaining: 2 }], t)).toBe(
@@ -227,6 +248,15 @@ describe("sign-ins", () => {
     expect(signInDetail(appeared, t, now, locale)).toBe("peoples.chat · appeared 1 hour ago");
     const before = fakeSignIn("a", { client: "", beforeThisDevice: true, lastSeenAt: 1_700_000_000 - 86_400 * 2, signedIn: false });
     expect(signInDetail(before, t, now, locale)).toBe("last seen 2 days ago · signed out");
+  });
+
+  // #974: only these become the yellow "Was this you?" card; the rest are under Advanced.
+  it("ask “Was this you?” when new and unanswered", () => {
+    expect(isNewSignIn(fakeSignIn("a"))).toBe(true);
+    expect(isNewSignIn(fakeSignIn("a", { beforeThisDevice: true }))).toBe(false);
+    expect(isNewSignIn(fakeSignIn("a", { state: "notNow" }))).toBe(false);
+    expect(isNewSignIn(fakeSignIn("a", { state: "linkedElsewhere" }))).toBe(false);
+    expect(isNewSignIn(fakeSignIn("a", { state: "rejectedElsewhere" }))).toBe(false);
   });
 
   it("are only dismissed when another device answered", () => {

@@ -45,6 +45,15 @@ async function openDevices(page: Page, testInfo: TestInfo, search = "") {
   await expect(page.getByTestId("page-devices")).toBeVisible();
 }
 
+/** Opens the Advanced page of Linked devices. */
+async function openAdvanced(page: Page) {
+  await page.getByTestId("open-devices-advanced").click();
+  await expect(page.getByTestId("devices-advanced")).toBeVisible();
+}
+
+const shot974 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/974/${name}-${project.name}.png`, animations: "disabled" });
+
 /** Changes the account's link snapshot as MDK would, and says so. */
 async function setSnapshot(page: Page, change: object, account: "self" | "bo" = "self") {
   await page.evaluate(
@@ -74,46 +83,84 @@ test.describe("the list", () => {
     await expect(row.locator(".ui-row-label")).toHaveCSS("font-weight", "500");
     await expect(row.locator(".ui-row-label")).toHaveCSS("font-size", "16px");
     await expect(row.locator(".device-detail").first()).toHaveCSS("font-size", "13.5px");
-    await expect(page.getByTestId("chat-counts")).toHaveCSS("font-size", "13.5px");
     await fits(page);
     await page.screenshot({ path: `evidence/930/devices-${testInfo.project.name}.png`, animations: "disabled" });
+    await openAdvanced(page);
+    await expect(page.getByTestId("chat-counts")).toHaveCSS("font-size", "13.5px");
   });
 
-  test("shows this device, the others, sign-ins and the ways to link", async ({ page }, testInfo) => {
-    await openDevices(page, testInfo, "devices&signins&counts&progress");
-    const devices = page.getByTestId("devices");
+  // #974, board 1.9.1: "Linked devices", one list with linked date and last active, one "Link a new device".
+  test("is m-devices: the title, one row per device, one button and an Advanced row", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "devices&progress");
+    const pageDevices = page.getByTestId("page-devices");
+    await expect(page.getByRole("heading", { name: "Linked devices", exact: true })).toBeVisible();
+    await expect(page.getByTestId("settings-devices")).toContainText("Linked devices");
+    const list = page.getByTestId("your-devices");
+    await expect(list.getByRole("heading")).toHaveText("Your devices");
+    // This device first, then the others.
+    await expect(list.locator(".ui-row")).toHaveCount(4);
+    await expect(list.locator(".ui-row").first()).toHaveAttribute("data-testid", "this-device");
     await expect(page.getByTestId("this-device")).toContainText("Phone");
-    await expect(page.getByTestId("this-device")).toContainText("iOS · peoples.chat · Active now");
+    await expect(page.getByTestId("this-device").locator(".device-detail")).toHaveText("Active now");
     const rows = page.getByTestId("device-row");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText("MacBook");
-    await expect(rows.nth(0)).toContainText("Last active 3 hours ago");
+    await expect(rows.nth(0).locator(".device-detail").first()).toHaveText("Linked February 1, active today");
     await expect(rows.nth(0)).toContainText("Adding to chats: 7 of 12");
     // Nobody named it: it reads as what it runs.
     await expect(rows.nth(1)).toContainText("Linux · peoples.chat");
+    await expect(rows.nth(1).locator(".device-detail").first()).toHaveText("Linked January 11, active yesterday");
+    await expect(rows.nth(2).locator(".device-detail").first()).toHaveText("Linked August 14, 2025, active last month");
     await expect(rows.nth(2)).toContainText("Inactive");
-    await expect(page.getByTestId("chat-counts")).toHaveText(
+    // One button, as the board's footer; the other way to link, sign-ins and the counts are under Advanced.
+    await expect(pageDevices.getByRole("button", { name: "Link a new device" })).toHaveCount(1);
+    await expect(page.getByTestId("link-this-device")).toHaveCount(0);
+    await expect(page.getByTestId("sign-ins")).toHaveCount(0);
+    await expect(page.getByTestId("chat-counts")).toHaveCount(0);
+    await expect(page.getByTestId("open-devices-advanced")).toHaveText("Advanced");
+    await expect(pageDevices).not.toContainText("Use “Add a new device”");
+    await fits(page);
+    await shot974(page, "linked-devices", testInfo);
+
+    await page.getByTestId("add-device").click();
+    await expect(page.getByTestId("add-device-sheet")).toContainText("Link a new device");
+  });
+
+  test("puts linking this device, earlier sign-ins and the chat counts under Advanced", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "devices&signins&counts");
+    await openAdvanced(page);
+    const advanced = page.getByTestId("devices-advanced");
+    await expect(advanced.getByRole("heading", { name: "Advanced" })).toBeFocused();
+    await expect(page.getByTestId("your-devices")).toHaveCount(0);
+    // The new sign-in is the card on the page; only the earlier one is listed here.
+    await expect(advanced.getByTestId("sign-ins").getByRole("heading")).toHaveText("Earlier sign-ins");
+    await expect(advanced.getByTestId("sign-in")).toHaveCount(1);
+    await expect(advanced.getByTestId("sign-in")).toContainText("Signed in before this device");
+    await expect(advanced.getByTestId("sign-in")).toContainText("last seen 3 days ago · signed out");
+    await expect(advanced.getByTestId("check-sign-ins")).toBeVisible();
+    // Linked: no fresh start.
+    await expect(advanced.getByTestId("start-fresh")).toHaveCount(0);
+    await expect(advanced.getByTestId("chat-counts")).toHaveText(
       "2 chats can’t add your other devices.\n1 chat still includes a device you removed. A chat admin can remove it.",
     );
-    await expect(page.getByTestId("sign-in")).toHaveCount(2);
-    await expect(page.getByTestId("sign-in").first()).toContainText("New sign-in");
-    await expect(page.getByTestId("sign-in").first()).toContainText("peoples.chat on Android · appeared 2 hours ago");
-    await expect(page.getByTestId("sign-in").nth(1)).toContainText("Signed in before this device");
-    await expect(page.getByTestId("sign-in").nth(1)).toContainText("last seen 3 days ago · signed out");
-    // Linked: no fresh start.
-    await expect(page.getByTestId("start-fresh")).toHaveCount(0);
-    await expect(devices).toContainText(
+    await expect(advanced.getByTestId("link-this-device")).toHaveText("Link to another device");
+    await expect(advanced).toContainText(
       "This device is already linked to other devices. Linking it to another device moves it to that device’s list.",
     );
     await fits(page);
-    await shot(page, "devices", testInfo);
-    await page.getByTestId("link-section").scrollIntoViewIfNeeded();
-    await shot(page, "devices-signins", testInfo);
+    await shot974(page, "advanced", testInfo);
+
+    await page.getByTestId("subpage-back").click();
+    await expect(page.getByTestId("your-devices")).toBeVisible();
+    await expect(page.getByTestId("devices-advanced")).toHaveCount(0);
   });
 
   test("when this device is not linked, offers a fresh start for earlier sign-ins", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins");
-    await expect(page.getByTestId("not-linked")).toHaveText("This device isn’t linked to any other devices.");
+    await expect(page.getByTestId("not-linked")).toContainText("This device isn’t linked to any other devices.");
+    // The new sign-in is the card on the page; the earlier one, from before this device, is under Advanced.
+    await expect(page.getByTestId("new-sign-in")).toHaveCount(1);
+    await openAdvanced(page);
     await expect(page.getByTestId("start-fresh")).toBeVisible();
     await fits(page);
     await shot(page, "not-linked", testInfo);
@@ -124,36 +171,43 @@ test.describe("the list", () => {
     await expect(confirm).toContainText("You can still link this device to one of them later.");
     await shot(page, "start-fresh-question", testInfo);
     await confirm.getByTestId("confirm").click();
+    await expect(page.getByTestId("start-fresh")).toHaveCount(0);
+    expect(await calls(page, "startFresh")).toHaveLength(1);
+    await page.getByTestId("subpage-back").click();
     await expect(page.getByTestId("started-fresh")).toHaveText(
       "This device started fresh. Only chats you’re invited to from now on appear here.",
     );
-    await expect(page.getByTestId("start-fresh")).toHaveCount(0);
-    expect(await calls(page, "startFresh")).toHaveLength(1);
   });
 
   test("with nothing at all says so", async ({ page }, testInfo) => {
     await openDevices(page, testInfo);
     await expect(page.getByTestId("not-linked")).toBeVisible();
-    await expect(page.getByTestId("no-sign-ins")).toHaveText("No sign-ins to review.");
+    await expect(page.getByTestId("new-sign-in")).toHaveCount(0);
     await fits(page);
     await shot(page, "empty", testInfo);
+    await shot974(page, "linked-devices-empty", testInfo);
+    await openAdvanced(page);
+    await expect(page.getByTestId("no-sign-ins")).toHaveText("No earlier sign-ins.");
   });
 
   test("loads, and says when it could not", async ({ page }, testInfo) => {
     await goto(page, "hold=linkedDevices&hold=unrecognizedSignIns");
     await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
     await page.getByTestId("settings-devices").click();
-    await expect(page.getByTestId("devices").getByTestId("loading-state")).toHaveCount(2);
+    await expect(page.getByTestId("devices").getByTestId("loading-state")).toHaveCount(1);
     await shot(page, "loading", testInfo);
+    await openAdvanced(page);
+    await expect(page.getByTestId("sign-ins").getByTestId("loading-state")).toHaveCount(1);
 
     await goto(page, "fail=linkedDevices:RuntimeBusy&fail=unrecognizedSignIns:RuntimeBusy");
     await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
     await page.getByTestId("settings-devices").click();
     await expect(page.getByTestId("devices-failed")).toBeVisible();
-    await expect(page.getByTestId("sign-ins-failed")).toBeVisible();
     await expect(page.getByTestId("devices-retry")).toHaveText("Try again");
     await fits(page);
     await shot(page, "failed", testInfo);
+    await openAdvanced(page);
+    await expect(page.getByTestId("sign-ins-failed")).toBeVisible();
   });
 
   test("warns: someone else has the key, out of sync, key not refreshed", async ({ page }, testInfo) => {
@@ -289,7 +343,7 @@ test.describe("a request to link, on the device that is signed in", () => {
     await page.getByTestId("approve-link").getByTestId("mismatch").click();
     const alert = page.getByTestId("mismatch-alert");
     await expect(alert).toContainText("Device not linked");
-    await expect(alert).toContainText("Review sign-ins in Settings → Devices.");
+    await expect(alert).toContainText("Review sign-ins in Settings → Linked devices.");
     await shot(page, "approve-mismatch", testInfo);
     await alert.getByTestId("cancel").click();
     await expect(page.getByTestId("approve-link")).toHaveCount(0);
@@ -324,6 +378,7 @@ test.describe("a request to link, on the device that is signed in", () => {
 test.describe("linking this device", () => {
   test("asks, compares the emoji, and is linked", async ({ page }, testInfo) => {
     await openDevices(page, testInfo);
+    await openAdvanced(page);
     await page.getByTestId("link-this-device").click();
     const sheet = page.getByTestId("new-device-link");
     await expect(sheet.getByTestId("device-status")).toContainText("Link to another device");
@@ -356,11 +411,13 @@ test.describe("linking this device", () => {
     await expect(sheet.getByTestId("name-saved")).toHaveText("Name saved");
     await shot(page, "link-linked", testInfo);
     await sheet.getByTestId("link-done").click();
+    await page.getByTestId("subpage-back").click();
     await expect(page.getByTestId("this-device")).toContainText("Desk");
   });
 
   test("that differs ends, warns, and can start again", async ({ page }, testInfo) => {
     await openDevices(page, testInfo);
+    await openAdvanced(page);
     await page.getByTestId("link-this-device").click();
     const sheet = page.getByTestId("new-device-link");
     await sheet.getByTestId("start-linking").click();
@@ -375,12 +432,14 @@ test.describe("linking this device", () => {
 
   test("goes on in the chat list's banner when its sheet is closed", async ({ page }, testInfo) => {
     await openDevices(page, testInfo);
+    await openAdvanced(page);
     await page.getByTestId("link-this-device").click();
     await page.getByTestId("start-linking").click();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("link-this-device")).toHaveText("Linking in progress…");
     if (isDesktop(testInfo)) await page.getByTestId("rail-chats").click();
     else {
+      await page.getByTestId("subpage-back").click();
       await page.getByTestId("main").getByTestId("back").click();
       await page.getByTestId("list").getByTestId("back").click();
     }
@@ -397,6 +456,7 @@ test.describe("linking this device", () => {
     await page.evaluate(() =>
       window.fake.fail("startDeviceLink", { code: "Runtime", details: "device group refused: too_many_devices" }),
     );
+    await openAdvanced(page);
     await page.getByTestId("link-this-device").click();
     await page.getByTestId("start-linking").click();
     await expect(page.getByTestId("device-error")).toHaveText(
@@ -411,7 +471,7 @@ test.describe("adding a device", () => {
     await openDevices(page, testInfo, "devices");
     await page.getByTestId("add-device").click();
     const sheet = page.getByTestId("add-device-sheet");
-    await expect(sheet).toContainText("There, open Settings → Devices and tap “Link to another device”.");
+    await expect(sheet).toContainText("There, open Settings → Linked devices → Advanced and tap “Link to another device”.");
     await expect(sheet.getByTestId("waiting-request")).toHaveText("Waiting for a request…");
     await fits(page);
     await shot(page, "add-device", testInfo);
@@ -422,14 +482,63 @@ test.describe("adding a device", () => {
 });
 
 test.describe("sign-ins", () => {
-  test("are answered from their menu; This Wasn't Me asks first", async ({ page }, testInfo) => {
+  // #974, board 1.9.1: a new sign-in is the yellow card, "Yes, it was me" / "No, it wasn't me".
+  test("a new one is the yellow card of m-devices", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins&devices");
+    const card = page.getByTestId("new-sign-in");
+    await expect(card).toHaveCount(1);
+    await expect(card).toHaveAccessibleName("New sign-in on March 2");
+    await expect(card).toContainText("A device signed in with your account key. Was this you?");
+    await expect(card).toContainText("peoples.chat on Android");
+    await expect(card.getByRole("button")).toHaveText(["Yes, it was me", "No, it wasn’t me"]);
+    await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(51, 42, 20)" : "rgb(246, 235, 204)");
+    // Above the list, as on the board.
+    const cardBox = await card.boundingBox();
+    const listBox = await page.getByTestId("your-devices").boundingBox();
+    expect((cardBox?.y ?? 0) < (listBox?.y ?? 0)).toBe(true);
+    await fits(page);
+    await shot974(page, "new-sign-in", testInfo);
+
+    // Yes: MDK links from the new device's side, so it says how and waits for that request.
+    await card.getByTestId("it-was-me").click();
+    await expect(page.getByTestId("add-device-sheet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("add-device-sheet")).toHaveCount(0);
+    expect(await calls(page, "answerSignIn")).toEqual([]);
+  });
+
+  test("No, it wasn't me asks first, rejects it and warns; the device stays", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "signins&devices");
+    await page.getByTestId("new-sign-in").getByTestId("it-was-not-me").click();
+    const confirm = page.getByTestId("device-confirm");
+    await expect(confirm).toContainText("Mark sign-in as not you?");
+    await shot974(page, "not-me-question", testInfo);
+    // Cancel leaves it.
+    await confirm.getByTestId("cancel").click();
+    await expect(page.getByTestId("new-sign-in")).toHaveCount(1);
+    expect(await calls(page, "answerSignIn")).toEqual([]);
+
+    await page.getByTestId("new-sign-in").getByTestId("it-was-not-me").click();
+    await page.getByTestId("device-confirm").getByTestId("confirm").click();
+    await expect.poll(async () => (await calls(page, "answerSignIn")).map((call) => call.slice(1))).toEqual([
+      ["7".repeat(64), "reject"],
+    ]);
+    await expect(page.getByTestId("new-sign-in")).toHaveCount(0);
+    await expect(page.getByTestId("compromise")).toBeVisible();
+    // Rejecting removes nothing: the devices are as they were.
+    await expect(page.getByTestId("device-row")).toHaveCount(3);
+    expect(await calls(page, "removeLinkedDevice")).toEqual([]);
+  });
+
+  test("earlier ones are answered from their menu under Advanced; This Wasn't Me asks first", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "signins&devices");
+    await openAdvanced(page);
     const first = page.getByTestId("sign-in").first();
     await first.getByTestId("sign-in-actions").click();
     await expect(page.getByRole("menuitem")).toHaveText(["Link this device…", "Not now", "This wasn’t me"]);
     await shot(page, "sign-in-menu", testInfo);
     await page.getByRole("menuitem", { name: "Not now" }).click();
-    await expect.poll(async () => (await calls(page, "answerSignIn"))[0]?.slice(1)).toEqual(["7".repeat(64), "notNow"]);
+    await expect.poll(async () => (await calls(page, "answerSignIn"))[0]?.slice(1)).toEqual(["8".repeat(64), "notNow"]);
 
     await page.getByTestId("sign-in").first().getByTestId("sign-in-actions").click();
     // Not now was answered: it is no longer offered.
@@ -438,12 +547,14 @@ test.describe("sign-ins", () => {
     const confirm = page.getByTestId("device-confirm");
     await expect(confirm).toContainText("Mark sign-in as not you?");
     await confirm.getByTestId("confirm").click();
-    await expect(page.getByTestId("sign-in")).toHaveCount(1);
+    await expect(page.getByTestId("sign-in")).toHaveCount(0);
+    await page.getByTestId("subpage-back").click();
     await expect(page.getByTestId("compromise")).toBeVisible();
   });
 
   test("Check now looks again", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins");
+    await openAdvanced(page);
     await page.getByTestId("check-sign-ins").click();
     await expect.poll(() => calls(page, "checkSignIns")).toHaveLength(1);
   });

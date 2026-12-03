@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/LinkedDevicesView.swift. Layout: m-devices
-// Settings → Devices: this profile's devices, the requests to link that wait here, the sign-ins this device does not know,
-// and repairing the device group.
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/LinkedDevicesView.swift. Layout: m-devices (1.9.1)
+// Settings → Linked devices: this profile's devices with when each was linked and last active, a new sign-in as the
+// yellow "Was this you?" card, the requests to link that wait here, and one "Link a new device" button. Linking this device
+// to another, the earlier sign-ins and the chat counts are behind an Advanced row, as the revised board asks.
 import { useState } from "react";
 import { useSession } from "../../app/context";
 import type { LinkedDevice, UnrecognizedSignIn } from "../../backend/backend";
@@ -10,6 +11,7 @@ import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
 import { Avatar, Button, ConfirmDialog, Icon, InfoCard, ListRow, LoadingState, Menu, SectionHeading } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
+import { Subpage } from "../settings/system/Subpage";
 import { DeviceDetailSheet } from "./DeviceDetailSheet";
 import { RunError, useRun } from "./LinkParts";
 import {
@@ -20,13 +22,14 @@ import {
   deviceIcon,
   deviceName,
   deviceStatus,
-  detailClientLine,
   isInProgress,
-  lastActive,
+  isNewSignIn,
+  linkedLine,
   moveSiblings,
   moveTitle,
   offersStartFresh,
   promptSummary,
+  shortDate,
   siblingMessage,
   signInDetail,
   signInTitle,
@@ -53,39 +56,64 @@ export function DevicesPage() {
   const { busy, error, run } = useRun();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [advanced, setAdvanced] = useState(false);
 
   if (state.scope === null) return <LoadingState />;
+  const acting = { state, links, busy, run, onConfirm: setConfirmation };
   return (
     <div className="devices" data-testid="devices">
-      {state.compromiseWarning.length > 0 && <Compromise state={state} busy={busy} run={run} links={links} />}
-      {stalledOf(state) && (
-        <section className="device-card" data-testid="stalled">
-          <InfoCard icon="info" tone="warning" title={t("devices.stalled")}>
-            {t("devices.stalled-message")}
-          </InfoCard>
-          <Button
-            size="standard"
-            emphasis="secondary"
-            disabled={busy !== null}
-            data-testid="reset-repair"
-            onClick={() => setConfirmation({ type: "reset" })}
-          >
-            {t("devices.reset-and-link")}
-          </Button>
-        </section>
-      )}
-      <Requests state={state} links={links} />
-      <OtherProfiles state={state} links={links} />
-      <Devices state={state} links={links} onOpen={setOpen} />
-      <LinkSection state={state} links={links} />
-      {state.snapshot && state.snapshot.moves.length > 0 && <Moves state={state} busy={busy} run={run} links={links} />}
-      <SignIns state={state} busy={busy} run={run} links={links} onConfirm={setConfirmation} />
-      {state.keyPackageRefreshOverdue && (
-        <div className="device-card" data-testid="key-package-overdue">
-          <InfoCard icon="info" tone="warning">
-            {t("devices.key-package-overdue")}
-          </InfoCard>
-        </div>
+      {advanced ? (
+        <Subpage title={t("devices.advanced")} onBack={() => setAdvanced(false)} data-testid="devices-advanced">
+          <SignIns {...acting} />
+          <ChatCounts state={state} />
+          <LinkSection state={state} links={links} />
+        </Subpage>
+      ) : (
+        <>
+          {state.compromiseWarning.length > 0 && <Compromise {...acting} />}
+          {stalledOf(state) && (
+            <section className="device-card" data-testid="stalled">
+              <InfoCard icon="info" tone="warning" title={t("devices.stalled")}>
+                {t("devices.stalled-message")}
+              </InfoCard>
+              <Button
+                size="standard"
+                emphasis="secondary"
+                disabled={busy !== null}
+                data-testid="reset-repair"
+                onClick={() => setConfirmation({ type: "reset" })}
+              >
+                {t("devices.reset-and-link")}
+              </Button>
+            </section>
+          )}
+          {(state.signIns ?? []).filter(isNewSignIn).map((signIn) => (
+            <NewSignInCard key={signIn.slotIdHex} signIn={signIn} {...acting} />
+          ))}
+          <Requests state={state} links={links} />
+          <OtherProfiles state={state} links={links} />
+          <Devices state={state} links={links} onOpen={setOpen} />
+          {state.snapshot && state.snapshot.moves.length > 0 && <Moves {...acting} />}
+          {state.keyPackageRefreshOverdue && (
+            <div className="device-card" data-testid="key-package-overdue">
+              <InfoCard icon="info" tone="warning">
+                {t("devices.key-package-overdue")}
+              </InfoCard>
+            </div>
+          )}
+          <ListRow
+            icon="sliders"
+            label={t("devices.advanced")}
+            chevron
+            data-testid="open-devices-advanced"
+            onClick={() => setAdvanced(true)}
+          />
+          <div className="device-footer">
+            <Button icon="plus" data-testid="add-device" onClick={() => links.present({ type: "addDevice" })}>
+              {t("devices.add-device")}
+            </Button>
+          </div>
+        </>
       )}
       <RunError error={error} />
       {open !== null && <DeviceDetailSheet slotIdHex={open} onClose={() => setOpen(null)} />}
@@ -138,6 +166,7 @@ interface Part {
 interface Acting extends Part {
   busy: string | null;
   run: (key: string, action: () => Promise<unknown>) => void;
+  onConfirm: (confirmation: Confirmation) => void;
 }
 
 function Compromise({ state, links, busy, run }: Acting) {
@@ -162,6 +191,50 @@ function Compromise({ state, links, busy, run }: Acting) {
       >
         {t("devices.dismiss")}
       </Button>
+    </section>
+  );
+}
+
+/**
+ * m-devices' yellow card. MDK links only from the new device's side, so "Yes, it was me" says how and waits for its
+ * request, as White Noise's "Link This Device…"; "No, it wasn't me" rejects it, which cannot remove the device.
+ */
+function NewSignInCard({ signIn, links, busy, onConfirm }: Acting & { signIn: UnrecognizedSignIn }) {
+  const t = useT();
+  const { locale } = useLanguage();
+  const titleId = `new-sign-in-${signIn.slotIdHex}`;
+  const client = signIn.client.trim();
+  return (
+    <section className="device-sign-in-card" aria-labelledby={titleId} data-testid="new-sign-in">
+      <div className="device-sign-in-card-head">
+        <Icon name="shield" size={22} />
+        <p id={titleId} className="device-sign-in-card-title">
+          {t("devices.new-sign-in-on", { date: shortDate(signIn.appearedAt, now(), locale) })}
+        </p>
+      </div>
+      <p className="device-sign-in-card-message">
+        {t("devices.new-sign-in-message")}
+        {client !== "" && <span className="device-sign-in-card-client">{client}</span>}
+      </p>
+      <div className="device-sign-in-card-actions">
+        <Button
+          size="standard"
+          emphasis="secondary"
+          data-testid="it-was-me"
+          onClick={() => links.present({ type: "addDevice" })}
+        >
+          {t("devices.it-was-me")}
+        </Button>
+        <Button
+          size="standard"
+          emphasis="danger"
+          disabled={busy !== null}
+          data-testid="it-was-not-me"
+          onClick={() => onConfirm({ type: "reject", signIn })}
+        >
+          {t("devices.it-was-not-me")}
+        </Button>
+      </div>
     </section>
   );
 }
@@ -224,8 +297,10 @@ function OtherProfiles({ state, links }: Part) {
   );
 }
 
+/** m-devices' "Your devices": this one first, then the others, one row each. */
 function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) => void }) {
   const t = useT();
+  const heading = <SectionHeading id="your-devices">{t("devices.your-devices")}</SectionHeading>;
   if (state.devicesError !== null) {
     return (
       <section className="device-card" data-testid="devices-failed">
@@ -239,7 +314,8 @@ function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) 
   if (state.devices === null) return <LoadingState />;
   if (!hasDeviceGroup(state)) {
     return (
-      <section data-testid="not-linked">
+      <section aria-labelledby="your-devices" data-testid="not-linked">
+        {heading}
         <div className="device-row">
           <Icon name="smartphone" size={22} />
           <span className="device-row-text device-muted">{t("devices.not-linked")}</span>
@@ -253,32 +329,14 @@ function Devices({ state, links, onOpen }: Part & { onOpen: (slotIdHex: string) 
     );
   }
   const me = thisDevice(state);
-  const others = otherDevices(state);
-  const counts = chatCounts(state.chatsClosedToLinkedDevices, state.leftoverChats, t);
   return (
-    <>
-      {me && (
-        <section aria-labelledby="this-device">
-          <SectionHeading id="this-device">{t("devices.this-device-section")}</SectionHeading>
-          <DeviceRow device={me} state={state} onOpen={onOpen} />
-        </section>
-      )}
-      <section aria-labelledby="other-devices" data-testid="other-devices">
-        <SectionHeading id="other-devices">{t("devices.other-devices")}</SectionHeading>
-        {others.length === 0 ? (
-          <p className="device-footnote" data-testid="no-other-devices">
-            {t("devices.no-other-devices")}
-          </p>
-        ) : (
-          others.map((device) => <DeviceRow key={device.slotIdHex} device={device} state={state} onOpen={onOpen} />)
-        )}
-        {counts.length > 0 && (
-          <p className="device-footnote" data-testid="chat-counts">
-            {counts.join("\n")}
-          </p>
-        )}
-      </section>
-    </>
+    <section aria-labelledby="your-devices" data-testid="your-devices">
+      {heading}
+      {me && <DeviceRow device={me} state={state} onOpen={onOpen} />}
+      {otherDevices(state).map((device) => (
+        <DeviceRow key={device.slotIdHex} device={device} state={state} onOpen={onOpen} />
+      ))}
+    </section>
   );
 }
 
@@ -293,7 +351,6 @@ function DeviceRow({
 }) {
   const t = useT();
   const { locale } = useLanguage();
-  const details = [detailClientLine(device), lastActive(device, t, now(), locale)].filter((line) => line !== null);
   const status = deviceStatus(device, t);
   const progress = chatProgress(device, state.snapshot?.chatProgress ?? [], t);
   return (
@@ -302,7 +359,7 @@ function DeviceRow({
       label={deviceName(device, t)}
       subtitle={
         <>
-          {details.length > 0 && <span className="device-detail">{details.join(" · ")}</span>}
+          <span className="device-detail">{linkedLine(device, t, now(), locale)}</span>
           {status && <span className="device-status-line">{status}</span>}
           {progress && <span className="device-detail device-progress">{progress}</span>}
         </>
@@ -314,16 +371,30 @@ function DeviceRow({
   );
 }
 
+/** The chats that take no other device, and that still hold a removed one: under Advanced, only when there are some. */
+function ChatCounts({ state }: { state: DeviceLinksState }) {
+  const t = useT();
+  const counts = chatCounts(state.chatsClosedToLinkedDevices, state.leftoverChats, t);
+  if (counts.length === 0) return null;
+  return (
+    <section aria-labelledby="device-chats">
+      <SectionHeading id="device-chats">{t("devices.chats")}</SectionHeading>
+      <p className="device-footnote" data-testid="chat-counts">
+        {counts.join("\n")}
+      </p>
+    </section>
+  );
+}
+
+/** White Noise's "Link to Another Device", for the new device's side, under Advanced. */
 function LinkSection({ state, links }: Part) {
   const t = useT();
   const linking = isInProgress(stepOf(state));
   return (
     <section className="device-link-section" data-testid="link-section">
       <div className="device-actions">
-        <Button icon="plus" data-testid="add-device" onClick={() => links.present({ type: "addDevice" })}>
-          {t("devices.add-device")}
-        </Button>
         <Button
+          size="standard"
           emphasis="secondary"
           icon={linking ? "clock" : "link"}
           data-testid="link-this-device"
@@ -374,13 +445,15 @@ function Moves({ state, links, busy, run }: Acting) {
   );
 }
 
-function SignIns({ state, links, busy, run, onConfirm }: Acting & { onConfirm: (confirmation: Confirmation) => void }) {
+/** The sign-ins that are not a "Was this you?" card: earlier ones, put off, or answered on another device. */
+function SignIns({ state, links, busy, run, onConfirm }: Acting) {
   const t = useT();
-  const signIns = state.signIns ?? [];
+  const all = state.signIns ?? [];
+  const signIns = all.filter((signIn) => !isNewSignIn(signIn));
   return (
     <section aria-labelledby="sign-ins" data-testid="sign-ins">
-      <SectionHeading id="sign-ins">{t("devices.sign-ins")}</SectionHeading>
-      {state.signInsError !== null && signIns.length === 0 ? (
+      <SectionHeading id="sign-ins">{t("devices.earlier-sign-ins")}</SectionHeading>
+      {state.signInsError !== null && all.length === 0 ? (
         <p className="device-error" role="alert" data-testid="sign-ins-failed">
           <Icon name="info" size={20} />
           <span>{userFacingError(state.signInsError)}</span>
@@ -390,7 +463,7 @@ function SignIns({ state, links, busy, run, onConfirm }: Acting & { onConfirm: (
       ) : (
         signIns.length === 0 && (
           <p className="device-footnote" data-testid="no-sign-ins">
-            {t("devices.no-sign-ins")}
+            {t("devices.no-earlier-sign-ins")}
           </p>
         )
       )}
@@ -398,7 +471,7 @@ function SignIns({ state, links, busy, run, onConfirm }: Acting & { onConfirm: (
         <SignInRow key={signIn.slotIdHex} signIn={signIn} links={links} busy={busy} run={run} onConfirm={onConfirm} />
       ))}
       <div className="device-actions device-actions-row">
-        {offersStartFresh(signIns, hasDeviceGroup(state), state.startedFresh) && (
+        {offersStartFresh(all, hasDeviceGroup(state), state.startedFresh) && (
           <Button
             size="standard"
             emphasis="secondary"

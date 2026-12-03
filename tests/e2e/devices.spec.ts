@@ -32,6 +32,8 @@ test("a second device of one account: linked with the code, then both have the c
       await offer.getByTestId("confirm").click();
     } else {
       await openSettings(laptop, "devices");
+      // Linking this device is under Advanced (#974, board 1.9.1).
+      await laptop.page.getByTestId("open-devices-advanced").click();
       await laptop.page.getByTestId("link-this-device").click();
       await laptop.page.getByTestId("new-device-link").getByTestId("start-linking").click();
     }
@@ -62,6 +64,8 @@ test("a second device of one account: linked with the code, then both have the c
     await expect(alice.page.getByTestId("device-row")).toHaveCount(1);
     await expect(alice.page.getByTestId("device-row")).toContainText("Laptop");
     await openSettings(laptop, "devices");
+    const back = laptop.page.getByTestId("subpage-back");
+    if (await back.isVisible()) await back.click();
     await expect(laptop.page.getByTestId("this-device")).toContainText("Laptop");
     await expect(laptop.page.getByTestId("device-row")).toHaveCount(1);
     await alice.shot("devices-4-list");
