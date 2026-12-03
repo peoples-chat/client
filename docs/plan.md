@@ -205,7 +205,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing; not now
 - [x] **#1025** Radio: spike: the radio format on MDK v0.19.0
   <br>rust-core, M; needs nothing; priority 24
-- [ ] **#1026** Radio: radio transport, mock mesh and fake radio
+- [x] **#1026** Radio: radio transport, mock mesh and fake radio
   <br>rust-core, M; needs #1025; priority 25
 - [ ] **#1027** Radio: packet format, radio store and inbox
   <br>rust-core, M; needs #1026; priority 26

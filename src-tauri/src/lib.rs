@@ -37,6 +37,8 @@ pub mod people;
 pub mod plugins;
 pub mod polls;
 pub mod push;
+// The radio fallback's transport: no command or screen uses it yet (docs/radio.md).
+pub mod radio;
 pub mod runtime;
 pub mod safety;
 pub mod scope;

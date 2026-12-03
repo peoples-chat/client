@@ -1,0 +1,16 @@
+# A fake MeshCore companion radio over TCP, for the back end's tests without hardware (docs/radio.md). Only
+# src-tauri's dev-dependencies use it: nothing of it is in the app. Adapted from the earlier client (origin/main).
+[package]
+name = "peoples-chat-fake-radio"
+description = "A fake MeshCore companion radio over TCP, for tests without hardware"
+version = "0.1.0"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+
+# Every one of these is already in src-tauri's lockfile, at these versions.
+[dependencies]
+hex = "0.4"
+rand = "0.8"
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }

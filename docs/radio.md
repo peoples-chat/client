@@ -89,3 +89,103 @@ are laid over MDK's rows by id.
 
 The packet, the store and the inbox are P14; the records in the chat's state P15; reach, sending and confirmation P16;
 the merge into the window and the chat list P17.
+
+## The transport (#1026)
+
+`src-tauri/src/radio/`, carried over from the earlier client (`core/src/radio/{mod,meshcore,mock,ports}.rs`) with its
+behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) and sending (#1029) will.
+
+`Radio` (`radio/mod.rs`), one implementation per mesh, held as `Arc<dyn Radio>` (`async-trait`):
+
+| Method | What it does |
+| --- | --- |
+| `mesh()` | Which mesh the radio runs |
+| `info()` | Public key, name, LoRa settings (frequency, bandwidth, spreading factor, coding rate, power), firmware and model |
+| `contacts()` | The contacts the radio holds: public key, name, kind (person, repeater, room, sensor), when last heard, whether a route is known |
+| `set_contact(key, name)` | Adds a person's radio to the radio's contacts, without a route, or renames one it holds and keeps its route |
+| `remove_contact(key)` | Takes a contact off the radio, if it holds it |
+| `send_text(to, text)` | Sends text to a contact. Returns the code the delivery confirmation will carry, and how long it may take |
+| `events()` | Text received, delivered, contact heard, disconnected. Messages that waited on the radio go to the first listener |
+| `disconnect()` | Ends the link |
+
+- **Keys** are hex strings. **Text** is at most 160 bytes of UTF-8 without a NUL (`MAX_TEXT_BYTES`); `send_text`
+  refuses anything else before it reaches the radio. The packet's 96 bytes (P14) are a limit above this one.
+- **A contact's name** is cut to 31 bytes between two characters, without control characters (`contact_name`).
+- **Nothing writes a setting.** The app reads firmware, frequency, preset and power, and writes only contacts.
+
+**Implementations:**
+
+- **`MeshCoreRadio`** (`radio/meshcore.rs`), over `meshcore-rs`:
+  - `connect_serial(port)` (computers) over USB serial at 115,200 baud. A radio that doesn't answer its greeting, or
+    that is dropped, lets go of the port, so that it can be opened again.
+  - `connect_tcp(host, port)` (computers) over TCP, for the radio lab's Bluetooth bridge and the fake radios; it
+    watches the link from the start.
+  - `over(commands, dispatcher)` over meshcore-rs's command handler and event dispatcher: for a link the app runs
+    itself, such as Bluetooth on phones (P21), and for tests.
+  - `watch_link(every)`: a link that ends silently (Bluetooth) is checked by asking for the battery level (command
+    20), which changes nothing and sends nothing on the air. Two checks in a row without an answer count as a lost
+    link, and `Disconnected` follows. `connect_tcp` checks every 10 seconds.
+  - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting.
+- **`MockMesh` and `MockRadio`** (`radio/mock.rs`): radios on a mesh in memory, for tests and for interface work
+  without hardware. They hold each other as contacts, hear each other, confirm delivery, can be taken out of range, and
+  a mock radio can say it runs Meshtastic. `MockPorts` plugs them into mock USB ports; a port with another device on
+  it times out, and unplugging drops the link.
+- **`RadioPorts`** (`radio/ports.rs`): `SerialPorts` lists the computer's USB serial ports (a Mac's `cu.` twin of each
+  `tty.` port only; Linux ports without udev by their names; Bluetooth ports and consoles left out) and opens a
+  `MeshCoreRadio` on one. Phones have none.
+
+### meshcore-rs
+
+- **0.2.0, pinned exactly**, MIT, a port of MeshCore's Python client. On computers with its `serial` and `tcp`
+  features; on phones with none (the protocol code only: the link comes through `over`).
+- **Its licences.** All MIT, Apache or BSD, except `serialport` (MPL-2.0), which comes with USB serial, and
+  `unescaper` (MIT OR GPL-3.0-only, taken as MIT), which `serialport` uses on some systems. MPL-2.0 applies per file: our code keeps its licence, and changes to
+  `serialport`'s own files would have to stay open. `tokio-serial` (MIT), which meshcore-rs uses too, lists the ports.
+- **What the adapter works around,** from the earlier client's notes:
+  - The radio's errors mostly arrive as timeouts. The adapter checks the text and that the radio holds the contact
+    before it sends, and that it holds a contact before it removes one. A full radio's refusal of a new contact still
+    arrives as a timeout.
+  - A contact's route is read only up to its first zero byte. The adapter doesn't write back a route it can't read
+    whole: it forgets it, and the next message floods.
+  - `ADVERT` is parsed in an old layout, with only the key's first six bytes right. The adapter finds the contact by
+    that prefix, reading the contacts again for one the radio has just added.
+  - Replies are matched by event type only, and listened for after the command is written: a radio that answers
+    instantly can be missed. Real links are slow enough; the fake radio waits 20 ms.
+  - A dropped `MeshCore` keeps its tasks and the serial port, so the adapter disconnects it when dropped.
+- **The radio keeps 16 messages** for its app and drops new ones when full, so the adapter collects them as soon as the
+  radio says some wait and someone listens. Collecting takes them off the radio.
+
+### The fake companion radio
+
+`fake-radio/` (`peoples-chat-fake-radio`), a dev-dependency only: a MeshCore companion radio in software that speaks
+firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run side by side. meshcore-rs reaches it with
+`MeshCore::tcp`, and `MeshCoreRadio::connect_tcp` or `over` works on that link.
+
+- **Commands:** app start, device query, reading, writing and removing contacts, sending a direct message and
+  collecting received ones (with the message-waiting and send-confirmed pushes), reading and setting the clock (never
+  backwards), sending an advert, and the battery level. Anything else gets "unsupported".
+- **Pairs:** `pair` starts two radios that hear each other and hold each other; `link` does so for two running ones;
+  `put_in_range` makes two hear each other without holding each other (each adds the other when it hears its advert).
+  `contacts` and `route` read back what a radio holds.
+- **Knobs** (`Config`, per radio): `loss`, `duplication` and `delay` of what it puts on the air, `max_contacts`, a
+  `seed` that repeats what is lost, `reply_latency` (20 ms), `frequency_khz`. Also `lose_next_messages`, `set_clock`,
+  and `go_quiet`, which makes the link stop answering without closing, as a lost Bluetooth link does.
+- **Fixtures** (`fake-radio/fixtures/`, `FIXTURES`): captured frames, one per line, `app` or `radio` and the payload
+  in hex. `FakeRadio::replay` answers with them. `receive-and-send.frames` is built by hand; `lab-r1` and `lab-r2` are
+  the earlier client's captures from two real radios.
+- **What it isn't:** one hop, no routing, no channels, no airtime. The signal strength is always 7.25 dB.
+
+### Tests
+
+`src-tauri/tests/radio_transport/` (no hardware):
+
+- `mock.rs`: mock radios exchange text and confirm it, lose it out of range, hear adverts, refuse what doesn't fit, and
+  stop when disconnected; Meshtastic mock radios and other presets; mock ports list, open, time out and unplug.
+- `meshcore.rs`: `MeshCoreRadio` against a radio in memory that answers in firmware v1.18.0's layouts (identity and
+  settings with their units, firmware, contacts, sending with its ACK code, confirmation, receiving with SNR, adverts,
+  refusals, disconnecting, messages kept for the first listener), and against fake radios over TCP (a message each way
+  with confirmation, a lost message never confirmed, adding, renaming and removing contacts with their routes, a full
+  radio, a link that goes quiet, a new link, a port that doesn't answer).
+- `fake_radio.rs`: meshcore-rs, unchanged, against the fake: each command, a pair, each knob, the replay, the lab
+  captures and adverts.
+- `src/radio/`: the contact name, the text check, mesh names, and the USB port listing.

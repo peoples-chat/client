@@ -22,6 +22,8 @@ tauri-build = { version = "2", features = [] }
 toml = "0.9"
 
 [dependencies]
+# The radio transport's trait is held as `dyn Radio`, of one mesh or another (src/radio/). MDK and Tauri link the version.
+async-trait = "0.1"
 base64 = "0.22"
 cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
@@ -41,6 +43,9 @@ hex = "0.4"
 # Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
 # Tauri already link: no new crate.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+# What the radio adapter notes about a radio that misbehaves (src/radio/meshcore.rs), as meshcore-rs itself does. The
+# version Tauri and meshcore-rs link.
+log = "0.4"
 marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # Parses the Markdown of messages. marmot-app links it too, but does not export its types.
@@ -93,6 +98,15 @@ tauri-plugin-autostart = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# The radio fallback (src/radio/, docs/radio.md): MeshCore's companion protocol, MIT, pinned exactly as in the earlier
+# client. On computers it reaches radios over USB serial, which brings in `serialport` (MPL-2.0, per file), and over TCP,
+# which is how the radio lab reaches a Bluetooth radio through a bridge. Phones build it without a link of its own.
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["serial", "tcp"] }
+# Lists the USB serial ports a radio can be paired on. meshcore-rs uses the same crate.
+tokio-serial = { version = "5.5", default-features = false }
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+meshcore-rs = { version = "=0.2.0", default-features = false }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = "0.6"
@@ -165,6 +179,10 @@ tauri = { version = "2", features = ["test"] }
 # The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
 tauri-plugin-push = { path = "../plugins/push" }
 tempfile = "3.27.0"
+# Fake MeshCore companion radios over TCP (../fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
+# platform the tests build for. Nothing of this is in the app.
+peoples-chat-fake-radio = { path = "../fake-radio" }
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
 tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
 
 # One test with a real web view, which needs the main thread: see the file.
