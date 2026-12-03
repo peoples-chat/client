@@ -6,11 +6,10 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useT } from "../../../i18n";
 import { Icon, type IconName, ListRow, SectionHeading, Sheet } from "../../../ui";
 import { PersonAvatar } from "../../people/PersonAvatar";
-import { npubOf } from "../messages/bech32";
 import { deliveryState, isMine, nameOf } from "../messages/rules";
 import { useDisplayLocale } from "../messages/useMarkdown";
 import type { TimelineRow } from "../timeline/Timeline";
-import { exactTime, expiryText, shortKey } from "./rules";
+import { exactTime, expiryText } from "./rules";
 import type { Acting } from "./useActing";
 
 const icons = { received: "download", sending: "clock", sent: "tick", failed: "info" } as const satisfies Record<string, IconName>;
@@ -53,8 +52,8 @@ export function InfoSheet({
       <SectionHeading>{t("messageActions.sender")}</SectionHeading>
       <ListRow
         avatar={<PersonAvatar accountIdHex={timeline.sender} name={name} size={44} />}
+        // By name only, as 5.2.19 draws it: the key is on the profile.
         label={<PersonName name={name} isOwn={isMine(timeline, own)} />}
-        subtitle={<span className="ui-mono">{shortKey(npubOf(timeline.sender.toLowerCase()))}</span>}
         data-testid="info-sender"
       />
       <SectionHeading>{t("messageActions.delivery")}</SectionHeading>

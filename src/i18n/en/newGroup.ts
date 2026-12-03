@@ -36,9 +36,6 @@ export const newGroup = {
   "create-failed": "Couldn't create chat",
   "people-not-added": { one: "Couldn't add this person", other: "Couldn't add {count} people" },
   "more-not-added": { one: "{count} more couldn't be added.", other: "{count} more couldn't be added." },
-  "not-on-app": "{name} isn't on peoples.chat yet.",
-  "not-on-app-unnamed": "This user isn't on peoples.chat yet.",
-  "no-key-package": "{name} hasn't published a compatible key package, so they can't be messaged yet.",
 
   // What became of the people picked. From whitenoise-mac: MemberResolutionReport.swift, ChatCreationFailure.swift.
   "needs-update": "{name} needs to update their app before they can be invited.",

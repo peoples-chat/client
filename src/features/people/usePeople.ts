@@ -14,12 +14,11 @@ import {
   knownCandidate,
   mergeCandidates,
   RESOLVE_DEBOUNCE_MS,
-  resultContext,
   SEARCH_DEBOUNCE_MS,
 } from "../../backend/people";
 import { followSubscription } from "../../backend/subscription";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
-import { browseState, identifierShape, profileName, usableName } from "./identity";
+import { browseState, type Distinction, identifierShape, profileName, usableName } from "./identity";
 
 export interface Person {
   accountIdHex: string;
@@ -28,8 +27,8 @@ export interface Person {
   memberRef: string;
   name: string | null;
   pictureUrl: string | null;
-  /** Where somebody comes from, while something is searched for. */
-  context: "youFollow" | "searchResult" | null;
+  /** What tells them from somebody of the same name. */
+  distinction: Distinction;
 }
 
 export type Resolution =
@@ -215,7 +214,10 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
       name:
         nicknameOf(candidate.accountIdHex) ?? known(candidate.accountIdHex)?.name ?? profileName(candidate.profile),
       pictureUrl: known(candidate.accountIdHex)?.pictureUrl ?? candidate.pictureUrl,
-      context: resultContext(candidate, trimmed),
+      distinction: {
+        address: candidate.profile?.nip05 ?? known(candidate.accountIdHex)?.profile?.nip05 ?? null,
+        sharedChats: known(candidate.accountIdHex)?.sharedChatCount ?? candidate.sharedChatCount,
+      },
     }));
   }, [directory.people, byId, results, trimmed, excludedAccountIds, nicknames]);
 
@@ -243,7 +245,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
               memberRef: member.memberRef,
               name: nicknameOf(id) ?? known?.name ?? usableName(profile?.displayName) ?? profileName(profile?.profile),
               pictureUrl: known?.pictureUrl ?? profile?.pictureUrl ?? null,
-              context: null,
+              distinction: { address: declared ?? null, sharedChats: known?.sharedChatCount ?? 0 },
             },
             verified: queriedNip05 !== null && declared?.trim().toLowerCase() === queriedNip05,
           };

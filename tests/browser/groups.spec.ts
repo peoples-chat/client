@@ -68,7 +68,7 @@ test("choosing the people", async ({ page }, testInfo) => {
 test("searching for people", async ({ page }, testInfo) => {
   await openGroup(page);
   await sheet(page).getByTestId("people-search").fill("example.com");
-  await expect(person(page, bo)).toContainText("Search result");
+  await expect(person(page, bo)).toHaveText("BMBo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);
@@ -152,7 +152,7 @@ test("a group that could not be made, and one without somebody", async ({ page }
   await status(dani.accountIdHex, "obsoleteKeyPackage");
   await status(bo.accountIdHex, "missingKeyPackage");
   await page.getByTestId("create-group").click();
-  await expect(page.getByTestId("new-group-error")).toContainText("Bo Marsh isn't on peoples.chat yet.");
+  await expect(page.getByTestId("new-group-error")).toContainText("Bo Marsh can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
   await fits(page);
   await shot(page, "create-failed", testInfo);
   await status(dani.accountIdHex, "selected");

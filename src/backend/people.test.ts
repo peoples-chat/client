@@ -12,7 +12,6 @@ import {
   mergeCandidates,
   profilePictureSrc,
   type RecipientCandidate,
-  resultContext,
 } from "./people";
 import { followSubscription } from "./subscription";
 import { createTauriBackend } from "./tauri";
@@ -332,13 +331,6 @@ describe("a list of people", () => {
     const merged = mergeCandidates(known, results, ["ME"]);
     expect(ids(merged)).toEqual(["a", "d", "b", "C"]);
     expect(merged[0]).toMatchObject({ sharedChatCount: 2, directChatGroupIdHex: "d", searchRadius: 1, profile });
-  });
-
-  it("says where somebody comes from while there is a query", () => {
-    const followed = person("a", { isFollowedBySearcher: true });
-    expect(resultContext(followed, " ")).toBeNull();
-    expect(resultContext(followed, "a")).toBe("youFollow");
-    expect(resultContext(person("a"), "a")).toBe("searchResult");
   });
 
   it("is made of known people and results", async () => {

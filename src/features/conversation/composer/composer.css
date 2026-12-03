@@ -178,8 +178,12 @@
   white-space: nowrap;
 }
 
-.composer-person-key {
-  flex-shrink: 0;
+.composer-person-second {
+  flex-shrink: 1;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text-muted);
   font-size: var(--text-meta);
 }

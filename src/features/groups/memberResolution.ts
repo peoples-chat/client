@@ -39,21 +39,26 @@ export const notAddedReason = (status: MemberResolutionStatus) => reasons[status
 
 export type KnownName = (accountIdHex: string) => string | null;
 
-/** `name` is what the person is known by, if by anything. */
+/**
+ * `name` is what the person is known by, if by anything. Whatever they have not published, a key package or an inbox
+ * relay, is one sentence in the user's words (5.2.8).
+ */
 export function notAddedMessage(reason: NotAddedReason, name: string | null): string {
   switch (reason) {
     case "notOnApp":
-      return name ? t("newGroup.not-on-app", { name }) : t("newGroup.not-on-app-unnamed");
+    case "noCompatibleKey":
+    case "noInbox":
+      return cantGetMessages(name);
     case "needsAppUpdate":
       return needsAppUpdateMessage(name);
-    case "noCompatibleKey":
-      return name ? t("newGroup.no-key-package", { name }) : t("errors.key-package-missing");
-    case "noInbox":
-      return name ? t("people.no-inbox", { name }) : t("people.no-inbox-unnamed");
     case "incomplete":
-      return name ? t("people.incomplete", { name }) : t("people.incomplete-unnamed");
+      return name ? t("people.lookup-incomplete", { name }) : t("errors.lookup-incomplete");
   }
 }
+
+/** For somebody nothing can be sent to yet. */
+export const cantGetMessages = (name: string | null) =>
+  name ? t("people.cant-get-messages", { name }) : t("errors.cant-get-messages");
 
 /** For somebody whose app is outdated. */
 export const needsAppUpdateMessage = (name: string | null) =>

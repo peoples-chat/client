@@ -210,6 +210,9 @@ test("somebody is mentioned, with keys and with a press", async ({ page }, testI
   const people = page.getByRole("listbox", { name: "People to mention" });
   await expect(people.getByRole("option")).toHaveCount(4);
   await expect(people.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  // By name only: no key beside the names, and no second line while every name is different (5.2.6).
+  await expect(people).not.toContainText("npub1");
+  await expect(people.getByTestId("person-second-line")).toHaveCount(0);
   await fits(page);
   await shot(page, "mentions", testInfo);
   await text(page).press("ArrowDown");

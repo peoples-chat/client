@@ -51,11 +51,12 @@ describe("iOS's own texts", () => {
     ],
     [
       { code: "MissingKeyPackage", account: hex, reason: "notFound" },
-      "This person has no compatible invitation key available. Ask them to open peoples.chat and try again.",
+      // 5.2.8, in place of the key package and inbox relay errors.
+      "This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
     ],
     [
       { code: "DirectoryLookupIncomplete", account: hex },
-      "Couldn't finish looking this person up on relays. Check your connection and try again.",
+      "Couldn't finish looking this person up. Check your connection and try again.",
     ],
     [
       { code: "GroupCatchingUp", groupIdHex: hex },

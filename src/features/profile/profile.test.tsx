@@ -362,9 +362,10 @@ describe("groups", () => {
   it.each([
     ["obsoleteKeyPackage", "This user needs to update their app before they can be invited."],
     ["incompatibleKeyPackage", "This user needs to update their app before they can be invited."],
-    ["missingKeyPackage", "This user isn't on peoples.chat yet."],
-    ["invalidKeyPackage", "This person has no compatible invitation key available. Ask them to open peoples.chat and try again."],
-    ["incomplete", "Couldn't finish looking this person up on relays. Check your connection and try again."],
+    // 5.2.8 in place of the key package and relay errors.
+    ["missingKeyPackage", "This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them."],
+    ["invalidKeyPackage", "This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them."],
+    ["incomplete", "Couldn't finish looking this person up. Check your connection and try again."],
   ])("stay as they are when the person cannot be added (%s), and the sheet says why", async (status, message) => {
     const invite = { summary: null, memberOutcomes: [{ accountIdHex: eli.accountIdHex, status, selectedDeviceCount: 0 }] };
     await openPerson(eli.npub, { groupsWithPerson: withGroup, inviteMembers: async () => ok({ invite }) as never });
@@ -380,7 +381,9 @@ describe("groups", () => {
     await openPerson(bo.npub, { groupsWithPerson: withGroup, inviteMembers: async () => ok({ invite }) as never });
     await press("add-to-group");
     await press(`group-${addable.groupIdHex}`);
-    expect((await shown("add-failed")).textContent).toBe("Bo Marsh isn't on peoples.chat yet.");
+    expect((await shown("add-failed")).textContent).toBe(
+      "Bo Marsh can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
+    );
   });
 
   describe("while the group may be behind (#954)", () => {

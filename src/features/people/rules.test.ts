@@ -5,7 +5,16 @@ import type { CommandError, MemberResolutionStatus } from "../../backend/backend
 import { BackendError } from "../../backend/call";
 import { fakePeople } from "../../backend/fake";
 import { userFacingError } from "../../i18n";
-import { browseState, identifierShape, pastedQuery, personLines, profileName, usableName } from "./identity";
+import {
+  browseState,
+  identifierShape,
+  pastedQuery,
+  personLines,
+  profileName,
+  secondLines,
+  shownAddress,
+  usableName,
+} from "./identity";
 import { createdDespite, skippedFailure, startFailure } from "./startChat";
 
 const [, bo] = fakePeople;
@@ -19,6 +28,8 @@ describe("why a chat could not be started", () => {
       { code: "MissingKeyPackage", account, reason: "notFound" },
       { code: "InvalidKeyPackageEvent", details: "stale" },
       { code: "InvalidIdentity", details: "unusable" },
+      // 5.2.8 draws an inbox without a usable relay as the same card.
+      { code: "MissingMemberInboxRoute", account },
     ] satisfies CommandError[]) {
       expect(startFailure(thrown(error), "Bo")).toEqual({ kind: "invite" });
       expect(startFailure(error, null)).toEqual({ kind: "invite" });
@@ -40,7 +51,6 @@ describe("why a chat could not be started", () => {
   it("leaves everything else an error to try again", () => {
     for (const error of [
       { code: "DirectoryLookupIncomplete", account },
-      { code: "MissingMemberInboxRoute", account },
       { code: "Publish", details: "secret words" },
     ] as CommandError[]) {
       const failure = startFailure(thrown(error), "Bo");
@@ -58,9 +68,9 @@ describe("why a chat could not be started", () => {
     for (const status of ["obsoleteKeyPackage", "incompatibleKeyPackage"] as const) {
       expect(because(status)).toEqual({ kind: "error", message: expect.stringContaining("Bo needs to update") });
     }
-    expect(because("missingInboxRoute")).toEqual({ kind: "error", message: expect.stringContaining("Bo’s message inbox") });
-    expect(because("missingInboxRoute", null)).toEqual({ kind: "error", message: expect.stringContaining("This person’s") });
+    expect(because("missingInboxRoute")).toEqual({ kind: "invite" });
     expect(because("incomplete")).toEqual({ kind: "error", message: expect.stringContaining("looking up Bo") });
+    expect(because("incomplete")).toEqual({ kind: "error", message: expect.not.stringMatching(/relay/i) });
     expect(because("incomplete", null)).toEqual({ kind: "error", message: expect.stringContaining("this person") });
     expect(skippedFailure([], null).kind).toBe("error");
   });
@@ -83,6 +93,40 @@ describe("how a person is called", () => {
     expect(personLines("Bo", bo.npub).title).toBe("Bo");
     expect(personLines("Bo", bo.npub).npub).toMatch(/^npub1.{3}….{6}$/);
     expect(personLines(null, bo.npub)).toEqual({ title: personLines("Bo", bo.npub).npub, npub: null });
+  });
+});
+
+describe("a row's second line (5.2.6)", () => {
+  const inChats = (count: number) => `In ${count} chats`;
+  const row = (name: string, address: string | null = null, sharedChats = 0) => ({ name, address, sharedChats });
+  const lines = (rows: ReturnType<typeof row>[]) =>
+    secondLines(rows, ({ name }) => name, ({ address, sharedChats }) => ({ address, sharedChats }), inChats);
+
+  it("is none while every name is different", () => {
+    expect(lines([row("Lars", "lars@x.dk", 2), row("Karen", "k@x.dk", 1)])).toEqual([null, null]);
+  });
+
+  it("is the address of two of one name, whatever the case, spaces or composition", () => {
+    expect(lines([row("Lars Bak", "lars@bak.dk"), row(" lars bak", "lars@other.dk"), row("Karen")])).toEqual([
+      "lars@bak.dk",
+      "lars@other.dk",
+      null,
+    ]);
+    expect(lines([row("Zoë", "a@b.dk"), row("Zoë", "c@d.dk")])).toEqual([
+      "a@b.dk",
+      "c@d.dk",
+    ]);
+  });
+
+  it("is the number of chats without an address, and nothing without either; never a key", () => {
+    expect(lines([row("Lars", null, 2), row("Lars", "_@bak.dk"), row("Lars", "  ", 0)])).toEqual(["In 2 chats", "bak.dk", null]);
+  });
+
+  it("is shown as an address only when it is one", () => {
+    expect(shownAddress(" lars@bak.dk ")).toBe("lars@bak.dk");
+    expect(shownAddress("_@bak.dk")).toBe("bak.dk");
+    expect(shownAddress("bak.dk")).toBeNull();
+    expect(shownAddress(null)).toBeNull();
   });
 });
 

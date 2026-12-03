@@ -456,7 +456,7 @@ test("what is known of a message", async ({ page }, testInfo) => {
   await choose(page, row(page, "Yes, around three."), "info");
   const sheet = page.getByRole("dialog", { name: "Message info" });
   await expect(sheet.getByTestId("info-sender")).toContainText("You");
-  await expect(sheet.getByTestId("info-sender")).toContainText("npub1");
+  await expect(sheet.getByTestId("info-sender")).not.toContainText("npub1");
   await expect(sheet.getByTestId("info-fact")).toHaveCount(3);
   await expect(sheet.getByTestId("info-fact").first()).toContainText("StatusSent");
   await fits(page);

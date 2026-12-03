@@ -3,12 +3,12 @@
 // RecipientUserSearchStatus, RecipientResolvingRow), RecipientPeopleSection.swift and
 // whitenoise-ios/whitenoise-ios/Chats/NewChatFlowView.swift (RecipientResolutionSection), drawn as the rows of m-new-chat
 // The people of a picker, in every state they can be in.
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, CheckboxRow, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
-import { personLines } from "./identity";
+import { personLines, secondLines } from "./identity";
 import type { People, Person } from "./usePeople";
 
 interface RowProps {
@@ -29,19 +29,15 @@ function PersonRow({
   trailing,
   isChosen,
   verified,
-}: RowProps & { person: Person; verified?: boolean }) {
+  second,
+}: RowProps & { person: Person; verified?: boolean; second?: string | null }) {
   const t = useT();
   const backend = useBackend();
-  const { title, npub } = personLines(person.name, person.npub);
-  const context = person.context && t(person.context === "youFollow" ? "people.you-follow" : "people.search-result");
+  const { title } = personLines(person.name, person.npub);
   const row = {
     label: title,
-    subtitle: (context || npub) && (
-      <>
-        {context && <span className="person-line">{context}</span>}
-        {npub && <span className="person-line ui-mono">{npub}</span>}
-      </>
-    ),
+    // By name only; a second line tells apart two of one name (5.2.6), never with a key.
+    subtitle: second ? <span className="person-line" data-testid="person-second-line">{second}</span> : undefined,
     avatar: (
       <Avatar
         name={title}
@@ -98,8 +94,24 @@ function Note({ icon, children, onRetry, id }: { icon?: IconName; children: Reac
 /** How many more rows are drawn when the end of those that are comes near. */
 const step = 60;
 
+/** The second line of each of `people`, for two or more of one name. */
+export function usePersonLines(people: readonly Person[]): (string | null)[] {
+  const t = useT();
+  return useMemo(
+    () =>
+      secondLines(
+        people,
+        (person) => personLines(person.name, person.npub).title,
+        (person) => person.distinction,
+        (count) => t("people.in-chats", { count }),
+      ),
+    [people, t],
+  );
+}
+
 function Rows({ people, label, ...row }: RowProps & { people: Person[]; label: string }) {
   const [count, setCount] = useState(step);
+  const lines = usePersonLines(people);
   const drawn = people.slice(0, count);
   return (
     <ul className="people-rows" aria-label={label}>
@@ -109,7 +121,7 @@ function Rows({ people, label, ...row }: RowProps & { people: Person[]; label: s
           // The last one draws more when it comes on screen, or is reached with Tab.
           ref={index === drawn.length - 1 && count < people.length ? watchEnd(() => setCount(count + step)) : undefined}
         >
-          <PersonRow person={person} {...row} />
+          <PersonRow person={person} second={lines[index]} {...row} />
         </li>
       ))}
     </ul>
@@ -144,8 +156,9 @@ function ResolutionSection({
           {excludedMessage?.(resolution.accountIdHex) ?? t("people.self")}
         </Note>
       );
+    // Drawn as 5.2.7: one sentence for a link, key or address that names nobody, whatever was wrong with it.
     case "noProfile":
-      return <Note id="people-no-profile" icon="help">{t("people.identifier-no-profile")}</Note>;
+      return <Note id="people-no-profile" icon="help">{t("people.not-found")}</Note>;
     case "failed":
       return (
         <Note id="people-identifier-failed" icon="info" onRetry={retryResolution}>
@@ -153,7 +166,7 @@ function ResolutionSection({
         </Note>
       );
     case "invalid":
-      return <Note id="people-invalid" icon="info">{t("people.identifier-invalid")}</Note>;
+      return <Note id="people-invalid" icon="help">{t("people.not-found")}</Note>;
   }
 }
 

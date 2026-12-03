@@ -4,6 +4,7 @@
 //   ?search=…          every search answers: incomplete, failed or running
 //   ?chats=two         two chats with everybody
 //   ?actions           the rows above the people, which other tasks build, are there and lead nowhere
+//   ?twins             two of the people go by one name
 // and what fakeBackendFromUrl takes.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -60,6 +61,21 @@ if (params.get("chats") === "two") {
 }
 
 const backend: FakeBackend = fakeBackendFromUrl(window.location.search, createFakeBackend(overrides));
+if (params.has("twins")) {
+  // Two people of one name (5.2.6): one with an address, one without.
+  const [, bo, cleo] = fakePeople;
+  const twin = (person: KnownPerson): KnownPerson => {
+    if (person.accountIdHex === bo?.accountIdHex) return { ...person, displayName: "Lars Bak" };
+    if (person.accountIdHex !== cleo?.accountIdHex) return person;
+    const profile = person.profile && { ...person.profile, nip05: null };
+    return { ...person, displayName: "Lars Bak", sharedChatCount: 2, profile };
+  };
+  const real = backend.commands.knownPeople;
+  backend.commands.knownPeople = async (scopeId) => {
+    const answer = await real(scopeId);
+    return answer.status === "ok" ? ok(answer.data.map(twin)) : answer;
+  };
+}
 // Pictures of people are not what is tested: initials, as the design draws them.
 backend.avatarUrl = () => "";
 // Tests say who can be reached.

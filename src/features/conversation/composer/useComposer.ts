@@ -7,6 +7,7 @@ import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { personName } from "../../chats/text";
+import { useDistinctions } from "../../people/useDistinctions";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
@@ -156,7 +157,12 @@ function useCandidates({
       current = false;
     };
   }, [commands, scopeId, groupIdHex, model, isOpen, epoch]);
-  return roster?.model === model ? roster.members : none;
+  const members = roster?.model === model ? roster.members : none;
+  const distinctionOf = useDistinctions(scopeId);
+  return useMemo(
+    () => members.map((member) => ({ ...member, distinction: distinctionOf(member.accountIdHex) })),
+    [members, distinctionOf],
+  );
 }
 
 const none: readonly MentionCandidate[] = [];

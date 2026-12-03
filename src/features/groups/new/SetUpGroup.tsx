@@ -15,6 +15,7 @@ import "../../onboarding/onboarding.css";
 import { browserPhotos } from "../../onboarding/photo";
 import { ProfilePhotoField } from "../../onboarding/ProfilePhotoField";
 import { personLines } from "../../people/identity";
+import { usePersonLines } from "../../people/PeopleList";
 import { canCreate, normalizedName, retentionLabel, retentionPresets } from "./rules";
 import type { NewGroup } from "./useNewGroup";
 
@@ -28,6 +29,7 @@ export function SetUpGroup({ scope, group }: { scope: ChatScope; group: NewGroup
   const [choosingTimer, setChoosingTimer] = useState(false);
   const { draft, change, creating, error } = group;
   const alone = draft.members.length === 0;
+  const lines = usePersonLines(draft.members);
 
   useEffect(() => {
     (phone ? step : nameField).current?.focus();
@@ -81,13 +83,14 @@ export function SetUpGroup({ scope, group }: { scope: ChatScope; group: NewGroup
           <li>
             <You scope={scope} />
           </li>
-          {draft.members.map((person) => {
-            const { title, npub } = personLines(person.name, person.npub);
+          {draft.members.map((person, index) => {
+            const { title } = personLines(person.name, person.npub);
+            const second = lines[index];
             return (
               <li key={person.accountIdHex}>
                 <ListRow
                   label={title}
-                  subtitle={npub && <span className="person-line ui-mono">{npub}</span>}
+                  subtitle={second ? <span className="person-line" data-testid="person-second-line">{second}</span> : undefined}
                   avatar={
                     <Avatar
                       name={title}

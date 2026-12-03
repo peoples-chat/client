@@ -293,7 +293,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing; priority 32
 - [ ] **#980** Message requests as drawn
   <br>frontend, M; needs nothing; priority 30
-- [ ] **#981** People by name, not by key
+- [x] **#981** People by name, not by key
   <br>frontend, M; needs #972; priority 21
 - [ ] **#982** Chat details for a chat of two
   <br>frontend, M; needs #979; priority 29

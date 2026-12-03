@@ -19,9 +19,11 @@ export function startFailure(error: unknown, name: string | null): StartFailure 
   switch (known?.code) {
     case "MissingKeyPackage":
       return known.reason === "obsoleteOnly" ? { kind: "error", message: needsAppUpdateMessage(name) } : { kind: "invite" };
-    // Whom it names was found before: what is wrong is what they published.
+    // Whom it names was found before: what is wrong is what they published. Drawn as 5.2.8, an inbox without a relay
+    // that can be used is the same card.
     case "InvalidKeyPackageEvent":
     case "InvalidIdentity":
+    case "MissingMemberInboxRoute":
       return { kind: "invite" };
     default:
       return { kind: "error", message: userFacingError(error) };
@@ -39,6 +41,7 @@ export function skippedFailure(outcomes: MemberResolutionOutcome[], name: string
       return { kind: "error", message: t("errors.something-went-wrong") };
     case "notOnApp":
     case "noCompatibleKey":
+    case "noInbox":
       return { kind: "invite" };
     default:
       return { kind: "error", message: notAddedMessage(reason, name) };

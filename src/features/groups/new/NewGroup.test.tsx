@@ -7,7 +7,7 @@ import { App } from "../../../app/App";
 import { useApp } from "../../../app/context";
 import { appScreens } from "../../../app/screens";
 import type { Session } from "../../../app/session";
-import type { Commands, MemberRef } from "../../../backend/backend";
+import type { Commands, KnownPerson, MemberRef } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../../backend/fake";
 import { toasts } from "../../../ui";
@@ -203,6 +203,43 @@ describe("choosing people", () => {
     expect(sheet().queryByTestId("people-load-failed")).toBeNull();
   });
 
+  it("lists people by name, with a second line only for two of one name, on both steps (1.6.5, 1.6.6, 5.2.6)", async () => {
+    const twins = (people: KnownPerson[]) =>
+      people.map((person) => {
+        if (person.accountIdHex === bo.accountIdHex) {
+          return { ...person, displayName: "Sam Lund", profile: { ...person.profile, nip05: "sam@lund.dk" } } as KnownPerson;
+        }
+        if (person.accountIdHex === cleo.accountIdHex) {
+          return { ...person, displayName: "Sam Lund", profile: { ...person.profile, nip05: null }, sharedChatCount: 2 } as KnownPerson;
+        }
+        return person;
+      });
+    show({}, () => {
+      const real = backend.commands.knownPeople;
+      backend.commands.knownPeople = async (scopeId) => {
+        const answer = await real(scopeId);
+        return answer.status === "ok" ? ok(twins(answer.data)) : answer;
+      };
+    });
+    await open();
+    const second = async (person: MemberRef) =>
+      within(await row(person)).queryByTestId("person-second-line")?.textContent ?? null;
+    await waitFor(async () => expect(await second(bo)).toBe("sam@lund.dk"));
+    expect(await second(cleo)).toBe("In 2 chats with you");
+    expect(await second(dani)).toBeNull();
+    expect(sheet().getByTestId("new-group-people").textContent).not.toMatch(/npub1/);
+    await choose(bo);
+    await choose(cleo);
+    await choose(dani);
+    await press("new-group-next");
+    await screen.findByTestId("new-group-setup");
+    const member = (person: MemberRef) => sheet().getByTestId(`member-${person.accountIdHex}`);
+    expect(within(member(bo)).getByTestId("person-second-line").textContent).toBe("sam@lund.dk");
+    expect(within(member(cleo)).getByTestId("person-second-line").textContent).toBe("In 2 chats with you");
+    expect(within(member(dani)).queryByTestId("person-second-line")).toBeNull();
+    expect(sheet().getByTestId("new-group-setup").textContent).not.toMatch(/npub1/);
+  });
+
   it("says how to add the first person", async () => {
     show({ knownPeople: async () => ok([]) });
     await open();
@@ -351,7 +388,7 @@ describe("creating", () => {
     expect(toasts.active()).toMatchObject({
       style: "warning",
       title: "Couldn't add this person",
-      message: "Bo Marsh isn't on peoples.chat yet.",
+      message: "Bo Marsh can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
     });
   });
 
@@ -359,7 +396,8 @@ describe("creating", () => {
     show({}, () => backend.setMemberStatus(dani.accountIdHex, "missingInboxRoute"));
     await setUp(dani);
     await press("create-group");
-    const reason = "Dani Roe’s message inbox has no relay peoples.chat can use.";
+    // 5.2.8, and not the relay of their inbox.
+    const reason = "Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.";
     await waitFor(() => expect(screen.getByTestId("new-group-error").textContent).toBe(reason));
     expect(toasts.active()).toMatchObject({ style: "error", title: "Couldn't create chat", message: reason });
     expect(sheet().getByTestId(`member-${dani.accountIdHex}`)).toBeTruthy();
@@ -380,7 +418,7 @@ describe("creating", () => {
   });
 
   it.each([
-    ["notFound", "Dani Roe isn't on peoples.chat yet."],
+    ["notFound", "Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them."],
     ["obsoleteOnly", "Dani Roe needs to update their app before they can be invited."],
   ] as const)("names who has no key package: %s", async (reason, text) => {
     show({}, () => backend.fail("createGroup", { code: "MissingKeyPackage", account: dani.accountIdHex, reason }));

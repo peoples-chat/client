@@ -3,11 +3,14 @@
 // The text field shows "@Ana"; what is stored and sent says "@npub1…". Only a person who was picked, or a name that one
 // member has, becomes a mention.
 import { personName } from "../../chats/text";
+import type { Distinction } from "../../people/identity";
 
 export interface MentionCandidate {
   accountIdHex: string;
   npub: string;
   displayName: string;
+  /** What tells them from a member of the same name, in the list to pick from. */
+  distinction?: Distinction;
 }
 
 /** A person who was picked, and where the "@" of their name is in the text. */

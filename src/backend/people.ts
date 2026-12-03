@@ -137,12 +137,6 @@ export function mergeCandidates(
   return merged.sort((a, b) => Number(b.isFollowedBySearcher) - Number(a.isFollowedBySearcher));
 }
 
-/** What a row says about where somebody comes from. Nothing while nothing is searched for. */
-export function resultContext(candidate: RecipientCandidate, query: string): "youFollow" | "searchResult" | null {
-  if (folded(query) === "") return null;
-  return candidate.isFollowedBySearcher ? "youFollow" : "searchResult";
-}
-
 /** The address of a picture MDK keeps, or none while it has none. A newer picture has another address. */
 export function avatarSrc(backend: Backend, scopeId: string, asset: AvatarAsset | null): string | null {
   if (!asset?.reference || (asset.availability !== "ready" && asset.availability !== "stale")) return null;

@@ -72,7 +72,7 @@ test("the app has the button, and a tap starts a chat", async ({ page }, testInf
 test("searching", async ({ page }, testInfo) => {
   await open(page);
   await search(page).fill("example.com");
-  await expect(person(page, bo)).toContainText("Search result");
+  await expect(person(page, bo)).toHaveText("BMBo Marsh");
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);
@@ -145,7 +145,7 @@ test("somebody who cannot be reached", async ({ page }, testInfo) => {
   await person(page, dani).click();
   await expect(page.getByTestId("start-prompt-invite")).toBeFocused();
   await expect(close(page)).toBeEnabled();
-  await expect(page.getByTestId("start-prompt-invite")).toContainText("Dani Roe isn't on peoples.chat yet.");
+  await expect(page.getByTestId("start-prompt-invite")).toContainText("Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
   await fits(page);
   await shot(page, "invite", testInfo);
   await page.keyboard.press("Tab");

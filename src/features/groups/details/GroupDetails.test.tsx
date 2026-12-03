@@ -201,6 +201,34 @@ describe("members", () => {
     await waitFor(() => expect(asked.sort()).toEqual([cy.accountIdHex, dani.accountIdHex].sort()));
   });
 
+  it("are by name only, with a second line only for two of one name: the address, never a key (1.6.7, 5.2.6)", async () => {
+    await show(neighbours);
+    await details();
+    for (const person of [bo, cy, dani]) {
+      expect(row(person).textContent).not.toMatch(/npub1/);
+      expect(within(row(person)).queryByTestId("person-second-line")).toBeNull();
+    }
+    cleanup();
+    // Bo and Cy go by the same name.
+    await show(neighbours, {
+      snapshot: (real) => async (scopeId, id) => {
+        const answer = await real(scopeId, id);
+        if (answer.status !== "ok") return answer;
+        const { details: read } = answer.data;
+        const members = read.members.map((member) =>
+          member.memberIdHex === bo.accountIdHex || member.memberIdHex === cy.accountIdHex
+            ? { ...member, displayName: "Sam Lund" }
+            : member,
+        );
+        return { status: "ok", data: { ...answer.data, details: { ...read, members } } };
+      },
+    });
+    await details();
+    await waitFor(() => expect(within(row(bo)).getByTestId("person-second-line").textContent).toBe("bo@example.com"));
+    expect(within(row(cy)).getByTestId("person-second-line").textContent).toBe("cleo@example.com");
+    expect(within(row(dani)).queryByTestId("person-second-line")).toBeNull();
+  });
+
   it("have the picture the conversation or their direct chat shows, and initials without one", async () => {
     await show(neighbours);
     await details();
@@ -581,7 +609,7 @@ describe("adding members", () => {
     await waitFor(() => expect(screen.queryByTestId("add-members-sheet")).toBeNull());
     expect(toast()).toMatchObject({
       title: "Couldn't add this person",
-      message: "Dani Roe isn't on peoples.chat yet.",
+      message: "Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
       style: "warning",
     });
     expect(row(eli)).toBeTruthy();
@@ -604,7 +632,7 @@ describe("adding members", () => {
     expect(button("add-members-invite").disabled).toBe(false);
   });
 
-  it("names who was chosen by a key alone as White Noise does", async () => {
+  it("says of who was chosen by a pasted key alone that they can't get messages yet (5.2.8)", async () => {
     // Eli has published no key package, and the app knows no name for them.
     await show(neighbours);
     await details();
@@ -612,7 +640,9 @@ describe("adding members", () => {
     search(eli.npub);
     await picker.findByTestId(`chosen-${eli.accountIdHex}`);
     fireEvent.click(button("add-members-invite"));
-    expect((await picker.findByTestId("add-members-error")).textContent).toBe("This user isn't on peoples.chat yet.");
+    expect((await picker.findByTestId("add-members-error")).textContent).toBe(
+      "This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
+    );
   });
 
   it("says why an invite was refused, in the sheet", async () => {

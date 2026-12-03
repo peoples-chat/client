@@ -11,6 +11,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -18,6 +19,7 @@ import {
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { Button, Dialog, Icon, IconButton } from "../../../ui";
+import { noDistinction, secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { personName, singleLine } from "../../chats/text";
 import { nicknameOf } from "../../profile/nicknames";
@@ -149,6 +151,18 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
 
   const query = activeQuery(text);
   const people = query && dismissed !== text ? matching(candidates, query.query) : [];
+  // By name only; two members of one name get a second line, as in the people picker (5.2.6).
+  const lines = useMemo(
+    () =>
+      secondLines(
+        candidates,
+        (person) => person.displayName,
+        (person) => person.distinction ?? noDistinction,
+        (count) => t("people.in-chats", { count }),
+      ),
+    [candidates, t],
+  );
+  const secondLineOf = (person: MentionCandidate) => lines[candidates.indexOf(person)] ?? null;
   const chosen = people[Math.min(highlighted, people.length - 1)];
   const hasContent = text.trim() !== "" || attached || waiting;
   const overage = model.overage();
@@ -312,7 +326,11 @@ function Entry({ composing, editing, onEditLast, onSent, leading, trailing, idle
             >
               <PersonAvatar accountIdHex={person.accountIdHex} name={person.displayName} size={36} />
               <span className="composer-person-name">{person.displayName}</span>
-              <span className="composer-person-key">{`${person.npub.slice(0, 10)}…${person.npub.slice(-6)}`}</span>
+              {secondLineOf(person) && (
+                <span className="composer-person-second" data-testid="person-second-line">
+                  {secondLineOf(person)}
+                </span>
+              )}
             </div>
           ))}
         </div>

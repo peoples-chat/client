@@ -99,7 +99,7 @@ test("an admin adds people, and hears who could not be added", async ({ page }, 
 
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.getByTestId("toast")).toContainText("Couldn't add this person");
-  await expect(page.getByTestId("toast")).toContainText("Dani Roe isn't on peoples.chat yet.");
+  await expect(page.getByTestId("toast")).toContainText("Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
   await expect(page.getByTestId(`member-${eli.accountIdHex}`)).toBeVisible();
   await page.getByTestId(`member-${eli.accountIdHex}`).scrollIntoViewIfNeeded();
   await shot(page, "left-out", testInfo);
@@ -113,7 +113,7 @@ test("nobody could be added: the sheet stays and says why", async ({ page }, tes
   await search(page, eli.npub);
   await expect(page.getByTestId(`chosen-${eli.accountIdHex}`)).toBeVisible();
   await page.getByTestId("add-members-invite").click();
-  await expect(page.getByTestId("add-members-error")).toHaveText("This user isn't on peoples.chat yet.");
+  await expect(page.getByTestId("add-members-error")).toHaveText("This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
   await expect(sheet(page)).toBeVisible();
   await fits(page);
   await shot(page, "nobody-added", testInfo);

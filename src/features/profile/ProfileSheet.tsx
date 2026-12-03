@@ -19,7 +19,7 @@ import { personName } from "../chats/text";
 import "../onboarding/onboarding.css";
 import { multilineText } from "../onboarding/sanitize";
 import { ConversationChooser, PromptCard } from "../people/NewChat";
-import { personLines, profileName, usableName } from "../people/identity";
+import { noDistinction, personLines, profileName, usableName } from "../people/identity";
 import "../people/people.css";
 import { useDirectChat } from "../people/useDirectChat";
 import { BlockUserSection } from "../safety/Block";
@@ -139,7 +139,7 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
                 memberRef: member.memberRef,
                 name,
                 pictureUrl: person.pictureUrl,
-                context: null,
+                distinction: noDistinction,
               })
             }
           >

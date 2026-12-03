@@ -54,7 +54,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 44 | Chat list | Density | Stored, changes nothing | 219, 247 |
 | 45 | Chat list | Small row texts | "Removed from this chat"; "Someone has invited you" | 219, 231 |
 | 46 | New chat | Tap on a person | Straight to the chat | 228 |
-| 47 | New chat | Second line of a person row | Short npub | 228, 231 |
+| 47 | New chat | Second line of a person row | Design: name only; address or chat count for two of one name | 228, 231, 981 |
 | 48 | New chat | Search field and rows above people | Design's place and placeholder | 228 |
 | 49 | New chat | Invitation text | No address named | 228 |
 | 50 | New chat | Directory search (Open Ranking) | Off | 202 |
@@ -470,6 +470,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** name only.
 - **Question for Brian:** keep the short npub (two people can share a name)?
 - **Where:** #228 `people-*`, `search-*`; #231.
+- **Changed in #981:** the design's, after Brian's decision of 2026-12-02 (follow the design) and board 5.2.6. Rows in New chat,
+  New group, group members, the mention list and Message info show the name only, without "You follow" or "Search result".
+  Where two rows share a name, each gets a second line: the address (name@domain) from the profile, or else "In N chats with
+  you". MDK counts every shared chat, chats of two included, so the line says chats where the board says groups. Evidence:
+  `evidence/981/`.
 
 ### 48. Search field and rows above the people
 - **Built:** the design's: field on top, "Name, link or name@domain", with iOS's paste button. Rows above: as the design, each shown only once it leads somewhere.

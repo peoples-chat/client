@@ -63,12 +63,9 @@ export const errors = {
 
   // People and invitations
   "key-package-obsolete": "This person's app is out of date. Ask them to update it and open it, then try again.",
-  "key-package-missing":
-    "This person has no compatible invitation key available. Ask them to open peoples.chat and try again.",
-  "key-package-invalid": "This person’s invitation key can’t be used. Ask them to open peoples.chat and try again.",
-  "no-inbox-route": "This person has no inbox relay peoples.chat can use, so they can’t be invited yet.",
-  "directory-incomplete":
-    "Couldn't finish looking this person up on relays. Check your connection and try again.",
+  // 5.2.8: whatever they have not published, a key package or an inbox, it is said in the user's words.
+  "cant-get-messages": "This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
+  "lookup-incomplete": "Couldn't finish looking this person up. Check your connection and try again.",
   "invalid-identity": "That isn’t a valid public key.",
   "follow-list-unavailable":
     "Your follow list is unavailable from relays. Check your connection and relay settings, then try again. No follows were changed.",

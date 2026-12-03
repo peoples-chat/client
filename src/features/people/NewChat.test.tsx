@@ -94,7 +94,11 @@ describe("the people", () => {
     expect(screen.getByRole("heading", { name: "Contacts" })).toBeTruthy();
     const row = await person(bo);
     expect(row.textContent).toContain("Bo Marsh");
-    expect(row.textContent).toContain("npub1");
+    // By name only (1.4.3, 2.1.4): no key, and no second line while every name is different.
+    for (const who of [bo, cleo, dani]) {
+      expect((await person(who)).textContent).not.toContain("npub1");
+      expect(within(await person(who)).queryByTestId("person-second-line")).toBeNull();
+    }
     expect(row.querySelector("img")).not.toBeNull();
     expect(backend.calls("openUserSearch")).toEqual([]);
   });
@@ -124,6 +128,32 @@ describe("the people", () => {
     expect(screen.getByText("Paste an npub or a name@domain address to start chatting.")).toBeTruthy();
   });
 
+  it("of one name get a second line: the address, else how many chats they share with you (5.2.6)", async () => {
+    const twin = (person: KnownPerson): KnownPerson => {
+      if (person.accountIdHex === bo.accountIdHex) return { ...person, displayName: "Lars Bak" };
+      if (person.accountIdHex === cleo.accountIdHex) {
+        return { ...person, displayName: "Lars Bak", sharedChatCount: 2, profile: person.profile && { ...person.profile, nip05: null } };
+      }
+      return person;
+    };
+    show({
+      before: () => {
+        const real = backend.commands.knownPeople;
+        backend.commands.knownPeople = async (scopeId) => {
+          const answer = await real(scopeId);
+          return answer.status === "ok" ? ok(answer.data.map(twin)) : answer;
+        };
+      },
+    });
+    await open();
+    const second = async (who: MemberRef) =>
+      within(await person(who)).queryByTestId("person-second-line")?.textContent ?? null;
+    await waitFor(async () => expect(await second(bo)).toBe("bo@example.com"));
+    expect(await second(cleo)).toBe("In 2 chats with you");
+    expect(await second(dani)).toBeNull();
+    expect(screen.getByTestId("new-chat-list").textContent).not.toContain("npub1");
+  });
+
   it("get a missing profile fetched, at most 24 of them", async () => {
     const many = Array.from(
       { length: 30 },
@@ -145,14 +175,15 @@ describe("the people", () => {
 });
 
 describe("a search", () => {
-  it("finds by name, with where somebody comes from, and forgets it when the field is empty", async () => {
+  it("finds by name, shown by name only, and forgets it when the field is empty", async () => {
     show();
     await open();
     await person(bo);
     const before = backend.openSubscriptions().length;
     await type("cle");
     const row = await person(cleo);
-    expect(row.textContent).toContain("Search result");
+    // White Noise adds "Search result" or "You follow"; the design (5.2.6) has a second line only for two of one name.
+    expect(row.textContent).toBe("CHCleo Hart");
     expect(people()).toHaveLength(1);
     expect(screen.queryByRole("heading", { name: "Contacts" })).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("people-searching")).toBeNull());
@@ -162,7 +193,7 @@ describe("a search", () => {
     await waitFor(() => expect(backend.openSubscriptions()).toHaveLength(before));
   });
 
-  it("shows those followed first and as followed", async () => {
+  it("shows those followed first", async () => {
     show();
     await open();
     await person(bo);
@@ -170,7 +201,7 @@ describe("a search", () => {
     await backend.commands.followUser(scopeId, dani.npub);
     await type("example.com");
     await waitFor(() => expect(people()[0]).toBe(`person-${dani.accountIdHex}`));
-    expect((await person(dani)).textContent).toContain("You follow");
+    expect((await person(dani)).textContent).not.toContain("You follow");
   });
 
   it("asks once the typing stopped, for the last text", async () => {
@@ -248,17 +279,19 @@ describe("an identifier", () => {
   });
 
   it("that nobody has, that is invalid, or that could not be checked", async () => {
+    // 5.2.7: one plain sentence for whatever names nobody, without npub or key words.
+    const notFound = "We couldn't find anyone with that. Check the name or link.";
     show({ before: () => backend.refuse("resolveRecipient", 1) });
     await open();
     await type("nobody@example.com");
     await screen.findByText("Couldn't check that address.");
     press("people-retry");
-    await screen.findByText("No profile found for that address.");
+    expect((await screen.findByTestId("people-no-profile")).textContent).toBe(notFound);
     cleanup();
     show({ overrides: { resolveRecipient: async () => ok({ type: "invalid" }) } });
     await open();
     await type("npub1invalid");
-    await screen.findByText(/^Enter a valid npub/);
+    expect((await screen.findByTestId("people-invalid")).textContent).toBe(notFound);
   });
 
   it("that is none after all is searched for", async () => {
@@ -275,6 +308,10 @@ describe("an identifier", () => {
     await open();
     fireEvent.click(await screen.findByRole("button", { name: "Paste" }));
     await waitFor(() => expect((screen.getByTestId("people-search") as HTMLInputElement).value).toBe(bo.npub));
+    // The pasted key still finds the person, who is shown by name.
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    await choose(bo);
+    await waitFor(() => expect(backend.calls("startDirectConversation").length + backend.calls("groupsWithPerson").length).toBeGreaterThan(0));
   });
 });
 
@@ -406,7 +443,10 @@ describe("a chat that could not be started", () => {
     await choose(eli);
     const card = await screen.findByTestId("start-prompt-invite");
     expect(card.textContent).toContain("Invite to peoples.chat");
-    expect(card.textContent).toContain("They aren't on peoples.chat yet.");
+    // 5.2.8, in place of the key package error.
+    expect(within(card).getByText("This person can't get messages in peoples.chat yet. Ask them to open the app, or invite them.")).toBeTruthy();
+    expect(within(card).getByTestId("share-invite").textContent).toBe("Invite");
+    expect(card.textContent).not.toMatch(/relay|key package|npub/i);
     expect(document.activeElement).toBe(card);
     backend.setMemberStatus(eli.accountIdHex, "selected");
     press("retry-start");
@@ -422,7 +462,7 @@ describe("a chat that could not be started", () => {
     show({ before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
     await open();
     await choose(dani);
-    await screen.findByText("Dani Roe isn't on peoples.chat yet. Share the app so you can chat securely.");
+    await screen.findByText("Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
     press("share-invite");
     await waitFor(() => expect(share).toHaveBeenCalledWith({ text: expect.stringContaining("Let's chat on peoples.chat") }));
     expect(toasts.active()).toBeNull();
@@ -470,7 +510,9 @@ describe("a chat that could not be started", () => {
     await open();
     await choose(bo);
     await pressed("start-new");
-    await screen.findByText("Bo Marsh’s message inbox has no relay peoples.chat can use.");
+    // An inbox without a usable relay is the 5.2.8 card too, not a relay error.
+    const card = await screen.findByTestId("start-prompt-invite");
+    expect(card.textContent).toContain("Bo Marsh can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
     backend.setMemberStatus(bo.accountIdHex, "selected");
     press("retry-start");
     await closed();

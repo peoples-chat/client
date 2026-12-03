@@ -32,7 +32,9 @@ import { titleOf } from "../../chats/preview";
 import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
 import { normalizedName } from "../new/rules";
+import { secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
+import { useDistinctions } from "../../people/useDistinctions";
 import { useNicknames } from "../../profile/nicknames";
 import { LeaveSection } from "../lifecycle/LeaveSection";
 import { AddMembersSheet } from "./AddMembersSheet";
@@ -226,6 +228,7 @@ function Loaded({
       <ChatNotificationsRow scopeId={scope.scopeId} groupIdHex={group.groupIdHex} revision={chat?.row.muted} />
 
       <Members
+        scopeId={scope.scopeId}
         snapshot={snapshot}
         busy={busy}
         onAdd={canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
@@ -315,11 +318,13 @@ function Loaded({
 const shortId = (hex: string) => (hex.length > 16 ? `${hex.slice(0, 8)}…${hex.slice(-6)}` : hex);
 
 function Members({
+  scopeId,
   snapshot,
   busy,
   onAdd,
   onAction,
 }: {
+  scopeId: string;
   snapshot: GroupConversationSnapshot;
   busy: boolean;
   /** Null for who may not add anybody. */
@@ -339,6 +344,13 @@ function Members({
     members.filter((member) => !member.isSelf && ownName(member) === null).map((member) => member.memberIdHex),
   );
   const nameOf = (member: GroupMemberDetails) => memberName(member, known);
+  const distinctionOf = useDistinctions(scopeId);
+  // By name only (5.3.19); two of one name get a second line, as in the people picker (5.2.6). Yourself is "You".
+  const others = members.filter((member) => !member.isSelf);
+  const lines = secondLines(others, nameOf, (member) => distinctionOf(member.memberIdHex), (count) =>
+    t("people.in-chats", { count }),
+  );
+  const secondLineOf = (member: GroupMemberDetails) => lines[others.indexOf(member)] ?? null;
   const ordered = orderedMembers(members, nameOf);
   const filtered = filteredMembers(ordered, query, nameOf);
   const searching = query.trim() !== "";
@@ -374,6 +386,7 @@ function Members({
               <MemberRow
                 member={member}
                 name={nameOf(member)}
+                second={secondLineOf(member)}
                 actions={actionsOf(member)}
                 busy={busy}
                 reserve={reserve}
@@ -410,6 +423,7 @@ function Members({
 function MemberRow({
   member,
   name,
+  second,
   actions,
   busy,
   reserve,
@@ -417,6 +431,8 @@ function MemberRow({
 }: {
   member: GroupMemberDetails;
   name: string;
+  /** What tells them from another member of the same name. */
+  second: string | null;
   actions: MemberAction[];
   busy: boolean;
   /** Others have a menu: the row keeps its place, so that every Admin is in one column. */
@@ -440,7 +456,7 @@ function MemberRow({
     <div className="group-details-member">
       <ListRow
         label={label}
-        subtitle={<span className="group-details-npub ui-mono">{shortId(member.npub)}</span>}
+        subtitle={second ? <span className="group-details-second" data-testid="person-second-line">{second}</span> : undefined}
         avatar={<PersonAvatar accountIdHex={member.memberIdHex} name={name} />}
         value={member.isAdmin ? <span className="group-details-admin">{t("groupDetails.admin")}</span> : undefined}
         onClick={member.isSelf ? undefined : () => navigation.presentProfile(member.npub)}

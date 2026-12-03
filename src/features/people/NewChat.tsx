@@ -22,6 +22,7 @@ import {
 import { chatListTime } from "../chats/relativeTime";
 import { groupName } from "../chats/text";
 import { type ChatScope, useChatScope } from "../chats/useChats";
+import { cantGetMessages } from "../groups/memberResolution";
 import { pastedQuery, personLines } from "./identity";
 import "./people.css";
 import { PeopleList, StartingMark } from "./PeopleList";
@@ -203,12 +204,7 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
   }, []);
   const invites = prompt.kind === "invite";
   const { name } = prompt.person;
-  const detail =
-    prompt.kind === "error"
-      ? prompt.message
-      : name
-        ? t("people.invite-detail", { name })
-        : t("people.invite-detail-unnamed");
+  const detail = prompt.kind === "error" ? prompt.message : cantGetMessages(name);
   return (
     <section
       ref={card}
@@ -233,7 +229,7 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
       <div className="start-prompt-actions">
         {invites && (
           <Button size="compact" icon="share" data-testid="share-invite" onClick={() => void shareInvite(t("people.invite-message"))}>
-            {t("people.invite-share")}
+            {t("people.invite-action")}
           </Button>
         )}
         <Button size="compact" emphasis="secondary" data-testid="retry-start" onClick={chat.retry}>
