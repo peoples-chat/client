@@ -127,7 +127,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#254** Local notification plugin
   <br>mobile, M; needs #210 #211 #250
 - [ ] **#255** iOS notification extension linking the wake collector, budget and fallback
-  <br>mobile, M; needs #250 #252
+  <br>mobile, M; needs #250 #252; priority 65
 - [x] **#256** Push token plugin  and registration flow
   <br>mobile, M; needs #210 #211 #213
 - [x] **#257** QR scan, mobile deep links, biometric app lock, screen privacy
@@ -169,17 +169,17 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#913** Remote signer (NIP-46): core commands
   <br>rust-core, M; needs nothing
 - [ ] **#914** Remote signer (NIP-46): sign-in and session screens
-  <br>frontend, M; needs #913
+  <br>frontend, M; needs #913; priority 22
 - [ ] **#915** Forward messages
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 63
 - [ ] **#916** Link preview cards and Nostr cards
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 23
 - [ ] **#917** Threads
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 24
 - [ ] **#918** Chat folders
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 25
 - [ ] **#919** Notification actions: reply and mark read
-  <br>mobile, M; needs #254 #920
+  <br>mobile, M; needs #254 #920; priority 26
 - [x] **#920** Ask for notification permission without push
   <br>mobile, S; needs #254
 - [x] **#924** Add members to an existing group
@@ -198,7 +198,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#929** Phones: on-screen keyboard and theme in the native chrome
   <br>mobile, M; needs #925
 - [ ] **#930** Settings: consistent wording, icons and layout
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 9
 - [x] **#931** Small component fixes from the design review
   <br>frontend, M; needs nothing
 - [x] **#932** Android: keep the shared runtime alive past the activity
@@ -208,11 +208,11 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#934** No file paths from the web view: attachments, share out, share in
   <br>rust-core, M; needs nothing
 - [ ] **#935** Runtime owner hardening
-  <br>rust-core, M; needs nothing
+  <br>rust-core, M; needs nothing; priority 10
 - [ ] **#936** Small privacy and correctness fixes in the back end
-  <br>rust-core, M; needs nothing
+  <br>rust-core, M; needs nothing; priority 10
 - [ ] **#937** macOS and iOS bundle keys: microphone, encryption
-  <br>infra, S; needs nothing
+  <br>infra, S; needs nothing; priority 9
 - [x] **#939** Notification settings reach the notifier
   <br>frontend, M; needs nothing
 - [x] **#940** The app follows account events
@@ -230,7 +230,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#946** Help, About and licences
   <br>frontend, M; needs nothing
 - [ ] **#947** Small fixes from the accounts review
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 10
 - [x] **#949** One owner for the account scope
   <br>frontend, M; needs nothing
 - [x] **#951** Error boundaries
@@ -244,9 +244,9 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#955** Voice playback intent
   <br>frontend, M; needs nothing
 - [ ] **#956** Small front-end fixes
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 10
 - [ ] **#957** Search in Rust, if it is slow
-  <br>rust-core, M; needs nothing
+  <br>rust-core, M; needs nothing; priority 21
 - [x] **#958** Open chats follow expiry and pruning
   <br>frontend, M; needs nothing
 - [x] **#959** Show and acknowledge group change notices
@@ -265,84 +265,84 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 ## Design: matching the boards
 
 - [ ] **#973** First-run card and "Link your computer" reach the app
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 27
 - [ ] **#974** Linked devices page as 1.9.1
-  <br>frontend, M; needs #971
+  <br>frontend, M; needs #971; priority 28
 - [ ] **#975** Create profile as the original board
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 29
 - [ ] **#976** Export account key: file, QR code and clipboard
-  <br>rust-core, M; needs nothing
+  <br>rust-core, M; needs nothing; priority 9
 - [ ] **#977** Chat list rows in the design's words
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 30
 - [ ] **#978** Archived as a row, no Left filter
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 31
 - [ ] **#979** Delete chat and Leave group from the chat list
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 32
 - [ ] **#980** Message requests as drawn
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 33
 - [ ] **#981** People by name, not by key
-  <br>frontend, M; needs #972
+  <br>frontend, M; needs #972; priority 34
 - [ ] **#982** Chat details for a chat of two
-  <br>frontend, M; needs #979
+  <br>frontend, M; needs #979; priority 35
 - [ ] **#983** Timer and shared media for a chat of two
-  <br>frontend, S; needs #982
+  <br>frontend, S; needs #982; priority 36
 - [ ] **#984** Group details in the design's shape
-  <br>frontend, M; needs #924 #963 #972
+  <br>frontend, M; needs #924 #963 #972; priority 37
 - [ ] **#985** Member sheet
-  <br>frontend, S; needs #984
+  <br>frontend, S; needs #984; priority 38
 - [ ] **#986** Disappearing-message picker and media library as drawn
-  <br>frontend, M; needs #931 #953
+  <br>frontend, M; needs #931 #953; priority 39
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 40
 - [ ] **#988** Message menu, reactions and message info
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 41
 - [ ] **#989** Media viewer bar
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 42
 - [ ] **#990** Conversation header, camera button and timer line
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 43
 - [ ] **#991** New chat and new group layout details
-  <br>frontend, S; needs #981
+  <br>frontend, S; needs #981; priority 44
 - [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 55
 - [ ] **#1002** Welcome and Welcome back wording without "accounts"
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 56
 - [ ] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing
+  <br>frontend, S; needs nothing; priority 57
 - [ ] **#1004** Link a device as the revised board, on phone and computer
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing; priority 58
 - [ ] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001
+  <br>frontend, S; needs #1001; priority 59
 - [ ] **#1006** Attach sheet as redrawn
-  <br>frontend, S; needs #969
+  <br>frontend, S; needs #969; priority 60
 - [ ] **#1007** Share a contact
-  <br>frontend, M; needs #1006
+  <br>frontend, M; needs #1006; priority 61
 - [ ] **#1008** Share a location
-  <br>mobile, M; needs #1006
+  <br>mobile, M; needs #1006; priority 62
 - [ ] **#1010** Sign in on a new device by scanning the key's QR code
-  <br>frontend, M; needs #976
+  <br>frontend, M; needs #976; priority 20
 
 ## Calls
 
 - [ ] **#992** Spike: Google's libwebrtc from the Rust core on every platform
-  <br>mobile, M; needs nothing
+  <br>mobile, M; needs nothing; priority 45
 - [ ] **#993** Call signalling protocol and back-end commands
-  <br>rust-core, M; needs nothing
+  <br>rust-core, M; needs nothing; priority 47
 - [ ] **#994** Call state machine and the fake back end
-  <br>frontend, M; needs #993
+  <br>frontend, M; needs #993; priority 48
 - [ ] **#995** Incoming call and voice call screens
-  <br>frontend, M; needs #994
+  <br>frontend, M; needs #994; priority 49
 - [ ] **#996** Two-person voice call with real media
-  <br>frontend, M; needs #992 #993 #995
+  <br>frontend, M; needs #992 #993 #995; priority 50
 - [ ] **#997** Call entry points in chats
-  <br>frontend, S; needs #996
+  <br>frontend, S; needs #996; priority 51
 - [ ] **#998** Two-person video
-  <br>frontend, M; needs #996
+  <br>frontend, M; needs #996; priority 52
 - [ ] **#999** Call log
-  <br>frontend, M; needs #993 #997
+  <br>frontend, M; needs #993 #997; priority 53
 - [ ] **#1000** Phone call plugin: system call UI and audio routing
-  <br>mobile, M; needs #996
+  <br>mobile, M; needs #996; priority 54
 - [ ] **#1013** Group calls up to four people as a mesh
-  <br>rust-core, M; needs #996 #998
+  <br>rust-core, M; needs #996 #998; priority 46
 
 ## Research
 
@@ -350,6 +350,10 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, M; needs nothing
 - [x] **#1011** Keyless device linking: research and a protocol description for security review
   <br>infra, M; needs nothing
+- [x] **#1014** Presence, typing and read receipts: research and a protocol description for review
+  <br>infra, M; needs nothing
+- [x] **#1015** Keyless device linking: revise around QR in both directions
+  <br>infra, S; needs nothing
 
 ## Tooling and tests
 
