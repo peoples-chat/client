@@ -1103,7 +1103,6 @@ export const it: Translation = {
   "onboarding.failure-restart": "Impossibile ricominciare la registrazione. Riprova per completare la cancellazione dei progressi.",
   "onboarding.start-over": "Ricomincia",
   "onboarding.start-over-question": "Ricominciare?",
-  "onboarding.start-over-message": "Il nome, la biografia, la foto e l’account incompleto verranno rimossi da questo dispositivo. I contenuti già caricati o pubblicati potrebbero restare online.",
   "onboarding.could-not-restart": "Impossibile ricominciare la registrazione",
   "onboarding.restore-hint": "Riprova a leggere la bozza salvata oppure eliminala senza eliminare alcun account.",
   "onboarding.discard-draft": "Elimina bozza",

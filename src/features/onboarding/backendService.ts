@@ -24,7 +24,6 @@ export function createIdentityService({ commands }: Backend): IdentityService {
       const { removed } = await unwrap(commands.removeAccountLocally(accountRef));
       if (!removed) throw new Error("The account is still here.");
     },
-    suggestName: () => commands.randomProfilePseudonym(),
     async createIdentity(initial) {
       const { account, profile } = await unwrap(commands.createIdentity(initial));
       return { account: asIdentity(account), profile };

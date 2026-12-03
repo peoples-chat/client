@@ -10,7 +10,6 @@ test("a new account can be found by the other app at once, with the name it was 
     await alice.shot("accounts-1-welcome");
     await alice.page.getByTestId("create-account").click();
     await alice.page.getByTestId("name").fill("Alice");
-    await alice.page.getByTestId("about").fill("Likes long walks.");
     await alice.shot("accounts-2-create-profile");
     await alice.page.getByTestId("continue").click();
     await expect(alice.page.getByTestId("shell")).toBeVisible({ timeout: START_TIMEOUT_MS });
@@ -25,7 +24,8 @@ test("a new account can be found by the other app at once, with the name it was 
   });
   await createAccount(bob);
 
-  await test.step("Bob finds her by her npub: her name and what she wrote about herself", async () => {
+  // What she writes about herself is set on the profile page afterwards (profiles.spec.ts): sign-up asks only the name.
+  await test.step("Bob finds her by her npub, with her name", async () => {
     const npub = await ownNpub(alice);
     await waitUntilReachable(alice);
     await bob.page.getByTestId("new-chat").click();
@@ -38,7 +38,8 @@ test("a new account can be found by the other app at once, with the name it was 
     await expect(sheet).toHaveCount(0);
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Alice");
     await bob.page.getByTestId("open-profile").click();
-    await expect(bob.page.getByTestId("profile-sheet").getByTestId("profile-about")).toHaveText("Likes long walks.");
+    await expect(bob.page.getByTestId("profile-sheet")).toContainText("Alice");
+    await expect(bob.page.getByTestId("profile-sheet").getByTestId("profile-about")).toHaveCount(0);
   });
 });
 

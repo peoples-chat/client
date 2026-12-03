@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/CreateIdentityView.swift (sign-up),
-// SignUpFailurePresentation.swift, Components/WNProfileFormSections.swift, WNProfilePrivacyNote.swift and
-// WNProfileFailureAlert.swift
+// SignUpFailurePresentation.swift, Components/WNProfileFormSections.swift and WNProfileFailureAlert.swift.
+// The fields are the design's (m-profile-create): photo and name, no About, no public-profile note, and the name
+// starts empty.
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
 import { useBackendEvent } from "../../backend/hooks";
@@ -26,7 +27,6 @@ import {
 } from "./createIdentity";
 import { useSignUp, useSignUpModel } from "./context";
 import { hasCamera } from "./photo";
-import { PrivacyNote } from "./PrivacyNote";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { IdentityAccount } from "./service";
 import { requiresRecovery } from "./signUpDraft";
@@ -71,7 +71,6 @@ export function CreateProfile({
   const [seenOf, setSeen] = useState(() => ({ model, count: state.failures }));
   const seen = seenOf.model === model ? seenOf.count : 0;
   const work = useRef(new AbortController());
-  const about = useRef<HTMLTextAreaElement>(null);
 
   const signal = () => {
     if (work.current.signal.aborted) work.current = new AbortController();
@@ -219,23 +218,13 @@ export function CreateProfile({
                 disabled={busy || resetPending}
                 autoComplete="name"
                 autoCapitalize="words"
-                enterKeyHint="next"
-                onSubmit={() => about.current?.focus()}
+                enterKeyHint="go"
+                onSubmit={() => {
+                  // The one field: Return is Continue, as long as Continue could be pressed.
+                  if (hasValidName(state)) submit();
+                }}
                 data-testid="name"
               />
-              <TextField
-                ref={about as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
-                label={t("onboarding.about")}
-                placeholder={t("onboarding.about-placeholder")}
-                lines={[3, 6]}
-                value={state.about}
-                onChange={(text) => model.edit({ about: text })}
-                disabled={busy || resetPending}
-                autoCapitalize="sentences"
-                autoCorrect
-                data-testid="about"
-              />
-              <PrivacyNote />
               <InfoCard icon="key">{t("onboarding.key-on-device")}</InfoCard>
             </main>
             <footer className="profile-footer">

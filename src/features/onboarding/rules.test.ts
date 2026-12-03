@@ -159,7 +159,7 @@ describe("the draft", () => {
 
   it("comes back, and an old or late write does not undo what came after", () => {
     const store = createSignUpDraftStore();
-    const old = submitted({ displayName: "Alice", about: "Hello", photo });
+    const old = submitted({ displayName: "Alice", photo });
     const draft = { ...old, revision: 2, displayName: "New name" };
     store.save(draft);
     store.save(old);
@@ -215,14 +215,16 @@ describe("the draft", () => {
   });
 
   it("is published when every detail is", () => {
-    const draft = submitted({ displayName: " Alice ", about: "Hello", uploadedPhotoUrl: "https://example.com/photo.jpg" });
+    const draft = submitted({ displayName: " Alice ", uploadedPhotoUrl: "https://example.com/photo.jpg" });
     const first = initialProfile(draft);
     if (!first) throw new Error("no profile");
-    expect(first).toMatchObject({ name: "Alice", displayName: "Alice", about: "Hello", picture: null });
+    expect(first).toMatchObject({ name: "Alice", displayName: "Alice", about: null, picture: null });
     const matching = { ...first, picture: draft.uploadedPhotoUrl };
     expect(matchesPublishedProfile(draft, matching)).toBe(true);
     expect(matchesPublishedProfile(draft, first)).toBe(false);
-    expect(matchesPublishedProfile(draft, { ...matching, about: "Old bio" })).toBe(false);
+    // The form has no About: one published by an earlier version is not a difference.
+    expect(matchesPublishedProfile(draft, { ...matching, about: "Old bio" })).toBe(true);
+    expect(matchesPublishedProfile(draft, { ...matching, name: "Other" })).toBe(false);
     expect(initialProfile(submitted({ displayName: " " }))).toBeNull();
   });
 });

@@ -1103,7 +1103,6 @@ export const fr: Translation = {
   "onboarding.failure-restart": "Impossible de recommencer l’inscription. Réessayez pour terminer la suppression de votre progression.",
   "onboarding.start-over": "Recommencer",
   "onboarding.start-over-question": "Recommencer ?",
-  "onboarding.start-over-message": "Votre nom, votre biographie, votre photo et votre compte inachevé seront supprimés de cet appareil. Les éléments déjà téléversés ou publiés peuvent rester en ligne.",
   "onboarding.could-not-restart": "Impossible de recommencer l’inscription",
   "onboarding.restore-hint": "Réessayez de lire le brouillon enregistré ou supprimez-le sans supprimer de compte.",
   "onboarding.discard-draft": "Supprimer le brouillon",

@@ -372,6 +372,7 @@ export const untranslated: Missing = {
   "onboarding.privacy-public": "all",
   "onboarding.privacy-share": "all",
   "onboarding.key-on-device": "all",
+  "onboarding.start-over-message": "all",
   "onboarding.crop-hint": "all",
   "onboarding.zoom": "all",
   "onboarding.protected-key-hint": "all",

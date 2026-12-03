@@ -1094,7 +1094,6 @@ export const fi: Translation = {
   "onboarding.failure-restart": "Rekisteröitymistä ei voitu aloittaa alusta. Yritä uudelleen, jotta edistyminen tyhjennetään loppuun.",
   "onboarding.start-over": "Aloita alusta",
   "onboarding.start-over-question": "Aloitetaanko alusta?",
-  "onboarding.start-over-message": "Tämä hylkää nimesi, esittelysi, kuvasi ja keskeneräisen tilisi tältä laitteelta. Jo lähetetty tai julkaistu sisältö voi jäädä verkkoon.",
   "onboarding.could-not-restart": "Rekisteröitymistä ei voitu aloittaa alusta",
   "onboarding.restore-hint": "Yritä lukea tallennettu luonnos uudelleen tai hylkää luonnos poistamatta yhtään tiliä.",
   "onboarding.discard-draft": "Hylkää luonnos",

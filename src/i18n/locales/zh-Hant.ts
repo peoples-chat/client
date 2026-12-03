@@ -1103,7 +1103,6 @@ export const zhHant: Translation = {
   "onboarding.failure-restart": "無法重新開始註冊。請重試以完成清除註冊進度。",
   "onboarding.start-over": "重新開始",
   "onboarding.start-over-question": "重新開始？",
-  "onboarding.start-over-message": "這會從此裝置移除你的姓名、簡介、照片及尚未完成註冊的帳號。已上傳或發佈的內容可能仍會保留在線上。",
   "onboarding.could-not-restart": "無法重新開始註冊",
   "onboarding.restore-hint": "重試讀取已儲存的草稿，或捨棄草稿而不刪除任何帳號。",
   "onboarding.discard-draft": "捨棄草稿",

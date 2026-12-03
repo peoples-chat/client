@@ -1083,7 +1083,6 @@ export const tr: Translation = {
   "onboarding.failure-restart": "Kayıt yeniden başlatılamadı. İlerlemenizi silmeyi tamamlamak için tekrar deneyin.",
   "onboarding.start-over": "Baştan başla",
   "onboarding.start-over-question": "Baştan başlansın mı?",
-  "onboarding.start-over-message": "Adınız, biyografiniz, fotoğrafınız ve tamamlanmamış hesabınız bu cihazdan kaldırılacak. Önceden yüklenen veya yayınlanan içerikler internette kalabilir.",
   "onboarding.could-not-restart": "Kayıt yeniden başlatılamadı",
   "onboarding.restore-hint": "Kayıtlı taslağı okumayı yeniden deneyin veya hiçbir hesabı silmeden taslağı silin.",
   "onboarding.discard-draft": "Taslağı sil",

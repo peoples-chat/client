@@ -2,7 +2,14 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-iosTests/CreateIdentityOnboardingTests.swift
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendError } from "../../backend/call";
-import { createSignUpModel, isBusy, isResetPending, offersRetry, submissionFailure } from "./createIdentity";
+import {
+  createSignUpModel,
+  hasValidName,
+  isBusy,
+  isResetPending,
+  offersRetry,
+  submissionFailure,
+} from "./createIdentity";
 import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import type { PhotoTools } from "./photo";
 import type { IdentityAccount } from "./service";
@@ -51,75 +58,56 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the suggested name", () => {
-  it("is there when the form opens, which creates nothing", async () => {
+describe("the name", () => {
+  // The design (m-profile-create) and Brian's choice of the original board: no made-up name, no "Suggest one".
+  it("starts empty when the form opens, which asks the back end for nothing", async () => {
     for (let time = 0; time < 2; time += 1) {
       const model = newModel();
       await model.prepare(signal());
       await model.prepare(signal());
-      expect(model.state()).toMatchObject({ displayName: "Quiet Heron", phase: "editing" });
+      expect(model.state()).toMatchObject({ displayName: "", phase: "editing", failure: null });
     }
-    expect(service.calls.map(({ name }) => name)).toEqual(["suggestName", "suggestName"]);
+    expect(service.calls).toEqual([]);
   });
 
-  it("does not replace what is typed, and an emptied field stays empty", async () => {
-    const gate = service.hold("suggestName");
-    const model = newModel();
-    const preparing = model.prepare(signal());
-    await gate.reached;
-    model.edit({ displayName: "Alice" });
-    gate.release();
-    await preparing;
-    expect(model.state().displayName).toBe("Alice");
-
-    const other = newModel();
-    await other.prepare(signal());
-    other.edit({ displayName: "" });
-    await other.prepare(signal());
-    expect(other.state().displayName).toBe("");
-  });
-
-  it("is dropped when the form is closed, and asked for once by two", async () => {
-    const gate = service.hold("suggestName");
-    const model = newModel();
-    const abort = new AbortController();
-    const first = model.prepare(abort.signal);
-    await gate.reached;
-    abort.abort();
-    const second = model.prepare(signal());
-    gate.release();
-    await first;
-    await second;
-    expect(model.state().displayName).toBe("Quiet Heron");
-    expect(service.count("suggestName")).toBe(1);
-  });
-
-  it("may fail", async () => {
-    service.fail("suggestName");
+  it("keeps what is typed when the form is prepared again", async () => {
     const model = newModel();
     await model.prepare(signal());
-    expect(model.state()).toMatchObject({ displayName: "", failure: null });
+    model.edit({ displayName: "Alice" });
+    await model.prepare(signal());
+    expect(model.state().displayName).toBe("Alice");
+  });
+
+  it("cannot be submitted while it is empty", async () => {
+    const model = newModel();
+    await model.prepare(signal());
+    expect(hasValidName(model.state())).toBe(false);
+    model.edit({ displayName: "   " });
+    expect(hasValidName(model.state())).toBe(false);
+    model.edit({ displayName: "Ada" });
+    expect(hasValidName(model.state())).toBe(true);
   });
 });
 
 describe("a submission", () => {
-  it("publishes the name and the text with the identity, and nothing again", async () => {
+  it("publishes the name with the identity, no About, and nothing again", async () => {
     const model = newModel();
     await model.prepare(signal());
-    model.edit({ displayName: "  Ada  ", about: "Hello" });
+    model.edit({ displayName: "  Ada  " });
     await model.submit(signal(), enter);
-    expect(created()).toMatchObject({ name: "Ada", displayName: "Ada", about: "Hello", picture: null });
+    expect(created()).toEqual({
+      name: "Ada",
+      displayName: "Ada",
+      about: null,
+      picture: null,
+      banner: null,
+      nip05: null,
+      lud16: null,
+    });
     expect(service.count("publishProfile")).toBe(0);
     expect(entered).toHaveLength(1);
     expect(model.state().finished).toBe(true);
     expect(saved()).toBeNull();
-  });
-
-  it("publishes the suggestion as it is shown", async () => {
-    const model = newModel();
-    await model.prepare(signal());
-    await model.submit(signal(), enter);
-    expect(created()).toMatchObject({ name: "Quiet Heron", displayName: "Quiet Heron" });
   });
 
   it("publishes again when creation had a profile of its own, and keeps the rest of that", async () => {
@@ -227,12 +215,10 @@ describe("a failure", () => {
   it("to create keeps the form, and creates the next time", async () => {
     service.fail("createIdentity");
     const model = newModel();
-    model.edit({ displayName: "Alice", about: "Still here" });
+    model.edit({ displayName: "Alice" });
     model.acceptPhoto(photo);
     await model.submit(signal(), enter);
-    expect(model.state()).toMatchObject({
-      phase: "creationFailed", failure: "creation", displayName: "Alice", about: "Still here", photo,
-    });
+    expect(model.state()).toMatchObject({ phase: "creationFailed", failure: "creation", displayName: "Alice", photo });
     await model.submit(signal(), enter);
     expect(service.count("createIdentity")).toBe(2);
     expect(entered).toHaveLength(1);
@@ -328,11 +314,10 @@ describe("the saved draft", () => {
     vi.useFakeTimers();
     const model = newModel({ ...newDraft(), stage: "setup", displayName: "Alice", photo });
     for (const displayName of ["B", "Bo", "Bob"]) model.edit({ displayName });
-    model.edit({ about: "Updated bio" });
     vi.advanceTimersByTime(349);
     expect(saved()).toBeNull();
     vi.advanceTimersByTime(1);
-    expect(saved()).toMatchObject({ displayName: "Bob", about: "Updated bio", photo });
+    expect(saved()).toMatchObject({ displayName: "Bob", photo });
   });
 
   it("keeps the photo it has when another cannot be saved", () => {
@@ -361,7 +346,7 @@ describe("the saved draft", () => {
   it("goes on after a restart with the account and the uploaded photo", async () => {
     service.fail("publishProfile");
     const first = newModel();
-    first.edit({ displayName: "Alice", about: "Hello" });
+    first.edit({ displayName: "Alice" });
     first.acceptPhoto(photo);
     await first.submit(signal(), enter);
     const draft = saved();
@@ -369,7 +354,7 @@ describe("the saved draft", () => {
 
     const second = newModel(draft, identity());
     await second.prepare(signal());
-    expect(second.state()).toMatchObject({ displayName: "Alice", about: "Hello", photo, phase: "editing", failure: null });
+    expect(second.state()).toMatchObject({ displayName: "Alice", photo, phase: "editing", failure: null });
     expect(entered).toEqual([]);
     await second.submit(signal(), enter);
     expect([service.count("createIdentity"), service.count("uploadPhoto")]).toEqual([1, 1]);
@@ -379,15 +364,29 @@ describe("the saved draft", () => {
 
   it("publishes what was changed after it was complete", async () => {
     const draft: SignUpDraft = {
-      ...newDraft(), stage: "completed", displayName: "Alice", about: "Old bio", uploadedPhotoUrl: uploaded,
+      ...newDraft(), stage: "completed", displayName: "Alice", uploadedPhotoUrl: uploaded,
       accountRef: "aa", accountIdHex: "aa",
     };
     const model = newModel(draft, fakeAccount("aa"));
-    model.edit({ displayName: "New name", about: "" });
+    model.edit({ displayName: "New name" });
     model.acceptPhoto(null);
     await model.submit(signal(), enter);
     expect(service.count("createIdentity")).toBe(0);
     expect(published()).toMatchObject({ name: "New name", about: null, picture: null });
+    expect(entered).toHaveLength(1);
+  });
+
+  it("of a version with an About field is still read, and keeps the About that was published", async () => {
+    const old = { ...newDraft(), about: "Old bio", stage: "publishing", displayName: "Alice", accountRef: "aa", accountIdHex: "aa" };
+    localStorage.setItem(draftKey, JSON.stringify(old));
+    const draft = saved();
+    expect(draft).toMatchObject({ displayName: "Alice", stage: "publishing" });
+    const profile = { name: "Alice", displayName: "Alice", about: "Old bio", picture: null, banner: null, nip05: null, lud16: null };
+    const model = createSignUpModel(service);
+    model.configure(createSignUpDraftStore(), draft, fakeAccount("aa"), profile);
+    model.edit({ displayName: "Alma" });
+    await model.submit(signal(), enter);
+    expect(published()).toMatchObject({ name: "Alma", about: "Old bio" });
     expect(entered).toHaveLength(1);
   });
 
@@ -425,7 +424,7 @@ describe("starting over", () => {
 
     expect(await model.startOver(signal())).toBe(true);
     expect(service.accounts).toEqual([existing]);
-    expect(model.state()).toMatchObject({ displayName: "", about: "", photo: null, failure: null });
+    expect(model.state()).toMatchObject({ displayName: "", photo: null, failure: null });
     expect(isResetPending(model.state())).toBe(false);
     expect(saved()).toBeNull();
   });
@@ -443,7 +442,7 @@ describe("starting over", () => {
 
     const restored = newModel(saved());
     await restored.prepare(signal());
-    expect(restored.state()).toMatchObject({ displayName: "Quiet Heron", photo: null, failure: null });
+    expect(restored.state()).toMatchObject({ displayName: "", photo: null, failure: null });
     expect(service.count("removeAccount")).toBe(1);
     expect(service.accounts).toEqual([unrelated]);
     expect(saved()).toBeNull();

@@ -1103,7 +1103,6 @@ export const zhHans: Translation = {
   "onboarding.failure-restart": "无法重新开始注册。请重试以完成清除注册进度。",
   "onboarding.start-over": "重新开始",
   "onboarding.start-over-question": "重新开始？",
-  "onboarding.start-over-message": "这将从此设备中移除你的姓名、简介、照片和未完成注册的账号。已上传或发布的内容可能仍会保留在网上。",
   "onboarding.could-not-restart": "无法重新开始注册",
   "onboarding.restore-hint": "重试读取已保存的草稿，或丢弃草稿而不删除任何账户。",
   "onboarding.discard-draft": "丢弃草稿",

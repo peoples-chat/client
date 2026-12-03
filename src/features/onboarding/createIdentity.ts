@@ -3,7 +3,7 @@
 // The sign-up form and its submission. It keeps the identity once it is created, so that trying again never creates a
 // second one.
 import { commandErrorOf } from "../../backend/backend";
-import { displayName, imageUrl, multilineText } from "./sanitize";
+import { displayName, imageUrl } from "./sanitize";
 import type { IdentityAccount, IdentityService, ProfileMetadata, ProfilePhoto } from "./service";
 import {
   initialProfile,
@@ -59,8 +59,8 @@ export function submissionFailure(error: unknown, phase: SignUpPhase): SignUpFai
 export class PhotoStorageError extends Error {}
 
 export interface SignUpState {
+  /** Starts empty, as the design draws it; White Noise fills in a made-up name. */
   displayName: string;
-  about: string;
   photo: ProfilePhoto | null;
   phase: SignUpPhase;
   failure: SignUpFailure | null;
@@ -87,7 +87,6 @@ const samePhoto = (a: ProfilePhoto | null, b: ProfilePhoto | null) =>
 export function createSignUpModel(service: IdentityService, log: (message: string) => void = console.error) {
   let state: SignUpState = {
     displayName: "",
-    about: "",
     photo: null,
     phase: "editing",
     failure: null,
@@ -103,8 +102,6 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
   let identity: IdentityAccount | null = null;
   let existingProfile: ProfileMetadata | null = null;
   let uploadedPhotoUrl: string | null = null;
-  let hasSuggestedName = false;
-  let suggesting: Promise<string | null> | null = null;
   let saving: ReturnType<typeof setTimeout> | undefined;
 
   function set(change: Partial<SignUpState>) {
@@ -121,8 +118,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     identity = null;
     existingProfile = null;
     uploadedPhotoUrl = null;
-    hasSuggestedName = false;
-    set({ draft: newDraft(), displayName: "", about: "", photo: null, phase: "editing" });
+    set({ draft: newDraft(), displayName: "", photo: null, phase: "editing" });
   }
 
   /** What was published, or is being, is no longer what is entered. */
@@ -131,7 +127,6 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     if (draft.stage !== "completed" && draft.stage !== "publishing") return;
     const same =
       draft.displayName === state.displayName &&
-      draft.about === state.about &&
       samePhoto(draft.photo, state.photo) &&
       draft.uploadedPhotoUrl === uploadedPhotoUrl;
     if (!same) changeDraft({ stage: identity ? "setup" : "editing" });
@@ -144,7 +139,6 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     if (!requiresRecovery(state.draft)) return;
     changeDraft({
       displayName: state.displayName,
-      about: state.about,
       photo: state.photo,
       uploadedPhotoUrl,
       ...(identity && { accountRef: identity.accountRef, accountIdHex: identity.accountIdHex }),
@@ -170,7 +164,8 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     await service.publishProfile(account.accountRef, {
       name,
       displayName: name,
-      about: multilineText(state.about),
+      // The form has no About; one published before, by an earlier version of this form, stays.
+      about: existingProfile?.about ?? null,
       picture: uploadedPhotoUrl,
       banner: existingProfile?.banner ?? null,
       nip05: existingProfile?.nip05 ?? null,
@@ -269,8 +264,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       uploadedPhotoUrl = restored.uploadedPhotoUrl;
       identity = account;
       existingProfile = profile;
-      hasSuggestedName = true;
-      set({ draft: restored, displayName: restored.displayName, about: restored.about, photo: restored.photo });
+      set({ draft: restored, displayName: restored.displayName, photo: restored.photo });
     },
 
     blockRestoration(draftStore: SignUpDraftStore, restored: SignUpDraft | null) {
@@ -292,7 +286,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       return true;
     },
 
-    edit(change: { displayName?: string; about?: string }) {
+    edit(change: { displayName?: string }) {
       if (isBusy(state)) return;
       set(change);
       model.scheduleSave();
@@ -334,25 +328,14 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       if (photo === null && state.failure === "photoUpload") set({ failure: null, phase: "editing" });
     },
 
-    /** Suggests a name. Creates nothing. */
+    /** Finishes a start-over the user agreed to. Creates nothing, and suggests no name: the design's starts empty. */
     async prepare(signal: AbortSignal) {
       if (signal.aborted || state.restorationBlocked) return;
       if (isResetPending(state)) {
         // The user agreed to it; it is finished before anything else. A failed one waits for the user.
-        if (state.failure === "restart" || !(await model.startOver(signal))) return;
+        if (state.failure === "restart") return;
+        await model.startOver(signal);
       }
-      const wanted = () => !signal.aborted && !hasSuggestedName && state.phase === "editing" && state.displayName === "";
-      if (!wanted()) return;
-      suggesting ??= service
-        .suggestName()
-        .catch(() => null)
-        .finally(() => {
-          suggesting = null;
-        });
-      const suggestion = await suggesting;
-      if (suggestion === null || !wanted()) return;
-      hasSuggestedName = true;
-      set({ displayName: displayName(suggestion) ?? "" });
     },
 
     /** `enter` opens the app with the finished account. */

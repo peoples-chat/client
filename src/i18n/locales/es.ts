@@ -1103,7 +1103,6 @@ export const es: Translation = {
   "onboarding.failure-restart": "No se pudo reiniciar el registro. Inténtalo de nuevo para terminar de borrar tu progreso.",
   "onboarding.start-over": "Empezar de nuevo",
   "onboarding.start-over-question": "¿Empezar de nuevo?",
-  "onboarding.start-over-message": "Se eliminarán de este dispositivo tu nombre, biografía, foto y cuenta sin terminar. Lo que ya se haya subido o publicado podría permanecer en línea.",
   "onboarding.could-not-restart": "No se pudo reiniciar el registro",
   "onboarding.restore-hint": "Vuelve a intentar leer el borrador guardado o descártalo sin eliminar ninguna cuenta.",
   "onboarding.discard-draft": "Descartar borrador",

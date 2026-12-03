@@ -1103,7 +1103,6 @@ export const de: Translation = {
   "onboarding.failure-restart": "Die Registrierung konnte nicht neu gestartet werden. Versuche es erneut, um das Löschen deines Fortschritts abzuschließen.",
   "onboarding.start-over": "Neu anfangen",
   "onboarding.start-over-question": "Neu anfangen?",
-  "onboarding.start-over-message": "Dadurch werden dein Name, deine Beschreibung, dein Foto und dein unvollständiges Konto von diesem Gerät entfernt. Bereits hochgeladene oder veröffentlichte Inhalte können online bleiben.",
   "onboarding.could-not-restart": "Registrierung konnte nicht neu gestartet werden",
   "onboarding.restore-hint": "Versuche erneut, den gespeicherten Entwurf zu lesen, oder verwirf ihn, ohne Konten zu löschen.",
   "onboarding.discard-draft": "Entwurf verwerfen",

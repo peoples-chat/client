@@ -73,7 +73,6 @@ export function createFakeIdentityService(): FakeIdentityService {
       run("removeAccount", [account], () => {
         fake.accounts = fake.accounts.filter(({ accountIdHex }) => accountIdHex !== account.accountIdHex);
       }),
-    suggestName: () => run("suggestName", [], () => "Quiet Heron"),
     createIdentity: (initial) =>
       run("createIdentity", [initial], () => {
         const own: ProfileMetadata = {

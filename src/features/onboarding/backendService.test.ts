@@ -40,12 +40,6 @@ describe("the sign-up's service", () => {
     expect(await service.listAccounts()).toContainEqual(created.account);
   });
 
-  it("suggests the name the back end makes up", async () => {
-    const { backend, service } = open();
-    expect(await service.suggestName()).toBe("Quiet Heron");
-    expect(backend.calls("randomProfilePseudonym")).toHaveLength(1);
-  });
-
   it("waits until the account can be invited", async () => {
     const answers = ["localReady", "publishing", "networkReady"] as const;
     let asked = 0;

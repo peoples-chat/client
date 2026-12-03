@@ -41,7 +41,7 @@ test("from the welcome to the chats, and back by signing out", async ({ page }, 
   await shot(page, "welcome", testInfo);
 
   await page.getByTestId("create-account").click();
-  await expect(page.getByTestId("name")).toHaveValue("Quiet Heron");
+  await expect(page.getByTestId("name")).toHaveValue("");
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
   await expect(page.getByTestId("shell")).toBeVisible();

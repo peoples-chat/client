@@ -281,7 +281,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing
 - [ ] **#974** Linked devices page as 1.9.1
   <br>frontend, M; needs #971; priority 24
-- [ ] **#975** Create profile as the original board
+- [x] **#975** Create profile as the original board
   <br>frontend, S; needs nothing; priority 29
 - [x] **#976** Export account key: file, QR code and clipboard
   <br>rust-core, M; needs nothing

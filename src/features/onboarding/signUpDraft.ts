@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/SignUpDraftStore.swift
-import { displayName, multilineText } from "./sanitize";
+import { displayName } from "./sanitize";
 import type { IdentityAccount, ProfileMetadata, ProfilePhoto } from "./service";
 
 const stages = ["editing", "creating", "setup", "uploading", "publishing", "completed", "resetting"] as const;
@@ -12,7 +12,7 @@ export interface SignUpDraft {
   id: string;
   revision: number;
   displayName: string;
-  about: string;
+  // A draft of an earlier version can have `about` too; the form has no About any more, and it is not read.
   photo: ProfilePhoto | null;
   uploadedPhotoUrl: string | null;
   accountRef: string | null;
@@ -28,7 +28,6 @@ export function newDraft(): SignUpDraft {
     id: crypto.randomUUID(),
     revision: 0,
     displayName: "",
-    about: "",
     photo: null,
     uploadedPhotoUrl: null,
     accountRef: null,
@@ -47,8 +46,7 @@ export function requiresRecovery(draft: SignUpDraft): boolean {
 export function initialProfile(draft: SignUpDraft): ProfileMetadata | null {
   const name = displayName(draft.displayName);
   if (name === null) return null;
-  const about = multilineText(draft.about);
-  return { name, displayName: name, about, picture: null, banner: null, nip05: null, lud16: null };
+  return { name, displayName: name, about: null, picture: null, banner: null, nip05: null, lud16: null };
 }
 
 export function matchesPublishedProfile(draft: SignUpDraft, profile: ProfileMetadata): boolean {
@@ -56,7 +54,6 @@ export function matchesPublishedProfile(draft: SignUpDraft, profile: ProfileMeta
   return (
     profile.name === name &&
     profile.displayName === name &&
-    profile.about === multilineText(draft.about) &&
     profile.picture === draft.uploadedPhotoUrl
   );
 }
@@ -106,7 +103,6 @@ function isDraft(value: unknown): value is SignUpDraft {
     isText(draft.id) &&
     Number.isInteger(draft.revision) &&
     isText(draft.displayName) &&
-    isText(draft.about) &&
     isPhotoOrNull(draft.photo) &&
     isTextOrNull(draft.uploadedPhotoUrl) &&
     isTextOrNull(draft.accountRef) &&

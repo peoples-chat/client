@@ -68,10 +68,17 @@ const type = (id: string, value: string) => fireEvent.change(field(id), { target
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const submit = () => press("continue");
 
-async function openForm(props?: OnboardingProps) {
+/** The form as it opens: the name is empty. */
+async function openEmptyForm(props?: OnboardingProps) {
   show(props);
   fireEvent.click(await screen.findByTestId("create-account"));
   await screen.findByTestId("continue");
+}
+
+/** The form with a name typed in, so that Continue can be pressed. */
+async function openForm(props?: OnboardingProps) {
+  await openEmptyForm(props);
+  type("name", "Ada");
 }
 
 const choosePhoto = () =>
@@ -153,31 +160,41 @@ describe("welcome", () => {
 });
 
 describe("the form", () => {
-  it("says that it loads, then has a suggested name", async () => {
-    const gate = service.hold("suggestName");
-    show();
-    press((await screen.findByTestId("create-account")).dataset.testid ?? "");
-    expect(screen.getByTestId("loading-state")).toBeTruthy();
-    expect(screen.getByTestId<HTMLButtonElement>("onboarding-back").disabled).toBe(true);
-    gate.release();
-    await screen.findByTestId("continue");
-    expect(field("name").value).toBe("Quiet Heron");
+  it("opens with an empty name, which suggests nothing and cannot go on", async () => {
+    await openEmptyForm();
+    expect(field("name").value).toBe("");
+    expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(true);
     expect(service.count("createIdentity")).toBe(0);
   });
 
-  it("has labels, and goes from the name to the text with Return", async () => {
-    await openForm();
+  it("is the original board: photo, name, the key card and Continue, without About or the public-profile note", async () => {
+    await openEmptyForm();
+    const form = screen.getByTestId("create-profile");
     expect(screen.getByRole("heading", { name: "Your profile" })).toBeTruthy();
-    expect(screen.getByLabelText("Name")).toBe(field("name"));
-    expect(screen.getByLabelText("About").getAttribute("placeholder")).toBe("A little about you");
     expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBe(field("name"));
+    expect(form.textContent).toContain("Shown to the people you chat with. You can change it later.");
+    expect(form.textContent).toContain("Your account key is created on this device. Nobody else holds a copy.");
+    expect(screen.getByRole("button", { name: "Continue" })).toBe(screen.getByTestId("continue"));
+    expect(screen.queryByTestId("about")).toBeNull();
+    expect(screen.queryByLabelText("About")).toBeNull();
+    expect(screen.queryByTestId("learn-more")).toBeNull();
+    expect(form.textContent).not.toContain("are public");
+    expect(within(form).getAllByRole("textbox")).toEqual([field("name")]);
+  });
+
+  it("goes on with Return in the name, once there is one", async () => {
+    await openEmptyForm();
     fireEvent.keyDown(field("name"), { key: "Enter" });
-    expect(document.activeElement).toBe(field("about"));
     expect(service.count("createIdentity")).toBe(0);
+    type("name", "Ada");
+    fireEvent.keyDown(field("name"), { key: "Enter" });
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(service.count("createIdentity")).toBe(1);
   });
 
   it("cannot be sent without a name", async () => {
-    await openForm();
+    await openEmptyForm();
     for (const name of ["", "  ", "\u200B"]) {
       type("name", name);
       expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(true);
@@ -186,29 +203,18 @@ describe("the form", () => {
     expect(screen.getByTestId<HTMLButtonElement>("continue").disabled).toBe(false);
   });
 
-  it("explains that the profile is public", async () => {
-    await openForm();
-    press("learn-more");
-    const details = within(screen.getByRole("dialog", { name: "Your profile is public" }));
-    expect(details.getByText(/You can use a nickname instead of your real name/)).toBeTruthy();
-    expect(details.getByText(/Photos may stay online/)).toBeTruthy();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
   it("starts afresh after going back", async () => {
-    await openForm();
+    await openEmptyForm();
     type("name", "Ada");
     press("onboarding-back");
     press("create-account");
     await screen.findByTestId("continue");
-    expect(field("name").value).toBe("Quiet Heron");
+    expect(field("name").value).toBe("");
   });
 
   it("creates the account and opens the chats with it", async () => {
     await openForm();
     type("name", " Ada ");
-    type("about", "Hello");
     const gate = service.hold("readiness");
     submit();
     await act(() => gate.reached);
@@ -253,6 +259,7 @@ describe("the form", () => {
     );
     fireEvent.click(await screen.findByTestId("create-account"));
     await screen.findByTestId("continue");
+    type("name", "Alma");
     submit();
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
     expect(active).toBe(service.accounts[1]?.accountRef);
@@ -351,15 +358,15 @@ describe("starting over", () => {
     return alert("start-over-question");
   }
 
-  it("asks first, then removes the account and suggests a name", async () => {
+  it("asks first, then removes the account and empties the form", async () => {
     const question = await failedForm();
-    expect(question.getByText(/discard your name, bio, photo, and unfinished account/)).toBeTruthy();
+    expect(question.getByText(/discard your name, photo, and unfinished account/)).toBeTruthy();
     fireEvent.click(question.getByRole("button", { name: "Cancel" }));
     expect(service.count("removeAccount")).toBe(0);
     press("sign-up-more");
     fireEvent.click(screen.getByRole("menuitem", { name: "Start over" }));
     fireEvent.click((await alert("start-over-question")).getByRole("button", { name: "Start over" }));
-    await waitFor(() => expect(field("name").value).toBe("Quiet Heron"));
+    await waitFor(() => expect(field("name").value).toBe(""));
     expect(service.accounts).toEqual([]);
   });
 
@@ -375,7 +382,7 @@ describe("starting over", () => {
     submit();
     fireEvent.click((await alert("start-over-question")).getByRole("button", { name: "Start over" }));
     fireEvent.click((await alert("sign-up-failure")).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(field("name").value).toBe("Quiet Heron"));
+    await waitFor(() => expect(field("name").value).toBe(""));
   });
 });
 
@@ -407,7 +414,7 @@ describe("an unfinished sign-up", () => {
     expect(screen.queryByTestId("continue")).toBeNull();
     press("create-account");
     await screen.findByTestId("continue");
-    expect(field("name").value).toBe("Quiet Heron");
+    expect(field("name").value).toBe("");
     cleanup();
 
     service.accounts = [];

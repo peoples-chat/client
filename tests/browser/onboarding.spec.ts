@@ -11,10 +11,13 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
 }
 
-async function openForm(page: Page, search = "") {
+/** The form as it opens, with the name empty, and then with `name` typed in. */
+async function openForm(page: Page, search = "", name = "Emil Dahl") {
   await page.goto(address(search));
   await page.getByTestId("create-account").click();
-  await expect(page.getByTestId("name")).toHaveValue("Quiet Heron");
+  await expect(page.getByTestId("continue")).toBeVisible();
+  await expect(page.getByTestId("name")).toHaveValue("");
+  if (name) await page.getByTestId("name").fill(name);
 }
 
 /** A picture with a different colour in each quarter, so one sees which part was kept. */
@@ -91,13 +94,50 @@ test("welcome with terms, and when another profile is added", async ({ page }, t
   await shot(page, "welcome-adding", testInfo);
 });
 
+test("the form is the original board: photo, name, key card, Continue (#975)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/975/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openForm(page, "", "");
+  await expect(page.getByTestId("continue")).toBeDisabled();
+  await fits(page);
+  await evidence("create-profile-empty");
+
+  const form = page.getByTestId("create-profile");
+  await expect(form.getByRole("textbox")).toHaveCount(1);
+  await expect(page.getByTestId("about")).toHaveCount(0);
+  await expect(page.getByTestId("learn-more")).toHaveCount(0);
+  await expect(form).not.toContainText("public");
+  await expect(form).toContainText("Shown to the people you chat with. You can change it later.");
+  await expect(form).toContainText("Your account key is created on this device. Nobody else holds a copy.");
+
+  await page.getByTestId("name").fill("Emil Dahl");
+  await expect(page.getByTestId("continue")).toBeEnabled();
+  await fits(page);
+  await evidence("create-profile");
+
+  // In the order of the board: photo, name, Continue.
+  const order = await page.evaluate(() =>
+    ["photo", "name", "continue"].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? 0),
+  );
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  // On a computer the same form sits in the centred card; on a phone it fills the width.
+  const card = await page.locator(".onboarding-panel").boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  if (isDesktop(testInfo)) {
+    expect(card?.width).toBeLessThan(width / 2);
+    expect(Math.abs((card?.x ?? 0) * 2 + (card?.width ?? 0) - width)).toBeLessThan(2);
+  } else {
+    expect(card?.width).toBe(width);
+  }
+});
+
 test("the form, its order with the keyboard, and what is empty", async ({ page }, testInfo) => {
   await openForm(page);
   await fits(page);
   await shot(page, "profile", testInfo);
 
   await page.getByTestId("onboarding-back").focus();
-  for (const id of ["photo", "name", "about", "learn-more", "continue"]) {
+  for (const id of ["photo", "name", "continue"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
@@ -105,16 +145,8 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await expect(page.getByTestId("continue")).toBeDisabled();
   await shot(page, "profile-empty", testInfo);
 
-  await page.getByTestId("learn-more").click();
-  await expect(page.getByRole("dialog", { name: "Your profile is public" })).toBeVisible();
-  await fits(page);
-  await shot(page, "privacy", testInfo);
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("learn-more")).toBeFocused();
-
-  // A long name and text stay in their fields, and a low window scrolls to the last card.
+  // A long name stays in its field, and a low window scrolls to the last card.
   await page.getByTestId("name").fill("Christina Alexandra Wilhelmina Frederikke Østergaard-Kjærsgaard");
-  await page.getByTestId("about").fill("A line about me.\n".repeat(12));
   await fits(page);
   await shot(page, "profile-long", testInfo);
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
@@ -125,20 +157,13 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await shot(page, "profile-low", testInfo);
 });
 
-test("loading", async ({ page }, testInfo) => {
-  await page.goto(address("?hold=suggestName"));
-  await page.getByTestId("create-account").click();
-  await expect(page.getByRole("status")).toHaveText("Loading…");
-  await fits(page);
-  await shot(page, "profile-loading", testInfo);
-});
-
 test("creating the account", async ({ page }, testInfo) => {
-  await openForm(page, "?hold=readiness");
-  await page.getByTestId("name").fill("Emil Dahl");
+  await openForm(page, "?hold=readiness", "");
   await page.getByTestId("name").press("Enter");
-  await expect(page.getByTestId("about")).toBeFocused();
-  await page.getByTestId("continue").click();
+  await expect(page.getByTestId("continue")).toBeDisabled();
+  await page.getByTestId("name").fill("Emil Dahl");
+  // Return in the one field is Continue.
+  await page.getByTestId("name").press("Enter");
   await expect(page.getByTestId("continue")).toHaveAttribute("aria-busy", "true");
   await expect(page.getByRole("status")).toHaveText("Finishing setup…");
   await expect(page.getByTestId("onboarding-back")).toBeDisabled();

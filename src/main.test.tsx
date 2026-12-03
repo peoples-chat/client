@@ -40,7 +40,8 @@ const absent = (id: string) => expect(screen.queryByTestId(id)).toBeNull();
 
 async function createProfile(name: string) {
   await press("create-account");
-  await waitFor(() => expect(screen.getByTestId<HTMLInputElement>("name").value).toBe("Quiet Heron"));
+  expect((await screen.findByTestId<HTMLInputElement>("name")).value).toBe("");
+  expect(called("randomProfilePseudonym")).toBe(false);
   await type("name", name);
   await press("continue");
 }

@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "#975 Create profile starts with an empty name (design, UI 15); the Rust command can go in a back-end task",
+    names: ["randomProfilePseudonym"],
+  },
+  {
     why: "#914 Remote signer (NIP-46): sign-in and session screens",
     names: [
       "startRemoteSignerPairing",

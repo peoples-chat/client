@@ -61,7 +61,7 @@ export const onboarding = {
   "start-over": "Start over",
   "start-over-question": "Start over?",
   "start-over-message":
-    "This will discard your name, bio, photo, and unfinished account from this device. Anything already uploaded or published may remain online.",
+    "This will discard your name, photo, and unfinished account from this device. Anything already uploaded or published may remain online.",
   "could-not-restart": "Couldn’t restart sign-up",
   "restore-hint": "Retry to read the saved draft again, or discard the draft without deleting any accounts.",
   "discard-draft": "Discard draft",

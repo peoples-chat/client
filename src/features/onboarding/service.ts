@@ -40,7 +40,6 @@ export interface IdentityService {
   loadProfile(accountIdHex: string): Promise<ProfileMetadata | null>;
   /** Removes the account and its data from this device. */
   removeAccount(account: IdentityAccount): Promise<void>;
-  suggestName(): Promise<string>;
   createIdentity(profile: ProfileMetadata | null): Promise<CreatedIdentity>;
   /**
    * Until the account can be invited: `waitForReadiness`. `retry` when an earlier attempt was cut short: then MDK is

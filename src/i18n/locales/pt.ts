@@ -1103,7 +1103,6 @@ export const pt: Translation = {
   "onboarding.failure-restart": "Não foi possível reiniciar o cadastro. Tente novamente para concluir a remoção do seu progresso.",
   "onboarding.start-over": "Recomeçar",
   "onboarding.start-over-question": "Recomeçar?",
-  "onboarding.start-over-message": "Seu nome, biografia, foto e conta inacabada serão removidos deste dispositivo. O que já foi enviado ou publicado pode permanecer online.",
   "onboarding.could-not-restart": "Não foi possível reiniciar o cadastro",
   "onboarding.restore-hint": "Tente ler o rascunho salvo novamente ou descarte-o sem excluir nenhuma conta.",
   "onboarding.discard-draft": "Descartar rascunho",
