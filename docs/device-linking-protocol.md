@@ -1,29 +1,54 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, 2026-12-03 (task #1011). Nothing here is built, and the kind number, labels and limits are proposals.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). Nothing here is built, and the kind number, labels and limits are proposals.
+
+**Changes in this revision** (after Brian's review, 2026-12-03):
+
+- The main protocol is now two QR flows. **Flow A**, the new device shows and the old device scans, is unchanged. **Flow B**, the old device shows and the new device scans, is new (sections 4.2, 6.3).
+- Flow B can be made safe, but only with a check: the new device shows three emoji and the user finds them on the old device before anything is released. A plain "Link?" button is not enough (section 4.2).
+- The six-digit number with the seven-emoji comparison is now an **optional extension** for two devices without cameras. It is described in full in section 10 and is not part of the first implementation.
+- The old variant "the old device shows its number as a QR code" is gone; flow B replaces it.
+- The QR code gains a role bit, so one format serves both directions and a device can tell when it scans the wrong kind of code.
+- The summary, threat model, failure and abuse cases, wording, reviewer checklist and open questions follow the new shape.
+- Section 6.7 now says, flow by flow, whether MDK's emoji pairing can run without a second check for the user. It can in all three.
+- Section 12 now reads against `docs/recovery-protocol.md`, which exists, and lists what the two documents must still agree on.
 
 ## 1. Summary
 
-**What the user does.** On the new device they choose "Link to my other device". Then one of two things happens:
+**What the user does.** On the new device they choose "Link to my other device". One of the two devices shows a code and the other scans it:
 
-- **Scan.** The new device shows a QR code. The old device scans it, the user approves, and the new device is signed in and linked.
-- **Number and emoji.** When the old device cannot scan, the new device shows a six-digit number. The user types it on the old device, both screens show seven emoji, and the user taps the matching row on the old device.
+- **Flow A: the old device scans.** The new device shows a QR code. The old device scans it, the user approves, and the new device is signed in and linked. This is the default whenever the old device has a camera.
+- **Flow B: the new device scans.** For an old device without a camera, typically a desktop computer. The old device shows a QR code and the new device scans it. The new device then shows three emoji, and the user taps the same row on the old device to approve.
 
-In neither case does the user see, type, copy or choose a key or a password.
+In neither flow does the user see, type, copy or choose a key or a password. At least one camera is needed. Two devices without cameras use today's sign-in with the key until the optional extension (section 10) is built.
+
+| Old device has a camera | New device has a camera | Flow |
+| --- | --- | --- |
+| Yes | Yes or no | A |
+| No | Yes | B |
+| No | No | Extension (section 10), later if needed. Until then: sign in with the key, then MDK's pairing. |
 
 **What happens underneath.** There are two stages.
 
 1. **Handover.** The two devices build an encrypted channel over the relays and the old device sends the identity key through it. This stage is new.
-2. **Link.** The new device, now signed in, joins the account's device group through MDK's existing emoji pairing, unchanged. The two devices can compare MDK's emoji for the user over the handover channel, so the user does one check instead of two.
+2. **Link.** The new device, now signed in, joins the account's device group through MDK's existing emoji pairing, unchanged. The two devices compare MDK's emoji for the user over the handover channel, so the user is not asked to check again (section 6.7).
 
-**The rule the design rests on.** The old device releases the identity key only to a public key that it either scanned itself or that the user confirmed by comparing emoji. Nothing the user reads, types or says aloud is a secret that lets someone else take the key.
+**The rule the design rests on.** The old device releases the identity key only to a public key that it scanned itself (flow A), or that the user confirmed by finding on the old device the emoji the new device shows (flow B and the extension). Nothing the user reads, types or says aloud is a secret that lets someone else take the key.
+
+**Is flow B safe?** Yes, with the check, and not without it.
+
+- A code on the old device's screen is a ticket anyone can use who sees it, in a photograph or a screen share. Scanning it proves only "I saw that screen".
+- The three-emoji check ties the release to the device in the user's hands. An attacker who captured the code cannot make the user's new device show the emoji of the attacker's session.
+- The check must make the user look: the old device asks the user to pick the matching row, not to press "yes".
+- What is left is a user who taps a row without looking at the new device (one chance in three), and a user who is coached through the steps. The second is no worse than in flow A. Section 8 has the cases.
 
 **The main choices.**
 
 | Choice | Decision | Why |
 | --- | --- | --- |
-| Camera path | The new device shows the QR code, the old device scans | Works for a laptop without a camera. Someone who photographs the code cannot get the key. |
-| No-camera path | A short public number plus an emoji comparison (SAS), not a typed secret code with a PAKE | A PAKE code is a bearer secret: whoever sees or hears it first gets the key. The emoji construction is the one MDK already ships. CPace is not yet an RFC and has no audited, current Rust crate. |
+| Default direction | The new device shows, the old device scans (flow A) | Someone who photographs the code cannot get the key, and no check is needed. |
+| Other direction | The old device shows, the new device scans, then three emoji picked on the old device (flow B) | Covers an old device without a camera. The check closes the photographed-code and race cases. |
+| No camera at all | Optional extension: a short public number plus seven emoji (SAS) | Rare. Kept on paper so it can be added without redesign. |
 | Transport | One new ephemeral Nostr event kind, signed with throwaway keys, on the relays the app already uses | No new service and no Marmot change. The relays learn that a link is happening and nothing else. |
 | Device-group step | MDK's pairing as it is | No new Marmot protocol features. |
 
@@ -55,20 +80,22 @@ The missing piece is therefore only the handover: getting the identity key onto 
 
 | System | How it works | Human check | Maturity and review | Licence | Fit here |
 | --- | --- | --- | --- | --- | --- |
-| **Magic Wormhole** | A short code (`7-crossover-clockwork`): the number picks a mailbox on a rendezvous server, the words are a SPAKE2 password. First encrypted message confirms the key. | Type the code. 16 bits by default; a wrong guess burns the code. | In use since 2016. No audit report found. | Python: MIT. Rust port: EUPL-1.2. | The model for "short code plus PAKE". The code is a bearer secret (section 4.2). |
-| **Matrix QR login** (MSC4108, MSC4388) | QR carries an X25519 key and a rendezvous id; either device may show it. HPKE channel (X25519, HKDF-SHA256, ChaCha20-Poly1305). | Scan, then a two-digit check code shown on the scanner and typed on the other device. | MSC4388 merged 2026-11-18. MSC4108 in final approval. Not in a released spec. | Apache-2.0 (proposals) | Close model for the scan path. Needs a homeserver rendezvous; relays replace it. |
-| **Matrix SAS** (`m.sas.v1`) | Commit, X25519, reveal, HKDF. Seven emoji from 64 (42 bits) or three numbers. HMAC confirmation. | Compare emoji on both screens. | In the spec since 2019, fixed once in 2020 (MSC2630: keys were missing from the HKDF info). Follows ZRTP (RFC 6189) and Vaudenay 2005. No dedicated formal model found. | Apache-2.0 | Chosen for the no-camera path. Already in MDK. |
-| **Signal** | New device shows a QR with a provisioning address and a Curve25519 key. The phone encrypts identity keys and more to it (ECDH, HKDF, AES-CBC, HMAC). | Scan. | Long deployed. In 2025 Google reported state-backed phishing with malicious linking QR codes. | AGPL-3.0 (from memory) | Same shape as the scan path, and the main warning for it. |
+| **Magic Wormhole** | A short code (`7-crossover-clockwork`): the number picks a mailbox on a rendezvous server, the words are a SPAKE2 password. First encrypted message confirms the key. | Type the code. 16 bits by default; a wrong guess burns the code. | In use since 2016. No audit report found. | Python: MIT. Rust port: EUPL-1.2. | The model for "short code plus PAKE". The code is a bearer secret (section 10.2). |
+| **Matrix QR login** (MSC4108, MSC4388) | QR carries an X25519 key and a rendezvous id; either device may show it. HPKE channel (X25519, HKDF-SHA256, ChaCha20-Poly1305). | Scan, then a two-digit check code shown on the scanner and typed on the other device. | MSC4388 merged 2026-11-18. MSC4108 in final approval. Not in a released spec. | Apache-2.0 (proposals) | The closest model for both flows, and the precedent for flow B's check. Needs a homeserver rendezvous; relays replace it. |
+| **Matrix SAS** (`m.sas.v1`) | Commit, X25519, reveal, HKDF. Seven emoji from 64 (42 bits) or three numbers. HMAC confirmation. | Compare emoji on both screens. | In the spec since 2019, fixed once in 2020 (MSC2630: keys were missing from the HKDF info). Follows ZRTP (RFC 6189) and Vaudenay 2005. No dedicated formal model found. | Apache-2.0 | Already in MDK. Its commit-and-reveal order is reused for flow B's check and for the extension. |
+| **Signal** | New device shows a QR with a provisioning address and a Curve25519 key. The phone encrypts identity keys and more to it (ECDH, HKDF, AES-CBC, HMAC). | Scan. | Long deployed. In 2025 Google reported state-backed phishing with malicious linking QR codes. | AGPL-3.0 (from memory) | Same shape as flow A, and the main warning for it. |
 | **WhatsApp** | Each device has its own identity key, signed by the phone. Link by QR, or by an 8-character code shown on the new device and typed on the phone. | Scan or type. | Deployed at scale. "GhostPairing" (Dec 2025) phishes the typed code. | Closed | Shows that a code the victim types in is phishable at scale. |
-| **Bitwarden "log in with device"** | New device posts a public key. An approved device compares a fingerprint phrase and encrypts the user key to it. | Compare a phrase, approve. Request expires in 15 minutes. | Deployed. | Server AGPL-3.0, clients GPL-3.0 (from memory) | Same idea as the SAS path, with words instead of emoji. |
+| **Bitwarden "log in with device"** | New device posts a public key. An approved device compares a fingerprint phrase and encrypts the user key to it. | Compare a phrase, approve. Request expires in 15 minutes. | Deployed. | Server AGPL-3.0, clients GPL-3.0 (from memory) | Same idea as the extension, with words instead of emoji. |
 | **Apple** | Watch pairing: an animated pattern read by the camera, or a 6-digit PIN through SPAKE2+. Keychain: a sponsor device signs the new one in. Escrow: SRP to hardware with ten tries. | Scan, PIN or approve. | Documented in the Platform Security guide. | Closed | Short PINs are safe there because hardware counts the tries. No such counter exists on relays. |
-| **FIDO hybrid** (CTAP 2.2) | QR carries a P-256 key and a secret. The phone must also be heard over Bluetooth. Noise handshake through a tunnel. | Scan, plus proximity. | Standardised and widely deployed for passkeys. | Spec | The only design here that defeats remote QR phishing. Bluetooth is an open question (section 10). |
-| **Threema** | QR carries a 32-byte key. X25519 handshake, then the devices "map the path hash to emojis" for the user to compare. | Scan and compare emoji. | Whitepaper, version of 2026-06-26. | Apps AGPL-3.0 | Precedent for QR and emoji together. |
-| **NIP-46** | Remote signing over kind 24133, started by a `nostrconnect://` QR or a `bunker://` link. The key stays on the signer. | Scan or paste. | Widely used in Nostr. | Public domain | Not a transfer. Considered as an alternative (section 4.4). |
+| **FIDO hybrid** (CTAP 2.2) | QR carries a P-256 key and a secret. The phone must also be heard over Bluetooth. Noise handshake through a tunnel. | Scan, plus proximity. | Standardised and widely deployed for passkeys. | Spec | The only design here that defeats remote QR phishing. Bluetooth is an open question (section 11). |
+| **Threema** | QR carries a 32-byte key. X25519 handshake, then the devices "map the path hash to emojis" for the user to compare. | Scan and compare emoji. | Whitepaper, version of 2026-06-26. | Apps AGPL-3.0 | Precedent for QR and emoji together, as in flow B. |
+| **NIP-46** | Remote signing over kind 24133, started by a `nostrconnect://` QR or a `bunker://` link. The key stays on the signer. | Scan or paste. | Widely used in Nostr. | Public domain | Not a transfer. Considered as an alternative (section 4.5). |
 
-One paper bears directly on this design. Rahaman and Saxena (ACM WiSec 2025) show that deployed QR linking can be attacked by anyone who captures the code, in the browser or by looking at the screen. They propose a compared short string as the defence, because overhearing it helps nobody. This design follows that reasoning.
+One paper bears directly on this design. Rahaman and Saxena (ACM WiSec 2025) show that deployed QR linking can be attacked by anyone who captures the code, in the browser or by looking at the screen. They propose a compared short string as the defence, because overhearing it helps nobody. Flow A avoids the problem by its direction. Flow B has the problem and uses that defence.
 
 ### 3.2 PAKEs
+
+No PAKE is used in the main protocol. This table matters for the alternative in section 10.2 and for guardian recovery (#1009), which proposes one.
 
 | PAKE | Status | Notes |
 | --- | --- | --- |
@@ -92,7 +119,7 @@ A balanced PAKE gives an active attacker one guess per run. With an n-bit code a
 | `hpke-rs` | 0.8.1 | MPL-2.0 | None stated | Already in the app's lockfile through OpenMLS. |
 | `x25519-dalek`, `hkdf`, `hmac`, `sha2`, `chacha20poly1305` | In the lockfile | MIT/Apache-2.0 or BSD | Widely used | Everything the chosen design needs. |
 
-No PAKE crate is both audited and current. The chosen design needs no new cryptographic dependency.
+No PAKE crate is both audited and current. The chosen design, in both flows and in the extension, needs no new cryptographic dependency.
 
 ### 3.4 Nostr building blocks
 
@@ -107,37 +134,74 @@ No PAKE crate is both audited and current. The chosen design needs no new crypto
 
 ## 4. The choice and why
 
-### 4.1 Scan: the new device shows, the old device scans
+### 4.1 Flow A: the new device shows, the old device scans
 
 The QR code carries the new device's fresh public key. The old device encrypts to exactly that key, so a person or camera that captures the code learns nothing that opens the key. This is Signal's and WhatsApp's shape. It works when the new device is a laptop without a camera.
 
 The code also carries a 16-byte secret, used only so the new device can tell that the sender saw its screen.
 
-### 4.2 No camera: a number and emoji, not a secret code
+Flow A stays the default whenever the old device has a camera, because the scan itself is the whole check.
 
-Two designs were compared for the case where the old device cannot scan.
+### 4.2 Flow B: the old device shows, the new device scans
 
-| | Secret code with a PAKE (Magic Wormhole style) | Public number plus emoji (SAS) |
+**What a scan proves.** Scanning tells the scanner which key belongs to the screen in front of it. It tells the device that showed the code only that some device saw the code.
+
+| | Flow A | Flow B |
 | --- | --- | --- |
-| What the user handles | A code of about 12 digits, typed | 6 digits typed, then pick a row of emoji |
-| If someone sees or hears it | They can race the user and receive the key | Nothing: the number and emoji are not secrets |
-| "Read me your code" | Reading the code gives the key away | Reading it gives nothing away |
-| A relay that interferes | Gets one guess per run (about 10^-8 with 8 secret digits) | Succeeds with probability 2^-42 if the user compares |
-| A user who does not look | Still safe: the code must be typed | Unsafe unless the check forces looking (section 6.4) |
-| New cryptography | CPace or SPAKE2, no audited current crate | None: the construction MDK already uses |
-| Reuse for guardians (#1009) | Bad: a helper on a phone call must hear the code | Good: emoji can be compared aloud |
+| Who is sure of the other's key after the scan | The old device, which releases the key | The new device, which receives it |
+| What the other side knows | The new device knows only "the sender saw my screen" | The old device knows only "the scanner saw my screen" |
+| What a captured code is worth | Nothing towards the key | Without a further check, the key |
 
-The SAS path is chosen. Its one weakness, a user who taps "yes" without looking, is reduced by making the user pick the matching row among three.
+So in flow B the scan protects the wrong direction for the release, and the old device needs a second piece of evidence.
 
-The PAKE path stays documented as the alternative. If reviewers prefer it, CPace with ristretto255 and SHA-512 per draft -21 is the recommendation, with explicit key confirmation, three decimal digits to find the session, eight secret digits and a check digit, and one failed run ending the session.
+**Is the check needed? Yes.** Without it, three things go wrong:
 
-### 4.3 Throwaway keys on the existing relays
+- **Race.** Someone who sees the code in a screen share or a photograph scans it before the user does. The old device shows "Link MacBook?", the user has just pointed their own device at the code, and they approve. The device name is whatever the attacker's device claims.
+- **Capture plus a relay.** If the attacker also controls a relay, the user's own scan can be held back, so the old device never sees two scanners.
+- **Phishing.** "Open Link a new device and send me a picture of the code, then press Link." Nothing in that asks the victim to find anything.
+
+Ending the session when two devices answer the same code helps against the first case only.
+
+**What the check is.** After the scan the two devices run a short commit-and-reveal exchange and both derive three emoji (18 bits) from the keys of that session. The new device shows its three. The old device shows "Link <new device name>?" with three rows, its own and two decoys, and the user taps the row the new device shows.
+
+**Why it is sufficient.**
+
+- The emoji come from the session's keys. An attacker who scanned the code has a session of their own with the old device, and the old device shows that session's emoji.
+- The user's new device shows emoji only after the holder of the scanned key has proved itself (message B4 in 6.3). The attacker cannot make it show anything.
+- So in every race or capture case, the user's new device shows either nothing or its own session's emoji, and the old device offers the attacker's. The rows do not match and the user stops.
+- The commit-and-reveal order means neither side can choose its values after seeing the other's, so an attacker in the middle of two sessions cannot steer both to the same emoji. Their chance is 2^-18 per attempt, and each attempt needs the user to scan a code the attacker supplied (section 8).
+
+**What it does not cover.**
+
+- A user who taps a row without looking at the new device: one chance in three per attempt, and a wrong row ends the session.
+- A user who is told by the attacker which row to tap. No check distinguishes that from a real link; it is flow A's phishing risk in another form (section 5.4).
+
+**Forms of the check that were compared.**
+
+| Form | Blind tap succeeds | Verdict |
+| --- | --- | --- |
+| No check, only "Link MacBook?" | Always | Not safe. |
+| Same emoji on both screens, "Do they match?" Yes / No | Whenever the user presses Yes from habit | Too weak for a key that cannot be rotated. |
+| New device shows three emoji; old device shows three rows and "None of these" | 1 in 3 | **Chosen.** No keyboard, same table and same interaction as the extension and MDK. |
+| New device shows two digits; the user types them on the old device (Matrix's form) | 1 in 100 | Stronger against a blind tap. The old device in flow B is usually a computer with a keyboard. Put to reviewers (section 11, item 4). |
+
+**Three more protections around the check.**
+
+1. The code is one-time. The first device that answers uses it up, and two answers end the session.
+2. The code lives two minutes, and the old device hides it from screenshots and screen sharing where the platform allows.
+3. Flow B is offered first only on an old device without a camera. On a device with a camera it sits behind "No camera here?".
+
+### 4.3 No camera on either device
+
+This was the first version's second path: a six-digit public number and a seven-emoji comparison. Brian's review moved it to an optional extension, because at least one of two devices nearly always has a camera. Section 10 keeps the full design and the reasons it uses a compared string and not a typed secret code with a PAKE.
+
+### 4.4 Throwaway keys on the existing relays
 
 The new device has no identity yet, so MDK's "gift wrap to the account itself" cannot carry the handover. Each side makes a one-time Nostr key and uses one new ephemeral kind. The inner messages carry their own encryption, bound to this protocol, so the security does not depend on NIP-44 or on the relays.
 
-Ephemeral gift wraps (kind 21059) would hide the kind from the relay. They were not chosen: the number path has nothing secret from which to derive a recipient key, and two transports are worse than one.
+Ephemeral gift wraps (kind 21059) would hide the kind from the relay. They were not chosen: the extension has nothing secret from which to derive a recipient key, and two transports are worse than one.
 
-### 4.4 Alternatives not chosen
+### 4.5 Alternatives not chosen
 
 - **The password-protected key as a QR code** (#976, #1010). It stays as the backup path. It makes the user choose a password, and a photo of the code can be attacked offline for ever.
 - **The phone as a remote signer for the laptop** (NIP-46). The key would never leave the phone, which is the strongest answer to the irrevocable-key problem. But the laptop would need the phone online for every signature MDK makes, and the app would have to become a signer. Recorded as an open question.
@@ -156,7 +220,8 @@ Ephemeral gift wraps (kind 21059) would hide the kind from the relay. They were 
 | Attacker | Can do | Cannot do |
 | --- | --- | --- |
 | **Relay or network** | Read, drop, delay, reorder, replay and inject every event. See addresses and timing. | Break X25519, SHA-256, HMAC or ChaCha20-Poly1305. |
-| **Someone nearby** | See or photograph either screen, including the QR code, number and emoji. Overhear. | Touch an unlocked device. |
+| **Someone nearby** | See or photograph either screen, including the QR code and the emoji. Overhear. | Touch an unlocked device. |
+| **Remote viewer** | See the old device's screen through a screen share, a video call or a picture the user sent, and act on it within a second. | See the new device's screen, unless the user shows that too. |
 | **Holder of a lost phone** | Anything the app allows without unlocking; everything if the phone is unlocked. | Pass the system's device authentication. |
 | **Phisher** | Talk to the user by phone or chat, send pictures and links, run their own copy of the app. | See the user's screen, unless the user shares it. |
 | **Holder of the stolen account key** | Read and send MDK pairing messages. | Pass the emoji check. |
@@ -165,8 +230,8 @@ Out of scope: malware on either device, a malicious build of the app, and breaks
 
 ### 5.3 Goals
 
-- G1. The key reaches only a device whose public key the old device scanned or the user confirmed.
-- G2. The new device accepts a key only from the device that saw its QR code or showed the same emoji.
+- G1. The key reaches only a device whose public key the old device scanned, or whose emoji the user found on the old device.
+- G2. The new device accepts a key only from the device that saw its QR code (flow A), whose QR code it scanned (flow B), or that showed the same emoji (extension).
 - G3. A relay learns nothing about the account, the key or the emoji.
 - G4. Failures are closed: on doubt the session ends and no key moves.
 - G5. Every session ends by itself.
@@ -175,13 +240,16 @@ Not goals: forward secrecy of the identity key after handover (the key itself is
 
 ### 5.4 Phishing
 
-In every flow below, the attacker runs the new-device side and the victim holds the old device.
+In every case below, the attacker runs the new-device side and the victim holds the old device.
 
-- **"Scan this code."** The attacker sends a picture of their QR code and talks the victim into scanning it from the link screen. This is the 2025 Signal attack.
-- **"Type this number."** The attacker reads out their six digits, then tells the victim which row to tap. This is the WhatsApp GhostPairing pattern, with one more step.
-- **"Read me your code."** With this design the victim has nothing to read out that helps. The number and emoji are public values. This is the main reason for the choice in 4.2.
+- **"Scan this code."** Flow A. The attacker sends a picture of their QR code and talks the victim into scanning it from the link screen. This is the 2025 Signal attack.
+- **"Send me the code on your screen."** Flow B. The victim opens the link screen and sends a screenshot or shares the screen. The attacker scans it and then tells the victim which row to tap. Two requests, and the second is an odd one: "tap the row with the dog, the key and the moon".
+- **"Read me what your screen says."** The emoji and the rows are not secrets, so reading them out gives nothing away. The code in flow B must not be sent; the wording says so.
+- **"Type this number."** Extension only (section 10). This is the WhatsApp GhostPairing pattern, with one more step.
 
 No cryptography distinguishes a coached victim from a real link. The mitigations are in section 6.6.
+
+Flow B changes the phishing surface in one way: the victim needs no camera and no picture from the attacker, only to show their own screen. That is why flow B is the second choice on a device with a camera.
 
 ## 6. The protocol
 
@@ -194,35 +262,25 @@ Terms: **Source** is the old device, which holds the key. **Target** is the new 
 - **Tags.** `["x", <rid hex>]` on the first message of a session, `["p", <peer's one-time key>]` after that, and `["expiration", <time>]` on all.
 - **Content.** Base64 of `version (1) ‖ type (1) ‖ body`. After the handshake, bodies are sealed frames (6.5).
 - **Relays.** The app's built-in default relays, at least two. The QR code may add up to two more. Each message goes to all of them and duplicates are dropped by event id.
-- **Liveness.** Ephemeral events reach only live subscribers. The Target subscribes before it shows anything, and the Source speaks first.
+- **Liveness.** Ephemeral events reach only live subscribers. The device that shows the code subscribes before it shows anything, and the device that scans speaks first.
 
-### 6.2 Scan path
-
-**QR content.** Plain text, not a link, so the system camera and other apps do nothing with it:
+**QR content, both flows.** Plain text, not a link, so the system camera and other apps do nothing with it:
 
 ```
-PCL1:<base32 of: flags (1) ‖ Te_pub (32) ‖ qr_secret (16) ‖ optional relay hints>
+PCL1:<base32 of: flags (1) ‖ shower_pub (32) ‖ qr_secret (16) ‖ optional relay hints>
 ```
 
-- `Te_pub` is the Target's fresh X25519 public key.
+- `flags` bit 0 is the role of the device that shows the code: `0` for a Target (flow A), `1` for a Source (flow B).
+- `shower_pub` is that device's fresh X25519 public key: `Te_pub` in flow A, `Se_pub` in flow B.
 - `qr_secret` is 16 random bytes.
 - `rid = SHA-256(label "rid" ‖ qr_secret)`, truncated to 16 bytes.
 
-The Target shows a new code, with a new key and secret, every two minutes.
+A scanner that reads a code of its own role stops and explains: two new devices, or two old ones.
 
-**Messages.**
-
-| # | From | Body | Checks |
-| --- | --- | --- | --- |
-| Q1 | Source | `Se_pub (32) ‖ source_nonce (16) ‖ tag_s` | Target recomputes `tag_s`. A wrong tag is ignored; after eight the session ends. Two different valid Q1s end the session. |
-| Q2 | Target | `tag_t` | Source recomputes `tag_t`. |
-
-**Keys.**
+**Key schedule, both flows.** Only the transcript differs.
 
 ```
 shared   = X25519(se, Te_pub) = X25519(te, Se_pub)        reject all-zero output
-transcript = purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce
-             ‖ target_nostr_pk ‖ source_nostr_pk
 prk      = HKDF-Extract(salt = qr_secret, ikm = shared)
 k_x      = HKDF-Expand(prk, label x ‖ SHA-256(transcript), 32)
            for x in: confirm_s, confirm_t, seal_s2t, seal_t2s, bind
@@ -230,44 +288,65 @@ tag_s    = HMAC-SHA256(k_confirm_s, transcript)
 tag_t    = HMAC-SHA256(k_confirm_t, transcript)
 ```
 
-**What each side knows afterwards.** The Source knows that only the device whose screen it scanned can read the channel. The Target knows the peer saw its screen. There is no emoji step in the handover.
+### 6.2 Flow A: the new device shows, the old device scans
 
-### 6.3 Number path
-
-**The number.** Six random decimal digits, shown by the Target, valid for five minutes. It is not a secret. `rid = SHA-256(label "rid" ‖ digits)`, truncated to 16 bytes.
-
-**Messages.** The exchange is `m.sas.v1` again, with the Target in the role MDK gives its new device: it commits first and reveals last.
+The Target shows a new code, with a new key and secret, every two minutes.
 
 | # | From | Body | Checks |
 | --- | --- | --- | --- |
-| N0 | Source | `source_nonce (16)` (a knock) | The Target ends the session if it sees two knocks from different keys. |
-| N1 | Target | `session_id (32) ‖ commitment (32)` | The Source ends the session if it sees two N1s from different keys. |
-| N2 | Source | `Se_pub (32)` | |
-| N3 | Target | `Te_pub (32)` | The Source checks the commitment. |
+| A1 | Source | `Se_pub (32) ‖ source_nonce (16) ‖ tag_s` | Target recomputes `tag_s`. A wrong tag is ignored; after eight the session ends. Two different valid A1s end the session. |
+| A2 | Target | `tag_t` | Source recomputes `tag_t`. |
 
 ```
-commitment = SHA-256(label "commit" ‖ Te_pub ‖ session_id ‖ digits ‖ target_nostr_pk)
-shared     = X25519, as above
-transcript = purpose ‖ "number" ‖ digits ‖ session_id ‖ source_nonce
-             ‖ Te_pub ‖ Se_pub ‖ target_nostr_pk ‖ source_nostr_pk
-sas        = HKDF-SHA256(salt none, ikm = shared, info = label "sas" ‖ transcript, 6 bytes)
+transcript = purpose ‖ "scan" ‖ rid ‖ Te_pub ‖ Se_pub ‖ source_nonce
+             ‖ target_nostr_pk ‖ source_nostr_pk
 ```
 
-The first 42 bits of `sas` give seven emoji from Matrix's table, as in `marmot-pairing/src/code.rs`. The other keys are derived as in 6.2, with an empty salt.
+**What each side knows afterwards.** The Source knows that only the device whose screen it scanned can read the channel. The Target knows the peer saw its screen. There is no emoji step in the handover.
 
-**After the user confirms on the Source** (6.4), the Source sends `tag_s`, and the Target answers with `tag_t`. The Source sends nothing sealed before the user has confirmed.
+### 6.3 Flow B: the old device shows, the new device scans
 
-**Why this is safe.** The commitment fixes the Target's key before the Source's key is known, so an attacker in the middle cannot search for keys that give equal emoji on both sides. The chance of a match is 2^-42 per attempt, and each attempt needs the user to start a session.
+The Source shows a new code, with a new key and secret, every two minutes. It accepts answers only to the code on screen. A code is used up by the first valid B1, whatever happens next.
 
-**Variant.** If the Target has a camera and the Source does not, the Source may show its number as a QR code for the Target to scan, to save typing. The emoji step stays, because the Source has scanned nothing.
+| # | From | Body | Checks |
+| --- | --- | --- | --- |
+| B1 | Target | `commitment (32) ‖ knock_tag (32)` | Source recomputes `knock_tag`. A wrong tag is ignored; after eight the session ends. The Source takes the code off the screen. Two valid B1s from different one-time keys, at any time before S2, end the session. |
+| B2 | Source | `source_nonce (16)` | Fresh, chosen after B1 arrived. |
+| B3 | Target | `Te_pub (32)` | Source checks the commitment. A wrong one ends the session. |
+| B4 | Source | `tag_s` | Target recomputes `tag_s`. Only now does the Target show its three emoji. |
+| B5 | Target | `tag_t` | Source recomputes `tag_t`. Only now does the Source show the rows. |
+
+```
+knock_key  = HKDF-SHA256(salt none, ikm = qr_secret, info = label "knock", 32)
+commitment = SHA-256(label "commit" ‖ Te_pub ‖ rid ‖ target_nostr_pk)
+knock_tag  = HMAC-SHA256(knock_key, commitment ‖ target_nostr_pk)
+transcript = purpose ‖ "shown" ‖ rid ‖ Se_pub ‖ commitment ‖ source_nonce
+             ‖ Te_pub ‖ target_nostr_pk ‖ source_nostr_pk
+check      = HKDF-Expand(prk, label "check" ‖ SHA-256(transcript), 3 bytes)
+```
+
+The first 18 bits of `check` give three emoji from Matrix's table of 64, the table `marmot-pairing/src/code.rs` uses.
+
+After B5 the Target sends S1 (6.5) with its suggested device name, and the Source shows the check (6.4).
+
+**Why each part is there.**
+
+- **`knock_tag`.** Only a device that saw the code can open a session, so a relay cannot use up codes or trigger the two-answer rule with junk.
+- **The commitment and the fresh nonce.** The Target fixes its key before it knows the Source's nonce, and the Source chooses the nonce before it knows the Target's key. Neither can search for values that give chosen emoji. Without the commitment, an attacker in the middle of two sessions could match them with a few hundred thousand tries (section 8).
+- **`tag_s` before the emoji appear.** The Target shows emoji only for a session with the holder of the key it scanned. An attacker who knows `qr_secret` can send a false B2, but cannot make `tag_s`, so the Target shows nothing and times out.
+- **`check` from `prk`.** Someone who saw the code and watches the relay still cannot compute the emoji of a session they are not in.
+
+**What each side knows afterwards.** The Target knows that only the device whose screen it scanned can be on the channel. The Source knows the peer saw its screen and, after the user's pick, that the peer is the device whose emoji the user was looking at.
 
 ### 6.4 The human check
 
-- **Scan path.** The scan is the check. The approval screen follows (6.6).
-- **Number path.** The Target shows its seven emoji with their names. The Source shows three rows: its own and two random decoys, in random order, plus "None of these". The user taps the row that matches the new device.
-  - The right row continues.
+- **Flow A.** The scan is the check. The approval screen follows (6.6).
+- **Flow B.** The Target shows its three emoji with their names. The Source shows "Link <new device name>?" and three rows of three emoji: its own and two random decoys, in random order, plus "None of these". The user taps the row that matches the new device.
+  - The right row continues to device authentication (6.6) and then S2.
   - Any other row or "None of these" ends the session, and the Source tells the user to cancel on the new device too.
-- **On the Target, in both paths.** After the key arrives the Target shows the account's name and picture and asks "Sign in as …?" before it stores anything. A name can be copied, so this guards against mistakes, not against a determined attacker (section 8).
+  - The decoys never repeat an emoji of the real row, so one glance separates them.
+  - The device name comes from the peer and proves nothing. The emoji are the evidence.
+- **On the Target, in both flows.** After the key arrives the Target shows the account's name and picture and asks "Sign in as …?" before it stores anything. A name can be copied, so this guards against mistakes, not against a determined attacker (section 8).
 
 ### 6.5 Sealed frames and the key
 
@@ -291,9 +370,10 @@ Rules:
 
 Before S2, the Source:
 
-1. Shows what is about to happen, in the words of section 9, with the name of the account being linked.
+1. Shows what is about to happen, in the words of section 9, with the name of the account being linked. In flow B this is the screen with the rows.
 2. Requires the system's device authentication (biometrics or the device passcode) where the platform has it, and the app lock where it is set.
-3. Accepts a QR code only from the live camera, inside Settings → Devices → Link a new device. There is no picture import, no paste, and no link or file type that opens this screen.
+3. In flow A, accepts a QR code only from the live camera, inside Settings → Devices → Link a new device. There is no picture import, no paste, and no link or file type that opens this screen.
+4. In flow B, shows its code only on that same screen, never as something to copy, save or share. Where the platform allows, the window is kept out of screenshots and screen sharing, and the code is hidden while the screen is being recorded. This lowers the remote-viewer risk and does not remove it: a second camera can always photograph a screen.
 
 After a link, every other linked device shows that a device was added. This is MDK's `devicesChanged` and sign-in review, already built.
 
@@ -307,7 +387,22 @@ After a link, every other linked device shows that a device was added. This is M
    If both tags verify, the Target calls `confirmDeviceLinkMatch` and the Source calls `linkDevice`, without asking the user again.
 5. **Compared by the user.** If the tags do not arrive or do not match, or a different linked device answered the request first, both screens fall back to MDK's emoji comparison as it is today.
 
-Step 4 changes no MDK code and no Marmot message. It replaces the user's eyes with a channel the user has just authenticated, which is what a comparison is. It differs from White Noise, which always asks the user; list it under `## Differences` when built. A first version may ship step 5 only, at the cost of a second emoji comparison on the number path.
+Step 4 changes no MDK code and no Marmot message. It replaces the user's eyes with a channel the user has just authenticated, which is what a comparison is.
+
+**Can step 4 stand in for the user in each flow? Yes, in all three.**
+
+| Flow | What the Source knows about the channel's other end | What the Target knows | Second check for the user |
+| --- | --- | --- | --- |
+| A | It is the device whose key the Source scanned. | It is a device that saw the Target's screen and whose identity key the Target has just accepted. | None. |
+| B | It is the device whose three emoji the user found (18 bits and a pick). | It is the device whose key the Target scanned. | None. |
+| Extension | It is the device whose seven emoji the user found (42 bits and a pick). | The same session, confirmed by `tag_s`. | None. |
+
+Two points for reviewers:
+
+- **Flow B rests on 18 bits where MDK's own comparison has 42.** The argument that this loses nothing: the same check has already released the identity key, which is the larger prize, so whoever the Source would link by step 4 already holds the key. The cost of a failed check does grow, from "holds the key" to "holds the key and is in the device group with the chats". A cautious first version can use step 5 in flow B and step 4 in flow A.
+- **The weak side of flow A does not matter here.** If the Target's peer is an impostor (the capture-plus-relay case in section 8), the Target is in the impostor's account, and the user's device group is not involved.
+
+Step 4 differs from White Noise, which always asks the user; list it under `## Differences` when built. A first version may ship step 5 only, at the cost of one emoji comparison after the handover in every flow.
 
 The handover channel closes when the link completes, is cancelled, or MDK's pairing times out.
 
@@ -315,12 +410,13 @@ The handover channel closes when the link completes, is cancelled, or MDK's pair
 
 | Limit | Value | Reason |
 | --- | --- | --- |
-| QR code lifetime | 2 minutes, then a new one | MDK's exploration baseline; limits the use of a photographed code. |
-| Number lifetime | 5 minutes | Time to find and unlock the other device and type. |
+| QR code lifetime, both flows | 2 minutes, then a new one | MDK's exploration baseline; limits the use of a captured code. |
+| Uses of a flow B code | 1 | The first valid B1 uses it up. |
+| B1 to B5 | 30 seconds | The devices do this without the user. A stall means interference. |
 | Handshake to approval | 10 minutes | As MDK's pairing. |
 | Live sessions per device | 1 | A second start ends the first. |
-| Sessions a Source starts | 10 an hour | As MDK's answers per hour. |
-| Wrong Q1 tags tolerated | 8 | Junk must not end a session; a flood must. |
+| Sessions a Source starts or answers | 10 an hour | As MDK's answers per hour. |
+| Wrong A1 or B1 tags tolerated | 8 | Junk must not end a session; a flood must. |
 | Event `expiration` | Session end | Courtesy to relays, not a security measure. |
 
 ### 6.9 What the relays see
@@ -329,7 +425,7 @@ The handover channel closes when the link completes, is cancelled, or MDK's pair
 | --- | --- |
 | That two addresses ran a device link at this time, on this kind | Which account, or any long-term key |
 | Two one-time public keys and the `rid` | The QR secret or the identity key |
-| In the number path, enough to recover the six digits by trying all million | The emoji, which need the X25519 secret |
+| In flow B, the commitment, the nonce and the Target's X25519 key | The Source's X25519 key, which is only in the QR code, and so the emoji |
 | Message sizes (fixed) and timing | Names, device names, relay lists |
 | Later, the same addresses connecting as the account | |
 
@@ -340,25 +436,30 @@ The last row means a relay can connect the link to the account by address and ti
 | Case | What happens |
 | --- | --- |
 | A relay drops everything | Both sides time out. Nothing was sent. |
-| The Target's screen is photographed (scan path) | The thief lacks the Target's private key and cannot read S2. They can send their own Q1; if the real one also arrives, the Target sees two and ends the session. |
-| The emoji differ | The user taps "None of these". No key moves. |
-| Wrong number typed | No Target answers. The Source says so after a short wait. |
-| Two people use the same number at once | Each side sees two peers and ends the session. Both get a new number. |
+| Flow A: the Target's screen is photographed | The thief lacks the Target's private key and cannot read S2. They can send their own A1; if the real one also arrives, the Target sees two and ends the session. |
+| Flow B: someone else scans the code first, and the user's device scans too | The Source sees two valid B1s and ends the session. It says two devices answered and asks the user to make sure nobody else can see the screen. |
+| Flow B: someone else scans the code and the user's device does not get through | The Source shows rows. The new device shows no emoji, or is still on the camera. The user taps "None of these". No key moves. |
+| Flow B: the emoji differ | The user taps "None of these". No key moves. |
+| Flow B: the code changed while the new device was scanning | No answer within ten seconds. The new device opens the camera again. |
+| A device scans a code of its own role | It stops and says which screen to open on the other device. |
 | The new device is closed mid-way | The Source times out and erases the frame. If S2 was already delivered, the Target has the key; the Source shows the device under sign-ins to review. |
 | The Source is closed after S2 | The Target is signed in but not linked. It offers linking again, by MDK's existing "Signed in on another device?" offer. |
-| Both devices chose "new device" | Neither knocks. Both time out with a hint to open Settings on the old one. |
+| Both devices show a code and neither scans | Both codes keep renewing. Each screen has the button to scan instead. |
+| Neither device has a camera | The new device offers sign-in with the key. The extension would cover this case. |
 | The device group is full, or MDK refuses | MDK's refusal text, as today. The key has moved; the device is signed in and unlinked. |
 
 ## 8. Abuse cases and what is left
 
 | Attack | Result |
 | --- | --- |
-| A relay acts as man in the middle, scan path | Fails: it cannot compute `tag_s` or `tag_t` without the QR secret. |
-| A relay acts as man in the middle, number path | The emoji differ, except with probability 2^-42. Succeeds if the user picks the right row without it matching, which the three rows make unlikely. |
-| A relay floods knocks for all numbers | Linking by number fails for everyone while it lasts. Denial of service only. Proof of work on N0 is an open question. |
-| Someone nearby reads the number and emoji | Nothing gained. |
-| Someone nearby captures the QR code **and** controls a relay | They suppress the real Q1 and send their own. The Target signs in to the attacker's account under a copied name. The old device reports failure and no link appears on it. The user's key is safe; anything typed into the new device goes to the attacker until the user notices. |
-| A phisher gets the victim to scan or type and approve | **Succeeds.** The attacker holds the identity key for good and a linked device until it is removed. Mitigations: 6.6, the wording in section 9, and the notices on other devices. |
+| A relay acts as man in the middle, either flow | Fails: it has neither the QR secret nor the key that is only in the QR code, so it cannot compute any tag. |
+| Someone nearby reads the emoji or the rows | Nothing gained. They are not secrets. |
+| Flow A: someone captures the Target's code **and** controls a relay | They suppress the real A1 and send their own. The Target signs in to the attacker's account under a copied name. The old device reports failure and no link appears on it. The user's key is safe; anything typed into the new device goes to the attacker until the user notices. |
+| Flow B: someone captures the Source's code, with or without a relay | They get a session and the Source shows its rows. The user's new device shows nothing that matches. The key moves only if the user taps the attacker's row anyway: one chance in three for a blind tap. |
+| Flow B: the mirror of the flow A case | Does not exist. The Target scanned the Source's key, so nobody else can sign it in. |
+| Flow B: man in the middle with two codes. The attacker scans the Source's code and gets the user's new device to scan the attacker's code. | The attacker needs both sessions to give the same three emoji. With commit and reveal they cannot steer either, so 2^-18 per attempt. If the emoji differ the user stops. If the attacker does not relay, the new device asks "Sign in as …?" for the attacker's account. |
+| Flow B: a live screen share, attacker scans every new code | Linking fails each time (two answers) for as long as the share runs. Denial of service only. The message tells the user why. |
+| A phisher gets the victim to scan and approve (flow A), or to show the code and tap the named row (flow B) | **Succeeds.** The attacker holds the identity key for good and a linked device until it is removed. Mitigations: 6.6, the wording in section 9, and the notices on other devices. |
 | A stolen, unlocked phone | The thief can link their own device. Device authentication before S2 is the barrier. |
 | A lost device, later | Removing it from the device group ends its access to chats. It still holds the identity key. MDK's compromise warning exists for this; the user cannot be told the thief has been stopped. |
 | The holder of a stolen account key interferes with MDK's pairing | Fails as today: the emoji differ, whether a person or step 6.7.4 compares them. |
@@ -372,13 +473,15 @@ English first; every string goes through the translation layer. The main path ne
 | Step | Text |
 | --- | --- |
 | Welcome | **I already use peoples.chat** → **Link to my other device** |
-| Scan screen | **Scan this with your other device.** On your other device, open Settings → Devices → Link a new device. |
-| Under the code | **Can't scan?** Use a number instead |
-| Number screen | **Type this number on your other device.** `482 915` · On your other device, open Settings → Devices → Link a new device → Use a number. |
-| Emoji | **Find these on your other device and tap them there.** (seven emoji with names) |
+| Code screen (flow A) | **Scan this with your other device.** On your other device, open Settings → Devices → Link a new device. |
+| Under the code | **No camera on your other device?** Scan its code instead |
+| Scanner (flow B) | **Point at the code on your other device.** On your other device, open Settings → Devices → Link a new device. |
+| Emoji (flow B) | **Tap these on your other device.** (three emoji with names) |
 | Waiting | **Waiting for your other device…** |
 | Confirm | **Sign in as Anna?** · Yes, that's me · No, stop |
 | Done | **You're in.** Your chats are on their way. |
+| Wrong code | **That code is from another new device.** Open Settings → Devices → Link a new device on the device you already use. |
+| No camera on either | **Neither device can scan?** Sign in with your account key instead |
 | Timeout | **That took too long.** Nothing was shared. Try again |
 | Failure | **Something got in the way.** Nothing was shared. Try again |
 
@@ -387,63 +490,150 @@ English first; every string goes through the translation layer. The main path ne
 | Step | Text |
 | --- | --- |
 | Entry | Settings → Devices → **Link a new device** |
-| Before the camera | **Only link a device that is in front of you.** Nobody from peoples.chat, and no group or contact, will ever ask you to do this. |
-| Scanner | **Point at the code on your new device.** · Use a number |
-| Number entry | **Type the number your new device shows.** |
-| Emoji pick | **Which row does your new device show?** (three rows) · None of these |
+| Before the camera or the code | **Only link a device that is in front of you.** Nobody from peoples.chat, and no group or contact, will ever ask you to do this. |
+| Scanner (flow A) | **Point at the code on your new device.** · No camera here? Show a code instead |
+| Code screen (flow B) | **Scan this with your new device.** Keep this code to yourself. Don't send it to anyone and don't show it on a call. |
+| Rows (flow B) | **Link "Anna's phone"?** Your new device shows three pictures. Tap the same row here. (three rows) · None of these |
 | Wrong row | **Stopped.** The devices did not match, so nothing was shared. Tap Cancel on your new device too. |
-| Approval | **Link this device to Anna's account?** It will be able to read and send your messages as you. Only continue if you are holding it. · Link · Cancel |
+| Two answers (flow B) | **Stopped.** Two devices scanned this code. Make sure nobody else can see your screen, then try again. |
+| Approval (flow A) | **Link this device to Anna's account?** It will be able to read and send your messages as you. Only continue if you are holding it. · Link · Cancel |
 | Done | **Linked.** You can remove it at any time in Settings → Devices. |
 | Other devices | **A new device was linked to your account.** Not you? Open Devices |
 
-The details view may name the technical terms for people who want them.
+The rows screen in flow B is also the approval: the line "It will be able to read and send your messages as you" sits under the rows. The details view may name the technical terms for people who want them. The extension's strings are in section 10.5.
 
-## 10. For reviewers
+## 10. Optional extension: no camera on either device
+
+**Status: for later implementation, if needed.** Nothing in the main protocol depends on it. It reuses the transport, key schedule, sealed frames, approval and device-group step above, so adding it later changes no message of flows A and B.
+
+### 10.1 What the user does
+
+The new device shows a six-digit number. The user types it on the old device. Both screens then deal with seven emoji: the new device shows them, and the user taps the matching row on the old device.
+
+### 10.2 Why a number and emoji, not a secret code
+
+Two designs were compared.
+
+| | Secret code with a PAKE (Magic Wormhole style) | Public number plus emoji (SAS) |
+| --- | --- | --- |
+| What the user handles | A code of about 12 digits, typed | 6 digits typed, then pick a row of emoji |
+| If someone sees or hears it | They can race the user and receive the key | Nothing: the number and emoji are not secrets |
+| "Read me your code" | Reading the code gives the key away | Reading it gives nothing away |
+| A relay that interferes | Gets one guess per run (about 10^-8 with 8 secret digits) | Succeeds with probability 2^-42 if the user compares |
+| A user who does not look | Still safe: the code must be typed | Unsafe unless the check forces looking (10.4) |
+| New cryptography | CPace or SPAKE2, no audited current crate | None: the construction MDK already uses |
+
+The SAS design is chosen. Its one weakness, a user who taps "yes" without looking, is reduced by making the user pick the matching row among three.
+
+The PAKE design stays documented as the alternative. If reviewers prefer it, CPace with ristretto255 and SHA-512 per draft -21 is the recommendation, with explicit key confirmation, three decimal digits to find the session, eight secret digits and a check digit, and one failed run ending the session. Guardian recovery (#1009) proposes a PAKE for its remote case, so a PAKE may be in the app by then (section 12).
+
+### 10.3 Messages
+
+**The number.** Six random decimal digits, shown by the Target, valid for five minutes. It is not a secret. `rid = SHA-256(label "rid" ‖ digits)`, truncated to 16 bytes.
+
+The exchange is `m.sas.v1` again, with the Target in the role MDK gives its new device: it commits first and reveals last.
+
+| # | From | Body | Checks |
+| --- | --- | --- | --- |
+| N0 | Source | `source_nonce (16)` (a knock) | The Target ends the session if it sees two knocks from different keys. |
+| N1 | Target | `session_id (32) ‖ commitment (32)` | The Source ends the session if it sees two N1s from different keys. |
+| N2 | Source | `Se_pub (32)` | |
+| N3 | Target | `Te_pub (32)` | The Source checks the commitment. |
+
+```
+commitment = SHA-256(label "commit" ‖ Te_pub ‖ session_id ‖ digits ‖ target_nostr_pk)
+shared     = X25519, as in 6.1
+transcript = purpose ‖ "number" ‖ digits ‖ session_id ‖ source_nonce
+             ‖ Te_pub ‖ Se_pub ‖ target_nostr_pk ‖ source_nostr_pk
+sas        = HKDF-SHA256(salt none, ikm = shared, info = label "sas" ‖ transcript, 6 bytes)
+```
+
+The first 42 bits of `sas` give seven emoji from Matrix's table, as in `marmot-pairing/src/code.rs`. The other keys are derived as in 6.1, with an empty salt.
+
+After the user confirms on the Source, the Source sends `tag_s` and the Target answers with `tag_t`. The Source sends nothing sealed before the user has confirmed.
+
+**Why this is safe.** The commitment fixes the Target's key before the Source's key is known, so an attacker in the middle cannot search for keys that give equal emoji on both sides. The chance of a match is 2^-42 per attempt, and each attempt needs the user to start a session.
+
+### 10.4 The check, limits and cases
+
+- **The check.** The Target shows its seven emoji with their names. The Source shows three rows, its own and two random decoys, plus "None of these". The right row continues; anything else ends the session.
+- **Limits.** The number lives five minutes. The other limits are those of 6.8.
+- **What the relays see.** Enough to recover the six digits by trying all million, and both X25519 public keys. They do not see the emoji, which need an X25519 secret.
+
+| Case | What happens |
+| --- | --- |
+| Wrong number typed | No Target answers. The Source says so after a short wait. |
+| Two people use the same number at once | Each side sees two peers and ends the session. Both get a new number. |
+| A relay acts as man in the middle | The emoji differ, except with probability 2^-42. Succeeds if the user picks the right row without it matching, which the three rows make unlikely. |
+| A relay floods knocks for all numbers | Linking by number fails for everyone while it lasts. Denial of service only. Proof of work on N0 is an open question. |
+| "Type this number", then "tap this row" | Succeeds against a coached victim, as in 5.4. |
+
+### 10.5 Wording
+
+| Device | Step | Text |
+| --- | --- | --- |
+| New | Entry, under the code | **Neither device can scan?** Use a number instead |
+| New | Number screen | **Type this number on your other device.** `482 915` · On your other device, open Settings → Devices → Link a new device → Use a number. |
+| New | Emoji | **Find these on your other device and tap them there.** (seven emoji with names) |
+| Old | Number entry | **Type the number your new device shows.** |
+| Old | Emoji pick | **Which row does your new device show?** (three rows) · None of these |
+
+## 11. For reviewers
 
 ### What to check
 
-1. **The rule in section 1.** Is "scanned or confirmed by emoji" sufficient for releasing an identity key that cannot be rotated?
-2. **Scan path keying (6.2).** One ephemeral-ephemeral X25519, with the QR secret as HKDF salt. Is the Target's authentication of the Source (knowledge of the QR secret) enough, given the residual case in section 8? Would HPKE in PSK mode, already present through OpenMLS, be preferable to this hand-built schedule?
-3. **Number path (6.3).** Is the transcription of `m.sas.v1` faithful: commitment contents, roles, both keys and both one-time Nostr keys in the info? Is 42 bits enough when the prize is permanent?
-4. **One-sided confirmation (6.4).** Only the Source's user picks a row. Is that enough, or must the Target's user confirm too, as in Matrix?
-5. **The three rows.** Do decoys help, or do they train users to pick whatever is asked?
-6. **Automatic comparison of MDK's emoji (6.7.4).** Is authenticating a 42-bit SAS over this channel equivalent to the user's comparison? Does binding the KeyPackage reference suffice?
-7. **Sealed frames (6.5).** Counter nonces, associated data, fixed padding, and erasing.
-8. **Fail-closed rules.** Two peers end a session. Is the denial of service acceptable, and are there cases that should fail closed and do not?
-9. **Phishing (5.4, 6.6).** Is the scan path acceptable without a proximity proof, given Signal's and WhatsApp's 2025 experience?
-10. **The choice against a PAKE (4.2).** Does the reviewer agree that a bearer code is worse here than a compared string?
+1. **The rule in section 1.** Is "scanned, or found by emoji on the old device" sufficient for releasing an identity key that cannot be rotated?
+2. **Flow A keying (6.2).** One ephemeral-ephemeral X25519, with the QR secret as HKDF salt. Is the Target's authentication of the Source (knowledge of the QR secret) enough, given the residual case in section 8? Would HPKE in PSK mode, already present through OpenMLS, be preferable to this hand-built schedule?
+3. **Flow B's claim (4.2).** That a check is necessary, and that this one is sufficient against capture, race and two-code man in the middle. In particular: the emoji appear on the Target only after `tag_s`; the commitment precedes the Source's nonce; `check` is derived from `prk`.
+4. **The form of flow B's check.** Three emoji picked from three rows gives a blind tap one chance in three. Matrix types two digits (one in a hundred). Is the pick strong enough, should there be more rows, or should the old device ask for typed digits?
+5. **18 bits.** Enough for flow B when each attempt needs the user to scan an attacker's code? Enough to carry MDK's 42-bit comparison in step 6.7.4, or should flow B fall back to the user's comparison?
+6. **Where flow B is offered.** Behind "No camera here?" on devices with a camera, or only on devices without one?
+7. **Screen-capture protection (6.6).** Is it worth its platform code, given that it cannot stop a second camera?
+8. **Automatic comparison of MDK's emoji (6.7).** Is authenticating the SAS over this channel equivalent to the user's comparison in flow A? Does binding the KeyPackage reference suffice?
+9. **Sealed frames (6.5).** Counter nonces, associated data, fixed padding, and erasing.
+10. **Fail-closed rules.** Two peers end a session. Is the denial of service acceptable, and are there cases that should fail closed and do not?
+11. **Phishing (5.4, 6.6).** Is flow A acceptable without a proximity proof, given Signal's and WhatsApp's 2025 experience? Does flow B add a remote route that outweighs its use?
+12. **The extension (section 10), when it is taken up.** Is the transcription of `m.sas.v1` faithful? Is one-sided confirmation enough? Does the reviewer agree that a bearer code is worse here than a compared string?
 
 ### Open questions
 
-- **Proximity.** FIDO hybrid proves nearness over Bluetooth. Should the scan path require it where both devices have Bluetooth? It needs new platform code on five systems.
-- **A check in the other direction on the scan path.** For example a number shown on the old device and tapped on the new one, as Matrix does. One more step for every user; one more thing a phisher must ask for.
+- **Proximity.** FIDO hybrid proves nearness over Bluetooth. Should the flows require it where both devices have Bluetooth? It needs new platform code on five systems, and it would close most of the remote-viewer and phishing cases of flow B.
+- **A check in the other direction in flow A.** For example the same three emoji, shown on the old device and found on the new one. One more step for every user; one more thing a phisher must ask for; and both flows would then look alike.
+- **Scanning with a computer's camera.** Flow B with a laptop as the new device means holding a phone screen up to a webcam. Not tested in this app's desktop build.
 - **Which device answers MDK's request.** MDK takes the first Answer from any linked device. Step 6.7.4 only works when the Source answers. Can the app make the Source answer first, or must it fall back?
 - **Default relays as rendezvous.** A user who removed the defaults still connects to them for the minutes of a link. Acceptable?
-- **Proof of work on N0**, to make flooding numbers costly.
-- **The phone as a signer for the laptop** (4.4), so the key never leaves the phone. Worth a later study?
+- **One kind and one label prefix with guardian recovery.** `docs/recovery-protocol.md` proposes kind `24470` and labels under `peoples.chat/session/v1/`; this document proposes `24910` and `peoples.chat/handover/v1/`. One of each should be chosen before either is built.
+- **The phone as a signer for the laptop** (4.5), so the key never leaves the phone. Worth a later study?
 - **A delay before a new device gets history**, so a wrongly linked device can be removed first.
 - **The kind number**, and whether to propose the handover as a NIP or a Marmot note so other apps can link with this one.
 - **Remote-signer accounts**: is offering the existing pairing enough?
+- **Proof of work on N0**, extension only, to make flooding numbers costly.
 
-## 11. What guardian recovery (#1009) can share
+## 12. What guardian recovery (#1009) can share
+
+`docs/recovery-protocol.md` has two ways for a guardian to release a share: in person by QR code, and at a distance by a six-digit code read out on a call.
 
 | Part | Reusable as is | What differs |
 | --- | --- | --- |
-| Transport (6.1) | Yes | |
-| Scan and number handshakes (6.2, 6.3) | Yes, with `purpose = recover` | The purpose is in every transcript, so a recovery session can never be completed as a link, nor the reverse. |
-| Emoji table and the three-row check (6.4) | Yes | The guardian is another person, often far away. Emoji can be read aloud on a call with a known voice, because they are not secret. This is a reason to prefer the number path over a secret code. |
+| Transport (6.1) | Yes | Recovery names its own kind and labels; see the open question above. |
+| Flow A handshake (6.2) | Yes, with `purpose = recover` | This is recovery's in-person path: the new phone shows the code and the guardian's phone scans. The purpose is in every transcript, so a recovery session can never be completed as a link, nor the reverse. |
+| Flow B handshake (6.3) | Possible, not needed | A guardian's phone has a camera. If it were used, the guardian would pick the row. |
+| QR format with the role bit | Yes | A third role value keeps a recovery code from being read as a linking code. |
 | Sealed frames (6.5) | Yes | The payload is a guardian's share, not the key. |
+| The account bundle | Yes | Recovery proposes one format for the box's payload and linking's final message. S2 should be that format. |
 | "Sign in as …?" and installing the key | Yes | The key is rebuilt from shares on the new device. |
 | Timeouts and limits (6.8) | Yes | A guardian may need longer than ten minutes. |
-| Device-group step (6.7) | No | There is no old device. The recovered device uses MDK's `startFresh`. |
+| The extension (section 10) | Not as it stands | For the remote case recovery proposes a typed secret code with a PAKE, because the guardian's device and the new phone share nothing beforehand. Section 10.2 argues for a compared string, whose emoji could be read aloud on a call. Reviewers should settle this once for both documents. |
+| Device-group step (6.7) | No | There is no old device. The recovered device uses MDK's `start_fresh`. |
 
 The wording must keep the two apart. Linking says "only a device in front of you". Recovery is by nature help given to someone who is not there. Separate entry points and separate screens, so that one can never be mistaken for the other.
 
-## 12. Sources
+## 13. Sources
 
 **Read in this repository and MDK v0.19.0**
 
 - `docs/devices.md`, `docs/account-setup.md`, `docs/remote-signer.md`, `docs/ui-decisions.md` (items 17 and 95), `docs/plan.md`
+- `docs/recovery-protocol.md` (sections 6.7, 6.8 and 7), for this revision
 - MDK `crates/marmot-pairing/` (`README.md`, `src/lib.rs`, `src/sas.rs`, `src/session.rs`, `src/message.rs`)
 - MDK `crates/transport-nostr-adapter/src/pairing.rs`
 - MDK `crates/marmot-account/src/nip49_export.rs`
@@ -494,3 +684,6 @@ The wording must keep the two apart. Linking says "only a device in front of you
 - Signal's and Bitwarden's licences, given from memory.
 - The Google report page did not load; its content is taken from summaries.
 - Whether kind 24910 is free.
+- For this revision, no new public sources were fetched. Flow B's analysis is this document's own reasoning and has not been checked by a tool or a formal model.
+- The direction of Matrix's two-digit check (shown on the scanner, typed on the device that showed the code) is carried over from the first version's reading of MSC4108 and was not re-read.
+- Screen-capture protection per platform (6.6) is from memory and was not tried in this app: a secure-window flag on Android, content protection for windows on macOS and Windows, capture detection only on iOS, nothing dependable on Linux.
