@@ -1,22 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt (one app state
 // per process, which the service and the activity share) and state/AppState.kt (noteUsableValidatedInternetSnapshot,
-// the network recovery coordinator's wiring)
+// the network's returns, which the recovery in src/connectivity follows)
 //! What belongs to the process rather than to Tauri: on Android the service can start the process, and the runtime in it,
 //! before there is an activity, and Tauri only starts with the activity. Both then use the one runtime kept here.
 
 use std::sync::{
-    Arc, LazyLock, Mutex, OnceLock, PoisonError,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    LazyLock, Mutex, OnceLock, PoisonError,
+    atomic::{AtomicBool, Ordering},
 };
 
-use tokio::sync::{Notify, watch};
+use tokio::sync::watch;
 
-use super::{
-    network::{NetworkEvent, NetworkState, NetworkTracker},
-    recovery::{self, Generations, Recover},
-};
-use crate::runtime::AppRuntime;
+use super::network::{NetworkEvent, NetworkState, NetworkTracker};
+use crate::{connectivity, runtime::AppRuntime};
 
 static OWNER: OnceLock<AppRuntime> = OnceLock::new();
 
@@ -122,93 +119,33 @@ pub(crate) fn networks_known() -> bool {
     NETWORK.known.load(Ordering::SeqCst)
 }
 
-/// The recoveries asked for and finished, as generations of the network's returns.
-#[derive(Default)]
-pub(crate) struct RecoveryGenerations {
-    requested: AtomicU64,
-    completed: AtomicU64,
-    exhausted: AtomicU64,
+/// Whether the count of the network's returns is newer than the last one seen.
+fn returned(restored: u64, seen: &mut u64) -> bool {
+    if restored <= *seen {
+        return false;
+    }
+    *seen = restored;
+    true
 }
 
-impl RecoveryGenerations {
-    /// A return of the network. True when it is newer than what was asked for.
-    fn request(&self, generation: u64) -> bool {
-        self.requested.fetch_max(generation, Ordering::SeqCst) < generation
-    }
-
-    /// Something neither finished nor given up.
-    fn runnable(&self) -> bool {
-        let requested = self.requested.load(Ordering::SeqCst);
-        requested > self.completed.load(Ordering::SeqCst)
-            && requested > self.exhausted.load(Ordering::SeqCst)
-    }
-}
-
-impl Generations for RecoveryGenerations {
-    fn requested(&self) -> u64 {
-        self.requested.load(Ordering::SeqCst)
-    }
-    fn completed(&self) -> u64 {
-        self.completed.load(Ordering::SeqCst)
-    }
-    fn complete(&self, generation: u64) {
-        self.completed.fetch_max(generation, Ordering::SeqCst);
-    }
-    fn exhausted(&self, generation: u64) {
-        self.exhausted.fetch_max(generation, Ordering::SeqCst);
-    }
-}
-
-/// Recovers over the process's runtime.
-struct RuntimeRecovery(AppRuntime);
-
-impl Recover for RuntimeRecovery {
-    async fn wake_outbound(&self) -> bool {
-        let Ok(lease) = self.0.lease() else {
-            return false;
-        };
-        lease.runtime.notify_connectivity_restored().await.is_ok()
-    }
-
-    async fn receiver_ready(&self) -> bool {
-        self.0.lease().is_ok()
-    }
-
-    async fn catch_up(&self) -> bool {
-        let Ok(lease) = self.0.lease() else {
-            return false;
-        };
-        lease.runtime.catch_up_accounts().await.is_ok()
-    }
-}
-
-/// Runs a recovery for each return of the network, from now on, as long as the process lives. Once per process.
+/// Has the process's connectivity recovery run for each return of the network, from now on, as long as the process
+/// lives. Once per process.
 pub(crate) fn follow_network(runtime: AppRuntime) {
     static STARTED: OnceLock<()> = OnceLock::new();
     if STARTED.set(()).is_err() {
         return;
     }
-    let generations = Arc::new(RecoveryGenerations::default());
-    let wake = Arc::new(Notify::new());
+    connectivity::follow(runtime);
     let mut states = networks();
-    let (requests, signal) = (generations.clone(), wake.clone());
     tauri::async_runtime::spawn(async move {
+        let mut seen = 0;
         loop {
             let restored = states.borrow_and_update().restored;
-            if requests.request(restored) {
-                signal.notify_one();
+            if returned(restored, &mut seen) {
+                connectivity::network_returned();
             }
             if states.changed().await.is_err() {
                 return;
-            }
-        }
-    });
-    tauri::async_runtime::spawn(async move {
-        let recover = RuntimeRecovery(runtime);
-        loop {
-            wake.notified().await;
-            while generations.runnable() {
-                recovery::drain(&recover, generations.as_ref(), tokio::time::sleep).await;
             }
         }
     });
@@ -246,21 +183,12 @@ mod tests {
     }
 
     #[test]
-    fn a_recovery_runs_for_a_newer_return_only_until_it_is_done_or_given_up() {
-        let generations = RecoveryGenerations::default();
-        assert!(!generations.runnable());
-        assert!(!generations.request(0), "the seed is no return");
-        assert!(generations.request(1));
-        assert!(!generations.request(1));
-        assert!(generations.runnable());
-        generations.exhausted(1);
-        assert!(
-            !generations.runnable(),
-            "given up until the network returns again"
-        );
-        assert!(generations.request(2));
-        assert!(generations.runnable());
-        generations.complete(2);
-        assert!(!generations.runnable());
+    fn only_a_newer_return_of_the_network_asks_for_a_recovery() {
+        let mut seen = 0;
+        assert!(!returned(0, &mut seen), "the seed is no return");
+        assert!(returned(1, &mut seen));
+        assert!(!returned(1, &mut seen));
+        assert!(returned(3, &mut seen));
+        assert!(!returned(2, &mut seen));
     }
 }

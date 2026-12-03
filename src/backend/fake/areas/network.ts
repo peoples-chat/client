@@ -59,6 +59,8 @@ export const network = ((context: FakeContext) => {
   }
 
   return {
+    // The fake has no outbound queue and nothing to catch up; the call is recorded.
+    connectivityRestored: async () => {},
     retiredRelayHosts: async () => [retiredHost],
     classifyRelayEndpoints: async (asked: string[]) => onDevice(() => asked.map(classify)),
 

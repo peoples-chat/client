@@ -4,7 +4,7 @@ use std::{
     collections::VecDeque,
     sync::{
         Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -22,6 +22,8 @@ struct Fake {
     requested: AtomicU64,
     completed: AtomicU64,
     exhausted: AtomicU64,
+    /// Every request is a start of the runtime rather than a return of the network.
+    catch_up_only: AtomicBool,
 }
 
 impl Recover for Fake {
@@ -46,6 +48,9 @@ impl Recover for Fake {
 }
 
 impl Generations for Fake {
+    fn take_wake(&self) -> bool {
+        !self.catch_up_only.load(Ordering::SeqCst)
+    }
     fn requested(&self) -> u64 {
         self.requested.load(Ordering::SeqCst)
     }
@@ -156,6 +161,20 @@ fn a_newer_return_during_retries_starts_its_attempts_again() {
     assert_eq!(fake.completed.load(Ordering::SeqCst), 2);
     assert_eq!(fake.exhausted.load(Ordering::SeqCst), 0);
     assert_eq!(fake.catch_ups.load(Ordering::SeqCst), 7);
+}
+
+// whitenoise-ios: NotificationCoordinator.swift (scheduleConnectivityCatchUp without connectivityRestored), as
+// RuntimeLifecycle.swift calls it after a return to the foreground.
+#[test]
+fn a_start_of_the_runtime_catches_up_without_waking_the_outbound_queue() {
+    let fake = Fake::default();
+    fake.catch_up_only.store(true, Ordering::SeqCst);
+    fake.requested.store(1, Ordering::SeqCst);
+    *fake.caught_up.lock().unwrap() = VecDeque::from([false, true]);
+    drained(&fake);
+    assert_eq!(fake.completed.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.catch_ups.load(Ordering::SeqCst), 2);
+    assert_eq!(fake.wakes.load(Ordering::SeqCst), 0);
 }
 
 #[test]

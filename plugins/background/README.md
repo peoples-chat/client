@@ -16,7 +16,7 @@ from White Noise Android's `NotificationStreamForegroundService`, `BackgroundCon
 | `…/NetworkMonitor.kt` | Android's two network callbacks, passed on to Rust |
 | `…/BackgroundNative.kt` | The app's Rust library, reached without Tauri |
 | `…/BackgroundPlugin.kt` | The commands, and the start when the app comes to the foreground |
-| `src-tauri/src/plugins/background/` | Rust: the rules of the switch (`delivery.rs`), the network (`network.rs`), recovery when it comes back (`recovery.rs`), the runtime's start in the service (`supervisor.rs`), what belongs to the process (`process.rs`), the JNI functions (`android.rs`) |
+| `src-tauri/src/plugins/background/` | Rust: the rules of the switch (`delivery.rs`), the network (`network.rs`), whose returns start the recovery of `src-tauri/src/connectivity/`, the runtime's start in the service (`supervisor.rs`), what belongs to the process (`process.rs`), the JNI functions (`android.rs`) |
 | `src-tauri/src/commands/background.rs` | The commands |
 | `src/features/background/` | The switch `KeepConnectedRow` and what the user is told |
 

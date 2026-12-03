@@ -11,7 +11,6 @@ mod android;
 pub(crate) mod delivery;
 pub(crate) mod network;
 pub(crate) mod process;
-pub(crate) mod recovery;
 pub(crate) mod supervisor;
 
 use tauri::AppHandle;

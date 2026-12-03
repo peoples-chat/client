@@ -203,7 +203,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#932** Android: keep the shared runtime alive past the activity
   <br>mobile, M; needs nothing
-- [ ] **#933** Connectivity recovery on desktop and iOS
+- [x] **#933** Connectivity recovery on desktop and iOS
   <br>rust-core, M; needs nothing
 - [x] **#934** No file paths from the web view: attachments, share out, share in
   <br>rust-core, M; needs nothing

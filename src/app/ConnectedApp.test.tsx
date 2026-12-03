@@ -16,6 +16,22 @@ it("tells the back end whether there is a connection, until it is gone", () => {
   expect(backend.calls("setMediaConnectivity")).toHaveLength(1);
 });
 
+// whitenoise-ios: whitenoise_iosApp.swift (connectivityRestored → scheduleConnectivityCatchUp(connectivityRestored: true)).
+it("tells the back end each time the network comes back, and not at the start or when it goes", () => {
+  const backend = createFakeBackend();
+  const { unmount } = render(<ConnectedApp backend={backend} />);
+  expect(backend.calls("connectivityRestored")).toEqual([]);
+  window.dispatchEvent(new Event("offline"));
+  expect(backend.calls("connectivityRestored")).toEqual([]);
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(new Event("offline"));
+  window.dispatchEvent(new Event("online"));
+  expect(backend.calls("connectivityRestored")).toEqual([[], []]);
+  unmount();
+  window.dispatchEvent(new Event("online"));
+  expect(backend.calls("connectivityRestored")).toHaveLength(2);
+});
+
 // whitenoise-ios: AppState.swift:2395 (acknowledgesSingleDevice), finishAccountSetup (noteSetupFinished), and
 // ChatsListView.swift ("Signed in on another device?").
 it("on a second device skips the single-device notice and offers linking once the chats are open", async () => {

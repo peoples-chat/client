@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise's MDK v0.19.0: crates/marmot-uniffi/src/commands/relay.rs and account.rs (relay lists and key
 // packages), and which relays to ask from whitenoise-mac/whitenoise-mac/Features/Settings/RelaySettingsViewModel.swift and
-// KeyPackageSettingsViewModel.swift, and Models/MessengerModels.swift (RelaySettingsSnapshot.networkBootstrapRelays).
+// KeyPackageSettingsViewModel.swift, and Models/MessengerModels.swift (RelaySettingsSnapshot.networkBootstrapRelays);
+// the network's return from whitenoise-ios/whitenoise-ios/whitenoise_iosApp.swift (connectivityRestored).
 //! Relays and key packages. Commands about an account name the scope they are for, as those in messages.rs do. See
 //! docs/network.md.
 
@@ -26,6 +27,16 @@ use crate::{
         OpenError, OpenedSubscription, Opening, SubscriptionChannel, SubscriptionRegistry,
     },
 };
+
+/// The web view says the network came back: what was sent offline goes now, and the accounts are caught up. Where the
+/// system tells of the network itself (Android), this does nothing. See docs/network.md.
+#[tauri::command]
+#[specta::specta]
+pub fn connectivity_restored() {
+    if crate::plugins::background::web_view_tells_the_network() {
+        crate::connectivity::network_returned();
+    }
+}
 
 /// Hosts that are never contacted.
 #[tauri::command]
@@ -321,6 +332,7 @@ fn named(relays: &[String]) -> Vec<String> {
 }
 
 area_commands!($ network [
+    connectivity_restored,
     retired_relay_hosts,
     classify_relay_endpoints,
     account_relay_lists,

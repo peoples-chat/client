@@ -7,6 +7,7 @@ mod bindings;
 mod capability_tests;
 pub mod chats;
 mod commands;
+mod connectivity;
 pub mod conversation;
 pub mod desktop;
 pub mod devices;
@@ -91,6 +92,7 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             let host = e2e::host().unwrap_or(host);
             runtime::launch::launch(app.handle(), host);
+            connectivity::launch(app.handle());
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             plugins::notify::launch(app.handle());

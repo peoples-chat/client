@@ -11,6 +11,7 @@ import { createSignIn } from "../features/onboarding/setup/signIn";
 import { createSignUp } from "../features/onboarding/signUp";
 import { backendAccounts } from "../features/settings/account/rules";
 import { App } from "./App";
+import { reportNetworkReturns } from "./connectivity";
 
 function connect(backend: Backend) {
   const signUp = createSignUp({ service: createIdentityService(backend) });
@@ -28,6 +29,7 @@ function connect(backend: Backend) {
 export function ConnectedApp({ backend }: { backend: Backend }) {
   const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
   useEffect(() => reportConnectivity(backend), [backend]);
+  useEffect(() => reportNetworkReturns(backend), [backend]);
   return (
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>

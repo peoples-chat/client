@@ -553,6 +553,11 @@ export const commands = {
 	 *  waits.
 	 */
 	sweepExpiredRetention: (scopeId: U64Text, options?: InvokeOptions) => typedError<RetentionSweepReport_Serialize, OpenError>(__TAURI_INVOKE("sweep_expired_retention", { scopeId }, options)),
+	/**
+	 *  The web view says the network came back: what was sent offline goes now, and the accounts are caught up. Where the
+	 *  system tells of the network itself (Android), this does nothing. See docs/network.md.
+	 */
+	connectivityRestored: (options?: InvokeOptions) => __TAURI_INVOKE<void>("connectivity_restored", undefined, options),
 	/**  Hosts that are never contacted. */
 	retiredRelayHosts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("retired_relay_hosts", undefined, options),
 	/**  Says of each address whether the app would contact it, in the order they were given. */

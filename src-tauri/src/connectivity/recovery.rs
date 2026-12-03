@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt
-// (drainNotificationNetworkRecovery, runNotificationReconnectOnNetworkRestore, the retry delay)
-//! What the app does when the network comes back: it wakes what waits to be sent, and catches the accounts up. A newer
-//! recovery replaces an older one that has not finished; one that keeps failing is given up after four attempts, until
-//! the network comes back again.
+// (drainNotificationNetworkRecovery, runNotificationReconnectOnNetworkRestore, the retry delay), and from
+// whitenoise-ios/whitenoise-ios/Core/NotificationCoordinator.swift (scheduleConnectivityCatchUp: the outbound wake only
+// when the network came back, not after a return to the foreground)
+//! What the app does when the network comes back: it wakes what waits to be sent, and catches the accounts up. After the
+//! runtime starts again it only catches up. A newer recovery replaces an older one that has not finished; one that keeps
+//! failing is given up after four attempts, until one is asked for again.
 
 use std::{future::Future, time::Duration};
 
@@ -38,11 +40,11 @@ pub(crate) fn retry_delay(attempt: u32) -> Duration {
         .min(MAX_RETRY_DELAY)
 }
 
-/// One attempt. The outbound wake runs beside the rest and only in the first attempt of a recovery: it adds nothing
-/// that the catch-up must wait for.
-pub(crate) async fn attempt(recover: &impl Recover, attempt: u32) -> Outcome {
+/// One attempt. The outbound wake, when asked for, runs beside the rest: it adds nothing that the catch-up must wait
+/// for.
+pub(crate) async fn attempt(recover: &impl Recover, wake_outbound: bool) -> Outcome {
     let wake = async {
-        if attempt == 1 {
+        if wake_outbound {
             recover.wake_outbound().await;
         }
     };
@@ -60,8 +62,12 @@ pub(crate) async fn attempt(recover: &impl Recover, attempt: u32) -> Outcome {
     outcome
 }
 
-/// The generations of recoveries asked for and finished. A generation counts the network's returns.
+/// The generations of recoveries asked for and finished. A generation counts the requests: the network's returns and
+/// the runtime's starts.
 pub(crate) trait Generations: Send + Sync {
+    /// Whether the network came back since a recovery last took this, so that the outbound queue is woken. The first
+    /// attempt of each generation takes it.
+    fn take_wake(&self) -> bool;
     fn requested(&self) -> u64;
     fn completed(&self) -> u64;
     fn complete(&self, generation: u64);
@@ -85,7 +91,8 @@ where
             attempting = Some(generation);
             attempt_number = 1;
         }
-        match attempt(recover, attempt_number).await {
+        let wake = attempt_number == 1 && generations.take_wake();
+        match attempt(recover, wake).await {
             Outcome::Success => {
                 generations.complete(generation);
                 attempting = None;
