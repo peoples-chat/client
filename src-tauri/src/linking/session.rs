@@ -304,6 +304,23 @@ impl<R: Relays> Session<R> {
         self.ends
     }
 
+    /// The session now ends at `deadline`.
+    pub fn end_at(&mut self, deadline: Deadline) {
+        self.ends = deadline;
+    }
+
+    /// Sends a message to one key before the session has its peer: flow B's Target answers each B2 it hears, and only
+    /// the Source's B4 tells it which was the Source (6.3).
+    pub async fn send_to(
+        &mut self,
+        to: PublicKey,
+        kind: MessageType,
+        body: &[u8],
+    ) -> Result<(), SessionError> {
+        let event = wire::build_event(&self.keys, Address::Peer(to), kind, body, self.expires_at());
+        self.relays.publish(&event).await
+    }
+
     /// The `expiration` of every event: the session's end (6.8).
     fn expires_at(&self) -> Timestamp {
         Timestamp::from(

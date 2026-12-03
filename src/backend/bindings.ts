@@ -395,6 +395,24 @@ export const commands = {
 	answerLinkSignIn: (accept: boolean, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("answer_link_sign_in", { accept }, options),
 	/**  Ends the link by code that runs here, on either device; the other device is told. False when none runs. */
 	cancelCodeLink: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("cancel_code_link", undefined, options),
+	/**
+	 *  On the old device, flow B: shows a code on Settings → Devices → Link a new device, for the account of `scopeId`, for
+	 *  the new device to scan; a new one every two minutes until one is scanned, then it leaves the screen. Answers once
+	 *  the first code can be shown, or why not. Ends any link by code that runs here.
+	 */
+	showSourceLinkCode: (scopeId: U64Text, options?: InvokeOptions) => typedError<CodeLinkState, OpenError>(__TAURI_INVOKE("show_source_link_code", { scopeId }, options)),
+	/**
+	 *  On the new device, flow B: the text the camera read on the old device's screen. `deviceName` and `platform` as for
+	 *  `showLinkCode`. Answers once the three emoji can be shown (`checkEmoji`), or why not. The text is not logged.
+	 */
+	scanSourceLinkCode: (text: string, deviceName: string, platform: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeLinkState>("scan_source_link_code", { text, deviceName, platform }, options),
+	/**
+	 *  On the old device, flow B: the row the user tapped (from 0, top first), or null for "None of these" (6.4). The right
+	 *  row goes on to the system's authentication with `reason` as its prompt and then sends the key: true. Any other
+	 *  answer ends the link and tells the new device: false, and the state says `notMatched`. False too when the owner was
+	 *  not proven; the rows stay then.
+	 */
+	pickLinkRow: (row: number | null, reason: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("pick_link_row", { row, reason }, options)),
 	/**  The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system. */
 	takeNotificationRoutes: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize[]>("take_notification_routes", undefined, options),
 	/**
@@ -2248,6 +2266,12 @@ export type CodeLinkChanged = {
 	state: CodeLinkState,
 };
 
+/**  One emoji of flow B's check, from Matrix's table that MDK's pairing uses, with its name for screen readers. */
+export type CodeLinkEmoji = {
+	emoji: string,
+	description: string,
+};
+
 /**  Why a link by code ended. Nothing was shared, unless the reason says so. */
 export type CodeLinkEndReason = 
 /**  The user cancelled here. */
@@ -2262,6 +2286,8 @@ export type CodeLinkEndReason =
 "noAnswer" | 
 /**  Two devices answered the same code. */
 "twoAnswers" | 
+/**  Flow B: the user tapped another row or "None of these" on the old device (6.4). Nothing was shared. */
+"notMatched" | 
 /**  Not a linking code. */
 "notACode" | 
 /**  A linking code that is damaged, or of a later version. */
@@ -2294,12 +2320,22 @@ export type CodeLinkState =
 /**  No link by code. */
 { type: "idle" } | 
 /**
- *  New device: the code to show. Secret: it is drawn as a QR code and never logged. A new one comes before
- *  `expiresAt` (Unix seconds).
+ *  The code to show: on the new device in flow A, on the old one in flow B. Secret: it is drawn as a QR code and
+ *  never logged. A new one comes before `expiresAt` (Unix seconds).
  */
 { type: "showingCode"; code: string; expiresAt: number } | 
 /**  New device: the other device scanned the code; its user is asked to approve. */
 { type: "waitingForApproval" } | 
+/**
+ *  New device, flow B: "Tap these on your other device." The three emoji, each with its name, until the key
+ *  arrives or the link ends (6.4).
+ */
+{ type: "checkEmoji"; emoji: CodeLinkEmoji[] } | 
+/**
+ *  Old device, flow B: "Link …?" with three rows of three emoji and "None of these" (6.4). One row is the new
+ *  device's; which one is not told. The device name is the new device's claim.
+ */
+{ type: "pickRow"; deviceName: string; platform: string; accountIdHex: string; rows: CodeLinkEmoji[][] } | 
 /**
  *  New device: the key arrived. Ask "Sign in as …?" before anything is stored (6.4). The name and picture are the
  *  other device's claims.
@@ -2307,7 +2343,10 @@ export type CodeLinkState =
 { type: "confirmSignIn"; accountIdHex: string; npub: string; displayName: string; picture: string } | 
 /**  New device: signing in with the key. */
 { type: "signingIn" } | 
-/**  Old device: the code was scanned; the devices are setting up the channel. */
+/**
+ *  The devices are setting up the channel: on the old device after it scanned (flow A) or its code was scanned
+ *  (flow B; the code is used up and leaves the screen), on the new device after it scanned (flow B).
+ */
 { type: "connecting" } | 
 /**  Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim. */
 { type: "approve"; deviceName: string; platform: string; accountIdHex: string } | 

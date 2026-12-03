@@ -1,6 +1,6 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B and the screens are not built yet.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are not built yet.
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -468,6 +468,24 @@ Deviations and gaps, each a decision of this implementation for reviewers:
 - **Revealing the key on the Source** uses MDK's `reveal_nsec`, which audit-logs it and marks the key as handled insecurely for good, as an export does.
 - **S2's relay list** is the account's NIP-65 list (at most ten). The Target does not use it yet: MDK's setup reads the published lists.
 - **Timeouts.** After A2 the Source waits 30 seconds (as flow B's handshake) for S1; the Target's code renews every two minutes until A1 arrives; S2 and the device-group step each have the ten minutes of the approval and of MDK's pairing.
+
+### 6.12 Flow B, as built (#1018)
+
+`src-tauri/src/linking/flow_b.rs` is the protocol (6.3, the rows of 6.4); `src-tauri/src/linking/device.rs` drives it on both devices, and from the approval on, both flows share their steps (S2, "Sign in as …?", 6.7). The commands are `showSourceLinkCode` (old device), `scanSourceLinkCode` (new device) and `pickLinkRow` (old device), with the states `checkEmoji` (new device) and `pickRow` (old device) and the end reason `notMatched`. The tests are `linking/flow_b_tests.rs` (the protocol over a relay that hands everything to everybody, with a scripted attacker for each case of sections 7 and 8) and `linking/command_tests.rs` (two installations of the app and a relay in the process). The pinned values of `knock_key`, the commitment and `knock_tag` are in `flow_b_tests.rs`.
+
+Deviations and gaps, each a decision of this implementation for reviewers:
+
+- **A forged B2 (gap in 6.3).** B2 carries only a nonce, and anybody who saw B1 on a relay (the relay itself included) can send one to the Target's one-time key; the document assumed only a holder of `qr_secret` would. If the Target took the first B2 as its peer, a relay could stop every flow B link. So the Target answers B3 to each different one-time key that sends a B2, at most eight (`limits::B2_SENDERS`, as the wrong-tag limit), and takes as its peer the first whose B4 verifies, which only the holder of `se` can make. Revealing `Te_pub` to a stranger costs nothing: the relays see it anyway (6.9), and the commitment was fixed before any nonce.
+- **The emoji's bits.** `check` is three bytes; its first 18 bits, most significant first, are three 6-bit numbers into Matrix's table, as MDK's `SasCode::emoji_numbers` reads its 42 (`marmot-pairing/src/code.rs`).
+- **A wrong B5 from the peer ends the session.** Flow A ignores a wrong A2 because anybody can send one to the Source's key before it has a peer. In flow B the peer is fixed by B1 and only its key's messages are read, so a wrong `tag_t` can only come from the device that knocked: fail closed (G4).
+- **A Target that cannot verify B4 sends nothing more.** It never sends B5, so the Source ends by the thirty seconds of the handshake, not by a wrong tag.
+- **The decoys.** Each decoy is three emoji drawn from the 61 that are not in the real row (repeats inside a decoy allowed, as in a real row), and the two decoys differ; the right row's place is uniform among three. The rows go to the screen without saying which is right; the back end keeps that.
+- **The order of the pick and the authentication.** `pickLinkRow` checks the row first. A wrong row or "None of these" ends both devices at once (`notMatched`), without asking for the device's authentication. The right row then asks for it (6.6 item 2) and only then sends S2; if the owner is not proven, the rows stay.
+- **Remote-signer accounts.** The old device shows no code for an account that signs elsewhere: the link ends `remoteSigner` before anything is on the screen, so no new device waits for a key that will not come.
+- **Two answers.** A valid B1 from a second one-time key ends the session during the handshake, the rows and the approval, and the old device tells the new one (S5 "two answers") once the channel is up. After S2 the watch stops, as 6.3 says ("before S2"). A device that scans an already used code hears no B2 and reports `noAnswer` after ten seconds (section 7); its B1 still ends the first session if it arrives before S2.
+- **Ten an hour.** Each `showSourceLinkCode` counts once towards the Source's ten sessions an hour, however often its code renews; a flow A scan counts against the same limit.
+- **The device-group step** is 6.7 step 4 in flow B too, as the table in 6.7 allows. The cautious alternative (step 5 in flow B) is one line in `device.rs` if reviewers prefer it.
+- **Screen-capture protection** (6.6 item 4) and showing the code only on the devices page are for the screens (#1019).
 
 ## 7. Failure cases
 

@@ -29,6 +29,10 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 /// Wrong A1 or B1 tags: junk must not end a session; a flood must. The eighth ends it.
 pub const WRONG_TAGS: u32 = 8;
 
+/// Flow B's Target answers B3 to at most this many one-time keys that sent it a B2: anybody who saw its B1 on a relay
+/// can send one, and only the Source's B4 tells them apart (6.3; a gap the document left, see its section 6.12).
+pub const B2_SENDERS: usize = WRONG_TAGS as usize;
+
 /// What to do after a check of an opening message (A1 or B1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {

@@ -55,12 +55,19 @@ pub enum FlowError {
     /// The scanned code's key gives no shared secret (low order).
     #[error("a code without a usable key")]
     BadCode,
+    /// Flow B: the Target's B3 does not match its commitment, or its key gives no shared secret (6.3).
+    #[error("a key that does not match its commitment")]
+    BadReveal,
+    /// Flow B: the peer's B5 does not confirm the session (6.3).
+    #[error("a confirmation that does not verify")]
+    BadConfirmation,
 }
 
-/// One code the Target shows: its fresh X25519 key and the code. Both are secret; a new one every two minutes.
+/// One code a device shows: its fresh X25519 key and the code. Both are secret; a new one every two minutes. The Target
+/// shows one in flow A, the Source in flow B.
 pub struct ShownCode {
-    key: EphemeralKey,
-    code: QrCode,
+    pub(super) key: EphemeralKey,
+    pub(super) code: QrCode,
 }
 
 impl fmt::Debug for ShownCode {
@@ -77,9 +84,21 @@ impl ShownCode {
         Self { key, code }
     }
 
+    /// Flow B's: the Source's fresh key and secret.
+    pub fn source(relay_hints: Vec<String>) -> Self {
+        let key = EphemeralKey::generate();
+        let code = QrCode::new(Role::Source, key.public(), relay_hints);
+        Self { key, code }
+    }
+
     /// From given parts: for tests.
     pub fn from_parts(key: EphemeralKey, qr_secret: [u8; 16]) -> Self {
-        let code = QrCode::with_secret(Role::Target, key.public(), qr_secret, vec![]);
+        Self::from_parts_as(Role::Target, key, qr_secret)
+    }
+
+    /// From given parts, shown by `shower`: for tests.
+    pub fn from_parts_as(shower: Role, key: EphemeralKey, qr_secret: [u8; 16]) -> Self {
+        let code = QrCode::with_secret(shower, key.public(), qr_secret, vec![]);
         Self { key, code }
     }
 
@@ -131,7 +150,7 @@ fn target_keys(
 
 /// The Target's watch over first messages to its code, for as long as the session lives: wrong tags are counted, and a
 /// second valid answer ends the session.
-struct Watch {
+pub(super) struct Watch {
     shown: ShownCode,
     purpose: Purpose,
     wrong: WrongTags,
@@ -167,12 +186,28 @@ impl Watch {
     }
 }
 
+/// The watch over first messages to a shown code that a channel keeps: flow A's Target over A1s, flow B's Source over
+/// B1s (until it sends S2).
+pub(super) enum Openings {
+    A(Watch),
+    B(super::flow_b::Knocks),
+}
+
+impl Openings {
+    fn check(&mut self, received: &Received) -> Result<(), FlowError> {
+        match self {
+            Self::A(watch) => watch.opening(received).map(|_| ()),
+            Self::B(knocks) => knocks.opening(received).map(|_| ()),
+        }
+    }
+}
+
 /// The handshake is done: frames go both ways, sealed. Both sides end up here.
 pub struct Channel<R: Relays> {
-    session: Session<R>,
-    keys: SessionKeys,
-    role: Role,
-    watch: Option<Watch>,
+    pub(super) session: Session<R>,
+    pub(super) keys: SessionKeys,
+    pub(super) role: Role,
+    pub(super) watch: Option<Openings>,
 }
 
 impl<R: Relays> fmt::Debug for Channel<R> {
@@ -209,7 +244,7 @@ impl<R: Relays> Channel<R> {
             let received = self.session.recv().await?;
             if matches!(received.address, Address::Rid(_)) {
                 if let Some(watch) = self.watch.as_mut() {
-                    watch.opening(&received)?;
+                    watch.check(&received)?;
                 }
                 continue;
             }
@@ -225,7 +260,7 @@ impl<R: Relays> Channel<R> {
     }
 
     /// The peer's next frame, which must be of `kind`.
-    async fn expect(&mut self, kind: MessageType) -> Result<Frame, FlowError> {
+    pub(super) async fn expect(&mut self, kind: MessageType) -> Result<Frame, FlowError> {
         let frame = self.next().await?;
         if frame.kind() == kind {
             Ok(frame)
@@ -341,7 +376,7 @@ impl<R: Relays> Showing<R> {
             session: self.session,
             keys,
             role: Role::Target,
-            watch: Some(self.watch),
+            watch: Some(Openings::A(self.watch)),
         };
         let tag_t = channel.keys.tag_t();
         let sent = async {
@@ -457,6 +492,10 @@ impl<R: Relays> Channel<R> {
         let frame = Frame::Identity(identity);
         self.send(&frame).await?;
         drop(frame);
+        // Flow B: a second B1 ends the session only before S2 (6.3); the key has gone now.
+        if matches!(self.watch, Some(Openings::B(_))) {
+            self.watch = None;
+        }
         self.expect(MessageType::S3).await.map(|_| ())
     }
 }

@@ -93,6 +93,7 @@ export type {
   ContentReport,
   ContentReportPage_Serialize as ContentReportPage,
   CodeLinkChanged,
+  CodeLinkEmoji,
   CodeLinkEndReason,
   CodeLinkState,
   ConversationAnchorKind,

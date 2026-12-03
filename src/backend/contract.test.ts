@@ -101,6 +101,9 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "answerLinkSignIn",
       "cancelCodeLink",
       "codeLinkChanged",
+      "showSourceLinkCode",
+      "scanSourceLinkCode",
+      "pickLinkRow",
     ],
   },
 ];

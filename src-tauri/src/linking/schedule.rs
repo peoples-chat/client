@@ -47,6 +47,13 @@ impl EphemeralKey {
     pub fn public(&self) -> [u8; 32] {
         PublicKey::from(&self.0).to_bytes()
     }
+
+    /// False for a peer key of low order, whose shared secret is all zeros (6.1).
+    pub fn agrees_with(&self, peer_pub: &[u8; 32]) -> bool {
+        self.0
+            .diffie_hellman(&PublicKey::from(*peer_pub))
+            .was_contributory()
+    }
 }
 
 /// Why keys could not be made.
@@ -224,6 +231,52 @@ impl SessionKeys {
             tag,
         )
     }
+}
+
+/// Flow B's knock key (6.3): `HKDF-SHA256(salt none, ikm = qr_secret, info = label "knock", 32)`. Only a device that saw
+/// the code can make it.
+pub fn knock_key(qr_secret: &[u8; 16]) -> Zeroizing<[u8; 32]> {
+    let hkdf = Hkdf::<Sha256>::new(None, qr_secret);
+    let mut out = Zeroizing::new([0u8; 32]);
+    hkdf.expand(&label("knock"), out.as_mut())
+        .expect("a short output");
+    out
+}
+
+/// Flow B's commitment (6.3): `SHA-256(label "commit" ‖ Te_pub ‖ rid ‖ target_nostr_pk)`.
+pub fn commitment(te_pub: &[u8; 32], rid: Rid, target_nostr_pk: &[u8; 32]) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(label("commit"));
+    hash.update(te_pub);
+    hash.update(rid.0);
+    hash.update(target_nostr_pk);
+    hash.finalize().into()
+}
+
+/// Flow B's knock tag (6.3): `HMAC-SHA256(knock_key, commitment ‖ target_nostr_pk)`.
+pub fn knock_tag(
+    knock_key: &[u8; 32],
+    commitment: &[u8; 32],
+    target_nostr_pk: &[u8; 32],
+) -> [u8; 32] {
+    hmac(knock_key, &[commitment, target_nostr_pk])
+}
+
+/// Checks a knock tag in constant time.
+pub fn verify_knock_tag(
+    knock_key: &[u8; 32],
+    commitment: &[u8; 32],
+    target_nostr_pk: &[u8; 32],
+    tag: &[u8],
+) -> bool {
+    verify(knock_key, &[commitment, target_nostr_pk], tag)
+}
+
+/// The three emoji of flow B's check: its first 18 bits as three 6-bit numbers, most significant first, each an index
+/// into Matrix's table of 64, as MDK's `SasCode::emoji_numbers` reads its 42.
+pub fn check_emoji(check: &[u8; 3]) -> [u8; 3] {
+    let bits = (u32::from(check[0]) << 16) | (u32::from(check[1]) << 8) | u32::from(check[2]);
+    std::array::from_fn(|index| ((bits >> (18 - 6 * index)) & 0x3f) as u8)
 }
 
 fn role_byte(role: Role) -> u8 {

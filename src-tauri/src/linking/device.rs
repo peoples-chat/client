@@ -3,9 +3,14 @@
 // sections 6.2, 6.4 to 6.8 and 7. The device-group step drives MDK v0.19.0's own pairing as
 // crates/marmot-uniffi/src/commands/device_link.rs offers it (start, confirm the match, link), and as
 // whitenoise-mac/whitenoise-mac/Features/Devices/DeviceLinkingViewModel.swift (startLink) calls it.
-//! Linking by code, flow A, on both devices: what the screens show, and the steps from the code to a linked device.
+//! Linking by code, flows A and B, on both devices: what the screens show, and the steps from the code to a linked
+//! device.
 //!
-//! On the new device (Target): a code that renews every two minutes, "Waiting for your other device…", "Sign in as …?",
+//! Flow B (6.3, 6.4): the old device shows a code that renews every two minutes until the new device scans it; the new
+//! device then shows three emoji, and the old one three rows. Only the right row, then the device's authentication,
+//! sends the key; any other row or "None of these" ends both. From there both flows go the same way.
+//!
+//! Flow A. On the new device (Target): a code that renews every two minutes, "Waiting for your other device…", "Sign in as …?",
 //! the sign-in with the key as the pasted-key path does it, and MDK's pairing with its emoji compared over the
 //! handover channel. On the old device (Source): the scanned code, the approval, the key sent sealed, and MDK's link of
 //! the device whose emoji the channel vouched for. When the devices cannot compare for the user, both fall back to MDK's
@@ -31,6 +36,7 @@ use zeroize::Zeroizing;
 use super::{
     Purpose, Role,
     flow_a::{self, Channel, FlowError, Showing, ShownCode},
+    flow_b::{self, ShowingSource},
     frame::{AbortReason, Frame, Hello, Identity, MAX_DEVICE_NAME_BYTES, MAX_LABEL_BYTES},
     limits::{self, HourlyLimit, LiveSession, LiveSessions},
     qr::{QrCode, QrError},
@@ -65,6 +71,8 @@ pub enum CodeLinkEndReason {
     NoAnswer,
     /// Two devices answered the same code.
     TwoAnswers,
+    /// Flow B: the user tapped another row or "None of these" on the old device (6.4). Nothing was shared.
+    NotMatched,
     /// Not a linking code.
     NotACode,
     /// A linking code that is damaged, or of a later version.
@@ -99,8 +107,8 @@ pub enum CodeLinkEndReason {
 pub enum CodeLinkState {
     /// No link by code.
     Idle,
-    /// New device: the code to show. Secret: it is drawn as a QR code and never logged. A new one comes before
-    /// `expiresAt` (Unix seconds).
+    /// The code to show: on the new device in flow A, on the old one in flow B. Secret: it is drawn as a QR code and
+    /// never logged. A new one comes before `expiresAt` (Unix seconds).
     ShowingCode {
         code: String,
         #[specta(type = u32)]
@@ -108,6 +116,19 @@ pub enum CodeLinkState {
     },
     /// New device: the other device scanned the code; its user is asked to approve.
     WaitingForApproval,
+    /// New device, flow B: "Tap these on your other device." The three emoji, each with its name, until the key
+    /// arrives or the link ends (6.4).
+    CheckEmoji {
+        emoji: Vec<CodeLinkEmoji>,
+    },
+    /// Old device, flow B: "Link …?" with three rows of three emoji and "None of these" (6.4). One row is the new
+    /// device's; which one is not told. The device name is the new device's claim.
+    PickRow {
+        device_name: String,
+        platform: String,
+        account_id_hex: String,
+        rows: Vec<Vec<CodeLinkEmoji>>,
+    },
     /// New device: the key arrived. Ask "Sign in as …?" before anything is stored (6.4). The name and picture are the
     /// other device's claims.
     ConfirmSignIn {
@@ -118,7 +139,8 @@ pub enum CodeLinkState {
     },
     /// New device: signing in with the key.
     SigningIn,
-    /// Old device: the code was scanned; the devices are setting up the channel.
+    /// The devices are setting up the channel: on the old device after it scanned (flow A) or its code was scanned
+    /// (flow B; the code is used up and leaves the screen), on the new device after it scanned (flow B).
     Connecting,
     /// Old device: ask "Link this device to …'s account?" (6.6). The device name is the new device's claim.
     Approve {
@@ -147,6 +169,36 @@ pub enum CodeLinkState {
 }
 redact!(CodeLinkState);
 
+/// One emoji of flow B's check, from Matrix's table that MDK's pairing uses, with its name for screen readers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeLinkEmoji {
+    pub emoji: String,
+    pub description: String,
+}
+
+/// The emoji of three numbers of Matrix's table.
+fn emoji_of(numbers: &[u8; 3]) -> Vec<CodeLinkEmoji> {
+    numbers
+        .iter()
+        .map(|number| {
+            let entry = &marmot_pairing::SAS_EMOJI[usize::from(*number & 0x3f)];
+            CodeLinkEmoji {
+                emoji: entry.emoji.to_owned(),
+                description: entry.description.to_owned(),
+            }
+        })
+        .collect()
+}
+
+/// Flow B's rows on the old device: where the right one is, and whether the user picked it.
+#[derive(Debug)]
+struct RowAnswer {
+    generation: u64,
+    right: usize,
+    picked: bool,
+}
+
 /// A link by code changed. `codeLinkState` reads the same.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
 #[serde(rename_all = "camelCase")]
@@ -159,8 +211,10 @@ redact!(CodeLinkChanged);
 #[derive(Debug)]
 enum Action {
     Cancel,
-    /// Old device: approved, after the device's authentication.
+    /// Old device: approved, after the device's authentication (in flow B, after the right row).
     Approve,
+    /// Old device, flow B: another row or "None of these".
+    NotMatched,
     /// New device: "Sign in as …?" answered.
     SignIn(bool),
 }
@@ -176,6 +230,8 @@ pub struct CodeLinks {
     /// The actions of the link that runs.
     live: Mutex<Option<mpsc::UnboundedSender<Action>>>,
     generation: Mutex<u64>,
+    /// Flow B on the old device: the right row, kept from the screens.
+    rows: Mutex<Option<RowAnswer>>,
 }
 
 impl CodeLinks {
@@ -187,7 +243,15 @@ impl CodeLinks {
             hourly: HourlyLimit::default(),
             live: Mutex::new(None),
             generation: Mutex::new(0),
+            rows: Mutex::new(None),
         }
+    }
+
+    fn generation(&self) -> u64 {
+        *self
+            .generation
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn state(&self) -> CodeLinkState {
@@ -245,9 +309,46 @@ impl CodeLinks {
         self.act(Action::Cancel)
     }
 
-    /// Old device: the user approved, and proved who they are where the device can ask.
+    /// Old device: the user approved, and proved who they are where the device can ask. In flow B only after the right
+    /// row was picked (`pick_row`).
     pub fn approve(&self) -> bool {
-        matches!(self.state(), CodeLinkState::Approve { .. }) && self.act(Action::Approve)
+        match self.state() {
+            CodeLinkState::Approve { .. } => self.act(Action::Approve),
+            CodeLinkState::PickRow { .. } => {
+                let generation = self.generation();
+                let picked = self
+                    .rows
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_ref()
+                    .is_some_and(|answer| answer.generation == generation && answer.picked);
+                picked && self.act(Action::Approve)
+            }
+            _ => false,
+        }
+    }
+
+    /// Old device, flow B: the row the user tapped, from the top; None for "None of these". True for the right row,
+    /// which goes on to the device's authentication and `approve`. Any other answer ends the link at once, and the new
+    /// device is told (6.4). None when no rows are shown.
+    pub fn pick_row(&self, row: Option<u32>) -> Option<bool> {
+        if !matches!(self.state(), CodeLinkState::PickRow { .. }) {
+            return None;
+        }
+        let generation = self.generation();
+        let right = {
+            let mut rows = self.rows.lock().unwrap_or_else(PoisonError::into_inner);
+            let answer = rows
+                .as_mut()
+                .filter(|answer| answer.generation == generation)?;
+            let right = row.and_then(|row| usize::try_from(row).ok()) == Some(answer.right);
+            answer.picked = right;
+            right
+        };
+        if !right {
+            self.act(Action::NotMatched);
+        }
+        Some(right)
     }
 
     /// New device: the answer to "Sign in as …?".
@@ -266,11 +367,7 @@ impl CodeLinks {
     ) -> CodeLinkState {
         let (generation, live, actions) = self.begin();
         self.set(generation, CodeLinkState::Idle);
-        let hello = Hello {
-            app_version: clip(env!("CARGO_PKG_VERSION"), MAX_LABEL_BYTES),
-            platform: clip(&platform, MAX_LABEL_BYTES),
-            device_name: clip(device_name.trim(), MAX_DEVICE_NAME_BYTES),
-        };
+        let hello = hello(&device_name, &platform);
         let links = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut run = Run {
@@ -310,13 +407,10 @@ impl CodeLinks {
         let code = match QrCode::parse_for(Role::Source, &text) {
             Ok(code) => code,
             Err(error) => {
-                let reason = match error {
-                    QrError::NotACode => CodeLinkEndReason::NotACode,
-                    QrError::Malformed => CodeLinkEndReason::DamagedCode,
-                    QrError::SameRole => CodeLinkEndReason::SameRole,
-                };
                 // Nothing started: the link that runs, if any, goes on.
-                return Ok(CodeLinkState::Ended { reason });
+                return Ok(CodeLinkState::Ended {
+                    reason: code_error(error),
+                });
             }
         };
         drop(text);
@@ -351,6 +445,123 @@ impl CodeLinks {
                 )
             })
             .await)
+    }
+
+    /// Old device, flow B: shows a code for the new device to scan, for the account of `scope_id`, a new one every two
+    /// minutes until one is scanned. Answers once the first code can be shown, or why not. Counts towards the ten links
+    /// an hour; an account that signs elsewhere has no key to send and shows no code (6.5).
+    pub async fn show_source_code<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        scope_id: U64Text,
+    ) -> Result<CodeLinkState, OpenError> {
+        let account = {
+            let session = handle.state::<SessionState>();
+            session.scope(scope_id.into())?.account().clone()
+        };
+        let (generation, live, actions) = self.begin();
+        if !self.hourly.try_start(tokio::time::Instant::now()) {
+            let ended = CodeLinkState::Ended {
+                reason: CodeLinkEndReason::RateLimited,
+            };
+            self.set(generation, ended.clone());
+            return Ok(ended);
+        }
+        self.set(generation, CodeLinkState::Idle);
+        let links = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut run = Run {
+                links: links.clone(),
+                generation,
+                live,
+                actions,
+            };
+            let end = match source_shows(&handle, &mut run, account).await {
+                Ok(state) => state,
+                Err(reason) => CodeLinkState::Ended { reason },
+            };
+            links.set(generation, end);
+        });
+        Ok(self
+            .until(|state| {
+                matches!(
+                    state,
+                    CodeLinkState::ShowingCode { .. } | CodeLinkState::Ended { .. }
+                )
+            })
+            .await)
+    }
+
+    /// New device, flow B: the code the camera read on the old device's screen. `device_name` and `platform` as for
+    /// `show_code`. Answers once the three emoji can be shown, or why not.
+    pub async fn scan_source_code<R: Runtime>(
+        self: &Arc<Self>,
+        handle: tauri::AppHandle<R>,
+        text: String,
+        device_name: String,
+        platform: String,
+    ) -> CodeLinkState {
+        let text = Zeroizing::new(text);
+        let code = match QrCode::parse_for(Role::Target, &text) {
+            Ok(code) => code,
+            // Nothing started: the link that runs, if any, goes on.
+            Err(error) => {
+                return CodeLinkState::Ended {
+                    reason: code_error(error),
+                };
+            }
+        };
+        drop(text);
+        let (generation, live, actions) = self.begin();
+        self.set(generation, CodeLinkState::Connecting);
+        let hello = hello(&device_name, &platform);
+        let links = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut run = Run {
+                links: links.clone(),
+                generation,
+                live,
+                actions,
+            };
+            let end = match target_scans(&handle, &mut run, code, hello).await {
+                Ok(state) => state,
+                Err(reason) => CodeLinkState::Ended { reason },
+            };
+            links.set(generation, end);
+        });
+        self.until(|state| {
+            matches!(
+                state,
+                CodeLinkState::CheckEmoji { .. } | CodeLinkState::Ended { .. }
+            )
+        })
+        .await
+    }
+
+    fn set_rows(&self, generation: u64, right: usize) {
+        *self.rows.lock().unwrap_or_else(PoisonError::into_inner) = Some(RowAnswer {
+            generation,
+            right,
+            picked: false,
+        });
+    }
+}
+
+/// What a scanned text that is not a usable code tells the user.
+fn code_error(error: QrError) -> CodeLinkEndReason {
+    match error {
+        QrError::NotACode => CodeLinkEndReason::NotACode,
+        QrError::Malformed => CodeLinkEndReason::DamagedCode,
+        QrError::SameRole => CodeLinkEndReason::SameRole,
+    }
+}
+
+/// S1 Hello: the claims the new device makes about itself, cut to their limits.
+fn hello(device_name: &str, platform: &str) -> Hello {
+    Hello {
+        app_version: clip(env!("CARGO_PKG_VERSION"), MAX_LABEL_BYTES),
+        platform: clip(platform, MAX_LABEL_BYTES),
+        device_name: clip(device_name.trim(), MAX_DEVICE_NAME_BYTES),
     }
 }
 
@@ -478,6 +689,7 @@ fn reason(error: FlowError) -> CodeLinkEndReason {
         FlowError::Aborted(AbortReason::RemoteSigner) => CodeLinkEndReason::RemoteSigner,
         FlowError::Aborted(AbortReason::Timeout) => CodeLinkEndReason::TimedOut,
         FlowError::Aborted(AbortReason::TwoAnswers) => CodeLinkEndReason::TwoAnswers,
+        FlowError::Aborted(AbortReason::NotMatched) => CodeLinkEndReason::NotMatched,
         FlowError::Aborted(AbortReason::Cancelled | AbortReason::Declined) => {
             CodeLinkEndReason::CancelledElsewhere
         }
@@ -492,6 +704,7 @@ fn abort_reason(reason: CodeLinkEndReason) -> AbortReason {
         CodeLinkEndReason::Declined => AbortReason::Declined,
         CodeLinkEndReason::TimedOut => AbortReason::Timeout,
         CodeLinkEndReason::TwoAnswers => AbortReason::TwoAnswers,
+        CodeLinkEndReason::NotMatched => AbortReason::NotMatched,
         CodeLinkEndReason::RemoteSigner => AbortReason::RemoteSigner,
         _ => AbortReason::Failed,
     }
@@ -529,7 +742,7 @@ async fn target<R: Runtime>(
     hello: Hello,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     // A new code, with a new key and secret, every two minutes, until one is answered.
-    let mut channel = loop {
+    let channel = loop {
         let shown = ShownCode::new(vec![]);
         let relays = run.guard(relays(handle, &[])).await??;
         let showing = run
@@ -548,6 +761,35 @@ async fn target<R: Runtime>(
         }
     };
     run.set(CodeLinkState::WaitingForApproval);
+    target_receives(handle, run, channel).await
+}
+
+/// Flow B on the new device: the scanned code, the handshake, then the three emoji while the user finds them on the old
+/// device.
+async fn target_scans<R: Runtime>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    code: QrCode,
+    hello: Hello,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    let relays = run.guard(relays(handle, &code.relay_hints)).await??;
+    let (channel, check) = run
+        .guard(flow_b::scan(relays, &code, Purpose::Link, &hello))
+        .await?
+        .map_err(reason)?;
+    drop(code);
+    run.set(CodeLinkState::CheckEmoji {
+        emoji: emoji_of(&check),
+    });
+    target_receives(handle, run, channel).await
+}
+
+/// Both flows on the new device, once the channel is up: the key, "Sign in as …?", the sign-in and the link.
+async fn target_receives<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    mut channel: Channel<X>,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
     let identity = match run.guard(channel.identity()).await {
         Ok(Ok(identity)) => identity,
         Ok(Err(FlowError::BadIdentity)) => {
@@ -845,8 +1087,89 @@ async fn source<R: Runtime>(
         }
         Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
     }
+    source_releases(handle, run, channel, &item, &hello).await
+}
+
+/// Flow B on the old device: a code, renewed every two minutes until a new device scans it; then the handshake, the
+/// rows, and after the right row and the device's authentication, the key.
+async fn source_shows<R: Runtime>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    account: crate::scope::ScopeAccount,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
+    // An account that signs elsewhere has no key to send (6.5): no code is shown.
+    let item = {
+        let runtime = handle.state::<AppRuntime>();
+        let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
+        accounts::resolve(&lease, &account.account_ref).await
+    };
+    let item = item.map_err(|_| CodeLinkEndReason::Failed)?;
+    if !item.local_signing {
+        return Err(CodeLinkEndReason::RemoteSigner);
+    }
+    let knocked = loop {
+        let shown = ShownCode::source(vec![]);
+        let relays = run.guard(relays(handle, &[])).await??;
+        let showing = run
+            .guard(ShowingSource::open(relays, shown, Purpose::Link))
+            .await?
+            .map_err(reason)?;
+        let expires_at = unix_now() + showing.deadline().remaining().as_secs();
+        run.set(CodeLinkState::ShowingCode {
+            code: showing.text().to_string(),
+            expires_at,
+        });
+        match run.guard(showing.knocked()).await? {
+            Ok(knocked) => break knocked,
+            Err(FlowError::Session(SessionError::Timeout)) => continue,
+            Err(error) => return Err(reason(error)),
+        }
+    };
+    // The code is used up: it leaves the screen.
+    run.set(CodeLinkState::Connecting);
+    let (mut channel, hello, check) = run.guard(knocked.handshake()).await?.map_err(reason)?;
+    let (rows, right) = flow_b::rows(check);
+    run.links.set_rows(run.generation, right);
+    run.set(CodeLinkState::PickRow {
+        device_name: hello.device_name.clone(),
+        platform: hello.platform.clone(),
+        account_id_hex: item.account_id_hex.clone(),
+        rows: rows.iter().map(emoji_of).collect(),
+    });
+    let picked = user(run, &mut channel, |action| match action {
+        Action::Approve => Some(true),
+        Action::NotMatched => Some(false),
+        _ => None,
+    })
+    .await;
+    match picked {
+        Answer::User(true) => {}
+        Answer::User(false) => return Err(end(channel, CodeLinkEndReason::NotMatched).await),
+        Answer::Peer(Ok(_)) => return Err(end(channel, CodeLinkEndReason::Failed).await),
+        // A second device scanned the code, or junk flooded it: the new device is told why (section 7).
+        Answer::Peer(Err(error @ (FlowError::TwoAnswers | FlowError::WrongTags))) => {
+            return Err(end(channel, reason(error)).await);
+        }
+        Answer::Peer(Err(error)) => {
+            let ended = reason(error);
+            channel.close().await;
+            return Err(ended);
+        }
+        Answer::Interrupted(interrupt) => return Err(end(channel, interrupt.into()).await),
+    }
+    source_releases(handle, run, channel, &item, &hello).await
+}
+
+/// Both flows on the old device, once the user approved: the key, then the link.
+async fn source_releases<R: Runtime, X: super::session::Relays>(
+    handle: &tauri::AppHandle<R>,
+    run: &mut Run,
+    mut channel: Channel<X>,
+    item: &crate::accounts::AccountItem,
+    hello: &Hello,
+) -> Result<CodeLinkState, CodeLinkEndReason> {
     run.set(CodeLinkState::Sending);
-    let identity = match identity(handle, &item).await {
+    let identity = match identity(handle, item).await {
         Some(identity) => identity,
         None => return Err(end(channel, CodeLinkEndReason::Failed).await),
     };
@@ -862,7 +1185,7 @@ async fn source<R: Runtime>(
     run.set(CodeLinkState::Linking {
         account_id_hex: item.account_id_hex.clone(),
     });
-    let linked = source_link(handle, run, &mut channel, &item, &hello).await;
+    let linked = source_link(handle, run, &mut channel, item, hello).await;
     channel.close().await;
     linked
 }
@@ -1085,5 +1408,49 @@ mod tests {
         assert_eq!(reason(FlowError::TwoAnswers), CodeLinkEndReason::TwoAnswers);
         assert_eq!(reason(FlowError::NoAnswer), CodeLinkEndReason::NoAnswer);
         assert_eq!(reason(FlowError::WrongTags), CodeLinkEndReason::Failed);
+        // Flow B: the wrong row on the old device stops the new one with the same words (section 9).
+        assert_eq!(
+            abort_reason(CodeLinkEndReason::NotMatched),
+            AbortReason::NotMatched
+        );
+        assert_eq!(
+            reason(FlowError::Aborted(AbortReason::NotMatched)),
+            CodeLinkEndReason::NotMatched
+        );
+        assert_eq!(
+            abort_reason(CodeLinkEndReason::TwoAnswers),
+            AbortReason::TwoAnswers
+        );
+        assert_eq!(reason(FlowError::BadReveal), CodeLinkEndReason::Failed);
+        assert_eq!(
+            reason(FlowError::BadConfirmation),
+            CodeLinkEndReason::Failed
+        );
+    }
+
+    #[test]
+    fn flow_bs_emoji_are_matrixs_with_their_names() {
+        let emoji = emoji_of(&[0, 1, 63]);
+        assert_eq!(emoji[0].description, "Dog");
+        assert_eq!(
+            emoji.iter().map(|e| e.emoji.as_str()).collect::<Vec<_>>(),
+            [0, 1, 63].map(|n| marmot_pairing::SAS_EMOJI[n].emoji)
+        );
+    }
+
+    #[test]
+    fn the_rows_do_not_say_which_is_right() {
+        let state = CodeLinkState::PickRow {
+            device_name: "Anna's laptop".into(),
+            platform: "macOS".into(),
+            account_id_hex: "a".repeat(64),
+            rows: vec![emoji_of(&[1, 2, 3]); 3],
+        };
+        let json = serde_json::to_value(&state).expect("serialise");
+        let keys: Vec<&String> = json.as_object().expect("an object").keys().collect();
+        assert_eq!(
+            keys,
+            ["accountIdHex", "deviceName", "platform", "rows", "type"]
+        );
     }
 }

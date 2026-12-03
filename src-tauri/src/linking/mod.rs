@@ -10,6 +10,7 @@
 
 pub mod device;
 pub mod flow_a;
+pub mod flow_b;
 pub mod frame;
 pub mod limits;
 pub mod qr;
@@ -19,6 +20,8 @@ pub mod wire;
 
 #[cfg(test)]
 mod flow_a_tests;
+#[cfg(test)]
+mod flow_b_tests;
 #[cfg(test)]
 mod tests;
 

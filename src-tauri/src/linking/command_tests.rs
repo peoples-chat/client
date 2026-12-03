@@ -24,7 +24,7 @@ use crate::{
     devices::requests::LinkRequests,
     ipc::U64Text,
     linking::{
-        device::{CodeLinkEndReason, CodeLinkState, CodeLinks},
+        device::{CodeLinkEmoji, CodeLinkEndReason, CodeLinkState, CodeLinks},
         qr::QrCode,
         schedule::EphemeralKey,
     },
@@ -416,5 +416,282 @@ async fn a_scan_that_is_not_a_new_devices_code_starts_nothing() {
         .scan_code(old.handle(), U64Text(999), "x".into())
         .await;
     assert!(closed.is_err());
+    old.owner.shut_down().await;
+}
+
+// ----- Flow B: the old device shows, the new device scans -----
+
+impl Installation {
+    /// Old device: shows its code for the account of `scope`.
+    async fn show_source(&self, scope: U64Text) -> String {
+        let shown = self
+            .links
+            .show_source_code(self.handle(), scope)
+            .await
+            .expect("show");
+        let CodeLinkState::ShowingCode { code, expires_at } = shown else {
+            panic!("a code, not {:?}", self.links.state_name());
+        };
+        assert!(expires_at > 0);
+        code
+    }
+
+    /// New device: scans the old device's code; answers the three emoji it shows.
+    async fn scan_source(&self, code: String) -> Vec<CodeLinkEmoji> {
+        let scanned = self
+            .links
+            .scan_source_code(self.handle(), code, "Anna's laptop".into(), "macOS".into())
+            .await;
+        let CodeLinkState::CheckEmoji { emoji } = scanned else {
+            panic!("the emoji, not {:?}", self.links.state_name());
+        };
+        emoji
+    }
+
+    /// Old device: the rows, once they are shown.
+    async fn rows(&self) -> (String, Vec<Vec<CodeLinkEmoji>>) {
+        match self
+            .until("the rows", |state| {
+                matches!(state, CodeLinkState::PickRow { .. })
+            })
+            .await
+        {
+            CodeLinkState::PickRow {
+                device_name, rows, ..
+            } => (device_name, rows),
+            _ => unreachable!(),
+        }
+    }
+}
+
+fn names(told: &Mutex<Vec<CodeLinkState>>) -> Vec<String> {
+    let told = told.lock().expect("told");
+    let mut names: Vec<String> = Vec::new();
+    for state in told.iter() {
+        let name = serde_json::to_value(state).expect("serialise")["type"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if names.last() != Some(&name) {
+            names.push(name);
+        }
+        assert!(!format!("{state:?}").contains("PCL1"));
+    }
+    names
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_device_shows_a_code_the_new_one_scans_the_user_taps_its_emoji_and_it_is_linked() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, account) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let new = Installation::new(&relay).await;
+
+    let code = old.show_source(scope).await;
+    assert!(code.starts_with("PCL1:"));
+    let emoji = new.scan_source(code).await;
+    assert_eq!(emoji.len(), 3);
+    assert!(
+        emoji
+            .iter()
+            .all(|e| !e.emoji.is_empty() && !e.description.is_empty())
+    );
+
+    // 6.4: three rows; the new device's is one of them, and the decoys share no emoji with it.
+    let (device_name, rows) = old.rows().await;
+    assert_eq!(device_name, "Anna's laptop");
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.iter().filter(|row| **row == emoji).count(), 1);
+    for row in rows.iter().filter(|row| **row != emoji) {
+        assert!(row.iter().all(|e| !emoji.contains(e)));
+    }
+    let right = rows.iter().position(|row| *row == emoji).expect("the row") as u32;
+    // Nothing moves before the right row: approving straight away does nothing.
+    assert!(!old.links.approve());
+    assert_eq!(new.accounts().await, 0);
+    assert_eq!(old.links.pick_row(Some(right)), Some(true));
+    assert!(old.links.approve());
+
+    new.until("Sign in as …?", |state| {
+        matches!(state, CodeLinkState::ConfirmSignIn { .. })
+    })
+    .await;
+    assert_eq!(new.accounts().await, 0);
+    assert!(new.links.answer_sign_in(true));
+    let done = |state: &CodeLinkState| {
+        matches!(
+            state,
+            CodeLinkState::Linked { .. }
+                | CodeLinkState::CompareCodes { .. }
+                | CodeLinkState::Ended { .. }
+        )
+    };
+    let json = |state: CodeLinkState| serde_json::to_value(state).expect("serialise");
+    let linked = json(CodeLinkState::Linked {
+        account_id_hex: account.account_id_hex.clone(),
+    });
+    assert_eq!(json(new.until("linked", done).await), linked);
+    assert_eq!(json(old.until("linked", done).await), linked);
+    assert_eq!(new.accounts().await, 1);
+    let lease = old.owner.lease().expect("lease");
+    let devices = lease
+        .runtime
+        .linked_devices(&account.account_ref)
+        .await
+        .expect("devices");
+    assert_eq!(devices.len(), 2);
+    assert!(devices.iter().any(|device| device.label == "Anna's laptop"));
+    drop(lease);
+
+    assert_eq!(
+        names(&new.told),
+        [
+            "connecting",
+            "checkEmoji",
+            "confirmSignIn",
+            "signingIn",
+            "linking",
+            "linked"
+        ]
+    );
+    assert_eq!(
+        names(&old.told),
+        [
+            "showingCode",
+            "connecting",
+            "pickRow",
+            "sending",
+            "linking",
+            "linked"
+        ]
+    );
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_row_or_none_of_these_stops_both_devices_and_shares_nothing() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, _) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let new = Installation::new(&relay).await;
+
+    // A decoy row.
+    let code = old.show_source(scope).await;
+    let emoji = new.scan_source(code).await;
+    let (_, rows) = old.rows().await;
+    let wrong = rows.iter().position(|row| *row != emoji).expect("a decoy") as u32;
+    assert_eq!(old.links.pick_row(Some(wrong)), Some(false));
+    assert_eq!(old.ended().await, CodeLinkEndReason::NotMatched);
+    assert_eq!(new.ended().await, CodeLinkEndReason::NotMatched);
+    // The link is over: no approval, no second pick.
+    assert!(!old.links.approve());
+    assert_eq!(old.links.pick_row(Some(0)), None);
+
+    // "None of these".
+    let code = old.show_source(scope).await;
+    new.scan_source(code).await;
+    old.rows().await;
+    assert_eq!(old.links.pick_row(None), Some(false));
+    assert_eq!(old.ended().await, CodeLinkEndReason::NotMatched);
+    assert_eq!(new.ended().await, CodeLinkEndReason::NotMatched);
+
+    // A row out of range is not the right one either.
+    let code = old.show_source(scope).await;
+    new.scan_source(code).await;
+    old.rows().await;
+    assert_eq!(old.links.pick_row(Some(7)), Some(false));
+    assert_eq!(new.ended().await, CodeLinkEndReason::NotMatched);
+
+    // Cancel on the new device while it shows its emoji: the old device hears it.
+    let code = old.show_source(scope).await;
+    new.scan_source(code).await;
+    old.rows().await;
+    assert!(new.links.cancel());
+    assert_eq!(new.ended().await, CodeLinkEndReason::Cancelled);
+    assert_eq!(old.ended().await, CodeLinkEndReason::CancelledElsewhere);
+
+    assert_eq!(new.accounts().await, 0);
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_used_code_is_not_answered_again_and_the_wrong_kind_of_code_starts_nothing() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, _) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let new = Installation::new(&relay).await;
+    let other = Installation::new(&relay).await;
+
+    // The new device reads only an old device's code (6.1).
+    let ended = |reason| CodeLinkState::Ended { reason };
+    let scan = |text: &str| {
+        new.links
+            .scan_source_code(new.handle(), text.into(), "x".into(), "y".into())
+    };
+    assert_eq!(scan(&nsec).await, ended(CodeLinkEndReason::NotACode));
+    assert_eq!(
+        scan("PCL1:AAAA").await,
+        ended(CodeLinkEndReason::DamagedCode)
+    );
+    let flow_a_code = other.show().await;
+    assert_eq!(scan(&flow_a_code).await, ended(CodeLinkEndReason::SameRole));
+    assert!(other.links.cancel());
+    assert_eq!(new.links.state(), CodeLinkState::Idle);
+
+    // A code is used up by the first scan: a second device that scans it later hears nothing, or ends the session as a
+    // second answer (section 7). Either way it never gets the rows.
+    let code = old.show_source(scope).await;
+    new.scan_source(code.clone()).await;
+    old.rows().await;
+    let late = other
+        .links
+        .scan_source_code(other.handle(), code, "x".into(), "y".into())
+        .await;
+    assert!(
+        matches!(
+            late,
+            CodeLinkState::Ended {
+                reason: CodeLinkEndReason::NoAnswer
+            }
+        ),
+        "{:?}",
+        other.links.state_name()
+    );
+    // Its B1 came after the first: two answers before S2, so the old device ends the link.
+    assert_eq!(old.ended().await, CodeLinkEndReason::TwoAnswers);
+    assert_eq!(new.ended().await, CodeLinkEndReason::TwoAnswers);
+    assert_eq!(new.accounts().await, 0);
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+    other.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_device_shows_at_most_ten_codes_an_hour() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, scope, _) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    for _ in 0..crate::linking::limits::SESSIONS_PER_HOUR {
+        old.show_source(scope).await;
+        assert!(old.links.cancel());
+        old.ended().await;
+    }
+    let refused = old
+        .links
+        .show_source_code(old.handle(), scope)
+        .await
+        .expect("show");
+    assert_eq!(
+        refused,
+        CodeLinkState::Ended {
+            reason: CodeLinkEndReason::RateLimited
+        }
+    );
     old.owner.shut_down().await;
 }

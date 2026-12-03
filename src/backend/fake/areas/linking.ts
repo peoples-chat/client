@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// No White Noise source: White Noise has no keyless linking. The fake of src-tauri/src/commands/linking.rs (flow A of
-// docs/device-linking-protocol.md). There is no other device: on the new device, the fake's "other device" scans the code
-// after `fakeLinkTiming.scanAfter` and approves after `approveAfter`; on the old device, any code of a new device is
-// answered at once by "Anna's phone". The emoji are always compared by the devices, so it ends linked.
-import type { CodeLinkEndReason, CodeLinkState } from "../../backend";
+// No White Noise source: White Noise has no keyless linking. The fake of src-tauri/src/commands/linking.rs (flows A and B
+// of docs/device-linking-protocol.md). There is no other device: on the new device, the fake's "other device" scans the
+// code after `fakeLinkTiming.scanAfter` and approves after `approveAfter`; on the old device, any code of a new device is
+// answered at once by "Anna's phone". In flow B the old device's code is scanned after `scanAfter` by "Anna's laptop",
+// whose emoji are `fakeCheckEmoji` in row `fakeRightRow`; on the new device, an old device's code shows those emoji and
+// the key arrives after `approveAfter`. MDK's emoji are always compared by the devices, so it ends linked.
+import type { CodeLinkEmoji, CodeLinkEndReason, CodeLinkState } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
 import { scopedCommands } from "../scoped";
 
@@ -19,8 +21,29 @@ export const fakeLinkedAccount = { accountIdHex: "a".repeat(64), displayName: "A
 /** How long the fake's other device takes, in milliseconds. Tests may change them. */
 export const fakeLinkTiming = { scanAfter: 3000, approveAfter: 2000 };
 
-/** What the old device makes of a scanned text, as `QrCode::parse_for(Source, …)`. */
-function scanned(text: string): CodeLinkEndReason | "target" {
+/** Flow B: the three emoji the fake's new device shows (Matrix's numbers 0, 1 and 2), and the decoys around them. */
+export const fakeCheckEmoji: CodeLinkEmoji[] = [
+  { emoji: "🐶", description: "Dog" },
+  { emoji: "🐱", description: "Cat" },
+  { emoji: "🦁", description: "Lion" },
+];
+const fakeDecoys: CodeLinkEmoji[][] = [
+  [
+    { emoji: "🐎", description: "Horse" },
+    { emoji: "🦄", description: "Unicorn" },
+    { emoji: "🐷", description: "Pig" },
+  ],
+  [
+    { emoji: "🐘", description: "Elephant" },
+    { emoji: "🐰", description: "Rabbit" },
+    { emoji: "🐼", description: "Panda" },
+  ],
+];
+/** Where the fake puts the right row among its three. */
+export const fakeRightRow = 1;
+
+/** Which role's code a scanned text is, as `QrCode::parse`, or why it is none. */
+function scanned(text: string): CodeLinkEndReason | "target" | "source" {
   const code = text.trim();
   if (!code.startsWith("PCL1:")) return "notACode";
   const body = code.slice(5);
@@ -28,7 +51,7 @@ function scanned(text: string): CodeLinkEndReason | "target" {
   // The flag byte is the first eight bits: the first letter and the top three bits of the second.
   if (body[0] !== "A") return "damagedCode";
   const second = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(body[1] ?? "");
-  if (second >> 2 === 1) return "sameRole";
+  if (second >> 2 === 1) return "source";
   return second >> 2 === 0 ? "target" : "damagedCode";
 }
 
@@ -71,6 +94,7 @@ export const linking = ((context: FakeContext) => {
     scanLinkCode: async (scopeId: string, text: string) =>
       inScope(scopeId, true, (accountIdHex) => {
         const read = scanned(text);
+        if (read === "source") return ok(ended("sameRole"));
         if (read !== "target") return ok(ended(read));
         stop();
         set({ type: "approve", deviceName: "Anna's phone", platform: "iOS", accountIdHex });
@@ -95,6 +119,49 @@ export const linking = ((context: FakeContext) => {
       set({ type: "linking", accountIdHex });
       later(500, () => set({ type: "linked", accountIdHex }));
       return true;
+    },
+    showSourceLinkCode: async (scopeId: string) =>
+      inScope(scopeId, true, (accountIdHex) => {
+        stop();
+        set({ type: "showingCode", code: fakeSourceCode, expiresAt: Math.floor(Date.now() / 1000) + 120 });
+        later(fakeLinkTiming.scanAfter, () => {
+          set({ type: "connecting" });
+          const rows = [...fakeDecoys];
+          rows.splice(fakeRightRow, 0, fakeCheckEmoji);
+          set({ type: "pickRow", deviceName: "Anna's laptop", platform: "macOS", accountIdHex, rows });
+        });
+        return ok(state);
+      }),
+    scanSourceLinkCode: async (text: string, _deviceName: string, _platform: string) => {
+      const read = scanned(text);
+      if (read === "target") return ended("sameRole");
+      if (read !== "source") return ended(read);
+      stop();
+      set({ type: "connecting" });
+      set({ type: "checkEmoji", emoji: fakeCheckEmoji });
+      later(fakeLinkTiming.approveAfter, () =>
+        set({
+          type: "confirmSignIn",
+          accountIdHex: fakeLinkedAccount.accountIdHex,
+          npub: fakeLinkedAccount.npub,
+          displayName: fakeLinkedAccount.displayName,
+          picture: "",
+        }),
+      );
+      return state;
+    },
+    pickLinkRow: async (row: number | null, _reason: string) => {
+      if (state.type !== "pickRow") return ok(false);
+      if (row !== fakeRightRow) {
+        set(ended("notMatched"));
+        return ok(false);
+      }
+      // The right row: the fake's owner is always proven.
+      const { accountIdHex } = state;
+      set({ type: "sending" });
+      set({ type: "linking", accountIdHex });
+      later(500, () => set({ type: "linked", accountIdHex }));
+      return ok(true);
     },
     cancelCodeLink: async () => {
       const running = !["idle", "ended", "linked"].includes(state.type);
