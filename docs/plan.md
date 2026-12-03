@@ -159,6 +159,8 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #923
 - [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
+- [ ] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
+  <br>frontend, S; needs nothing; priority 46
 
 ## Device linking
 
@@ -282,7 +284,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#974** Linked devices page as 1.9.1
   <br>frontend, M; needs #971; priority 24
 - [x] **#975** Create profile as the original board
-  <br>frontend, S; needs nothing; priority 29
+  <br>frontend, S; needs nothing
 - [x] **#976** Export account key: file, QR code and clipboard
   <br>rust-core, M; needs nothing
 - [x] **#977** Chat list rows in the design's words
@@ -294,19 +296,19 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#980** Message requests as drawn
   <br>frontend, M; needs nothing; priority 30
 - [x] **#981** People by name, not by key
-  <br>frontend, M; needs #972; priority 21
+  <br>frontend, M; needs #972
 - [ ] **#982** Chat details for a chat of two
   <br>frontend, M; needs #979; priority 29
 - [ ] **#983** Timer and shared media for a chat of two
-  <br>frontend, S; needs #982; priority 53
+  <br>frontend, S; needs #982; priority 54
 - [ ] **#984** Group details in the design's shape
-  <br>frontend, M; needs #924 #963 #972; priority 49
+  <br>frontend, M; needs #924 #963 #972; priority 50
 - [ ] **#985** Member sheet
-  <br>frontend, S; needs #984; priority 50
+  <br>frontend, S; needs #984; priority 51
 - [ ] **#986** Disappearing-message picker and media library as drawn
-  <br>frontend, M; needs #931 #953; priority 52
+  <br>frontend, M; needs #931 #953; priority 53
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
-  <br>frontend, S; needs nothing; priority 51
+  <br>frontend, S; needs nothing; priority 52
 - [ ] **#988** Message menu, reactions and message info
   <br>frontend, S; needs nothing; priority 28
 - [ ] **#989** Media viewer bar
@@ -316,15 +318,15 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#991** New chat and new group layout details
   <br>frontend, S; needs #981; priority 26
 - [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing; priority 46
+  <br>frontend, M; needs nothing; priority 47
 - [ ] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing; priority 25
 - [ ] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing; priority 48
+  <br>frontend, S; needs nothing; priority 49
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing
 - [ ] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001; priority 47
+  <br>frontend, S; needs #1001; priority 48
 - [ ] **#1006** Attach sheet as redrawn
   <br>frontend, S; needs #969; priority 32
 - [ ] **#1007** Share a contact
