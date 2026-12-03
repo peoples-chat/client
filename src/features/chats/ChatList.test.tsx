@@ -270,6 +270,24 @@ describe("the list", () => {
     await waitFor(async () => expect((await row(1)).textContent).toContain("Call me tonight"));
   });
 
+  // #971: a newly linked device brings the chat, not the other person's profile. ChatsListViewModel.scheduleRowEnrichment
+  // and ProfileStore.scheduleProfileRefresh.
+  it("fetches the profile of the other person of a direct chat it cannot name, and of nobody else", async () => {
+    const peer = fakePeople[1]?.accountIdHex ?? "";
+    const known = fakePeople[2]?.accountIdHex ?? "";
+    show([
+      fakeChat({ title: "", direct: true, message: "Written on the phone", presentation: { titleSource: "peerFallback", peerId: peer } }, 1),
+      fakeChat({ title: "Astrid", direct: true, message: "Hi", presentation: { peerId: known } }, 2),
+      fakeChat({ title: "Familien", message: "Dinner", presentation: { titleSource: "peerFallback" } }, 3),
+    ]);
+    expect((await row(1)).textContent).toContain("Unknown user");
+    await waitFor(() => expect(backend.calls("refreshProfile")).toEqual([[peer]]));
+    // The list changing does not ask again while the profile is fetched or was just found.
+    act(() => backend.setBlockedUsers([known]));
+    await waitFor(async () => expect((await row(2)).textContent).toContain("You blocked this user"));
+    expect(backend.calls("refreshProfile")).toEqual([[peer]]);
+  });
+
   it("is of the active account", async () => {
     show(designChats(), { accounts: [self, account(1)] });
     await row(1);

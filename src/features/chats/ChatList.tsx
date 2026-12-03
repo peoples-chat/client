@@ -35,6 +35,7 @@ import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
 import "./chats.css";
 import { type FirstSteps, FirstRun } from "./FirstRun";
+import { useWarmPeerProfiles } from "./peerProfiles";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
@@ -210,6 +211,7 @@ function WindowOf({
   const chats = useChatWindow(scope.scopeId, query, initialRows);
   const { list, error } = chats;
   useRememberRows(scope.scopeId, list?.rows);
+  useWarmPeerProfiles(list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
 

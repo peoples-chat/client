@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Linked devices: one account in two apps. The second signs in with the account's key and asks to be linked, the first
 // compares the code and links it; then both show the same chats, and a third person sees one sender. See docs/e2e.md.
-import { expect, test } from "./fixtures.ts";
+import { expect, START_TIMEOUT_MS, test } from "./fixtures.ts";
 import { chatRow, copyKey, createAccount, openChats, openSettings, row, sees, send, signIn, startChat } from "./steps.ts";
 
 test("a second device of one account: linked with the code, then both have the chats and the messages", async ({ alice, bob, carol }) => {
@@ -21,10 +21,22 @@ test("a second device of one account: linked with the code, then both have the c
   });
 
   await test.step("it asks to be linked and shows a code", async () => {
-    await openSettings(laptop, "devices");
-    await laptop.page.getByTestId("link-this-device").click();
-    await laptop.page.getByTestId("new-device-link").getByTestId("start-linking").click();
-    await expect(laptop.page.getByTestId("emoji-code")).toBeVisible();
+    // Once it sees the account's other device, a device just set up offers the link over its chat list (#945), as White
+    // Noise's ChatsListView does; its Link This Device starts the link. Without the offer, it is in the settings.
+    const offer = laptop.page.getByTestId("new-device-offer");
+    const offered = await offer.waitFor({ timeout: 60_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (offered) {
+      await offer.getByTestId("confirm").click();
+    } else {
+      await openSettings(laptop, "devices");
+      await laptop.page.getByTestId("link-this-device").click();
+      await laptop.page.getByTestId("new-device-link").getByTestId("start-linking").click();
+    }
+    // The code comes once the phone has answered over the relay: on a loaded machine that took over two minutes.
+    await expect(laptop.page.getByTestId("emoji-code")).toBeVisible({ timeout: START_TIMEOUT_MS });
     await laptop.shot("devices-2-code");
   });
 
@@ -49,6 +61,7 @@ test("a second device of one account: linked with the code, then both have the c
     await openSettings(alice, "devices");
     await expect(alice.page.getByTestId("device-row")).toHaveCount(1);
     await expect(alice.page.getByTestId("device-row")).toContainText("Laptop");
+    await openSettings(laptop, "devices");
     await expect(laptop.page.getByTestId("this-device")).toContainText("Laptop");
     await expect(laptop.page.getByTestId("device-row")).toHaveCount(1);
     await alice.shot("devices-4-list");
@@ -57,9 +70,12 @@ test("a second device of one account: linked with the code, then both have the c
 
   await test.step("the laptop has the chat with Bob, with what was written before it was linked", async () => {
     await openChats(laptop);
-    // By its id: the laptop does not know Bob's name yet, and calls him "Unknown user" (docs/e2e.md).
     const atLaptop = laptop.page.getByTestId(`chat-${group}`);
     await expect(atLaptop).toContainText("Written on the phone");
+    // The link brings the chat, not Bob's profile: the list fetches it, and names him as the phone does (#971).
+    await expect(atLaptop).toContainText(bob.name);
+    await expect(atLaptop).not.toContainText("Unknown user");
+    await laptop.shot("devices-5-named");
     await atLaptop.click();
     await sees(laptop, "Written on the phone");
     await laptop.shot("devices-5-history");
