@@ -34,6 +34,7 @@ import { settings } from "./settings";
 import { share } from "./share";
 import { systemSettings } from "./systemSettings";
 import { theme } from "./theme";
+import { threads } from "./threads";
 import { timeline } from "./timeline";
 import { ui } from "./ui";
 import { voice } from "./voice";
@@ -73,6 +74,7 @@ export const en = {
   share,
   systemSettings,
   theme,
+  threads,
   timeline,
   ui,
   voice,

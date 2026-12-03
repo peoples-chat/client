@@ -43,6 +43,8 @@ import { headerSecondary, memberSubtitle } from "./header";
 import { useMessageActions } from "./messages/actions";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
+import { ThreadComposer, ThreadView } from "./threads/ThreadView";
+import { useThreads } from "./threads/useThreads";
 import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
 import { usePruned } from "./timeline/prunes";
 import { sameData } from "./timeline/shown";
@@ -129,7 +131,11 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     emojiPicker: emoji.emojiPicker,
     // Two features have actions of their own: View Votes after the edit history, Report and Block before Delete. It is
     // asked for when a menu opens, when the polls below are there.
-    extraActions: (row: TimelineMessageRecord): ExtraAction[] => [...polls.extraActions(row), ...safety.extraActions(row)],
+    extraActions: (row: TimelineMessageRecord): ExtraAction[] => [
+      ...threads.extraActions(row),
+      ...polls.extraActions(row),
+      ...safety.extraActions(row),
+    ],
   });
   const editing = acting.edit !== null;
   const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
@@ -157,6 +163,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     const without = window && withoutBlockedAuthors(window, blocked);
     return without === window ? acting.open : { ...acting.open, state: { ...acting.open.state, window: without } };
   }, [acting.open, blockedKey]);
+  const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
   const media = useMedia({ open: visible, scopeId, accountIdHex, groupIdHex, blocked: safety.blocked, showMessage });
   // An invitation is read, and nothing is done in it.
   const actions = useMessageActions(invitation.pending ? undefined : acting.bubble);
@@ -225,6 +232,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   else if (!group && peerId && blockList.list.isBlocked(peerId)) {
     footer = <BlockedConversationNotice peerId={peerId} list={blockList.list} state={blockList.state} />;
   } else if (status.inPlaceOfComposer) footer = status.inPlaceOfComposer;
+  else if (threads.current !== null) footer = <ThreadComposer threads={threads} />;
   else {
     footer = (
       <>
@@ -250,6 +258,21 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     );
   }
 
+  // An open thread takes the timeline's place (whitenoise-linux/app/threads.odin).
+  const thread = threads.current === null ? null : (
+    <ThreadView
+      threads={{ ...threads, current: threads.current }}
+      ownAccountIdHex={accountIdHex}
+      open={visible}
+      renderMessage={(row) => (
+        <ActionRow acting={acting} row={row}>
+          {message(row)}
+        </ActionRow>
+      )}
+      renderRoot={message}
+    />
+  );
+
   return (
     <>
       <PaneHeader
@@ -265,10 +288,10 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       <ConversationSearchBar search={search} state={searching} container={container} />
       {status.banners}
       <div ref={area} className="conversation attach-drop-target" data-testid="conversation" {...attachments.dropTarget}>
-        {invitation.prompt ?? (
+        {invitation.prompt ?? thread ?? (
           <Timeline
             ref={timeline}
-            open={visible}
+            open={threads.main}
             renderMessage={(row) => (
               <>
                 {boundary?.messageIdHex === row.message.timeline.messageIdHex && (
@@ -281,6 +304,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
                     {message(row)}
                   </ActionRow>
                 )}
+                {threads.chip(row)}
               </>
             )}
             onVisible={invitation.pending ? undefined : composing.onVisible}

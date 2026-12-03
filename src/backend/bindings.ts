@@ -965,6 +965,14 @@ export const commands = {
 	closeSubscription: (subId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("close_subscription", { subId }, options)),
 	/**  Says that one `update` was handled, so that the next can come. */
 	ackSubscription: (subId: U64Text, options?: InvokeOptions) => __TAURI_INVOKE<void>("ack_subscription", { subId }, options),
+	/**
+	 *  Answers `parentMessageIdHex` in its thread: the root's when the parent is a message of a thread, the parent's own
+	 *  otherwise. MDK makes the thread's `E`, `K`, `P`, `e` and `k` tags from the parent's row and refuses them in `tags`;
+	 *  it makes the tags of the people the text mentions. `tags` are others, such as NIP-30 `emoji`. The parent must be
+	 *  stored on this device and not deleted: else it is `Runtime` with "thread parent is unavailable" (or "thread root is
+	 *  unavailable") in its details, and nothing is sent. It answers once the message was published, as a poll does.
+	 */
+	sendThreadMessage: (scopeId: U64Text, groupIdHex: string, parentMessageIdHex: string, text: string, tags: string[][], options?: InvokeOptions) => typedError<SendSummary, OpenError>(__TAURI_INVOKE("send_thread_message", { scopeId, groupIdHex, parentMessageIdHex, text, tags }, options)),
 };
 
 /** Events */

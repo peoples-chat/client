@@ -12,6 +12,7 @@ import { pendingIdOf } from "../composer/optimistic";
 import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
 import { agentEvent, deliveryState, eventJson, isMine, kinds, mediaLabel, messageKind, pollTitle } from "../messages/rules";
+import { offersReply } from "../threads/rules";
 
 /** Who looks, and where. */
 export interface Viewer {
@@ -42,8 +43,9 @@ export function isBubble(row: TimelineMessageRecord, t: Translate): boolean {
 export const hasActions = (row: TimelineMessageRecord, t: Translate) =>
   isBubble(row, t) && !row.deleted && pendingIdOf(row.messageIdHex) === null;
 
+/** A thread message is answered in its thread (#917, whitenoise-linux/app/menus.odin): a reply cannot carry its tags. */
 export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) =>
-  canSend && !row.deleted && isMessageId(row.messageIdHex);
+  canSend && !row.deleted && isMessageId(row.messageIdHex) && offersReply(row);
 
 export function canEdit(row: TimelineMessageRecord, { canSend, ownAccountIdHex }: Viewer): boolean {
   return (

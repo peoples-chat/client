@@ -35,6 +35,10 @@ mod messages;
 #[path = "../mutations/command_tests.rs"]
 mod mutations;
 
+/// Those for threads.
+#[path = "../conversation/threads_tests.rs"]
+mod threads;
+
 /// Those for searching messages.
 #[path = "../search/command_tests.rs"]
 mod search;

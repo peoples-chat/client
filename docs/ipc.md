@@ -31,6 +31,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `messages` | Sends, drafts and what was read: see [messages.md](messages.md) |
 | `nip46` | Remote signers: pairing, signing in, an account's session: see [remote-signer.md](remote-signer.md) |
 | `mutations`, `polls` | Edits, deletions, reactions, search, disappearing messages; polls: see [mutations.md](mutations.md) |
+| `threads` | `sendThreadMessage(scopeId, groupIdHex, parentMessageIdHex, text, tags)`: an answer in a thread, see [threads.md](threads.md) |
 | `stickers`, `emoji` | Sticker packs; emoji sets and custom emoji: see [stickers.md](stickers.md) |
 | `notifications` | `notificationSettings(accountRef)`, `setNativePushEnabled(accountRef, enabled)` and more, which fail with a `PushError`: see [push](../plugins/push/README.md), and [push.md](push.md) for what the app answers now. `chatNotifyMode(scopeId, groupIdHex)`, `setChatNotifyMode(…, mode)`, `notificationPreferences()`, `setNotificationPreviewMode(mode)`, `setMentionsBreakThroughMute(enabled)`, which fail with a `NotifyError`: see [notifications.md](notifications.md) |
 | `onboarding` | `listOnboarding()`, `beginOnboarding(nsec)`, `openOnboarding(scopeId, channel)` and more: see [account-setup.md](account-setup.md) |
