@@ -124,8 +124,64 @@ describe("the people", () => {
   it("say that there is nobody yet, and how to find somebody", async () => {
     show({ overrides: { knownPeople: async () => ok([]) } });
     await open();
-    await screen.findByText("No people yet");
-    expect(screen.getByText("Paste an npub or a name@domain address to start chatting.")).toBeTruthy();
+    expect((await screen.findByTestId("people-empty")).textContent).toBe(
+      "Paste an npub or a name@domain address to start chatting.",
+    );
+  });
+
+  it("are one line in place of the list before anyone is a contact, under the rows (5.2.5)", async () => {
+    const actions = { newGroup: vi.fn(), scan: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn(), showCode: vi.fn() };
+    show({ overrides: { knownPeople: async () => ok([]) }, actions });
+    await open();
+    const line = await screen.findByTestId("people-empty");
+    expect(line.textContent).toBe("Find people by name, scan their code, or send them your link.");
+    expect(screen.queryByText("No people yet")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Contacts" })).toBeNull();
+    const list = screen.getByTestId("new-chat-list");
+    // The rows that lead to somebody stay above it.
+    expect(screen.getByTestId("new-chat-new-group").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.contains(line)).toBe(true);
+  });
+
+  it("are those followed first, also without a chat, then the others of the chats", async () => {
+    show({
+      overrides: {
+        cachedIdentities: async (ids) =>
+          ok(
+            ids.map((requestedId) => ({
+              requestedId,
+              accountIdHex: requestedId,
+              profile: null,
+              localLabel: null,
+              resolvedName: "Eli Moss",
+              pictureUrl: null,
+            })),
+          ),
+      },
+    });
+    await open();
+    await person(bo);
+    const [scopeId = ""] = backend.calls("knownPeople")[0] ?? [];
+    // Dani has a chat; Eli, another account of this device, has none.
+    await backend.commands.followUser(scopeId, dani.npub);
+    await backend.commands.followUser(scopeId, eli.npub);
+    fireEvent.click(screen.getByTestId("sheet-close"));
+    await closed();
+    await open();
+    await waitFor(() =>
+      expect(people()).toEqual([dani, eli, bo, cleo].map(({ accountIdHex }) => `person-${accountIdHex}`)),
+    );
+    expect((await person(eli)).textContent).toContain("Eli Moss");
+    expect(backend.calls("cachedIdentities").at(-1)?.[0]).toEqual([eli.accountIdHex]);
+    // A search keeps them first.
+    await type("a");
+    await waitFor(() => expect(people()[0]).toBe(`person-${dani.accountIdHex}`));
+  });
+
+  it("are those of the chats when the follows cannot be read", async () => {
+    show({ before: () => backend.fail("accountFollows", { code: "StorageBusy" } as never, 99) });
+    await open();
+    await waitFor(() => expect(people()).toEqual([bo, cleo, dani].map(({ accountIdHex }) => `person-${accountIdHex}`)));
   });
 
   it("of one name get a second line: the address, else how many chats they share with you (5.2.6)", async () => {
@@ -557,22 +613,26 @@ describe("the sheet", () => {
     show();
     await open();
     await person(bo);
-    for (const id of ["new-group", "scan", "show-code", "share-link"]) {
+    for (const id of ["new-group", "scan", "show-code", "share-link", "copy-link"]) {
       expect(screen.queryByTestId(`new-chat-${id}`)).toBeNull();
     }
     cleanup();
-    const actions = { newGroup: vi.fn(), scan: vi.fn(), showCode: vi.fn(), shareLink: vi.fn() };
+    const actions = { newGroup: vi.fn(), scan: vi.fn(), showCode: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn() };
     show({ actions });
     await open();
-    for (const id of ["new-group", "show-code", "share-link"]) await pressed(`new-chat-${id}`);
-    expect(screen.getByText("Copy my invite link")).toBeTruthy();
+    // A computer copies its link (d-new-chat); it does not share it.
+    for (const id of ["new-group", "show-code", "copy-link"]) await pressed(`new-chat-${id}`);
+    expect(screen.getByTestId("new-chat-copy-link").textContent).toContain("Copy my invite link");
     expect(screen.queryByTestId("new-chat-scan")).toBeNull();
+    expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     cleanup();
     window.innerWidth = 390;
     show({ actions });
     await open();
     await pressed("new-chat-scan");
-    expect(screen.getByText("Share my invite link")).toBeTruthy();
+    await pressed("new-chat-share-link");
+    expect(screen.getByTestId("new-chat-share-link").textContent).toContain("Share my invite link");
+    expect(screen.queryByTestId("new-chat-copy-link")).toBeNull();
     for (const action of Object.values(actions)) expect(action).toHaveBeenCalledTimes(1);
   });
 

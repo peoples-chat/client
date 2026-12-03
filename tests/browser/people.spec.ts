@@ -132,11 +132,11 @@ test("loading, failed and empty", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "load-failed", testInfo);
   await open(page, "people=none");
-  await expect(page.getByText("No people yet")).toBeVisible();
+  await expect(page.getByTestId("people-empty")).toBeVisible();
   await fits(page);
   await shot(page, "empty", testInfo);
   await open(page, "people=none&actions");
-  await expect(page.getByText("Paste an npub, scan a QR code, or share yours to start chatting.")).toBeVisible();
+  await expect(page.getByTestId("people-empty")).toHaveText("Find people by name, scan their code, or send them your link.");
 });
 
 test("somebody who cannot be reached", async ({ page }, testInfo) => {

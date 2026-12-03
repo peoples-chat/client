@@ -93,7 +93,7 @@ describe("choosing people", () => {
     expect(chips()).toEqual(["Remove Dani Roe"]);
     await press(`chosen-${dani.accountIdHex}`);
     expect(chips()).toEqual([]);
-    expect(sheet().queryByText(/chosen/)).toBeNull();
+    expect(sheet().getByText("0 chosen")).toBeTruthy();
   });
 
   it("leaves oneself out", async () => {
@@ -149,22 +149,61 @@ describe("choosing people", () => {
     expect(document.activeElement).toBe(screen.getByTestId("new-group-people"));
   });
 
-  it("is kept on the way back and forth, and forgotten once New chat is closed", async () => {
+  it("is kept on the way back and forth, and forgotten once it is closed", async () => {
     show();
     await setUp(dani);
     type("group-name", "Choir");
     await press("sheet-back");
     expect(chips()).toEqual(["Remove Dani Roe"]);
-    await press("sheet-back");
-    expect(screen.queryByTestId("new-group-sheet")).toBeNull();
-    await press("new-chat-new-group");
-    await waitFor(() => expect(chips()).toEqual(["Remove Dani Roe"]));
     await press("new-group-next");
     expect(((await screen.findByTestId("group-name")) as HTMLInputElement).value).toBe("Choir");
+    // Escape is Back on the second step, which has no Close, and Close on the first.
+    fireEvent.keyDown(document, { key: "Escape" });
+    await screen.findByTestId("new-group-people");
+    expect(chips()).toEqual(["Remove Dani Roe"]);
     fireEvent.keyDown(document, { key: "Escape" });
     await gone();
     await open();
     expect(chips()).toEqual([]);
+  });
+
+  it("has the design's headers: Close alone on the first step, Back alone on the second (1.6.5, 1.6.6)", async () => {
+    show();
+    await open();
+    const first = within(screen.getByTestId("new-group-sheet"));
+    expect(first.getByRole("heading", { name: "New group" })).toBeTruthy();
+    expect(first.getByText("0 chosen")).toBeTruthy();
+    expect(first.queryByTestId("sheet-back")).toBeNull();
+    expect(first.getByTestId("sheet-close")).toBeTruthy();
+    await choose(dani);
+    expect(first.getByText("1 chosen")).toBeTruthy();
+    await press("new-group-next");
+    await screen.findByTestId("new-group-setup");
+    const second = within(screen.getByTestId("new-group-sheet"));
+    expect(second.getByRole("heading", { name: "Name the group" })).toBeTruthy();
+    expect(second.queryByText(/chosen/)).toBeNull();
+    expect(second.getByTestId("sheet-back")).toBeTruthy();
+    expect(second.queryByTestId("sheet-close")).toBeNull();
+    // The photo is 84 px, as m-group-new-name draws it.
+    const photo = screen.getByTestId("new-group-setup").querySelector<HTMLElement>(".profile-photo");
+    expect([photo?.style.width, photo?.style.height]).toEqual(["84px", "84px"]);
+    // White Noise's optional name and Description are kept (ui-decisions 70).
+    expect(screen.getByLabelText("Group name (optional)")).toBeTruthy();
+    expect(screen.getByTestId("group-description")).toBeTruthy();
+    await press("sheet-back");
+    await screen.findByTestId("new-group-people");
+    // Close on the first step leaves New chat as well.
+    fireEvent.click(sheet().getByTestId("sheet-close"));
+    await gone();
+  });
+
+  it("names the chosen by their first names in the chips, and wholly to a screen reader", async () => {
+    show();
+    await open();
+    await choose(dani);
+    const chip = await screen.findByTestId(`chosen-${dani.accountIdHex}`);
+    expect(chip.textContent).toBe("DRDani");
+    expect(chip.getAttribute("aria-label")).toBe("Remove Dani Roe");
   });
 
   it("looks them up ahead of time, once, and without anybody not at all", async () => {

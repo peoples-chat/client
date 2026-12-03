@@ -207,11 +207,12 @@ export function PeopleList({
         </Note>
       );
       break;
+    // Drawn as 5.2.5: one line in place of the list, under the rows that lead to somebody.
     case "noPeople":
       list = (
-        <EmptyState icon="users" title={t("people.no-people")}>
+        <p className="people-empty-line" role="status" data-testid="people-empty">
           {emptyHint}
-        </EmptyState>
+        </p>
       );
       break;
     case "noMatches":

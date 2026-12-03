@@ -378,8 +378,10 @@ test("New chat leads to the own code and link", async ({ page, context }, testIn
   await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
   await goto(page);
   await page.getByTestId("new-chat").click();
-  await page.getByTestId("new-chat-share-link").click();
+  // A phone shares its link (here: copied, as there is no share sheet); a computer copies it (d-new-chat).
+  await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
   await expect(page.getByTestId("toast")).toContainText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^marmot:\/\/profile\/npub1/);
   await shot(page, "new-chat", testInfo);
   if (!isDesktop(testInfo)) return;
   await page.getByTestId("new-chat-show-code").click();

@@ -77,7 +77,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 67 | Messages | Default reactions | Design's ❤️ 👍 😂 😮 😢 🙏 (decided) | 226, 988 |
 | 68 | Messages | Message info | Sheet "Message info" with the design's facts (decided) | 226, 988 |
 | 69 | Messages | Selection, history, reactors | Own derived screens | 226 |
-| 70 | Groups | New group: steps, description, chips | WN's fields; both back and close | 231 |
+| 70 | Groups | New group: steps, description, chips | Design's headers, chips and photo; WN's optional name and description | 231, 991 |
 | 71 | Groups | Disappearing-message timer | WN's list (to 30 days), Cancel/Save | 231, 232 |
 | 72 | Groups | Group details header and actions | WN count line; no quick actions | 232 |
 | 73 | Groups | Member actions | "…" menu per row | 232 |
@@ -482,6 +482,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** as built, plus invite link and own code on desktop.
 - **Question for Brian:** keep?
 - **Where:** #228, `people-*`.
+- **Changed in #991:** the design's details. "Contacts" lists the people the account follows first (also those with no
+  chat yet), then the others of its chats; a search keeps those followed first. Before anyone is there, one line
+  replaces the list under the rows (5.2.5): "Find people by name, scan their code, or send them your link." On a
+  computer "Copy my invite link" copies the link; on a phone "Share my invite link" opens the share sheet. The phone's
+  page has the close header (m-new-chat). Evidence: `evidence/991/`.
 
 ### 49. Invitation text
 - **Built:** "Get it and share your profile QR with me." with no address.
@@ -645,6 +650,14 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** only Close; no description; first names; 84 px photo (`m-group-new-members`, `m-group-new-name`).
 - **Question for Brian:** keep?
 - **Where:** #231, `people-chosen-*`, `name-*`, `name-alone-*`, `name-photo-*`.
+- **Changed in #991:** the design's, after Brian's decision of 2026-12-02 (follow the design), except the fields. The first
+  step has the header "New group / N chosen" (also "0 chosen") with Close alone, which leaves New chat as well; the second
+  has "Name the group" with Back alone, and Escape steps back there. Chips show first names (the whole name is their
+  label), rows have no key (#981), and the photo is 84 px. **Kept from White Noise:** the optional name ("Group name
+  (optional)", required only for a group without members, with its hints) and the Description field, as the task says: a
+  group made with a name and description reaches other Marmot apps with them, and one without a name shows its members
+  there as here. Next stays enabled with nobody chosen, as in White Noise, since such a group is allowed once it has a
+  name. Evidence: `evidence/991/`.
 
 ### 71. Disappearing-message timer
 - **Built:** White Noise's: presets up to 30 days, written "7 days"; no custom time for a new group; the editor has Cancel and Save; footer "Messages are deleted for everyone after the selected time."

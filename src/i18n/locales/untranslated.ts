@@ -425,6 +425,7 @@ export const untranslated: Missing = {
   "onboarding.advice-inbox-defaults": ["fi","tr"],
   "onboarding.advice-relays-defaults": ["fi","tr"],
   "people.contacts": "all",
+  "people.find-people": "all",
   "people.empty-hint-paste": "all",
   "people.not-found": "all",
   "people.cant-get-messages": "all",

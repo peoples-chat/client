@@ -36,7 +36,10 @@ export interface NewChatActions {
   newGroup?: () => void;
   scan?: () => void;
   showCode?: () => void;
+  /** On a phone: the system's share sheet. */
   shareLink?: () => void;
+  /** On a computer: the clipboard (d-new-chat's "Copy my invite link"). */
+  copyLink?: () => void;
 }
 
 const noActions: NewChatActions = {};
@@ -144,7 +147,7 @@ function NewChat({
           people={people}
           query={query}
           scopeId={scopeId}
-          emptyHint={t(actions.scan && actions.shareLink ? "people.empty-hint" : "people.empty-hint-paste")}
+          emptyHint={t(actions.shareLink || actions.copyLink ? "people.find-people" : "people.empty-hint-paste")}
           trailing={(person) => chat.busyWith === person.accountIdHex && <StartingMark />}
           onSelect={chat.choose}
         />
@@ -174,7 +177,9 @@ function QuickActions({ actions, disabled }: { actions: NewChatActions; disabled
     phone
       ? { id: "scan", icon: "qr-code", label: t("people.scan-qr-code"), run: actions.scan }
       : { id: "show-code", icon: "qr-code", label: t("people.show-qr-code"), run: actions.showCode },
-    { id: "share-link", icon: "link", label: t(phone ? "people.share-link" : "people.copy-link"), run: actions.shareLink },
+    phone
+      ? { id: "share-link", icon: "link", label: t("people.share-link"), run: actions.shareLink }
+      : { id: "copy-link", icon: "link", label: t("people.copy-link"), run: actions.copyLink },
   ];
   return rows.map(
     ({ id, icon, label, run }) =>

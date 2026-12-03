@@ -73,6 +73,13 @@
   flex-shrink: 0;
 }
 
+.people-empty-line {
+  padding: 16px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .people-empty,
 .new-chat-list > .ui-state {
   margin-block: 24px;

@@ -99,6 +99,9 @@ export function PickPeople({
   );
 }
 
+/** The first word of a name ("Astrid" of "Astrid Holm"); the name itself when it has one word only. */
+export const firstName = (name: string) => name.trim().split(/\s+/u)[0] || name;
+
 /** The people chosen so far, a chip each; a press takes one out. Also the rail of Add members. */
 export function Chosen({
   scopeId,
@@ -142,7 +145,10 @@ export function Chosen({
                   src={profilePictureSrc(backend, scopeId, person.pictureUrl)}
                   size={28}
                 />
-                <span className="new-group-chip-name">{title}</span>
+                {/* The first name, as the design's chips have it; the label says the whole name. */}
+                <span className="new-group-chip-name" aria-hidden="true">
+                  {firstName(title)}
+                </span>
                 <Icon name="close" size={14} stroke={2.4} />
               </span>
             </button>

@@ -4,7 +4,7 @@
 // The people a picker lists for what is typed into it: those of the account's chats, those a search finds, or the one person
 // an identifier names. Another picker (a new group, new members) uses the same hook.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { PersonProfile, RecipientResolution, UserSearchState } from "../../backend/backend";
+import type { CachedIdentity, PersonProfile, RecipientResolution, UserSearchState } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
@@ -18,6 +18,7 @@ import {
 } from "../../backend/people";
 import { followSubscription } from "../../backend/subscription";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
+import { contactsFirst, identityPages } from "./contacts";
 import { browseState, type Distinction, identifierShape, profileName, usableName } from "./identity";
 
 export interface Person {
@@ -71,10 +72,26 @@ export function useFetchedProfiles(npubs: string[]): ReadonlyMap<string, PersonP
   return fetched;
 }
 
+/** The people of the account's chats and those it follows, contacts first. Follows that cannot be read leave the chats'. */
 function useDirectory(scopeId: string) {
   const { commands } = useBackend();
-  const { state, reload } = useLoad(useCallback(() => unwrap(commands.knownPeople(scopeId)), [commands, scopeId]));
-  const known = state.status === "ready" ? state.data : null;
+  const { state, reload } = useLoad(
+    useCallback(async () => {
+      const [known, follows] = await Promise.all([
+        unwrap(commands.knownPeople(scopeId)),
+        unwrap(commands.accountFollows(scopeId)).catch((): string[] => []),
+      ]);
+      const identities = new Map<string, CachedIdentity>();
+      for (const page of identityPages(known, follows)) {
+        const answer = await commands.cachedIdentities(page).catch(() => null);
+        if (answer?.status !== "ok") continue;
+        for (const identity of answer.data) identities.set(identity.requestedId.toLowerCase(), identity);
+      }
+      return { people: contactsFirst(known, follows, identities), follows: new Set(follows.map((id) => id.toLowerCase())) };
+    }, [commands, scopeId]),
+  );
+  const known = state.status === "ready" ? state.data.people : null;
+  const follows = state.status === "ready" ? state.data.follows : noFollows;
   const missing = useMemo(
     () =>
       known === null
@@ -96,8 +113,10 @@ function useDirectory(scopeId: string) {
       }),
     [known, fetched],
   );
-  return { state, reload, people };
+  return { state, reload, people, follows };
 }
+
+const noFollows: ReadonlySet<string> = new Set();
 
 type Classified = { type: "resolving" } | RecipientResolution;
 
@@ -197,8 +216,13 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
   const nicknames = useNicknames();
   const people = useMemo((): Person[] => {
     const known = (id: string) => byId.get(id.toLowerCase());
+    const { follows } = directory;
     const matching = browse(
-      directory.people.map(knownCandidate),
+      // Those followed stay first when a search adds others (mergeCandidates).
+      directory.people.map((person) => ({
+        ...knownCandidate(person),
+        isFollowedBySearcher: follows.has(person.accountIdHex.toLowerCase()),
+      })),
       trimmed,
       ({ accountIdHex, profile }) => ({
         displayName: known(accountIdHex)?.name,
@@ -219,7 +243,7 @@ export function usePeople(scopeId: string, text: string, excludedAccountIds: rea
         sharedChats: known(candidate.accountIdHex)?.sharedChatCount ?? candidate.sharedChatCount,
       },
     }));
-  }, [directory.people, byId, results, trimmed, excludedAccountIds, nicknames]);
+  }, [directory.people, directory.follows, byId, results, trimmed, excludedAccountIds, nicknames]);
 
   // A key or an address was typed on purpose, so the profile is fetched; who is only found by a search is not.
   const named = classified.type === "resolved" ? classified.member : null;

@@ -39,7 +39,9 @@ export function SetUpGroup({ scope, group }: { scope: ChatScope; group: NewGroup
     <div ref={step} className="new-group-step" tabIndex={-1} aria-busy={creating} data-testid="new-group-setup">
       <div className="new-chat-list">
         <div className="new-group-fields">
+          {/* 84 px, as m-group-new-name draws it. */}
           <ProfilePhotoField
+            size={84}
             name={draft.name}
             icon={normalizedName(draft.name) === "" ? "users" : undefined}
             photo={draft.photo}

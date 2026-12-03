@@ -7,7 +7,8 @@ export const people = {
   conversation: "Conversation",
   "conversations-with": "Conversations with {name}",
   dismiss: "Dismiss",
-  "empty-hint": "Paste an npub, scan a QR code, or share yours to start chatting.",
+  // 5.2.5: in place of the list, before anyone is a contact.
+  "find-people": "Find people by name, scan their code, or send them your link.",
   "empty-hint-paste": "Paste an npub or a name@domain address to start chatting.",
   "identifier-failed": "Couldn't check that address.",
   // The sentences of 5.2.7 and 5.2.8, in place of the identifier, relay and key package errors.
@@ -23,7 +24,6 @@ export const people = {
   "invite-share-failed": "Couldn't share the invite",
   "new-chat": "New chat",
   "new-group": "New group",
-  "no-people": "No people yet",
   "no-results": "No Results for “{query}”",
   "no-results-hint": "Check the spelling or try a new search.",
   resolving: "Resolving…",

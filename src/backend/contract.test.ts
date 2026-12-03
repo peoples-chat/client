@@ -66,7 +66,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "proposeOnboardingRecommendedRelays",
       "proposeOnboardingProfile",
       "proposeOnboardingFollows",
-      "accountFollows",
     ],
   },
   {

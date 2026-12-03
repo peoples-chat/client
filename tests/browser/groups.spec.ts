@@ -76,7 +76,9 @@ test("searching for people", async ({ page }, testInfo) => {
   await expect(page.getByText("No Results for “nobody like that”")).toBeVisible();
   await shot(page, "search-none", testInfo);
   await sheet(page).getByTestId("people-search").fill(bo.npub);
-  await expect(page.getByTestId(`chosen-${bo.accountIdHex}`)).toContainText("Bo Marsh");
+  // The chip has the first name, as the design's (m-group-new-members), and the whole name as its label.
+  await expect(page.getByTestId(`chosen-${bo.accountIdHex}`)).toContainText("Bo");
+  await expect(page.getByTestId(`chosen-${bo.accountIdHex}`)).toHaveAccessibleName("Remove Bo Marsh");
 });
 
 test("people who are loading, failed or none", async ({ page }, testInfo) => {
@@ -88,7 +90,7 @@ test("people who are loading, failed or none", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "people-failed", testInfo);
   await openGroup(page, "people=none");
-  await expect(sheet(page).getByText("No people yet")).toBeVisible();
+  await expect(sheet(page).getByTestId("people-empty")).toBeVisible();
   await fits(page);
   await shot(page, "people-none", testInfo);
 });
@@ -185,10 +187,13 @@ test("a new group with the keyboard", async ({ page }, testInfo) => {
   await page.getByTestId("sheet-back").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("new-group-people")).toBeVisible();
-  await page.getByTestId("sheet-back").focus();
+  // The first step has Close alone (m-group-new-members): it leaves New chat as well.
+  await expect(sheet(page).getByTestId("sheet-back")).toHaveCount(0);
+  await sheet(page).getByTestId("sheet-close").focus();
   await page.keyboard.press("Enter");
   await expect(sheet(page)).toHaveCount(0);
-  await expect(page.getByTestId("new-chat-new-group")).toBeFocused();
+  await expect(page.getByTestId("new-chat-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("new-chat")).toBeFocused();
 });
 
 test("an invitation, and accepting it", async ({ page }, testInfo) => {

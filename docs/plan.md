@@ -337,7 +337,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing; priority 28
 - [ ] **#990** Conversation header, camera button and timer line
   <br>frontend, S; needs nothing; priority 28
-- [ ] **#991** New chat and new group layout details
+- [x] **#991** New chat and new group layout details
   <br>frontend, S; needs #981; priority 27
 - [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
   <br>frontend, M; needs nothing; priority 34

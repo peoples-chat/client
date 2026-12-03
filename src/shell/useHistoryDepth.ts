@@ -57,7 +57,8 @@ function total() {
 
 /** Makes the history as deep as the stack and what lies over it. */
 function follow() {
-  if (stack.leaving) return;
+  // A step that was put off can come when the window is gone, as at the end of a test.
+  if (stack.leaving || typeof history === "undefined") return;
   const written = depthIn(history.state);
   const depth = total();
   for (let next = written + 1; next <= depth; next += 1) history.pushState({ depth: next }, "");

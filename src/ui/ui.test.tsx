@@ -320,6 +320,19 @@ describe("sheets and dialogs", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("a later step without Close steps back where it would close (m-group-new-name)", () => {
+    const onClose = vi.fn();
+    const onBack = vi.fn();
+    render(<Sheet title="Name the group" closable={false} onBack={onBack} onClose={onClose} data-testid="s" />);
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
+    fireEvent.click(screen.getByTestId("sheet-back"));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.pointerDown(screen.getByTestId("s-scrim"));
+    fireEvent.click(screen.getByTestId("s-scrim"));
+    expect(onBack).toHaveBeenCalledTimes(3);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("a sheet closes when its handle is dragged far enough", () => {
     const onClose = vi.fn();
     render(<Sheet title="Actions" onClose={onClose} />);

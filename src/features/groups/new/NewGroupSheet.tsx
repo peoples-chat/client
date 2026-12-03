@@ -42,8 +42,7 @@ function Flow({ actions, onClose }: NewChatSheetProps) {
 interface StepProps {
   step: Step;
   editing: NewGroupEditing;
-  /** Null: back to New chat. */
-  onStep: (step: Step | null) => void;
+  onStep: (step: Step) => void;
   /** Leaves all of it. */
   onClose: () => void;
 }
@@ -55,7 +54,6 @@ function NewGroupSheet(props: StepProps) {
   return (
     <Sheet
       title={t("newGroup.title")}
-      onBack={() => props.onStep(null)}
       onClose={props.onClose}
       data-testid="new-group-sheet"
     >
@@ -82,12 +80,15 @@ function Steps({ scope, step, editing, onStep, onClose }: StepProps & { scope: C
   const count = group.draft.members.length;
   const people = step === "people";
   return (
+    // The design's headers: "New group" and how many are chosen, with Close alone (m-group-new-members); then "Name the
+    // group" with Back alone (m-group-new-name). White Noise has a chevron and ✕ on both.
     <Sheet
       title={t(people ? "newGroup.title" : "newGroup.name-title")}
-      subtitle={people && count > 0 ? t("newGroup.chosen", { count }) : undefined}
+      subtitle={people ? t("newGroup.chosen", { count }) : undefined}
       // Not left while the group is being made: the user would not be brought to it.
       dismissible={!group.creating}
-      onBack={() => onStep(people ? null : "people")}
+      onBack={people ? undefined : () => onStep("people")}
+      closable={people}
       onClose={onClose}
       data-testid="new-group-sheet"
     >

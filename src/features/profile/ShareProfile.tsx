@@ -185,7 +185,13 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
   const [visit, setVisit] = useState(0);
   const scanner = useScanner(() => setVisit((count) => count + 1));
   const native = useShareText();
-  const sharing = npub ? { showCode: () => setShowing(true), shareLink: () => void shareProfileLink(npub, native) } : {};
+  const sharing = npub
+    ? {
+        showCode: () => setShowing(true),
+        shareLink: () => void shareProfileLink(npub, native),
+        copyLink: () => void copyProfileLink(npub),
+      }
+    : {};
   return (
     <>
       <NewChatButton key={visit} Flow={Flow} actions={{ ...sharing, scan: scanner?.open }} />

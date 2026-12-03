@@ -56,6 +56,11 @@ export interface ModalProps {
   children?: ReactNode;
   /** False while leaving would strand work the sheet started. */
   dismissible?: boolean;
+  /**
+   * False: no Close button, for a later step drawn with Back alone. Escape and a press outside then step back as well.
+   * Needs `onBack`.
+   */
+  closable?: boolean;
   "data-testid"?: string;
 }
 
@@ -66,6 +71,7 @@ function Modal({
   onClose,
   children,
   dismissible = true,
+  closable = true,
   kind,
   describedBy,
   ...rest
@@ -74,10 +80,11 @@ function Modal({
   const layer = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ start: number; by: number } | null>(null);
+  const leave = closable ? onClose : (onBack ?? onClose);
 
-  const latest = useRef({ onClose, dismissible });
+  const latest = useRef({ onClose: leave, dismissible });
   useEffect(() => {
-    latest.current = { onClose, dismissible };
+    latest.current = { onClose: leave, dismissible };
   });
 
   useLayoutEffect(() => {
@@ -105,7 +112,7 @@ function Modal({
 
   const pressedScrim = useRef(false);
   const close = () => {
-    if (dismissible) onClose();
+    if (dismissible) leave();
   };
   // The system's back steps back in a sheet of several steps, and closes it from the first; an alert's back is Cancel.
   useBackStep(onBack ?? onClose, dismissible);
@@ -168,7 +175,7 @@ function Modal({
             <h2 id={titleId}>{title}</h2>
             {subtitle && <p role="status">{subtitle}</p>}
           </div>
-          {kind !== "alert" && (
+          {kind !== "alert" && closable && (
             <span className="ui-modal-close">
               <IconButton
                 icon="close"

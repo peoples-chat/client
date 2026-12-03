@@ -102,7 +102,8 @@
 }
 
 @media (min-width: 900px) {
-  .ui-modal-sheet:has(.new-group) .ui-modal-header {
+  /* The second step starts with Back and has no Close (m-group-new-name). */
+  .ui-modal-sheet:has(.new-group) .ui-modal-header:not(:has(.ui-modal-close)) {
     padding-inline-start: 10px;
   }
 
@@ -111,12 +112,8 @@
   }
 }
 
+/* On a phone the first step starts with Close, as New chat does (m-group-new-members), and the second with Back. */
 @media (max-width: 899.98px) {
-  /* Back is first here. */
-  .ui-modal-sheet:has(.new-group) .ui-modal-close {
-    order: 0;
-  }
-
   .new-group-footer {
     padding-bottom: calc(12px + max(16px, env(safe-area-inset-bottom)));
   }
