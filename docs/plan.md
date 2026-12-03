@@ -160,6 +160,19 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
 
+## Device linking
+
+- [ ] **#1016** Linking: transport, QR code format and sealed frames
+  <br>rust-core, M; needs nothing; priority 20
+- [ ] **#1017** Linking flow A: new device shows the code, old device scans
+  <br>rust-core, M; needs #1016; priority 21
+- [ ] **#1018** Linking flow B: old device shows the code, new device scans
+  <br>rust-core, M; needs #1016 #1017; priority 22
+- [ ] **#1019** Linking screens on phone and computer, with import-the-key
+  <br>frontend, M; needs #1017 #1018; priority 23
+- [ ] **#1020** Linking end to end: two apps over a local relay
+  <br>infra, S; needs #1019; priority 24
+
 ## Migration follow-ups
 
 - [x] **#905** Connect the real app to its back end: Welcome, accounts, chats
