@@ -4,6 +4,7 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n";
+import { useBackStep } from "../shell/useHistoryDepth";
 import { BackButton, Button, IconButton } from "./Button";
 import { classes } from "./classes";
 
@@ -106,6 +107,8 @@ function Modal({
   const close = () => {
     if (dismissible) onClose();
   };
+  // The system's back steps back in a sheet of several steps, and closes it from the first; an alert's back is Cancel.
+  useBackStep(onBack ?? onClose, dismissible);
 
   return createPortal(
     <div

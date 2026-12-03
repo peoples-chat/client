@@ -5,6 +5,7 @@
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../../../i18n";
+import { useBackStep } from "../../../shell/useHistoryDepth";
 import { classes, Icon, type IconName } from "../../../ui";
 import { isMine } from "../messages/rules";
 import { elided, reactionEmoji } from "../messages/sanitize";
@@ -141,6 +142,7 @@ export function ActionMenu({
   useEffect(() => {
     close.current = closeMenu;
   });
+  useBackStep(closeMenu);
   useEffect(() => {
     const { innerWidth } = window;
     const resized = () => {

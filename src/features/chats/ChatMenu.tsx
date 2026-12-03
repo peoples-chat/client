@@ -6,6 +6,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { type MuteDuration, muteDurations } from "../../backend/chatListQuery";
 import { useT } from "../../i18n";
+import { useBackStep } from "../../shell/useHistoryDepth";
 import { classes, Icon, ListRow, Sheet } from "../../ui";
 import { type ChatAction, looks } from "./actions";
 
@@ -50,6 +51,7 @@ export function ChatContextMenu({ title, actions, at, onAction, onClose }: MenuP
   useEffect(() => {
     latest.current = onClose;
   });
+  useBackStep(onClose);
 
   useLayoutEffect(() => {
     const before = document.activeElement;

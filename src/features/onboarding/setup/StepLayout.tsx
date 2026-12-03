@@ -5,7 +5,8 @@
 // What the screens of the steps have in common.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type MessageKey, useT } from "../../../i18n";
-import { BackButton, Button, ConfirmDialog, Icon, type IconName, Spinner } from "../../../ui";
+import { Button, ConfirmDialog, Icon, type IconName, Spinner } from "../../../ui";
+import { StepBack } from "../StepBack";
 import type { AccountSetup, SetupCommand, SetupState } from "./accountSetup";
 import { failureText, type Line } from "./presentation";
 
@@ -54,7 +55,7 @@ export function StepLayout({
     <div className="onboarding onboarding-form" data-testid={testId}>
       <div className="onboarding-panel">
         <header className="onboarding-header">
-          <BackButton disabled={state.running !== null} onClick={onBack} data-testid="onboarding-back" />
+          <StepBack disabled={state.running !== null} onClick={onBack} />
           <h1 ref={heading} tabIndex={-1}>
             {t(title)}
           </h1>

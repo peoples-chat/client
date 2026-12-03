@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { AccountItem } from "../../../backend/backend";
 import { useT } from "../../../i18n";
-import { Avatar, BackButton, Button, ConfirmDialog, CopyChip } from "../../../ui";
+import { Avatar, Button, ConfirmDialog, CopyChip } from "../../../ui";
+import { StepBack } from "../StepBack";
 import type { RecoveryAction, RecoveryProfile, RecoveryState } from "./recovery";
 import "./relays.css";
 
@@ -69,7 +70,7 @@ export function RecoveryScreen({
     <div className="onboarding onboarding-form" data-testid="recovery-screen">
       <div className="onboarding-panel">
         <header className="onboarding-header">
-          <BackButton disabled={busy} onClick={onClose} data-testid="onboarding-back" />
+          <StepBack disabled={busy} onClick={onClose} />
           <h1 ref={heading} tabIndex={-1}>
             {t("relaySetup.recovery-title")}
           </h1>

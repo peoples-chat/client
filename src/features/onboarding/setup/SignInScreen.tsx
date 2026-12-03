@@ -7,11 +7,12 @@ import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { hasCode } from "../../../backend/call";
 import { presentError, useT } from "../../../i18n";
-import { BackButton, Button, ConfirmDialog, IconButton, LoadingState, TextField, toasts } from "../../../ui";
+import { Button, ConfirmDialog, IconButton, LoadingState, TextField, toasts } from "../../../ui";
 import { useAccountSetup, useSignIn } from "../context";
 import { createRecovery, type RecoveryProfile } from "../relays/recovery";
 import { RecoveryIdentity, RecoveryScreen } from "../relays/RecoveryScreen";
 import type { IdentityAccount } from "../service";
+import { StepBack } from "../StepBack";
 import { AccountSetupScreen } from "./AccountSetupScreen";
 import { normalizedNsec, pastedKey } from "./nsec";
 import "./setup.css";
@@ -63,7 +64,7 @@ function SignInStart({ enter, onClose }: SignInProps) {
       <div className="onboarding onboarding-form" data-testid="sign-in-loading">
         <div className="onboarding-panel">
           <header className="onboarding-header">
-            <BackButton onClick={onClose} data-testid="onboarding-back" />
+            <StepBack onClick={onClose} />
             <h1>{t("onboarding.sign-in")}</h1>
           </header>
           <LoadingState label={t("relaySetup.recovery-loading")} />
@@ -204,7 +205,7 @@ function KeyForm({
     <div className="onboarding onboarding-form" data-testid="sign-in-screen">
       <div className="onboarding-panel">
         <header className="onboarding-header">
-          <BackButton disabled={busy} onClick={onClose} data-testid="onboarding-back" />
+          <StepBack disabled={busy} onClick={onClose} />
           <h1>{t("onboarding.welcome-back")}</h1>
         </header>
         <form

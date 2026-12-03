@@ -7,7 +7,6 @@ import { useApp } from "../../app/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { type MessageKey, useT } from "../../i18n";
 import {
-  BackButton,
   Button,
   ConfirmDialog,
   ErrorState,
@@ -31,6 +30,7 @@ import { PrivacyNote } from "./PrivacyNote";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { IdentityAccount } from "./service";
 import { requiresRecovery } from "./signUpDraft";
+import { StepBack } from "./StepBack";
 
 const failureText: Record<SignUpFailure, MessageKey> = {
   creation: "onboarding.failure-creation",
@@ -153,7 +153,7 @@ export function CreateProfile({
     <div className="onboarding onboarding-form" data-testid="create-profile">
       <div className="onboarding-panel">
         <header className="onboarding-header">
-          <BackButton disabled={!ready || busy} onClick={onClose} data-testid="onboarding-back" />
+          <StepBack disabled={!ready || busy} onClick={onClose} />
           <h1>{t("onboarding.your-profile")}</h1>
           {ready && !busy && !blocked && !resetPending && requiresRecovery(state.draft) && (
             <Menu

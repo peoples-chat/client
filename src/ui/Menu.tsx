@@ -2,6 +2,7 @@
 // Translated from White Noise: whitenoise-ios/Components/WNDropdown.swift
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { BackStep } from "../shell/useHistoryDepth";
 import { IconButton } from "./Button";
 import { classes } from "./classes";
 import { Icon, type IconName } from "./Icon";
@@ -107,6 +108,7 @@ export function Menu<Id extends string>({
         data-testid={rest["data-testid"]}
         onClick={() => (shown ? close() : setShown(true))}
       />
+      {shown && <BackStep onBack={close} />}
       {shown &&
         createPortal(
           <div
