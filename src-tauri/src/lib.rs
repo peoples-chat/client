@@ -25,6 +25,7 @@ pub mod ids;
 pub mod ipc;
 pub mod key_export;
 pub mod link_previews;
+pub mod linking;
 pub mod media;
 pub mod messages;
 pub mod mutations;

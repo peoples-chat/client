@@ -24,6 +24,19 @@ toml = "0.9"
 [dependencies]
 base64 = "0.22"
 cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
+# HMAC over SHA-256, X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already
+# link: no new crate in the lockfile.
+chacha20poly1305 = "0.10"
+data-encoding = "2.11"
+getrandom = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+# A linking session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
+# client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor. The revision and tag MDK uses.
+nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
+transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 hex = "0.4"
 # Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
 # Tauri already link: no new crate.

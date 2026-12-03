@@ -1,6 +1,6 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). Nothing here is built, and the kind number, labels and limits are proposals.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. The flows, the screens and the device-group step are not built yet.
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -416,7 +416,8 @@ The handover channel closes when the link completes, is cancelled, or MDK's pair
 | Handshake to approval | 10 minutes | As MDK's pairing. |
 | Live sessions per device | 1 | A second start ends the first. |
 | Sessions a Source starts or answers | 10 an hour | As MDK's answers per hour. |
-| Wrong A1 or B1 tags tolerated | 8 | Junk must not end a session; a flood must. |
+| Wrong A1 or B1 tags | Seven are ignored; the eighth ends the session | Junk must not end a session; a flood must. |
+| An answer after a scan (section 7) | 10 seconds, then the camera again | The code may have changed while the device was scanning. |
 | Event `expiration` | Session end | Courtesy to relays, not a security measure. |
 
 ### 6.9 What the relays see
@@ -430,6 +431,24 @@ The handover channel closes when the link completes, is cancelled, or MDK's pair
 | Later, the same addresses connecting as the account | |
 
 The last row means a relay can connect the link to the account by address and timing. That is true of signing in by any method. The app's proxy setting applies to these connections as to all others.
+
+### 6.10 Encodings, as built (#1016)
+
+This document named the fields but left their byte layout open. `src-tauri/src/linking/` fixes it as follows; the pinned vectors are in `src-tauri/src/linking/tests.rs`.
+
+- **QR code.** The base32 is RFC 4648's alphabet, upper case, without `=` padding, so `PCL1:` and the rest fit a QR code's alphanumeric mode. Each relay hint is `length (1) ‖ address (UTF-8)`, at most two, each a `wss://` address with a host. Flag bits other than bit 0 are refused, as are trailing bytes, a hint of length zero and a third hint. Surrounding white space is ignored. Whether the app may contact a hint is decided where it is used, as for every relay.
+- **Message types.** `version = 1`. A1 `0x01`, A2 `0x02`; B1 to B5 `0x11` to `0x15`; S1 to S5 `0x21` to `0x25`. Every type has one body length (A1 80, A2 32, B1 64, B2 16, B3 to B5 32, every S frame 1040), and a message of another length is dropped.
+- **Events.** Exactly the tags of 6.1, in the order address then `expiration`, and nothing else; an event with any other tag, two addresses or two expirations is dropped. `expiration` is the end of the session's current stage (6.8). A device that scanned never reads messages addressed to a rid. Once a session has a peer, messages to its key from any other key are dropped; first messages to a shown code are still read, so that the flow can end the session on two answers.
+- **Transport.** MDK's relay plane cannot send events signed by another key, so each session has its own relay client, built as MDK's NIP-46 sessions build theirs (`network_proxy::nostr_builder`), so the app's proxy setting applies. A device that shows a code returns from opening its session only once at least one relay has confirmed both subscriptions (`EOSE`).
+- **Sealed frames.** The nonce is the counter as a 96-bit big-endian number, per direction, from zero. A receiver opens only the next number: a replayed, reordered or forged frame does not open and is ignored. The 1024 padded bytes are `length (2, big endian) ‖ content ‖ zeros`; non-zero padding is refused.
+- **Frame contents.** Strings are `length (1) ‖ UTF-8` unless noted; nothing may follow the last field.
+  - S1 Hello: app version (at most 32 bytes), platform (at most 32), device name (at most 64, as MDK's device labels).
+  - S2 Identity: account public key (32, x-only), the identity key (32), number of relays (1, at most 10) and each relay, display name, picture address (two-byte length), the Source's device slot as hex (empty if none). A frame that does not fit the padding is not sent; the Source must send fewer relays.
+  - S3 Installed: empty. S4 Link check: the bind tag (32). S5 Abort: one reason byte: 1 cancelled, 2 timed out, 3 not matched (wrong row or "None of these"), 4 two answers, 5 declined ("No, stop"), 6 remote signer (no key to send), 7 failed. Unknown codes are still an abort.
+- **Bind tag (6.7).** The role is one byte, as the QR flag: 0 Target, 1 Source.
+- **Checks before S3.** The Target derives the public key from the secret and refuses a secret that is not a valid key or whose public key differs from the one named.
+
+**Gap found while building.** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays (task #1020) before release; until then a session succeeds when at least one relay takes each message.
 
 ## 7. Failure cases
 
