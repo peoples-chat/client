@@ -109,6 +109,11 @@ export interface FakeGroups {
    * the invitation: they are no longer a member, the epoch moves, and the front end is told the group's new state.
    */
   commitLeave(accountIdHex: string, groupIdHex: string, memberIdHex: string): void;
+  /**
+   * An account's chat becomes an invitation from `welcomerIdHex` that waits for an answer, as when a Welcome was just
+   * admitted. For a chat of two, which MDK makes with both people as admins.
+   */
+  setInvited(accountIdHex: string, groupIdHex: string, welcomerIdHex: string): void;
 }
 
 export interface FakeGroupState extends FakeGroups {
@@ -186,6 +191,10 @@ export function createFakeGroups(
         adminIds: others(group.adminIds),
         epoch: group.epoch + 1,
       });
+      emitUpdated({ accountIdHex, groupIdHex });
+    },
+    setInvited(accountIdHex, groupIdHex, welcomerIdHex) {
+      state.change(accountIdHex, groupIdHex, { invited: true, welcomer: welcomerIdHex });
       emitUpdated({ accountIdHex, groupIdHex });
     },
     quarantined: (accountIdHex) => quarantined.get(accountIdHex) ?? [],

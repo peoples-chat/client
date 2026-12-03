@@ -1000,6 +1000,7 @@ export const tr: Translation = {
   "newGroup.step-down": "Yönetici olarak eklendiniz. Önce yöneticilikten ayrılacak, ardından daveti reddedeceksiniz. Grup üyeleri yöneticilikten ayrıldığınızı görecek.",
   "newGroup.step-down-action": "Yöneticilikten Ayrıl ve Reddet",
   "newGroup.only-admin": "Bu grubun tek yöneticisi sizsiniz, bu yüzden reddedemezsiniz. Daveti kabul edin, ardından ayrılmadan önce başka bir üyeyi yönetici yapın.",
+  "newGroup.delete": "Sil",
   "notifications.permission-denied": "Sistem ayarlarında bildirimler devre dışı bırakıldı.",
   "notifications.push-not-configured": "Native Push sunucu yapılandırması eksik.",
   "notifications.registration-failed": "Push kaydı başarısız",

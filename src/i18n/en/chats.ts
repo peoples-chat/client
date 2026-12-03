@@ -49,6 +49,9 @@ export const chats = {
   "header-members": { one: "{count} member", other: "{count} members" },
   "header-members-disappearing": "{members}, Disappearing messages: {duration}",
   "invited-by": "{name} has invited you to a secure chat",
+  // A chat the account is invited to (5.2.1)
+  request: "Request",
+  "request-preview": "Wants to chat with you",
   // The design's leave confirmation (5.3.22, s-m-group-leave); its title is the group's details' own.
   "leave-message": "You'll stop getting messages from this group.",
   "load-failed": "Couldn't load chats",

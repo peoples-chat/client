@@ -2,6 +2,7 @@
 // The app's own screens, for the tests of new groups and invitations. Besides what fakeBackendFromUrl takes:
 //   ?people=none   nobody is known
 //   ?admin         the account is an admin of the group it is invited to; ?admin=only the only one
+//   ?request       the chat of two "Ana" is a request
 // Tests reach the fake back end as `window.fake`.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -23,6 +24,11 @@ Object.assign(window, { fake: backend });
 const [person, other] = fakePeople;
 if (!person || !other) throw new Error("The fake knows too few people");
 const { accountIdHex } = person;
+// "Ana", the chat of two with the second person, is a request from them.
+if (params.has("request")) {
+  const ana = seedChats(accountIdHex).find(({ row }) => row.title === "Ana");
+  backend.setInvited(accountIdHex, ana?.row.groupIdHex ?? "", other.accountIdHex);
+}
 if (params.has("admin")) {
   const invited = seedChats(accountIdHex).find(({ row }) => row.pendingConfirmation);
   const admins = params.get("admin") === "only" ? [accountIdHex] : [accountIdHex, other.accountIdHex];

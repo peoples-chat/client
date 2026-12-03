@@ -315,7 +315,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing; priority 27
 - [x] **#979** Delete chat and Leave group from the chat list
   <br>frontend, M; needs nothing
-- [ ] **#980** Message requests as drawn
+- [x] **#980** Message requests as drawn
   <br>frontend, M; needs nothing; priority 25
 - [x] **#981** People by name, not by key
   <br>frontend, M; needs #972

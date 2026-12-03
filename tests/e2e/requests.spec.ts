@@ -12,14 +12,19 @@ test("an invitation: read before answering, then accepted", async ({ alice, bob 
   const invited = bob.page.getByTestId(`chat-${group}`);
   await test.step("Bob's list marks the chat as an invitation", async () => {
     await expect(invited).toBeVisible();
-    await expect(invited.getByRole("img", { name: "Chat invitation" })).toBeVisible();
+    await expect(invited).toContainText("Wants to chat with you");
+    await expect(invited.getByText("Request", { exact: true })).toBeVisible();
     await bob.shot("requests-1-row");
   });
 
   await test.step("he reads what was written, and can only answer", async () => {
     await invited.click();
     await expect(bob.page.getByTestId("invitation")).toBeVisible();
-    await expect(bob.page.getByTestId("invitation-text")).toContainText("has invited you to a secure chat");
+    await expect(bob.page.getByTestId("invitation-text")).toContainText("Accept to reply.");
+    await expect(bob.page.getByTestId("invitation-text")).toContainText("won't know you've seen this.");
+    // Bob follows nobody.
+    await expect(bob.page.getByTestId("chat-secondary")).toHaveText("Not in your contacts");
+    await expect(bob.page.getByTestId("block-request")).toBeVisible();
     await expect(timelineRow(bob.page, "Please join me here")).toBeVisible();
     await expect(bob.page.getByTestId("composer-text")).toHaveCount(0);
     await expect(bob.page.getByTestId("action-row")).toHaveCount(0);
@@ -29,7 +34,7 @@ test("an invitation: read before answering, then accepted", async ({ alice, bob 
   await test.step("he accepts: the composer is there, and Alice gets his answer", async () => {
     await bob.page.getByTestId("accept-invitation").click();
     await expect(bob.page.getByTestId("invitation")).toHaveCount(0);
-    await expect(invited.getByRole("img", { name: "Chat invitation" })).toHaveCount(0);
+    await expect(invited.getByText("Request", { exact: true })).toHaveCount(0);
     await send(bob, "Here I am");
     await sees(alice, "Here I am");
     await alice.shot("requests-3-accepted");

@@ -1015,6 +1015,7 @@ export const zhHant: Translation = {
   "newGroup.step-down": "您被新增為管理員。您將先卸任管理員，然後拒絕邀請。群組成員會看到您已卸任。",
   "newGroup.step-down-action": "卸任並拒絕",
   "newGroup.only-admin": "您是此群組唯一的管理員，因此無法拒絕。請先接受邀請，然後在離開之前讓另一位成員成為管理員。",
+  "newGroup.delete": "刪除",
   "notifications.permission-denied": "系統設定中禁用通知。",
   "notifications.push-not-configured": "缺少 Native Push 伺服器設定。",
   "notifications.registration-failed": "推播註冊失敗",

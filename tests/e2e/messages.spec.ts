@@ -11,7 +11,7 @@ test("a direct chat: started by npub, accepted, and messages both ways", async (
 
   const atBob = bob.page.getByTestId(`chat-${group}`);
   await test.step("Bob accepts the invitation", async () => {
-    await expect(atBob).toContainText("has invited you");
+    await expect(atBob).toContainText("Wants to chat with you");
     await atBob.click();
     await expect(bob.page.getByTestId("invitation")).toBeVisible();
     await bob.shot("messages-2-invitation");

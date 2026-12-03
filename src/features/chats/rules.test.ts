@@ -132,11 +132,11 @@ describe("the preview", () => {
     expect(preview({ direct: true, message: "Dinner?" }).prefix).toBeNull();
   });
 
-  it("is an invitation from whom it is known to be", () => {
+  it("is a request, in the design's words, from whoever the row is (5.2.1)", () => {
     const invitation = { preview: { type: "invitation" }, row: { pendingConfirmation: true } } as const;
-    expect(preview({ ...invitation, direct: true }).text).toBe("Familien has invited you to a secure chat");
-    expect(preview(invitation).text).toBe("Someone has invited you to a secure chat");
-    expect(preview({ message: "Welcome", row: { pendingConfirmation: true } }).text).toBe("Welcome");
+    expect(preview({ ...invitation, direct: true })).toEqual({ prefix: null, text: "Wants to chat with you", icon: null });
+    expect(preview(invitation).text).toBe("Wants to chat with you");
+    expect(preview({ message: "Welcome", row: { pendingConfirmation: true } }).text).toBe("Wants to chat with you");
   });
 
   it("is the draft, or what it holds", () => {

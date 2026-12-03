@@ -209,6 +209,7 @@ export function createFakeBackend(
     setGroupLifecycle: groups.setGroupLifecycle,
     setQuarantinedGroups: groups.setQuarantinedGroups,
     commitLeave: groups.commitLeave,
+    setInvited: groups.setInvited,
     setDevices: devices.setDevices,
     hearUnlink: devices.hearUnlink,
     setOnboarding: onboarding.setOnboarding,

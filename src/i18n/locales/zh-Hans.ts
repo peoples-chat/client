@@ -1015,6 +1015,7 @@ export const zhHans: Translation = {
   "newGroup.step-down": "您被添加为管理员。您将先卸任管理员，然后拒绝邀请。群组成员会看到您已卸任。",
   "newGroup.step-down-action": "卸任并拒绝",
   "newGroup.only-admin": "您是此群组唯一的管理员，因此无法拒绝。请先接受邀请，然后在离开之前让另一位成员成为管理员。",
+  "newGroup.delete": "删除",
   "notifications.permission-denied": "系统设置中禁用通知。",
   "notifications.push-not-configured": "缺少 Native Push 服务器配置。",
   "notifications.registration-failed": "推送注册失败",

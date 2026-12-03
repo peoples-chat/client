@@ -54,4 +54,18 @@ export const newGroup = {
   "step-down-action": "Step Down and Decline",
   "only-admin":
     "You're this group's only admin, so you can't decline. Accept the invitation, then make another member an admin before you leave.",
+
+  // A request, as the design words it (m-request; 5.2.10 to 5.2.13, 5.3.17)
+  delete: "Delete",
+  "not-in-contacts": "Not in your contacts",
+  "request-person": "Accept to reply. {name} won't know you've seen this.",
+  "request-person-prompt": "{name} wants to chat with you",
+  "request-group": "{name} invited you to {group} · {members}",
+  "request-group-prompt": "{name} invited you to {group}",
+  "request-delete-title": "Delete this request?",
+  "request-decline-title": "Decline this request?",
+  "request-left-group": "The group will see that you left.",
+  "request-left-person": "{name} will see that you left.",
+  "request-only-admin":
+    "You're the only admin of this group, so it needs you first. Accept, then pick another admin before you leave.",
 } as const;

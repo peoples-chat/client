@@ -28,13 +28,25 @@ async function show({
   before = () => {},
   snapshot,
   commands = {},
-}: { before?: () => void; snapshot?: Snapshot; commands?: Partial<Commands> } = {}) {
+  chat = choir,
+  beforeOpen = () => {},
+  seeds,
+}: {
+  /** The chats the fake starts with, when not its usual ones. */
+  seeds?: typeof seedChats;
+  before?: () => void;
+  snapshot?: Snapshot;
+  commands?: Partial<Commands>;
+  chat?: string;
+  /** Once the account is active, before the chat is opened. */
+  beforeOpen?: () => void;
+} = {}) {
   const overrides: Partial<Commands> = { ...commands };
   if (snapshot) {
     overrides.groupConversationSnapshot = async (scopeId, groupIdHex) =>
       snapshot((await plain(scopeId, groupIdHex)) as OpenCommandResult<GroupConversationSnapshot>);
   }
-  backend = createFakeBackend(overrides);
+  backend = createFakeBackend(overrides, seeds && { seedChats: seeds });
   // The fake's own answer, of the same groups.
   const plain: Commands["groupConversationSnapshot"] = async (scopeId, groupIdHex) => {
     const roster = await backend.commands.groupRoster(scopeId, groupIdHex);
@@ -68,9 +80,24 @@ async function show({
     </StrictMode>,
   );
   await screen.findByTestId("chats");
-  act(() => navigation.select(choir));
+  act(beforeOpen);
+  // Opened from its row, as it is listed.
+  await waitFor(() => expect(screen.getByTestId(`chat-${chat}`).textContent).toContain("Request"));
+  act(() => navigation.select(chat));
   await screen.findByTestId("invitation");
 }
+
+/** "Ana", a chat of two with Bo, as a request from Bo. MDK makes both of them admins. */
+const ana = "0".repeat(31) + "2";
+const showRequest = (options: Parameters<typeof show>[0] = {}) =>
+  show({
+    ...options,
+    chat: ana,
+    before: () => {
+      backend.setInvited(self.accountIdHex, ana, bo.accountIdHex);
+      options.before?.();
+    },
+  });
 
 /** Only what an invitation reads of it. */
 function snapshotFrom(groupIdHex: string, members: GroupConversationSnapshot["details"]["members"]) {
@@ -84,19 +111,27 @@ const said = () => screen.getByTestId("invitation-text").textContent;
 const press = async (id: string) => fireEvent.click(await screen.findByTestId(id));
 const answered = () => waitFor(() => expect(screen.queryByTestId("invitation")).toBeNull());
 const button = (id: string) => screen.getByTestId(id) as HTMLButtonElement;
+const buttons = () => within(screen.getByTestId("invitation")).getAllByRole("button").map((one) => one.textContent);
 const makeAdmin = (...others: MemberRef[]) =>
   backend.setGroupAdmins(self.accountIdHex, choir, [self, ...others].map(({ accountIdHex }) => accountIdHex));
 
-beforeEach(() => toasts.dismiss());
+beforeEach(() => {
+  toasts.dismiss();
+  // The account that was active last is remembered: each test starts in the first one.
+  localStorage.clear();
+});
 afterEach(cleanup);
 
 describe("an invitation", () => {
-  it("says who invited, in place of messages and of a composer", async () => {
+  it("says who invited to which group of how many, in place of messages and of a composer (5.3.17)", async () => {
     await show();
-    await waitFor(() => expect(said()).toBe("Bo Marsh has invited you to a secure chat"));
-    expect((await screen.findByTestId("invitation-prompt")).textContent).toBe("Bo Marsh has invited you to a secure chat");
+    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 members"));
+    expect((await screen.findByTestId("invitation-prompt")).textContent).toBe("Bo Marsh invited you to Choir");
     expect(screen.queryByTestId("composer")).toBeNull();
     expect(screen.getByTestId("chat-title").textContent).toBe("Choir");
+    // Block, Decline, Accept; and no "Not in your contacts" for a group.
+    expect(buttons()).toEqual(["Block", "Decline", "Accept"]);
+    expect(screen.getByTestId("chat-secondary").textContent).toBe("4 members");
   });
 
   it("is from someone, when nobody is recorded or it cannot be read", async () => {
@@ -106,10 +141,12 @@ describe("an invitation", () => {
         return real;
       },
     });
-    await waitFor(() => expect(said()).toBe("Someone has invited you to a secure chat"));
+    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 members"));
+    // Nobody to block.
+    expect(buttons()).toEqual(["Decline", "Accept"]);
     cleanup();
     await show({ snapshot: () => ({ status: "error", error: { code: "runtimeUnavailable" } }) });
-    await waitFor(() => expect(said()).toBe("Someone has invited you to a secure chat"));
+    await waitFor(() => expect(said()).toBe("Someone invited you to Choir · 4 members"));
   });
 
   it("is from a profile that is known, or from a short key", async () => {
@@ -121,7 +158,7 @@ describe("an invitation", () => {
       return real;
     };
     await show({ snapshot: from(bo) });
-    await waitFor(() => expect(said()).toBe("Bo Marsh has invited you to a secure chat"));
+    await waitFor(() => expect(said()).toBe("Bo Marsh invited you to Choir · 4 members"));
     cleanup();
     const { accountIdHex, npub } = eli;
     const nameless = {
@@ -130,7 +167,7 @@ describe("an invitation", () => {
     };
     await show({ snapshot: from(eli), commands: { personProfile: async () => ok(nameless) } });
     const key = `${npub.slice(0, 8)}…${npub.slice(-6)}`;
-    await waitFor(() => expect(said()).toBe(`${key} has invited you to a secure chat`));
+    await waitFor(() => expect(said()).toBe(`${key} invited you to Choir · 4 members`));
   });
 
   it("shows the messages there are, but not lines about the group alone", async () => {
@@ -264,7 +301,6 @@ describe("declining", () => {
     });
     await press("decline-invitation");
     await waitFor(() => expect(backend.calls("declineGroupInvite")).toHaveLength(1));
-    const ana = "0".repeat(31) + "2";
     act(() => navigation.select(ana));
     await act(async () => gate.release());
     expect(navigation.state().items.chats).toBe(ana);
@@ -282,12 +318,13 @@ describe("declining", () => {
     expect(navigation.state()).toMatchObject({ section: "settings", items: { chats: null } });
   });
 
-  it("asks an admin first, steps down, and declines", async () => {
+  it("asks an admin first in the design's words, steps down, and declines (5.2.12)", async () => {
     await show({ before: () => makeAdmin(bo) });
     await press("decline-invitation");
     const question = await screen.findByTestId("step-down");
-    expect(question.textContent).toContain("Decline invitation?");
-    expect(question.textContent).toContain("Group members will see that you stepped down.");
+    expect(question.textContent).toContain("Decline this request?");
+    expect(question.textContent).toContain("The group will see that you left.");
+    expect(question.textContent).not.toMatch(/step/i);
     expect(backend.calls("selfDemoteAdmin")).toEqual([]);
     await press("cancel");
     expect(screen.queryByTestId("step-down")).toBeNull();
@@ -299,11 +336,33 @@ describe("declining", () => {
     expect(backend.calls("declineGroupInvite")).toHaveLength(1);
   });
 
-  it("is not done by the only admin", async () => {
+  const onlyAdmin =
+    "You're the only admin of this group, so it needs you first. Accept, then pick another admin before you leave.";
+
+  it("is not offered to the only admin, who is told why and can accept (5.2.13)", async () => {
     await show({ before: () => makeAdmin() });
+    await waitFor(() => expect(said()).toBe(onlyAdmin));
+    expect(buttons()).toEqual(["Accept"]);
+    expect(backend.calls("declineGroupInvite")).toEqual([]);
+    await press("accept-invitation");
+    await answered();
+  });
+
+  it("is refused when the account turns out to be the only admin, and says so in place of the buttons", async () => {
+    let last = false;
+    await show({
+      before: () => makeAdmin(bo),
+      snapshot: (real) => {
+        if (real.status === "ok") real.data.managementState = { requiresSelfDemoteBeforeLeave: true, isSelfAdmin: true, isLastAdmin: last } as never;
+        return real;
+      },
+    });
+    await waitFor(() => expect(said()).toContain("Bo Marsh"));
+    last = true;
     await press("decline-invitation");
-    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline invitation"));
-    expect(toasts.active()?.message).toMatch(/^You're this group's only admin/);
+    await waitFor(() => expect(said()).toBe(onlyAdmin));
+    expect(buttons()).toEqual(["Accept"]);
+    expect(toasts.active()).toBeNull();
     expect(backend.calls("declineGroupInvite")).toEqual([]);
   });
 
@@ -331,9 +390,8 @@ describe("declining", () => {
 
     it("refuses the only admin", async () => {
       await showAsAdmin();
-      await press("decline-invitation");
-      await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't decline invitation"));
-      expect(toasts.active()?.message).toMatch(/^You're this group's only admin/);
+      await waitFor(() => expect(said()).toBe(onlyAdmin));
+      expect(screen.queryByTestId("decline-invitation")).toBeNull();
       expect(screen.queryByTestId("step-down")).toBeNull();
       expect(backend.calls("declineGroupInvite")).toEqual([]);
     });
@@ -438,5 +496,143 @@ describe("declining", () => {
     await answered();
     await act(async () => gate.release());
     expect(toasts.active()).toBeNull();
+  });
+});
+
+const settle = (milliseconds = 30) => act(() => new Promise<void>((resolve) => setTimeout(resolve, milliseconds)));
+
+describe("a request from a person (m-request, 5.2.10)", () => {
+  it("says the design's sentence, offers Block, Delete and Accept, and has no composer", async () => {
+    await showRequest();
+    expect(said()).toBe("Accept to reply. Ana won't know you've seen this.");
+    expect(buttons()).toEqual(["Block", "Delete", "Accept"]);
+    // Their message is read in place of who asks.
+    await within(screen.getByTestId("conversation")).findByText("See you at eight");
+    expect(screen.queryByTestId("invitation-prompt")).toBeNull();
+    expect(screen.queryByTestId("composer")).toBeNull();
+  });
+
+  it("says who asks while there is nothing to read", async () => {
+    // Ana has written nothing yet.
+    const quiet = (accountIdHex: string) =>
+      seedChats(accountIdHex).map((one) => (one.row.groupIdHex === ana ? { ...one, row: { ...one.row, lastMessage: null } } : one));
+    await showRequest({ seeds: quiet });
+    expect((await screen.findByTestId("invitation-prompt")).textContent).toBe("Ana wants to chat with you");
+  });
+
+  it("says 'Not in your contacts' under the name, only of somebody the account does not follow", async () => {
+    await showRequest();
+    await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toBe("Not in your contacts"));
+    expect(new Set(backend.calls("isFollowing").map(([, who]) => who))).toEqual(new Set([bo.accountIdHex]));
+    cleanup();
+    await showRequest({ commands: { isFollowing: async () => ok(true) } });
+    await waitFor(() => expect(backend.calls("isFollowing").length).toBeGreaterThan(0));
+    await settle();
+    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+    cleanup();
+    // Nor while it is not known.
+    const unknown = { status: "error", error: { code: "StorageBusy", details: "" } } as never;
+    await showRequest({ commands: { isFollowing: async () => unknown } });
+    await settle();
+    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+  });
+
+  it("is no longer one once accepted: no line under the name, and a composer", async () => {
+    await showRequest();
+    await screen.findByTestId("chat-secondary");
+    await press("accept-invitation");
+    await answered();
+    expect(backend.calls("acceptGroupInvite")).toEqual([[expect.any(String), ana]]);
+    await screen.findByTestId("composer");
+    expect(screen.queryByTestId("chat-secondary")).toBeNull();
+  });
+
+  it("is opened without anything being sent or marked read", async () => {
+    await showRequest();
+    act(() => {
+      backend.receiveMessage(ana, "Hi Emil, Astrid gave me your link.");
+    });
+    await screen.findByText("Hi Emil, Astrid gave me your link.");
+    await settle(50);
+    const telling = Object.keys(backend.commands).filter((name) =>
+      /^(send|publish|mark|react|accept|decline|block|report|delete|edit|retract|vote|selfDemote|leave)/.test(name),
+    );
+    expect(telling.length).toBeGreaterThan(5);
+    for (const name of telling) expect([name, backend.calls(name as never)]).toEqual([name, []]);
+  });
+
+  it("is deleted as declining is, after the one question MDK's admins need (5.2.12)", async () => {
+    await showRequest();
+    await press("decline-invitation");
+    const question = await screen.findByTestId("step-down");
+    expect(question.textContent).toContain("Delete this request?");
+    expect(question.textContent).toContain("Ana will see that you left.");
+    expect(within(question).getByTestId("confirm").textContent).toBe("Delete");
+    await press("confirm");
+    await answered();
+    expect(backend.calls("selfDemoteAdmin")).toHaveLength(1);
+    expect(backend.calls("declineGroupInvite")).toEqual([[expect.any(String), ana]]);
+    expect(navigation.state().items.chats).toBeNull();
+  });
+
+  it("is deleted without a question when the account is no admin", async () => {
+    await showRequest({ before: () => backend.setGroupAdmins(self.accountIdHex, ana, [bo.accountIdHex]) });
+    await press("decline-invitation");
+    await answered();
+    expect(screen.queryByTestId("step-down")).toBeNull();
+    expect(backend.calls("declineGroupInvite")).toHaveLength(1);
+  });
+});
+
+describe("blocking from a request", () => {
+  it("asks first, blocks the person of a chat of two, and closes the request", async () => {
+    await showRequest();
+    await waitFor(() => expect(button("block-request").disabled).toBe(false));
+    await press("block-request");
+    await screen.findByTestId("block-dialog");
+    await press("cancel");
+    expect(backend.calls("blockUser")).toEqual([]);
+    expect(navigation.state().items.chats).toBe(ana);
+    await press("block-request");
+    await press("block-confirm");
+    await waitFor(() => expect(backend.calls("blockUser")).toEqual([[expect.any(String), bo.accountIdHex]]));
+    await waitFor(() => expect(navigation.state().items.chats).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId(`chat-${ana}`)).toBeNull());
+    // Neither declined nor accepted: MDK keeps the request, hidden.
+    expect(backend.calls("declineGroupInvite")).toEqual([]);
+    expect(backend.calls("acceptGroupInvite")).toEqual([]);
+  });
+
+  it("blocks who invited to a group", async () => {
+    await show();
+    await waitFor(() => expect(button("block-request").disabled).toBe(false));
+    await press("block-request");
+    await press("block-confirm");
+    await waitFor(() => expect(backend.calls("blockUser")).toEqual([[expect.any(String), bo.accountIdHex]]));
+    await waitFor(() => expect(navigation.state().items.chats).toBeNull());
+  });
+
+  it("keeps the request open when the block failed, and says so", async () => {
+    await showRequest({ before: () => backend.fail("blockUser", { code: "StorageBusy", details: "" } as never) });
+    await waitFor(() => expect(button("block-request").disabled).toBe(false));
+    await press("block-request");
+    await press("block-confirm");
+    await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't block user"));
+    expect(navigation.state().items.chats).toBe(ana);
+    expect(screen.getByTestId("invitation")).toBeTruthy();
+  });
+
+  it("is not offered while answering", async () => {
+    let gate = { release: () => {} };
+    await showRequest({
+      before: () => {
+        gate = backend.hold("acceptGroupInvite");
+      },
+    });
+    await waitFor(() => expect(button("block-request").disabled).toBe(false));
+    await press("accept-invitation");
+    expect(button("block-request").disabled).toBe(true);
+    gate.release();
+    await answered();
   });
 });

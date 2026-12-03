@@ -30,21 +30,17 @@
 
 /* As high before it is known who invited. */
 .invitation-answer p {
+  margin: 0;
+  max-width: 520px;
   min-height: 1.35em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   color: var(--color-text-muted);
   font-size: var(--text-secondary);
   text-align: center;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
-.invitation-answer p .ui-icon {
-  flex-shrink: 0;
-}
-
+/* Block, Delete or Decline, Accept: as wide each. */
 .invitation-buttons {
   width: 100%;
   max-width: 520px;

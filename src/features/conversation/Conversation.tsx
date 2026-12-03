@@ -237,7 +237,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const retentionSeconds = status.group?.disappearingMessageSecs ?? 0;
   const secondary = headerSecondary({
     warmingUp,
-    subtitle: memberSubtitle(header?.memberCount ?? null, !group, t),
+    subtitle: invitation.subtitle ?? memberSubtitle(header?.memberCount ?? null, !group, t),
     retentionSeconds,
   });
 

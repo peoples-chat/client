@@ -32,7 +32,8 @@ test("the list, its rows and filters", async ({ page }, testInfo) => {
   await expect(list.getByRole("listitem")).toHaveCount(8);
   await expect(list.getByRole("listitem").first()).toContainText("Astrid Holm");
   await expect(chat(page, 2)).toHaveAccessibleName(/Familien.*Mor: Dinner at ours on Sunday\?.*2 unread messages/);
-  await expect(chat(page, 3)).toContainText("Karen Winther has invited you to a secure chat");
+  await expect(chat(page, 3)).toContainText("Karen Winther");
+  await expect(chat(page, 3)).toContainText("Wants to chat with youRequest");
   await expect(chat(page, 5)).toContainText("Draft: I will be a bit late");
   await expect(chat(page, 6)).toContainText("Voice message");
   await expect(chat(page, 8)).toContainText("99+");

@@ -54,7 +54,8 @@ function RowBadge({ chat }: { chat: PresentedChatRow }) {
   const t = useT();
   const badge = badgeOf(chat);
   if (!badge) return null;
-  if (badge.kind === "invitation") return <Badge icon="plus" label={t("chats.invitation")} />;
+  // The design's small label in place of the unread count (5.2.1), where White Noise has a +.
+  if (badge.kind === "invitation") return <Badge text={t("chats.request")} emphasis="neutral" />;
   return <UnreadBadge count={badge.count} />;
 }
 

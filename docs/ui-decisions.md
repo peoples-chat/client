@@ -202,7 +202,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #206, `components-*`, `toast-*`.
 
 ### 11. Design features not built because White Noise has none
-- **Built:** none of these: calls (tab, buttons, call log), radio (marks, banners, settings, "#dk" channel), guardian recovery and passphrase, invite links and "Bring your people", note to self, message requests' Block/Delete, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
+- **Built:** none of these: calls (tab, buttons, call log), radio (marks, banners, settings, "#dk" channel), guardian recovery and passphrase, invite links and "Bring your people", note to self, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
 - **White Noise:** has none of them.
 - **Design:** draws all of them (INVENTORY section 7).
 - **Question for Brian:** confirm these wait for their own tasks, and say which should come first. Should their rows be hidden (built) or shown as "coming soon"?
@@ -603,7 +603,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #224.
 
 ### 65. Answering a group invitation
-- **Built:** White Noise's sentence ("… has invited you to a secure chat") with Decline and Accept, in the design's footer. With no messages, the sentence is in the middle.
+- **Built (#980, Brian 2026-12-02: follow the design):** the design's request. A chat of two: "Not in your contacts" under the name when the account does not follow them, "Accept to reply. {name} won't know you've seen this." with Block, Delete and Accept. A group: "{name} invited you to {group} · N members" with Block, Decline and Accept. The list row says "Wants to chat with you" with a Request label. Delete and Decline are White Noise's decline; the admin and only-admin cases use the 5.2.12 and 5.2.13 words. Block blocks the person (of a group, who invited), and MDK then hides the request. No "About this request" button.
 - **White Noise:** as built (`ConversationView.swift`).
 - **Design:** Block, Delete, Accept, "Not in your contacts", About, and "Karen cannot see that you have read this until you accept." (`m-request`).
 - **Question for Brian:** keep, or add Block once blocking is wired there?

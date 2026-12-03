@@ -43,6 +43,8 @@ export interface FakeSafetyState extends FakeSafety {
   setConsent(decision: UsageDiagnosticsDecision): void;
   /** The open subscriptions of a kind. */
   follow(kind: "blocked" | "recovery", accountIdHex: string, subId: string): void;
+  /** Runs `handler` when an account's block list changed. */
+  onBlockedChange(handler: (accountIdHex: string) => void): void;
 }
 
 interface Account {
@@ -57,6 +59,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
   const followers: { kind: string; accountIdHex: string; subId: string }[] = [];
   let moderationReporting = false;
   let consent: UsageDiagnosticsDecision = "declined";
+  const blockedHandlers: ((accountIdHex: string) => void)[] = [];
 
   function account(id: string): Account {
     const known = accounts.get(id) ?? {
@@ -85,6 +88,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
     const known = account(id);
     known.blocked = { revision: String(Number(known.blocked.revision) + 1), users };
     tell("blocked", id, known.blocked);
+    for (const handler of blockedHandlers) handler(id);
   }
 
   function setRecovery(id: string, status: AccountRecoveryStatus) {
@@ -95,6 +99,7 @@ export function createFakeSafety(subscriptions: FakeSubscriptionState): FakeSafe
   const user = (publicKey: string) => ({ publicKey, isPrivate: true, createdAtMs: Date.now() });
 
   const state: FakeSafetyState = {
+    onBlockedChange: (handler) => void blockedHandlers.push(handler),
     blocked: (id) => account(id).blocked,
     setBlocked(id, userIdHex, blocked) {
       const others = account(id).blocked.users.filter(({ publicKey }) => publicKey !== userIdHex);

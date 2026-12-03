@@ -144,7 +144,9 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
     case "deviceRemoved":
       return plain(t("chats.you-were-removed"));
     case "pendingInvite":
-      if (preview.type === "invitation") return plain(t("chats.invited-by", { name: inviter(chat, t) }));
+      // The design's request row (5.2.1): who it is from is the row's title, for a person as for a group. Also when MDK
+      // selected a message: what was written is read in the request, where it is not marked read.
+      return plain(t("chats.request-preview"));
   }
   if (preview.type === "draft") {
     const { draft } = preview;
@@ -166,13 +168,6 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
     return { prefix: nicknameOf(message.sender) ?? personName(message.senderDisplayName), text, icon };
   }
   return { prefix: null, text: text || t("chats.new-message"), icon };
-}
-
-/** MDK's row does not say who invited; in a direct chat it is the other person. */
-function inviter(chat: PresentedChatRow, t: Translate): string {
-  const { title, titleSource } = chat.presentation;
-  const name = isDirect(chat) && titleSource !== "peerFallback" && title.type === "literal" ? title.text : null;
-  return (isDirect(chat) ? nicknamed(chat) : null) ?? personName(name) ?? t("chats.someone");
 }
 
 function messageText(message: ChatListMessagePreview, context: RowContext): string {

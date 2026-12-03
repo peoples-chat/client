@@ -1009,6 +1009,7 @@ export const fi: Translation = {
   "newGroup.step-down": "Sinut lisättiin ylläpitäjäksi. Luovut ensin ylläpitäjyydestä ja hylkäät sitten kutsun. Ryhmän jäsenet näkevät, että luovuit ylläpitäjyydestä.",
   "newGroup.step-down-action": "Luovu ylläpitäjyydestä ja hylkää",
   "newGroup.only-admin": "Olet tämän ryhmän ainoa ylläpitäjä, joten et voi hylätä kutsua. Hyväksy kutsu ja tee sitten jostakin toisesta jäsenestä ylläpitäjä ennen kuin poistut.",
+  "newGroup.delete": "Poista",
   "notifications.permission-denied": "Ilmoitukset on poistettu käytöstä järjestelmän asetuksissa.",
   "notifications.push-not-configured": "Push-palvelimen määritys puuttuu.",
   "notifications.registration-failed": "Push-rekisteröinti epäonnistui",

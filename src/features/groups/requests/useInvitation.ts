@@ -21,24 +21,57 @@ import {
 } from "../lifecycle/advisory";
 import { declinePlan, inviterId } from "./rules";
 
-/** The name of who invited; null while it is not known, or when nobody is recorded. */
+interface Inviter {
+  /** Who invited, in lower case; null when nobody is recorded. */
+  idHex: string | null;
+  /** Their name; null when nobody is recorded, or their name could not be read. */
+  name: string | null;
+  /** What declining takes, as the group said when it was read. */
+  management: GroupManagementState;
+}
+
+/** Who invited and what declining takes; all null while it is not known. */
 export function useInviter(scopeId: string, groupIdHex: string, invited = true) {
   const { commands } = useBackend();
-  const load = useCallback(async (): Promise<string | null> => {
+  const load = useCallback(async (): Promise<Inviter | null> => {
     // A chat that is no invitation has nobody to name.
     if (!invited) return null;
-    const { details } = await unwrap(commands.groupConversationSnapshot(scopeId, groupIdHex));
-    const id = inviterId(details.group.welcomerAccountIdHex);
-    if (id === null) return null;
-    const member = details.members.find(({ memberIdHex }) => memberIdHex.toLowerCase() === id);
+    const { details, managementState: management } = await unwrap(
+      commands.groupConversationSnapshot(scopeId, groupIdHex),
+    );
+    const idHex = inviterId(details.group.welcomerAccountIdHex);
+    if (idHex === null) return { idHex, name: null, management };
+    const member = details.members.find(({ memberIdHex }) => memberIdHex.toLowerCase() === idHex);
     const name = usableName(member?.displayName);
-    if (name !== null) return name;
+    if (name !== null) return { idHex, name, management };
     // They may have left, or have no name in the group.
-    const profile = await unwrap(commands.personProfile(member?.npub || id));
-    return usableName(profile.displayName) ?? profileName(profile.profile) ?? personLines(null, profile.npub).title;
+    try {
+      const profile = await unwrap(commands.personProfile(member?.npub || idHex));
+      const named = usableName(profile.displayName) ?? profileName(profile.profile) ?? personLines(null, profile.npub).title;
+      return { idHex, name: named, management };
+    } catch {
+      return { idHex, name: null, management };
+    }
   }, [commands, scopeId, groupIdHex, invited]);
   const { state } = useLoad(load);
-  return { loading: state.status === "loading", name: state.status === "ready" ? state.data : null };
+  const known = state.status === "ready" ? state.data : null;
+  return {
+    loading: state.status === "loading",
+    name: known?.name ?? null,
+    idHex: known?.idHex ?? null,
+    management: known?.management ?? null,
+  };
+}
+
+/** Whether the account follows somebody, as last known here: null while it is not known, or when nobody is given. */
+export function useFollowing(scopeId: string, accountIdHex: string | null) {
+  const { commands } = useBackend();
+  const load = useCallback(
+    async () => (accountIdHex === null ? null : unwrap(commands.isFollowing(scopeId, accountIdHex))),
+    [commands, scopeId, accountIdHex],
+  );
+  const { state } = useLoad(load);
+  return state.status === "ready" ? state.data : null;
 }
 
 export type InvitationAction = "accepting" | "declining";
@@ -65,6 +98,8 @@ export function useInvitation({
   const [inFlight, setInFlight] = useState<InvitationAction | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [asksToStepDown, setAsksToStepDown] = useState(false);
+  /** Found out when declining: the account is the group's only admin, and cannot decline. */
+  const [onlyAdmin, setOnlyAdmin] = useState(false);
   const prompter = useMemo(() => new AdvisoryPrompter(), []);
   /** Aborted when the invitation is left: a question is no longer asked, nor its answer acted on. */
   const shown = useRef<AbortController | null>(null);
@@ -178,7 +213,8 @@ export function useInvitation({
           setAsksToStepDown(true);
           return;
         case "blocked":
-          toasts.error({ title: t("newGroup.decline-failed"), message: t("newGroup.only-admin") });
+          // The footer says why and keeps Accept alone (5.2.13).
+          if (current.current) setOnlyAdmin(true);
       }
     });
 
@@ -189,6 +225,7 @@ export function useInvitation({
     accept: () => void accept(),
     decline: () => void decline(),
     asksToStepDown,
+    onlyAdmin,
     /** Asks before stepping down, when MDK says the group may be behind. */
     prompter,
     stepDownAndDecline: () => void run("declining", () => finishDecline(true)),

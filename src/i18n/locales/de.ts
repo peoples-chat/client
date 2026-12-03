@@ -1015,6 +1015,7 @@ export const de: Translation = {
   "newGroup.step-down": "Sie wurden als Administrator hinzugefügt. Sie treten zunächst als Administrator zurück und lehnen dann ab. Gruppenmitglieder sehen, dass Sie zurückgetreten sind.",
   "newGroup.step-down-action": "Zurücktreten und ablehnen",
   "newGroup.only-admin": "Sie sind der einzige Administrator dieser Gruppe und können daher nicht ablehnen. Nehmen Sie die Einladung an und machen Sie dann ein anderes Mitglied zum Administrator, bevor Sie gehen.",
+  "newGroup.delete": "Löschen",
   "notifications.permission-denied": "Benachrichtigungen sind in den Systemeinstellungen deaktiviert.",
   "notifications.push-not-configured": "Die Konfiguration des nativen Push-Servers fehlt.",
   "notifications.registration-failed": "Push-Registrierung fehlgeschlagen",

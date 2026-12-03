@@ -198,7 +198,7 @@ test("a new group with the keyboard", async ({ page }, testInfo) => {
 
 test("an invitation, and accepting it", async ({ page }, testInfo) => {
   await openInvitation(page);
-  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh has invited you to a secure chat");
+  await expect(page.getByTestId("invitation-text")).toHaveText("Bo Marsh invited you to Choir · 4 members");
   await expect(page.getByTestId("invitation-prompt")).toBeVisible();
   await fits(page);
   await shot(page, "invitation", testInfo);
@@ -261,14 +261,14 @@ test("declining", async ({ page }, testInfo) => {
 test("declining as an admin", async ({ page }, testInfo) => {
   await openInvitation(page, "admin");
   await page.getByTestId("decline-invitation").click();
-  await expect(page.getByRole("alertdialog", { name: "Decline invitation?" })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Decline this request?" })).toBeVisible();
   await fits(page);
   await shot(page, "decline-admin", testInfo);
   await page.getByTestId("confirm").click();
   await expect(page.getByTestId("invitation")).toHaveCount(0);
   await openInvitation(page, "admin=only");
-  await page.getByTestId("decline-invitation").click();
-  await expect(page.getByText("Couldn't decline invitation")).toBeVisible();
+  await expect(page.getByTestId("invitation-text")).toHaveText(/^You're the only admin of this group/);
+  await expect(page.getByTestId("decline-invitation")).toHaveCount(0);
   await fits(page);
   await shot(page, "decline-only-admin", testInfo);
 });

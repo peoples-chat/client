@@ -86,6 +86,29 @@ describe("the list", () => {
     await waitFor(() => expect(titles()[0]).toBe(chatId(8)));
   });
 
+  it("shows a request with the design's preview and a Request label in place of a + (5.2.1)", async () => {
+    show(designChats());
+    const request = await row(3);
+    expect(request.textContent).toContain("Karen Winther");
+    expect(request.textContent).toContain("Wants to chat with you");
+    const label = request.querySelector(".ui-badge");
+    expect(label?.textContent).toBe("Request");
+    expect(label?.querySelector("svg")).toBeNull();
+    // An unread chat keeps its count.
+    expect((await row(2)).querySelector(".ui-badge")?.textContent).toBe("2");
+  });
+
+  it("leaves out a request from somebody blocked, as MDK hides it, and shows it again when unblocked", async () => {
+    show(designChats());
+    await row(3);
+    const karen = "3".padStart(64, "0");
+    act(() => backend.setBlockedUsers([karen]));
+    await waitFor(() => expect(screen.queryByTestId(`chat-${chatId(3)}`)).toBeNull());
+    expect(titles()).not.toContain(chatId(3));
+    act(() => backend.setBlockedUsers([]));
+    await row(3);
+  });
+
   it("says where a row is in the list", async () => {
     show(designChats());
     const item = (await row(2)).closest("li");

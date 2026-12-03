@@ -1015,6 +1015,7 @@ export const pt: Translation = {
   "newGroup.step-down": "Você foi adicionado como administrador. Primeiro você deixará o cargo de administrador e depois recusará o convite. Os membros do grupo verão que você deixou o cargo.",
   "newGroup.step-down-action": "Deixar o cargo e recusar",
   "newGroup.only-admin": "Você é o único administrador deste grupo, então não pode recusar. Aceite o convite e depois torne outro membro um administrador antes de sair.",
+  "newGroup.delete": "Excluir",
   "notifications.permission-denied": "As notificações estão desativadas nas configurações do sistema.",
   "notifications.push-not-configured": "A configuração do servidor push nativo está ausente.",
   "notifications.registration-failed": "Falha no registro push",

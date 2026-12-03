@@ -61,7 +61,7 @@ const readFields = [
   "lastReadTimelineAt",
 ] as const satisfies readonly (keyof ChatListRow)[];
 
-export const chats = (({ subscriptions, runtime, groups, conversations, seedChats }: FakeContext) => {
+export const chats = (({ subscriptions, runtime, groups, conversations, seedChats, safety }: FakeContext) => {
   const accounts = new Map<string, FakeChat[]>();
   const windows = new Map<string, Window>();
   let generations = 0;
@@ -78,8 +78,22 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
     return known;
   }
 
-  const found = (accountIdHex: string, query: ChatListViewQuery) =>
-    inListOrder(chatsOf(accountIdHex).filter((chat) => matches(chat, query)));
+  /** MDK keeps a request from somebody the account blocked, hidden (marmot-app README, "Pending invitations from blocked inviters"). */
+  function hiddenRequests(accountIdHex: string): Set<string> {
+    const blocked = new Set(safety.blocked(accountIdHex).users.map(({ publicKey }) => publicKey.toLowerCase()));
+    if (blocked.size === 0) return new Set();
+    const welcomers = new Map(groups.of(accountIdHex).map((group) => [group.groupIdHex, group.welcomer]));
+    const hidden = chatsOf(accountIdHex).filter(({ row, presentation }) => {
+      const from = presentation.peerId ?? welcomers.get(row.groupIdHex) ?? null;
+      return row.pendingConfirmation && from !== null && blocked.has(from.toLowerCase());
+    });
+    return new Set(hidden.map(({ row }) => row.groupIdHex));
+  }
+
+  function found(accountIdHex: string, query: ChatListViewQuery) {
+    const hidden = hiddenRequests(accountIdHex);
+    return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && matches(chat, query)));
+  }
 
   function read(accountIdHex: string, query: ChatListViewQuery, position: Position, prior: PresentedChatRow[]): Shown {
     const all = found(accountIdHex, query).map((chat) => presented(chat, query.view));
@@ -170,6 +184,8 @@ export const chats = (({ subscriptions, runtime, groups, conversations, seedChat
     }
     refresh(accountIdHex);
   });
+
+  safety.onBlockedChange(refresh);
 
   // MDK keeps one read state for a chat: what its conversation marked as read shows in the list too.
   conversations.onChange((accountIdHex, groupIdHex) => {
