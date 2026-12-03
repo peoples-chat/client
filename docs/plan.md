@@ -185,7 +185,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs #905
 - [x] **#913** Remote signer (NIP-46): core commands
   <br>rust-core, M; needs nothing
-- [ ] **#914** Remote signer (NIP-46): sign-in and session screens
+- [x] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913; priority 22
 - [ ] **#915** Forward messages
   <br>frontend, M; needs nothing; priority 46

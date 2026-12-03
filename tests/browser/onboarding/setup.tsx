@@ -243,6 +243,17 @@ for (const item of params.getAll("fail")) {
   backend.fail(command as FallibleCommandName, { code, artifact: "other" } as CommandError);
 }
 
+// The remote signer: ?approval=<page> asks for a check while it pairs; ?nip46=rejected is how pairing fails.
+const approvalPage = params.get("approval");
+if (approvalPage) {
+  backend.commands.connectRemoteSignerPairing = async () => {
+    backend.askRemoteSignerApproval(approvalPage);
+    return new Promise(() => {});
+  };
+}
+const nip46 = params.get("nip46");
+if (nip46) backend.fail("connectRemoteSignerPairing", { code: "Nip46", reason: nip46 } as CommandError);
+
 const signIn = createSignIn({ backend });
 const signUp = createSignUp({ service: createFakeIdentityService() });
 const screens: Screens = { ...appScreens, Onboarding: () => <Onboarding terms={null} /> };

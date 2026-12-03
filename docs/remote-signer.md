@@ -99,10 +99,27 @@ logged: `Debug` of every type here shows its name only, links and offers are `Ze
 MDK stores a session's connection key and record through the account secret store (#911): files in debug builds on
 computers, the platform keychain otherwise. Nothing here writes them.
 
+## Screens
+
+Translated from White Noise for Android's `ui/onboarding/remotesigner/` and `ui/settings/RemoteSignerAccountSection.kt`.
+
+| File | What it holds |
+| --- | --- |
+| `src/features/onboarding/remoteSigner/pairing.ts` | The flow's steps (`RemoteSignerPairing.kt`, `RemoteSignerApproval.kt`): choose, link, review, connecting or code, browser check, signing in, failed |
+| `src/features/onboarding/remoteSigner/failure.ts` | MDK's reasons in the user's words, and which of them start over (`RemoteSignerFailure.kt`) |
+| `src/features/onboarding/remoteSigner/grants.ts` | The grants by group in plain words; one not known is shown as it is, under Other |
+| `src/features/onboarding/remoteSigner/RemoteSignerFlow.tsx` | The screen. Its way in is "Use a remote signer" under the key field, or a `bunker://` link put in it: from the start and from adding a profile alike |
+| `src/features/settings/account/RemoteSigner.tsx` | In place of the private key in Account: who holds the key, the signer's status (read every two seconds while shown) and the way back that fits it |
+
+A browser check's page is opened only when it is `https`, and "I've finished" is offered only once it was opened. A link
+that was used leaves the clipboard, and a copied connection code leaves it after a minute.
+
 ## Left out
 
 - Amber (NIP-55, the Android signer app): decided not yet.
+- Scanning a bunker link with the camera, and the connection code as a QR code: the app's scanner reads profiles only,
+  and its QR code holds up to 180 bytes, where a connection code has several hundred. The code is copied instead.
+- The account switcher's "Remote signer needs attention".
 - White Noise's list of accounts that signed in with a remote signer (`rememberedRemoteSignerAccounts`): it keeps an
   Amber account apart from a remote-signer one. Without Amber every external account is a remote-signer one, so an
   account without a session is `pairingEnded`.
-- The screens, their wording and the failure messages (`RemoteSignerFailure.kt`): #914.

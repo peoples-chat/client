@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/ImportIdentityView.swift and
 // whitenoise-mac/whitenoise-mac/Views/Onboarding/OnboardingSignInView.swift and OnboardingKeyField.swift; the scanner and the
 // password-protected copy: whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/IdentityEntryForm.kt
-// and whitenoise-ios/whitenoise-ios/Onboarding/PrivateKeyQRScanner.swift
+// and whitenoise-ios/whitenoise-ios/Onboarding/PrivateKeyQRScanner.swift; the remote signer's way in:
+// whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt and OnboardingScreen.kt
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApp, useSession } from "../../../app/context";
 import { useBackend } from "../../../backend/context";
@@ -13,6 +14,8 @@ import { Button, ConfirmDialog, IconButton, LoadingState, Sheet, TextField, toas
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { CodeScanner } from "../../lock/scanner/Scanner";
 import { useAccountSetup, useSignIn } from "../context";
+import { isBunkerLink } from "../remoteSigner/pairing";
+import { RemoteSignerFlow } from "../remoteSigner/RemoteSignerFlow";
 import { createRecovery, type RecoveryProfile } from "../relays/recovery";
 import { RecoveryIdentity, RecoveryScreen } from "../relays/RecoveryScreen";
 import type { IdentityAccount } from "../service";
@@ -57,6 +60,8 @@ function SignInStart({ enter, onClose }: SignInProps) {
   const [form, setForm] = useState<{ profile: RecoveryProfile | null; message?: string } | null>(null);
   /** While a key is imported its form stays, whatever becomes of the profiles. */
   const [importing, setImporting] = useState(false);
+  /** The remote signer's flow is open, with the bunker link that was put in the key field. */
+  const [remoteSigner, setRemoteSigner] = useState<{ link?: string } | null>(null);
 
   useEffect(() => void recovery.load(), [recovery]);
   useBackendEvent("accountsChanged", () => void recovery.load());
@@ -64,6 +69,16 @@ function SignInStart({ enter, onClose }: SignInProps) {
     if (runtime.phase === "running") void recovery.load();
   });
 
+  if (remoteSigner) {
+    return (
+      <RemoteSignerFlow
+        enter={enter}
+        initialLink={remoteSigner.link}
+        onClose={() => setRemoteSigner(null)}
+        onFinished={() => setRemoteSigner(null)}
+      />
+    );
+  }
   if (state.status === "loading") {
     return (
       <div className="onboarding onboarding-form" data-testid="sign-in-loading">
@@ -97,6 +112,7 @@ function SignInStart({ enter, onClose }: SignInProps) {
       enter={enter}
       profile={form?.profile ?? null}
       message={form?.message}
+      onUseRemoteSigner={(link) => setRemoteSigner({ link })}
       onImporting={(imports) => {
         setImporting(imports);
         // A failed import can leave a profile to recover.
@@ -115,12 +131,15 @@ function KeyForm({
   profile,
   message,
   onImporting,
+  onUseRemoteSigner,
   onClose,
 }: SignInProps & {
   /** Whose key is asked for. Another one is taken too. */
   profile: RecoveryProfile | null;
   message?: string;
   onImporting: (importing: boolean) => void;
+  /** Opens the remote signer's flow; `link` is a bunker link put in the key field. */
+  onUseRemoteSigner: (link?: string) => void;
 }) {
   const t = useT();
   const signIn = useSignIn();
@@ -147,9 +166,10 @@ function KeyForm({
   const fileInput = useRef<HTMLInputElement>(null);
 
   const empty = key.trim() === "";
+  const bunkerLink = isBunkerLink(key);
   const nsec = normalizedNsec(key);
   const copy = nsec === null ? protectedKey(key) : null;
-  const valid = nsec !== null || copy !== null;
+  const valid = nsec !== null || copy !== null || bunkerLink;
 
   const resolve = (goesOn: boolean) => {
     answer.current?.(goesOn);
@@ -235,6 +255,10 @@ function KeyForm({
 
   const submit = async () => {
     if (!valid || importing.current) return;
+    if (bunkerLink) {
+      onUseRemoteSigner(key.trim());
+      return;
+    }
     if (copy !== null) {
       take({ kind: "protected", text: copy }, "");
       return;
@@ -454,6 +478,15 @@ function KeyForm({
                 }}
                 data-testid="key-file-input"
               />
+              <Button
+                emphasis="secondary"
+                size="standard"
+                disabled={busy}
+                data-testid="use-remote-signer"
+                onClick={() => onUseRemoteSigner()}
+              >
+                {t("remoteSigner.use")}
+              </Button>
             </div>
           </main>
           <footer className="profile-footer">

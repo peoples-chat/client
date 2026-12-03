@@ -389,3 +389,51 @@
     flex: 0 0 auto;
   }
 }
+
+/* The remote signer, in place of the private key (RemoteSigner.tsx). */
+.signer-callout {
+  margin: 4px var(--gutter-row) 8px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--color-surface-raised);
+  font-size: var(--text-secondary);
+}
+
+.signer-callout > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.signer-callout > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.signer-callout h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.signer-callout p {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.signer-callout-failed h3,
+.signer-callout-failed > .ui-icon {
+  color: var(--color-danger-text);
+}
+
+.signer-status-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

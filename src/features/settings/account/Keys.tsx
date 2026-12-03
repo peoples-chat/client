@@ -23,6 +23,7 @@ import {
   toasts,
 } from "../../../ui";
 import { QrCode } from "../../profile/ShareProfile";
+import { RemoteSignerSection } from "./RemoteSigner";
 import { isKeyPasswordLongEnough, keyExportError, keyFileMessage } from "./rules";
 
 type RawAction = "reveal" | "copy" | "export";
@@ -101,6 +102,7 @@ export function Keys({ account }: { account: AccountItem }) {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const { copied, copy } = useSecretCopy();
+  const remoteSigner = account.externalSigning && !account.localSigning;
 
   const ask = (action: RawAction) => {
     if (running) return;
@@ -142,8 +144,11 @@ export function Keys({ account }: { account: AccountItem }) {
       )}
       <p className="settings-hint">{t("accountSettings.public-key-hint")}</p>
 
-      <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>
-      {account.localSigning ? (
+      {!remoteSigner && <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>}
+      {remoteSigner ? (
+        // A remote signer holds the key: its section is in place of the key's.
+        <RemoteSignerSection account={account} />
+      ) : account.localSigning ? (
         <>
           <div className="key-row">
             <span className="key-value ui-mono" aria-hidden="true" data-testid="private-key">

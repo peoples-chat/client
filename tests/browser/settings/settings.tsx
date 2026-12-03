@@ -10,9 +10,9 @@
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
-import type { AccountAttentionState, Commands } from "../../../src/backend/backend";
+import type { AccountAttentionState, Commands, RemoteSignerHealth } from "../../../src/backend/backend";
 import { BackendProvider } from "../../../src/backend/context";
-import { fakeAccount, fakePeople } from "../../../src/backend/fake";
+import { fakeAccount, fakePeople, fakeRemoteSignerStatus } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
@@ -29,11 +29,21 @@ const count = Number(params.get("accounts") ?? 3);
 backend.setAccounts(
   fakePeople.slice(0, count).map((person, index) => ({
     ...fakeAccount(person.accountIdHex, person.npub, names[index] ?? null),
-    localSigning: !(params.has("readonly") && index === 0),
+    localSigning: !((params.has("readonly") || params.has("signer")) && index === 0),
+    externalSigning: params.has("signer") && index === 0,
     // The start signed it out: its key is not on this device.
     ...(params.has("keymissing") && index === count - 1 ? { signedOut: true, running: false, keyMissing: true } : {}),
   })),
 );
+
+// ?signer=unreachable: a remote signer holds the first one's key, and is in that state.
+const signer = params.get("signer");
+const first = fakePeople[0];
+if (signer && first) {
+  const page = { url: "https://signer.example/check?token=t", host: "signer.example", requestId: "r1" };
+  backend.setRemoteSignerUser(first.accountIdHex);
+  backend.setRemoteSignerStatus(first.accountIdHex, fakeRemoteSignerStatus(signer as RemoteSignerHealth, page));
+}
 
 const unread: AccountAttentionState[] = [
   { type: "ready", unreadCount: 0, unreadMentionCount: 0, unreadConversations: 0, attentionOnlyConversations: 0, hasUnread: false, badgeCount: 0 },

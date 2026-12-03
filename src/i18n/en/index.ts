@@ -29,6 +29,7 @@ import { people } from "./people";
 import { polls } from "./polls";
 import { profile } from "./profile";
 import { relaySetup } from "./relaySetup";
+import { remoteSigner } from "./remoteSigner";
 import { runtimeError } from "./runtimeError";
 import { safety } from "./safety";
 import { search } from "./search";
@@ -71,6 +72,7 @@ export const en = {
   polls,
   profile,
   relaySetup,
+  remoteSigner,
   runtimeError,
   safety,
   search,

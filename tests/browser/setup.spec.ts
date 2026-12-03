@@ -47,7 +47,7 @@ test("the key: empty, wrong, right, shown, and its order with the keyboard", asy
   await expect(page.getByTestId("key")).toHaveAttribute("type", "password");
   await shot(page, "key-valid", testInfo);
   await page.getByTestId("onboarding-back").focus();
-  for (const id of ["key", "key-reveal", "key-clear", "key-file", "submit-key"]) {
+  for (const id of ["key", "key-reveal", "key-clear", "key-file", "use-remote-signer", "submit-key"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
