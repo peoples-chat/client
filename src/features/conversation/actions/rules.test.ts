@@ -19,7 +19,7 @@ import {
   combinedText,
   copyText,
   deleteCapability,
-  deleteCopy,
+  deleteRows,
   editedText,
   exactTime,
   expiryText,
@@ -148,24 +148,25 @@ describe("deleting", () => {
     expect(deleteCapability(record(), { ...left, isAdmin: true })).toEqual({ forMe: true, forEveryone: false });
   });
 
-  it("says what it means", () => {
-    expect(deleteCopy({ forMe: true, forEveryone: true }, true)).toBe("chooseScope");
-    expect(deleteCopy({ forMe: true, forEveryone: false }, false)).toBe("localOnly");
-    expect(deleteCopy({ forMe: true, forEveryone: true }, false)).toBe("moderation");
+  it("offers both ways as rows, or one Delete for this device (5.2.20)", () => {
+    expect(deleteRows({ forMe: true, forEveryone: true })).toBe("both");
+    expect(deleteRows({ forMe: true, forEveryone: false })).toBe("thisDevice");
+    expect(deleteRows(deleteCapability(record(), { ...viewer, isAdmin: true }))).toBe("both");
+    expect(deleteRows(deleteCapability(record(), viewer))).toBe("thisDevice");
   });
 });
 
 describe("the menu", () => {
-  it("has what can be done, in White Noise's order", () => {
-    expect(availableActions(own({ edit: edited }), viewer)).toEqual(["reply", "edit", "history", "copy", "select", "info", "delete"]);
+  it("has what can be done, in the design's order", () => {
+    expect(availableActions(own({ edit: edited }), viewer)).toEqual(["reply", "copy", "edit", "select", "info", "delete"]);
     expect(availableActions(record(), viewer)).toEqual(["reply", "copy", "select", "info", "delete"]);
     expect(availableActions(record(), { ...viewer, canSend: false })).toEqual(["copy", "select", "info", "delete"]);
     expect(availableActions(record({ plaintext: " " }), viewer)).toEqual(["reply", "select", "info", "delete"]);
     expect(availableActions(own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null }), viewer)[0]).toBe("retry");
   });
 
-  it("offers the history only of a message with an accepted edit", () => {
-    expect(availableActions(record({ edit: { ...edited, editCount: 0 } }), viewer)).not.toContain("history");
+  it("leaves the edit history to the Edited label", () => {
+    expect(availableActions(own({ edit: edited }), viewer)).not.toContain("history");
   });
 
   it("is there for bubbles MDK knows", () => {
@@ -238,11 +239,13 @@ describe("moments", () => {
     expect(exactTime(1, "en-US")).not.toBe("");
   });
 
-  it("say in words when a message disappears, and exactly beyond a day", () => {
+  it("say in words when a message disappears, also beyond a day", () => {
     expect(expiry(now + 45)).toBe("in 45 seconds");
     expect(expiry(now + 300)).toBe("in 5 minutes");
     expect(expiry(now + 7200)).toBe("in 2 hours");
-    expect(expiry(now + 172_800)).toBe(exactTime(now + 172_800, "en-US"));
+    expect(expiry(now + 86_399)).toBe("in 23 hours");
+    expect(expiry(now + 172_800)).toBe("in 2 days");
+    expect(expiry(now + 6 * 86_400 + 3600)).toBe("in 6 days");
     expect(expiry(now)).toBe("Expired");
     expect(expiry(null)).toBeNull();
     expect(expiry(now + 1, 0)).toBeNull();
@@ -298,15 +301,20 @@ describe("quick reactions", () => {
     return { getItem: (key: string) => all.get(key) ?? null, setItem: (key: string, value: string) => void all.set(key, value) };
   }
 
+  it("are the design's six at first", () => {
+    expect(defaultReactions).toEqual(["❤️", "👍", "😂", "😮", "😢", "🙏"]);
+    expect(quickReactions(storage())).toEqual(["❤️", "👍", "😂", "😮", "😢", "🙏"]);
+  });
+
   it("are six, different ones, filled with the usual ones", () => {
-    expect(normalized(["🔥", "🔥", "\u{202E}", "👍"])).toEqual(["🔥", "👍", "❤️", "🤘", "😂", "🦫"]);
-    expect(normalized([])).toEqual(["❤️", "🤘", "🔥", "😂", "🦫", "🚀"]);
+    expect(normalized(["🔥", "🔥", "\u{202E}", "👍"])).toEqual(["🔥", "👍", "❤️", "😂", "😮", "😢"]);
+    expect(normalized([])).toEqual(defaultReactions);
     expect(normalized(["❤", "❤️"]).filter((emoji) => emoji.startsWith("❤"))).toHaveLength(1);
     expect(quickReactions(storage())).toEqual(defaultReactions);
   });
 
   it("are the latest, or those the user chose", () => {
-    expect(quickReactions(storage({ [recentKey]: ["🔥"] }))).toEqual(["🔥", "❤️", "🤘", "😂", "🦫", "🚀"]);
+    expect(quickReactions(storage({ [recentKey]: ["🔥"] }))).toEqual(["🔥", "❤️", "👍", "😂", "😮", "😢"]);
     const chosen = ["🚀", "✅", "🎉", "👀", "🙏", "💯"];
     expect(quickReactions(storage({ [quickKey]: chosen, [recentKey]: ["🔥"] }))).toEqual(chosen);
   });

@@ -6,7 +6,8 @@ import { deviceStorage } from "../../../app/session";
 import { reactionEmoji } from "../messages/sanitize";
 
 export const quickLimit = 6;
-export const defaultReactions = ["❤️", "🤘", "🔥", "😂", "🦫", "🚀"];
+/** The design's six (m-message-actions), as Brian decided on 2026-12-02 (#988); White Noise has ❤️ 🤘 🔥 😂 🦫 🚀. */
+export const defaultReactions = ["❤️", "👍", "😂", "😮", "😢", "🙏"];
 /** The user's own six. The emoji picker (#239) is where they are chosen. */
 export const quickKey = "reactions.quick";
 export const recentKey = "reactions.recent";

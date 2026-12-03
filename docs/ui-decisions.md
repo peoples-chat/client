@@ -73,9 +73,9 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 63 | Composer | Long text and reply bar | Field grows to half the window | 224 |
 | 64 | Composer | Return key and focus | New line only with on-screen keyboard; no focus on open | 224 |
 | 65 | Conversation | Answering an invitation | WN's sentence, Decline / Accept | 231 |
-| 66 | Messages | Menu order, no Forward | WN's order | 226 |
-| 67 | Messages | Default reactions | WN's ❤️ 🤘 🔥 😂 🦫 🚀 | 226 |
-| 68 | Messages | Message info | WN's sheet "Message info" | 226 |
+| 66 | Messages | Menu order, no Forward | Design's order (decided) | 226, 988 |
+| 67 | Messages | Default reactions | Design's ❤️ 👍 😂 😮 😢 🙏 (decided) | 226, 988 |
+| 68 | Messages | Message info | Sheet "Message info" with the design's facts (decided) | 226, 988 |
 | 69 | Messages | Selection, history, reactors | Own derived screens | 226 |
 | 70 | Groups | New group: steps, description, chips | WN's fields; both back and close | 231 |
 | 71 | Groups | Disappearing-message timer | WN's list (to 30 days), Cancel/Save | 231, 232 |
@@ -607,25 +607,28 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 8. Message actions
 
 ### 66. Menu order, and no Forward
-- **Built:** White Noise's order (Reply, Edit, history, Copy, Select, Info, Delete), without Forward.
-- **White Noise:** as built (`MessageActionsMenu.swift`).
-- **Design:** Reply, Forward, Copy, Edit, Info, Delete (`m-message-actions`).
-- **Question for Brian:** keep the order? Forward is left out because `docs/plan.md` leaves it out of this version.
-- **Where:** #226, `menu-own-*`.
+- **Built:** the design's order (#988): Reply, Copy, Edit, Select, Info, then Report and Block, then Delete. The edit history opens
+  from the "Edited" label only. Forward waits for #915; Block leaves the menu once a chat of two has its details (#982).
+- **White Noise:** Reply, Edit, View edit history, Copy, Select, Info, Delete (`MessageActionsMenu.swift`).
+- **Design:** Reply, Forward, Copy, Edit, Info, Delete (`m-message-actions`); 5.2.18 adds Select and Report.
+- **Decided:** the design (Brian, 2026-12-02).
+- **Where:** #226, #988, `menu-own-*`.
 
 ### 67. Default reactions
-- **Built:** White Noise's ❤️ 🤘 🔥 😂 🦫 🚀.
-- **White Noise:** as built (`AppState.swift:361`).
-- **Design:** ❤️ 👍 😂 😮 😢 🙏.
-- **Question for Brian:** White Noise's set (🦫 is close to its mascot) or the design's? The worker flagged this one for you.
-- **Where:** #226, `menu-own-*`.
+- **Built:** the design's ❤️ 👍 😂 😮 😢 🙏 (#988).
+- **White Noise:** ❤️ 🤘 🔥 😂 🦫 🚀 (`AppState.swift:361`).
+- **Design:** as built.
+- **Decided:** the design (Brian, 2026-12-02).
+- **Where:** #226, #988, `menu-own-*`.
 
 ### 68. Message info
-- **Built:** a sheet titled "Message info", with White Noise's facts (sender, status, sent, received, expires) in the design's rows and its bubble.
-- **White Noise:** a sheet "Message info".
-- **Design:** a page "Message details" with Delivered, Read by, Route, relays (`m-message-details`).
-- **Question for Brian:** keep?
-- **Where:** #226, `info-*`.
+- **Built:** a sheet "Message info" as 5.2.19 revises the design (#988): the bubble, Sent, Received, "Disappears" with "in 6 days",
+  and "End-to-end encrypted / Only people in this chat can read it." What is not known is left out. Delete is a sheet of rows
+  (5.2.20).
+- **White Noise:** a sheet "Message info" with sender, short npub, status, sent, received and expires, "Unknown" where not known.
+- **Design:** a page "Message details" with Delivered, Read by, Route, relays (`m-message-details`), revised in 5.2.19.
+- **Decided:** the design (Brian, 2026-12-02).
+- **Where:** #226, #988, `info-*`.
 
 ### 69. Selection, edit history, who reacted
 - **Built:** screens made from the design's parts. Selection closes from the selection bar, not the header. An unsent message's Delete opens "Message not sent", which discards it.

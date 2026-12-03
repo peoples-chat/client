@@ -122,7 +122,7 @@ describe("the emoji picker", () => {
     within_(backend, <EmojiPicker showsSearch onPick={onPick} />);
     expect(screen.getByRole("status")).toBeTruthy();
     // The usual reactions are recently used before anything was picked, and in their group too.
-    expect(await screen.findAllByRole("button", { name: "rocket" })).toHaveLength(2);
+    expect(await screen.findAllByRole("button", { name: "red heart" })).toHaveLength(2);
     fireEvent.click(await screen.findByRole("button", { name: "grinning face" }));
     expect(onPick).toHaveBeenCalledWith("😀");
     expect(JSON.parse(localStorage.getItem(recentsKey) ?? "[]")[0]).toBe("😀");
@@ -144,9 +144,9 @@ describe("the emoji picker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change quick reaction 2" }));
     fireEvent.click((await screen.findAllByRole("button", { name: "red heart" }))[0] as HTMLElement);
     // The heart was first: the two change places.
-    expect(screen.getAllByTestId("quick-slot").map((slot) => slot.textContent)).toEqual(["🤘", "❤️", "🔥", "😂", "🦫", "🚀"]);
+    expect(screen.getAllByTestId("quick-slot").map((slot) => slot.textContent)).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
     fireEvent.click(screen.getByTestId("quick-done"));
-    expect(JSON.parse(localStorage.getItem(quickKey) ?? "[]")).toEqual(["🤘", "❤️", "🔥", "😂", "🦫", "🚀"]);
+    expect(JSON.parse(localStorage.getItem(quickKey) ?? "[]")).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
   });
 });
 

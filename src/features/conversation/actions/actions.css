@@ -201,10 +201,6 @@
 }
 
 /* Dialogs and sheets */
-.action-dialog {
-  padding: 0 22px 8px;
-}
-
 .action-sheet-foot {
   padding: 8px var(--gutter-row) 4px;
   display: flex;
@@ -309,10 +305,6 @@
   color: var(--color-text-muted);
   font-size: var(--text-secondary);
   text-align: end;
-}
-
-.action-fact .action-fact-danger {
-  color: var(--color-danger-text);
 }
 
 .action-reactions-wait {

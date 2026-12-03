@@ -89,8 +89,8 @@ describe("recently used", () => {
 describe("quick reactions", () => {
   it("replaces a slot, or swaps with the one that has the emoji already", () => {
     expect(replacingQuick(defaultReactions, 0, "😀")).toEqual(["😀", ...defaultReactions.slice(1)]);
-    expect(replacingQuick(defaultReactions, 0, "🚀")).toEqual(["🚀", "🤘", "🔥", "😂", "🦫", "❤️"]);
-    expect(replacingQuick(defaultReactions, 1, "❤")).toEqual(["🤘", "❤️", "🔥", "😂", "🦫", "🚀"]);
+    expect(replacingQuick(defaultReactions, 0, "🙏")).toEqual(["🙏", "👍", "😂", "😮", "😢", "❤️"]);
+    expect(replacingQuick(defaultReactions, 1, "❤")).toEqual(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
     expect(replacingQuick(defaultReactions, 9, "😀")).toEqual(defaultReactions);
     expect(replacingQuick(defaultReactions, 0, "  ")).toEqual(defaultReactions);
   });

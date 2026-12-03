@@ -4,15 +4,14 @@
 // What the actions open, and what stands in the composer's place.
 import { type ReactNode, useEffect, useRef } from "react";
 import { useT } from "../../../i18n";
-import { Button, ConfirmDialog, Dialog, IconButton, Spinner } from "../../../ui";
+import { ConfirmDialog, IconButton, ListRow, Sheet, Spinner } from "../../../ui";
 import { Composer, FailedSendDialog } from "../composer/Composer";
-import { isMine } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
 import "./actions.css";
 import { EditHistorySheet } from "./EditHistorySheet";
 import { InfoSheet } from "./InfoSheet";
 import { ReactionsSheet } from "./ReactionsSheet";
-import { deleteCopy } from "./rules";
+import { deleteRows } from "./rules";
 import type { Acting } from "./useActing";
 
 export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderMessage: (row: TimelineRow) => ReactNode }) {
@@ -53,7 +52,7 @@ export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderM
 
 function DeleteDialog({ acting, messageIdHex, onClose }: { acting: Acting; messageIdHex: string; onClose: () => void }) {
   const t = useT();
-  const { model, viewer } = acting;
+  const { model } = acting;
   const row = acting.open.state.window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.timeline;
   const capability = row && model.capability(row);
   const gone = !capability || !(capability.forMe || capability.forEveryone);
@@ -62,48 +61,39 @@ function DeleteDialog({ acting, messageIdHex, onClose }: { acting: Acting; messa
     if (gone) onClose();
   }, [gone, onClose]);
   if (!row || gone) return null;
-  const copy = {
-    chooseScope: "messageActions.delete-choose-scope",
-    localOnly: "messageActions.delete-local-only",
-    moderation: "messageActions.delete-moderation",
-  } as const;
+  const forMe = () => {
+    onClose();
+    model.deleteForMe(messageIdHex);
+  };
+  // Rows and no paragraph, as 5.2.20 draws it; with one way only, one Delete that says where.
   return (
-    <Dialog title={t("messageActions.delete-title")} onClose={onClose} data-testid="delete-message">
-      <div className="action-dialog">
-        <p className="ui-alert-message">{t(copy[deleteCopy(capability, isMine(row, viewer.ownAccountIdHex))])}</p>
-        <div className="ui-alert-actions">
-          {capability.forMe && (
-            <Button
-              size="standard"
-              emphasis="danger"
-              data-testid="delete-for-me"
-              onClick={() => {
-                onClose();
-                model.deleteForMe(messageIdHex);
-              }}
-            >
-              {t("messageActions.delete-for-me")}
-            </Button>
-          )}
-          {capability.forEveryone && (
-            <Button
-              size="standard"
-              emphasis="danger"
-              data-testid="delete-for-everyone"
-              onClick={() => {
-                onClose();
-                void model.deleteForEveryone(messageIdHex);
-              }}
-            >
-              {t("messageActions.delete-for-everyone")}
-            </Button>
-          )}
-          <Button size="standard" emphasis="secondary" data-autofocus data-testid="delete-cancel" onClick={onClose}>
-            {t("ui.cancel")}
-          </Button>
-        </div>
-      </div>
-    </Dialog>
+    <Sheet title={t("messageActions.delete-title")} onClose={onClose} data-testid="delete-message">
+      {deleteRows(capability) === "both" ? (
+        <>
+          <ListRow
+            icon="trash"
+            danger
+            label={t("messageActions.delete-for-everyone")}
+            data-testid="delete-for-everyone"
+            onClick={() => {
+              onClose();
+              void model.deleteForEveryone(messageIdHex);
+            }}
+          />
+          <ListRow icon="trash" danger label={t("messageActions.delete-for-me")} data-testid="delete-for-me" onClick={forMe} />
+        </>
+      ) : (
+        <ListRow
+          icon="trash"
+          danger
+          label={t("messageActions.delete")}
+          subtitle={t("messageActions.delete-this-device")}
+          data-testid="delete-for-me"
+          onClick={forMe}
+        />
+      )}
+      <ListRow label={t("ui.cancel")} data-testid="delete-cancel" onClick={onClose} />
+    </Sheet>
   );
 }
 

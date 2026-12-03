@@ -88,12 +88,11 @@ export function deleteCapability(row: TimelineMessageRecord, viewer: Viewer, isH
   return { forMe: true, forEveryone: viewer.canSend && allowed };
 }
 
-export type DeleteCopy = "chooseScope" | "localOnly" | "moderation";
-
-export function deleteCopy({ forEveryone }: DeleteCapability, mine: boolean): DeleteCopy {
-  if (!forEveryone) return "localOnly";
-  return mine ? "chooseScope" : "moderation";
-}
+/**
+ * The rows of the delete sheet (5.2.20): both ways, or one Delete that removes it from this device only. White Noise words the
+ * same three cases as paragraphs (MessageDeletePresentation); the design has none.
+ */
+export const deleteRows = ({ forEveryone }: DeleteCapability): "both" | "thisDevice" => (forEveryone ? "both" : "thisDevice");
 
 // Copying
 
@@ -126,18 +125,21 @@ export const combinedText = (texts: readonly string[]) => texts.filter((text) =>
 
 // The menu
 
-export type ActionId = "retry" | "reply" | "edit" | "history" | "copy" | "select" | "info" | "delete";
+export type ActionId = "retry" | "reply" | "copy" | "edit" | "select" | "info" | "delete";
 
-/** In the order of the menu. Other features' actions come after `history`, and before `delete`. */
+/**
+ * In the order of the menu: the design's (m-message-actions, 5.2.18), as Brian decided on 2026-12-02 (#988). The edit history
+ * opens from the "Edited" label, not from here. Other features' actions come after `reply` (threads, votes) and before
+ * `delete` (report, block).
+ */
 export function availableActions(row: TimelineMessageRecord, viewer: Viewer): ActionId[] {
   const failed = isFailed(row, viewer.ownAccountIdHex);
   const { forMe, forEveryone } = deleteCapability(row, viewer);
   const all: [ActionId, boolean][] = [
     ["retry", failed],
     ["reply", canReply(row, viewer)],
-    ["edit", canEdit(row, viewer)],
-    ["history", row.edit !== null && row.edit.editCount > 0],
     ["copy", canCopy(row)],
+    ["edit", canEdit(row, viewer)],
     ["select", true],
     ["info", true],
     ["delete", forMe || forEveryone],
@@ -195,7 +197,10 @@ export const exactTime = (seconds: number, locale: string) => format(seconds, lo
 
 const day = 24 * 60 * 60;
 
-/** In words when it is near, exactly beyond a day. Null when the message does not disappear. */
+/**
+ * When it disappears, as "in 5 minutes" or "in 6 days": the design's "Disappears in…" (5.2.19). White Noise gives the date beyond a
+ * day. Null when the message does not disappear.
+ */
 export function expiryText(
   { retentionSeconds, retentionExpiresAt }: Pick<TimelineMessageRecord, "retentionSeconds" | "retentionExpiresAt">,
   nowMs: number,
@@ -205,11 +210,11 @@ export function expiryText(
   if (!retentionSeconds || !retentionExpiresAt) return null;
   const left = retentionExpiresAt - Math.floor(nowMs / 1000);
   if (left <= 0) return t("messageActions.expired");
-  if (left > day) return exactTime(retentionExpiresAt, locale);
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
   if (left < 60) return relative.format(left, "second");
   if (left < 60 * 60) return relative.format(Math.floor(left / 60), "minute");
-  return relative.format(Math.floor(left / 3600), "hour");
+  if (left < day) return relative.format(Math.floor(left / 3600), "hour");
+  return relative.format(Math.floor(left / day), "day");
 }
 
 export const shortKey = (npub: string) => (npub.length > 20 ? `${npub.slice(0, 12)}…${npub.slice(-6)}` : npub);

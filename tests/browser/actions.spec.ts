@@ -79,7 +79,7 @@ test("the menu of an own message and of another's", async ({ page }, testInfo) =
   await open(page, "&picker");
   await write(page);
   await openMenu(page, row(page, "Yes, around three."));
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Edit", "Copy", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Copy", "Edit", "Select", "Info", "Delete"]);
   await expect(menu(page).getByRole("button", { name: /^React with/ })).toHaveCount(6);
   await inside(page, menu(page).getByRole("menu"));
   await inside(page, menu(page).getByRole("group", { name: "Reactions" }));
@@ -255,7 +255,11 @@ test("the edit history, its pages and its errors", async ({ page }, testInfo) =>
     await expect(page.getByTestId("composer-edit")).toBeHidden();
   }
   await page.evaluate(() => window.fake.fail("messageEditHistory", { code: "AccountWorkerBusy" }));
-  await choose(page, rows(page).last(), "history");
+  // The menu has no history (#988): the word in the bubble opens it.
+  await openMenu(page, rows(page).last());
+  await expect(menu(page).getByRole("menuitem")).not.toContainText(["View edit history"]);
+  await page.keyboard.press("Escape");
+  await rows(page).last().getByTestId("edited").click();
   const sheet = page.getByTestId("edit-history");
   await expect(sheet.getByText("Couldn’t load edit history")).toBeVisible();
   await shot(page, "history-failed", testInfo);
@@ -294,9 +298,9 @@ test("a message is deleted for the user only, and stays so", async ({ page }, te
   await write(page);
   await choose(page, row(page, "Are you coming?"), "delete");
   const dialog = page.getByRole("dialog", { name: "Delete message?" });
-  await expect(dialog).toContainText("This message can only be removed from this device.");
+  await expect(dialog.getByTestId("delete-for-me")).toHaveText("DeleteThis removes it from this device only.");
   await expect(dialog.getByTestId("delete-for-everyone")).toBeHidden();
-  await expect(dialog.getByTestId("delete-cancel")).toBeFocused();
+  await expect(dialog.getByTestId("delete-cancel")).toBeVisible();
   await shot(page, "delete-for-me", testInfo);
   await dialog.getByTestId("delete-for-me").click();
   await expect(row(page, "Are you coming?")).toHaveCount(0);
@@ -309,7 +313,11 @@ test("an own message is deleted for everyone, and stays when that fails", async 
   await write(page);
   await page.evaluate(() => window.fake.fail("deleteMessage", { code: "AccountWorkerBusy" }));
   await choose(page, row(page, "Yes, around three."), "delete");
-  await expect(page.getByText("Choose whether to remove this message only from this device or for everyone.")).toBeVisible();
+  await expect(page.getByTestId("delete-message").locator("button.ui-row")).toHaveText([
+    "Delete for everyone",
+    "Delete for me",
+    "Cancel",
+  ]);
   await shot(page, "delete-own", testInfo);
   await page.getByTestId("delete-for-everyone").click();
   await expect(page.getByText("Couldn't delete message")).toBeVisible();
@@ -326,9 +334,7 @@ test("an admin deletes another's message in a group", async ({ page }, testInfo)
   await open(page, "", "Neighbours");
   await write(page);
   await choose(page, row(page, "Are you coming?"), "delete");
-  await expect(
-    page.getByText("As a group admin, you can remove this message for everyone. Older clients may retain this message."),
-  ).toBeVisible();
+  await expect(page.getByTestId("delete-for-me")).toBeVisible();
   await shot(page, "delete-admin", testInfo);
   await page.getByTestId("delete-for-everyone").click();
   await expect(page.getByText("This message was deleted by an admin.")).toBeVisible();
@@ -345,7 +351,7 @@ test("reactions, and everybody who reacted", async ({ page }, testInfo) => {
   await openMenu(page, message);
   await expect(menu(page).getByRole("button", { name: "React with ❤️" })).toHaveAttribute("aria-pressed", "true");
   await shot(page, "menu-reacted", testInfo);
-  await menu(page).getByRole("button", { name: "React with 🚀" }).click();
+  await menu(page).getByRole("button", { name: "React with 🙏" }).click();
   await expect(message.getByTestId("reaction")).toHaveCount(2);
   // Taking one back would take both back.
   await message.getByTestId("reaction").first().click();
@@ -455,10 +461,11 @@ test("what is known of a message", async ({ page }, testInfo) => {
   await write(page);
   await choose(page, row(page, "Yes, around three."), "info");
   const sheet = page.getByRole("dialog", { name: "Message info" });
-  await expect(sheet.getByTestId("info-sender")).toContainText("You");
-  await expect(sheet.getByTestId("info-sender")).not.toContainText("npub1");
-  await expect(sheet.getByTestId("info-fact")).toHaveCount(3);
-  await expect(sheet.getByTestId("info-fact").first()).toContainText("StatusSent");
+  await expect(sheet.getByTestId("info-sent")).toContainText(/^Sent.*2026/);
+  await expect(sheet.getByTestId("info-received")).toContainText(/^Received/);
+  await expect(sheet.getByTestId("info-disappears")).toHaveCount(0);
+  await expect(sheet.getByTestId("info-encrypted")).toHaveText("End-to-end encryptedOnly people in this chat can read it.");
+  await expect(sheet).not.toContainText("npub1");
   await fits(page);
   await shot(page, "info", testInfo);
   await page.keyboard.press("Escape");
@@ -480,9 +487,10 @@ test("what is known of a message", async ({ page }, testInfo) => {
     });
   });
   await choose(page, row(page, "Gone soon"), "info");
-  await expect(sheet.getByTestId("info-fact").first()).toContainText("Not delivered");
-  await expect(sheet.getByTestId("info-fact").nth(2)).toContainText("Unknown");
-  await expect(sheet.getByTestId("info-fact").last()).toContainText("in 5 minutes");
+  // What is not known is left out.
+  await expect(sheet.getByTestId("info-received")).toHaveCount(0);
+  await expect(sheet).not.toContainText("Unknown");
+  await expect(sheet.getByTestId("info-disappears")).toHaveText("Disappearsin 5 minutes");
   await shot(page, "info-expires", testInfo);
 });
 
@@ -594,8 +602,7 @@ test("a chat that was left has only what needs no sending", async ({ page }, tes
   const own = page.locator(".action-row-own");
   await choose(page, own.last(), "delete");
   const dialog = page.getByRole("dialog", { name: "Delete message?" });
-  await expect(dialog).toContainText("This message can only be removed from this device.");
-  await expect(dialog.getByTestId("delete-for-me")).toBeVisible();
+  await expect(dialog.getByTestId("delete-for-me")).toContainText("This removes it from this device only.");
   await expect(dialog.getByTestId("delete-for-everyone")).toHaveCount(0);
   await shot(page, "delete-left", testInfo);
   await dialog.getByTestId("delete-cancel").click();

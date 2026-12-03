@@ -128,7 +128,7 @@ test("the people to mention, by name", async ({ page }, testInfo) => {
   await shot(page, "mentions", testInfo);
 });
 
-test("Message info names the sender without a key (1.5.8)", async ({ page }, testInfo) => {
+test("Message info shows no key (1.5.8)", async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date("2026-03-02T09:30:00Z"));
   await page.goto(`/tests/browser/actions/index.html?chat=${encodeURIComponent("Book club")}`);
   await page.getByTestId("open-chat").click();
@@ -146,8 +146,9 @@ test("Message info names the sender without a key (1.5.8)", async ({ page }, tes
   await message.getByTestId("bubble").click({ button: "right" });
   await page.getByTestId("action-info").click();
   const sheet = page.getByRole("dialog", { name: "Message info" });
-  await expect(sheet.getByTestId("info-sender")).toBeVisible();
-  await expect(sheet.getByTestId("info-sender")).not.toContainText("npub1");
+  // #988 (5.2.19): the bubble says who sent it; no key anywhere.
+  await expect(sheet.getByTestId("info-sent")).toBeVisible();
+  await expect(sheet).not.toContainText("npub1");
   await fits(page);
   await shot(page, "message-info", testInfo);
 });

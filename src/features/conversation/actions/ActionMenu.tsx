@@ -20,7 +20,6 @@ const icons: Record<ActionId, IconName> = {
   retry: "arrow-up",
   reply: "reply",
   edit: "pencil",
-  history: "clock",
   copy: "copy",
   select: "tick",
   info: "info",
@@ -31,7 +30,6 @@ const labels = {
   retry: "messageActions.retry",
   reply: "messageActions.reply",
   edit: "messageActions.edit",
-  history: "messageActions.view-history",
   copy: "messageActions.copy",
   select: "messageActions.select",
   info: "messageActions.info",
@@ -93,11 +91,11 @@ export function ActionMenu({
     onSelect: () => acting.act(id, row),
   });
   const actions = availableActions(timeline, viewer);
-  const afterHistory = actions.findIndex((id) => id === "copy" || id === "select");
+  const afterReply = actions.findIndex((id) => id !== "retry" && id !== "reply");
   const items = [
-    ...actions.slice(0, afterHistory).map(toItem),
+    ...actions.slice(0, afterReply).map(toItem),
     ...more("middle"),
-    ...actions.slice(afterHistory).filter((id) => id !== "delete").map(toItem),
+    ...actions.slice(afterReply).filter((id) => id !== "delete").map(toItem),
     ...more("end"),
     ...actions.filter((id) => id === "delete").map(toItem),
   ];

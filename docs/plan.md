@@ -331,7 +331,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #931 #953; not now
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
   <br>frontend, S; needs nothing; not now
-- [ ] **#988** Message menu, reactions and message info
+- [x] **#988** Message menu, reactions and message info
   <br>frontend, S; needs nothing; priority 29
 - [ ] **#989** Media viewer bar
   <br>frontend, S; needs nothing; priority 28

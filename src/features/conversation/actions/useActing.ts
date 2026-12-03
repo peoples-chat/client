@@ -174,9 +174,6 @@ export function useActing(options: ActingOptions): Acting {
       case "edit":
         editing.begin(timeline);
         break;
-      case "history":
-        showSheet({ type: "history", messageIdHex, editCount: timeline.edit?.editCount ?? 0 });
-        break;
       case "copy":
         void copyToClipboard(textOf(timeline));
         break;

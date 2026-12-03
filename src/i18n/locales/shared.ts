@@ -47,7 +47,6 @@ export const shared: Shared = {
   "media.via-giphy": ["fr","pt"],
   "media.via-giphy-by": ["fr","pt"],
   "messageActions.info": ["de","it"],
-  "messageActions.status": ["de","pt"],
   "messageActions.version": ["de","fr"],
   "messages.image": ["fr"],
   "messages.link-idn": ["es","fi","fr","it","pt","ru","tr"],
