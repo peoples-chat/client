@@ -160,9 +160,9 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
 - [ ] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
-  <br>frontend, S; needs nothing; priority 33
+  <br>frontend, S; needs nothing; priority 38
 - [x] **#1022** Make the flaky browser tests steady
-  <br>frontend, S; needs nothing; priority 20
+  <br>frontend, S; needs nothing
 
 ## Device linking
 
@@ -171,11 +171,11 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#1017** Linking flow A: new device shows the code, old device scans
   <br>rust-core, M; needs #1016; priority 20
 - [ ] **#1018** Linking flow B: old device shows the code, new device scans
-  <br>rust-core, M; needs #1016 #1017; priority 21
+  <br>rust-core, M; needs #1016 #1017; priority 20
 - [ ] **#1019** Linking screens on phone and computer, with import-the-key
-  <br>frontend, M; needs #1017 #1018; priority 22
+  <br>frontend, M; needs #1017 #1018; priority 21
 - [ ] **#1020** Linking end to end: two apps over a local relay
-  <br>infra, S; needs #1019; priority 23
+  <br>infra, S; needs #1019; priority 22
 
 ## Migration follow-ups
 
@@ -188,7 +188,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913
 - [ ] **#915** Forward messages
-  <br>frontend, M; needs nothing; priority 32
+  <br>frontend, M; needs nothing; priority 37
 - [x] **#916** Link preview cards and Nostr cards
   <br>frontend, M; needs nothing
 - [x] **#917** Threads
@@ -204,23 +204,23 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#1023** Guardian recovery (placeholder)
   <br>rust-core, M; needs nothing; not now
 - [ ] **#1025** Radio: spike: the radio format on MDK v0.19.0
-  <br>rust-core, M; needs #1024; priority 40
+  <br>rust-core, M; needs nothing; priority 24
 - [ ] **#1026** Radio: radio transport, mock mesh and fake radio
-  <br>rust-core, M; needs #1025; priority 41
+  <br>rust-core, M; needs #1025; priority 25
 - [ ] **#1027** Radio: packet format, radio store and inbox
-  <br>rust-core, M; needs #1026; priority 42
+  <br>rust-core, M; needs #1026; priority 26
 - [ ] **#1028** Radio: radio records in the direct chat's state
-  <br>rust-core, M; needs #1027; priority 43
+  <br>rust-core, M; needs #1027; priority 27
 - [ ] **#1029** Radio: reach, path choice, airtime and confirmation
-  <br>rust-core, M; needs #1028; priority 44
+  <br>rust-core, M; needs #1028; priority 28
 - [ ] **#1030** Radio: radio messages in the timeline
-  <br>rust-core, M; needs #1029; priority 45
+  <br>rust-core, M; needs #1029; priority 29
 - [ ] **#1031** Radio: pair a radio over USB, and the Radio settings page
-  <br>frontend, M; needs #1030; priority 46
+  <br>frontend, M; needs #1030; priority 30
 - [ ] **#1032** Radio: chat list and chat on radio
-  <br>frontend, M; needs #1031; priority 47
+  <br>frontend, M; needs #1031; priority 31
 - [ ] **#1033** Radio: lab run on real radios
-  <br>rust-core, M; needs #1032; priority 48
+  <br>rust-core, M; needs #1032; priority 32
 
 ## Review findings
 
@@ -314,7 +314,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#978** Archived as a row, no Left filter
   <br>frontend, M; needs nothing; priority 27
 - [x] **#979** Delete chat and Leave group from the chat list
-  <br>frontend, M; needs nothing; priority 26
+  <br>frontend, M; needs nothing
 - [ ] **#980** Message requests as drawn
   <br>frontend, M; needs nothing; priority 25
 - [x] **#981** People by name, not by key
@@ -324,37 +324,37 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#983** Timer and shared media for a chat of two
   <br>frontend, S; needs #982; not now
 - [ ] **#984** Group details in the design's shape
-  <br>frontend, M; needs #924 #963 #972; priority 37
+  <br>frontend, M; needs #924 #963 #972; priority 42
 - [ ] **#985** Member sheet
-  <br>frontend, S; needs #984; priority 38
+  <br>frontend, S; needs #984; priority 43
 - [ ] **#986** Disappearing-message picker and media library as drawn
   <br>frontend, M; needs #931 #953; not now
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
   <br>frontend, S; needs nothing; not now
 - [x] **#988** Message menu, reactions and message info
-  <br>frontend, S; needs nothing; priority 29
+  <br>frontend, S; needs nothing
 - [ ] **#989** Media viewer bar
-  <br>frontend, S; needs nothing; priority 28
+  <br>frontend, S; needs nothing; priority 33
 - [ ] **#990** Conversation header, camera button and timer line
-  <br>frontend, S; needs nothing; priority 28
+  <br>frontend, S; needs nothing; priority 23
 - [x] **#991** New chat and new group layout details
-  <br>frontend, S; needs #981; priority 27
+  <br>frontend, S; needs #981
 - [ ] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing; priority 34
+  <br>frontend, M; needs nothing; priority 39
 - [x] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing
 - [ ] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing; priority 36
+  <br>frontend, S; needs nothing; priority 41
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing
 - [ ] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001; priority 35
+  <br>frontend, S; needs #1001; priority 40
 - [ ] **#1006** Attach sheet as redrawn
-  <br>frontend, S; needs #969; priority 29
+  <br>frontend, S; needs #969; priority 34
 - [ ] **#1007** Share a contact
-  <br>frontend, M; needs #1006; priority 30
+  <br>frontend, M; needs #1006; priority 35
 - [ ] **#1008** Share a location
-  <br>mobile, M; needs #1006; priority 31
+  <br>mobile, M; needs #1006; priority 36
 - [x] **#1010** Sign in on a new device by scanning the key's QR code
   <br>frontend, M; needs #976
 
@@ -423,11 +423,13 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#967** Dev commands on a free port, so agents don't block each other
   <br>infra, S; needs nothing
 - [ ] **#1024** First beta on every platform we can build
-  <br>foreman, M; needs 23 other tasks; priority 39
+  <br>foreman, M; needs 23 other tasks; priority 44
 - [ ] **#1034** Merge noise-migration into main
-  <br>foreman, M; needs #1033; priority 49
+  <br>foreman, M; needs #1036; priority 46
 - [ ] **#1035** One board: merge the old and the new board
-  <br>foreman, S; needs #1034; priority 50
+  <br>foreman, S; needs #1034; priority 47
+- [ ] **#1036** Beta 2 with the radio fallback
+  <br>foreman, S; needs #1024 #1033; priority 45
 
 ## Later, not planned yet
 
