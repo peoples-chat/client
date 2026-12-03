@@ -208,9 +208,9 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#934** No file paths from the web view: attachments, share out, share in
   <br>rust-core, M; needs nothing
 - [x] **#935** Runtime owner hardening
-  <br>rust-core, M; needs nothing; priority 10
+  <br>rust-core, M; needs nothing
 - [x] **#936** Small privacy and correctness fixes in the back end
-  <br>rust-core, M; needs nothing; priority 10
+  <br>rust-core, M; needs nothing
 - [ ] **#937** macOS and iOS bundle keys: microphone, encryption
   <br>infra, S; needs nothing; priority 9
 - [x] **#939** Notification settings reach the notifier
