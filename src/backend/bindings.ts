@@ -225,6 +225,13 @@ export const commands = {
 	/**  Reads and checks the stored picture of an installed emoji, for the web view. Never the network. */
 	readInstalledCustomEmoji: (scopeId: U64Text, coordinate: string, shortcode: string, options?: InvokeOptions) => typedError<InstalledCustomEmojiAsset_Serialize, OpenError>(__TAURI_INVOKE("read_installed_custom_emoji", { scopeId, coordinate, shortcode }, options)),
 	/**
+	 *  Sends attachments of a message of `sourceGroupIdHex` into `destinationGroupIdHex` as one new message, with `caption` under
+	 *  them: the bytes kept on this device, encrypted again for that chat. 1 to 10 attachments, 50 MiB together. One that is not
+	 *  kept here is refused (`invalidMediaReference`), and nothing is sent. `clientToken` is new for each message; MDK refuses a
+	 *  token it took before (`runtime`), and `localSendStatus` answers what that one sent. Answers once MDK stored the message.
+	 */
+	forwardAttachments: (scopeId: U64Text, sourceGroupIdHex: string, attachments: ForwardedAttachment_Deserialize[], destinationGroupIdHex: string, caption: string | null, clientToken: string, options?: InvokeOptions) => typedError<LocalSendAcceptance, OpenError>(__TAURI_INVOKE("forward_attachments", { scopeId, sourceGroupIdHex, attachments, destinationGroupIdHex, caption, clientToken }, options)),
+	/**
 	 *  Asks to leave. An admin may have to step down first (`AdminCannotSelfRemove`). The request outlives the app: when this
 	 *  fails, read the group before another attempt.
 	 */
@@ -3494,6 +3501,36 @@ export type FollowAvailability_Serialize = {
 	freshUntil: number | null,
 	keyPackageEventId: string | null,
 	source: FollowAvailabilitySource,
+};
+
+/**
+ *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
+ *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
+ */
+export type ForwardedAttachment = ForwardedAttachment_Serialize | ForwardedAttachment_Deserialize;
+
+/**
+ *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
+ *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
+ */
+export type ForwardedAttachment_Deserialize = {
+	target: AttachmentLocalTarget,
+	fileName: string,
+	mediaType: string,
+	dim?: string | null,
+	thumbhash?: string | null,
+};
+
+/**
+ *  One attachment of a message in the chat it is forwarded from, with what the new message says of it. Name and type are
+ *  the reference's; its size and its placeholder go along, so that the copy is laid out as the original is.
+ */
+export type ForwardedAttachment_Serialize = {
+	target: AttachmentLocalTarget,
+	fileName: string,
+	mediaType: string,
+	dim: string | null,
+	thumbhash: string | null,
 };
 
 /**  A change of the account's that MDK gave up. Nobody got it, and nothing sends it again. */

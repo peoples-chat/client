@@ -187,7 +187,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913
-- [ ] **#915** Forward messages
+- [x] **#915** Forward messages
   <br>frontend, M; needs nothing; priority 37
 - [x] **#916** Link preview cards and Nostr cards
   <br>frontend, M; needs nothing

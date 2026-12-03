@@ -37,8 +37,8 @@ const message = (row) => <Message {...row} actions={actions} … />;
 
 ## Rules
 
-- Menu: Retry send, Reply, Edit, View edit history, Copy, Select, Info, Delete. A deleted message and one MDK does not know yet
-  have none.
+- Menu: Retry send, Reply, Forward, Edit, View edit history, Copy, Select, Info, Delete. A deleted message and one MDK does not
+  know yet have none. Forward, and "Forward selected messages" in the selection bar, open [forwarding](forward.md).
 - Only own chat messages (kind 9) that are there can be edited. One that may not be published yet is edited by its token.
 - Editing replaces the composer. The draft underneath does not change. Escape ends it; the arrow up in an empty composer begins it.
   When the message is deleted meanwhile, the text stays and saving does nothing.

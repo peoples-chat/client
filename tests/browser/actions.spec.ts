@@ -99,7 +99,7 @@ test("the menu of an own message and of another's", async ({ page }, testInfo) =
   await open(page, "&picker");
   await write(page);
   await openMenu(page, row(page, "Yes, around three."));
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Copy", "Edit", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Forward", "Copy", "Edit", "Select", "Info", "Delete"]);
   await expect(menu(page).getByRole("button", { name: /^React with/ })).toHaveCount(6);
   await inside(page, menu(page).getByRole("menu"));
   await inside(page, menu(page).getByRole("group", { name: "Reactions" }));
@@ -109,7 +109,7 @@ test("the menu of an own message and of another's", async ({ page }, testInfo) =
   await expect(menu(page)).toBeHidden();
 
   await openMenu(page, row(page, "Are you coming?"));
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Copy", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Forward", "Copy", "Select", "Info", "Delete"]);
   await shot(page, "menu-other", testInfo);
   // More reactions are the emoji picker's.
   await menu(page).getByTestId("more-reactions").click();
@@ -647,7 +647,7 @@ test("a message delivered before its Delete is deleted for the user only", async
 test("a chat that was left has only what needs no sending", async ({ page }, testInfo) => {
   await open(page, "", "Running group");
   await openMenu(page, rows(page).first());
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Copy", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Forward", "Copy", "Select", "Info", "Delete"]);
   await expect(menu(page).getByTestId("quick-reaction")).toHaveCount(0);
   await shot(page, "menu-left", testInfo);
   await page.keyboard.press("Escape");

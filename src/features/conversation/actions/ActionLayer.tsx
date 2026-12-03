@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (the sheets and dialogs of a message,
-// messageSelectionBar, messageDeleteSupportingText)
+// messageSelectionBar, messageDeleteSupportingText, the forward sheets)
 // What the actions open, and what stands in the composer's place.
 import { type ReactNode, useEffect, useRef } from "react";
 import { useT } from "../../../i18n";
 import { ConfirmDialog, IconButton, ListRow, Sheet, Spinner } from "../../../ui";
 import { Composer, FailedSendDialog } from "../composer/Composer";
+import { ForwardSheet } from "../forward/ForwardSheet";
 import type { TimelineRow } from "../timeline/Timeline";
 import "./actions.css";
 import { EditHistorySheet } from "./EditHistorySheet";
@@ -37,6 +38,8 @@ export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderM
       return <DeleteDialog acting={acting} messageIdHex={sheet.messageIdHex} onClose={close} />;
     case "deleteSelected":
       return <DeleteSelected acting={acting} onClose={close} />;
+    case "forward":
+      return <ForwardSheet scopeId={options.scopeId} groupIdHex={options.groupIdHex} rows={sheet.rows} onClose={close} />;
     case "emoji":
       return options.emojiPicker?.({
         onPick: (emoji) => {
@@ -154,6 +157,14 @@ function SelectionBar({ acting }: { acting: Acting }) {
         disabled={!acting.canCopySelected || acting.deletingSelected}
         data-testid="selection-copy"
         onClick={acting.copySelected}
+      />
+      <IconButton
+        icon="forward"
+        label={t("forward.forward-selected")}
+        disabled={!acting.canForwardSelected || acting.deletingSelected}
+        popup="dialog"
+        data-testid="selection-forward"
+        onClick={acting.forwardSelected}
       />
       {acting.deletingSelected ? (
         <span className="action-busy">

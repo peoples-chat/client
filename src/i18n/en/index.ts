@@ -11,6 +11,7 @@ import { composer } from "./composer";
 import { desktop } from "./desktop";
 import { devices } from "./devices";
 import { emoji } from "./emoji";
+import { forward } from "./forward";
 import { errors } from "./errors";
 import { folders } from "./folders";
 import { groupDetails } from "./groupDetails";
@@ -55,6 +56,7 @@ export const en = {
   desktop,
   devices,
   emoji,
+  forward,
   errors,
   folders,
   groupDetails,

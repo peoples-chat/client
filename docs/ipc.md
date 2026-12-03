@@ -22,6 +22,7 @@ A new command touches its area's module only. A new area is a new file plus its 
 | `conversation` | Windows over a conversation: open, page, anchor, latest, jump: see [conversation.md](conversation.md) |
 | `desktop` | Notifications and their clicks, the menu bar, the tray, launch at login, the download folder; on a phone `unsupported`: see [desktop.md](desktop.md) |
 | `devices` | Linking devices, the linked ones, sign-ins, the compromise warning: see [devices.md](devices.md) |
+| `forward` | `forwardAttachments(scopeId, sourceGroupIdHex, attachments, destinationGroupIdHex, caption, clientToken)`: see [forward.md](forward.md) |
 | `groups` | Creating, members, admins, profile, picture, invitations, direct chats: see [groups.md](groups.md) |
 | `group_lifecycle` | Leaving, deleting here, ending, change advisories, recovery: see [group-lifecycle.md](group-lifecycle.md) |
 | `lifecycle` | `runtimeState()` and `startRuntime()`, which fails with a `RuntimeError`: see [runtime.md](runtime.md) |

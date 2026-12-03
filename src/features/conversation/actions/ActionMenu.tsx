@@ -19,6 +19,7 @@ import type { Acting, MenuTarget } from "./useActing";
 const icons: Record<ActionId, IconName> = {
   retry: "arrow-up",
   reply: "reply",
+  forward: "forward",
   edit: "pencil",
   copy: "copy",
   select: "tick",
@@ -29,6 +30,7 @@ const icons: Record<ActionId, IconName> = {
 const labels = {
   retry: "messageActions.retry",
   reply: "messageActions.reply",
+  forward: "forward.forward",
   edit: "messageActions.edit",
   copy: "messageActions.copy",
   select: "messageActions.select",

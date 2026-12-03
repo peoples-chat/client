@@ -6,6 +6,7 @@ import type {
   DiscardFailedSendResult,
   LocalSendAcceptance,
   LocalSendStatus,
+  MediaAttachmentOutcome,
   MessageDraftAttachmentInput,
   OpenCommandResult,
   OpenError,
@@ -25,24 +26,21 @@ interface Submission {
 
 const conflict = fail({ code: "MessageDraftRevisionConflict" });
 
-export const messages = ((context: FakeContext) => {
-  const { conversations } = context;
-  const { inScope, inChat } = scopedCommands(context);
-  const submissions = new Map<string, Submission>();
+const sendsByContext = new WeakMap<FakeContext, ReturnType<typeof createOwnSends>>();
 
-  /** Runs `work` for the conversation whose draft has or had this revision. */
-  function inDraft<Data>(
-    scopeId: string,
-    revision: string,
-    userAction: boolean,
-    work: (accountIdHex: string, groupIdHex: string, known: FakeConversation) => OpenCommandResult<Data>,
-  ): OpenCommandResult<Data> {
-    return inScope(scopeId, userAction, (accountIdHex) => {
-      const groupIdHex = conversations.groupOfDraft(accountIdHex, revision) ?? "";
-      const known = conversations.of(accountIdHex, groupIdHex);
-      return known ? work(accountIdHex, groupIdHex, known) : conflict;
-    });
+/** MDK's local submissions of one fake, shared by the areas that send (`messages`, `forward`). */
+export function ownSends(context: FakeContext) {
+  let sends = sendsByContext.get(context);
+  if (!sends) {
+    sends = createOwnSends(context);
+    sendsByContext.set(context, sends);
   }
+  return sends;
+}
+
+function createOwnSends(context: FakeContext) {
+  const { conversations } = context;
+  const submissions = new Map<string, Submission>();
 
   /** Admits what a token stands for, or answers as the first time. */
   function submit(
@@ -77,11 +75,19 @@ export const messages = ((context: FakeContext) => {
     return ok({ clientToken, messageIdHex: admitted.messageIdHex });
   }
 
-  function sendOwn(accountIdHex: string, groupIdHex: string, request: unknown, own: () => OwnMessage | { error: OpenError }, clientToken: string) {
+  function sendOwn(
+    accountIdHex: string,
+    groupIdHex: string,
+    request: unknown,
+    own: () => OwnMessage | { error: OpenError },
+    clientToken: string,
+    media: MediaAttachmentOutcome[] = [],
+  ) {
     return submit(accountIdHex, groupIdHex, clientToken, request, () => {
       const message = own();
       if ("error" in message) return message;
       const messageIdHex = conversations.addOwn(accountIdHex, groupIdHex, message);
+      if (media.length > 0) conversations.changeMessage(accountIdHex, groupIdHex, messageIdHex, { timeline: { media } });
       return {
         messageIdHex,
         settle: () => {
@@ -91,6 +97,28 @@ export const messages = ((context: FakeContext) => {
           return { type: failed === "refused" ? "engineOwned" : "rejected" };
         },
       };
+    });
+  }
+
+  return { submissions, submit, sendOwn };
+}
+
+export const messages = ((context: FakeContext) => {
+  const { conversations } = context;
+  const { inScope, inChat } = scopedCommands(context);
+  const { submissions, submit, sendOwn } = ownSends(context);
+
+  /** Runs `work` for the conversation whose draft has or had this revision. */
+  function inDraft<Data>(
+    scopeId: string,
+    revision: string,
+    userAction: boolean,
+    work: (accountIdHex: string, groupIdHex: string, known: FakeConversation) => OpenCommandResult<Data>,
+  ): OpenCommandResult<Data> {
+    return inScope(scopeId, userAction, (accountIdHex) => {
+      const groupIdHex = conversations.groupOfDraft(accountIdHex, revision) ?? "";
+      const known = conversations.of(accountIdHex, groupIdHex);
+      return known ? work(accountIdHex, groupIdHex, known) : conflict;
     });
   }
 

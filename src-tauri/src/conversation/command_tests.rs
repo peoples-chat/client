@@ -51,6 +51,10 @@ mod attachments;
 #[path = "../media/write/command_tests.rs"]
 mod uploads;
 
+/// Those for forwarding attachments.
+#[path = "../forward/command_tests.rs"]
+mod forward;
+
 /// Those for sticker packs and emoji sets.
 #[path = "../stickers/command_tests.rs"]
 mod stickers;

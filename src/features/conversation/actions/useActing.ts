@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (the message actions, the selection,
-// handlePickedReaction, handleReactionTap)
+// handlePickedReaction, handleReactionTap, forwardTarget, forwardSelectionTarget)
 // What the user is doing with the messages of an open conversation, for the screen.
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { TimelineMessageRecord } from "../../../backend/backend";
@@ -9,6 +9,7 @@ import { t } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import type { Composing } from "../composer/useComposer";
 import { pendingIdOf } from "../composer/optimistic";
+import { canForwardSelection } from "../forward/rules";
 import { copyText as copyToClipboard, type MessageActions } from "../messages/actions";
 import { mentionNames } from "../messages/rules";
 import type { TimelineRow } from "../timeline/Timeline";
@@ -48,6 +49,7 @@ export type ActionSheet =
   | { type: "info"; row: TimelineRow }
   | { type: "delete"; messageIdHex: string }
   | { type: "deleteSelected" }
+  | { type: "forward"; rows: TimelineMessageRecord[] }
   | { type: "emoji"; messageIdHex: string };
 
 /** Where the menu opens. */
@@ -79,9 +81,13 @@ export interface Acting {
   endSelection: () => void;
   canDeleteSelected: boolean;
   canCopySelected: boolean;
+  /** At most 30, and one of them can be forwarded. */
+  canForwardSelected: boolean;
   deletingSelected: boolean;
   deleteSelected: () => void;
   copySelected: () => void;
+  /** Opens the forward of the chosen messages, and ends choosing them. */
+  forwardSelected: () => void;
   edit: EditComposer | null;
   /** For the composer: the arrow up in an empty one. */
   editLast: () => void;
@@ -176,6 +182,9 @@ export function useActing(options: ActingOptions): Acting {
         editing.cancel();
         composing.model.setReply(messageIdHex);
         break;
+      case "forward":
+        showSheet({ type: "forward", rows: [timeline] });
+        break;
       case "edit":
         editing.begin(timeline);
         break;
@@ -199,6 +208,7 @@ export function useActing(options: ActingOptions): Acting {
   const canDeleteSelected =
     selectedRows.length > 0 && selectedRows.every((row) => model.capability(row).forEveryone);
   const canCopySelected = combinedText(selectedRows.map(textOf)) !== "";
+  const canForwardSelected = canForwardSelection(selectedRows);
 
   const deleteSelected = async () => {
     if (deletingSelected || !canDeleteSelected) return;
@@ -260,10 +270,16 @@ export function useActing(options: ActingOptions): Acting {
     },
     canDeleteSelected,
     canCopySelected,
+    canForwardSelected,
     deletingSelected,
     deleteSelected: () => void deleteSelected(),
     copySelected: () => {
       void copyToClipboard(combinedText(selectedRows.map(textOf)));
+      setChosen(null);
+    },
+    forwardSelected: () => {
+      if (deletingSelected || !canForwardSelected) return;
+      showSheet({ type: "forward", rows: selectedRows });
       setChosen(null);
     },
     edit: editing.composer,

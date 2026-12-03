@@ -58,11 +58,11 @@ async function openMenu(page: Page, message: Locator) {
   await expect(menu(page)).toBeVisible();
 }
 
-test("the menu is Reply, Copy, Edit, Select, Info, Delete under the design's six reactions", async ({ page }, testInfo) => {
+test("the menu is Reply, Forward, Copy, Edit, Select, Info, Delete under the design's six reactions", async ({ page }, testInfo) => {
   await open(page, "Book club", "&picker");
   await write(page, "Yes, around three. I will bring the spare radio.", "Storm warning for tonight. Are you still coming by tomorrow?");
   await openMenu(page, row(page, "Yes, around three."));
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Copy", "Edit", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Forward", "Copy", "Edit", "Select", "Info", "Delete"]);
   await expect(menu(page).getByTestId("quick-reaction")).toHaveText(["❤️", "👍", "😂", "😮", "😢", "🙏"]);
   await expect(menu(page).getByTestId("more-reactions")).toBeVisible();
   await fits(page);
@@ -73,7 +73,7 @@ test("an edited message has no history in its menu: the Edited label opens it", 
   await open(page);
   await write(page, "Yes, at four.", "When?", { edit: { editCount: 1, latestEditMessageIdHex: "22".repeat(32), editedAt: 1 } });
   await openMenu(page, row(page, "Yes, at four."));
-  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Copy", "Edit", "Select", "Info", "Delete"]);
+  await expect(menu(page).getByRole("menuitem")).toHaveText(["Reply", "Forward", "Copy", "Edit", "Select", "Info", "Delete"]);
   await page.keyboard.press("Escape");
   await row(page, "Yes, at four.").getByTestId("edited").click();
   await expect(page.getByTestId("edit-history")).toBeVisible();

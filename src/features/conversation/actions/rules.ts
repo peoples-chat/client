@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageMutationPresentation.swift (MessageEditingPolicy,
-// MessageDeletePolicy, MessageDeletePresentation), MessageActionsMenu.swift (the order of the actions), MessageEditHistory.swift,
+// MessageDeletePolicy, MessageDeletePresentation), MessageActionsMenu.swift (the order of the actions, Forward after Reply),
+// MessageEditHistory.swift,
 // MessageDetailsSheets.swift (MessageInfoPresentation), ChatSurfacePresentation.swift (MessageSelectionPolicy.combinedCopyText),
 // ConversationViewModel.swift (deleteCapability) and ConversationView.swift (canReply, the selection bar), and
 // whitenoise-ios/whitenoise-ios/Core/MessagePreview.swift (canCopyFromMessageMenu, copyBody)
@@ -9,6 +10,7 @@ import type { TimelineEditVersion, TimelineMessageRecord } from "../../../backen
 import type { Translate } from "../../../i18n";
 import { singleLine } from "../../chats/text";
 import { pendingIdOf } from "../composer/optimistic";
+import { canForward } from "../forward/rules";
 import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
 import { agentEvent, deliveryState, eventJson, isMine, kinds, mediaLabel, messageKind, pollTitle } from "../messages/rules";
@@ -125,11 +127,11 @@ export const combinedText = (texts: readonly string[]) => texts.filter((text) =>
 
 // The menu
 
-export type ActionId = "retry" | "reply" | "copy" | "edit" | "select" | "info" | "delete";
+export type ActionId = "retry" | "reply" | "forward" | "copy" | "edit" | "select" | "info" | "delete";
 
 /**
  * In the order of the menu: the design's (m-message-actions, 5.2.18), as Brian decided on 2026-12-02 (#988). The edit history
- * opens from the "Edited" label, not from here. Other features' actions come after `reply` (threads, votes) and before
+ * opens from the "Edited" label, not from here. Forward follows Reply, as the design draws it (#915). Other features' actions come after `reply` (threads, votes) and before
  * `delete` (report, block).
  */
 export function availableActions(row: TimelineMessageRecord, viewer: Viewer): ActionId[] {
@@ -138,6 +140,7 @@ export function availableActions(row: TimelineMessageRecord, viewer: Viewer): Ac
   const all: [ActionId, boolean][] = [
     ["retry", failed],
     ["reply", canReply(row, viewer)],
+    ["forward", canForward(row)],
     ["copy", canCopy(row)],
     ["edit", canEdit(row, viewer)],
     ["select", true],

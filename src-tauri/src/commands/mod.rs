@@ -44,6 +44,7 @@ pub mod conversation;
 pub mod desktop;
 pub mod devices;
 pub mod emoji;
+pub mod forward;
 pub mod group_lifecycle;
 pub mod groups;
 pub mod key_export;
@@ -98,6 +99,7 @@ areas! {
     desktop,
     devices,
     emoji,
+    forward,
     group_lifecycle,
     groups,
     key_export,

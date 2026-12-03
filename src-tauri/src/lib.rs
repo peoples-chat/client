@@ -20,6 +20,7 @@ pub mod emoji;
 pub mod error;
 mod events;
 pub mod executor;
+pub mod forward;
 pub mod groups;
 pub mod ids;
 pub mod ipc;

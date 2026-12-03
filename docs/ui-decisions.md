@@ -613,7 +613,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 
 ### 66. Menu order, and no Forward
 - **Built:** the design's order (#988): Reply, Copy, Edit, Select, Info, then Report and Block, then Delete. The edit history opens
-  from the "Edited" label only. Forward waits for #915; Block leaves the menu once a chat of two has its details (#982).
+  from the "Edited" label only. Forward follows Reply, as the design draws it (#915); Block leaves the menu once a chat of two has its details (#982).
 - **White Noise:** Reply, Edit, View edit history, Copy, Select, Info, Delete (`MessageActionsMenu.swift`).
 - **Design:** Reply, Forward, Copy, Edit, Info, Delete (`m-message-actions`); 5.2.18 adds Select and Report.
 - **Decided:** the design (Brian, 2026-12-02).

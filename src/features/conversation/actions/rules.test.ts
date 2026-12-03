@@ -158,11 +158,17 @@ describe("deleting", () => {
 
 describe("the menu", () => {
   it("has what can be done, in the design's order", () => {
-    expect(availableActions(own({ edit: edited }), viewer)).toEqual(["reply", "copy", "edit", "select", "info", "delete"]);
-    expect(availableActions(record(), viewer)).toEqual(["reply", "copy", "select", "info", "delete"]);
-    expect(availableActions(record(), { ...viewer, canSend: false })).toEqual(["copy", "select", "info", "delete"]);
+    expect(availableActions(own({ edit: edited }), viewer)).toEqual(["reply", "forward", "copy", "edit", "select", "info", "delete"]);
+    expect(availableActions(record(), viewer)).toEqual(["reply", "forward", "copy", "select", "info", "delete"]);
+    expect(availableActions(record(), { ...viewer, canSend: false })).toEqual(["forward", "copy", "select", "info", "delete"]);
     expect(availableActions(record({ plaintext: " " }), viewer)).toEqual(["reply", "select", "info", "delete"]);
     expect(availableActions(own({ invalidationStatus: "local_publish_failed", sourceMessageIdHex: null }), viewer)[0]).toBe("retry");
+  });
+
+  it("offers Forward for what has text or attachments, also where nothing can be written", () => {
+    const media = [{ type: "accepted" as const, attachmentIndex: 0, reference: { mediaType: "image/png", locators: [] } as never }];
+    expect(availableActions(record({ plaintext: "", media }), viewer)).toContain("forward");
+    expect(availableActions(record({ kind: 1068 }), viewer)).not.toContain("forward");
   });
 
   it("leaves the edit history to the Edited label", () => {

@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The "Forward To" sheet: the design's sheet, search field and check rows. */
+.forward-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: calc(4px + env(safe-area-inset-bottom));
+}
+
+.forward-search {
+  margin: 0 var(--gutter-row);
+}
+
+.forward-list {
+  height: min(52vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.forward-list > .ui-state {
+  height: 100%;
+}
+
+.forward-actions {
+  margin: 4px var(--gutter-row) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.forward-error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  text-align: center;
+}
+
+.forward-files {
+  white-space: pre-line;
+}

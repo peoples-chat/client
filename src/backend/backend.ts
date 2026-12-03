@@ -144,6 +144,7 @@ export type {
   FollowAvailabilityPage_Serialize as FollowAvailabilityPage,
   FollowAvailabilityRefreshPhase,
   FollowAvailabilityRefreshStatus_Serialize as FollowAvailabilityRefreshStatus,
+  ForwardedAttachment_Deserialize as ForwardedAttachment,
   DisbandFailureReason,
   DisbandRequest,
   GroupChangeNotDelivered_Serialize as GroupChangeNotDelivered,

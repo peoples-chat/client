@@ -31,6 +31,7 @@ export const shared: Shared = {
   "emoji.sticker-count": ["es","it"],
   "emoji.ok": ["de","fi","fr","it","pt"],
   "emoji.emoji-count": ["es","fr","it","pt","tr"],
+  "forward.ok": ["de","fi","fr","it","pt"],
   "folders.kind-chats": ["de","es"],
   "folders.description": ["fr"],
   "groupDetails.photo": ["fr"],

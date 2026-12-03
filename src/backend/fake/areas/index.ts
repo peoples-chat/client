@@ -10,6 +10,7 @@ import { conversation } from "./conversation";
 import { desktop } from "./desktop";
 import { devices } from "./devices";
 import { emoji } from "./emoji";
+import { forward } from "./forward";
 import { group_lifecycle } from "./group_lifecycle";
 import { groups } from "./groups";
 import { key_export } from "./key_export";
@@ -45,6 +46,7 @@ const areas = {
   desktop,
   devices,
   emoji,
+  forward,
   group_lifecycle,
   groups,
   key_export,
