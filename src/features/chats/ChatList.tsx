@@ -11,7 +11,6 @@ import {
   classes,
   EmptyState,
   ErrorState,
-  FilterChips,
   Icon,
   IconButton,
   LoadingState,
@@ -35,6 +34,7 @@ import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
 import "./chats.css";
 import { type FirstSteps, FirstRun } from "./FirstRun";
+import { ChatFolders, FolderEmpty, type FolderEntry, useChatFolders } from "./folders";
 import { useWarmPeerProfiles } from "./peerProfiles";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
@@ -81,6 +81,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const t = useT();
   const phone = useLayout().columns === 1;
   const [filter, setFilter] = useState<ChatFilter>("all");
+  const folders = useChatFolders(scope.accountIdHex);
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const folder = filter === "all" ? folders.find((entry) => entry.folder.id === folderId) : undefined;
+  const query = folder ? folder.query.chats : filterQuery(filter);
   // One field searches the chats and all messages (m-search); opening one ends the search on a phone.
   const messages = useMessageSearch(scope, () => phone && messages.searching.setQuery(""));
   const { query: text, setQuery: setText } = messages.searching;
@@ -103,7 +107,25 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
               data-testid="chat-search"
             />
           </div>
-          <Filters filter={filter} onChange={setFilter} />
+          <Filters
+            filter={filter}
+            onChange={(next) => {
+              // Archived and Left stand apart from the folders: clearing them returns to the whole list.
+              setFilter(next);
+              setFolderId(null);
+            }}
+            folders={
+              <ChatFolders
+                scope={scope}
+                entries={folders}
+                selected={filter === "all" ? (folder?.folder.id ?? null) : undefined}
+                onSelect={(id) => {
+                  setFolderId(id);
+                  setFilter("all");
+                }}
+              />
+            }
+          />
           <AccountHistoryNotices scopeId={scope.scopeId} />
           <DeviceBanner />
         </>
@@ -111,24 +133,27 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       {searching ? (
         <SearchResults {...shared} text={text} messages={messages} listId={listId} />
       ) : (
-        <WindowOf key={filter} {...shared} query={filterQuery(filter)} />
+        <WindowOf key={JSON.stringify(query)} {...shared} query={query} folder={folder} />
       )}
     </div>
   );
 }
 
-function Filters({ filter, onChange }: { filter: ChatFilter; onChange: (filter: ChatFilter) => void }) {
+function Filters({
+  filter,
+  onChange,
+  folders,
+}: {
+  filter: ChatFilter;
+  onChange: (filter: ChatFilter) => void;
+  folders: ReactNode;
+}) {
   const t = useT();
   const kept = filter === "archived" || filter === "left" ? filter : null;
   return (
     <>
       <div className="chat-filters">
-        <FilterChips
-          label={t("chats.filters")}
-          value={filter}
-          options={(["all", "unread", "groups"] as const).map((value) => ({ value, label: t(`chats.filter-${value}`) }))}
-          onChange={(value: ChatFilter) => onChange(value)}
-        />
+        {folders}
         <Menu
           label={t("chats.filter-more")}
           data-testid="more-filters"
@@ -206,7 +231,8 @@ function WindowOf({
   query,
   initialRows = null,
   found,
-}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; found?: Found }) {
+  folder,
+}: WindowProps & { query: ChatListViewQuery; initialRows?: number | null; found?: Found; folder?: FolderEntry }) {
   const t = useT();
   const chats = useChatWindow(scope.scopeId, query, initialRows);
   const { list, error } = chats;
@@ -225,6 +251,8 @@ function WindowOf({
       {empty ? (
         found ? (
           <div className="chat-search-results">{found.messages(true)}</div>
+        ) : folder ? (
+          !collapsed && <FolderEmpty entry={folder} />
         ) : (
           !collapsed && <EmptyList scope={scope} filter={filter} firstSteps={firstSteps} />
         )

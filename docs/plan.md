@@ -176,7 +176,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing; priority 23
 - [x] **#917** Threads
   <br>frontend, M; needs nothing; priority 24
-- [ ] **#918** Chat folders
+- [x] **#918** Chat folders
   <br>frontend, M; needs nothing; priority 25
 - [ ] **#919** Notification actions: reply and mark read
   <br>mobile, M; needs #254 #920; priority 26

@@ -38,9 +38,9 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
     await expect(unread(atBob)).toHaveAccessibleName("2 unread messages");
     await bob.shot("chats-1-unread");
     // Only the unread ones.
-    await bob.page.getByRole("button", { name: "Unread", exact: true }).click();
+    await bob.page.getByTestId("folder-chip-system:unread").click();
     await expect(atBob).toBeVisible();
-    await bob.page.getByRole("button", { name: "All", exact: true }).click();
+    await bob.page.getByTestId("folder-chip-system:chats").click();
   });
 
   await test.step("opening the chat reads them; Alice's own list never counted any", async () => {

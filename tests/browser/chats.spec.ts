@@ -39,10 +39,11 @@ test("the list, its rows and filters", async ({ page }, testInfo) => {
   await fits(page);
   await shot(page, "chats", testInfo);
 
-  await page.getByRole("button", { name: "Unread", exact: true }).click();
+  // The default folders Unread and Groups (#918).
+  await page.getByTestId("folder-chip-system:unread").click();
   await expect(list.getByRole("listitem")).toHaveCount(3);
   await shot(page, "filter-unread", testInfo);
-  await page.getByRole("button", { name: "Groups", exact: true }).click();
+  await page.getByTestId("folder-chip-system:groups").click();
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await shot(page, "filter-groups", testInfo);
 
@@ -354,10 +355,10 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
   await expect(page.getByText("No chats yet")).toHaveCount(1);
   await fits(page);
   await shot(page, "empty", testInfo);
-  for (const filter of ["Unread", "Groups"]) {
-    await page.getByRole("button", { name: filter }).click();
-    await shot(page, `empty-${filter.toLowerCase()}`, testInfo);
-  }
+  // The default folders Unread and Groups are left out while they hold nothing (#918).
+  await expect(page.getByTestId("folder-chip-system:chats")).toBeVisible();
+  await expect(page.getByTestId("folder-chip-system:unread")).toHaveCount(0);
+  await expect(page.getByTestId("folder-chip-system:groups")).toHaveCount(0);
   for (const filter of ["Archived", "Left"]) {
     await page.getByTestId("more-filters").click();
     await page.getByRole("menuitem", { name: filter }).click();

@@ -238,8 +238,9 @@ describe("the list", () => {
     await row(1);
     cleanup();
 
-    // The list's window and the pane's three; each twice in strict mode.
-    show(designChats(), { before: () => backend.refuse("openChatListWindow", 8) });
+    // The folder chips' two for each of the four default folders, the list's window and the pane's three; each twice in
+    // strict mode.
+    show(designChats(), { before: () => backend.refuse("openChatListWindow", 24) });
     const failed = within(await screen.findByTestId("list"));
     expect((await failed.findByRole("alert")).textContent).toContain("Couldn't load chats");
     fireEvent.click(failed.getByTestId("retry"));
@@ -314,9 +315,10 @@ describe("the filters", () => {
   it("ask MDK for their view", async () => {
     show(designChats());
     await row(1);
-    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    // The default folders Unread and Groups are what the filters were (ChatFolderPreferences.defaultRuleFor).
+    press("folder-chip-system:unread");
     await waitFor(() => expect(titles()).toEqual([2, 7, 8].map(chatId)));
-    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    press("folder-chip-system:groups");
     await waitFor(() => expect(titles()).toEqual([2, 8].map(chatId)));
     press("more-filters");
     fireEvent.click(screen.getByRole("menuitem", { name: "Archived" }));
@@ -330,21 +332,25 @@ describe("the filters", () => {
   });
 
   it.each([
-    ["Unread", "No Unread ChatsYou’re all caught up."],
-    ["Groups", "No Groups"],
     ["Archived", "No Archived ChatsChats you archive will appear here."],
     ["Left", "No Left ChatsChats you leave or are removed from will appear here."],
   ])("say when nothing is %s", async (name, text) => {
     show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
     await row(1);
-    if (name === "Archived" || name === "Left") {
-      press("more-filters");
-      fireEvent.click(screen.getByRole("menuitem", { name }));
-    } else {
-      fireEvent.click(screen.getByRole("button", { name }));
-    }
+    press("more-filters");
+    fireEvent.click(screen.getByRole("menuitem", { name }));
     const list = within(screen.getByTestId("list"));
     expect((await list.findByTestId("empty-state")).textContent).toBe(text);
+  });
+
+  it("leave out a default folder while it holds nothing (chatFolderChipModels)", async () => {
+    show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
+    await row(1);
+    await waitFor(() => expect(screen.queryByTestId("folder-chip-system:unread")).toBeNull());
+    expect(screen.queryByTestId("folder-chip-system:groups")).toBeNull();
+    // Chats stands for the whole list, so there is no All chats chip.
+    expect(screen.getByTestId("folder-chip-system:chats").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByTestId("folder-chip-all")).toBeNull();
   });
 });
 
@@ -578,7 +584,7 @@ describe("the actions", () => {
     show(designChats(), { before });
     await openMenu(2);
     press("action-pin");
-    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
+    press("folder-chip-system:groups");
     await waitFor(() => expect(titles()).toEqual([2, 8].map(chatId)));
     expect(within(await row(2)).getByRole("img", { name: "Updating…" })).toBeTruthy();
     await openMenu(2);
@@ -586,7 +592,7 @@ describe("the actions", () => {
     await openMenu(8);
     press("action-pin");
     expect(backend.calls("setChatPinned").length).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
+    press("folder-chip-system:unread");
     await act(async () => gate?.release());
     expect(await screen.findByText("Couldn't update pin")).toBeTruthy();
     expect(within(await row(2)).queryByRole("img", { name: "Updating…" })).toBeNull();

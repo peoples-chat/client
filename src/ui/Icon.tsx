@@ -91,6 +91,7 @@ export const icons = {
     </>
   ),
   bookmark: p("M7 4h10v16l-5-4-5 4z"),
+  folder: p("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"),
   "bell-off": p("M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15L6 16z", "M10 20.5a2 2 0 0 0 4 0", "M4 4l16 16"),
   picture: (
     <>

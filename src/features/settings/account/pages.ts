@@ -9,6 +9,7 @@ import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
 import { DesktopPage } from "../../desktop/DesktopPage";
+import { FoldersPage, foldersPageId } from "../../chats/folders";
 import { systemSettingsPages } from "../system/pages";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearancePage";
@@ -33,6 +34,7 @@ export const settingsPages: SettingsPage[] = [
   { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
+  { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
   { id: "quarantined", icon: "shield", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
   { id: "desktop", icon: "window", label: "desktop.page", Page: DesktopPage, desktop: true },
   ...systemSettingsPages,

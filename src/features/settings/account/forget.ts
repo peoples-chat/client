@@ -4,6 +4,7 @@
 // What the front end keeps of an account outside the back end goes when the back end says the account is gone.
 import type { EventPayload } from "../../../backend/backend";
 import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { forgetFolders } from "../../chats/folders";
 import { forgetHiddenMessages } from "../../conversation/actions/hiddenMessages";
 import { clearNicknames } from "../../profile/nicknames";
 import { setDeveloperMode } from "../system/rules";
@@ -15,5 +16,6 @@ export function forgetAccount(
 ) {
   forgetHiddenMessages(accountIdHex, storage);
   clearNicknames(accountIdHex);
+  forgetFolders(accountIdHex);
   setDeveloperMode(label, false, storage);
 }

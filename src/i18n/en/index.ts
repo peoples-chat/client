@@ -11,6 +11,7 @@ import { desktop } from "./desktop";
 import { devices } from "./devices";
 import { emoji } from "./emoji";
 import { errors } from "./errors";
+import { folders } from "./folders";
 import { groupDetails } from "./groupDetails";
 import { groupLifecycle } from "./groupLifecycle";
 import { help } from "./help";
@@ -51,6 +52,7 @@ export const en = {
   devices,
   emoji,
   errors,
+  folders,
   groupDetails,
   groupLifecycle,
   help,
