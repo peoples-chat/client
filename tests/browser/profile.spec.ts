@@ -150,13 +150,14 @@ test("groups in common, and adding to one", async ({ page }, testInfo) => {
   await shot(page, "add-to-group-none", testInfo);
 });
 
-test("the chat's title opens the profile, on a chat with one person", async ({ page }, testInfo) => {
+test("the chat's title opens the chat's details, not the profile, on a chat with one person", async ({ page }, testInfo) => {
   await goto(page);
   await page.getByTestId("chats").getByText("Ana", { exact: true }).click();
-  await page.getByTestId("open-profile").click();
-  await expect(page.getByTestId("profile-name")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByTestId("open-profile")).toBeFocused();
+  await page.getByTestId("open-details").click();
+  await expect(page.getByTestId("chat-details").getByTestId("profile-name")).toBeVisible();
+  await expect(page.getByTestId("profile-sheet")).toHaveCount(0);
+  await page.getByTestId(isDesktop(testInfo) ? "details-close" : "details-back").click();
+  await expect(page.getByTestId("chat-details")).toHaveCount(0);
   await fits(page);
   await shot(page, "chat-title", testInfo);
 });

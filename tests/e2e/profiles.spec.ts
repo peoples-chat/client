@@ -21,22 +21,22 @@ test("a changed profile reaches the other app, and a nickname stays with who gav
   await test.step("Bob sees the new name on the chat and in the list, and the text in her profile", async () => {
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Alice Liddell");
     await expect(chatRow(bob.page, "Alice Liddell")).toBeVisible();
-    await bob.page.getByTestId("open-profile").click();
-    const sheet = bob.page.getByTestId("profile-sheet");
+    // The title opens the chat's details (#982), which show who she is; her About is on her profile only.
+    await bob.page.getByTestId("open-details").click();
+    const sheet = bob.page.getByTestId("chat-details");
     await expect(sheet.getByTestId("profile-name")).toHaveText("Alice Liddell");
-    await expect(sheet.getByTestId("profile-about")).toHaveText("Follows white rabbits.");
     await bob.shot("profiles-2-seen");
   });
 
   await test.step("Bob gives her a nickname: his app uses it, hers knows nothing of it", async () => {
-    const sheet = bob.page.getByTestId("profile-sheet");
+    const sheet = bob.page.getByTestId("chat-details");
     await sheet.getByTestId("nickname").click();
     await bob.page.getByTestId("nickname-field").fill("Al");
     await bob.page.getByTestId("nickname-save").click();
     await expect(sheet.getByTestId("profile-name")).toHaveText("Al");
     await expect(sheet.getByTestId("nickname")).toContainText("Al");
     await bob.shot("profiles-3-nickname");
-    await bob.page.keyboard.press("Escape");
+    await bob.page.getByTestId("details-close").click();
     await expect(sheet).toHaveCount(0);
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Al");
     await expect(chatRow(bob.page, "Al")).toBeVisible();
@@ -49,12 +49,12 @@ test("a changed profile reaches the other app, and a nickname stays with who gav
   });
 
   await test.step("without the nickname she is Alice Liddell again", async () => {
-    await bob.page.getByTestId("open-profile").click();
-    const sheet = bob.page.getByTestId("profile-sheet");
+    await bob.page.getByTestId("open-details").click();
+    const sheet = bob.page.getByTestId("chat-details");
     await sheet.getByTestId("nickname").click();
     await bob.page.getByTestId("nickname-remove").click();
     await expect(sheet.getByTestId("profile-name")).toHaveText("Alice Liddell");
-    await bob.page.keyboard.press("Escape");
+    await bob.page.getByTestId("details-close").click();
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Alice Liddell");
   });
 });

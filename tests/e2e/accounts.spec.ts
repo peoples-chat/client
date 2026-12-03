@@ -37,9 +37,8 @@ test("a new account can be found by the other app at once, with the name it was 
     await found.click();
     await expect(sheet).toHaveCount(0);
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Alice");
-    await bob.page.getByTestId("open-profile").click();
-    await expect(bob.page.getByTestId("profile-sheet")).toContainText("Alice");
-    await expect(bob.page.getByTestId("profile-sheet").getByTestId("profile-about")).toHaveCount(0);
+    await bob.page.getByTestId("open-details").click();
+    await expect(bob.page.getByTestId("chat-details").getByTestId("profile-name")).toHaveText("Alice");
   });
 });
 

@@ -172,7 +172,8 @@ describe("accepting", () => {
     await answered();
     expect(backend.calls("acceptGroupInvite")).toEqual([[expect.any(String), choir]]);
     expect(navigation.state().items.chats).toBe(choir);
-    expect(document.activeElement).toBe(screen.getByTestId("chat-title"));
+    // The heading around the title, which is the button to the details (#982).
+    expect(document.activeElement).toBe(screen.getByTestId("chat-title").closest("h2"));
     expect(toasts.active()).toBeNull();
   });
 

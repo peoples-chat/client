@@ -116,11 +116,11 @@ describe("the picture in the header of an open chat", () => {
     show(withPictures(designChats()));
     const scopeId = await scope();
     fireEvent.click(await row(1));
-    const header = (await screen.findByTestId("open-profile")) as HTMLElement;
+    const header = (await screen.findByTestId("open-details")) as HTMLElement;
     expect(picture(header)).toBe(avatarSrc(backend, scopeId, fakeAvatarAsset(chatId(1))));
     fireEvent.click(await row(4));
     await waitFor(() => expect(screen.getByTestId("chat-title").textContent).toBe("Jonas Kjær"));
-    expect(picture(screen.getByTestId("open-profile"))).toBe(
+    expect(picture(screen.getByTestId("open-details"))).toBe(
       profilePictureSrc(backend, scopeId, `https://pictures.example/${chatId(4)}.jpg`),
     );
   });
@@ -141,7 +141,7 @@ describe("the picture in the header of an open chat", () => {
   it("is initials for a chat without one", async () => {
     show(withPictures(designChats()));
     fireEvent.click(await row(6));
-    const header = (await screen.findByTestId("open-profile")) as HTMLElement;
+    const header = (await screen.findByTestId("open-details")) as HTMLElement;
     expect(picture(header)).toBeNull();
     expect(initials(header)).toBe("SL");
   });

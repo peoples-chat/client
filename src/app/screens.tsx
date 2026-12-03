@@ -4,6 +4,7 @@ import { type ComponentType, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { ChatList } from "../features/chats/ChatList";
+import { ChatDetailsSlot } from "../features/chats/details/ChatDetails";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
 import type { FirstSteps } from "../features/chats/FirstRun";
 import { devicesPage } from "../features/devices/DeviceBanner";
@@ -13,7 +14,6 @@ import { usePhoneSystem } from "../features/lock/phoneSystem";
 import { DesktopIntegration } from "../features/desktop/DesktopIntegration";
 import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { Onboarding } from "../features/onboarding/Onboarding";
-import { GroupDetails } from "../features/groups/details/GroupDetails";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
 import { ShareProfileSheet } from "../features/profile/ShareProfile";
@@ -135,7 +135,7 @@ export const appScreens: Screens = {
     </>
   ),
   sections: {
-    chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: GroupDetails, EmptyPane: NoChatOpen, collapsible: true },
+    chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: ChatDetailsSlot, EmptyPane: NoChatOpen, collapsible: true },
     calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },

@@ -23,3 +23,20 @@ export function takeHandOff(groupIdHex: string): SearchHandOff | null {
   waiting = null;
   return taken.query === "" ? null : taken;
 }
+
+/**
+ * The Search button of a chat's details: the open conversation of that chat starts its search (GroupDetailsView's
+ * openConversationSearch, which pops back and activates the conversation's search).
+ */
+const searchListeners = new Set<(groupIdHex: string) => void>();
+
+export function requestConversationSearch(groupIdHex: string) {
+  for (const listener of [...searchListeners]) listener(groupIdHex);
+}
+
+export function onConversationSearchRequest(listener: (groupIdHex: string) => void): () => void {
+  searchListeners.add(listener);
+  return () => {
+    searchListeners.delete(listener);
+  };
+}

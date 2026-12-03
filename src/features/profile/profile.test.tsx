@@ -169,19 +169,18 @@ describe("somebody's profile", () => {
     expect(screen.getByTestId("profile-sheet")).toBeTruthy();
   });
 
-  it("opens from a direct chat's title, and leads back to the chat", async () => {
-    show();
-    const rows = await waitFor(() => screen.getAllByTestId(/^chat-[0-9a-f]{32}$/));
-    const ana = rows.find((row) => row.textContent?.includes("Ana"));
-    if (!ana) throw new Error("no direct chat");
-    fireEvent.click(ana);
-    await press("open-profile");
+  it("leads to the chat, whose title then opens the chat's details and not this sheet", async () => {
+    // Bo is the fake's "Ana", a chat of two.
+    await openPerson(bo.npub);
     await press("profile-message");
     // There are chats of two with the person: which one is the user's choice.
     const chooser = await shown("conversation-chooser");
     fireEvent.click(within(chooser).getAllByTestId(/^choice-/)[0] as HTMLElement);
     await absent("profile-sheet");
     await shown("chat-title");
+    await press("open-details");
+    await shown("chat-details");
+    expect(screen.queryByTestId("profile-sheet")).toBeNull();
   });
 
   it("starts a chat where there is none, and says why when it cannot", async () => {

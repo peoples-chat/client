@@ -34,7 +34,19 @@ export function PaneHeader({
  * Close beside the pane, back in its place. A page opened inside the details, such as the shared media of a group's, has
  * `onBack`: back leads to the details, and Close beside the pane still closes them.
  */
-export function DetailsHeader({ title, onBack }: { title: string; onBack?: () => void }) {
+export function DetailsHeader({
+  title,
+  onBack,
+  actions,
+  titleOnlyBeside = false,
+}: {
+  title: string;
+  onBack?: () => void;
+  /** Buttons before Close, such as the "…" of a chat's details (m-contact). */
+  actions?: ReactNode;
+  /** In the pane's place the title is only read out: m-contact draws the page without one; d-details has it. */
+  titleOnlyBeside?: boolean;
+}) {
   const t = useT();
   const { navigation } = useApp();
   const { detailsBeside } = useLayout();
@@ -46,7 +58,8 @@ export function DetailsHeader({ title, onBack }: { title: string; onBack?: () =>
       ) : (
         !detailsBeside && <BackButton data-testid="details-back" onClick={close} />
       )}
-      <h2>{title}</h2>
+      <h2 className={titleOnlyBeside && !detailsBeside ? "details-header-unseen" : undefined}>{title}</h2>
+      {actions}
       {detailsBeside && <IconButton icon="close" label={t("ui.close")} data-testid="details-close" onClick={close} />}
     </header>
   );

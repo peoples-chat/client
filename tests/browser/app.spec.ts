@@ -524,7 +524,7 @@ test.describe("a conversation in the app", () => {
     await shotOfMedia(page, "conversation-search", testInfo);
   });
 
-  test("a chat of two has no line under the name, and its header opens the profile", async ({ page }, testInfo) => {
+  test("a chat of two has no line under the name, and its header opens the chat's details", async ({ page }, testInfo) => {
     await start(page);
     await openChat(page, "Ana");
     await expect(row(page, "See you at eight")).toBeInViewport();
@@ -533,8 +533,9 @@ test.describe("a conversation in the app", () => {
     await expect(page.getByTestId("composer-text")).toBeVisible();
     await fits(page);
     await shotOfChat(page, "direct", testInfo);
-    await page.getByTestId("open-profile").click();
-    await expect(page.getByTestId("profile-sheet")).toBeVisible();
+    await page.getByTestId("open-details").click();
+    await expect(page.getByTestId("chat-details")).toBeVisible();
+    await expect(page.getByTestId("profile-sheet")).toHaveCount(0);
   });
 
   test("a message that expires leaves the open chat at once (#958)", async ({ page }, testInfo) => {

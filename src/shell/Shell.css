@@ -139,6 +139,11 @@
   font-weight: 600;
 }
 
+/* Read out, not drawn: it keeps its place, so that the buttons stay at the end. */
+.details-header h2.details-header-unseen {
+  opacity: 0;
+}
+
 .tabs {
   display: flex;
   padding: 0 8px env(safe-area-inset-bottom);

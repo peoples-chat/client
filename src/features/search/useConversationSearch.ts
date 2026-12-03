@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { useBackend } from "../../backend/context";
 import { createConversationSearch, type ConversationSearch, type ConversationSearchState } from "./conversationSearch";
 import { type ConversationSearchExclusions, findConversationMatches, noExclusions } from "./engine";
-import { takeHandOff } from "./handOff";
+import { onConversationSearchRequest, takeHandOff } from "./handOff";
 
 export interface ConversationSearchInput {
   scopeId: string;
@@ -51,6 +51,15 @@ export function useConversationSearch({
     const handOff = takeHandOff(groupIdHex);
     if (handOff) search.activateWithQuery(handOff.query, handOff.messageIdHex);
   }, [search, groupIdHex]);
+
+  // The Search button of the chat's details.
+  useEffect(
+    () =>
+      onConversationSearchRequest((requested) => {
+        if (requested === groupIdHex) search.activate();
+      }),
+    [search, groupIdHex],
+  );
 
   const seen = useRef(latestMessageId);
   useEffect(() => {

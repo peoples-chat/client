@@ -207,7 +207,8 @@ test("an invitation, and accepting it", async ({ page }, testInfo) => {
   await expect(page.getByTestId("accept-invitation")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("invitation")).toHaveCount(0);
-  await expect(page.getByTestId("chat-title")).toBeFocused();
+  // The heading around the title, which is the button to the details (#982).
+  await expect(page.locator("h2.chat-pane-heading")).toBeFocused();
   await shot(page, "accepted", testInfo);
 });
 

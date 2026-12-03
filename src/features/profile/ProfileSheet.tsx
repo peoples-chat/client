@@ -209,18 +209,36 @@ function DirectChatNotificationsRow({ scopeId, groupIdHex }: { scopeId: string; 
   return <ChatNotificationsRow scopeId={scopeId} groupIdHex={groupIdHex} revision={chat?.row.muted} />;
 }
 
-function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accountIdHex: string; blocked: boolean }) {
+/**
+ * Follow (ProfileFollowButton). `contacts` words it as the chat's details do (5.1.v: "Add to contacts", today's Follow,
+ * saying that the list is public).
+ */
+export function FollowRow({
+  scopeId,
+  accountIdHex,
+  blocked,
+  contacts = false,
+}: {
+  scopeId: string;
+  accountIdHex: string;
+  blocked: boolean;
+  contacts?: boolean;
+}) {
   const t = useT();
   const { accounts } = useSession();
   // For one of this device's own accounts the row is there, and does nothing.
   const allowed = canFollow(accountIdHex, accounts.map((account) => account.accountIdHex));
   const follow = useFollow(scopeId, accountIdHex, allowed);
   const busy = follow.loading || follow.updating;
-  const label = t(follow.failed ? "profile.follow-load-failed" : follow.isFollowing ? "profile.unfollow" : "profile.follow");
+  const words = contacts
+    ? { follow: "chatDetails.add-to-contacts", unfollow: "chatDetails.remove-from-contacts" } as const
+    : { follow: "profile.follow", unfollow: "profile.unfollow" } as const;
+  const label = t(follow.failed ? "profile.follow-load-failed" : follow.isFollowing ? words.unfollow : words.follow);
   return (
     <ListRow
       icon={follow.isFollowing ? "user" : "user-plus"}
       label={label}
+      subtitle={contacts && !follow.failed ? t("chatDetails.contacts-public") : undefined}
       trailing={busy && <Spinner />}
       disabled={blocked || !allowed || follow.loading || (follow.isFollowing === null && !follow.failed)}
       data-testid="follow"
@@ -229,7 +247,7 @@ function FollowRow({ scopeId, accountIdHex, blocked }: { scopeId: string; accoun
   );
 }
 
-function NicknameRow({ accountIdHex, published }: { accountIdHex: string; published: string | null }) {
+export function NicknameRow({ accountIdHex, published }: { accountIdHex: string; published: string | null }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const nickname = nicknameOf(accountIdHex);

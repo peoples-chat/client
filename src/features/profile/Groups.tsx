@@ -147,7 +147,7 @@ function addFailure(error: unknown, name: string | null): { message: string; toa
 }
 
 /** The groups the user is an admin of that the person is not in. A tap invites. */
-function AddToGroupSheet({
+export function AddToGroupSheet({
   groups: { state, groups, reload },
   scopeId,
   member,

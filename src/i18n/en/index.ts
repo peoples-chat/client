@@ -5,6 +5,7 @@ import { app } from "./app";
 import { attach } from "./attach";
 import { background } from "./background";
 import { calls } from "./calls";
+import { chatDetails } from "./chatDetails";
 import { chats } from "./chats";
 import { composer } from "./composer";
 import { desktop } from "./desktop";
@@ -48,6 +49,7 @@ export const en = {
   attach,
   background,
   calls,
+  chatDetails,
   chats,
   composer,
   desktop,

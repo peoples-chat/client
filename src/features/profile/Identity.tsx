@@ -17,8 +17,11 @@ export function Identity({
   publishedName,
   address,
   verified,
+  avatarSize = 92,
   children,
 }: {
+  /** m-contact's 92, or d-details' 76 in its column. */
+  avatarSize?: number;
   name: string;
   publicKey: string;
   npub: string | null;
@@ -32,7 +35,7 @@ export function Identity({
 }) {
   const t = useT();
   const [viewing, setViewing] = useState(false);
-  const avatar = <Avatar name={name} publicKey={publicKey} src={src} size={92} />;
+  const avatar = <Avatar name={name} publicKey={publicKey} src={src} size={avatarSize} />;
   return (
     <div className="profile-identity">
       {src ? (

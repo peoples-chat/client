@@ -444,7 +444,7 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
 
   await chat(page, 1).click();
   await expect(page.getByTestId("chat-title")).toHaveText("Astrid Holm");
-  await drawn(page.getByTestId("open-profile"));
+  await drawn(page.getByTestId("open-details"));
   await fits(page);
   await shot944("header-person");
   if (!isDesktop(testInfo)) await page.getByTestId("back").click();

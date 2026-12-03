@@ -12,7 +12,10 @@ import { timerLabel } from "../groups/details/rules";
 import { ChatAvatar } from "./ChatRow";
 import { isDirect, titleOf } from "./preview";
 
-/** Of a direct chat it opens the person's profile. `heading` can be given the focus. */
+/**
+ * Opens the chat's details, of a chat of two as of a group (5.2.o: the title opens the chat's details; White Noise's
+ * header pushes GroupDetailsView for both). `heading` can be given the focus.
+ */
 export function ChatHeading({
   chat,
   heading,
@@ -25,32 +28,17 @@ export function ChatHeading({
 }) {
   const t = useT();
   const { navigation } = useApp();
-  const { peerId } = chat.presentation;
   const title = titleOf(chat, t);
   const avatar = <ChatAvatar chat={chat} size={40} />;
   const line = secondary && <Secondary value={secondary} />;
-  if (!isDirect(chat) || !peerId) {
-    return (
-      <>
-        {avatar}
-        <div className="chat-pane-names">
-          <h2 ref={heading} className="chat-pane-title" tabIndex={-1} data-testid="chat-title">
-            {title}
-          </h2>
-          {line}
-        </div>
-      </>
-    );
-  }
   return (
     <h2 ref={heading} className="chat-pane-heading" tabIndex={-1}>
       <button
         type="button"
         className="chat-pane-person"
-        aria-haspopup="dialog"
-        title={t("profile.open-of", { name: title })}
-        data-testid="open-profile"
-        onClick={() => navigation.presentProfile(peerId)}
+        title={t(isDirect(chat) ? "chatDetails.open-of" : "chatDetails.open-group-of", { name: title })}
+        data-testid="open-details"
+        onClick={() => navigation.setDetails(true)}
       >
         {avatar}
         <span className="chat-pane-names">

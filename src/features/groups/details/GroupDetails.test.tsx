@@ -95,10 +95,11 @@ afterEach(() => {
 });
 
 describe("opening", () => {
-  it("opens from a group's header, and a direct chat has no button", async () => {
+  it("opens from a group's header; a direct chat's button opens its own details", async () => {
     await show(ana, { open: false });
     await screen.findByTestId("chat-title");
     expect(screen.queryByTestId("open-group-details")).toBeNull();
+    expect(screen.getByTestId("open-chat-details")).toBeTruthy();
     act(() => navigation.select(neighbours));
     fireEvent.click(await screen.findByTestId("open-group-details"));
     // The conversation's header counts the members too.

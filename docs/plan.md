@@ -319,7 +319,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing; priority 25
 - [x] **#981** People by name, not by key
   <br>frontend, M; needs #972
-- [ ] **#982** Chat details for a chat of two
+- [x] **#982** Chat details for a chat of two
   <br>frontend, M; needs #979; priority 24
 - [ ] **#983** Timer and shared media for a chat of two
   <br>frontend, S; needs #982; not now
