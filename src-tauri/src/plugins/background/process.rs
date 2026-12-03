@@ -17,7 +17,8 @@ use crate::{connectivity, runtime::AppRuntime};
 
 static OWNER: OnceLock<AppRuntime> = OnceLock::new();
 
-/// The process's runtime owner: the one made first, by the service or by Tauri's setup.
+/// The process's runtime owner: the one made first, by the service or by Tauri's setup. It outlives the activity:
+/// `runtime::launch::RuntimeKeeper` keeps the process, and the runtime running, when the activity goes.
 pub(crate) fn owner(make: impl FnOnce() -> AppRuntime) -> AppRuntime {
     OWNER.get_or_init(make).clone()
 }

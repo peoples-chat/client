@@ -67,8 +67,18 @@ fn give_context(env: &mut JNIEnv<'_>, context: &JObject<'_>) -> bool {
     })();
     if given.is_none() {
         *owner = before;
+        return false;
     }
-    given.is_some()
+    open_vault();
+    true
+}
+
+/// Opens the keystore's vault while the context lock is held. The keystore reads `ndk_context` only when it opens a vault,
+/// and keeps it for the life of the process, so afterwards nothing here reads `ndk_context` again: not while
+/// `handOverContext` takes it back and tao gives it again, which `ndk_context` cannot do safely while another thread
+/// reads it. It is the vault MDK's `initialize_keyring_store` opens (the default store). A failure leaves it to MDK.
+fn open_vault() {
+    let _ = android_native_keyring_store::Store::new();
 }
 
 #[unsafe(no_mangle)]
@@ -127,7 +137,8 @@ pub extern "system" fn Java_chat_peoples_background_BackgroundNative_handOverCon
             .unwrap_or_else(PoisonError::into_inner);
         if owner.activity() == ContextStep::Release {
             // SAFETY: the service gave it (`ContextOwner::Background`), and tao gives the same context again in the
-            // activity's onCreate, which follows on this thread.
+            // activity's onCreate, which follows on this thread. No other thread reads it meanwhile: the keystore's
+            // vault was opened under this lock when the service gave it (`open_vault`), and nothing else reads it.
             unsafe { ndk_context::release_android_context() };
         }
     });

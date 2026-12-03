@@ -127,6 +127,15 @@ pub fn run() {
         .build(context())
         .expect("start peoples.chat")
         .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                if runtime::launch::exit_requested(app, code) {
+                    api.prevent_exit();
+                }
+            }
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                runtime::launch::activity_requested(app, activity_id)
+            }
             tauri::RunEvent::Exit => runtime::launch::exit(app),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => desktop::reopen(app),

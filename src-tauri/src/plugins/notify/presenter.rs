@@ -180,6 +180,11 @@ impl Presenter {
         ended
     }
 
+    #[cfg(test)]
+    pub(crate) fn focus(&self) -> &NotificationFocus {
+        &self.focus
+    }
+
     /// After a read MDK confirmed: the waiting notifications of the chat to take away. All of them when nothing is unread
     /// any more; else those whose newest message was read.
     pub fn pending_after_read(

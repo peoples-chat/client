@@ -201,7 +201,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing
 - [ ] **#931** Small component fixes from the design review
   <br>frontend, M; needs nothing
-- [ ] **#932** Android: keep the shared runtime alive past the activity
+- [x] **#932** Android: keep the shared runtime alive past the activity
   <br>mobile, M; needs nothing
 - [x] **#933** Connectivity recovery on desktop and iOS
   <br>rust-core, M; needs nothing

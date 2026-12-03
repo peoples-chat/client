@@ -86,8 +86,10 @@ objc2 = "0.6"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIResponder", "block2"] }
 
 # The background connection starts the runtime without an activity, so it gives the keystore Android's context itself
-# (plugins/background/README.md). The versions tao and the keystore already link: no new crate.
+# (plugins/background/README.md), and opens the keystore's vault once while it holds the context. The versions tao and
+# MDK's marmot-account already link: no new crate.
 [target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "1.0"
 jni = "0.21"
 ndk-context = "0.1"
 
