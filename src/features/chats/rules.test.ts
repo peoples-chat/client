@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import { t } from "../../i18n";
-import { isBuilt, leadingActions, looks, menuActions, trailingActions } from "./actions";
+import { leadingActions, looks, menuActions, trailingActions } from "./actions";
 import { type ChatSeed, shownChat } from "./fixtures";
 import { durationText, groupSystemText } from "./groupSystem";
 import {
@@ -350,17 +350,38 @@ describe("the actions", () => {
     expect(new Set(Object.values(looks).map(({ title }) => t(title))).size).toBe(Object.keys(looks).length);
   });
 
-  it("leave out what has no command", () => {
-    expect(isBuilt("leave")).toBe(false);
-    expect(isBuilt("delete")).toBe(false);
-    expect(isBuilt("read")).toBe(true);
-    expect(isBuilt("archive")).toBe(true);
+  it("end with Leave group for a group the account is in, and Delete chat for a group that is over (#979)", () => {
+    const member = chat({ canMute: true, canStartLeave: true, canArchive: true });
+    expect(menuActions(member).at(-1)).toBe("leave");
+    expect(menuActions(member)).not.toContain("delete");
+    expect(t(looks.leave.menuTitle ?? looks.leave.title)).toBe("Leave group");
+    for (const over of [{ selfMembership: "left" }, { lifecycleState: "disbanded" }] as const) {
+      const ended = chat({ canArchive: true, canDeleteLocal: true }, over);
+      expect(menuActions(ended).at(-1)).toBe("delete");
+      expect(menuActions(ended)).not.toContain("leave");
+    }
+    expect(t(looks.delete.menuTitle ?? looks.delete.title)).toBe("Delete chat");
+  });
+
+  it("end with Delete chat for a chat of two, which is never left from here (#979)", () => {
+    const direct = (actions: Partial<typeof none>, row: ChatSeed["row"] = {}): PresentedChatRow => ({
+      ...shownChat({ title: "Astrid Holm", direct: true, row }),
+      actions: { ...none, ...actions },
+    });
+    const usual = direct({ canMute: true, canStartLeave: true, canArchive: true });
+    expect(trailingActions(usual)).toEqual(["mute", "delete", "archive"]);
+    expect(menuActions(usual).at(-1)).toBe("delete");
+    expect(menuActions(usual)).not.toContain("leave");
+    // Left already, or still an invitation (which has its own Decline), or on its way out.
+    expect(menuActions(direct({ canDeleteLocal: true }, { selfMembership: "left" }))).toEqual(["delete"]);
+    expect(menuActions(direct({ canArchive: true }, { pendingConfirmation: true }))).toEqual(["archive"]);
+    expect(trailingActions(direct({ canStartLeave: true }, { leaveRequestPending: true }))).toEqual([]);
   });
 
   it("offer to mark a chat with unread messages as read first, as MDK allows it (ChatListSwipeAction.swift)", () => {
     const unread = chat({ canMarkRead: true, canPin: true }, { hasUnread: true, unreadCount: 2 });
     expect(leadingActions(unread)[0]).toBe("read");
-    expect(menuActions(unread).filter(isBuilt)).toContain("read");
+    expect(menuActions(unread)).toContain("read");
     expect(leadingActions(chat({ canMarkUnread: true }))).toEqual(["unread"]);
   });
 });

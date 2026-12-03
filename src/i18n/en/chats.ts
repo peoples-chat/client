@@ -13,6 +13,9 @@ export const chats = {
   "action-unread": "Mark as unread",
   actions: "Actions for {title}",
   "archive-failed": "Couldn't archive chat",
+  // The design's one-sentence confirmation (5.2.4, s-m-chat-delete); its button is "action-delete".
+  "delete-title": "Delete this chat?",
+  "delete-message": "It is removed from this device.",
   deleted: "This message was deleted",
   "deleted-by-admin": "This message was deleted by an admin.",
   draft: "Draft: {text}",
@@ -46,6 +49,8 @@ export const chats = {
   "header-members": { one: "{count} member", other: "{count} members" },
   "header-members-disappearing": "{members}, Disappearing messages: {duration}",
   "invited-by": "{name} has invited you to a secure chat",
+  // The design's leave confirmation (5.3.22, s-m-group-leave); its title is the group's details' own.
+  "leave-message": "You'll stop getting messages from this group.",
   "load-failed": "Couldn't load chats",
   "load-more": "Load more chats",
   "load-previous": "Load previous chats",
@@ -61,6 +66,9 @@ export const chats = {
   "mute-oneWeek": "For 1 week",
   "mute-title": "Mute notifications",
   muted: "Muted",
+  // The last item of m-chat-actions; "Leave group" from 5.3.24 (s-m-chat-actions-leave).
+  "menu-delete": "Delete chat",
+  "menu-leave": "Leave group",
   "menu-mute": "Mute notifications",
   "menu-unmute": "Unmute notifications",
   "new-message": "New message",

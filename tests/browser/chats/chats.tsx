@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The chat list on its own account, for the browser tests:
-//   ?chats=none        a new account; ?chats=archived one with everything archived; ?chats=500 that many groups
+//   ?chats=none        a new account; ?chats=archived one with everything archived; ?chats=500 that many groups;
+//   ?chats=usual       the fake's own chats, which can be left and deleted
 //   ?first             the first steps that other tasks build lead nowhere yet
 //   ?pictures          chats and the own profile have pictures, and another profile has unread messages
 // and what fakeBackendFromUrl takes.
@@ -10,6 +11,7 @@ import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
 import { createFakeBackend, fakeAccount, fakePeople } from "../../../src/backend/fake";
+import { seedChats as usualChats } from "../../../src/backend/fake/chats";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { ChatList } from "../../../src/features/chats/ChatList";
 import { designChats, fakeChat, manyChats, withPictures } from "../../../src/features/chats/fixtures";
@@ -19,8 +21,10 @@ import "../../../src/styles/tokens.css";
 const params = new URLSearchParams(window.location.search);
 const asked = params.get("chats");
 
-function seedChats() {
+function seedChats(accountIdHex: string) {
   if (asked === "none") return [];
+  // The fake's own chats, whose groups it knows: they can be left and deleted.
+  if (asked === "usual") return usualChats(accountIdHex);
   if (asked === "archived") return [fakeChat({ title: "Old flat", message: "Bye", row: { archived: true } }, 1)];
   if (asked !== null) return manyChats(Number(asked));
   return params.has("pictures") ? withPictures(designChats()) : designChats();

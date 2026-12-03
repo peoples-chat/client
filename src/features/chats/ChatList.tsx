@@ -28,7 +28,9 @@ import {
 } from "../search/GlobalSearch";
 import { useBlockedAccountIds } from "../safety/blockList";
 import { AccountHistoryNotices } from "../safety/HistoryNotices";
-import { type ChatAction, isBuilt, leadingActions, menuActions, trailingActions } from "./actions";
+import { groupLifecycle } from "../groups/lifecycle/disband";
+import { type ChatAction, leadingActions, menuActions, trailingActions } from "./actions";
+import { ChatDeparture } from "./ChatDeparture";
 import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
@@ -135,6 +137,15 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
       ) : (
         <WindowOf key={JSON.stringify(query)} {...shared} query={query} folder={folder} />
       )}
+      {actions.departures.map((departure) => (
+        <ChatDeparture
+          key={departure.id}
+          scopeId={scope.scopeId}
+          departure={departure}
+          onBusy={(on) => actions.departing(departure.id, on)}
+          onDone={() => actions.departed(departure.id)}
+        />
+      ))}
     </div>
   );
 }
@@ -315,7 +326,7 @@ function useRowActions({
   const phone = useLayout().columns === 1;
   const { navigation } = useApp();
   const { items } = useNavigation();
-  const { busy, perform, mute } = actions;
+  const { busy, perform, mute, depart } = actions;
   const [swiped, setSwiped] = useState<{ id: string; side: Side } | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [muting, setMuting] = useState<{ id: string; title: string } | null>(null);
@@ -326,17 +337,17 @@ function useRowActions({
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
-    else if (action !== "leave" && action !== "delete") void perform(action, chat.row);
+    else if (action === "leave" || action === "delete") depart({ id, action, lifecycle: groupLifecycle(chat.row) });
+    else void perform(action, chat.row);
   };
 
   const render = (chat: PresentedChatRow) => {
     const id = chat.row.groupIdHex;
     const title = titleOf(chat, t);
     const working = busy.has(id);
-    const built = (actions: ChatAction[]) => actions.filter(isBuilt);
     const selected = items.chats === id;
     const showMenu = (at: { x: number; y: number }) => {
-      if (working || built(menuActions(chat)).length === 0) return;
+      if (working || menuActions(chat).length === 0) return;
       setSwiped(null);
       setMenu({ id, at });
     };
@@ -349,8 +360,8 @@ function useRowActions({
     };
     return (
       <SwipeRow
-        leading={built(leadingActions(chat))}
-        trailing={built(trailingActions(chat))}
+        leading={leadingActions(chat)}
+        trailing={trailingActions(chat)}
         open={swiped?.id === id ? swiped.side : null}
         disabled={working || collapsed || !phone}
         onOpen={(side) => setSwiped(side && { id, side })}
@@ -404,7 +415,7 @@ function useRowActions({
   const target = menu && find(menu.id);
   const shared = target && {
     title: titleOf(target, t),
-    actions: menuActions(target).filter(isBuilt),
+    actions: menuActions(target),
     onAction: (action: ChatAction) => act(target, action),
     onClose: () => setMenu(null),
   };

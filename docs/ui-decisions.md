@@ -386,11 +386,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #219, `menu-*`.
 
 ### 36. Leave and Delete in the row menu
-- **Built:** neither is offered yet.
-- **White Noise:** Leave, or Delete for a chat that is over.
-- **Design:** "Delete chat".
-- **Question for Brian:** which should the last item be once built: White Noise's Leave/Delete, or the design's "Delete chat"?
-- **Where:** #219 `menu-*`; #233 (left out).
+- **Built (#979):** the design's: the last item (and swipe) is "Delete chat" for a chat of two and for a group that is over, "Leave group" for a group the account is in. Delete removes the chat from this device only (Brian, 2026-12-02); the other person is not told, and their next message brings it back. Leave goes through the group details' flow, with the hand-over when the account is the only admin. The questions are the design's: "Delete this chat? It is removed from this device." and "Leave “…”? You'll stop getting messages from this group."
+- **White Noise:** Leave for every chat the account is in, also a chat of two; Delete only once it is over (`ChatListSwipeActionsPresentation.swift`, MDK's `ChatListRowActions::for_row`).
+- **Design:** "Delete chat" (`m-chat-actions`), "Leave group" above it for a group (5.3.24).
+- **Decided:** Brian, 2026-12-02: the design, and Delete on this device only.
+- **Where:** #979 `evidence/979/menu-*`, `delete-confirm-*`, `leave-confirm-*`, `swipe-*`.
 
 ### 37. Chat list search
 - **Built:** a field that is always there; it searches through MDK as the Mac does. Opening a chat ends the search on a phone (iOS), not on a desktop (Mac).

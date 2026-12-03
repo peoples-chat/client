@@ -8,9 +8,12 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::{
-    commands::groups::{
-        command_tests::{Kit, code, settled, wire},
-        group_conversation_snapshot,
+    commands::{
+        groups::{
+            command_tests::{Kit, code, settled, wire},
+            group_conversation_snapshot, start_direct_conversation,
+        },
+        messages::send_text_with_client_token,
     },
     groups::{
         GroupConversationSnapshot,
@@ -123,6 +126,62 @@ async fn a_group_is_deleted_here_only() {
     let bos = kit.activate(&bo).await;
     let members = kit.snapshot(bos, &group).await.details.members;
     assert_eq!(members.len(), 2, "nobody left");
+}
+
+/// Delete chat for a chat of two (#979): it goes from this device only, and the other person's next message brings it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_of_two_deleted_here_comes_back_with_the_next_message() {
+    let kit = Kit::new().await;
+    let (me, bo) = (kit.account().await, kit.account().await);
+    let scope = kit.activate(&me).await;
+    let start = || {
+        let person = bo.account_id_hex.clone();
+        start_direct_conversation(scope, person, 0, kit.runtime(), kit.session())
+    };
+    let chat = settled(start).await.expect("start the chat");
+    kit.invited(&bo, &chat).await;
+    let bos = kit.activate(&bo).await;
+    kit.accept(bos, &chat).await.expect("accept");
+
+    let scope = kit.activate(&me).await;
+    let runtime = kit.owner.lease().expect("lease").runtime.clone();
+    let row = || {
+        let row = runtime.chat_list_row(&me.account_id_hex, &chat);
+        row.expect("read the row")
+    };
+    assert!(row().is_some());
+    let delete = || delete_group_local(scope, chat.clone(), kit.runtime(), kit.session());
+    assert!(settled(delete).await.expect("delete"));
+    assert!(row().is_none(), "gone from this device");
+
+    let bos = kit.activate(&bo).await;
+    let send = || {
+        let text = "Still there?".to_owned();
+        let token = "after-delete".to_owned();
+        send_text_with_client_token(
+            bos,
+            chat.clone(),
+            text,
+            vec![],
+            token,
+            kit.runtime(),
+            kit.session(),
+        )
+    };
+    settled(send).await.expect("send");
+    eventually("the chat back", || async {
+        row()
+            .and_then(|row| row.last_message)
+            .map(|message| message.plaintext)
+            == Some("Still there?".to_owned())
+    })
+    .await;
+    let back = row().expect("the chat");
+    assert_eq!(
+        back.self_membership,
+        marmot_app::SelfMembership::Member,
+        "nobody left"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

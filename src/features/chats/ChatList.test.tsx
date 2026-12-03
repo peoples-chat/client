@@ -9,7 +9,7 @@ import { appScreens, type Screens } from "../../app/screens";
 import type { Account } from "../../app/session";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
-import type { FakeChat } from "../../backend/fake/chats";
+import { type FakeChat, seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { ChatList } from "./ChatList";
 import type { FirstSteps } from "./FirstRun";
@@ -627,10 +627,16 @@ describe("the actions", () => {
     const menu = screen.getByRole("menu", { name: "Familien" });
     const items = within(menu).getAllByRole("menuitem");
     // Two unread messages: they can be marked as read from here (ChatsListView.swift, markRead).
-    expect(items.map((item) => item.textContent)).toEqual(["Pin", "Mute notifications", "Mark as read", "Archive"]);
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Pin",
+      "Mute notifications",
+      "Mark as read",
+      "Archive",
+      "Leave group",
+    ]);
     expect(document.activeElement).toBe(items[0]);
     fireEvent.keyDown(menu, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(items[3]);
+    expect(document.activeElement).toBe(items[4]);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(more);
@@ -644,6 +650,111 @@ describe("the actions", () => {
     expect(within(sheet).getByText("Unpin")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+/** The fake's own chats, whose groups it knows: 1 "Weekend trip" (the account its only admin), 2 Ana and 4 Ben (chats of
+ * two), 3 "Book club" (a member), 5 "Neighbours" (one of two admins), 8 "Running group" (left). */
+describe("leaving and deleting (#979)", () => {
+  const usual = () => show(seedChats(self.accountIdHex));
+  const lastItem = () => screen.getAllByRole("menuitem").at(-1)?.textContent;
+  /** Presses a button of a question, which comes once the group was read. */
+  const answer = async (id: string, name: string) =>
+    fireEvent.click(within(await screen.findByTestId(id)).getByRole("button", { name }));
+
+  it("end a group's menu with Leave group, which asks in the design's words and leaves", async () => {
+    usual();
+    await openMenu(3);
+    expect(lastItem()).toBe("Leave group");
+    expect(screen.queryByTestId("action-delete")).toBeNull();
+    press("action-leave");
+    const confirm = await screen.findByTestId("leave-confirm");
+    expect(within(confirm).getByRole("heading").textContent).toBe("Leave “Book club”?");
+    expect(confirm.textContent).toContain("You'll stop getting messages from this group.");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Leave group" }));
+    await waitFor(() => expect(backend.calls("leaveGroup")).toEqual([[expect.any(String), chatId(3)]]));
+    await waitFor(() => expect(titles()).not.toContain(chatId(3)));
+    expect(screen.queryByTestId("leave-confirm")).toBeNull();
+  });
+
+  it("leave nothing when the question is cancelled", async () => {
+    usual();
+    await openMenu(3);
+    press("action-leave");
+    await answer("leave-confirm", "Cancel");
+    expect(screen.queryByTestId("leave-confirm")).toBeNull();
+    expect(backend.calls("leaveGroup")).toEqual([]);
+    expect(titles()).toContain(chatId(3));
+  });
+
+  it("let the only admin pick who takes over, then leave (useLeaveFlow)", async () => {
+    usual();
+    await openMenu(1);
+    press("action-leave");
+    const sheet = within(await screen.findByTestId("admin-handoff"));
+    expect(screen.queryByTestId("leave-confirm")).toBeNull();
+    fireEvent.click(sheet.getAllByRole("radio")[0] as HTMLElement);
+    press("admin-handoff-confirm");
+    await waitFor(() => expect(backend.calls("leaveGroup")).toEqual([[expect.any(String), chatId(1)]]));
+    expect(backend.calls("promoteAdmin").length).toBe(1);
+    await waitFor(() => expect(titles()).not.toContain(chatId(1)));
+  });
+
+  it("end the menu of a chat of two with Delete chat, which asks in one sentence and removes it from this device", async () => {
+    usual();
+    fireEvent.click(await row(2));
+    expect(navigation.state().items.chats).toBe(chatId(2));
+    await openMenu(2);
+    expect(lastItem()).toBe("Delete chat");
+    expect(screen.queryByTestId("action-leave")).toBeNull();
+    press("action-delete");
+    const confirm = await screen.findByTestId("delete-confirm");
+    expect(within(confirm).getByRole("heading").textContent).toBe("Delete this chat?");
+    expect(within(confirm).getByText("It is removed from this device.")).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(backend.calls("deleteGroupLocal")).toEqual([[expect.any(String), chatId(2)]]));
+    expect(backend.calls("leaveGroup")).toEqual([]);
+    await waitFor(() => expect(titles()).not.toContain(chatId(2)));
+    expect(navigation.state().items.chats).toBeNull();
+  });
+
+  it("end the menu of a group that is over with Delete chat", async () => {
+    usual();
+    await row(1);
+    press("more-filters");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Left" }));
+    await waitFor(() => expect(titles()).toEqual([chatId(8)]));
+    await openMenu(8);
+    expect(lastItem()).toBe("Delete chat");
+    press("action-delete");
+    await answer("delete-confirm", "Delete");
+    await waitFor(() => expect(backend.calls("deleteGroupLocal")).toEqual([[expect.any(String), chatId(8)]]));
+    await waitFor(() => expect(screen.queryByTestId(`chat-${chatId(8)}`)).toBeNull());
+  });
+
+  it("say when a delete failed, and keep the chat", async () => {
+    show(seedChats(self.accountIdHex), { before: () => backend.refuse("deleteGroupLocal") });
+    await openMenu(2);
+    press("action-delete");
+    await answer("delete-confirm", "Delete");
+    const alert = await screen.findByTestId("leave-alert");
+    expect(alert.textContent).toContain("Couldn't delete chat");
+    fireEvent.click(within(alert).getByRole("button", { name: "OK" }));
+    expect(screen.queryByTestId("leave-alert")).toBeNull();
+    expect(titles()).toContain(chatId(2));
+  });
+
+  it("show the row busy while it leaves, and offer nothing else meanwhile", async () => {
+    let gate: ReturnType<FakeBackend["hold"]> | undefined;
+    show(seedChats(self.accountIdHex), { before: () => (gate = backend.hold("leaveGroup")) });
+    await openMenu(3);
+    press("action-leave");
+    await answer("leave-confirm", "Leave group");
+    expect(await within(await row(3)).findByRole("img", { name: "Updating…" })).toBeTruthy();
+    await openMenu(3);
+    expect(screen.queryByTestId("chat-menu")).toBeNull();
+    await act(async () => gate?.release());
+    await waitFor(() => expect(titles()).not.toContain(chatId(3)));
   });
 });
 
@@ -717,6 +828,29 @@ describe("a finger", () => {
     fireEvent.click(screen.getByTestId("swipe-read"));
     await waitFor(async () => expect(within(await row(2)).queryByRole("img", { name: /unread/i })).toBeNull());
     expect(backend.calls("markTimelineMessageRead").length).toBe(1);
+  });
+
+  it("swipes in Delete for a chat of two and Leave for a group, each asking first (#979)", async () => {
+    show(seedChats(self.accountIdHex));
+    const swipeAside = async (number: number) => {
+      const element = await row(number);
+      send(element, "pointerdown", 300);
+      send(element, "pointermove", 250);
+      send(element, "pointermove", 150);
+      send(element, "pointerup", 150);
+    };
+    await swipeAside(2);
+    expect(screen.getByTestId("swipe-delete").getAttribute("aria-label")).toBe("Delete");
+    expect(screen.queryByTestId("swipe-leave")).toBeNull();
+    fireEvent.click(screen.getByTestId("swipe-delete"));
+    expect(await screen.findByTestId("delete-confirm")).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("delete-confirm")).getByRole("button", { name: "Cancel" }));
+    expect(backend.calls("deleteGroupLocal")).toEqual([]);
+    await swipeAside(3);
+    expect(screen.getByTestId("swipe-leave").getAttribute("aria-label")).toBe("Leave");
+    expect(screen.queryByTestId("swipe-delete")).toBeNull();
+    fireEvent.click(screen.getByTestId("swipe-leave"));
+    expect(await screen.findByTestId("leave-confirm")).toBeTruthy();
   });
 
   it("scrolls without swiping", async () => {

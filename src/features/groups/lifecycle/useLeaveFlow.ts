@@ -65,11 +65,14 @@ export function useLeaveFlow(
     prompter,
     refresh,
     showSteppedDown,
+    onLeft,
   }: {
     prompter: AdvisoryPrompter;
     refresh: () => Promise<void>;
     /** Shows the account no longer an admin while its step down before leaving is published. */
     showSteppedDown?: () => void;
+    /** What follows a leave; the details close by default. */
+    onLeft?: () => void;
   },
 ): LeaveFlow {
   const backend = useBackend();
@@ -93,7 +96,7 @@ export function useLeaveFlow(
   );
 
   /** The rest of the app is told by the windows; this screen is done with the group. */
-  const left = () => navigation.setDetails(false);
+  const left = () => (onLeft ? onLeft() : navigation.setDetails(false));
 
   async function reportBlocker(snapshot: GroupConversationSnapshot) {
     const { managementState: state, details } = snapshot;

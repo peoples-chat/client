@@ -11,6 +11,7 @@ import { useBackend } from "../../backend/context";
 import { presentError, t } from "../../i18n";
 import { toasts } from "../../ui";
 import type { ChatAction } from "./actions";
+import type { Departure } from "./ChatDeparture";
 
 /** The account was switched: the user left what they asked for. */
 const wasLeft = (error: unknown) => (answeredError(error) as { code?: unknown } | null)?.code === "scopeClosed";
@@ -48,7 +49,7 @@ export function useChatActions(scopeId: string) {
 
   const tryAgain = (title: string) => () => toasts.error({ title, message: t("chats.try-again") });
 
-  /** Everything but muting, which asks for how long, and leaving and deleting, which have no command yet. */
+  /** Everything but muting, which asks for how long, and leaving and deleting, which ask first (`depart`). */
   const perform = useCallback(
     async (action: Exclude<ChatAction, "mute" | "leave" | "delete">, row: ChatListRow) => {
       const id = row.groupIdHex;
@@ -103,5 +104,18 @@ export function useChatActions(scopeId: string) {
     [commands, scopeId, run],
   );
 
-  return { busy, perform, mute };
+  /** Leaving and deleting, which ask first: <ChatDeparture> shows each until it is answered and done. */
+  const [departures, setDepartures] = useState<readonly Departure[]>([]);
+  const depart = useCallback((departure: Departure) => {
+    if (running.current.has(departure.id)) return;
+    setDepartures((now) => (now.some(({ id }) => id === departure.id) ? now : [...now, departure]));
+  }, []);
+  const departing = useCallback((id: string, on: boolean) => {
+    if (on) running.current.add(id);
+    else running.current.delete(id);
+    setBusy(new Set(running.current));
+  }, []);
+  const departed = useCallback((id: string) => setDepartures((now) => now.filter((one) => one.id !== id)), []);
+
+  return { busy, perform, mute, departures, depart, departing, departed };
 }

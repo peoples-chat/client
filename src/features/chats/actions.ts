@@ -36,8 +36,8 @@ export const looks: Record<ChatAction, Look> = {
   unmute: { icon: "bell", title: "chats.action-unmute", menuTitle: "chats.menu-unmute", tone: "mute" },
   archive: { icon: "archive", title: "chats.action-archive", tone: "archive" },
   unarchive: { icon: "archive", title: "chats.action-unarchive", tone: "archive" },
-  leave: { icon: "arrow-up-right", title: "chats.action-leave", tone: "danger" },
-  delete: { icon: "trash", title: "chats.action-delete", tone: "danger" },
+  leave: { icon: "arrow-up-right", title: "chats.action-leave", menuTitle: "chats.menu-leave", tone: "danger" },
+  delete: { icon: "trash", title: "chats.action-delete", menuTitle: "chats.menu-delete", tone: "danger" },
 };
 
 const chosen = (candidates: [boolean, ChatAction][]) => candidates.flatMap(([may, action]) => (may ? [action] : []));
@@ -51,15 +51,21 @@ export const leadingActions = ({ actions }: PresentedChatRow): ChatAction[] =>
     [actions.canUnpin, "unpin"],
   ]);
 
-/** Swiped in from the end. The first is nearest the edge, and what a full swipe does. */
-export const trailingActions = ({ actions, row }: PresentedChatRow): ChatAction[] =>
-  chosen([
+/**
+ * Swiped in from the end. The first is nearest the edge, and what a full swipe does. A chat of two is not left but
+ * deleted from this device (Brian, 2026-12-02; m-chat-actions): MDK offers a leave for it, and keeps it until a leave.
+ */
+export const trailingActions = ({ actions, row }: PresentedChatRow): ChatAction[] => {
+  const direct = row.conversationKind === "direct";
+  const leaves = actions.canStartLeave && !row.leaveRequestPending;
+  return chosen([
     [actions.canRestore, "unarchive"],
     [actions.canMute || actions.canUnmute, row.muted ? "unmute" : "mute"],
-    [actions.canStartLeave && !row.leaveRequestPending, "leave"],
-    [actions.canDeleteLocal, "delete"],
+    [leaves && !direct, "leave"],
+    [actions.canDeleteLocal || (leaves && direct), "delete"],
     [actions.canArchive, "archive"],
   ]);
+};
 
 /** The order of the design's sheet (m-chat-actions). */
 const menuOrder: ChatAction[] = [
@@ -78,9 +84,4 @@ const menuOrder: ChatAction[] = [
 export function menuActions(chat: PresentedChatRow): ChatAction[] {
   const offered = [...leadingActions(chat), ...trailingActions(chat)];
   return menuOrder.filter((action) => offered.includes(action));
-}
-
-/** Whether the app can do it yet. There is no command to leave or to delete from here. */
-export function isBuilt(action: ChatAction): boolean {
-  return action !== "leave" && action !== "delete";
 }
