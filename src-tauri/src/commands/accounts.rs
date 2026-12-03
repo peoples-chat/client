@@ -12,6 +12,7 @@ use crate::{
         UserProfile,
     },
     error::CommandError,
+    link_previews::LinkPreviews,
     plugins::notify::LocalNotifications,
     push::AppPush,
     runtime::AppRuntime,
@@ -167,6 +168,7 @@ pub async fn erase_app_data(
     accounts: State<'_, Accounts>,
     push: State<'_, AppPush>,
     notifications: State<'_, LocalNotifications>,
+    previews: State<'_, LinkPreviews>,
 ) -> Result<AccountNext, OpenError> {
     let labels = match runtime.lease() {
         Ok(lease) => accounts::all(&lease).await.unwrap_or_default(),
@@ -181,6 +183,8 @@ pub async fn erase_app_data(
     for exit in exits {
         exit.finish(erased.is_err()).await;
     }
+    // The pages it kept, and its choice of previews, which the files went with (LinkPreviewLoader.clearCache).
+    previews.clear();
     erased
 }
 

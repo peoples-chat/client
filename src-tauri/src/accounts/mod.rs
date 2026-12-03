@@ -614,10 +614,14 @@ async fn remove_here(open: &OpenRuntime, account: &AccountItem) -> Result<(), Co
 /// The storage folder's files but its lock, then the notification choices beside it. Call it while no runtime is open.
 fn erase_files(app_data: &Path) -> io::Result<()> {
     storage_root::erase_closed(&app_data.join(storage_root::MARMOT_DIRECTORY))?;
-    match fs::remove_file(app_data.join(notify::FILE_NAME)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
+    // The choice of link previews too, as White Noise's `LinkPreviewPreference.reset`.
+    for file in [notify::FILE_NAME, crate::link_previews::SETTINGS_FILE] {
+        match fs::remove_file(app_data.join(file)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 fn info(scope: &AccountScope) -> AccountScopeInfo {

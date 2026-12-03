@@ -133,11 +133,13 @@ describe("the settings", () => {
   const lockSwitch = () => screen.getByTestId<HTMLButtonElement>("app-lock");
   const isOn = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
 
-  it("are not there on a computer", async () => {
+  it("are not there on a computer, where the page has link previews only", async () => {
     open(null);
     fireEvent.click(await screen.findByTestId("rail-settings"));
-    await screen.findByTestId("settings-account");
-    expect(screen.queryByTestId("settings-privacy")).toBeNull();
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    expect(await screen.findByTestId("link-previews")).toBeTruthy();
+    expect(screen.queryByTestId("app-lock")).toBeNull();
+    expect(screen.queryByTestId("hide-content")).toBeNull();
   });
 
   it.each([

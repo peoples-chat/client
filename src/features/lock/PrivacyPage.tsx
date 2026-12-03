@@ -6,6 +6,7 @@ import type { Biometry, LockCapability, PhoneSystem } from "../../backend/backen
 import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
+import { LinkPreviewSetting } from "../conversation/previews/LinkPreviewSetting";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
 import { type GracePeriod, gracePeriods } from "./appLock";
 import { useAppLock } from "./LockScreen";
@@ -23,8 +24,13 @@ const graceName = (t: Translate, grace: GracePeriod) =>
 
 export function PrivacyPage() {
   const system = usePhoneSystem();
-  // A computer has neither.
-  return system && <AppSecurity system={system} />;
+  // A computer has no app security.
+  return (
+    <>
+      {system && <AppSecurity system={system} />}
+      <LinkPreviewSetting />
+    </>
+  );
 }
 
 function AppSecurity({ system }: { system: PhoneSystem }) {

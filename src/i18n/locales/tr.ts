@@ -841,6 +841,7 @@ export const tr: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Bu grubun önceki durumunun okunması, grubun mevcut durumuna dönmesini engelledi. Geri yüklemek için uygulamayı yeniden başlatın; burada yeniden denemek bunu düzeltemez.",
   "help.app": "Uygulama",
   "help.version": "Sürüm",
+  "linkPreviews.show": "Bağlantı önizlemelerini göster",
   "lock.locked": "peoples.chat kilitli",
   "lock.unlock": "Kilidi aç",
   "lock.unlock-reason": "peoples.chat kilidini aç",

@@ -76,13 +76,32 @@ pub(crate) enum FetchError {
     Failed,
 }
 
-type Pending<T> = Pin<Box<dyn Future<Output = Result<T, FetchError>> + Send>>;
-type Resolver = Arc<dyn Fn(&str) -> Vec<IpAddr> + Send + Sync>;
-type Attempt =
+pub(crate) type Pending<T> = Pin<Box<dyn Future<Output = Result<T, FetchError>> + Send>>;
+pub(crate) type Resolver = Arc<dyn Fn(&str) -> Vec<IpAddr> + Send + Sync>;
+pub(crate) type Attempt =
     Arc<dyn Fn(FetchRequest, Endpoint, Duration) -> Pending<FetchResponse> + Send + Sync>;
 
 /// What fetches: the real thing, or a test's answers.
 pub(crate) type Transport = Arc<dyn Fn(FetchRequest) -> Pending<Vec<u8>> + Send + Sync>;
+
+/// A page and the address its redirects ended at, which its relative addresses are read against.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct FetchedPage {
+    pub url: Url,
+    pub body: Vec<u8>,
+}
+redact!(FetchedPage);
+
+/// The same fetch for a page: the real thing, or a test's answers.
+pub(crate) type PageTransport = Arc<dyn Fn(FetchRequest) -> Pending<FetchedPage> + Send + Sync>;
+
+/// One set of places for the lookups of the whole app, as White Noise's `PinnedHTTPSFetcher.dnsSlots`.
+fn shared_lookups() -> Arc<Semaphore> {
+    static LOOKUPS: std::sync::OnceLock<Arc<Semaphore>> = std::sync::OnceLock::new();
+    LOOKUPS
+        .get_or_init(|| Arc::new(Semaphore::new(MAX_DNS_LOOKUPS)))
+        .clone()
+}
 
 #[derive(Clone)]
 pub(crate) struct PinnedFetcher {
@@ -93,14 +112,17 @@ pub(crate) struct PinnedFetcher {
 
 impl PinnedFetcher {
     fn new() -> Self {
-        Self::with(
-            Arc::new(system_resolver),
-            Arc::new(|request, endpoint, timeout| Box::pin(get(request, endpoint, timeout))),
-            MAX_DNS_LOOKUPS,
-        )
+        Self {
+            resolver: Arc::new(system_resolver),
+            attempt: Arc::new(|request, endpoint, timeout| {
+                Box::pin(get(request, endpoint, timeout))
+            }),
+            lookups: shared_lookups(),
+        }
     }
 
-    fn with(resolver: Resolver, attempt: Attempt, lookups: usize) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with(resolver: Resolver, attempt: Attempt, lookups: usize) -> Self {
         Self {
             resolver,
             attempt,
@@ -116,14 +138,34 @@ impl PinnedFetcher {
         })
     }
 
+    pub(crate) fn page_transport() -> PageTransport {
+        Self::new().pages()
+    }
+
+    /// This fetcher, for pages.
+    pub(crate) fn pages(self) -> PageTransport {
+        Arc::new(move |request| {
+            let fetcher = self.clone();
+            Box::pin(async move { fetcher.fetch_page(request).await })
+        })
+    }
+
     /// The body of a successful answer.
-    async fn fetch(&self, mut request: FetchRequest) -> Result<Vec<u8>, FetchError> {
+    async fn fetch(&self, request: FetchRequest) -> Result<Vec<u8>, FetchError> {
+        self.fetch_page(request).await.map(|page| page.body)
+    }
+
+    /// The body of a successful answer, and where the redirects ended.
+    async fn fetch_page(&self, mut request: FetchRequest) -> Result<FetchedPage, FetchError> {
         let deadline = Instant::now() + TOTAL_BUDGET;
         for redirects in 0..=MAX_REDIRECTS {
             let response = self.fetch_once(&request, deadline).await?;
             check(deadline)?;
             match response.status {
-                200..=299 => return accepted(&request, response),
+                200..=299 => {
+                    let url = request.url.clone();
+                    return accepted(&request, response).map(|body| FetchedPage { url, body });
+                }
                 300..=399 => {}
                 status => return Err(FetchError::HttpStatus(status)),
             }
@@ -268,8 +310,18 @@ async fn get(
         )
         .build()
         .map_err(|_| FetchError::Failed)?;
+    let url = request.url.clone();
+    exchange(&client, url, &request).await
+}
+
+/// The request and what is read of the answer. No cookie goes with it: the client keeps none.
+pub(crate) async fn exchange(
+    client: &reqwest::Client,
+    url: Url,
+    request: &FetchRequest,
+) -> Result<FetchResponse, FetchError> {
     let mut response = client
-        .get(request.url)
+        .get(url)
         .header(reqwest::header::ACCEPT, request.accept)
         .header(reqwest::header::ACCEPT_ENCODING, "identity")
         .header(reqwest::header::CACHE_CONTROL, "no-store")

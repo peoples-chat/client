@@ -14,6 +14,7 @@ import { group_lifecycle } from "./group_lifecycle";
 import { groups } from "./groups";
 import { key_export } from "./key_export";
 import { lifecycle } from "./lifecycle";
+import { link_previews } from "./link_previews";
 import { local_notifications } from "./local_notifications";
 import { media_read } from "./media_read";
 import { media_write } from "./media_write";
@@ -47,6 +48,7 @@ const areas = {
   groups,
   key_export,
   lifecycle,
+  link_previews,
   local_notifications,
   media_read,
   media_write,

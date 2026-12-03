@@ -1,0 +1,122 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The cards above a message's text. The design draws none: they are its quote card (.message-quote), with the picture on
+   top at the 1.91:1 of a web page's preview picture, as in White Noise. */
+
+.preview-anchor {
+  display: block;
+  height: 0;
+}
+
+.preview-card {
+  width: 18rem;
+  max-width: 100%;
+  min-height: var(--size-touch);
+  border-radius: 12px;
+  display: block;
+  overflow: hidden;
+  background: var(--message-inset);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.preview-card:hover {
+  background: color-mix(in srgb, var(--message-inset), currentColor 6%);
+}
+
+.preview-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.preview-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-image {
+  aspect-ratio: 1.91;
+  display: block;
+  overflow: hidden;
+  background: var(--message-shade);
+}
+
+.preview-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.preview-image[data-state="loading"] img {
+  opacity: 0;
+}
+
+.preview-text {
+  min-width: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.preview-host {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--message-muted);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.preview-title,
+.preview-summary,
+.preview-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.preview-title {
+  -webkit-line-clamp: 2;
+  font-size: var(--text-chip);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.preview-summary {
+  -webkit-line-clamp: 3;
+  color: var(--message-muted);
+  font-size: var(--text-chip);
+  line-height: 1.35;
+}
+
+.preview-note {
+  -webkit-line-clamp: 8;
+  font-size: var(--text-chip);
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.preview-author {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.preview-author-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.preview-date {
+  color: var(--message-muted);
+}

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use marmot_account::AccountHome;
 use serde_json::{Value, json};
 use tauri::{
-    WebviewWindow, WebviewWindowBuilder,
+    Manager, WebviewWindow, WebviewWindowBuilder,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
@@ -97,6 +97,9 @@ fn accounts_are_driven_by_commands() {
         .manage(Accounts::new(Arc::new(|_| {})))
         .manage(crate::push::without_device(owner.clone()))
         .manage(notifications.clone())
+        .manage(crate::link_previews::LinkPreviews::new(
+            crate::people::PinnedFetcher::page_transport(),
+        ))
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,
@@ -210,9 +213,21 @@ fn accounts_are_driven_by_commands() {
     );
     home.create_account("carol").expect("create");
     std::fs::write(root.join("left-behind"), "x").expect("write");
+    // Link previews were turned on: erasing turns them off again (White Noise: `LinkPreviewPreference.reset`).
+    let previews = webview.state::<crate::link_previews::LinkPreviews>();
+    previews
+        .set_enabled(app_data.path(), true)
+        .expect("turn on");
     let erased = call("erase_app_data", json!({})).expect("erase");
     assert_eq!(erased, json!({ "type": "onboarding" }));
     assert!(!root.join("left-behind").exists());
+    assert!(
+        !app_data
+            .path()
+            .join(crate::link_previews::SETTINGS_FILE)
+            .exists()
+    );
+    assert!(!previews.enabled(Some(app_data.path())));
     let list = call("list_accounts", json!({})).expect("list");
     assert_eq!(list["accounts"], json!([]));
     tauri::async_runtime::block_on(owner.shut_down());

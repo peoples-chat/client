@@ -24,6 +24,7 @@ pub mod groups;
 pub mod ids;
 pub mod ipc;
 pub mod key_export;
+pub mod link_previews;
 pub mod media;
 pub mod messages;
 pub mod mutations;
@@ -102,6 +103,7 @@ pub fn run() {
             scope::launch(app.handle());
             accounts::launch(app.handle());
             people::launch(app.handle());
+            link_previews::launch(app.handle());
             media::read::policy::launch(app.handle());
             plugins::background::launch(app.handle());
             #[cfg(feature = "push")]

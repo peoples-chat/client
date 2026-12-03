@@ -852,6 +852,7 @@ export const fi: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Ryhmän aiemman tilan lukemisen jälkeen ryhmä ei pystynyt palaamaan nykyiseen tilaansa. Palauta se käynnistämällä sovellus uudelleen; uudelleenyritys tässä ei korjaa tilannetta.",
   "help.app": "Sovellus",
   "help.version": "Versio",
+  "linkPreviews.show": "Näytä linkkien esikatselut",
   "lock.locked": "peoples.chat on lukittu",
   "lock.unlock": "Avaa lukitus",
   "lock.privacy": "Yksityisyys",

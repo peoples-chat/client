@@ -354,6 +354,25 @@ export const commands = {
 	runtimeState: (options?: InvokeOptions) => __TAURI_INVOKE<RuntimeState_Serialize>("runtime_state", undefined, options),
 	/**  Tries again to start the runtime after it failed. Answers with the state once it runs. */
 	startRuntime: (options?: InvokeOptions) => typedError<RuntimeState_Serialize, RuntimeError>(__TAURI_INVOKE("start_runtime", undefined, options)),
+	/**  Whether link previews are on. Off until the user turns them on. */
+	linkPreviewSettings: (options?: InvokeOptions) => __TAURI_INVOKE<LinkPreviewSettings_Serialize>("link_preview_settings", undefined, options),
+	setLinkPreviewsEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<LinkPreviewSettings_Serialize, LinkPreviewError>(__TAURI_INVOKE("set_link_previews_enabled", { enabled }, options)),
+	/**
+	 *  The preview of the first of `links` (a message's, in the order it shows them; at most 64 are read) that may be fetched:
+	 *  HTTPS at the usual port of a public host, at most 2048 bytes. Nothing is fetched while previews are off.
+	 */
+	linkPreview: (links: string[], options?: InvokeOptions) => typedError<LinkPreviewLoad_Serialize, LinkPreviewError>(__TAURI_INVOKE("link_preview", { links }, options)),
+	/**
+	 *  What this device keeps of at most 16 referenced events (`note`, `nevent`, `naddr` or hex, with or without `nostr:`), one
+	 *  for each, in their order, without the network.
+	 */
+	cachedNostrEventPreviews: (scopeId: U64Text, references: string[], options?: InvokeOptions) => typedError<NostrEventPreview_Serialize[], OpenError>(__TAURI_INVOKE("cached_nostr_event_previews", { scopeId, references }, options)),
+	/**
+	 *  Fetches a referenced event from relays when MDK finds it missing or stale, then answers with what is kept. MDK waits 30
+	 *  seconds between fetches of one reference and keeps what it had when a fetch finds nothing. While previews are off it
+	 *  answers with what is kept, without the network.
+	 */
+	resolveNostrEventPreview: (scopeId: U64Text, reference: string, options?: InvokeOptions) => typedError<NostrEventPreview_Serialize, OpenError>(__TAURI_INVOKE("resolve_nostr_event_preview", { scopeId, reference }, options)),
 	/**  The chats of the notifications the user opened since the last call, oldest first. Empty on a desktop system. */
 	takeNotificationRoutes: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationRoute_Serialize[]>("take_notification_routes", undefined, options),
 	/**
@@ -4253,6 +4272,75 @@ export type LinkChatProgress = {
 /**  The system opened the app with a link. `takeOpenedLink` has it. */
 export type LinkOpened = Record<string, never>;
 
+/**  What a card shows for a link. */
+export type LinkPreview = LinkPreview_Serialize | LinkPreview_Deserialize;
+
+export type LinkPreviewError = {
+	code: LinkPreviewErrorCode,
+};
+
+/**  Why a command about the choice of previews failed. */
+export type LinkPreviewErrorCode = 
+/**  The platform names no folder for the app's files. */
+"unavailable" | 
+/**  The choice could not be written. Nothing changed. */
+"unwritable";
+
+/**  What became of a preview that was asked for. */
+export type LinkPreviewLoad = LinkPreviewLoad_Serialize | LinkPreviewLoad_Deserialize;
+
+/**  What became of a preview that was asked for. */
+export type LinkPreviewLoad_Deserialize = { type: "loaded"; preview: LinkPreview_Deserialize } | 
+/**  No link may be fetched, or the page has nothing to show: asking again gives the same. */
+{ type: "nothing" } | 
+/**  The network failed: the next time the message is on screen it is asked again. */
+{ type: "failed" } | 
+/**  "Show link previews" is off, and nothing was fetched. */
+{ type: "off" };
+
+/**  What became of a preview that was asked for. */
+export type LinkPreviewLoad_Serialize = { type: "loaded"; preview: LinkPreview_Serialize } | 
+/**  No link may be fetched, or the page has nothing to show: asking again gives the same. */
+{ type: "nothing" } | 
+/**  The network failed: the next time the message is on screen it is asked again. */
+{ type: "failed" } | 
+/**  "Show link previews" is off, and nothing was fetched. */
+{ type: "off" };
+
+export type LinkPreviewSettings = LinkPreviewSettings_Serialize | LinkPreviewSettings_Deserialize;
+
+export type LinkPreviewSettings_Deserialize = {
+	enabled?: boolean,
+};
+
+export type LinkPreviewSettings_Serialize = {
+	enabled: boolean,
+};
+
+/**  What a card shows for a link. */
+export type LinkPreview_Deserialize = {
+	/**  The link of the message the card opens. */
+	url: string,
+	/**  Without `www.`. */
+	host?: string | null,
+	title?: string | null,
+	summary?: string | null,
+	/**  For the `avatar` scheme's `picture` path: the web view loads nothing from the network. */
+	imageUrl?: string | null,
+};
+
+/**  What a card shows for a link. */
+export type LinkPreview_Serialize = {
+	/**  The link of the message the card opens. */
+	url: string,
+	/**  Without `www.`. */
+	host: string | null,
+	title: string | null,
+	summary: string | null,
+	/**  For the `avatar` scheme's `picture` path: the web view loads nothing from the network. */
+	imageUrl: string | null,
+};
+
 /**  One of the account's own devices. Never another account's. Times are Unix seconds. */
 export type LinkedDevice = LinkedDevice_Serialize | LinkedDevice_Deserialize;
 
@@ -4759,6 +4847,75 @@ export type Nip46Status_Serialize = {
 	approval: Nip46Approval_Serialize | null,
 	/**  Goes up with every new connection. An approval belongs to its generation only. */
 	generation: U64Text,
+};
+
+export type NostrEventBody = NostrEventBody_Serialize | NostrEventBody_Deserialize;
+
+export type NostrEventBody_Deserialize = 
+/**  Kind 1. Plain text, never Markdown: other clients publish it raw. */
+{ type: "note"; text: string } | 
+/**  Kind 30023 (NIP-23). */
+{ type: "article"; title?: string | null; summary?: string | null; 
+/**  Only an address that may be fetched from. */
+imageUrl?: string | null } | 
+/**  Any other kind: the card names the author and opens the event on njump.me. */
+{ type: "other" };
+
+export type NostrEventBody_Serialize = 
+/**  Kind 1. Plain text, never Markdown: other clients publish it raw. */
+{ type: "note"; text: string } | 
+/**  Kind 30023 (NIP-23). */
+{ type: "article"; title: string | null; summary: string | null; 
+/**  Only an address that may be fetched from. */
+imageUrl: string | null } | 
+/**  Any other kind: the card names the author and opens the event on njump.me. */
+{ type: "other" };
+
+export type NostrEventCard = NostrEventCard_Serialize | NostrEventCard_Deserialize;
+
+export type NostrEventCard_Deserialize = {
+	/**  In lower case. */
+	authorIdHex: string,
+	/**  Unix seconds (the largest `u32` after 2106): an article's `published_at`, else the event's `created_at`. */
+	createdAt: number,
+	body: NostrEventBody_Deserialize,
+};
+
+export type NostrEventCard_Serialize = {
+	/**  In lower case. */
+	authorIdHex: string,
+	/**  Unix seconds (the largest `u32` after 2106): an article's `published_at`, else the event's `created_at`. */
+	createdAt: number,
+	body: NostrEventBody_Serialize,
+};
+
+export type NostrEventPreview = NostrEventPreview_Serialize | NostrEventPreview_Deserialize;
+
+/**  What MDK keeps of a referenced event. */
+export type NostrEventPreviewState = 
+/**  The card is set. */
+"present" | 
+/**  The author asked for the event to be deleted (NIP-09). */
+"deleted" | 
+/**  Nothing is kept. A later fetch may find it. */
+"missing" | 
+/**  Not a `note`, `nevent`, `naddr` or hex event id. */
+"unsupported";
+
+export type NostrEventPreview_Deserialize = {
+	/**  As it was asked for. */
+	reference: string,
+	state: NostrEventPreviewState,
+	/**  Only when the state is `present` and the event can be read. Without it there is no card. */
+	card?: NostrEventCard_Deserialize | null,
+};
+
+export type NostrEventPreview_Serialize = {
+	/**  As it was asked for. */
+	reference: string,
+	state: NostrEventPreviewState,
+	/**  Only when the state is `present` and the event can be read. Without it there is no card. */
+	card: NostrEventCard_Serialize | null,
 };
 
 /**  The actions a notification offers. */

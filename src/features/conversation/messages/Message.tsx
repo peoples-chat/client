@@ -48,6 +48,8 @@ export interface MessageParts {
   poll?(row: TimelineMessageRecord): ReactNode;
   /** In place of the text. Nothing: the text. */
   text?(row: TimelineMessageRecord): ReactNode;
+  /** Above the text: the link preview and Nostr event cards. */
+  preview?(row: TimelineMessageRecord): ReactNode;
 }
 
 export interface MessageProps extends TimelineRow {
@@ -255,7 +257,12 @@ function Content({
     <>
       {row.sticker && (parts.sticker?.(row) ?? <span className="message-note">{t("messages.sticker")}</span>)}
       {row.media.length > 0 && (parts.attachments?.(row) ?? <Attachments row={row} />)}
-      {row.plaintext !== "" && (parts.text?.(row) ?? <Body row={row} markdown={markdown} />)}
+      {row.plaintext !== "" && (
+        <>
+          {parts.preview?.(row)}
+          {parts.text?.(row) ?? <Body row={row} markdown={markdown} />}
+        </>
+      )}
     </>
   );
 }

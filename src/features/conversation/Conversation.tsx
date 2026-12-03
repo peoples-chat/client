@@ -43,6 +43,7 @@ import { headerSecondary, memberSubtitle } from "./header";
 import { useMessageActions } from "./messages/actions";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
+import { usePreviewPart } from "./previews/usePreviewPart";
 import { ThreadComposer, ThreadView } from "./threads/ThreadView";
 import { useThreads } from "./threads/useThreads";
 import { Timeline, type TimelineHandle, type TimelineRow } from "./timeline/Timeline";
@@ -165,6 +166,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   }, [acting.open, blockedKey]);
   const threads = useThreads({ composing, open: visible, scopeId, groupIdHex, accountIdHex, timeline });
   const media = useMedia({ open: visible, scopeId, accountIdHex, groupIdHex, blocked: safety.blocked, showMessage });
+  const preview = usePreviewPart(scopeId, safety.blocked);
   // An invitation is read, and nothing is done in it.
   const actions = useMessageActions(invitation.pending ? undefined : acting.bubble);
 
@@ -212,6 +214,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         sticker: emoji.sticker,
         poll: polls.part,
         text: (one) => media.text(one) ?? emoji.text(one),
+        // A text that is a GIF has no card.
+        preview: (one) => (media.text(one) ? null : preview(one)),
       }}
       loaded={loaded}
     />

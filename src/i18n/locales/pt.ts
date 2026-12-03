@@ -855,6 +855,7 @@ export const pt: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "A leitura de um estado anterior deste grupo impediu que ele voltasse ao estado atual. Reinicie o app para restaurá-lo; tentar novamente aqui não resolve.",
   "help.app": "Aplicativo",
   "help.version": "Versão",
+  "linkPreviews.show": "Mostrar pré-visualizações de links",
   "lock.locked": "peoples.chat está bloqueado",
   "lock.unlock": "Desbloquear",
   "lock.unlock-reason": "Desbloquear peoples.chat",

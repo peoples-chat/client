@@ -26,10 +26,12 @@ pub use types::{
 };
 
 pub(crate) use address::image_url;
-pub(crate) use fetch::{FetchError, FetchRequest, Transport};
+#[cfg(test)]
+pub(crate) use fetch::{Attempt, Endpoint, FetchedPage, Resolver, exchange};
+pub(crate) use fetch::{FetchError, FetchRequest, PageTransport, PinnedFetcher, Transport};
 pub(crate) use refresh::refresh_profile;
 
-use self::{fetch::PinnedFetcher, pictures::Pictures};
+use self::pictures::Pictures;
 use crate::{error::CommandError, runtime::AppRuntime, scope::SessionState};
 
 /// The people area's state.

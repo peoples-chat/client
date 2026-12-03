@@ -30,7 +30,7 @@ export interface SettingsPage {
 export const settingsPages: SettingsPage[] = [
   { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
   { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage, undivided: true },
-  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage, phone: true },
+  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage },
   { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },

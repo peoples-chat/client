@@ -185,7 +185,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #913; priority 22
 - [ ] **#915** Forward messages
   <br>frontend, M; needs nothing; priority 54
-- [ ] **#916** Link preview cards and Nostr cards
+- [x] **#916** Link preview cards and Nostr cards
   <br>frontend, M; needs nothing; priority 23
 - [x] **#917** Threads
   <br>frontend, M; needs nothing

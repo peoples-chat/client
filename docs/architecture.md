@@ -20,6 +20,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src/features/conversation/attach/` | The composer's +, its tray, paste and drop, see [attach.md](attach.md) |
 | `src/features/conversation/messages/` | The bubbles and system lines, see [bubbles.md](bubbles.md) |
 | `src/features/conversation/actions/` | What can be done with a message, see [message-actions.md](message-actions.md) |
+| `src/features/conversation/previews/`, `src-tauri/src/link_previews/` | Link preview cards, Nostr event cards and their switch, see [link-previews.md](link-previews.md) |
 | `src/features/conversation/threads/` | Threads: the thread view, the count of answers, Reply in thread, see [threads.md](threads.md) |
 | `src/features/polls/` | Polls: asking, voting, who voted, see [polls.md](polls.md) |
 | `src/features/search/` | Search in a conversation and of all messages, shared media, see [search.md](search.md) |

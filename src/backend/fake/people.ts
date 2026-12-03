@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The people the fake knows: their profiles, and who is in which chat.
 import type { UserProfile } from "../backend";
+import { fakePreviewPictureHost } from "./areas/link_previews";
 import { seedChats } from "./chats";
 import { fakePeople } from "./fixtures";
 
@@ -60,10 +61,25 @@ const colours = ["#7a6ff0", "#2f9e8f", "#d9822b", "#c2528b", "#4f8f3a"];
 
 /** A drawn portrait, always the same for a path: no initials, so that it is told from a missing picture. */
 export function fakeAvatarUrl(path: string): string {
+  const preview = fakePreviewPicture(path);
+  if (preview !== null) return preview;
   const sum = [...path].reduce((total, letter) => total + (letter.codePointAt(0) ?? 0), 0);
   const colour = colours[sum % colours.length];
   const drawing =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${colour}"/>` +
     `<g fill="#fff" fill-opacity="0.85"><circle cx="20" cy="16" r="7"/><ellipse cx="20" cy="38" rx="13" ry="11"/></g></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+}
+
+/** The picture of a link preview in the fake (areas/link_previews.ts): a landscape, or one that does not load. */
+function fakePreviewPicture(path: string): string | null {
+  const at = path.indexOf(`/picture/https://${fakePreviewPictureHost}/`);
+  if (at < 0) return null;
+  if (path.endsWith("/fail.jpg")) return "data:image/png;base64,AAAA";
+  // A browser test holds this address: the picture never comes.
+  if (path.endsWith("/slow.jpg")) return "/fake-pictures/slow.png";
+  const drawing =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 124"><rect width="256" height="124" fill="#5b8fd6"/>` +
+    `<circle cx="200" cy="34" r="16" fill="#f7d774"/><path d="M0 124 L70 52 L120 96 L170 60 L256 124 Z" fill="#2f6b4f"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(drawing)}`;
 }
