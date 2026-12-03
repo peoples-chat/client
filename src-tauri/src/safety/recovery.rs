@@ -165,6 +165,9 @@ impl<R: Recovery> SubscriptionSource for RecoverySource<R> {
             let (shown, due) = self.catching_up.shown(&self.status, Instant::now());
             if shown != self.shown {
                 self.shown = shown.clone();
+                // Until the page takes it, nothing drains MDK's events, and MDK skips those it had to drop without a
+                // word: the one that ended a catch-up could be among them. So the next call reads again.
+                self.stale = true;
                 return Received::Item(shown);
             }
             let wait = async {
@@ -327,6 +330,9 @@ mod tests {
         let answers = vec![
             Ok(status(&[], false)),
             Ok(with_notice.clone()),
+            // The read after an update, and the one for the event that came meanwhile.
+            Ok(status(&[], false)),
+            Ok(status(&[], false)),
             Ok(status(&[], false)),
         ];
         let (events, mut source, shown) = follow(answers).await;
@@ -335,9 +341,19 @@ mod tests {
         assert_eq!(update(&mut source).await, with_notice);
         events.send(changed("aa")).expect("send");
         assert_eq!(update(&mut source).await, status(&[], false));
-        assert!(source.recovery.answers.is_empty());
         drop(events);
         assert!(matches!(source.recv().await, Received::Ended(None)));
+        assert!(source.recovery.answers.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_change_whose_event_was_lost_is_read_after_an_update() {
+        let answers = vec![Ok(status(&["a"], true)), Ok(status(&[], false))];
+        let (_events, mut source, _) = follow(answers).await;
+        assert_eq!(update(&mut source).await, status(&["a"], true));
+        // While the page held that update, MDK finished, and the event that said so was dropped: none comes.
+        assert_eq!(update(&mut source).await, status(&[], false));
+        assert!(source.recovery.answers.is_empty());
     }
 
     #[tokio::test(start_paused = true)]
@@ -356,6 +372,8 @@ mod tests {
         let answers = vec![
             Ok(with_notice.clone()),
             Err(AppError::Hex(hex::FromHexError::OddLength)),
+            // The read after the update.
+            Ok(with_notice.clone()),
             Ok(status(&[], false)),
         ];
         let (events, mut source, shown) = follow(answers).await;
@@ -363,7 +381,7 @@ mod tests {
         events.send(changed("aa")).expect("send");
         // The chat still appears when its time is up, and the notice stays.
         assert_eq!(update(&mut source).await, with_notice);
-        assert_eq!(source.recovery.answers.len(), 1, "the failed read was made");
+        assert_eq!(source.recovery.answers.len(), 2, "the failed read was made");
         silent(&mut source).await;
         events.send(changed("aa")).expect("send");
         assert_eq!(update(&mut source).await, status(&[], false));
@@ -373,7 +391,8 @@ mod tests {
     async fn an_update_comes_when_the_two_seconds_are_up() {
         let start = Instant::now();
         let first = Ok(status(&["a"], true));
-        let (_events, mut source, shown) = follow(vec![first]).await;
+        let after_the_update = Ok(status(&["a"], true));
+        let (_events, mut source, shown) = follow(vec![first, after_the_update]).await;
         assert_eq!(shown, status(&[], false));
         assert_eq!(update(&mut source).await, status(&["a"], true));
         assert_eq!(start.elapsed(), SHOW_DELAY);

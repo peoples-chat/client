@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
+    ipc::redact,
     notify::{
         NotificationPresentation, ServiceDecision,
         policy::{ServiceInputs, account_refs_requiring_archived_lookup, service_decision},
@@ -55,13 +56,14 @@ impl From<WakeSource> for NotificationWakeSource {
 }
 
 /// One notification with its English words, for a caller that has no translation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WakeNotification {
     pub presentation: NotificationPresentation,
     pub title: String,
     pub body: String,
 }
+redact!(WakeNotification);
 
 impl From<NotificationPresentation> for WakeNotification {
     fn from(presentation: NotificationPresentation) -> Self {
@@ -74,7 +76,7 @@ impl From<NotificationPresentation> for WakeNotification {
 }
 
 /// What a wake answers. With `primary` absent, the alert shows the generic words; with `quiet`, without sound.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct WakeReport {
     pub outcome: WakeOutcome,
@@ -91,6 +93,7 @@ pub struct WakeReport {
     pub fallback_title: String,
     pub fallback_body: String,
 }
+redact!(WakeReport);
 
 impl WakeReport {
     fn new(outcome: WakeOutcome) -> Self {

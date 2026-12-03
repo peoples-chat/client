@@ -86,6 +86,19 @@ pub async fn login_recovering_incomplete_setup(
     .await
 }
 
+/// An account leaves: its waiting notifications go. They are kept by the account's own label, as MDK names it in a
+/// notification, while the page may name the account by its hex id or `npub` (White Noise cancels with the account's
+/// own ref). An account that cannot be found has none.
+async fn account_left(runtime: &AppRuntime, notifications: &LocalNotifications, account_ref: &str) {
+    let Ok(lease) = runtime.lease_for_user().await else {
+        return notifications.account_left(account_ref);
+    };
+    match accounts::resolve(&lease, account_ref).await {
+        Ok(account) => notifications.account_left(&account.label),
+        Err(_) => notifications.account_left(account_ref),
+    }
+}
+
 /// Signs an account out, and keeps its data here.
 #[tauri::command]
 #[specta::specta]
@@ -97,7 +110,7 @@ pub async fn sign_out(
     push: State<'_, AppPush>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<SignedOutAccount, OpenError> {
-    notifications.account_left(&account_ref);
+    account_left(&runtime, &notifications, &account_ref).await;
     let exit = push.begin_exit(&account_ref).await;
     let left = Box::pin(accounts.sign_out(&runtime, &session, &account_ref)).await;
     exit.finish(left.is_err()).await;
@@ -115,7 +128,7 @@ pub async fn remove_account(
     push: State<'_, AppPush>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<RemovedAccount, OpenError> {
-    notifications.account_left(&account_ref);
+    account_left(&runtime, &notifications, &account_ref).await;
     let exit = push.begin_exit(&account_ref).await;
     let left = accounts.remove(&runtime, &session, &account_ref).await;
     let stayed = left.as_ref().map_or(true, |left| !left.removed);
@@ -135,7 +148,7 @@ pub async fn remove_account_locally(
     push: State<'_, AppPush>,
     notifications: State<'_, LocalNotifications>,
 ) -> Result<RemovedAccount, OpenError> {
-    notifications.account_left(&account_ref);
+    account_left(&runtime, &notifications, &account_ref).await;
     let exit = push.begin_exit(&account_ref).await;
     let left = accounts
         .remove_locally(&runtime, &session, &account_ref)

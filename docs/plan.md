@@ -209,7 +209,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing
 - [x] **#935** Runtime owner hardening
   <br>rust-core, M; needs nothing; priority 10
-- [ ] **#936** Small privacy and correctness fixes in the back end
+- [x] **#936** Small privacy and correctness fixes in the back end
   <br>rust-core, M; needs nothing; priority 10
 - [ ] **#937** macOS and iOS bundle keys: microphone, encryption
   <br>infra, S; needs nothing; priority 9

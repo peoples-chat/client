@@ -5866,7 +5866,10 @@ export type ScreenPrivacy = {
 	locked: boolean,
 };
 
-/**  A private key, raw or encrypted. Show it for a moment and let go of it. */
+/**
+ *  A private key, raw or encrypted. Show it for a moment and let go of it: its memory is wiped when it is dropped, once
+ *  it was sent (White Noise keeps secrets in `Zeroizing` the same way). It crosses as plain text.
+ */
 export type SecretText = string;
 
 /**  What a secure deletion removed here. */

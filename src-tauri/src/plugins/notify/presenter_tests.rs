@@ -584,3 +584,34 @@ fn the_native_sides_get_and_give_camel_case_json() {
         Some("m")
     );
 }
+
+#[test]
+fn what_the_phone_is_told_says_nothing_in_debug_output() {
+    let mut presenter = Presenter::default();
+    let shown = present(&mut presenter, &update("g1", "m1", 1), 0).unwrap();
+    let route = shown.route.clone();
+    let delivered = Delivered {
+        id: shown.id.clone(),
+        route: Some(route.clone()),
+        is_message: true,
+        is_action_failure: false,
+    };
+    let tapped = NativeEvent::Tapped {
+        route: route.clone(),
+    };
+    let text = format!("{shown:?} {route:?} {delivered:?} {tapped:?}");
+    for private in [
+        "Climbers",
+        "Alice",
+        "see you at the wall",
+        "g1",
+        "m1",
+        crate::notify::fixtures::ME,
+    ] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+    assert_eq!(
+        text,
+        "LocalNotification { .. } Route { .. } Delivered { .. } Tapped { route: Route { .. } }"
+    );
+}

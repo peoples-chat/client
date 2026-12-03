@@ -592,7 +592,7 @@ pub(crate) async fn remove(open: &OpenRuntime, account_ref: &str) -> Result<(), 
 /// The connection code to show, once the grants were approved. MDK listens for the signer before it answers.
 pub(crate) async fn offer(session: &Nip46Session) -> Result<SecretText, CommandError> {
     let offer = session.pairing_offer().await?;
-    Ok(SecretText(offer))
+    Ok(SecretText::new(offer))
 }
 
 #[cfg(test)]

@@ -16,9 +16,23 @@ use tauri::{
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_notify);
 
+/// A `Debug` that names the type and nothing in it: these carry message text, names and account references, which must
+/// never reach a log (White Noise's DTOs are redacted the same way). The app's own `ipc::redact` is out of reach here.
+macro_rules! redact {
+    ($type:ty) => {
+        impl std::fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter
+                    .debug_struct(stringify!($type))
+                    .finish_non_exhaustive()
+            }
+        }
+    };
+}
+
 /// Where a tap goes, as the notification carries it. The same keys as White Noise's, so what the notification extension
 /// shows is read back the same way.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Route {
     pub account_ref: String,
@@ -26,9 +40,10 @@ pub struct Route {
     pub notification_key: String,
     pub message_id_hex: Option<String>,
 }
+redact!(Route);
 
 /// One notification to show. One with the id of a pending or delivered one replaces it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalNotification {
     pub id: String,
@@ -56,9 +71,10 @@ pub struct LocalNotification {
     pub channel_id: String,
     pub channel_name: String,
 }
+redact!(LocalNotification);
 
 /// A notification in the system's list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Delivered {
     pub id: String,
@@ -68,6 +84,7 @@ pub struct Delivered {
     /// The notice that an action failed: it is never taken away by a read.
     pub is_action_failure: bool,
 }
+redact!(Delivered);
 
 /// Whether the user lets the app notify, as the system says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

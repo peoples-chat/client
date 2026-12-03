@@ -294,6 +294,29 @@ fn the_report_carries_english_words_and_the_generic_fallback() {
     assert_eq!(quiet.outcome, WakeOutcome::Quiet);
 }
 
+#[test]
+fn a_report_says_nothing_of_its_notifications_in_debug_output() {
+    let primary = crate::notify::projection::make_presentation(
+        &update("g1", "m1", 1),
+        &|_, _| None,
+        NotificationPreviewMode::SenderAndMessage,
+    )
+    .unwrap();
+    let notification = WakeNotification::from(primary.clone());
+    let report = WakeReport::decided(
+        ServiceDecision::Decorate {
+            primary: Box::new(primary),
+            additional: Vec::new(),
+        },
+        None,
+    );
+    let shown = format!("{notification:?} {report:?}");
+    for private in ["Climbers", "Alice", "see you at the wall", "g1", "m1", "me"] {
+        assert!(!shown.contains(private), "{private} in {shown}");
+    }
+    assert_eq!(shown, "WakeNotification { .. } WakeReport { .. }");
+}
+
 fn options(app_data: &std::path::Path) -> WakeOptions {
     WakeOptions::new(
         app_data.to_owned(),

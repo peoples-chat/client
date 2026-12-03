@@ -7,6 +7,7 @@ use marmot_app::{UserProfileMetadata, WipeOutcome as NativeWipe};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
+use zeroize::Zeroizing;
 
 use crate::{
     commands::subscriptions::AccountScopeInfo,
@@ -270,12 +271,24 @@ pub struct RemovedAccount {
 }
 redact!(RemovedAccount);
 
-/// A private key, raw or encrypted. Show it for a moment and let go of it.
-#[derive(Clone, PartialEq, Eq, Serialize, Type)]
-#[serde(transparent)]
+/// A private key, raw or encrypted. Show it for a moment and let go of it: its memory is wiped when it is dropped, once
+/// it was sent (White Noise keeps secrets in `Zeroizing` the same way). It crosses as plain text.
+#[derive(Clone, PartialEq, Eq, Type)]
 #[specta(transparent)]
-pub struct SecretText(pub String);
+pub struct SecretText(#[specta(type = String)] pub(crate) Zeroizing<String>);
 redact!(SecretText);
+
+impl SecretText {
+    pub(crate) fn new(text: impl Into<String>) -> Self {
+        Self(Zeroizing::new(text.into()))
+    }
+}
+
+impl Serialize for SecretText {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
 
 fn relay_failures(failures: Vec<marmot_app::RelayFailure>) -> Vec<RelayFailure> {
     failures

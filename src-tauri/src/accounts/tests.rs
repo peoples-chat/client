@@ -195,7 +195,7 @@ fn only_a_private_key_signs_in_and_an_error_does_not_repeat_it() {
 fn secrets_and_accounts_are_not_in_debug_output() {
     let shown = format!(
         "{:?} {:?} {:?}",
-        SecretText("PRIVATE".to_owned()),
+        SecretText::new("PRIVATE"),
         account("PRIVATE", false),
         UserProfile {
             name: Some("PRIVATE".to_owned()),
@@ -203,6 +203,20 @@ fn secrets_and_accounts_are_not_in_debug_output() {
         }
     );
     assert!(!shown.contains("PRIVATE"), "{shown}");
+}
+
+#[test]
+fn a_secret_crosses_as_plain_text_and_is_wiped_when_dropped() {
+    let secret = SecretText::new("nsec1private");
+    assert_eq!(
+        serde_json::to_value(&secret).expect("JSON"),
+        serde_json::json!("nsec1private")
+    );
+    // What wipes it: the text is held in a `Zeroizing`, whose drop overwrites it.
+    fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>(text: &T) -> &T {
+        text
+    }
+    assert_eq!(wiped_on_drop(&secret.0).as_str(), "nsec1private");
 }
 
 #[test]
@@ -1016,7 +1030,7 @@ async fn logging_in_with_the_key_of_a_signed_out_account_brings_that_account_bac
 
     let back = fixture
         .accounts
-        .login(&fixture.runtime, &fixture.session, Zeroizing::new(nsec))
+        .login(&fixture.runtime, &fixture.session, nsec)
         .await
         .expect("log in");
     assert_eq!(back.account.account_id_hex, alice);

@@ -728,7 +728,7 @@ pub(crate) async fn reveal_nsec(
     let runtime = open.runtime.clone();
     blocking(move || {
         let nsec = runtime.reveal_nsec(&account.label, REVEAL_CALLER)?;
-        Ok(SecretText(nsec.to_string()))
+        Ok(SecretText::new(nsec.to_string()))
     })
     .await
 }
@@ -742,7 +742,7 @@ pub(crate) async fn export_encrypted_secret_key(
     let account = find(roster::read(open).await?, &account_ref)?;
     let runtime = open.runtime.clone();
     blocking(move || {
-        Ok(SecretText(runtime.export_encrypted_secret_key(
+        Ok(SecretText::new(runtime.export_encrypted_secret_key(
             &account.label,
             passphrase.as_str(),
             EXPORT_CALLER,

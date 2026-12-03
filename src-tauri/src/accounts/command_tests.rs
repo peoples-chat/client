@@ -34,6 +34,45 @@ fn call(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Res
     .map(|body| body.deserialize().expect("JSON"))
 }
 
+/// Storage that lets every notification through.
+struct Shown;
+
+impl crate::wake::WakeReads for Shown {
+    fn local_notifications_enabled(&self, _account_ref: &str) -> Option<bool> {
+        Some(true)
+    }
+
+    fn chat_mute(
+        &self,
+        _account_ref: &str,
+        _group_id_hex: &str,
+    ) -> Option<crate::notify::preferences::MdkMute> {
+        Some(Default::default())
+    }
+
+    fn chats(&self, _account_ref: &str) -> Option<Vec<(String, bool)>> {
+        Some(Vec::new())
+    }
+}
+
+/// A notification of the account `label` waits for its batch, as MDK names the account in it: by its label.
+fn notification_waits(notifications: &LocalNotifications, label: &str, account_id_hex: &str) {
+    let mut update = crate::notify::fixtures::update("g1", "m1", 1);
+    update.account_ref = label.to_owned();
+    update.account_id_hex = account_id_hex.to_owned();
+    update.receiver.account_id_hex = account_id_hex.to_owned();
+    let preferences = crate::notify::preferences::PreferencesSnapshot(Some(Default::default()));
+    let shown = notifications
+        .presenter()
+        .present(&update, &preferences, &Shown, 0);
+    assert!(shown.is_some(), "shown");
+}
+
+/// Whether a notification of the account still waits. Asking takes them away.
+fn still_waits(notifications: &LocalNotifications, label: &str) -> bool {
+    !notifications.presenter().account_left(label).is_empty()
+}
+
 #[test]
 fn accounts_are_driven_by_commands() {
     let _turn = crate::accounts::tests::TURN.blocking_lock();
@@ -50,13 +89,14 @@ fn accounts_are_driven_by_commands() {
     let bob = home.create_account("bob").expect("create").account_id_hex;
 
     let registry = SubscriptionRegistry::new(owner.subscribe());
+    let notifications = LocalNotifications::default();
     let app = mock_builder()
         .manage(owner.clone())
         .manage(SessionState::new(registry.clone()))
         .manage(registry.clone())
         .manage(Accounts::new(Arc::new(|_| {})))
         .manage(crate::push::without_device(owner.clone()))
-        .manage(crate::plugins::notify::LocalNotifications::default())
+        .manage(notifications.clone())
         .invoke_handler(tauri::generate_handler![
             crate::commands::subscriptions::activate_account_scope,
             list_accounts,
@@ -132,7 +172,12 @@ fn accounts_are_driven_by_commands() {
 
     // The badges outlive the switch, and a signed-out account cannot be switched to.
     // Which account is next is the front end's choice, also with one left.
-    let left = call("sign_out", account("bob")).expect("sign out");
+    // The page names it by its id here, and its waiting notifications, kept by its label, still go.
+    notification_waits(&notifications, "bob", &bob);
+    notification_waits(&notifications, "alice", &alice);
+    let left = call("sign_out", account(&bob)).expect("sign out");
+    assert!(!still_waits(&notifications, "bob"), "bob's went");
+    assert!(still_waits(&notifications, "alice"), "alice's stay");
     assert_eq!(left["next"], json!({ "type": "choose" }));
     assert_eq!(registry.count(), 1);
     assert!(!wants_push());
@@ -149,12 +194,16 @@ fn accounts_are_driven_by_commands() {
         Err(json!({ "code": "AccountUnlinked", "accountRef": "bob" }))
     );
 
-    let gone = call("remove_account", account("alice")).expect("remove");
+    notification_waits(&notifications, "alice", &alice);
+    let gone = call("remove_account", account(&alice)).expect("remove");
+    assert!(!still_waits(&notifications, "alice"), "alice's went");
     assert_eq!(gone["removed"], true);
     assert_eq!(gone["outcome"]["localCleanup"]["completed"], true);
 
     // Without the network: an unlinked account, then everything.
-    let gone = call("remove_account_locally", account("bob")).expect("remove here");
+    notification_waits(&notifications, "bob", &bob);
+    let gone = call("remove_account_locally", account(&bob)).expect("remove here");
+    assert!(!still_waits(&notifications, "bob"), "bob's went");
     assert_eq!(
         (&gone["removed"], &gone["outcome"]),
         (&json!(true), &Value::Null)
