@@ -48,6 +48,18 @@
   white-space: nowrap;
 }
 
+/* m-settings: on a phone the settings are a page opened from the list, with a page's header. */
+.shell[data-columns="1"][data-section="settings"] .list-header {
+  gap: 8px;
+  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+}
+
+.shell[data-columns="1"][data-section="settings"] .list-header h1 {
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
 .list-body {
   flex: 1;
   min-height: 0;
@@ -106,6 +118,10 @@
   gap: 8px;
   flex-shrink: 0;
   padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+}
+
+.pane-header[data-divided] {
+  border-bottom: 1px solid var(--color-border);
 }
 
 .pane-header-main {

@@ -2,6 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/IdentityView.swift, the exits of
 // Settings/SettingsView.swift and the device data of Settings/PrivacySecuritySettingsView.swift. Layout: m-account
 import { useT, userFacingError } from "../../../i18n";
+import { useLayout } from "../../../shell/layout";
 import { ErrorState, ListRow, LoadingState, SectionHeading } from "../../../ui";
 import { useAccountExit } from "./exit";
 import { Keys } from "./Keys";
@@ -12,6 +13,7 @@ export function AccountPage() {
   const t = useT();
   const { exit, state: exiting } = useAccountExit();
   const { state, reload } = useAccounts();
+  const { columns } = useLayout();
 
   if (state.status === "loading") return <LoadingState />;
   if (state.status === "failed") {
@@ -24,9 +26,12 @@ export function AccountPage() {
     <>
       {active ? (
         <>
-          <div className="settings-profile">
-            <AccountSummary account={active} size={60} />
-          </div>
+          {/* Beside the list, its profile block is already in view (d-settings). */}
+          {columns === 1 && (
+            <div className="settings-profile">
+              <AccountSummary account={active} size={60} />
+            </div>
+          )}
           {/* Nothing of one account's keys stays for another. */}
           <Keys key={active.label} account={active} />
         </>

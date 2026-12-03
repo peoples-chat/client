@@ -359,6 +359,15 @@
   padding-block: 4px;
 }
 
+/* m-key-export: an icon tile in place of the ring, and the tick at the end. */
+.ui-row-tile {
+  gap: 12px;
+}
+
+.ui-row-tile .ui-row-label {
+  font-weight: 500;
+}
+
 .ui-row-text {
   flex: 1;
   min-width: 0;
@@ -759,6 +768,12 @@ button.ui-row-selected:active:not(:disabled) {
   flex-direction: column;
   background: var(--color-surface-raised);
   color: var(--color-text);
+  outline: 0;
+}
+
+/* It holds the focus only until a control in it takes it: no ring around the whole dialog, whatever the order of the
+   style sheets (base.css draws one on every :focus-visible). */
+.ui-modal:focus-visible {
   outline: 0;
 }
 

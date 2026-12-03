@@ -904,6 +904,13 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Question for Brian:** is `github.com/peoples-chat/client` the public source and issue tracker? Do we want support chat, a guide or a privacy policy later?
 - **Where:** #946, `help-*`, `about-*`, `licenses-*`.
 
+### 118. Settings in sentence case, one icon per page
+- **Built:** the settings, devices, lock and quarantined pages use sentence case ("Sign out", "Manage storage", "Hide sensitive content"); sentences that name a button quote it. The rows use the design's icons where it draws them (Devices a computer, Chats and storage a message, Privacy a lock, Relays a globe); Diagnostics, Developer tools and Desktop have glyphs of their own in the design's style; every switch row has an icon. The texts named in items 96, 98, 104 and others above are now written this way.
+- **White Noise:** Title Case ("Sign Out", "Manage Storage").
+- **Design:** sentence case, a 22 px icon on every settings row (INVENTORY 5, `m-settings`, `m-privacy`).
+- **Question for Brian:** none; the rest of the app (chats, groups, onboarding) still has White Noise's Title Case.
+- **Where:** #930, `settings-home-*`, `settings-notifications-*`.
+
 ## 16. Notifications
 
 ### 106. Asking for notification permission

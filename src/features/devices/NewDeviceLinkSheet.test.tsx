@@ -29,7 +29,7 @@ async function linked(): Promise<{ backend: FakeBackend; sheet: HTMLElement }> {
     backend.setDevices(id, {
       snapshot: { newDevice: { type: "linked" }, prompts: [], moves: [], deviceGroupStalled: false, chatProgress: [] },
       linkedDevices: [
-        fakeLinkedDevice(here, { isThisDevice: true, label: "New Device" }),
+        fakeLinkedDevice(here, { isThisDevice: true, label: "New device" }),
         fakeLinkedDevice("2".repeat(64), { label: "MacBook" }),
       ],
     }),

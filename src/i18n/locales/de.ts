@@ -1715,7 +1715,7 @@ export const de: Translation = {
   "systemSettings.level-hint-audio": "Wähle, wann Audio, einschließlich Sprachnachrichten, automatisch heruntergeladen wird. „Nur WLAN“ schließt persönliche Hotspots und Verbindungen im Datensparmodus aus.",
   "systemSettings.level-hint-video": "Wähle, wann Videos automatisch heruntergeladen werden. „Nur WLAN“ schließt persönliche Hotspots und Verbindungen im Datensparmodus aus.",
   "systemSettings.level-hint-document": "Wähle, wann Dateien automatisch heruntergeladen werden. „Nur WLAN“ schließt persönliche Hotspots und Verbindungen im Datensparmodus aus.",
-  "systemSettings.reset-auto-download": "Einstellungen für automatischen Download zurücksetzen",
+  "systemSettings.reset-auto-download": "Auto-Download-Einstellungen zurücksetzen",
   "systemSettings.remote-media": "Externe Medien",
   "systemSettings.remote-gifs": "Externe GIFs automatisch laden",
   "systemSettings.remote-gifs-footer": "Beim Laden von GIFs erfährt GIPHY deine IP-Adresse und welches GIF du anforderst. Ist die Option aus, tippe zum Laden auf ein GIF.",

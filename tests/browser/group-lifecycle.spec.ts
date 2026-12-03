@@ -194,7 +194,7 @@ test("quarantined groups", async ({ page }, testInfo) => {
 
 test("quarantined groups: none, loading and a failed read", async ({ page }, testInfo) => {
   await openQuarantined(page, "");
-  await expect(page.getByText("No Quarantined Groups")).toBeVisible();
+  await expect(page.getByText("No quarantined groups")).toBeVisible();
   await shot(page, "quarantined-empty", testInfo);
   await openQuarantined(page, "hold=quarantinedGroups");
   await expect(page.getByTestId("quarantined-groups").getByTestId("loading-state")).toBeVisible();

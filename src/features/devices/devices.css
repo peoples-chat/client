@@ -60,6 +60,7 @@
 .device-detail {
   display: block;
   color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
 }
 
 .device-progress {
@@ -75,7 +76,7 @@
 .device-footnote {
   padding: 4px 20px 8px;
   color: var(--color-text-muted);
-  font-size: var(--text-meta);
+  font-size: var(--text-subtitle);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

@@ -22,16 +22,18 @@ export interface SettingsPage {
   phone?: boolean;
   /** Only on a computer. */
   desktop?: boolean;
+  /** No hairline under its header on a phone, as m-profile. */
+  undivided?: boolean;
 }
 
 export const settingsPages: SettingsPage[] = [
   { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
-  { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage },
-  { id: "privacy", icon: "shield", label: "lock.privacy", Page: PrivacyPage, phone: true },
+  { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage, undivided: true },
+  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage, phone: true },
   { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
-  { id: "devices", icon: "smartphone", label: "devices.title", Page: DevicesPage },
+  { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
-  { id: "quarantined", icon: "shield-check", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
-  { id: "desktop", icon: "computer", label: "desktop.page", Page: DesktopPage, desktop: true },
+  { id: "quarantined", icon: "shield", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
+  { id: "desktop", icon: "window", label: "desktop.page", Page: DesktopPage, desktop: true },
   ...systemSettingsPages,
 ];

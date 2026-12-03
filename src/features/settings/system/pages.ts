@@ -11,10 +11,10 @@ import { RelaysPage } from "./RelaysPage";
 import { StoragePage } from "./StoragePage";
 
 export const systemSettingsPages: SettingsPage[] = [
-  { id: "storage", icon: "database", label: "systemSettings.storage", Page: StoragePage },
+  { id: "storage", icon: "message", label: "systemSettings.storage", Page: StoragePage },
   { id: "notifications", icon: "bell", label: "systemSettings.notifications", Page: NotificationsPage },
-  { id: "relays", icon: "radio", label: "systemSettings.relays", Page: RelaysPage },
-  { id: "diagnostics", icon: "shield-check", label: "systemSettings.diagnostics", Page: DiagnosticsPage },
+  { id: "relays", icon: "globe", label: "systemSettings.relays", Page: RelaysPage },
+  { id: "diagnostics", icon: "activity", label: "systemSettings.diagnostics", Page: DiagnosticsPage },
   { id: "help", icon: "help", label: "help.title", Page: HelpPage },
-  { id: "developer", icon: "sliders", label: "systemSettings.developer", Page: DeveloperPage },
+  { id: "developer", icon: "code", label: "systemSettings.developer", Page: DeveloperPage },
 ];

@@ -445,8 +445,8 @@ describe("states", () => {
 });
 
 describe("icons and logo", () => {
-  it("has the 60 glyphs of the design, and backspace", () => {
-    expect(Object.keys(icons)).toHaveLength(61);
+  it("has the 60 glyphs of the design, backspace, and three in its style", () => {
+    expect(Object.keys(icons)).toHaveLength(64);
     expect(icons).toHaveProperty("backspace");
   });
 

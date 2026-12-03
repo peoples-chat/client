@@ -253,8 +253,13 @@ function ExportKey({ account, onClose }: { account: AccountItem; onClose: () => 
             value={kind}
             disabled={busy}
             options={[
-              { value: "protected", label: t("accountSettings.protected"), subtitle: t("accountSettings.protected-hint") },
-              { value: "plain", label: t("accountSettings.plain"), subtitle: t("accountSettings.plain-hint") },
+              {
+                value: "protected",
+                label: t("accountSettings.protected"),
+                subtitle: t("accountSettings.protected-hint"),
+                icon: "lock",
+              },
+              { value: "plain", label: t("accountSettings.plain"), subtitle: t("accountSettings.plain-hint"), icon: "eye" },
             ]}
             onChange={(next) => {
               setKind(next);

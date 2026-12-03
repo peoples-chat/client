@@ -8,7 +8,7 @@ import type { LinkedDevice, UnrecognizedSignIn } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
-import { Button, ConfirmDialog, Icon, InfoCard, ListRow, LoadingState, Menu, SectionHeading } from "../../ui";
+import { Avatar, Button, ConfirmDialog, Icon, InfoCard, ListRow, LoadingState, Menu, SectionHeading } from "../../ui";
 import { useAccountExit } from "../settings/account/exit";
 import { DeviceDetailSheet } from "./DeviceDetailSheet";
 import { RunError, useRun } from "./LinkParts";
@@ -298,7 +298,7 @@ function DeviceRow({
   const progress = chatProgress(device, state.snapshot?.chatProgress ?? [], t);
   return (
     <ListRow
-      icon={deviceIcon(device)}
+      avatar={<Avatar name="" icon={deviceIcon(device)} tone="neutral" size={44} />}
       label={deviceName(device, t)}
       subtitle={
         <>

@@ -155,6 +155,6 @@ base("a camera that is not there, in use, or does not answer", async ({ page }, 
   }
   await answer("");
   await openScanner(page, testInfo);
-  await expect(page.getByText("Preparing Camera")).toBeVisible();
+  await expect(page.getByText("Preparing camera")).toBeVisible();
   await shot(page, "scan-preparing", testInfo);
 });

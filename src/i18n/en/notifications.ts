@@ -29,7 +29,7 @@ export const notifications = {
   "chat-footer":
     "Applies on this device only. Messages still arrive and count as unread. With “Only mentions”, this chat notifies only when someone mentions you.",
   "chat-footer-mentions":
-    "Applies on this device only. Messages still arrive and count as unread. With “Only mentions”, this chat notifies only when someone mentions you. With “Nothing”, mentions still notify unless “Mentions in Muted Chats” is turned off in Notifications settings.",
+    "Applies on this device only. Messages still arrive and count as unread. With “Only mentions”, this chat notifies only when someone mentions you. With “Nothing”, mentions still notify unless “Mentions in muted chats” is turned off in Notifications settings.",
   "chat-could-not-load": "Couldn't load notification settings",
   "chat-could-not-update": "Couldn't update notifications",
   "chat-retry": "Retry",

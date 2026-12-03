@@ -79,7 +79,7 @@ export function Shell({ screens }: { screens: Screens }) {
             {sectionButton("calls", "rail")}
             <span className="rail-spacer" />
             {sectionButton("settings", "rail")}
-            <OwnAvatar label={t("nav.profile")} testId="rail-profile" />
+            <OwnAvatar label={t("nav.profile")} testId="rail-profile" page="profile" />
           </nav>
         )}
 
@@ -187,8 +187,11 @@ function DetailsFailure({ retry }: { retry: () => void }) {
   );
 }
 
-/** The own avatar leads to the settings, which start with the profile. */
-function OwnAvatar({ label, testId }: { label: string; testId: string }) {
+/**
+ * The own avatar leads to the settings, which start with the profile. In the rail, beside Settings, it opens the profile
+ * page itself (d-chats: two places).
+ */
+function OwnAvatar({ label, testId, page }: { label: string; testId: string; page?: string }) {
   const t = useT();
   const backend = useBackend();
   const { navigation } = useApp();
@@ -205,7 +208,10 @@ function OwnAvatar({ label, testId }: { label: string; testId: string }) {
       className="avatar-button"
       aria-label={unread === null ? label : `${label}. ${unread}`}
       data-testid={testId}
-      onClick={() => navigation.showSection("settings")}
+      onClick={() => {
+        navigation.showSection("settings");
+        if (page) navigation.select(page);
+      }}
     >
       {account ? (
         <Avatar name={account.displayName} publicKey={account.accountIdHex} size={36} src={src} />

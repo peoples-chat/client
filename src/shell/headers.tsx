@@ -6,12 +6,23 @@ import { useT } from "../i18n";
 import { BackButton, IconButton } from "../ui";
 import { useLayout } from "./layout";
 
-/** A conversation or a page: back on a phone, then what it is, then its buttons. */
-export function PaneHeader({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+/**
+ * A conversation or a page: back on a phone, then what it is, then its buttons. `divided` draws the design's hairline
+ * under it on a phone too, where what is below scrolls under it (m-account, m-notifications; not m-profile).
+ */
+export function PaneHeader({
+  children,
+  actions,
+  divided = false,
+}: {
+  children: ReactNode;
+  actions?: ReactNode;
+  divided?: boolean;
+}) {
   const { navigation } = useApp();
   const { columns } = useLayout();
   return (
-    <header className="pane-header">
+    <header className="pane-header" data-divided={divided || undefined}>
       {columns === 1 && <BackButton data-testid="back" onClick={navigation.back} />}
       <div className="pane-header-main">{children}</div>
       {actions}

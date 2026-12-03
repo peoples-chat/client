@@ -223,6 +223,7 @@ function RemoteGifs() {
     <section aria-label={t("systemSettings.remote-media")}>
       <SectionHeading>{t("systemSettings.remote-media")}</SectionHeading>
       <SwitchRow
+        icon="picture"
         label={t("systemSettings.remote-gifs")}
         checked={loads}
         onChange={set}

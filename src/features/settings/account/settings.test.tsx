@@ -19,6 +19,7 @@ import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
 import { densityKey, setDensity } from "./density";
 import { erasurePendingKey } from "./exit";
+import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
 
 const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær", "Sofie Lund", "Mikkel Østergaard"];
@@ -94,7 +95,7 @@ describe("the home", () => {
 
   it("offers to add a profile when there is one, else to switch", async () => {
     await openSettings(1);
-    expect(screen.getByTestId("add-profile").textContent).toBe("Add Profile");
+    expect(screen.getByTestId("add-profile").textContent).toBe("Add profile");
     press("add-profile");
     expect(within(screen.getByTestId("add-profile-sheet")).getByTestId("create-account")).toBeTruthy();
     fireEvent.click(screen.getByTestId("onboarding-back"));
@@ -103,8 +104,8 @@ describe("the home", () => {
 
   it.each([
     [2, "Astrid Holm"],
-    [3, "Switch Profile"],
-    [5, "+1Switch Profile"],
+    [3, "Switch profile"],
+    [5, "+1Switch profile"],
   ])("for %i accounts says %s", async (count, text) => {
     await openSettings(count);
     expect(screen.getByTestId("switch-profile").textContent?.endsWith(text.replace("+1", ""))).toBe(true);
@@ -258,7 +259,7 @@ describe("the keys", () => {
     const backend = await openSettings(1);
     expect(screen.getByTestId("public-key").textContent).toBe(fakePeople[0]?.npub);
     press("show-private-key");
-    expect(screen.getByTestId("key-consent").textContent).toContain("Show Private Key?");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Show private key?");
     press("cancel");
     expect(backend.calls("revealNsec")).toEqual([]);
 
@@ -275,7 +276,7 @@ describe("the keys", () => {
   it("copy it, without showing it", async () => {
     await openSettings(1);
     press("copy-private-key");
-    expect(screen.getByTestId("key-consent").textContent).toContain("Copy Private Key?");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Copy private key?");
     press("confirm");
     // Waited for first: it is only said for two seconds.
     await waitFor(() => expect(screen.getByTestId("copy-private-key").getAttribute("aria-label")).toBe("Copied"));
@@ -350,7 +351,7 @@ describe("the keys", () => {
     expect(screen.queryByTestId("password")).toBeNull();
     press("export");
     expect(backend.calls("revealNsec")).toEqual([]);
-    expect(screen.getByTestId("key-consent").textContent).toContain("Export Without a Password?");
+    expect(screen.getByTestId("key-consent").textContent).toContain("Export without a password?");
     press("confirm");
     expect((await screen.findByTestId("exported-key")).textContent).toBe(secret);
   });
@@ -576,7 +577,7 @@ describe("wiping", () => {
     }
     expect(report.textContent).not.toContain("secret");
     expect(within(screen.getByTestId("report-leavingGroups")).getAllByRole("listitem")).toHaveLength(3);
-    expect(screen.getByTestId("report-more").textContent).toBe("Show 2 More");
+    expect(screen.getByTestId("report-more").textContent).toBe("Show 2 more");
     press("report-more");
     expect(within(screen.getByTestId("report-leavingGroups")).getAllByRole("listitem")).toHaveLength(5);
     // Nobody is left to choose: it closes like any sheet.
@@ -732,5 +733,18 @@ describe("the appearance", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));
     expect(screen.getByText("Design")).toBeTruthy();
     expect(localStorage.getItem("appearance.language")).toBe("de");
+  });
+});
+
+describe("the pages", () => {
+  const icon = (id: string) => settingsPages.find((page) => page.id === id)?.icon;
+
+  it("use the design's icons where it draws the row (m-settings, m-privacy)", () => {
+    expect(["devices", "storage", "privacy", "relays"].map(icon)).toEqual(["computer", "message", "lock", "globe"]);
+  });
+
+  it("each have their own icon", () => {
+    const icons = settingsPages.map((page) => page.icon);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 });

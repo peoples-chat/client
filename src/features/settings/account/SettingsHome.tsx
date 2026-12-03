@@ -5,7 +5,7 @@ import { useApp, useNavigation } from "../../../app/context";
 import { useT, userFacingError } from "../../../i18n";
 import { PaneHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
-import { ErrorState, Icon, ListRow, LoadingState } from "../../../ui";
+import { ErrorState, HeadingLevel, Icon, ListRow, LoadingState } from "../../../ui";
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { ShareProfileSheet } from "../../profile/ShareProfile";
 import { useAccountExit } from "./exit";
@@ -50,6 +50,7 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
 /** `saysTrouble` is false where the pane beside it says the same. */
 function Profile({ saysTrouble }: { saysTrouble: boolean }) {
   const t = useT();
+  const { columns } = useLayout();
   const { exit, state: exiting } = useAccountExit();
   const { state, reload } = useAccounts();
   const [switching, setSwitching] = useState(false);
@@ -81,7 +82,8 @@ function Profile({ saysTrouble }: { saysTrouble: boolean }) {
           data-testid="open-share"
           onClick={() => setSharing(true)}
         >
-          <AccountSummary account={state.active} size={60} />
+          {/* m-settings draws 60, d-settings 48. */}
+          <AccountSummary account={state.active} size={columns === 2 ? 48 : 60} />
           <Icon name="qr-code" size={24} />
         </button>
       )}
@@ -121,14 +123,17 @@ export function SettingsPane({ id }: { id: string }) {
   return (
     <>
       {columns === 1 && (
-        <PaneHeader>
+        <PaneHeader divided={!page.undivided}>
           <h2 className="settings-pane-title">{title}</h2>
         </PaneHeader>
       )}
       <div className="settings-pane" data-testid={`page-${id}`}>
         <div className="settings-pane-body">
           {columns === 2 && <h2 className="settings-pane-title">{title}</h2>}
-          <Page />
+          {/* Its sections are below its title. */}
+          <HeadingLevel value={3}>
+            <Page />
+          </HeadingLevel>
         </div>
       </div>
     </>

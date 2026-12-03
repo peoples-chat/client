@@ -24,6 +24,10 @@
   background: var(--color-bg);
 }
 
+.shell[data-columns="1"] .subpage-header {
+  border-bottom: 1px solid var(--color-border);
+}
+
 .shell[data-columns="2"] .subpage-header {
   padding: 10px 8px 10px 4px;
 }
@@ -274,13 +278,6 @@
 
 .system-sheet-actions > * {
   flex: 1;
-}
-
-.system-label {
-  padding: 8px var(--gutter-row) 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .system-example {

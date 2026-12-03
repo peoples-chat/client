@@ -310,7 +310,7 @@ describe("the scanner", () => {
   it("says that the camera is being prepared", async () => {
     camera(() => new Promise(() => {}));
     await openScanner(fakePhone());
-    expect(screen.getByText("Preparing Camera")).toBeTruthy();
+    expect(screen.getByText("Preparing camera")).toBeTruthy();
   });
 
   it.each([

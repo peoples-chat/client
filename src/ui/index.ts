@@ -14,7 +14,7 @@ export { Icon, type IconName } from "./Icon";
 export { Logo } from "./Logo";
 export { Menu, type MenuItem } from "./Menu";
 export { ConfirmDialog, Dialog, Sheet } from "./Modal";
-export { CheckboxRow, ListRow, RadioGroup, SectionHeading, Switch, SwitchRow } from "./Row";
+export { CheckboxRow, HeadingLevel, ListRow, RadioGroup, SectionHeading, Switch, SwitchRow } from "./Row";
 export { EmptyState, ErrorState, LoadingState, Spinner } from "./Spinner";
 export { ToastHost } from "./ToastHost";
 export { toasts } from "./toasts";

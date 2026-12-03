@@ -166,6 +166,32 @@ describe("notifications", () => {
     expect(checked(toggle)).toBe("true");
   });
 
+  it("offers Android's background connection for the current profile", async () => {
+    const backend = await open("notifications", { backend: createFakeBackend({}, { phone: fakePhone({ system: "android" }) }) });
+    const keep = await screen.findByTestId("keep-connected");
+    // Under the profile's own switch, before the choices of every profile.
+    const page = screen.getByTestId("notifications");
+    const order = [...page.querySelectorAll("[data-testid=local-notifications], [data-testid=keep-connected], [data-testid=preview-mode]")];
+    expect(order.map((element) => element.getAttribute("data-testid"))).toEqual([
+      "local-notifications",
+      "keep-connected",
+      "preview-mode",
+    ]);
+    expect(checked(keep)).toBe("true");
+    fireEvent.click(keep);
+    await waitFor(() => expect(checked(screen.getByTestId("keep-connected"))).toBe("false"));
+    const [[accountRef, enabled]] = backend.calls("setBackgroundConnectionEnabled") as [[string | null, boolean]];
+    expect([accountRef, enabled]).toEqual([expect.any(String), false]);
+  });
+
+  it.each(["ios", null] as const)("has no background connection on %s", async (system) => {
+    const backend = createFakeBackend({}, { phone: system ? fakePhone({ system }) : null });
+    await open("notifications", { backend });
+    await screen.findByTestId("local-notifications");
+    await waitFor(() => expect(backend.calls("backgroundConnection").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("keep-connected")).toBeNull();
+  });
+
   const radio = (name: string) => within(screen.getByTestId("preview-mode")).getByRole("radio", { name });
 
   it("shows the device's choices the back end keeps, which is what the notifications read", async () => {
@@ -173,16 +199,16 @@ describe("notifications", () => {
     await backend.commands.setNotificationPreviewMode("senderOnly");
     await backend.commands.setMentionsBreakThroughMute(false);
     await open("notifications", { backend });
-    await waitFor(() => expect(radio("Sender Only").getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(radio("Sender only").getAttribute("aria-checked")).toBe("true"));
     expect(checked(screen.getByTestId("mentions-in-muted"))).toBe("false");
     expect(screen.getByTestId("preview-example").textContent).toBe("Mom sent a message");
   });
 
   it("writes the preview mode and the mentions switch through the back end, not the page's storage", async () => {
     const backend = await open("notifications");
-    await waitFor(() => expect(disabled(radio("Sender and Message"))).toBe(false));
-    fireEvent.click(radio("Sender and Message"));
-    await waitFor(() => expect(radio("Sender and Message").getAttribute("aria-checked")).toBe("true"));
+    await waitFor(() => expect(disabled(radio("Sender and message"))).toBe(false));
+    fireEvent.click(radio("Sender and message"));
+    await waitFor(() => expect(radio("Sender and message").getAttribute("aria-checked")).toBe("true"));
     expect(backend.calls("setNotificationPreviewMode")).toEqual([["senderAndMessage"]]);
     await waitFor(() => expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(false));
     press("mentions-in-muted");
@@ -199,8 +225,8 @@ describe("notifications", () => {
     const backend = createFakeBackend();
     backend.fail("setNotificationPreviewMode", { code: "preferencesUnwritable" } as unknown as CommandError);
     await open("notifications", { backend });
-    await waitFor(() => expect(disabled(radio("Sender Only"))).toBe(false));
-    fireEvent.click(radio("Sender Only"));
+    await waitFor(() => expect(disabled(radio("Sender only"))).toBe(false));
+    fireEvent.click(radio("Sender only"));
     expect((await screen.findByTestId("device-notifications-error")).textContent).toContain(
       "notification settings",
     );

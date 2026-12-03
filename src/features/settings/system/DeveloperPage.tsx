@@ -51,6 +51,7 @@ export function DeveloperPage() {
         </InfoCard>
       </div>
       <SwitchRow
+        icon="code"
         label={t("systemSettings.developer-mode")}
         checked={enabled}
         disabled={activeAccountRef === null}

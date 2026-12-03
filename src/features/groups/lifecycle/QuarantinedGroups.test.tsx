@@ -68,7 +68,7 @@ afterEach(cleanup);
 describe("quarantined groups", () => {
   it("says when there are none", async () => {
     await show([]);
-    expect(await screen.findByText("No Quarantined Groups")).toBeTruthy();
+    expect(await screen.findByText("No quarantined groups")).toBeTruthy();
     expect(screen.getByText("Every stored group for this profile hydrated successfully.")).toBeTruthy();
   });
 
@@ -97,7 +97,7 @@ describe("quarantined groups", () => {
     fireEvent.click(await screen.findByTestId(`quarantined-${one}-retry`));
     await waitFor(() => expect(screen.queryByTestId(`quarantined-${one}`)).toBeNull());
     expect(toasts.active()?.title).toBe("Group recovered");
-    expect(await screen.findByText("No Quarantined Groups")).toBeTruthy();
+    expect(await screen.findByText("No quarantined groups")).toBeTruthy();
   });
 
   it("keeps one that is still quarantined, and says so", async () => {

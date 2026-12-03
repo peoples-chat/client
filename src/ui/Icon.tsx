@@ -229,6 +229,16 @@ export const icons = {
   database: p(
     "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   ),
+  // Not drawn by the design; in its style, so that every settings page has its own (Developer tools, Diagnostics,
+  // the computer's own page).
+  code: p("M8 7l-5 5 5 5", "M16 7l5 5-5 5", "M13.5 4.5l-3 15"),
+  activity: p("M3 12h4l3-7 4 14 3-7h4"),
+  window: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <path d="M3 9h18M6.5 6.5h.5M9.5 6.5h.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof icons;

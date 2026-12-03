@@ -11,7 +11,7 @@ export const lock = {
   // Settings
   privacy: "Privacy",
   "app-security": "App security",
-  hide: "Hide Sensitive Content",
+  hide: "Hide sensitive content",
   "hide-ios":
     "Hides content in the app switcher and when iOS detects recording or screen sharing. Screenshots are still possible.",
   "hide-android": "Hides content in the app switcher and blocks screenshots and screen recording.",
@@ -32,17 +32,17 @@ export const lock = {
   scan: "Scan a QR code",
   "scan-hint": "Scan a profile QR code",
   "not-a-profile": "That QR code isn't a peoples.chat profile.",
-  preparing: "Preparing Camera",
-  unavailable: "QR Scanning Unavailable",
+  preparing: "Preparing camera",
+  unavailable: "QR scanning unavailable",
   "camera-denied": "Camera access denied. Enable it in Settings to scan QR codes.",
   "camera-restricted": "Camera access is restricted by device controls. It can’t be enabled from this app.",
   "no-camera": "No camera available on this device.",
   "camera-failed": "Couldn't start the camera.",
   "camera-in-use": "Another app is using the camera. Close it, then try again.",
   "camera-interrupted": "Camera use was interrupted. Wait a moment, then try again.",
-  "open-settings": "Open Settings",
+  "open-settings": "Open settings",
   "settings-failed": "Couldn’t open Settings. Open the Settings app and allow camera access for peoples.chat.",
-  "try-again": "Try Again",
+  "try-again": "Try again",
 
   // Links
   "chat-link-invalid": "This chat link isn’t valid.",

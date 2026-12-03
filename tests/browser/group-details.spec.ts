@@ -276,7 +276,7 @@ test("a group's notifications: all messages, only mentions or nothing", async ({
   await expect(sheet.getByRole("radio", { name: "All messages" })).toHaveAttribute("aria-checked", "true");
   await sheet.getByRole("radio", { name: "Only mentions" }).click();
   await expect(sheet.getByRole("radio", { name: "Only mentions" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("chat-notifications-footer")).toContainText("Mentions in Muted Chats");
+  await expect(page.getByTestId("chat-notifications-footer")).toContainText("Mentions in muted chats");
   await fits(page);
   await evidence("group-notifications-sheet");
   await page.keyboard.press("Escape");

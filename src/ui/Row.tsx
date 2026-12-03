@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Components/WNToggle.swift and WNSectionHeader.swift
-import { type KeyboardEvent, type ReactNode, useId, useRef } from "react";
+import { createContext, type KeyboardEvent, type ReactNode, use, useId, useRef } from "react";
+import { Avatar } from "./Avatar";
 import { classes } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
-export function SectionHeading({ id, children }: { id?: string; children: ReactNode }) {
+/** The level of the section headings inside: one below the title of what holds them. */
+export const HeadingLevel = createContext<2 | 3 | 4>(2);
+
+export function SectionHeading({ id, level, children }: { id?: string; level?: 2 | 3 | 4; children: ReactNode }) {
+  const Heading = `h${level ?? use(HeadingLevel)}` as const;
   return (
-    <h2 id={id} className="ui-section-heading">
+    <Heading id={id} className="ui-section-heading">
       {children}
-    </h2>
+    </Heading>
   );
 }
 
@@ -203,7 +208,8 @@ export function RadioGroup<Value extends string>({
 }: {
   label: string;
   value: Value | null;
-  options: { value: Value; label: string; subtitle?: string; "data-testid"?: string }[];
+  /** With icons, each choice is m-key-export's row: an icon tile, and a tick at the end. */
+  options: { value: Value; label: string; subtitle?: string; icon?: IconName; "data-testid"?: string }[];
   disabled?: boolean;
   onChange: (value: Value) => void;
   /** After onChange, when an option is clicked, or pressed with Space or Return; not when the arrow keys move. */
@@ -226,25 +232,43 @@ export function RadioGroup<Value extends string>({
 
   return (
     <div ref={group} role="radiogroup" aria-label={label} data-testid={rest["data-testid"]} onKeyDown={onKeyDown}>
-      {options.map((option, index) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={index === current}
-          tabIndex={index === Math.max(current, 0) ? 0 : -1}
-          className="ui-row"
-          disabled={disabled}
-          data-testid={option["data-testid"]}
-          onClick={() => {
-            onChange(option.value);
-            onPick?.(option.value);
-          }}
-        >
-          <span className={classes("ui-radio", index === current && "ui-checked")} />
-          <RowText label={option.label} subtitle={option.subtitle} />
-        </button>
-      ))}
+      {options.map((option, index) => {
+        const checked = index === current;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={index === Math.max(current, 0) ? 0 : -1}
+            className={classes("ui-row", option.icon && "ui-row-check ui-row-tile")}
+            disabled={disabled}
+            data-testid={option["data-testid"]}
+            onClick={() => {
+              onChange(option.value);
+              onPick?.(option.value);
+            }}
+          >
+            {option.icon ? (
+              <>
+                <RowText
+                  label={option.label}
+                  subtitle={option.subtitle}
+                  avatar={<Avatar name="" icon={option.icon} tone={checked ? "green" : "neutral"} size={44} />}
+                />
+                <span className={classes("ui-checkbox", checked && "ui-checked")}>
+                  {checked && <Icon name="tick" size={16} stroke={2.6} />}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className={classes("ui-radio", checked && "ui-checked")} />
+                <RowText label={option.label} subtitle={option.subtitle} />
+              </>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

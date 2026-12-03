@@ -930,18 +930,18 @@ describe("notifications", () => {
     await waitFor(() => expect(mode("Nothing").getAttribute("aria-checked")).toBe("true"));
   });
 
-  it("names Mentions in Muted Chats in the footer only while mentions get through a mute", async () => {
+  it("names Mentions in muted chats in the footer only while mentions get through a mute", async () => {
     await show(trip);
     await details();
     fireEvent.click(button("chat-notifications"));
     const footer = await screen.findByTestId("chat-notifications-footer");
-    await waitFor(() => expect(footer.textContent).toContain("Mentions in Muted Chats"));
+    await waitFor(() => expect(footer.textContent).toContain("Mentions in muted chats"));
     cleanup();
     await show(trip, { prepare: (fake) => void fake.commands.setMentionsBreakThroughMute(false) });
     await details();
     fireEvent.click(button("chat-notifications"));
     const without = await screen.findByTestId("chat-notifications-footer");
-    await waitFor(() => expect(without.textContent).not.toContain("Mentions in Muted Chats"));
+    await waitFor(() => expect(without.textContent).not.toContain("Mentions in muted chats"));
     expect(without.textContent).toContain("Only mentions");
   });
 

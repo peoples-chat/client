@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift,
 // NotificationSettingsViewModel.swift, NotificationPreviewRows.swift and NotificationPreviewModeLabels.swift;
+// whitenoise-android/.../state/NotificationDeliveryController.kt (the background connection, on Android);
 // whitenoise-ios/Shared/NotificationPreviewStore.swift and MutedChatMentionsStore.swift. Layout: m-notifications
 // The account's choice of notifications on this device, and the device's choices for every account. This build has no push
 // (docs/push.md), so Native Push and its developer rows are not offered. The device's choices live in the back end's
@@ -19,7 +20,8 @@ import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { notifyErrorMessage } from "../../notifications/text";
 import { pushErrorCode, pushErrorMessage } from "../../push/push";
-import { Button, Icon, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
+import { Button, Icon, ListRow, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
+import { KeepConnectedRow } from "../../background/KeepConnectedRow";
 import { type PreviewMode, previewExample, previewModes } from "./rules";
 import { RetryRow } from "./Subpage";
 import "./system.css";
@@ -208,6 +210,7 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
 
       <SectionHeading>{t("systemSettings.current-profile")}</SectionHeading>
       <SwitchRow
+        icon="bell"
         label={t("systemSettings.local-notifications")}
         subtitle={t("systemSettings.local-notifications-hint")}
         checked={settings?.localNotificationsEnabled ?? false}
@@ -221,12 +224,15 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
           {pushErrorMessage(actionError, "apns")}
         </p>
       )}
+      {/* Android only; elsewhere it shows nothing (whitenoise-android NotificationDeliveryController.kt). */}
+      <KeepConnectedRow accountRef={accountRef} />
 
       <SectionHeading>{t("systemSettings.all-profiles")}</SectionHeading>
-      <div className="system-label">
-        <span>{t("systemSettings.notification-preview")}</span>
-        <span className="system-small system-muted">{t("systemSettings.notification-preview-hint")}</span>
-      </div>
+      <ListRow
+        icon="eye"
+        label={t("systemSettings.notification-preview")}
+        subtitle={t("systemSettings.notification-preview-hint")}
+      />
       <RadioGroup
         label={t("systemSettings.notification-preview")}
         value={mode}
@@ -245,6 +251,7 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
       </p>
 
       <SwitchRow
+        icon="message"
         label={t("systemSettings.mentions-in-muted")}
         subtitle={t("systemSettings.mentions-in-muted-hint")}
         checked={device.mentionsBreakThroughMute}

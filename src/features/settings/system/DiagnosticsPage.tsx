@@ -98,6 +98,7 @@ export function DiagnosticsPage() {
   return (
     <div className="system-page" data-testid="diagnostics" aria-busy={loading || saving}>
       <SwitchRow
+        icon="activity"
         label={t("systemSettings.share-usage")}
         subtitle={t("systemSettings.share-usage-hint")}
         checked={granted}

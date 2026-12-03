@@ -38,7 +38,7 @@ const errorToast = () => {
   return toast?.style === "error" ? toast : undefined;
 };
 
-describe("Delete Everything on the unlinked notice", () => {
+describe("Delete everything on the unlinked notice", () => {
   it("deletes the profile", async () => {
     const backend = start();
     await deleteEverything();

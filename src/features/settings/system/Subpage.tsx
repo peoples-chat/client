@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A page inside a settings page, as White Noise's NavigationLinks open (Key Packages, Manage Storage, a chat's storage):
-// it takes the page's place with its own Back, and gives the focus to its title.
+// it takes the page's place with its own Back, and gives the focus to its title. Its title is the page's level, h2, and
+// its sections are below it.
 import { type ReactNode, useEffect, useRef } from "react";
 import { useT } from "../../../i18n";
-import { BackButton } from "../../../ui";
+import { BackButton, HeadingLevel } from "../../../ui";
 import "./system.css";
 
 export function Subpage({
@@ -23,11 +24,11 @@ export function Subpage({
     <section className="subpage" aria-label={title} data-testid={testId}>
       <header className="subpage-header">
         <BackButton data-testid="subpage-back" onClick={onBack} />
-        <h3 ref={heading} tabIndex={-1} className="subpage-title">
+        <h2 ref={heading} tabIndex={-1} className="subpage-title">
           {title}
-        </h3>
+        </h2>
       </header>
-      {children}
+      <HeadingLevel value={3}>{children}</HeadingLevel>
     </section>
   );
 }

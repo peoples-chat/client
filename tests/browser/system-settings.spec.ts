@@ -123,7 +123,7 @@ test.describe("developer tools and key packages", () => {
     await shot(page, "developer-on", testInfo);
 
     await page.getByTestId("open-key-packages").click();
-    await expect(page.getByTestId("subpage-key-packages").getByRole("heading", { name: "Key Packages" })).toBeFocused();
+    await expect(page.getByTestId("subpage-key-packages").getByRole("heading", { name: "Key packages" })).toBeFocused();
     await expect(page.getByTestId("current-key-package")).toBeVisible();
     await expect(page.getByTestId("history-event")).toHaveCount(1);
     await page.getByTestId("publish-key-package").click();
@@ -183,9 +183,9 @@ test.describe("notifications", () => {
     await fits(page);
     await shot(page, "notifications", testInfo);
 
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).click();
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).click();
     await expect(page.getByTestId("preview-example")).toHaveText("Mom sent a message");
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).press("ArrowUp");
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).press("ArrowUp");
     await expect(page.getByTestId("preview-example")).toHaveText("Mom: Good morning!");
 
     // Off for the profile: the device's choices shape nothing, so they rest.
@@ -205,7 +205,7 @@ test.describe("notifications", () => {
 
   test("a preview mode that could not be saved", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "notifications", "fail=setNotificationPreviewMode:RuntimeBusy");
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender Only" }).click();
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).click();
     await expect(page.getByTestId("device-notifications-error")).toBeVisible();
     await expect(page.getByTestId("preview-mode").getByRole("radio", { name: "Generic" })).toHaveAttribute(
       "aria-checked",
@@ -272,8 +272,8 @@ test.describe("notifications", () => {
 test.describe("chats and storage", () => {
   test("auto-download, its levels, and resetting them", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "storage");
-    await expect(page.getByTestId("auto-download-image")).toContainText("Wi-Fi and Cellular");
-    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi Only");
+    await expect(page.getByTestId("auto-download-image")).toContainText("Wi-Fi and cellular");
+    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi only");
     await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
     await expect(page.getByTestId("remote-gifs")).toHaveAttribute("aria-checked", "false");
     await fits(page);
@@ -282,7 +282,7 @@ test.describe("chats and storage", () => {
     await page.getByTestId("auto-download-video").click();
     const levels = page.getByTestId("auto-download-levels");
     await expect(levels).toContainText(
-      "Choose when videos download automatically. Wi-Fi Only excludes personal hotspots and connections using Low Data Mode.",
+      "Choose when videos download automatically. “Wi-Fi only” excludes personal hotspots and connections using Low Data Mode.",
     );
     await levels.getByRole("radio", { name: "Never" }).click();
     await expect(levels.getByRole("radio", { name: "Never" })).toHaveAttribute("aria-checked", "true");
@@ -293,7 +293,7 @@ test.describe("chats and storage", () => {
     expect(await calls(page, "setMediaAutoDownload")).toEqual([[expect.any(String), "video", "never"]]);
 
     await page.getByTestId("reset-auto-download").click();
-    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi Only");
+    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi only");
     await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
 
     await page.getByTestId("remote-gifs").click();
@@ -307,7 +307,7 @@ test.describe("chats and storage", () => {
     await openPage(page, testInfo, "storage");
     const row = page.getByTestId("sent-media-quality");
     await expect(page.getByTestId("sent-media")).toContainText("Set the quality of photos and voice notes you send.");
-    await expect(row).toContainText("Sent Media Quality");
+    await expect(row).toContainText("Sent media quality");
     await expect(row).toContainText("Standard");
     await row.scrollIntoViewIfNeeded();
     await fits(page);
@@ -340,16 +340,16 @@ test.describe("chats and storage", () => {
     await page.getByTestId("manage-storage-row").click();
     const manage = page.getByTestId("manage-storage");
     await expect(manage.getByTestId("usage-attachments")).toContainText("4 attachments");
-    await expect(manage.getByTestId("usage-unused")).toContainText("Unused Database Space");
+    await expect(manage.getByTestId("usage-unused")).toContainText("Unused database space");
     await expect(manage.getByTestId("storage-chat")).toHaveCount(2);
     await expect(manage.getByTestId("storage-chat").first()).toContainText("Weekend trip");
     await fits(page);
     await shot(page, "manage-storage", testInfo);
 
     // A shorter time asks first, and says what it removed.
-    await manage.getByTestId("keep-media").getByRole("radio", { name: "30 Days" }).click();
+    await manage.getByTestId("keep-media").getByRole("radio", { name: "30 days" }).click();
     const keep = page.getByTestId("keep-confirm");
-    await expect(keep).toContainText("Keep Media for 30 Days?");
+    await expect(keep).toContainText("Keep media for 30 days?");
     await fits(page);
     await shot(page, "manage-storage-keep", testInfo);
     await keep.getByTestId("confirm").click();
@@ -413,7 +413,7 @@ test.describe("chats and storage", () => {
 
     await openPage(page, testInfo, "storage", "storage&migration=paused");
     await page.getByTestId("manage-storage-row").click();
-    await expect(page.getByTestId("migration-notice")).toContainText("Attachment Storage Update Paused");
+    await expect(page.getByTestId("migration-notice")).toContainText("Attachment storage update paused");
     await expect(page.getByTestId("migration-notice")).toContainText("Needs 640 MB free");
     await fits(page);
     await shot(page, "manage-storage-paused", testInfo);

@@ -40,6 +40,19 @@
   white-space: nowrap;
 }
 
+/* d-settings: the list's profile block is smaller beside the pages. */
+.shell[data-columns="2"] .settings-home .settings-profile {
+  padding: 4px var(--gutter-row) 12px;
+}
+
+.shell[data-columns="2"] .settings-home .account-summary {
+  gap: 12px;
+}
+
+.shell[data-columns="2"] .settings-home .account-summary-name {
+  font-size: 1.03125rem; /* 16.5 */
+}
+
 .avatar-stack {
   display: flex;
   flex-shrink: 0;

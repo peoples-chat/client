@@ -65,6 +65,20 @@ const comparingPrompt = (promptId: string) => ({
 });
 
 test.describe("the list", () => {
+  test("draws each device as m-devices does: a 44 px round tile, 16/500 name, 13.5 lines", async ({ page }, testInfo) => {
+    await openDevices(page, testInfo, "devices&counts");
+    const row = page.getByTestId("device-row").first();
+    const tile = row.locator(".ui-avatar");
+    await expect(tile).toHaveClass(/ui-avatar-neutral/);
+    expect(await tile.boundingBox()).toMatchObject({ width: 44, height: 44 });
+    await expect(row.locator(".ui-row-label")).toHaveCSS("font-weight", "500");
+    await expect(row.locator(".ui-row-label")).toHaveCSS("font-size", "16px");
+    await expect(row.locator(".device-detail").first()).toHaveCSS("font-size", "13.5px");
+    await expect(page.getByTestId("chat-counts")).toHaveCSS("font-size", "13.5px");
+    await fits(page);
+    await page.screenshot({ path: `evidence/930/devices-${testInfo.project.name}.png`, animations: "disabled" });
+  });
+
   test("shows this device, the others, sign-ins and the ways to link", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "devices&signins&counts&progress");
     const devices = page.getByTestId("devices");
@@ -106,7 +120,7 @@ test.describe("the list", () => {
 
     await page.getByTestId("start-fresh").click();
     const confirm = page.getByTestId("device-confirm");
-    await expect(confirm).toContainText("Start Fresh on This Device?");
+    await expect(confirm).toContainText("Start fresh on this device?");
     await expect(confirm).toContainText("You can still link this device to one of them later.");
     await shot(page, "start-fresh-question", testInfo);
     await confirm.getByTestId("confirm").click();
@@ -137,7 +151,7 @@ test.describe("the list", () => {
     await page.getByTestId("settings-devices").click();
     await expect(page.getByTestId("devices-failed")).toBeVisible();
     await expect(page.getByTestId("sign-ins-failed")).toBeVisible();
-    await expect(page.getByTestId("devices-retry")).toHaveText("Try Again");
+    await expect(page.getByTestId("devices-retry")).toHaveText("Try again");
     await fits(page);
     await shot(page, "failed", testInfo);
   });
@@ -146,7 +160,7 @@ test.describe("the list", () => {
     await openDevices(page, testInfo, "compromise&stalled&overdue&moves");
     await expect(page.getByTestId("compromise")).toContainText("Someone else may have your private key");
     await expect(page.getByTestId("compromise")).toContainText("A sign-in marked as not you, 5 hours ago");
-    await expect(page.getByTestId("stalled")).toContainText("This Device Is Out of Sync");
+    await expect(page.getByTestId("stalled")).toContainText("This device is out of sync");
     await expect(page.getByTestId("key-package-overdue")).toContainText("Keep peoples.chat open and online");
     await expect(page.getByTestId("move-sibling")).toHaveText(/Old laptop is still in your old device list/);
     await fits(page);
@@ -157,7 +171,7 @@ test.describe("the list", () => {
 
     // Reset asks first, then opens linking.
     await page.getByTestId("reset-repair").click();
-    await expect(page.getByTestId("device-confirm")).toContainText("Reset This Device’s Links?");
+    await expect(page.getByTestId("device-confirm")).toContainText("Reset this device’s links?");
     await page.getByTestId("device-confirm").getByTestId("confirm").click();
     await expect(page.getByTestId("new-device-link")).toBeVisible();
     expect(await calls(page, "resetDeviceGroupForRepair")).toHaveLength(1);
@@ -171,7 +185,7 @@ test.describe("one device", () => {
     const sheet = page.getByTestId("device-detail");
     await expect(sheet.getByTestId("device-facts")).toContainText("Linked");
     await expect(sheet.getByTestId("device-facts")).toContainText("February 1, 2026");
-    await expect(sheet.getByTestId("device-facts")).toContainText("Linked By");
+    await expect(sheet.getByTestId("device-facts")).toContainText("Linked by");
     await fits(page);
     await shot(page, "device", testInfo);
 
@@ -201,7 +215,7 @@ test.describe("one device", () => {
     await openDevices(page, testInfo, "devices");
     await page.getByTestId("this-device").click();
     await expect(page.getByTestId("sign-out-hint")).toHaveText(
-      "To remove this device you’re using, sign out with Wipe Local Data turned on.",
+      "To remove this device you’re using, sign out with “Wipe local data” turned on.",
     );
     await expect(page.getByTestId("setting-keep-while-inactive")).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -237,7 +251,7 @@ test.describe("a request to link, on the device that is signed in", () => {
     await expect(code).toHaveAccessibleName("Emoji to compare");
     await expect(code.getByRole("listitem")).toHaveCount(7);
     await expect(code.getByRole("listitem").first()).toHaveAccessibleName("Dog, 1 of 7");
-    await expect(sheet.getByTestId("new-device-name")).toHaveValue("New Device");
+    await expect(sheet.getByTestId("new-device-name")).toHaveValue("New device");
     // This device has a name: only the new one is asked for.
     await expect(sheet.getByTestId("this-device-name")).toHaveCount(0);
     await fits(page);
@@ -274,7 +288,7 @@ test.describe("a request to link, on the device that is signed in", () => {
     await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
     await page.getByTestId("approve-link").getByTestId("mismatch").click();
     const alert = page.getByTestId("mismatch-alert");
-    await expect(alert).toContainText("Device Not Linked");
+    await expect(alert).toContainText("Device not linked");
     await expect(alert).toContainText("Review sign-ins in Settings → Devices.");
     await shot(page, "approve-mismatch", testInfo);
     await alert.getByTestId("cancel").click();
@@ -312,13 +326,13 @@ test.describe("linking this device", () => {
     await openDevices(page, testInfo);
     await page.getByTestId("link-this-device").click();
     const sheet = page.getByTestId("new-device-link");
-    await expect(sheet.getByTestId("device-status")).toContainText("Link to Another Device");
+    await expect(sheet.getByTestId("device-status")).toContainText("Link to another device");
     await expect(sheet).toContainText("Open peoples.chat on your other device.");
     await fits(page);
     await shot(page, "link-intro", testInfo);
 
     await sheet.getByTestId("start-linking").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for Your Other Device");
+    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
     await shot(page, "link-waiting", testInfo);
 
     await setSnapshot(page, { newDevice: { type: "comparing", code: fakeLinkCode } });
@@ -326,15 +340,15 @@ test.describe("linking this device", () => {
     await fits(page);
     await shot(page, "link-compare", testInfo);
     await sheet.getByTestId("they-match").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Confirm on Your Other Device");
+    await expect(sheet.getByTestId("device-status")).toContainText("Confirm on your other device");
 
     await setSnapshot(page, { newDevice: { type: "linked" } });
     const linked = [
-      fakeLinkedDevice("1".repeat(64), { isThisDevice: true, label: "New Device" }),
+      fakeLinkedDevice("1".repeat(64), { isThisDevice: true, label: "New device" }),
       fakeLinkedDevice("2".repeat(64), { label: "MacBook", platform: "macOS" }),
     ];
     await page.evaluate((devices) => window.fake.setDevices(window.account, { linkedDevices: devices }), linked);
-    await expect(sheet.getByTestId("device-status")).toContainText("Device Linked");
+    await expect(sheet.getByTestId("device-status")).toContainText("Device linked");
     // The approving device's default says nothing about this one.
     await expect(sheet.getByTestId("own-name")).toHaveValue("Computer");
     await sheet.getByTestId("own-name").fill("Desk");
@@ -352,11 +366,11 @@ test.describe("linking this device", () => {
     await sheet.getByTestId("start-linking").click();
     await setSnapshot(page, { newDevice: { type: "comparing", code: fakeLinkCode } });
     await sheet.getByTestId("they-dont-match").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Not Linked");
+    await expect(sheet.getByTestId("device-status")).toContainText("Not linked");
     await expect(sheet.getByTestId("device-status")).toContainText("someone else may have your private key");
     await shot(page, "link-ended", testInfo);
     await sheet.getByTestId("try-again").click();
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for Your Other Device");
+    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
   });
 
   test("goes on in the chat list's banner when its sheet is closed", async ({ page }, testInfo) => {
@@ -374,7 +388,7 @@ test.describe("linking this device", () => {
     await expect(banner).toContainText("Linking this device");
     await banner.getByTestId("device-banner-action").click();
     await expect(page.getByTestId("new-device-link").getByTestId("device-status")).toContainText(
-      "Waiting for Your Other Device",
+      "Waiting for your other device",
     );
   });
 
@@ -397,7 +411,7 @@ test.describe("adding a device", () => {
     await openDevices(page, testInfo, "devices");
     await page.getByTestId("add-device").click();
     const sheet = page.getByTestId("add-device-sheet");
-    await expect(sheet).toContainText("There, open Settings → Devices and tap Link to Another Device.");
+    await expect(sheet).toContainText("There, open Settings → Devices and tap “Link to another device”.");
     await expect(sheet.getByTestId("waiting-request")).toHaveText("Waiting for a request…");
     await fits(page);
     await shot(page, "add-device", testInfo);
@@ -412,23 +426,23 @@ test.describe("sign-ins", () => {
     await openDevices(page, testInfo, "signins&devices");
     const first = page.getByTestId("sign-in").first();
     await first.getByTestId("sign-in-actions").click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Link This Device…", "Not Now", "This Wasn’t Me"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Link this device…", "Not now", "This wasn’t me"]);
     await shot(page, "sign-in-menu", testInfo);
-    await page.getByRole("menuitem", { name: "Not Now" }).click();
+    await page.getByRole("menuitem", { name: "Not now" }).click();
     await expect.poll(async () => (await calls(page, "answerSignIn"))[0]?.slice(1)).toEqual(["7".repeat(64), "notNow"]);
 
     await page.getByTestId("sign-in").first().getByTestId("sign-in-actions").click();
     // Not now was answered: it is no longer offered.
-    await expect(page.getByRole("menuitem")).toHaveText(["Link This Device…", "This Wasn’t Me"]);
-    await page.getByRole("menuitem", { name: "This Wasn’t Me" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Link this device…", "This wasn’t me"]);
+    await page.getByRole("menuitem", { name: "This wasn’t me" }).click();
     const confirm = page.getByTestId("device-confirm");
-    await expect(confirm).toContainText("Mark Sign-In as Not You?");
+    await expect(confirm).toContainText("Mark sign-in as not you?");
     await confirm.getByTestId("confirm").click();
     await expect(page.getByTestId("sign-in")).toHaveCount(1);
     await expect(page.getByTestId("compromise")).toBeVisible();
   });
 
-  test("Check Now looks again", async ({ page }, testInfo) => {
+  test("Check now looks again", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins");
     await page.getByTestId("check-sign-ins").click();
     await expect.poll(() => calls(page, "checkSignIns")).toHaveLength(1);
@@ -441,7 +455,7 @@ test.describe("the unlinked notice", () => {
     await expect(page.getByTestId("chats")).toBeVisible();
     await page.evaluate(() => window.fake.hearUnlink(window.account));
     const notice = page.getByTestId("unlinked-notice");
-    await expect(notice).toContainText("This Device Was Unlinked");
+    await expect(notice).toContainText("This device was unlinked");
     await expect(notice).toContainText("removed this device from Emil Dahl");
     await fits(page);
     await shot(page, "unlinked", testInfo);
@@ -522,7 +536,7 @@ test.describe("#945 a second device", () => {
     await shot945(page, "new-device-offer", testInfo);
     await offer.getByTestId("confirm").click();
     const sheet = page.getByTestId("new-device-link");
-    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for Your Other Device");
+    await expect(sheet.getByTestId("device-status")).toContainText("Waiting for your other device");
     await expect.poll(async () => (await calls(page, "startDeviceLink")).length).toBe(1);
     await fits(page);
     await shot945(page, "new-device-linking", testInfo);
