@@ -1,0 +1,26 @@
+# Changelog
+
+## [0.1.0] - 2026-12-04
+
+The first beta of peoples.chat: a private messenger for people you know, end-to-end encrypted with the Marmot protocol
+(MLS over Nostr relays) and able to talk with White Noise. Builds for macOS, Android, Windows and Linux; iPhone follows
+when the Apple developer account is approved.
+
+### Added
+- Start as a new user with a name and a photo, or bring your profile from another device; no phone number or email.
+- Link a phone and a computer by scanning a code in either direction and checking three symbols, or by importing your
+  profile key (pasted, from a file, or scanned).
+- Chats with one person and groups: invitations and message requests, group details, members and admins, adding and
+  removing people, leaving and ending a group.
+- Messages: replies, reactions, edits with history, deleting, forwarding, threads, mentions, link previews, message
+  details, search in a chat and across chats, chat folders and archived chats.
+- Photos, videos, files, voice messages, polls, stickers and emoji; share a contact or a location (opens your maps app).
+- Disappearing messages, blocking and reporting, notifications with reply and mark as read.
+- Settings: profile and profile key, linked devices, appearance, privacy, More settings for notifications, storage and the
+  relays your profile and invitations use.
+- Desktop layout with chat list, conversation and details side by side.
+
+### Known limits
+- No calls yet, and no push notifications while the app is closed on a phone.
+- Radio messaging (MeshCore over USB) is in progress and comes in the next beta.
+- iPhone builds wait for Apple.
