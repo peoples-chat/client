@@ -365,7 +365,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 ## Calls
 
 - [ ] **#992** Spike: Google's libwebrtc from the Rust core on every platform
-  <br>mobile, M; needs nothing; not now
+  <br>mobile, M; needs nothing; priority 20
 - [ ] **#993** Call signalling protocol and back-end commands
   <br>rust-core, M; needs nothing; not now
 - [ ] **#994** Call state machine and the fake back end
@@ -430,8 +430,8 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>foreman, M; needs 24 other tasks
 - [ ] **#1034** Merge noise-migration into main
   <br>foreman, M; needs #1036; priority 46
-- [ ] **#1035** One board: merge the old and the new board
-  <br>foreman, S; needs #1034; priority 47
+- [x] **#1035** One board: merge the old and the new board
+  <br>foreman, S; needs #1034
 - [x] **#1036** Beta 2 with the radio fallback
   <br>foreman, S; needs #1024 #1033
 
