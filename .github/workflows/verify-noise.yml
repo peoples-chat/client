@@ -1,11 +1,11 @@
-name: Verify (noise-migration)
+name: Verify
 
 # Linux, not macOS: GitHub's macOS runners are short on capacity, and agents verify on a Mac already.
 on:
   pull_request:
-    branches: [noise-migration]
+    branches: [main]
   push:
-    branches: [noise-migration]
+    branches: [main]
 
 concurrency:
   group: verify-noise-${{ github.ref }}

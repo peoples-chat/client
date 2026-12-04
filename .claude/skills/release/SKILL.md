@@ -8,7 +8,7 @@ description: Create a new release by bumping the version, generating a changelog
 # Release Skill
 
 Create a new release by bumping the version, generating a changelog, and pushing a version tag. A release has two parts:
-a branch with the version and changelog, merged into `noise-migration`; then a tag on the merged commit.
+a branch with the version and changelog, merged into `main`; then a tag on the merged commit.
 
 Use `AskUserQuestion` for every question. An answer counts for that question only: agreeing to push the branch is not
 agreeing to tag. If nobody can answer, stop before the push and say what is ready.
@@ -17,7 +17,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 
 ### 1. Check the starting point
 
-- `git fetch origin --tags`, then start from `origin/noise-migration`.
+- `git fetch origin --tags`, then start from `origin/main`.
 - If the working directory is dirty (`git status --porcelain`), warn the person and ask whether to continue.
 
 ### 2. Determine current version and suggest the next
@@ -34,7 +34,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 
 ### 3. Generate the changelog entry
 
-- Commits since the last release tag: `git log <last_tag>..origin/noise-migration --oneline` (all of them, for the first
+- Commits since the last release tag: `git log <last_tag>..origin/main --oneline` (all of them, for the first
   release). If there are none, say so and ask whether to release anyway.
 - Sort them by their first word: "Add", "Implement", "Create" → **Added**; "Fix", "Resolve" → **Fixed**; everything else
   → **Changed**. Leave out an empty section.
@@ -56,7 +56,7 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
 
 ### 4. Branch, version, changelog
 
-- `git switch -c release/vX.Y.Z origin/noise-migration`
+- `git switch -c release/vX.Y.Z origin/main`
 - `npm run version -- X.Y.Z`. It changes `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
   `src-tauri/Cargo.lock`. Never edit those by hand.
 - Insert the entry in `CHANGELOG.md` above the newest one, with a blank line between. If there is no `CHANGELOG.md`, make
@@ -75,11 +75,11 @@ agreeing to tag. If nobody can answer, stop before the push and say what is read
   git commit -m "Update CHANGELOG for vX.Y.Z"
   git push -u origin release/vX.Y.Z
   ```
-- The person has it reviewed and merged into `noise-migration`. Never push to `noise-migration` or `main`.
+- The person has it reviewed and merged into `main`. Never push to `main`.
 
 ### 6. Tag the merged commit
 
-- When it is merged: `git fetch origin`, and find the commit on `origin/noise-migration` that has the changelog entry.
+- When it is merged: `git fetch origin`, and find the commit on `origin/main` that has the changelog entry.
 - Check it: `git switch --detach <commit>`, then `npm run version -- --check vX.Y.Z`. CI refuses a tag that isn't the version.
 - **Ask: tag and push the tag?** Say the commit, the tag, and what the tag starts: builds for every platform; signed store
   builds when their secrets are set; and, when the repository variable `PUBLISH_RELEASES` is `true`, a public GitHub

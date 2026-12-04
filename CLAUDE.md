@@ -1,4 +1,4 @@
-# peoples.chat (noise-migration): notes for agents
+# peoples.chat: notes for agents
 
 A private messenger for iOS, Android, macOS, Windows and Linux, translated from the White Noise apps to React,
 TypeScript and Rust on MDK (`marmot-app`, v0.19.0). Read [README.md](README.md) and [NOTICE.md](NOTICE.md).
@@ -30,7 +30,7 @@ TypeScript and Rust on MDK (`marmot-app`, v0.19.0). Read [README.md](README.md) 
 1. `npm run verify` is green (it stamps `.factory/verified`; the Stop hook checks it). Loop on `npm run verify:quick`.
 2. Every acceptance criterion has a test.
 3. The screenshots the issue asks for are on the `evidence` branch under `evidence/<issue>/` and linked in the PR.
-4. The PR is against `noise-migration`, starts with `Closes #<issue>`, maps criteria to tests and screenshots, names the
+4. The PR is against `main`, starts with `Closes #<issue>`, maps criteria to tests and screenshots, names the
    White Noise source files, and has `## Differences` (or "none").
 
 ## Never touch

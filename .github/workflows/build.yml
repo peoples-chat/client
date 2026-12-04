@@ -7,7 +7,7 @@ name: Build and Release
 on:
   push:
     branches:
-      - noise-migration
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -669,7 +669,7 @@ jobs:
   release-dev:
     name: Create Dev Release
     needs: [config, build-desktop, build-android]
-    if: needs.config.outputs.publish == 'true' && github.ref == 'refs/heads/noise-migration'
+    if: needs.config.outputs.publish == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

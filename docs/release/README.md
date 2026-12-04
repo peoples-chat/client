@@ -129,7 +129,7 @@ The `--config` removes the dev server's address, which Tauri would otherwise bui
 | `build-ios-simulator` | every run | Unsigned simulator app |
 | `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. May fail without failing the run, as in the reference |
 | `upload-play` | tag, when publishing, with its secrets | The signed AAB to a Google Play testing track |
-| `release-dev` | `noise-migration`, when publishing | GitHub pre-release `dev-<commit>` |
+| `release-dev` | `main`, when publishing | GitHub pre-release `dev-<commit>` |
 | `release-stable` | tag, when publishing | GitHub release |
 
 ## Secrets and variables
@@ -211,7 +211,7 @@ quoting.
 
 ### Whole workflow
 
-- Triggers: `noise-migration` instead of `main`.
+- Triggers: `main`, as in the reference (`noise-migration` until it was merged into `main` on 2026-12-04).
 - `defaults: run: shell: bash`, so every step is bash with `-eo pipefail`, also on Windows. The reference leaves the
   runner's default (PowerShell on Windows) and sets bash for one step.
 - The run's token can only read (`permissions: contents: read`), except in the two release jobs. Checkouts keep no
@@ -325,7 +325,7 @@ every release needs a new version, as Play refuses a code twice.
 - Store artifacts are downloaded only when their job succeeded, instead of with `continue-on-error`, so a failed download
   fails the release. The Android download keeps `continue-on-error`, as that job may fail.
 - The file patterns `.app.tar.gz` and `.nsis.zip` are gone; this build makes neither.
-- `release-dev` runs only on `noise-migration` (reference: every run, so a tag too), and also waits for `build-android`.
+- `release-dev` runs only on `main` (reference: every run, so a tag too), and also waits for `build-android`.
 - `release-stable` runs only on a tag (reference: every run), also waits for `build-android`, and runs when a store job was
   skipped, but not when one failed. It requires the tag to exist (`--verify-tag`). Its text names only the store uploads
   that happened.
@@ -364,7 +364,7 @@ e2e:
 
 - On Linux the app's window is hidden, but WebKitGTK still needs a display: `xvfb-run`, as `packaging/smoke.ts` does.
 - `.factory/e2e/` has each test's logs (the relay, each app) and Playwright's traces when one fails.
-- Nightly or on `noise-migration` only is enough at first: a run per pull request costs the runner minutes of the build.
+- Nightly or on `main` only is enough at first: a run per pull request costs the runner minutes of the build.
 - Packages are checked for the bridge by `packaging/smoke.ts`, which the Linux and Windows builds of
   [desktop-builds.yml](desktop-builds.yml) run: a package whose program has it fails.
 

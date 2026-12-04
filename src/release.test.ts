@@ -126,7 +126,7 @@ describe("build.yml", () => {
 
   it("runs on the decided triggers", () => {
     expect(workflow.on).toEqual({
-      push: { branches: ["noise-migration"], tags: ["v*"] },
+      push: { branches: ["main"], tags: ["v*"] },
       workflow_dispatch: null,
     });
   });
@@ -256,7 +256,7 @@ describe("build.yml", () => {
 it("the release skill asks before it commits, pushes or tags, and uses the version script", () => {
   const skill = read(".claude/skills/release/SKILL.md");
   expect(skill).toMatch(/^---\nname: release\n/);
-  for (const text of ["npm run version", "CHANGELOG.md", "RELEASE_NOTES.txt", "noise-migration"]) expect(skill).toContain(text);
+  for (const text of ["npm run version", "CHANGELOG.md", "RELEASE_NOTES.txt", "origin/main"]) expect(skill).toContain(text);
   // A question stands between the preparation and each push.
   const order = ["git switch -c release/", "`npm run version -- X.Y.Z`", "**Ask: push the branch?**", "git push -u origin release/", "**Ask: tag and push the tag?**", "git tag vX.Y.Z <commit>", "git push origin v"];
   const places = order.map((text) => skill.indexOf(text));
