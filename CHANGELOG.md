@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1] - 2026-12-04
+
+The first beta again, now for Linux and Windows too, and signed for Google Play.
+
+### Fixed
+- The Linux and Windows apps build again (the macOS-only Dock badge was compiled on every platform).
+
+### Changed
+- Android releases are signed with the upload key and can go to Google Play by themselves.
+
 ## [0.1.0] - 2026-12-04
 
 The first beta of peoples.chat: a private messenger for people you know, end-to-end encrypted with the Marmot protocol
