@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.5] - 2026-12-04
+
+### Added
+- Danish: choose Dansk in Settings > Appearance > Language, or let the app follow a Danish system language.
+
+### Changed
+- On macOS, Windows and Linux the app is now `dk.alexandra.peoples.chat` too, as on the phones. The first start after
+  the update takes over the chats and settings of the earlier desktop version, once.
+- Android releases can be signed with the upload key and sent to Google Play by the release build; the release no longer
+  carries the AppImage bundler's own tools.
+
+### Fixed
+- Two tests that failed when every test ran in one process, as GitHub's check runs them.
+
 ## [0.1.4] - 2026-12-04
 
 Version 0.1.3 was tagged but never released.
