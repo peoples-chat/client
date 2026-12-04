@@ -160,22 +160,24 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#1012** Profile photo: change it later, and take one with the camera
   <br>mobile, M; needs nothing
 - [x] **#1021** Hide "Diagnostics & improvements": the app sends no usage data
-  <br>frontend, S; needs nothing; priority 38
+  <br>frontend, S; needs nothing
 - [x] **#1022** Make the flaky browser tests steady
   <br>frontend, S; needs nothing
+- [ ] **#1037** The nightly end-to-end runs failed
+  <br>infra, S; needs nothing; priority 2
 
 ## Device linking
 
 - [x] **#1016** Linking: transport, QR code format and sealed frames
   <br>rust-core, M; needs nothing
 - [x] **#1017** Linking flow A: new device shows the code, old device scans
-  <br>rust-core, M; needs #1016; priority 20
+  <br>rust-core, M; needs #1016
 - [x] **#1018** Linking flow B: old device shows the code, new device scans
-  <br>rust-core, M; needs #1016 #1017; priority 20
+  <br>rust-core, M; needs #1016 #1017
 - [x] **#1019** Linking screens on phone and computer, with import-the-key
-  <br>frontend, M; needs #1017 #1018; priority 21
+  <br>frontend, M; needs #1017 #1018
 - [x] **#1020** Linking end to end: two apps over a local relay
-  <br>infra, S; needs #1019; priority 22
+  <br>infra, S; needs #1019
 
 ## Migration follow-ups
 
@@ -188,7 +190,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#914** Remote signer (NIP-46): sign-in and session screens
   <br>frontend, M; needs #913
 - [x] **#915** Forward messages
-  <br>frontend, M; needs nothing; priority 37
+  <br>frontend, M; needs nothing
 - [x] **#916** Link preview cards and Nostr cards
   <br>frontend, M; needs nothing
 - [x] **#917** Threads
@@ -204,13 +206,13 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [ ] **#1023** Guardian recovery (placeholder)
   <br>rust-core, M; needs nothing; not now
 - [x] **#1025** Radio: spike: the radio format on MDK v0.19.0
-  <br>rust-core, M; needs nothing; priority 24
+  <br>rust-core, M; needs nothing
 - [x] **#1026** Radio: radio transport, mock mesh and fake radio
-  <br>rust-core, M; needs #1025; priority 25
+  <br>rust-core, M; needs #1025
 - [x] **#1027** Radio: packet format, radio store and inbox
-  <br>rust-core, M; needs #1026; priority 26
+  <br>rust-core, M; needs #1026
 - [x] **#1028** Radio: radio records in the direct chat's state
-  <br>rust-core, M; needs #1027; priority 27
+  <br>rust-core, M; needs #1027
 - [ ] **#1029** Radio: reach, path choice, airtime and confirmation
   <br>rust-core, M; needs #1028; priority 28
 - [ ] **#1030** Radio: radio messages in the timeline
@@ -312,21 +314,21 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#977** Chat list rows in the design's words
   <br>frontend, S; needs nothing
 - [x] **#978** Archived as a row, no Left filter
-  <br>frontend, M; needs nothing; priority 27
+  <br>frontend, M; needs nothing
 - [x] **#979** Delete chat and Leave group from the chat list
   <br>frontend, M; needs nothing
 - [x] **#980** Message requests as drawn
-  <br>frontend, M; needs nothing; priority 25
+  <br>frontend, M; needs nothing
 - [x] **#981** People by name, not by key
   <br>frontend, M; needs #972
 - [x] **#982** Chat details for a chat of two
-  <br>frontend, M; needs #979; priority 24
+  <br>frontend, M; needs #979
 - [ ] **#983** Timer and shared media for a chat of two
   <br>frontend, S; needs #982; not now
 - [x] **#984** Group details in the design's shape
-  <br>frontend, M; needs #924 #963 #972; priority 42
+  <br>frontend, M; needs #924 #963 #972
 - [x] **#985** Member sheet
-  <br>frontend, S; needs #984; priority 43
+  <br>frontend, S; needs #984
 - [ ] **#986** Disappearing-message picker and media library as drawn
   <br>frontend, M; needs #931 #953; not now
 - [ ] **#987** Stickers: plain "Add stickers" page and default packs
@@ -334,27 +336,27 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#988** Message menu, reactions and message info
   <br>frontend, S; needs nothing
 - [x] **#989** Media viewer bar
-  <br>frontend, S; needs nothing; priority 33
+  <br>frontend, S; needs nothing
 - [x] **#990** Conversation header, camera button and timer line
-  <br>frontend, S; needs nothing; priority 23
+  <br>frontend, S; needs nothing
 - [x] **#991** New chat and new group layout details
   <br>frontend, S; needs #981
 - [x] **#1001** Settings home, profile and Advanced, as the revised 1.8.1
-  <br>frontend, M; needs nothing; priority 39
+  <br>frontend, M; needs nothing
 - [x] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing
 - [x] **#1003** Relays as account relays and inbox relays, with connection state
-  <br>frontend, S; needs nothing; priority 41
+  <br>frontend, S; needs nothing
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing
 - [x] **#1005** Privacy page as the board, also on a computer
-  <br>frontend, S; needs #1001; priority 40
+  <br>frontend, S; needs #1001
 - [x] **#1006** Attach sheet as redrawn
-  <br>frontend, S; needs #969; priority 34
+  <br>frontend, S; needs #969
 - [x] **#1007** Share a contact
-  <br>frontend, M; needs #1006; priority 35
+  <br>frontend, M; needs #1006
 - [x] **#1008** Share a location
-  <br>mobile, M; needs #1006; priority 36
+  <br>mobile, M; needs #1006
 - [x] **#1010** Sign in on a new device by scanning the key's QR code
   <br>frontend, M; needs #976
 
@@ -423,7 +425,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#967** Dev commands on a free port, so agents don't block each other
   <br>infra, S; needs nothing
 - [ ] **#1024** First beta on every platform we can build
-  <br>foreman, M; needs 23 other tasks; priority 44
+  <br>foreman, M; needs 24 other tasks; priority 44
 - [ ] **#1034** Merge noise-migration into main
   <br>foreman, M; needs #1036; priority 46
 - [ ] **#1035** One board: merge the old and the new board
