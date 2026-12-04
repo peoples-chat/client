@@ -65,7 +65,8 @@ export function createAppLock({ storage = deviceStorage(), authenticate, capabil
     locked: on(enabledKey),
     authenticating: false,
     active: true,
-    hideContent: on(hideContentKey),
+    // On until turned off, as m-privacy draws it (Brian, 2026-12-02: the design's defaults). White Noise starts it off.
+    hideContent: storage.getItem(hideContentKey) !== "false",
   };
   /** When the app last went to the background, until it is active again. */
   let backgroundedAt: number | null = null;
@@ -185,7 +186,8 @@ export function createAppLock({ storage = deviceStorage(), authenticate, capabil
     reset() {
       apply(false);
       setGrace(0);
-      setHideContent(false);
+      // Back to the default (m-privacy).
+      setHideContent(true);
     },
 
     sceneChanged({ phase, atMs }: Pick<SceneChange, "phase" | "atMs">) {

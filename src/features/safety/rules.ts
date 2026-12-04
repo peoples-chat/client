@@ -60,6 +60,10 @@ export interface BlockedRow {
   name: string | null;
 }
 
+/** How many people the Blocked page lists: each key once, whatever its case. */
+export const blockedCount = (users: readonly BlockedUser[]) =>
+  new Set(users.map(({ publicKey }) => publicKey.toLowerCase())).size;
+
 /**
  * One row per blocked key, by name, so that the list does not move when MDK publishes the same people in another order. MDK
  * can list a key twice (a private and a public entry).

@@ -184,7 +184,8 @@ describe("the app lock", () => {
     lock.reset();
     expect(authenticate).not.toHaveBeenCalled();
     expect([lock.state().enabled, lock.state().locked, shield()]).toEqual([false, false, "hidden"]);
-    expect(setUp({ storage }).lock.state()).toMatchObject({ enabled: false, grace: 0, hideContent: false });
+    // Back to the defaults: the screen is hidden in the app switcher until that is turned off.
+    expect(setUp({ storage }).lock.state()).toMatchObject({ enabled: false, grace: 0, hideContent: true });
   });
 
   it("remembers the grace period", async () => {
@@ -300,20 +301,24 @@ describe("what is kept from sight", () => {
   it("is told to the system at the start and with every change", async () => {
     const { lock, setPrivacy } = setUp();
     lock.start();
-    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: false, locked: false });
+    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: true, lock: false, locked: false });
     await lock.setEnabled(true);
-    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: true, locked: false });
-    lock.setHideContent(true);
     expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: true, lock: true, locked: false });
+    lock.setHideContent(false);
+    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: true, locked: false });
     lock.sceneChanged({ phase: "background", atMs: 1 });
     expect(setPrivacy).toHaveBeenCalledTimes(3);
     lock.sceneChanged({ phase: "active", atMs: 2 });
-    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: true, lock: true, locked: true });
+    expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: true, locked: true });
   });
 
-  it("is off at first, and remembered", () => {
+  // m-privacy draws "Hide screen in the app switcher" on (UI 104; White Noise starts it off).
+  it("is on at first, and remembered when turned off and on again", () => {
     const { lock, storage } = setUp();
-    expect(lock.state().hideContent).toBe(false);
+    expect(lock.state().hideContent).toBe(true);
+    lock.setHideContent(false);
+    expect(storage.getItem(hideContentKey)).toBe("false");
+    expect(setUp({ storage }).lock.state().hideContent).toBe(false);
     lock.setHideContent(true);
     expect(setUp({ storage }).lock.state().hideContent).toBe(true);
   });
@@ -329,14 +334,14 @@ describe("the app's one", () => {
     await lock.setEnabled(true);
     expect(backend.calls("authenticateOwner")).toEqual([[t("lock.unlock-reason")]]);
     expect(t("lock.unlock-reason")).toBe("Unlock peoples.chat");
-    expect(phone.privacy).toEqual({ hideContent: false, lock: true, locked: false });
+    expect(phone.privacy).toEqual({ hideContent: true, lock: true, locked: false });
     localStorage.clear();
   });
 });
 
 describe("a screen that hides itself while it is shown (#1019, docs/device-linking-protocol.md 6.6 item 4)", () => {
   it("keeps the content from sight until the last such screen is gone, without changing the setting", () => {
-    const { lock, setPrivacy, storage } = setUp();
+    const { lock, setPrivacy, storage } = setUp({ storage: memory({ [hideContentKey]: "false" }) });
     lock.start();
     setPrivacy.mockClear();
     const first = lock.hideWhileShown();
@@ -349,7 +354,7 @@ describe("a screen that hides itself while it is shown (#1019, docs/device-linki
     second();
     expect(setPrivacy).toHaveBeenLastCalledWith({ hideContent: false, lock: false, locked: false });
     expect(lock.state().hideContent).toBe(false);
-    expect(storage.getItem(hideContentKey)).toBeNull();
+    expect(storage.getItem(hideContentKey)).toBe("false");
   });
 
   it("tells the system nothing when the setting hides the content anyway", () => {

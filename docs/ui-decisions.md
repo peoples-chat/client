@@ -851,6 +851,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #242, `own-*`, `own-edited-*`, `person-*`, `nickname-set-*`, `photo-*`.
 
 ### 94. Blocked list and moderation team
+- **Update 2026-12-04 (#1005):** Blocked with its count is now the first row of Privacy, on phones and computers, and left the settings home (design).
 - **Built:** Blocked is its own settings page beside Privacy, on phones and computers. The Block question is a dialog with Block and Report, Block User, Cancel. Block and Report and the copy about "the peoples.chat team" are hidden until a moderation team is configured.
 - **White Noise:** "Blocked Users" inside privacy settings; reports go to White Noise's team.
 - **Design:** "Blocked" with a count as the first row of Privacy (`m-privacy`).
@@ -932,6 +933,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** "App lock", "Hide screen in the app switcher" on by default, no Auto-Lock (`m-privacy`).
 - **Question for Brian:** should "Hide screen in the app switcher" be on by default (design) or off (White Noise)?
 - **Where:** #257, `settings-on-phone-light.png`, `settings-auto-lock-*`.
+- **Update 2026-12-04 (#1005), after Brian's "follow the design" of 2026-12-02:** the rows are "App lock" with the design's line ("Ask for Face ID or passcode to open") and "Hide screen in the app switcher", on by default, with White Noise's line under it. Auto-Lock stays (White Noise). Privacy shows on a computer with Blocked and link previews; app lock there is P27. `evidence/1005/privacy-*`.
 
 ### 105. Lock screen, app-switcher cover, QR scanner, chat links
 - **Built:** lock screen, cover, scanner and its failures, and the account chooser for a chat link, made from the design's parts. The iOS cover is the plain white or black launch screen, with no logo. The scanner is a sheet, opened from New chat and the own code. Links wait while the app is locked. Three chat-link notices and the chooser's title are the worker's own words ("This chat link isn't valid." and others).

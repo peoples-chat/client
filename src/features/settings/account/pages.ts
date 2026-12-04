@@ -18,7 +18,7 @@ import { RelaysPage } from "../system/RelaysPage";
 import { StoragePage } from "../system/StoragePage";
 import { AppearancePage } from "./AppearancePage";
 import { MoreSettingsPage } from "./MoreSettingsPage";
-import { keysPageId, morePageId, parentOf, profilePageId } from "./pageIds";
+import { blockedPageId, keysPageId, morePageId, parentOf, privacyPageId, profilePageId } from "./pageIds";
 import { ProfileKeyPage } from "./ProfileKeyPage";
 
 export interface SettingsPage {
@@ -47,8 +47,9 @@ export const settingsPages: SettingsPage[] = [
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
-  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage },
-  { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
+  { id: privacyPageId, icon: "lock", label: "lock.privacy", Page: PrivacyPage },
+  // Privacy's first row, with its count (m-privacy, d-settings).
+  { id: blockedPageId, icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "desktop", icon: "window", label: "desktop.page", Page: DesktopPage, desktop: true },
   { id: "help", icon: "help", label: "help.title", Page: HelpPage },
   {

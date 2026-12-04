@@ -125,13 +125,13 @@ describe("the home", () => {
 
   it("has the revised m-settings' rows, with the account's and the advanced ones elsewhere", async () => {
     await openSettings(1);
-    // Recovery, Radio and Invite friends wait until they are built; Chat folders, Blocked and This computer stay here.
+    // Recovery, Radio and Invite friends wait until they are built; Chat folders and This computer stay here. Blocked is
+    // Privacy's first row (#1005).
     expect(homeRows()).toEqual([
       "settings-devices",
       "settings-appearance",
       "settings-folders",
       "settings-privacy",
-      "settings-blocked",
       "settings-desktop",
       "settings-help",
       "settings-more",
@@ -204,6 +204,66 @@ describe("the profile page", () => {
     expect(await screen.findByTestId("page-keys")).toBeTruthy();
     paneBack();
     expect(await screen.findByTestId("page-profile")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("settings-home")).toBeTruthy();
+  });
+});
+
+// #1005: m-privacy and d-settings (2.1.8) start Privacy with "Blocked" and its count, which leaves the home.
+describe("the privacy page", () => {
+  const privacyRows = () =>
+    [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("[data-testid]")]
+      .map((row) => row.dataset.testid)
+      .filter((testId) => testId?.startsWith("settings-") || testId === "link-previews");
+
+  it("has Blocked with its count as its first row, on a computer", async () => {
+    const backend = await openSettings(1);
+    act(() => backend.setBlockedUsers([id(1), id(2)]));
+    expect(screen.queryByTestId("settings-blocked")).toBeNull();
+    press("settings-privacy");
+    await screen.findByTestId("privacy");
+    expect(privacyRows()[0]).toBe("settings-blocked");
+    const blocked = screen.getByTestId("settings-blocked");
+    await waitFor(() => expect(blocked.textContent).toBe("Blocked2"));
+    // A computer has the rows that apply there: Blocked and link previews, no app lock.
+    expect(privacyRows()).toEqual(["settings-blocked", "link-previews"]);
+    expect(screen.queryByTestId("app-lock")).toBeNull();
+    expect(screen.queryByTestId("hide-content")).toBeNull();
+  });
+
+  it("counts again when somebody is blocked or unblocked, each person once", async () => {
+    const backend = await openSettings(1);
+    press("settings-privacy");
+    const blocked = await screen.findByTestId("settings-blocked");
+    await waitFor(() => expect(blocked.textContent).toBe("Blocked0"));
+    act(() => backend.setBlockedUsers([id(1), id(1).toUpperCase(), id(3)]));
+    await waitFor(() => expect(blocked.textContent).toBe("Blocked2"));
+    act(() => backend.setBlockedUsers([]));
+    await waitFor(() => expect(blocked.textContent).toBe("Blocked0"));
+  });
+
+  it("opens Blocked, and back leads to Privacy, on a computer", async () => {
+    await openSettings(1);
+    press("settings-privacy");
+    fireEvent.click(await screen.findByTestId("settings-blocked"));
+    expect(await screen.findByTestId("page-blocked")).toBeTruthy();
+    // Its row on the home is Privacy's.
+    expect(screen.getByTestId("settings-privacy").getAttribute("aria-current")).toBe("true");
+    press("page-back");
+    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
+    expect(screen.queryByTestId("page-back")).toBeNull();
+  });
+
+  it("opens Blocked, and back leads to Privacy, on a phone", async () => {
+    window.innerWidth = 390;
+    await open(1);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    expect(screen.queryByTestId("settings-blocked")).toBeNull();
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    fireEvent.click(await screen.findByTestId("settings-blocked"));
+    expect(await screen.findByTestId("page-blocked")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("page-privacy")).toBeTruthy();
     paneBack();
     expect(await screen.findByTestId("settings-home")).toBeTruthy();
   });

@@ -98,12 +98,11 @@ test("a sheet that opens while the app is locked is hidden too", async ({ page }
 
 test("the settings", async ({ page }, testInfo) => {
   await openPrivacy(page, testInfo);
-  await expect(page.getByText("Require Face ID")).toBeVisible();
+  await expect(page.getByRole("switch", { name: "App lock" })).toBeVisible();
   await fits(page);
   await shot(page, "settings", testInfo);
   await page.getByTestId("app-lock").click();
   await expect(page.getByTestId("auto-lock")).toBeVisible();
-  await page.getByTestId("hide-content").click();
   await fits(page);
   await shot(page, "settings-on", testInfo);
   await page.getByTestId("auto-lock").click();
@@ -118,7 +117,7 @@ test("the settings", async ({ page }, testInfo) => {
   }
 
   await openPrivacy(page, testInfo, "phone=android");
-  await expect(page.getByText("Require device authentication")).toBeVisible();
+  await expect(page.getByText("Ask for your screen lock to open")).toBeVisible();
   await fits(page);
   await shot(page, "settings-android", testInfo);
 });
@@ -129,6 +128,44 @@ test("the settings of a phone without a passcode", async ({ page }, testInfo) =>
   await expect(page.getByTestId("app-lock")).toBeDisabled();
   await fits(page);
   await shot(page, "settings-no-passcode", testInfo);
+});
+
+// #1005: m-privacy (1.8.9) on a phone, d-settings (2.1.8) on a computer: Blocked with its count first, then what applies.
+test("the privacy page as the board", async ({ page }, testInfo) => {
+  const desktop = isDesktop(testInfo);
+  const shot1005 = (name: string) =>
+    page.screenshot({ path: `evidence/1005/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openPrivacy(page, testInfo, desktop ? "computer" : "");
+  await page.evaluate((ids) => window.backend.setBlockedUsers(ids), [fakePeople[4]?.accountIdHex ?? "", fakePeople[5]?.accountIdHex ?? ""]);
+  // Blocked left the home.
+  await expect(page.getByTestId("settings-home").getByTestId("settings-blocked")).toHaveCount(0);
+  const privacy = page.getByTestId("privacy");
+  const blocked = privacy.getByTestId("settings-blocked");
+  await expect(blocked).toHaveText("Blocked2");
+  const rows = privacy.locator("[data-testid='settings-blocked'], [data-testid='link-previews'], [data-testid='app-lock'], [data-testid='hide-content']");
+  if (desktop) {
+    // A computer has no app lock and no app switcher (P27 brings the lock).
+    await expect(rows).toHaveCount(2);
+  } else {
+    await expect(privacy.getByRole("switch", { name: "App lock" })).toHaveAttribute("aria-checked", "false");
+    await expect(privacy.getByRole("switch", { name: "Hide screen in the app switcher" })).toHaveAttribute("aria-checked", "true");
+    await expect(rows).toHaveCount(4);
+  }
+  await expect(rows.first()).toHaveAttribute("data-testid", "settings-blocked");
+  expect((await blocked.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await fits(page);
+  await shot1005("privacy");
+
+  await blocked.click();
+  await expect(page.getByTestId("page-blocked")).toBeVisible();
+  await expect(page.getByTestId("blocked-row")).toHaveCount(2);
+  await fits(page);
+  // The page at rest: no hover or focus left over from the click.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await shot1005("blocked");
+  await (desktop ? page.getByTestId("page-back") : page.getByTestId("main").getByTestId("back")).click();
+  await expect(page.getByTestId("privacy")).toBeVisible();
 });
 
 test("a chat that several other profiles have", async ({ page }, testInfo) => {

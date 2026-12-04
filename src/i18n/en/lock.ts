@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // App lock, screen privacy, QR scanning and opened links. Wording from White Noise: whitenoise-ios/whitenoise-ios/Core/
 // AppLock.swift, AppLockOverlay.swift, Settings/PrivacySecuritySettingsView.swift, ShareAndConnectView.swift and
-// Profile/QRScannerUnavailableView.swift. The page's title and heading are m-privacy's.
+// Profile/QRScannerUnavailableView.swift. The page's title, heading and row names are m-privacy's.
 export const lock = {
   // The lock
   locked: "peoples.chat is locked",
@@ -11,17 +11,17 @@ export const lock = {
   // Settings
   privacy: "Privacy",
   "app-security": "App security",
-  hide: "Hide sensitive content",
+  // m-privacy's row names; the lines under "Hide screen in the app switcher" are White Noise's.
+  "hide-screen": "Hide screen in the app switcher",
   "hide-ios":
     "Hides content in the app switcher and when iOS detects recording or screen sharing. Screenshots are still possible.",
   "hide-android": "Hides content in the app switcher and blocks screenshots and screen recording.",
-  "require-face-id": "Require Face ID",
-  "require-touch-id": "Require Touch ID",
-  "require-optic-id": "Require Optic ID",
-  "require-passcode": "Require passcode",
-  "require-device": "Require device authentication",
-  "lock-ios": "Locks peoples.chat when you leave. Your iPhone passcode is available as a fallback.",
-  "lock-android": "Locks peoples.chat when you leave. Your screen lock is available as a fallback.",
+  "app-lock": "App lock",
+  "ask-face-id": "Ask for Face ID or passcode to open",
+  "ask-touch-id": "Ask for Touch ID or passcode to open",
+  "ask-optic-id": "Ask for Optic ID or passcode to open",
+  "ask-passcode": "Ask for your passcode to open",
+  "ask-screen-lock": "Ask for your screen lock to open",
   "no-passcode-ios": "Set an iPhone passcode to lock peoples.chat.",
   "no-passcode-android": "Set a screen lock to lock peoples.chat.",
   "auto-lock": "Auto-Lock",

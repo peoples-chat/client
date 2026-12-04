@@ -8,6 +8,7 @@ import type { CodeLinkState, Commands } from "../../backend/backend";
 import { createFakeBackend, type FakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { type FakePhone } from "../../backend/fake/areas/phone";
 import { fakeCheckEmoji, fakeLinkTiming, fakeRightRow, fakeSourceCode } from "../../backend/fake/areas/linking";
+import { hideContentKey } from "../lock/appLock";
 import { deviceLinksOf } from "./useDeviceLinks";
 
 const [ava] = fakePeople;
@@ -74,6 +75,8 @@ describe("flow B on the old device: a computer shows its code", () => {
 
   it("keeps the code out of recordings and the app switcher on a phone while it is shown (6.6 item 4)", async () => {
     fakeLinkTiming.scanAfter = 60_000;
+    // The setting is off here, so only the code hides the screen.
+    localStorage.setItem(hideContentKey, "false");
     const phone = fakePhone();
     const { sheet } = await openSheet(phone);
     await begin(sheet);
@@ -88,6 +91,7 @@ describe("flow B on the old device: a computer shows its code", () => {
     await within(sheet).findByText("Point at the code on your new device.");
     await waitFor(() => expect(phone.privacy?.hideContent).toBe(false));
     expect(backend.calls("cancelCodeLink")).toHaveLength(1);
+    localStorage.removeItem(hideContentKey);
   });
 
   it("shows three rows and None of these once scanned, and links with the right row (6.4)", async () => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app on a phone, for the browser tests of the lock, the scanner and links. Besides what fromUrl.ts understands:
 //   ?phone=android   an Android phone; else an iPhone
+//   ?computer        a computer, with no phone at all
 //   ?nopasscode      the phone has no passcode
 //   ?cancel          the owner cancels every prompt
 //   ?camera=denied   what the system says about the camera
@@ -29,7 +30,7 @@ declare global {
 
 const params = new URLSearchParams(window.location.search);
 const android = params.get("phone") === "android";
-const phone = fakePhone({
+const phone = params.has("computer") ? null : fakePhone({
   system: android ? "android" : "ios",
   biometry: android || params.has("nopasscode") ? "none" : "faceId",
   passcode: !params.has("nopasscode"),

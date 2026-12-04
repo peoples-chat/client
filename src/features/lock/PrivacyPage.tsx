@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/PrivacySecuritySettingsView.swift (App Security).
-// Layout: m-privacy
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/PrivacySecuritySettingsView.swift (App Security,
+// and Blocked Users inside privacy settings). Layout: m-privacy and d-settings (2.1.8): Blocked with its count first, then
+// what applies to the device.
 import { useCallback, useState } from "react";
 import type { Biometry, LockCapability, PhoneSystem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
 import { LinkPreviewSetting } from "../conversation/previews/LinkPreviewSetting";
+import { BlockedRow } from "../safety/BlockedRow";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
 import { type GracePeriod, gracePeriods } from "./appLock";
 import { useAppLock } from "./LockScreen";
 import { usePhoneSystem } from "./phoneSystem";
 
-const required: Record<Biometry, MessageKey> = {
-  faceId: "lock.require-face-id",
-  touchId: "lock.require-touch-id",
-  opticId: "lock.require-optic-id",
-  none: "lock.require-passcode",
+/** The line under "App lock" (m-privacy), by what the phone asks for. */
+const asks: Record<Biometry, MessageKey> = {
+  faceId: "lock.ask-face-id",
+  touchId: "lock.ask-touch-id",
+  opticId: "lock.ask-optic-id",
+  none: "lock.ask-passcode",
 };
 
 const graceName = (t: Translate, grace: GracePeriod) =>
@@ -24,12 +27,13 @@ const graceName = (t: Translate, grace: GracePeriod) =>
 
 export function PrivacyPage() {
   const system = usePhoneSystem();
-  // A computer has no app security.
   return (
-    <>
-      {system && <AppSecurity system={system} />}
+    <div data-testid="privacy">
+      <BlockedRow />
       <LinkPreviewSetting />
-    </>
+      {/* A computer has no app lock yet (P27), and no app switcher to hide the screen from. */}
+      {system && <AppSecurity system={system} />}
+    </div>
   );
 }
 
@@ -45,14 +49,14 @@ function AppSecurity({ system }: { system: PhoneSystem }) {
 
   const [choosing, setChoosing] = useState(false);
   const available = known?.available ?? false;
-  const label = system === "android" ? "lock.require-device" : required[known?.biometry ?? "none"];
+  const asksFor = system === "android" ? "lock.ask-screen-lock" : asks[known?.biometry ?? "none"];
   return (
     <>
       <SectionHeading>{t("lock.app-security")}</SectionHeading>
       <SwitchRow
         icon="lock"
-        label={t(label)}
-        subtitle={t(available || known === null ? `lock.lock-${system}` : `lock.no-passcode-${system}`)}
+        label={t("lock.app-lock")}
+        subtitle={t(available || known === null ? asksFor : `lock.no-passcode-${system}`)}
         checked={state.enabled}
         disabled={state.authenticating || (!available && !state.enabled)}
         data-testid="app-lock"
@@ -71,7 +75,7 @@ function AppSecurity({ system }: { system: PhoneSystem }) {
       )}
       <SwitchRow
         icon="eye"
-        label={t("lock.hide")}
+        label={t("lock.hide-screen")}
         subtitle={t(`lock.hide-${system}`)}
         checked={state.hideContent}
         data-testid="hide-content"

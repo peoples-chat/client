@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Where each settings page is reached from, after the revised m-settings and m-settings-more: the profile row opens the
-// profile, whose "Profile key" row opens the keys; "More settings" holds Notifications, Chats and storage and the
+// profile, whose "Profile key" row opens the keys; Privacy's first row opens Blocked (m-privacy); "More settings" holds Notifications, Chats and storage and the
 // advanced pages. Kept apart from the pages themselves, so that a feature can open one without importing them all.
 import type { Navigation } from "../../../app/navigation";
 
 export const profilePageId = "profile";
 export const keysPageId = "keys";
 export const morePageId = "more";
+export const privacyPageId = "privacy";
+export const blockedPageId = "blocked";
 
 /** The page a page is opened from; one not named here is a row of the settings home. */
 export const pageParents: Readonly<Record<string, string>> = {
   [keysPageId]: profilePageId,
+  // The first row of Privacy (m-privacy, d-settings).
+  [blockedPageId]: privacyPageId,
   notifications: morePageId,
   storage: morePageId,
   relays: morePageId,

@@ -5,6 +5,7 @@ import { t } from "../../i18n";
 import {
   accountNotices,
   blockAction,
+  blockedCount,
   blockedRows,
   blockReportFollowUp,
   canBlock,
@@ -32,6 +33,14 @@ describe("the blocked people", () => {
     const names: Record<string, string | null> = { [ana]: "zoë", [ben]: "Ben", ["d".repeat(64)]: null };
     const rows = blockedRows([user(ana), user(ana.toUpperCase()), user(ben), user("d".repeat(64))], (id) => names[id] ?? null);
     expect(rows.map(({ accountIdHex }) => accountIdHex)).toEqual([ben, "d".repeat(64), ana]);
+  });
+
+  // #1005: Privacy's Blocked row counts what the page lists.
+  it("are counted as the page lists them, each key once", () => {
+    const users = [user(ana), user(ana.toUpperCase()), user(ben)];
+    expect(blockedCount(users)).toBe(blockedRows(users, () => null).length);
+    expect(blockedCount(users)).toBe(2);
+    expect(blockedCount([])).toBe(0);
   });
 
   it("are anybody but the account itself", () => {

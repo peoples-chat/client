@@ -106,7 +106,7 @@ describe("the lock screen", () => {
     scene("background", now - 61_000);
     scene("active", now);
     expect(shield()).toBe("locked");
-    await waitFor(() => expect(phone.privacy).toEqual({ hideContent: false, lock: true, locked: true }));
+    await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: true, locked: true }));
   });
 
   it("keeps keys from what is behind it, and takes the focus", async () => {
@@ -133,31 +133,47 @@ describe("the settings", () => {
   const lockSwitch = () => screen.getByTestId<HTMLButtonElement>("app-lock");
   const isOn = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
 
-  it("are not there on a computer, where the page has link previews only", async () => {
+  it("are not there on a computer, where the page has Blocked and link previews", async () => {
     open(null);
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     expect(await screen.findByTestId("link-previews")).toBeTruthy();
+    expect(screen.getByTestId("settings-blocked")).toBeTruthy();
     expect(screen.queryByTestId("app-lock")).toBeNull();
     expect(screen.queryByTestId("hide-content")).toBeNull();
   });
 
+  it("come after Blocked and link previews on a phone, under App security (m-privacy)", async () => {
+    await openPrivacy(fakePhone());
+    const rows = [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("[data-testid]")]
+      .map((row) => row.dataset.testid)
+      .filter((testId) => ["settings-blocked", "link-previews", "app-lock", "hide-content"].includes(testId ?? ""));
+    expect(rows).toEqual(["settings-blocked", "link-previews", "app-lock", "hide-content"]);
+    expect(screen.getByRole("heading", { name: "App security" })).toBeTruthy();
+  });
+
+  // m-privacy names the row "App lock" whatever the phone has, and says under it what opening asks for.
   it.each([
-    ["faceId", "Require Face ID"],
-    ["touchId", "Require Touch ID"],
-    ["opticId", "Require Optic ID"],
-    ["none", "Require passcode"],
-  ] as const)("name what the phone has (%s)", async (biometry, label) => {
+    ["faceId", "Ask for Face ID or passcode to open"],
+    ["touchId", "Ask for Touch ID or passcode to open"],
+    ["opticId", "Ask for Optic ID or passcode to open"],
+    ["none", "Ask for your passcode to open"],
+  ] as const)("name the lock App lock, with what the phone has (%s)", async (biometry, line) => {
     await openPrivacy(fakePhone({ biometry }));
-    expect(await screen.findByText(label)).toBeTruthy();
-    expect(screen.getByText("Locks peoples.chat when you leave. Your iPhone passcode is available as a fallback.")).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: "App lock", description: line })).toBe(lockSwitch());
+    expect(screen.queryByText(/^Require /)).toBeNull();
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
   });
 
   it("name Android's screen lock on Android", async () => {
     await openPrivacy(fakePhone({ system: "android", biometry: "none" }));
-    expect(await screen.findByText("Require device authentication")).toBeTruthy();
-    expect(screen.getByText("Hides content in the app switcher and blocks screenshots and screen recording.")).toBeTruthy();
+    const lock = await screen.findByRole("switch", { name: "App lock", description: "Ask for your screen lock to open" });
+    expect(lock).toBe(lockSwitch());
+    const hide = screen.getByRole("switch", {
+      name: "Hide screen in the app switcher",
+      description: "Hides content in the app switcher and blocks screenshots and screen recording.",
+    });
+    expect(hide).toBe(screen.getByTestId("hide-content"));
   });
 
   it("ask for a passcode where there is none", async () => {
@@ -206,12 +222,19 @@ describe("the settings", () => {
     await waitFor(() => expect(lockSwitch().disabled).toBe(false));
   });
 
-  it("hide the content, which is off at first", async () => {
+  // UI 104: m-privacy draws "Hide screen in the app switcher" on; White Noise starts it off.
+  it("hide the screen in the app switcher, which is on at first", async () => {
     const phone = fakePhone();
     await openPrivacy(phone);
+    const hide = screen.getByRole("switch", { name: "Hide screen in the app switcher" });
+    expect(hide).toBe(screen.getByTestId("hide-content"));
+    expect(isOn(hide)).toBe(true);
+    await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: false, locked: false }));
+    fireEvent.click(hide);
     expect(isOn(screen.getByTestId("hide-content"))).toBe(false);
+    expect(localStorage.getItem(hideContentKey)).toBe("false");
+    await waitFor(() => expect(phone.privacy).toEqual({ hideContent: false, lock: false, locked: false }));
     fireEvent.click(screen.getByTestId("hide-content"));
-    expect(isOn(screen.getByTestId("hide-content"))).toBe(true);
     expect(localStorage.getItem(hideContentKey)).toBe("true");
     await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: false, locked: false }));
   });

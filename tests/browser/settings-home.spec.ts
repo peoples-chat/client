@@ -29,8 +29,8 @@ test("the home: the profile row, the QR icon, and More settings", async ({ page 
     "Linked devices",
     "Appearance",
     "Folders",
+    // Blocked is Privacy's first row (#1005).
     "Privacy",
-    "Blocked",
     "Desktop",
     "Help",
     isDesktop(testInfo) ? "More settings" : "More settingsNotifications, storage, advanced",

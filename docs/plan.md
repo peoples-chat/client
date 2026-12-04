@@ -347,7 +347,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing; priority 41
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing
-- [ ] **#1005** Privacy page as the board, also on a computer
+- [x] **#1005** Privacy page as the board, also on a computer
   <br>frontend, S; needs #1001; priority 40
 - [x] **#1006** Attach sheet as redrawn
   <br>frontend, S; needs #969; priority 34

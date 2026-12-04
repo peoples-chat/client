@@ -27,7 +27,7 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   // With the keyboard: after the profile in the rail, or the header's back button, come the profile row, its code, the
   // profiles, the pages and then the button (the revised m-settings, #1001).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
-  const pages = ["devices", "appearance", "folders", "privacy", "blocked", "desktop", "help", "more"];
+  const pages = ["devices", "appearance", "folders", "privacy", "desktop", "help", "more"];
   for (const id of ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
