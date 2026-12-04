@@ -71,23 +71,7 @@
   list-style: none;
 }
 
-.group-details-member {
-  display: flex;
-  align-items: center;
-}
-
-.group-details-member > .ui-row {
-  flex: 1;
-  min-width: 0;
-}
-
-.group-details-member-menu {
-  flex-shrink: 0;
-  min-width: var(--size-touch);
-  padding-inline-end: 8px;
-}
-
-.group-details-member .ui-row-text {
+.group-details-members .ui-row-text {
   min-width: 0;
 }
 
@@ -172,14 +156,6 @@
   .details[data-beside] .ui-section-heading,
   .details[data-beside] .group-details-note {
     padding-inline: 16px;
-  }
-
-  .details[data-beside] .group-details-member > .ui-row:not(:only-child) {
-    padding-inline-end: 4px;
-  }
-
-  .details[data-beside] .group-details-member-menu {
-    padding-inline-end: 4px;
   }
 
   .details[data-beside] .group-details-error {

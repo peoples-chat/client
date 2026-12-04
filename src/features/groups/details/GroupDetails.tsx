@@ -3,7 +3,8 @@
 // actionsRowSection with its Mute and Search actions and openConversationSearch, showMediaLibrary, settingsSection with
 // its Notifications row, membersSection with Add People first and the AddMembersSheet it presents, the toolbar's Edit,
 // technicalDetailsSection's disclosure, destructiveActionRows, swipeActions, confirmations), drawn as m-group-details,
-// the details column of d-group and the revised boards 5.2.25 (5.2.z) and 5.3.19 (5.3.y)
+// the details column of d-group and the revised boards 5.2.25 (5.2.z), 5.3.19 (5.3.y) and 5.3.20 (5.3.t: a tap on a member
+// opens MemberSheet, in place of a "…" menu per row)
 // A group's details beside or over its conversation.
 import { useCallback, useEffect, useId, useState } from "react";
 import { useApp } from "../../../app/context";
@@ -23,8 +24,6 @@ import {
   IconButton,
   ListRow,
   LoadingState,
-  Menu,
-  type MenuItem,
   SearchField,
   SectionHeading,
 } from "../../../ui";
@@ -47,6 +46,7 @@ import { AddMembersSheet } from "./AddMembersSheet";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
 import "./details.css";
 import { EditGroupSheet } from "./EditGroupSheet";
+import { MemberSheet } from "./MemberSheet";
 import {
   actionStateOf,
   canEditGroup,
@@ -436,7 +436,9 @@ function Members({
       // Stepping down is in its own row, not on the own one.
       (action) => action !== "selfDemote",
     );
-  const reserve = visible.some((member) => actionsOf(member).length > 0);
+  // Whom the member sheet is open for; it follows them in the group's newest state, and closes once they are gone.
+  const [opened, setOpened] = useState<string | null>(null);
+  const openMember = members.find((member) => member.memberIdHex === opened && !member.isSelf) ?? null;
 
   return (
     <section aria-labelledby={heading} data-testid="group-members">
@@ -474,14 +476,22 @@ function Members({
                 member={member}
                 name={nameOf(member)}
                 second={secondLineOf(member)}
-                actions={actionsOf(member)}
-                busy={busy}
-                reserve={reserve}
-                onAction={(action) => onAction(member, action)}
+                onOpen={() => setOpened(member.memberIdHex)}
               />
             </li>
           ))}
         </ul>
+      )}
+      {openMember && (
+        <MemberSheet
+          scopeId={scopeId}
+          member={openMember}
+          name={nameOf(openMember)}
+          actions={actionsOf(openMember)}
+          busy={busy}
+          onAction={(action) => onAction(openMember, action)}
+          onClose={() => setOpened(null)}
+        />
       )}
       {!searching && !expanded && filtered.length > previewCount && (
         <ListRow
@@ -497,63 +507,29 @@ function Members({
   );
 }
 
+/** A tap on somebody else opens the member sheet (5.3.20); your own row does nothing. */
 function MemberRow({
   member,
   name,
   second,
-  actions,
-  busy,
-  reserve,
-  onAction,
+  onOpen,
 }: {
   member: GroupMemberDetails;
   name: string;
   /** What tells them from another member of the same name. */
   second: string | null;
-  actions: MemberAction[];
-  busy: boolean;
-  /** Others have a menu: the row keeps its place, so that every Admin is in one column. */
-  reserve: boolean;
-  onAction: (action: MemberAction) => void;
+  onOpen: () => void;
 }) {
   const t = useT();
-  const { navigation } = useApp();
   const label = member.isSelf ? t("groupDetails.you") : name;
-  const items: MenuItem<MemberAction>[] = actions.map((action) => ({
-    id: action,
-    ...{
-      promote: { label: t("groupDetails.make-admin"), icon: "shield-check" as const },
-      demote: { label: t("groupDetails.remove-admin"), icon: "shield" as const },
-      selfDemote: { label: t("groupDetails.stop-admin"), icon: "shield" as const },
-      remove: { label: t("groupDetails.remove"), icon: "close" as const, danger: true },
-    }[action],
-  }));
-  const testId = `member-${member.memberIdHex}`;
   return (
-    <div className="group-details-member">
-      <ListRow
-        label={label}
-        subtitle={second ? <span className="group-details-second" data-testid="person-second-line">{second}</span> : undefined}
-        avatar={<PersonAvatar accountIdHex={member.memberIdHex} name={name} />}
-        value={member.isAdmin ? <span className="group-details-admin">{t("groupDetails.admin")}</span> : undefined}
-        onClick={member.isSelf ? undefined : () => navigation.presentProfile(member.npub)}
-        data-testid={testId}
-      />
-      {items.length === 0 && reserve && <span className="group-details-member-menu" aria-hidden="true" />}
-      {items.length > 0 && (
-        <span className="group-details-member-menu">
-          {busy ? (
-            <IconButton icon="more" label={t("groupDetails.member-actions", { name })} disabled />
-          ) : (
-            <Menu
-              label={t("groupDetails.member-actions", { name })}
-              items={items}
-              onSelect={onAction}
-              data-testid={`${testId}-actions`}
-            />
-          )}
-        </span>
-      )}
-    </div>
+    <ListRow
+      label={label}
+      subtitle={second ? <span className="group-details-second" data-testid="person-second-line">{second}</span> : undefined}
+      avatar={<PersonAvatar accountIdHex={member.memberIdHex} name={name} />}
+      value={member.isAdmin ? <span className="group-details-admin">{t("groupDetails.admin")}</span> : undefined}
+      onClick={member.isSelf ? undefined : onOpen}
+      data-testid={`member-${member.memberIdHex}`}
+    />
   );
 }

@@ -46,8 +46,8 @@ test("an admin adds people, and hears who could not be added", async ({ page }, 
   page.on("pageerror", (error) => errors.push(error.message));
   await open(page);
   // Dani leaves the group, so that two people can be added; Dani has no key package, Eli has one.
-  await page.getByTestId(`member-${dani.accountIdHex}-actions`).click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByTestId(`member-${dani.accountIdHex}`).click();
+  await page.getByTestId("member-sheet-remove").click();
   await page.getByTestId("remove-confirm").getByText("Remove from Group").click();
   await expect(page.getByTestId(`member-${dani.accountIdHex}`)).toHaveCount(0);
   await page.evaluate(

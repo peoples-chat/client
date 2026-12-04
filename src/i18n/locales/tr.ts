@@ -659,7 +659,6 @@ export const tr: Translation = {
   "groupDetails.admin": "Yönetici",
   "groupDetails.make-admin": "Yönetici Yap",
   "groupDetails.remove-admin": "Yöneticiyi Kaldır",
-  "groupDetails.remove": "Kaldır",
   "groupDetails.add-members": "Üye ekle",
   "groupDetails.add-members-title": "Üye ekle",
   "groupDetails.selected": {"other":"{count} seçildi"},

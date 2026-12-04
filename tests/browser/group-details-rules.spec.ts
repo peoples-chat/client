@@ -65,8 +65,8 @@ test("a new admin shows at once, while the change is published", async ({ page }
     const win = window as unknown as Fake;
     win.held = win.fake.hold("promoteAdmin");
   });
-  await page.getByTestId(`member-${cy.accountIdHex}-actions`).click();
-  await page.getByRole("menuitem", { name: "Make Admin" }).click();
+  await page.getByTestId(`member-${cy.accountIdHex}`).click();
+  await page.getByTestId("member-sheet-promote").click();
   await expect(page.getByTestId(`member-${cy.accountIdHex}`)).toContainText("Admin");
   await page.getByTestId(`member-${cy.accountIdHex}`).scrollIntoViewIfNeeded();
   await shot(page, "admin-optimistic", testInfo);

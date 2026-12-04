@@ -78,12 +78,18 @@ async function show(
 
 const details = () => screen.findByTestId("group-details");
 const row = (person: MemberRef) => screen.getByTestId(`member-${person.accountIdHex}`);
-const menuOf = (person: MemberRef) => screen.queryByTestId(`member-${person.accountIdHex}-actions`);
-async function choose(person: MemberRef, item: string) {
-  const trigger = menuOf(person);
-  if (!trigger) throw new Error("no menu");
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+/** A tap on a member's row opens their sheet (5.3.20). */
+async function memberSheet(person: MemberRef) {
+  fireEvent.click(row(person));
+  return within(await screen.findByTestId("member-sheet"));
+}
+/** What a member's sheet offers, by the ends of its rows' test ids. */
+async function offered(person: MemberRef) {
+  const sheet = await memberSheet(person);
+  return sheet.getAllByTestId(/^member-sheet-/).map((element) => element.dataset.testid?.replace("member-sheet-", ""));
+}
+async function choose(person: MemberRef, item: "Make admin" | "Remove as admin" | "Remove from group") {
+  fireEvent.click((await memberSheet(person)).getByText(item));
 }
 const count = () => screen.getByTestId("group-details-count").textContent;
 const toast = () => toasts.active();
@@ -124,7 +130,8 @@ describe("opening", () => {
     expect(row(self).textContent).toContain("Admin");
     expect(row(bo).textContent).toContain("Admin");
     expect(row(cy).textContent).not.toContain("Admin");
-    expect(menuOf(self)).toBeNull();
+    // Your own row opens nothing.
+    expect(row(self).tagName).toBe("DIV");
   });
 
   it("shows loading, then a failure that can be tried again", async () => {
@@ -269,11 +276,11 @@ describe("members", () => {
   it("makes somebody an admin and takes it back", async () => {
     await show(neighbours);
     await details();
-    await choose(cy, "Make Admin");
+    await choose(cy, "Make admin");
     await waitFor(() => expect(row(cy).textContent).toContain("Admin"));
     expect(toast()?.title).toBe("Made admin");
     expect(toast()?.message).toBe("Published 1 update.");
-    await choose(cy, "Remove Admin");
+    await choose(cy, "Remove as admin");
     await waitFor(() => expect(row(cy).textContent).not.toContain("Admin"));
     expect(toast()?.title).toBe("Admin removed");
   });
@@ -283,7 +290,7 @@ describe("members", () => {
     await show(neighbours);
     await details();
     let gate = backend.hold("promoteAdmin");
-    await choose(cy, "Make Admin");
+    await choose(cy, "Make admin");
     await gate.reached;
     expect(row(cy).textContent).toContain("Admin");
     expect(toast()?.title).toBe("Making admin…");
@@ -293,7 +300,7 @@ describe("members", () => {
 
     gate = backend.hold("promoteAdmin");
     backend.fail("promoteAdmin", { code: "NotGroupAdmin", groupIdHex: neighbours });
-    await choose(dani, "Make Admin");
+    await choose(dani, "Make admin");
     await gate.reached;
     expect(row(dani).textContent).toContain("Admin");
     gate.release();
@@ -306,7 +313,7 @@ describe("members", () => {
     await show(neighbours);
     await details();
     const gate = backend.hold("demoteAdmin");
-    await choose(bo, "Remove Admin");
+    await choose(bo, "Remove as admin");
     await gate.reached;
     expect(row(bo).textContent).not.toContain("Admin");
     gate.release();
@@ -317,12 +324,12 @@ describe("members", () => {
   it("removes a member after asking", async () => {
     await show(neighbours);
     await details();
-    await choose(dani, "Remove");
+    await choose(dani, "Remove from group");
     const dialog = await screen.findByTestId("remove-confirm");
     expect(dialog.textContent).toContain("They'll stop receiving new messages in this group.");
     fireEvent.click(within(dialog).getByText("Cancel"));
     expect(screen.getByTestId(`member-${dani.accountIdHex}`)).toBeTruthy();
-    await choose(dani, "Remove");
+    await choose(dani, "Remove from group");
     fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
     expect(toast()?.title).toBe("Member removed");
@@ -333,7 +340,7 @@ describe("members", () => {
     await show(neighbours);
     await details();
     backend.fail("removeMembers", { code: "WouldRemoveLastAdmin", groupIdHex: neighbours });
-    await choose(bo, "Remove");
+    await choose(bo, "Remove from group");
     fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
     const error = await screen.findByTestId("group-details-error");
     expect(error.textContent).toBe("Make another member an admin before removing the last admin.");
@@ -351,7 +358,7 @@ describe("members", () => {
       return acknowledge(...args);
     };
     backend.fail("promoteAdmin", { code: "GroupCatchingUp", groupIdHex: neighbours } as never);
-    await choose(cy, "Make Admin");
+    await choose(cy, "Make admin");
     const prompt = await screen.findByTestId("advisory-prompt");
     expect(prompt.textContent).toContain("This chat may be out of date");
     fireEvent.click(within(prompt).getByText("Continue anyway"));
@@ -363,7 +370,7 @@ describe("members", () => {
     await show(neighbours);
     await details();
     backend.fail("promoteAdmin", { code: "GroupCommitUndelivered", groupIdHex: neighbours } as never);
-    await choose(cy, "Make Admin");
+    await choose(cy, "Make admin");
     fireEvent.click(within(await screen.findByTestId("advisory-prompt")).getByText("Wait"));
     const note = await screen.findByTestId("group-details-error");
     expect(note.textContent).toBe("Group not changed. Try again once the last change has reached every relay.");
@@ -460,7 +467,7 @@ describe("an admin MDK lets change nothing", () => {
     expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
     expect(screen.queryByTestId("group-details-step-down")).toBeNull();
     expect(screen.queryByTestId("group-details-add-members")).toBeNull();
-    expect(menuOf(bo)).toBeNull();
+    expect(await offered(bo)).toEqual(["message", "profile"]);
   });
 
   it("whose group cannot be recovered, though the account is still an admin", async () => {
@@ -504,8 +511,76 @@ describe("a member who is not an admin", () => {
     expect(screen.getByTestId("group-details-description").textContent).toBe("One book a month");
     expect(screen.queryByTestId("group-details-edit")).toBeNull();
     expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
-    expect(menuOf(bo)).toBeNull();
     expect(screen.getByText("Only admins can add or manage members.")).toBeTruthy();
+    expect(await offered(bo)).toEqual(["message", "profile"]);
+  });
+});
+
+// #985: tapping a member opens a sheet with Message, View profile, Make admin / Remove as admin and Remove from group, in
+// place of the "…" menu per row (1.6.7; 5.3.20). What an admin may do is MDK's memberActions, as White Noise offers it.
+describe("the member sheet", () => {
+  it("replaces the menu per row, and offers what MDK allows in the design's order", async () => {
+    await show(neighbours);
+    await details();
+    expect(screen.queryAllByTestId(/^member-[0-9a-f]{64}-actions$/)).toEqual([]);
+    expect(within(screen.getByTestId("group-members")).queryByRole("button", { name: /^Actions for/ })).toBeNull();
+    // Cy is a member: an admin may make them one, or remove them.
+    expect(await offered(cy)).toEqual(["message", "profile", "promote", "remove"]);
+    const sheet = within(screen.getByTestId("member-sheet"));
+    // Titled with their name, in the design's words.
+    expect(sheet.getByRole("heading").textContent).toBe(row(cy).querySelector(".ui-row-label")?.textContent);
+    for (const words of ["Message", "View profile", "Make admin", "Remove from group"]) {
+      expect(sheet.getByText(words)).toBeTruthy();
+    }
+    fireEvent.click(sheet.getAllByRole("button", { name: "Close" })[0] as HTMLElement);
+    await waitFor(() => expect(screen.queryByTestId("member-sheet")).toBeNull());
+    // Bo is an admin already.
+    expect(await offered(bo)).toEqual(["message", "profile", "demote", "remove"]);
+    expect(within(screen.getByTestId("member-sheet")).getByText("Remove as admin")).toBeTruthy();
+  });
+
+  it("opens the profile from View profile, and closes", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click((await memberSheet(cy)).getByTestId("member-sheet-profile"));
+    // The shell shows the profile it is asked for (the browser test sees the sheet itself).
+    expect(navigation.state().pendingProfile).toBe(cy.npub);
+    expect(screen.queryByTestId("member-sheet")).toBeNull();
+  });
+
+  it("goes to a chat with the member from Message", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click((await memberSheet(dani)).getByTestId("member-sheet-message"));
+    await waitFor(() => expect(backend.calls("groupsWithPerson")).toEqual([[expect.any(String), dani.npub]]));
+    await waitFor(() => expect(screen.getByTestId("chat-title").textContent).not.toBe("Neighbours"));
+    expect(screen.queryByTestId("member-sheet")).toBeNull();
+    expect(screen.queryByTestId("group-details")).toBeNull();
+  });
+
+  it("offers no Message for somebody the account blocked", async () => {
+    await show(neighbours);
+    const { scopeId } = await unwrap(backend.commands.activateAccountScope(self.accountIdHex));
+    await unwrap(backend.commands.blockUser(scopeId, cy.accountIdHex));
+    await details();
+    const sheet = await memberSheet(cy);
+    await waitFor(() => expect(sheet.queryByTestId("member-sheet-message")).toBeNull());
+    expect(sheet.getByTestId("member-sheet-profile")).toBeTruthy();
+  });
+
+  it("allows no second change while one is under way", async () => {
+    await show(neighbours);
+    await details();
+    const gate = backend.hold("promoteAdmin");
+    await choose(cy, "Make admin");
+    await gate.reached;
+    expect(screen.queryByTestId("member-sheet")).toBeNull();
+    const sheet = await memberSheet(dani);
+    expect((sheet.getByTestId("member-sheet-promote") as HTMLButtonElement).disabled).toBe(true);
+    expect((sheet.getByTestId("member-sheet-remove") as HTMLButtonElement).disabled).toBe(true);
+    expect((sheet.getByTestId("member-sheet-profile") as HTMLButtonElement).disabled).toBe(false);
+    gate.release();
+    await waitFor(() => expect((sheet.getByTestId("member-sheet-promote") as HTMLButtonElement).disabled).toBe(false));
   });
 });
 
@@ -519,7 +594,7 @@ describe("adding members", () => {
   }
   /** Dani is no longer in the group, so that two people can be added. */
   async function withoutDani() {
-    await choose(dani, "Remove");
+    await choose(dani, "Remove from group");
     fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
   }

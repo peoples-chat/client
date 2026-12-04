@@ -29,10 +29,11 @@ export const groupDetails = {
   "admins-only": "Only admins can add or manage members.",
   you: "You",
   admin: "Admin",
-  "member-actions": "Actions for {name}",
-  "make-admin": "Make Admin",
-  "remove-admin": "Remove Admin",
-  remove: "Remove",
+  // The member sheet (5.3.20).
+  "view-profile": "View profile",
+  "make-admin": "Make admin",
+  "remove-admin": "Remove as admin",
+  "remove-from-group": "Remove from group",
   "open-profile": "Open the profile of {name}",
 
   // Adding people: the row's title is the design's (m-group-details), the sheet's wording White Noise's (AddMembersSheet.swift)

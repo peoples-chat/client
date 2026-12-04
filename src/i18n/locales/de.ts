@@ -671,7 +671,6 @@ export const de: Translation = {
   "groupDetails.admin": "Admin",
   "groupDetails.make-admin": "Zum Admin machen",
   "groupDetails.remove-admin": "Admin entfernen",
-  "groupDetails.remove": "Entfernen",
   "groupDetails.add-members": "Mitglieder hinzufügen",
   "groupDetails.add-members-title": "Mitglieder hinzufügen",
   "groupDetails.selected": {"one":"{count} ausgewählt","other":"{count} ausgewählt"},

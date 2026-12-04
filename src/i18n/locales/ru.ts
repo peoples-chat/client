@@ -671,7 +671,6 @@ export const ru: Translation = {
   "groupDetails.admin": "Админ",
   "groupDetails.make-admin": "Сделать администратором",
   "groupDetails.remove-admin": "Снять права администратора",
-  "groupDetails.remove": "Удалить",
   "groupDetails.add-members": "Добавить участников",
   "groupDetails.add-members-title": "Добавить участников",
   "groupDetails.selected": {"one":"Выбран {count}","few":"Выбрано {count}","many":"Выбрано {count}","other":"Выбрано {count}"},

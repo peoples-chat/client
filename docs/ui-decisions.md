@@ -685,6 +685,12 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** not drawn.
 - **Question for Brian:** keep the menu?
 - **Where:** #232, `member-menu-*`.
+- **Changed in #985:** the design's, after Brian's decision of 2026-12-02 (follow the design) and board 5.3.20. A tap on
+  somebody else's row opens a sheet titled with their name: Message, View profile, then Make admin or Remove as admin,
+  and Remove from group, each admin row only where MDK allows it (White Noise's memberActions); the "…" menu is gone.
+  Message is the profile's (an existing chat of two, or a new one) and is not offered for somebody blocked; Remove
+  still asks first. Your own row opens nothing; stepping down stays in the Group admin section. Evidence:
+  `evidence/985/`.
 
 ### 74. Edit button and You / Admin labels
 - **Built:** Edit sits under the description. "You" as the name and "Admin" as plain text (design).

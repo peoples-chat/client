@@ -325,7 +325,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #982; not now
 - [x] **#984** Group details in the design's shape
   <br>frontend, M; needs #924 #963 #972; priority 42
-- [ ] **#985** Member sheet
+- [x] **#985** Member sheet
   <br>frontend, S; needs #984; priority 43
 - [ ] **#986** Disappearing-message picker and media library as drawn
   <br>frontend, M; needs #931 #953; not now

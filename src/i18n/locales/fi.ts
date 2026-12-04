@@ -668,7 +668,6 @@ export const fi: Translation = {
   "groupDetails.admin": "Ylläpitäjä",
   "groupDetails.make-admin": "Tee ylläpitäjäksi",
   "groupDetails.remove-admin": "Poista ylläpitäjän oikeudet",
-  "groupDetails.remove": "Poista",
   "groupDetails.add-members": "Lisää jäseniä",
   "groupDetails.add-members-title": "Lisää jäseniä",
   "groupDetails.selected": {"one":"{count} valittu","other":"{count} valittu"},

@@ -15,7 +15,12 @@ const bookClub = groupId("Book club");
 
 const details = (page: Page) => page.getByTestId("group-details");
 const member = (page: Page, person: Person) => page.getByTestId(`member-${person.accountIdHex}`);
-const menuOf = (page: Page, person: Person) => page.getByTestId(`member-${person.accountIdHex}-actions`);
+const sheet = (page: Page) => page.getByTestId("member-sheet");
+/** A tap on a member opens their sheet (5.3.20). */
+async function openMember(page: Page, person: Person) {
+  await member(page, person).click();
+  await expect(sheet(page)).toBeVisible();
+}
 
 /** Nothing is wider or taller than the window, and nothing in the details or a sheet is cut off at the side. */
 async function fits(page: Page) {
@@ -53,11 +58,8 @@ test("an admin's details", async ({ page }, testInfo) => {
   await expect(page.getByTestId("main")).toBeVisible({ visible: isDesktop(testInfo) });
   await fits(page);
   await shot(page, "details-admin", testInfo);
-  await menuOf(page, cy).click();
-  await expect(page.getByRole("menuitem", { name: "Make Admin" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Remove" })).toBeVisible();
-  await shot(page, "member-menu", testInfo);
-  await page.getByRole("menuitem", { name: "Make Admin" }).click();
+  await openMember(page, cy);
+  await sheet(page).getByTestId("member-sheet-promote").click();
   await expect(member(page, cy)).toContainText("Admin");
   await expect(page.getByTestId("toast")).toContainText("Made admin");
   await shot(page, "made-admin", testInfo);
@@ -66,8 +68,8 @@ test("an admin's details", async ({ page }, testInfo) => {
 
 test("removing a member and stepping down ask first", async ({ page }, testInfo) => {
   await open(page);
-  await menuOf(page, dani).click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await openMember(page, dani);
+  await sheet(page).getByTestId("member-sheet-remove").click();
   await expect(page.getByTestId("remove-confirm")).toBeVisible();
   await fits(page);
   await shot(page, "remove-confirm", testInfo);
@@ -85,7 +87,6 @@ test("a member who is not an admin", async ({ page }, testInfo) => {
   await open(page, bookClub);
   await expect(page.getByTestId("group-details-description")).toHaveText("One book a month");
   await expect(page.getByTestId("group-details-edit")).toHaveCount(0);
-  await expect(menuOf(page, bo)).toHaveCount(0);
   await fits(page);
   await shot(page, "details-member", testInfo);
 });
@@ -176,6 +177,52 @@ test("in the design's shape (#984)", async ({ page }, testInfo) => {
   await page.getByTestId("group-members").scrollIntoViewIfNeeded();
   await fits(page);
   await evidence("details-many");
+  expect(errors).toEqual([]);
+});
+
+test("a tap on a member opens the member sheet (#985)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/985/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page);
+  // No "…" button on any row.
+  await expect(page.getByTestId(/^member-[0-9a-f]{64}-actions$/)).toHaveCount(0);
+  await expect(page.getByTestId("group-members").getByRole("button", { name: /^Actions for/ })).toHaveCount(0);
+  await page.getByTestId("group-members").scrollIntoViewIfNeeded();
+  await evidence("members");
+  // A member, seen by an admin: Message, View profile, Make admin, Remove from group.
+  await openMember(page, cy);
+  await expect(sheet(page).getByRole("heading")).toHaveText(await member(page, cy).locator(".ui-row-label").innerText());
+  await expect(sheet(page).locator(".ui-row-label")).toHaveText(["Message", "View profile", "Make admin", "Remove from group"]);
+  await fits(page);
+  await evidence("sheet-member");
+  await page.keyboard.press("Escape");
+  // Another admin: Remove as admin.
+  await openMember(page, bo);
+  await expect(sheet(page).locator(".ui-row-label")).toHaveText(["Message", "View profile", "Remove as admin", "Remove from group"]);
+  await fits(page);
+  await evidence("sheet-admin");
+  // View profile: the profile over the details, the sheet gone.
+  await sheet(page).getByTestId("member-sheet-profile").click();
+  await expect(page.getByTestId("profile-sheet")).toBeVisible();
+  await expect(sheet(page)).toHaveCount(0);
+  await evidence("profile");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-sheet")).toHaveCount(0);
+  // Message: the chat with them.
+  await openMember(page, dani);
+  const name = await member(page, dani).locator(".ui-row-label").innerText();
+  await sheet(page).getByTestId("member-sheet-message").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.getByTestId("chat-title")).toHaveText(name);
+  await evidence("message");
+  // A member who is no admin is offered Message and View profile only.
+  await open(page, bookClub);
+  await openMember(page, bo);
+  await expect(sheet(page).locator(".ui-row-label")).toHaveText(["Message", "View profile"]);
+  await fits(page);
+  await evidence("sheet-not-admin");
   expect(errors).toEqual([]);
 });
 
@@ -274,8 +321,8 @@ test("the disappearing-messages timer", async ({ page }, testInfo) => {
 
 test("a group that may be behind asks before a change", async ({ page }, testInfo) => {
   await open(page, neighbours, "fail=promoteAdmin:GroupCatchingUp");
-  await menuOf(page, cy).click();
-  await page.getByRole("menuitem", { name: "Make Admin" }).click();
+  await openMember(page, cy);
+  await sheet(page).getByTestId("member-sheet-promote").click();
   await expect(page.getByTestId("advisory-prompt")).toContainText("This chat may be out of date");
   await fits(page);
   await shot(page, "advisory", testInfo);
@@ -292,12 +339,13 @@ test("works with the keyboard alone", async ({ page }) => {
   await page.getByTestId("open-group-details").focus();
   await page.keyboard.press("Enter");
   await expect(details(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: `Actions for ${await member(page, cy).locator(".ui-row-label").innerText()}` })).toBeVisible();
-  await menuOf(page, cy).focus();
+  // A member's row opens their sheet; Escape closes it and gives the focus back to the row.
+  await member(page, cy).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Make Admin" })).toBeFocused();
+  await expect(sheet(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(menuOf(page, cy)).toBeFocused();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(member(page, cy)).toBeFocused();
   await page.getByTestId("group-details-timer").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("timer-sheet")).toBeVisible();

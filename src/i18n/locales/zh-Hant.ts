@@ -671,7 +671,6 @@ export const zhHant: Translation = {
   "groupDetails.admin": "管理員",
   "groupDetails.make-admin": "設為管理員",
   "groupDetails.remove-admin": "取消管理員身分",
-  "groupDetails.remove": "移除",
   "groupDetails.add-members": "新增成員",
   "groupDetails.add-members-title": "新增成員",
   "groupDetails.selected": {"other":"已選擇 {count} 人"},

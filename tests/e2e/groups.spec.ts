@@ -17,11 +17,10 @@ function member(person: Person, name: string): Locator {
   return person.page.getByTestId("group-members").locator('button[data-testid^="member-"], div[data-testid^="member-"]').filter({ hasText: name });
 }
 
-/** Chooses from the menu beside a member's row. */
-async function memberAction(person: Person, name: string, action: string) {
-  const testId = await member(person, name).getAttribute("data-testid");
-  await person.page.getByTestId(`${testId}-actions`).click();
-  await person.page.getByRole("menuitem", { name: action }).click();
+/** Chooses from the sheet a tap on a member's row opens (5.3.20). */
+async function memberAction(person: Person, name: string, action: "promote" | "demote" | "remove") {
+  await member(person, name).click();
+  await person.page.getByTestId("member-sheet").getByTestId(`member-sheet-${action}`).click();
 }
 
 test("a group of three: invitations, sender names, a new name, an admin, and a removal", async ({ alice, bob, carol }) => {
@@ -73,7 +72,7 @@ test("a group of three: invitations, sender names, a new name, an admin, and a r
   await test.step("only an admin can change the group: Bob cannot, until Alice makes him one", async () => {
     await openDetails(bob);
     await expect(bob.page.getByTestId("group-details-edit")).toHaveCount(0);
-    await memberAction(alice, "Bob", "Make Admin");
+    await memberAction(alice, "Bob", "promote");
     await expect(member(alice, "Bob")).toContainText("Admin");
     await expect(bob.page.getByTestId("group-details-edit")).toBeVisible();
     await expect(member(bob, "You")).toContainText("Admin");
@@ -83,7 +82,7 @@ test("a group of three: invitations, sender names, a new name, an admin, and a r
   });
 
   await test.step("the new admin removes Carol: she is out, and Alice sees it", async () => {
-    await memberAction(bob, "Carol", "Remove");
+    await memberAction(bob, "Carol", "remove");
     await bob.page.getByTestId("remove-confirm").getByTestId("confirm").click();
     await expect(member(bob, "Carol")).toHaveCount(0);
     await expect(member(alice, "Carol")).toHaveCount(0);
