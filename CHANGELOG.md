@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.1.2] - 2026-12-04
+
+The second beta: messages over a LoRa mesh radio when there is no internet.
+
+### Added
+- Radio fallback: pair a MeshCore radio over USB in Settings > Radio. In a chat with one person whose radio you know, a
+  text message goes over the radio when no relay can be reached, and its normal copy follows once the internet is back.
+  Each side shares its radio with the other inside the encrypted chat, automatically.
+- The chat list and the chat show when a contact can be reached by radio and when their radio was last heard; messages
+  sent or received by radio are marked, with their delivery confirmation.
+- The radio reconnects by itself when it is unplugged and plugged in again.
+
+### Known limits
+- Radio works for chats with one person and plain text only (no photos, reactions or groups), over USB; Bluetooth radios
+  and Meshtastic come later.
+- No calls yet, and no push notifications while the app is closed on a phone. iPhone builds wait for Apple.
+
+## [0.1.1] - 2026-12-04
+
+The first beta again, now for Linux and Windows too, and signed for Google Play.
+
+### Fixed
+- The Linux and Windows apps build again (the macOS-only Dock badge was compiled on every platform).
+
+### Changed
+- Android releases are signed with the upload key and can go to Google Play by themselves.
+
 ## [0.1.0] - 2026-12-04
 
 The first beta of peoples.chat: a private messenger for people you know, end-to-end encrypted with the Marmot protocol
