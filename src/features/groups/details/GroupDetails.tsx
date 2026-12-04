@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Group/GroupDetailsView.swift (groupIdentitySection,
-// sharedMediaSection, showMediaLibrary, settingsSection with its Notifications row, membersSection with Add People and
-// the AddMembersSheet it presents,
-// technicalDetailsSection, destructiveActionRows, swipeActions, confirmations), drawn as
-// m-group-details and the details column of d-group
+// actionsRowSection with its Mute and Search actions and openConversationSearch, showMediaLibrary, settingsSection with
+// its Notifications row, membersSection with Add People first and the AddMembersSheet it presents, the toolbar's Edit,
+// technicalDetailsSection's disclosure, destructiveActionRows, swipeActions, confirmations), drawn as m-group-details,
+// the details column of d-group and the revised boards 5.2.25 (5.2.z) and 5.3.19 (5.3.y)
 // A group's details beside or over its conversation.
 import { useCallback, useEffect, useId, useState } from "react";
 import { useApp } from "../../../app/context";
@@ -13,9 +13,9 @@ import { useBackendEvent } from "../../../backend/hooks";
 import { avatarSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { DetailsHeader } from "../../../shell/headers";
+import { useLayout } from "../../../shell/layout";
 import {
   Avatar,
-  Button,
   ConfirmDialog,
   CopyRow,
   ErrorState,
@@ -28,19 +28,24 @@ import {
   SearchField,
   SectionHeading,
 } from "../../../ui";
+import { MutePicker } from "../../chats/ChatMenu";
+import { RoundButton } from "../../chats/details/RoundButton";
 import { titleOf } from "../../chats/preview";
-import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
+import { useChatActions } from "../../chats/useChatActions";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
-import { normalizedName } from "../new/rules";
+import { ChatNotificationsRow } from "../../notifications/ChatNotifications";
 import { secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { useDistinctions } from "../../people/useDistinctions";
 import { useNicknames } from "../../profile/nicknames";
-import { LeaveSection } from "../lifecycle/LeaveSection";
+import { ReportsRow } from "../../safety/GroupReports";
+import { requestConversationSearch } from "../../search/handOff";
+import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
+import { EndGroupRow, LeaveSection, useGroupLifecycle } from "../lifecycle/LeaveSection";
+import { normalizedName } from "../new/rules";
 import { AddMembersSheet } from "./AddMembersSheet";
 import { AdvisoryPrompt } from "./AdvisoryPrompt";
 import "./details.css";
-import { ModerationSection } from "../../safety/GroupReports";
 import { EditGroupSheet } from "./EditGroupSheet";
 import {
   actionStateOf,
@@ -60,17 +65,15 @@ import {
   timerLabel,
   visibleMembers,
 } from "./rules";
-import { useKnownNames } from "./useKnownNames";
-import { SharedMediaLibrary } from "../../search/SharedMediaLibrary";
-import { SharedMediaSection } from "../../search/SharedMediaSection";
 import { TimerSheet } from "./TimerSheet";
 import { type GroupDetailsModel, useGroupDetails } from "./useGroupDetails";
+import { useKnownNames } from "./useKnownNames";
 
 export function GroupDetails({ id }: { id: string }) {
   const t = useT();
   const { state, reload } = useChatScope();
   const { presentChat } = useApp();
-  // The shared media library, pushed over the details in their column (GroupDetailsView's showMediaLibrary).
+  // "Media, links and files", pushed over the details in their column (GroupDetailsView's showMediaLibrary).
   const [library, setLibrary] = useState(false);
   // Reopens the conversation at the message; the details and the library go with it (jumpToMessage).
   const goToMessage = useCallback(
@@ -81,38 +84,54 @@ export function GroupDetails({ id }: { id: string }) {
   if (library && scope) {
     return (
       <>
-        <DetailsHeader title={t("search.shared-media")} onBack={() => setLibrary(false)} />
+        <DetailsHeader title={t("chatDetails.media")} onBack={() => setLibrary(false)} />
         <SharedMediaLibrary scopeId={scope.scopeId} groupIdHex={id} onGoToMessage={goToMessage} />
       </>
     );
   }
+  if (scope) return <Details scope={scope} groupIdHex={id} onOpenLibrary={() => setLibrary(true)} />;
   return (
     <>
-      <DetailsHeader title={t("groupDetails.title")} />
-      {state.status === "failed" ? (
-        <ErrorState title={userFacingError(state.error)} onRetry={reload} />
-      ) : scope ? (
-        <Details scope={scope} groupIdHex={id} onOpenLibrary={() => setLibrary(true)} onGoToMessage={goToMessage} />
-      ) : (
-        <LoadingState />
-      )}
+      <Header />
+      {state.status === "failed" ? <ErrorState title={userFacingError(state.error)} onRetry={reload} /> : <LoadingState />}
     </>
   );
 }
 
-interface LibraryLinks {
-  onOpenLibrary: () => void;
-  onGoToMessage: (messageIdHex: string) => void;
+/**
+ * m-group-details has no title over the page; d-group's column is titled "Group details". An admin edits the name,
+ * picture and description from the pencil (5.3.19; White Noise's toolbar Edit).
+ */
+function Header({ onEdit, busy = false }: { onEdit?: () => void; busy?: boolean }) {
+  const t = useT();
+  return (
+    <DetailsHeader
+      title={t("groupDetails.title")}
+      titleOnlyBeside
+      actions={
+        onEdit && (
+          <IconButton
+            icon="pencil"
+            label={t("groupDetails.edit-title")}
+            disabled={busy}
+            data-testid="group-details-edit"
+            onClick={onEdit}
+          />
+        )
+      }
+    />
+  );
 }
 
 type Dialog =
   | { type: "edit" }
   | { type: "add" }
   | { type: "timer" }
+  | { type: "mute" }
   | { type: "remove"; member: GroupMemberDetails }
   | { type: "selfDemote" };
 
-function Details({ scope, groupIdHex, ...links }: { scope: ChatScope; groupIdHex: string } & LibraryLinks) {
+function Details({ scope, groupIdHex, onOpenLibrary }: { scope: ChatScope; groupIdHex: string; onOpenLibrary: () => void }) {
   const model = useGroupDetails(scope.scopeId, groupIdHex);
   const chat = useChatRow(scope.scopeId, groupIdHex);
   const { refresh } = model;
@@ -127,11 +146,19 @@ function Details({ scope, groupIdHex, ...links }: { scope: ChatScope; groupIdHex
   });
 
   const { state } = model;
-  if (state.status === "loading") return <LoadingState />;
-  if (state.status === "failed") {
-    return <ErrorState title={userFacingError(state.error)} onRetry={model.reload} />;
+  if (state.status === "ready") {
+    return <Loaded scope={scope} snapshot={state.data} model={model} onOpenLibrary={onOpenLibrary} />;
   }
-  return <Loaded scope={scope} snapshot={state.data} model={model} {...links} />;
+  return (
+    <>
+      <Header />
+      {state.status === "failed" ? (
+        <ErrorState title={userFacingError(state.error)} onRetry={model.reload} />
+      ) : (
+        <LoadingState />
+      )}
+    </>
+  );
 }
 
 function Loaded({
@@ -139,179 +166,224 @@ function Loaded({
   snapshot,
   model,
   onOpenLibrary,
-  onGoToMessage,
 }: {
   scope: ChatScope;
   snapshot: GroupConversationSnapshot;
   model: GroupDetailsModel;
-} & LibraryLinks) {
+  onOpenLibrary: () => void;
+}) {
   const t = useT();
   const backend = useBackend();
+  const { navigation } = useApp();
+  const { detailsBeside } = useLayout();
   const { group, members } = snapshot.details;
+  const { groupIdHex } = group;
   const management = snapshot.managementState;
-  const chat = useChatRow(scope.scopeId, group.groupIdHex);
+  const chat = useChatRow(scope.scopeId, groupIdHex);
+  const actions = useChatActions(scope.scopeId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [advanced, setAdvanced] = useState(false);
   const isAdmin = canEditGroup(group, management);
   const { busy } = model;
+  const lifecycle = useGroupLifecycle({
+    scopeId: scope.scopeId,
+    snapshot,
+    busy,
+    prompter: model.prompter,
+    refresh: model.refresh,
+    showSteppedDown: model.showSteppedDown,
+  });
   // As the list and the conversation call it; the group's own name until the row is there.
   const title = chat ? titleOf(chat, t) : (normalizedName(group.name) || t("chats.unnamed-group"));
   const imageSrc = avatarSrc(backend, scope.scopeId, chat?.avatarAsset ?? null);
   const description = group.description.trim();
+  const edit = () => setDialog({ type: "edit" });
+
+  const muted = chat?.row.muted ?? false;
+  const canToggleMute = chat ? (muted ? chat.actions.canUnmute : chat.actions.canMute) : false;
+  const search = () => {
+    // In the pane's place the conversation comes back first (openConversationSearch: dismiss, then activate).
+    if (!detailsBeside) navigation.setDetails(false);
+    requestConversationSearch(groupIdHex);
+  };
+
+  // One "Group admin" section (5.3.19): Reports, Stop being an admin and End group, for whom they are offered.
+  const reviewsReports = management.isSelfAdmin && !isDisbandingOrDisbanded(group, management);
+  const stepsDown = showsSelfDemote(group, management);
+  const adminHeading = useId();
 
   return (
-    <div className="group-details" aria-busy={busy} data-testid="group-details">
-      <section className="group-details-identity" aria-labelledby="group-details-name">
-        {isAdmin && imageSrc === null ? (
-          <button
-            type="button"
-            className="group-details-avatar"
-            aria-label={t("groupDetails.set-image")}
-            disabled={busy}
-            data-testid="group-details-set-image"
-            onClick={() => setDialog({ type: "edit" })}
-          >
-            <Avatar name={title} icon="users" size={84} src={imageSrc} />
-          </button>
-        ) : (
-          <Avatar name={title} icon="users" size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
-        )}
-        <h3 id="group-details-name" className="group-details-name" data-testid="group-details-name">
-          {title}
-        </h3>
-        <p className="group-details-count">{t("groupDetails.member-count", { count: members.length })}</p>
-        {description !== "" ? (
-          <p className="group-details-description" data-testid="group-details-description">
-            {description}
-          </p>
-        ) : (
-          isAdmin && (
-            <Button
-              emphasis="text"
-              size="compact"
+    <>
+      <Header onEdit={isAdmin ? edit : undefined} busy={busy} />
+      <div className="group-details" aria-busy={busy} data-testid="group-details">
+        <section className="group-details-identity" aria-labelledby="group-details-name">
+          {isAdmin && imageSrc === null ? (
+            <button
+              type="button"
+              className="group-details-avatar"
+              aria-label={t("groupDetails.set-image")}
               disabled={busy}
-              data-testid="group-details-add-description"
-              onClick={() => setDialog({ type: "edit" })}
+              data-testid="group-details-set-image"
+              onClick={edit}
             >
-              {t("groupDetails.add-description")}
-            </Button>
-          )
-        )}
-        {isAdmin && (
-          <Button
-            emphasis="secondary"
-            size="compact"
-            disabled={busy}
-            data-testid="group-details-edit"
-            onClick={() => setDialog({ type: "edit" })}
-          >
-            {t("groupDetails.edit")}
-          </Button>
-        )}
-      </section>
+              <Avatar name={title} icon="users" size={84} src={imageSrc} />
+            </button>
+          ) : (
+            <Avatar name={title} icon="users" size={84} src={imageSrc} label={imageSrc ? t("groupDetails.photo") : undefined} />
+          )}
+          <h3 id="group-details-name" className="group-details-name" data-testid="group-details-name">
+            {title}
+          </h3>
+          <p className="group-details-count" data-testid="group-details-count">
+            {t("groupDetails.members", { count: members.length })}
+          </p>
+          {description !== "" && (
+            <p className="group-details-description" data-testid="group-details-description">
+              {description}
+            </p>
+          )}
+        </section>
 
-      <SharedMediaSection
-        scopeId={scope.scopeId}
-        groupIdHex={group.groupIdHex}
-        onSeeAll={onOpenLibrary}
-        onGoToMessage={onGoToMessage}
-      />
+        <div className="profile-buttons">
+          <RoundButton
+            icon={muted ? "bell-off" : "bell"}
+            label={t(muted ? "chatDetails.unmute" : "chatDetails.mute")}
+            busy={actions.busy.has(groupIdHex)}
+            disabled={!canToggleMute}
+            data-testid="group-details-mute"
+            onClick={() => (muted && chat ? void actions.perform("unmute", chat.row) : setDialog({ type: "mute" }))}
+          />
+          <RoundButton icon="search" label={t("chatDetails.search")} data-testid="group-details-search" onClick={search} />
+        </div>
 
-      <ListRow
-        icon="timer"
-        label={t("groupDetails.timer")}
-        value={timerLabel(group.disappearingMessageSecs)}
-        chevron={isAdmin}
-        disabled={busy}
-        onClick={isAdmin ? () => setDialog({ type: "timer" }) : undefined}
-        data-testid="group-details-timer"
-      />
-      <ChatNotificationsRow scopeId={scope.scopeId} groupIdHex={group.groupIdHex} revision={chat?.row.muted} />
-
-      <Members
-        scopeId={scope.scopeId}
-        snapshot={snapshot}
-        busy={busy}
-        onAdd={canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
-        onAction={(member, action) => {
-          if (action === "remove") setDialog({ type: "remove", member });
-          else if (action === "selfDemote") setDialog({ type: "selfDemote" });
-          else void model.setAdmin(member, action === "promote");
-        }}
-      />
-
-      {showsSelfDemote(group, management) && (
         <ListRow
-          icon="shield"
-          danger
-          label={t("groupDetails.step-down")}
-          disabled={busy || !canSelfDemote(management)}
-          onClick={() => setDialog({ type: "selfDemote" })}
-          data-testid="group-details-step-down"
+          icon="timer"
+          label={t("groupDetails.timer")}
+          value={timerLabel(group.disappearingMessageSecs)}
+          chevron={isAdmin}
+          disabled={busy}
+          onClick={isAdmin ? () => setDialog({ type: "timer" }) : undefined}
+          data-testid="group-details-timer"
         />
-      )}
+        <ListRow icon="picture" label={t("chatDetails.media")} chevron onClick={onOpenLibrary} data-testid="group-details-media" />
+        <ChatNotificationsRow scopeId={scope.scopeId} groupIdHex={groupIdHex} revision={chat?.row.muted} />
 
-      <ModerationSection scopeId={scope.scopeId} groupIdHex={group.groupIdHex} isAdmin={management.isSelfAdmin && !isDisbandingOrDisbanded(group, management)}nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null} />
-      <LeaveSection scopeId={scope.scopeId} snapshot={snapshot} busy={busy} prompter={model.prompter} refresh={model.refresh} showSteppedDown={model.showSteppedDown} />
-
-      <SectionHeading>{t("groupDetails.advanced")}</SectionHeading>
-      <CopyRow label={t("groupDetails.group-id")} value={group.groupIdHex} display={shortId(group.groupIdHex)} />
-
-      {model.actionError !== null && dialog?.type !== "edit" && dialog?.type !== "add" && (
-        <p className="group-details-error" role="alert" data-testid="group-details-error">
-          <Icon name="info" size={20} />
-          <span>{model.actionError}</span>
-        </p>
-      )}
-
-      {dialog?.type === "edit" && (
-        <EditGroupSheet
-          group={group}
-          currentImageSrc={imageSrc}
-          busy={busy}
-          error={model.actionError}
-          onSave={model.saveInfo}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.type === "add" && (
-        <AddMembersSheet
+        <Members
           scopeId={scope.scopeId}
-          selfIdHex={scope.accountIdHex}
-          excluded={excludedInviteAccountIds(scope.accountIdHex, members)}
-          error={model.actionError}
-          onInvite={model.invite}
-          onClose={() => setDialog(null)}
+          snapshot={snapshot}
+          busy={busy}
+          all={detailsBeside}
+          onAdd={canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
+          onAction={(member, action) => {
+            if (action === "remove") setDialog({ type: "remove", member });
+            else if (action === "selfDemote") setDialog({ type: "selfDemote" });
+            else void model.setAdmin(member, action === "promote");
+          }}
         />
-      )}
-      {dialog?.type === "timer" && (
-        <TimerSheet
-          currentSeconds={group.disappearingMessageSecs}
-          onSubmit={model.updateRetention}
-          onClose={() => setDialog(null)}
+
+        {(reviewsReports || stepsDown || lifecycle.showsEndGroup) && (
+          <section aria-labelledby={adminHeading} data-testid="group-admin">
+            <SectionHeading id={adminHeading}>{t("groupDetails.group-admin")}</SectionHeading>
+            <ReportsRow
+              scopeId={scope.scopeId}
+              groupIdHex={groupIdHex}
+              isAdmin={reviewsReports}
+              nameOf={(id) => members.find((member) => member.memberIdHex === id)?.displayName ?? null}
+            />
+            {stepsDown && (
+              <ListRow
+                icon="shield"
+                danger
+                label={t("groupDetails.stop-admin")}
+                disabled={busy || !canSelfDemote(management)}
+                onClick={() => setDialog({ type: "selfDemote" })}
+                data-testid="group-details-step-down"
+              />
+            )}
+            <EndGroupRow lifecycle={lifecycle} />
+          </section>
+        )}
+
+        {/* The Group ID behind Advanced (5.3.19; technicalDetailsSection's disclosure). */}
+        <ListRow
+          label={t("groupDetails.advanced")}
+          expanded={advanced}
+          trailing={
+            <span className="ui-row-chevron">
+              <Icon name={advanced ? "chevron-down" : "chevron-right"} size={18} />
+            </span>
+          }
+          onClick={() => setAdvanced((open) => !open)}
+          data-testid="group-details-advanced"
         />
-      )}
-      {dialog?.type === "remove" && (
-        <ConfirmDialog
-          title={t("groupDetails.remove-title")}
-          message={t("groupDetails.remove-message")}
-          action={{ label: t("groupDetails.remove-confirm"), destructive: true }}
-          onConfirm={() => void model.remove(dialog.member)}
-          onClose={() => setDialog(null)}
-          data-testid="remove-confirm"
-        />
-      )}
-      {dialog?.type === "selfDemote" && (
-        <ConfirmDialog
-          title={t("groupDetails.step-down-title")}
-          message={t("groupDetails.step-down-message")}
-          action={{ label: t("groupDetails.step-down-confirm"), destructive: true }}
-          onConfirm={() => void model.selfDemote()}
-          onClose={() => setDialog(null)}
-          data-testid="step-down-confirm"
-        />
-      )}
-      <AdvisoryPrompt prompter={model.prompter} />
-    </div>
+        {advanced && <CopyRow label={t("groupDetails.group-id")} value={groupIdHex} display={shortId(groupIdHex)} />}
+
+        <LeaveSection lifecycle={lifecycle} />
+
+        {model.actionError !== null && dialog?.type !== "edit" && dialog?.type !== "add" && (
+          <p className="group-details-error" role="alert" data-testid="group-details-error">
+            <Icon name="info" size={20} />
+            <span>{model.actionError}</span>
+          </p>
+        )}
+
+        {dialog?.type === "edit" && (
+          <EditGroupSheet
+            group={group}
+            currentImageSrc={imageSrc}
+            busy={busy}
+            error={model.actionError}
+            onSave={model.saveInfo}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "add" && (
+          <AddMembersSheet
+            scopeId={scope.scopeId}
+            selfIdHex={scope.accountIdHex}
+            excluded={excludedInviteAccountIds(scope.accountIdHex, members)}
+            error={model.actionError}
+            onInvite={model.invite}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "timer" && (
+          <TimerSheet
+            currentSeconds={group.disappearingMessageSecs}
+            onSubmit={model.updateRetention}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "mute" && chat && (
+          <MutePicker
+            title={title}
+            onChoose={(duration) => void actions.mute(groupIdHex, duration)}
+            onClose={() => setDialog(null)}
+          />
+        )}
+        {dialog?.type === "remove" && (
+          <ConfirmDialog
+            title={t("groupDetails.remove-title")}
+            message={t("groupDetails.remove-message")}
+            action={{ label: t("groupDetails.remove-confirm"), destructive: true }}
+            onConfirm={() => void model.remove(dialog.member)}
+            onClose={() => setDialog(null)}
+            data-testid="remove-confirm"
+          />
+        )}
+        {dialog?.type === "selfDemote" && (
+          <ConfirmDialog
+            title={t("groupDetails.step-down-title")}
+            message={t("groupDetails.step-down-message")}
+            action={{ label: t("groupDetails.step-down-confirm"), destructive: true }}
+            onConfirm={() => void model.selfDemote()}
+            onClose={() => setDialog(null)}
+            data-testid="step-down-confirm"
+          />
+        )}
+        <AdvisoryPrompt prompter={model.prompter} />
+      </div>
+    </>
   );
 }
 
@@ -321,12 +393,15 @@ function Members({
   scopeId,
   snapshot,
   busy,
+  all,
   onAdd,
   onAction,
 }: {
   scopeId: string;
   snapshot: GroupConversationSnapshot;
   busy: boolean;
+  /** Every member at once, as the desktop column lists them (d-group); a phone shows six until See all. */
+  all: boolean;
   /** Null for who may not add anybody. */
   onAdd: (() => void) | null;
   onAction: (member: GroupMemberDetails, action: MemberAction) => void;
@@ -334,7 +409,8 @@ function Members({
   const t = useT();
   const heading = useId();
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [shown, setExpanded] = useState(false);
+  const expanded = shown || all;
   const nicknames = useNicknames();
   const { members } = snapshot.details;
   const management = snapshot.managementState;
@@ -364,7 +440,18 @@ function Members({
 
   return (
     <section aria-labelledby={heading} data-testid="group-members">
-      <SectionHeading id={heading}>{t("groupDetails.members", { count: members.length })}</SectionHeading>
+      <SectionHeading id={heading}>{t("newGroup.members")}</SectionHeading>
+      {/* First in the list (m-group-details, 5.3.19; White Noise's Add People). */}
+      {onAdd && (
+        <ListRow
+          icon="user-plus"
+          iconTone="accent"
+          label={t("groupDetails.add-members")}
+          disabled={busy}
+          onClick={onAdd}
+          data-testid="group-details-add-members"
+        />
+      )}
       {members.length > previewCount && (
         <div className="group-details-search">
           <SearchField
@@ -405,16 +492,6 @@ function Members({
           data-testid="members-see-all"
         />
       )}
-      {onAdd && (
-        <ListRow
-          icon="user-plus"
-          iconTone="accent"
-          label={t("groupDetails.add-members")}
-          disabled={busy}
-          onClick={onAdd}
-          data-testid="group-details-add-members"
-        />
-      )}
       {!management.canInvite && <p className="group-details-note">{t("groupDetails.admins-only")}</p>}
     </section>
   );
@@ -447,7 +524,7 @@ function MemberRow({
     ...{
       promote: { label: t("groupDetails.make-admin"), icon: "shield-check" as const },
       demote: { label: t("groupDetails.remove-admin"), icon: "shield" as const },
-      selfDemote: { label: t("groupDetails.step-down"), icon: "shield" as const },
+      selfDemote: { label: t("groupDetails.stop-admin"), icon: "shield" as const },
       remove: { label: t("groupDetails.remove"), icon: "close" as const, danger: true },
     }[action],
   }));

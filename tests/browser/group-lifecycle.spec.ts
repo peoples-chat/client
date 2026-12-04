@@ -60,7 +60,7 @@ test("leaving asks first, with the group's name", async ({ page }, testInfo) => 
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await openDetails(page, bookClub);
-  await expect(page.getByTestId("group-leave")).toContainText("Leave Group");
+  await expect(page.getByTestId("group-leave")).toHaveText("Leave group");
   await fits(page);
   await shot(page, "details-member", testInfo);
   await page.getByTestId("group-leave").click();

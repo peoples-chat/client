@@ -166,31 +166,6 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* In a group's details: the newest in a row that scrolls sideways (GroupSharedMediaSection). */
-.shared-media-strip {
-  margin: 0;
-  padding: 4px 20px 6px;
-  list-style: none;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.shared-media-strip > li {
-  flex: 0 0 92px;
-}
-
-.shared-media-strip .shared-media-tile {
-  border-radius: 10px;
-}
-
-.shared-media-strip-state {
-  display: flex;
-  justify-content: center;
-  padding: 20px;
-}
-
 .shared-media-body {
   flex: 1;
   min-height: 0;

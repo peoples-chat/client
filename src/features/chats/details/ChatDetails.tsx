@@ -15,7 +15,7 @@ import { profilePictureSrc } from "../../../backend/people";
 import { useT, userFacingError } from "../../../i18n";
 import { DetailsHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
-import { ErrorState, Icon, type IconName, ListRow, LoadingState, Menu, Spinner, toasts } from "../../../ui";
+import { ErrorState, Icon, ListRow, LoadingState, Menu, Spinner, toasts } from "../../../ui";
 import { AdvisoryPrompt } from "../../groups/details/AdvisoryPrompt";
 import { GroupDetails } from "../../groups/details/GroupDetails";
 import { canEditGroup, timerLabel } from "../../groups/details/rules";
@@ -44,6 +44,7 @@ import { isDirect, titleOf } from "../preview";
 import { useChatActions } from "../useChatActions";
 import { type ChatScope, useChatRow, useChatScope } from "../useChats";
 import "./chatDetails.css";
+import { RoundButton } from "./RoundButton";
 
 /**
  * What the shell's details show for an open chat: a group's details, or those of a chat of two. The menu bar's Info, the
@@ -336,35 +337,5 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
       ))}
       <AdvisoryPrompt prompter={model.prompter} />
     </>
-  );
-}
-
-function RoundButton({
-  icon,
-  label,
-  busy = false,
-  disabled = false,
-  onClick,
-  ...rest
-}: {
-  icon: IconName;
-  label: string;
-  busy?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  "data-testid": string;
-}) {
-  return (
-    <button
-      type="button"
-      className="profile-round"
-      aria-busy={busy || undefined}
-      disabled={disabled}
-      data-testid={rest["data-testid"]}
-      onClick={() => !busy && onClick()}
-    >
-      <span className="profile-round-icon">{busy ? <Spinner /> : <Icon name={icon} size={22} />}</span>
-      <span>{label}</span>
-    </button>
   );
 }

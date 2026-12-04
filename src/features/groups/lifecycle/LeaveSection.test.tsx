@@ -112,7 +112,7 @@ describe("leaving", () => {
     await show(bookClub);
     const row = screen.getByTestId("group-leave");
     expect(row.tagName).toBe("BUTTON");
-    expect(row.textContent).toContain("Leave Group");
+    expect(row.textContent).toBe("Leave group");
   });
 
   it("says why a leave failed, and reads the group again", async () => {

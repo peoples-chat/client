@@ -672,6 +672,12 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** "5 members"; the four buttons and rows (`m-group-details`, `d-group`).
 - **Question for Brian:** which count line, and should Mute and Search come back as round buttons here?
 - **Where:** #232, `details-admin-*`.
+- **Changed in #984:** the design's, after Brian's decision of 2026-12-02 (follow the design): "5 members", round buttons
+  Mute and Search (Mute opens the list's mute choices, as in a chat of two), then the rows Disappearing messages; Media,
+  links and files (in place of White Noise's strip); Notifications. Add members first in the list, one Group admin
+  section (Reports with how many wait, Stop being an admin, End group), the Group ID behind Advanced, one Leave group row
+  at the end, and every member in the desktop column. Permissions, Group link and Radio stay out
+  (`evidence/984/details-*`).
 
 ### 73. Member actions
 - **Built:** a "…" menu on each member row (Make Admin, Remove Admin, Remove). Tapping a row opens the profile, which has no moderation buttons.
@@ -686,6 +692,8 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** no Edit button.
 - **Question for Brian:** keep?
 - **Where:** #232, `details-admin-phone-light.png`.
+- **Changed in #984:** a pencil in the header for admins (5.3.19), as White Noise's Edit in the navigation bar; the
+  "Edit" and "Add Description" buttons under the name are gone. "You" and "Admin" stay plain text.
 
 ### 75. Adding members to an existing group
 - **Built:** not built. No task covers it.

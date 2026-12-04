@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-mac/whitenoise-mac/Views/GroupDetails/GroupDetailsLeaveSection.swift,
 // GroupDisbandStatusSection.swift and Views/ChatDestructiveActionsConfirmation.swift
-// The foot of a group's details: where ending it stands, a leave that cannot finish, leaving or removing the chat, and
-// ending the group.
+// The foot of a group's details: where ending it stands, a leave that cannot finish, and leaving or removing the chat;
+// and ending the group, which sits in the Group admin section above them (5.3.19).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { GroupConversationSnapshot } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
@@ -22,18 +22,11 @@ import {
 } from "./disband";
 import { GroupEnding } from "./endGroup";
 import { destructiveActionFor, isLeaveBlocked, lastAdminResolution, leaveGuidance, offersCancelLeave } from "./leave";
-import { leaveLabel, leaveMessage, leaveTitle, localDeleteMessage, localDeleteTitle } from "./presentation";
+import { isGroup, leaveLabel, leaveMessage, leaveTitle, localDeleteMessage, localDeleteTitle } from "./presentation";
 import { subjectOf, useLeaveFlow } from "./useLeaveFlow";
 import "./lifecycle.css";
 
-export function LeaveSection({
-  scopeId,
-  snapshot,
-  busy,
-  prompter,
-  refresh,
-  showSteppedDown,
-}: {
+interface LifecycleProps {
   scopeId: string;
   snapshot: GroupConversationSnapshot;
   /** The details screen is making another change. */
@@ -42,7 +35,13 @@ export function LeaveSection({
   refresh: () => Promise<void>;
   /** Shows the account no longer an admin while its step down before leaving is published. */
   showSteppedDown?: () => void;
-}) {
+}
+
+/**
+ * Where leaving and ending the group stand, for the two places that show them: the End group row of the Group admin
+ * section (5.3.19) and the foot of the details with Leave group.
+ */
+export function useGroupLifecycle({ scopeId, snapshot, busy, prompter, refresh, showSteppedDown }: LifecycleProps) {
   const t = useT();
   const backend = useBackend();
   const { group } = snapshot.details;
@@ -77,14 +76,69 @@ export function LeaveSection({
   const [confirmingEnd, setConfirmingEnd] = useState(false);
 
   const resolution = lastAdminResolution(state.memberActions);
-  const action = destructiveActionFor(membership, state, lifecycle, resolution);
   const guidance = leaveGuidance(membership, state, lifecycle, resolution);
-  const subject = subjectOf(snapshot);
-  const inFlight = busy || flow.progress !== null || ending.isBusy;
   const footer = [
     blockerMessage(disband),
     lifecycle === "ended" ? t("groupLifecycle.delete-message-ended") : guidance,
   ].filter((text): text is string => text !== null);
+
+  return {
+    snapshot,
+    prompter,
+    ending,
+    progress,
+    disband,
+    flow,
+    cancelLeave,
+    confirmingEnd,
+    setConfirmingEnd,
+    action: destructiveActionFor(membership, state, lifecycle, resolution),
+    footer,
+    inFlight: busy || flow.progress !== null || ending.isBusy,
+    /** Whether End group is offered at all (GroupManagementPresentation.shouldShowEndGroup). */
+    showsEndGroup: showsEndGroup(disband),
+  };
+}
+
+export type GroupLifecycle = ReturnType<typeof useGroupLifecycle>;
+
+/** End group, in the Group admin section (5.3.19), with its confirmation. */
+export function EndGroupRow({ lifecycle }: { lifecycle: GroupLifecycle }) {
+  const t = useT();
+  const { ending, progress, disband, inFlight, prompter } = lifecycle;
+  if (!lifecycle.showsEndGroup) return null;
+  return (
+    <>
+      <ListRow
+        icon="close"
+        danger
+        label={progress.isEnding ? t("groupLifecycle.ending-group") : t("groupDetails.end-group")}
+        disabled={!canEndGroup(disband) || inFlight}
+        trailing={progress.isEnding ? <Spinner /> : undefined}
+        onClick={() => lifecycle.setConfirmingEnd(true)}
+        data-testid="group-end"
+      />
+      {lifecycle.confirmingEnd && (
+        <ConfirmDialog
+          title={t("groupLifecycle.end-title")}
+          message={t("groupLifecycle.end-message")}
+          action={{ label: t("groupLifecycle.end-group"), destructive: true }}
+          onConfirm={() => void ending.endGroup(disband, prompter)}
+          onClose={() => lifecycle.setConfirmingEnd(false)}
+          data-testid="end-confirm"
+        />
+      )}
+    </>
+  );
+}
+
+/** The foot of a group's details: where ending it stands, a leave that cannot finish, and the one Leave group row. */
+export function LeaveSection({ lifecycle }: { lifecycle: GroupLifecycle }) {
+  const t = useT();
+  const { snapshot, ending, progress, disband, flow, cancelLeave, action, footer, inFlight } = lifecycle;
+  const state = snapshot.managementState;
+  const subject = subjectOf(snapshot);
+  const leaving = flow.progress === "leaving" || flow.progress === "handingOff";
 
   return (
     <section aria-label={t("groupLifecycle.group-status")} data-testid="group-lifecycle">
@@ -107,9 +161,10 @@ export function LeaveSection({
         <ListRow
           icon="arrow-up-right"
           danger
-          label={flow.progress === "leaving" || flow.progress === "handingOff" ? t("groupLifecycle.leaving") : leaveLabel(subject)}
+          // The design's words for a group (m-group-details, 5.3.19), White Noise's for any other chat.
+          label={leaving ? t("groupLifecycle.leaving") : isGroup(subject) ? t("chats.menu-leave") : leaveLabel(subject)}
           disabled={inFlight}
-          trailing={flow.progress === "leaving" || flow.progress === "handingOff" ? <Spinner /> : undefined}
+          trailing={leaving ? <Spinner /> : undefined}
           onClick={() => void flow.prepareLeave()}
           data-testid="group-leave"
         />
@@ -122,19 +177,8 @@ export function LeaveSection({
           subtitle={t("groupLifecycle.remove-local-help")}
           disabled={inFlight}
           trailing={flow.progress === "removing" ? <Spinner /> : undefined}
-          onClick={() => flow.requestDelete(lifecycle)}
+          onClick={() => flow.requestDelete(disband.lifecycle)}
           data-testid="group-remove-local"
-        />
-      )}
-      {showsEndGroup(disband) && (
-        <ListRow
-          icon="close"
-          danger
-          label={progress.isEnding ? t("groupLifecycle.ending-group") : t("groupLifecycle.end-group")}
-          disabled={!canEndGroup(disband) || inFlight}
-          trailing={progress.isEnding ? <Spinner /> : undefined}
-          onClick={() => setConfirmingEnd(true)}
-          data-testid="group-end"
         />
       )}
       {footer.map((text) => (
@@ -179,16 +223,6 @@ export function LeaveSection({
           cancelLabel={t("groupLifecycle.ok")}
           onClose={flow.dismiss}
           data-testid="leave-alert"
-        />
-      )}
-      {confirmingEnd && (
-        <ConfirmDialog
-          title={t("groupLifecycle.end-title")}
-          message={t("groupLifecycle.end-message")}
-          action={{ label: t("groupLifecycle.end-group"), destructive: true }}
-          onConfirm={() => void ending.endGroup(disband, prompter)}
-          onClose={() => setConfirmingEnd(false)}
-          data-testid="end-confirm"
         />
       )}
       {progress.alert && (

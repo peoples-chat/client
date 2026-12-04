@@ -12,6 +12,10 @@ export const groupDetails = {
   edit: "Edit",
   "group-id": "Group ID",
   advanced: "Advanced",
+  // The one section for admins (5.3.19).
+  "group-admin": "Group admin",
+  "stop-admin": "Stop being an admin",
+  "end-group": "End group",
 
   // Settings
   timer: "Disappearing messages",

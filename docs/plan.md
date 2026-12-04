@@ -323,7 +323,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #979; priority 24
 - [ ] **#983** Timer and shared media for a chat of two
   <br>frontend, S; needs #982; not now
-- [ ] **#984** Group details in the design's shape
+- [x] **#984** Group details in the design's shape
   <br>frontend, M; needs #924 #963 #972; priority 42
 - [ ] **#985** Member sheet
   <br>frontend, S; needs #984; priority 43

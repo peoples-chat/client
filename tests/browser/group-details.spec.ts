@@ -90,9 +90,15 @@ test("a member who is not an admin", async ({ page }, testInfo) => {
   await shot(page, "details-member", testInfo);
 });
 
-test("many members: search and See all", async ({ page }, testInfo) => {
+test("many members: search, and See all on a phone", async ({ page }, testInfo) => {
   await open(page, neighbours, "members=many");
-  await expect(page.getByTestId("members-see-all")).toContainText("See all 12 members");
+  if (isDesktop(testInfo)) {
+    // The desktop column lists them all (d-group).
+    await expect(page.getByTestId("group-members").getByTestId(/^member-[0-9a-f]{64}$/)).toHaveCount(12);
+    await expect(page.getByTestId("members-see-all")).toHaveCount(0);
+  } else {
+    await expect(page.getByTestId("members-see-all")).toContainText("See all 12 members");
+  }
   await fits(page);
   await shot(page, "members-many", testInfo);
   await page.getByTestId("member-search").fill("østergaard");
@@ -120,7 +126,7 @@ test("members named as the timeline names them, and one fewer after a decline (#
     expect(name).not.toBeNull();
     await expect(member(page, person)).toContainText(name ?? "");
   }
-  await expect(details(page)).toContainText("Group · 4 members");
+  await expect(page.getByTestId("group-details-count")).toHaveText("4 members");
   await fits(page);
   await evidence("details-names");
   // Dani declined: the leave is committed, and the details count three.
@@ -129,11 +135,48 @@ test("members named as the timeline names them, and one fewer after a decline (#
       (window as unknown as { fake: { commitLeave(a: string, g: string, m: string): void } }).fake.commitLeave(account, group, leaver),
     { account: self.accountIdHex, group: neighbours, leaver: dani.accountIdHex },
   );
-  await expect(details(page)).toContainText("Group · 3 members");
+  await expect(page.getByTestId("group-details-count")).toHaveText("3 members");
   await expect(member(page, dani)).toHaveCount(0);
   if (isDesktop(testInfo)) await expect(page.getByTestId("chat-secondary")).toContainText("3 members");
   await fits(page);
   await evidence("details-after-decline");
+});
+
+test("in the design's shape (#984)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/984/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await open(page);
+  await expect(page.getByTestId("group-details-count")).toHaveText("4 members");
+  await expect(page.locator(".group-details .profile-round")).toHaveText(["Unmute", "Search"]);
+  await expect(page.getByTestId("group-details-edit")).toBeVisible();
+  await expect(page.getByTestId("group-details-media")).toHaveText("Media, links and files");
+  await fits(page);
+  await evidence("details-top");
+  await page.getByTestId("group-details-add-members").scrollIntoViewIfNeeded();
+  await evidence("details-members");
+  // The end of the page: one Group admin section, Advanced opened on the Group ID, and Leave group last.
+  await page.getByTestId("group-details-advanced").click();
+  await expect(page.getByText("Group ID")).toBeVisible();
+  await page.getByTestId("group-leave").scrollIntoViewIfNeeded();
+  await expect(page.getByTestId("group-admin")).toContainText("Group admin");
+  await expect(page.getByTestId("group-leave")).toHaveText("Leave group");
+  await fits(page);
+  await evidence("details-end");
+  // A member who is no admin: no pencil and no Group admin section.
+  await open(page, bookClub);
+  await expect(page.getByTestId("group-details-edit")).toHaveCount(0);
+  await expect(page.getByTestId("group-admin")).toHaveCount(0);
+  await page.getByTestId("group-leave").scrollIntoViewIfNeeded();
+  await fits(page);
+  await evidence("details-member");
+  // Many members: all of them in the desktop column, six and See all on a phone.
+  await open(page, neighbours, "members=many");
+  await page.getByTestId("group-members").scrollIntoViewIfNeeded();
+  await fits(page);
+  await evidence("details-many");
+  expect(errors).toEqual([]);
 });
 
 test("loading and failing", async ({ page }, testInfo) => {

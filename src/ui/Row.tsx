@@ -55,12 +55,14 @@ export interface ListRowProps extends RowContent {
   chevron?: boolean;
   selected?: boolean;
   disabled?: boolean;
+  /** The row shows or hides what follows it, such as an Advanced row; says whether that is shown. */
+  expanded?: boolean;
   /** Without it the row is not a control. */
   onClick?: () => void;
   "data-testid"?: string;
 }
 
-export function ListRow({ value, trailing, chevron, selected, disabled, onClick, ...row }: ListRowProps) {
+export function ListRow({ value, trailing, chevron, selected, disabled, expanded, onClick, ...row }: ListRowProps) {
   const content = (
     <>
       <RowText {...row} />
@@ -87,6 +89,7 @@ export function ListRow({ value, trailing, chevron, selected, disabled, onClick,
       type="button"
       className={className}
       aria-current={selected || undefined}
+      aria-expanded={expanded}
       disabled={disabled}
       data-testid={testId}
       onClick={onClick}

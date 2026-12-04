@@ -85,6 +85,7 @@ async function choose(person: MemberRef, item: string) {
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole("menuitem", { name: item }));
 }
+const count = () => screen.getByTestId("group-details-count").textContent;
 const toast = () => toasts.active();
 const button = (id: string) => screen.getByTestId(id) as HTMLButtonElement;
 
@@ -105,8 +106,9 @@ describe("opening", () => {
     // The conversation's header counts the members too.
     const shown = within(await details());
     expect(screen.getByTestId("group-details-name").textContent).toBe("Neighbours");
-    expect(shown.getByText("Group · 4 members")).toBeTruthy();
-    expect(shown.getByText("4 members")).toBeTruthy();
+    // The count line is the design's "5 members" (1.6.7); the list's heading only says Members.
+    expect(shown.getByTestId("group-details-count").textContent).toBe("4 members");
+    expect(within(shown.getByTestId("group-members")).getByRole("heading").textContent).toBe("Members");
   });
 
   it("lists you first, then admins, then the others", async () => {
@@ -150,13 +152,12 @@ describe("opening", () => {
 describe("members", () => {
   it("count one fewer once the leave of who declined the invitation is committed, with the details open", async () => {
     await show(neighbours);
-    const shown = within(await details());
-    expect(shown.getByText("Group · 4 members")).toBeTruthy();
+    await details();
+    expect(count()).toBe("4 members");
     expect(row(dani)).toBeTruthy();
     // Dani declined: MDK commits the leave that the decline published, and the account's group no longer has them.
     act(() => backend.commitLeave(self.accountIdHex, neighbours, dani.accountIdHex));
-    await waitFor(() => expect(shown.getByText("Group · 3 members")).toBeTruthy());
-    expect(within(screen.getByTestId("group-members")).getByText("3 members")).toBeTruthy();
+    await waitFor(() => expect(count()).toBe("3 members"));
     expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull();
     // The conversation's header, from the window, counts as MDK does.
     await waitFor(() => expect(screen.getByTestId("chat-secondary").textContent).toContain("3 members"));
@@ -325,7 +326,7 @@ describe("members", () => {
     fireEvent.click(within(await screen.findByTestId("remove-confirm")).getByText("Remove from Group"));
     await waitFor(() => expect(screen.queryByTestId(`member-${dani.accountIdHex}`)).toBeNull());
     expect(toast()?.title).toBe("Member removed");
-    expect(screen.getByText("Group · 3 members")).toBeTruthy();
+    expect(count()).toBe("3 members");
   });
 
   it("says why a change was refused, in the details and a toast", async () => {
@@ -455,7 +456,6 @@ describe("an admin MDK lets change nothing", () => {
     await details();
     expect(row(self).textContent).toContain("Admin");
     expect(screen.queryByTestId("group-details-edit")).toBeNull();
-    expect(screen.queryByTestId("group-details-add-description")).toBeNull();
     expect(screen.queryByTestId("group-details-set-image")).toBeNull();
     expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
     expect(screen.queryByTestId("group-details-step-down")).toBeNull();
@@ -503,7 +503,6 @@ describe("a member who is not an admin", () => {
     await details();
     expect(screen.getByTestId("group-details-description").textContent).toBe("One book a month");
     expect(screen.queryByTestId("group-details-edit")).toBeNull();
-    expect(screen.queryByTestId("group-details-add-description")).toBeNull();
     expect(screen.getByTestId("group-details-timer").tagName).toBe("DIV");
     expect(menuOf(bo)).toBeNull();
     expect(screen.getByText("Only admins can add or manage members.")).toBeTruthy();
@@ -587,7 +586,7 @@ describe("adding members", () => {
     expect(toast()).toMatchObject({ title: "Invited 2 members", style: "success" });
     expect(row(dani)).toBeTruthy();
     expect(row(eli)).toBeTruthy();
-    expect(screen.getByText("Group · 5 members")).toBeTruthy();
+    expect(count()).toBe("5 members");
     const [call] = backend.calls("inviteMembers");
     // Who was named by a key goes as the resolution answered.
     expect(call?.slice(1)).toEqual([neighbours, [dani.npub, eli.memberRef], []]);
@@ -627,7 +626,7 @@ describe("adding members", () => {
     const error = await picker.findByTestId("add-members-error");
     expect(error.textContent).toBe("Dani Roe needs to update their app before they can be invited.");
     expect(toast()).toMatchObject({ title: "Invite failed", style: "error" });
-    expect(screen.getByText("Group · 3 members")).toBeTruthy();
+    expect(count()).toBe("3 members");
     // Nothing is published again by itself; the choice stays for another try.
     expect(picker.getByTestId(`chosen-${dani.accountIdHex}`)).toBeTruthy();
     expect(button("add-members-invite").disabled).toBe(false);
@@ -680,7 +679,9 @@ describe("editing", () => {
   it("renames and describes the group", async () => {
     await show(neighbours);
     await details();
-    fireEvent.click(button("group-details-add-description"));
+    // The pencil in the header (5.3.19).
+    expect(button("group-details-edit").getAttribute("aria-label")).toBe("Edit Group Info");
+    fireEvent.click(button("group-details-edit"));
     const sheet = await screen.findByTestId("edit-group-sheet");
     const name = within(sheet).getByLabelText("Group name");
     expect(button("edit-group-save").disabled).toBe(true);
@@ -1008,5 +1009,171 @@ describe("notifications", () => {
     fireEvent.click(mode("Only mentions"));
     await waitFor(() => expect(toast()?.title).toBe("Couldn't update notifications"));
     expect(mode("All messages").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+// #984: the design's shape (1.6.7, 2.1.3; 5.2.25, 5.3.19).
+describe("in the design's shape", () => {
+  /** The elements of these test ids, in the order the page has them. */
+  const order = (ids: string[]) =>
+    ids
+      .map((id) => screen.getByTestId(id))
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map((element) => element.dataset.testid);
+
+  it("has, in order, the count, Mute and Search, the three rows, Add members before the members, Group admin, Advanced, and Leave group last", async () => {
+    await show(neighbours);
+    const page = await details();
+    const wanted = [
+      "group-details-count",
+      "group-details-mute",
+      "group-details-search",
+      "group-details-timer",
+      "group-details-media",
+      "chat-notifications",
+      "group-details-add-members",
+      `member-${self.accountIdHex}`,
+      "group-admin",
+      "open-reports",
+      "group-details-step-down",
+      "group-end",
+      "group-details-advanced",
+      "group-leave",
+    ];
+    expect(order(wanted)).toEqual(wanted);
+    expect([...page.querySelectorAll(".profile-round")].map((round) => round.textContent)).toEqual(["Unmute", "Search"]);
+    expect(screen.getByTestId("group-details-media").textContent).toBe("Media, links and files");
+    expect(within(screen.getByTestId("group-admin")).getByRole("heading").textContent).toBe("Group admin");
+    expect(screen.getByTestId("open-reports").textContent).toBe("Reports");
+    expect(screen.getByTestId("group-details-step-down").textContent).toBe("Stop being an admin");
+    expect(screen.getByTestId("group-end").textContent).toBe("End group");
+    // One Leave group row, the last row of the page.
+    expect(within(page).getAllByText("Leave group")).toHaveLength(1);
+    const rows = page.querySelectorAll(".ui-row");
+    expect(rows[rows.length - 1]?.getAttribute("data-testid")).toBe("group-leave");
+    // Nothing to edit in the page itself, no strip of media, and no Permissions, Group link or Radio rows.
+    expect(page.querySelector("[data-testid='group-details-edit']")).toBeNull();
+    expect(screen.queryByTestId("group-shared-media")).toBeNull();
+    for (const text of [/Permissions/, /Group link/, /Radio/]) expect(within(page).queryByText(text)).toBeNull();
+  });
+
+  it("edits from a pencil in the header, for admins only", async () => {
+    await show(neighbours);
+    await details();
+    const pencil = button("group-details-edit");
+    expect(pencil.closest("header")).toBeTruthy();
+    fireEvent.click(pencil);
+    expect(await screen.findByTestId("edit-group-sheet")).toBeTruthy();
+    cleanup();
+    await show(bookClub);
+    await details();
+    expect(screen.queryByTestId("group-details-edit")).toBeNull();
+  });
+
+  it("mutes for a time from the round button, then unmutes", async () => {
+    await show(trip);
+    await details();
+    fireEvent.click(button("group-details-mute"));
+    fireEvent.click(await screen.findByTestId("mute-oneHour"));
+    await waitFor(() => expect(backend.calls("setChatMuted")[0]?.[1]).toBe(trip));
+    await waitFor(() => expect(button("group-details-mute").textContent).toBe("Unmute"));
+    fireEvent.click(button("group-details-mute"));
+    await waitFor(() => expect(backend.calls("clearChatMuted")).toEqual([[expect.any(String), trip]]));
+    await waitFor(() => expect(button("group-details-mute").textContent).toBe("Mute"));
+  });
+
+  it("goes back to the conversation and opens its search from the round button on a phone", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click(button("group-details-search"));
+    await waitFor(() => expect(screen.queryByTestId("group-details")).toBeNull());
+    expect(await screen.findByTestId("conversation-search")).toBeTruthy();
+  });
+
+  it("opens Media, links and files, and comes back", async () => {
+    await show(neighbours);
+    await details();
+    fireEvent.click(button("group-details-media"));
+    await waitFor(() => expect(screen.queryByTestId("group-details")).toBeNull());
+    expect(screen.getByRole("heading", { level: 2, name: "Media, links and files" })).toBeTruthy();
+    fireEvent.click(button("details-page-back"));
+    expect(await details()).toBeTruthy();
+  });
+
+  it("keeps the Group ID behind Advanced", async () => {
+    await show(neighbours);
+    await details();
+    const advanced = button("group-details-advanced");
+    expect(advanced.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Group ID")).toBeNull();
+    fireEvent.click(advanced);
+    expect(advanced.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Group ID")).toBeTruthy();
+    fireEvent.click(advanced);
+    expect(screen.queryByText("Group ID")).toBeNull();
+  });
+
+  it("shows a member who is no admin no Group admin section", async () => {
+    await show(bookClub);
+    await details();
+    expect(screen.queryByTestId("group-admin")).toBeNull();
+    expect(screen.queryByTestId("open-reports")).toBeNull();
+    expect(screen.getByTestId("group-leave").textContent).toBe("Leave group");
+  });
+
+  it("counts the reports that wait in the Reports row", async () => {
+    await show(neighbours, { open: false });
+    for (let index = 0; index < 3; index++) {
+      const messageIdHex = backend.receiveMessage(neighbours, `Message ${index}`);
+      backend.receiveReport(neighbours, {
+        reportIdHex: index.toString(16).padStart(64, "0"),
+        messageIdHex,
+        messageAuthor: bo.accountIdHex,
+        reporter: cy.accountIdHex,
+        reason: "spam",
+        explanation: "",
+        reportedAt: 1_700_000_000 + index,
+        dismissed: index === 0,
+      });
+    }
+    fireEvent.click(await screen.findByTestId("open-group-details"));
+    await details();
+    await waitFor(() => expect(screen.getByTestId("open-reports").textContent).toBe("Reports2"));
+  });
+
+  it("lists every member in the desktop column, without See all", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 1280;
+    try {
+      const many = Array.from({ length: 8 }, (_, index) => {
+        const id = (index + 1).toString(16).padStart(64, "b");
+        return {
+          memberIdHex: id,
+          account: null,
+          local: false,
+          isAdmin: false,
+          isSelf: false,
+          npub: npub(id),
+          displayName: `Member ${index + 1}`,
+          deviceCount: 1,
+        };
+      });
+      await show(neighbours, {
+        snapshot: (real) => async (scopeId, id) => {
+          const answer = await real(scopeId, id);
+          if (answer.status !== "ok") return answer;
+          const { details: read } = answer.data;
+          return { status: "ok", data: { ...answer.data, details: { ...read, members: [...read.members, ...many] } } };
+        },
+      });
+      await details();
+      const panel = screen.getByTestId("details");
+      expect(panel.dataset.beside).toBe("true");
+      expect(within(panel).getByRole("heading", { level: 2, name: "Group details" })).toBeTruthy();
+      expect(within(screen.getByTestId("group-members")).getAllByTestId(/^member-[0-9a-f]{64}$/)).toHaveLength(12);
+      expect(screen.queryByTestId("members-see-all")).toBeNull();
+    } finally {
+      window.innerWidth = width;
+    }
   });
 });

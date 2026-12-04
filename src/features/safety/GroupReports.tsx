@@ -8,7 +8,7 @@ import type { ContentReport, TimelineMessageRecord } from "../../backend/backend
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLanguage, useT, userFacingError } from "../../i18n";
-import { Button, ConfirmDialog, Icon, ListRow, SectionHeading, Sheet, Spinner, useLatest } from "../../ui";
+import { Button, ConfirmDialog, Icon, ListRow, Sheet, Spinner, useLatest } from "../../ui";
 import { npubOf } from "../conversation/messages/bech32";
 import { personLines } from "../people/identity";
 import { groupOutcome, type SendAcceptDisposition } from "./rules";
@@ -127,17 +127,64 @@ export function useGroupReports({ scopeId, groupIdHex, isAdmin }: Place) {
   return { entries, nextCursor, loading, acting, error, status, pending, load, act };
 }
 
-/** For a group's details: the way to its reports, for its admins only. */
-export function ModerationSection(props: Place & { nameOf: NameOf }) {
+/**
+ * How many reports wait for an admin, as the first page counts them: "100+" when there are more. Null until known, and
+ * for who is not an admin.
+ */
+function useWaitingReports({ scopeId, groupIdHex, isAdmin }: Place, revision: number): string | null {
+  const { commands } = useBackend();
+  const [count, setCount] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isAdmin) {
+      setCount(null);
+      return;
+    }
+    let current = true;
+    void (async () => {
+      try {
+        const page = await unwrap(commands.contentReports(scopeId, groupIdHex, null, null, pageSize));
+        const waiting = page.reports.filter((report) => !report.dismissed).length;
+        if (current) setCount(waiting === 0 ? null : `${waiting}${page.nextCursor === null ? "" : "+"}`);
+      } catch {
+        // The sheet says why; the row only goes without its count.
+        if (current) setCount(null);
+      }
+    })();
+    return () => {
+      current = false;
+    };
+  }, [commands, scopeId, groupIdHex, isAdmin, revision]);
+  return count;
+}
+
+/** For a group's details: the way to its reports, with how many wait (5.3.19), for its admins only. */
+export function ReportsRow(props: Place & { nameOf: NameOf }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  // Read again once the sheet closes, where reports were dealt with.
+  const [revision, setRevision] = useState(0);
+  const count = useWaitingReports(props, revision);
   if (!props.isAdmin) return null;
   return (
-    <section aria-label={t("safety.moderation")}>
-      <SectionHeading>{t("safety.moderation")}</SectionHeading>
-      <ListRow icon="flag" label={t("safety.reports")} chevron data-testid="open-reports" onClick={() => setOpen(true)} />
-      {open && <GroupReportsSheet {...props} onClose={() => setOpen(false)} />}
-    </section>
+    <>
+      <ListRow
+        icon="flag"
+        label={t("safety.reports")}
+        value={count ?? undefined}
+        chevron
+        data-testid="open-reports"
+        onClick={() => setOpen(true)}
+      />
+      {open && (
+        <GroupReportsSheet
+          {...props}
+          onClose={() => {
+            setOpen(false);
+            setRevision((before) => before + 1);
+          }}
+        />
+      )}
+    </>
   );
 }
 

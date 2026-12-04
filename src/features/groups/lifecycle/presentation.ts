@@ -40,7 +40,7 @@ export function confirmationSubject<Member extends Pick<GroupMemberDetails, "isS
   return named ? ({ type: "directChat", peerName: named } as const) : ({ type: "unnamedChat" } as const);
 }
 
-const isGroup = (subject: ConfirmationSubject) => subject.type === "namedGroup" || subject.type === "unnamedGroup";
+export const isGroup = (subject: ConfirmationSubject) => subject.type === "namedGroup" || subject.type === "unnamedGroup";
 
 export function leaveTitle(subject: ConfirmationSubject): string {
   switch (subject.type) {

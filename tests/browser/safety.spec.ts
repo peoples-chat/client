@@ -389,7 +389,8 @@ test.describe("a group's reports", () => {
       },
       [neighbours, ana, ben],
     );
-    const section = page.getByRole("region", { name: "Moderation" });
+    // In the one Group admin section (5.3.19).
+    const section = page.getByRole("region", { name: "Group admin" });
     await section.getByTestId("open-reports").scrollIntoViewIfNeeded();
     await fits(page);
     await shot(page, "details-moderation", testInfo);

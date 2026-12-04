@@ -449,31 +449,18 @@ test.describe("a conversation in the app", () => {
     const sender = await row(page, "Shared harbour.jpg").getByTestId("sender").textContent();
     expect(sender).not.toBe("Unknown user");
 
-    // The details have a Shared Media section: the newest in a strip, and the way into the library.
+    // The details have a "Media, links and files" row, the way into the library (5.2.25).
     await page.getByTestId("open-group-details").click();
-    const section = page.getByTestId("group-shared-media");
-    await expect(section.getByRole("heading", { name: "Shared Media" })).toBeVisible();
-    const strip = page.getByTestId("group-shared-media-strip");
-    await expect(strip.getByRole("button")).toHaveCount(3);
-    await expect(strip.locator(".shared-media-tile img")).toHaveCount(2);
-    await expect(section.getByTestId("open-shared-media")).toHaveText(/View Shared Media/);
+    const mediaRow = page.getByTestId("group-details-media");
+    await expect(mediaRow).toHaveText("Media, links and files");
     await fits(page);
-    await shotOfMedia(page, "details-shared-media", testInfo);
-
-    // A tile of the strip opens the viewer on it.
-    await strip.getByRole("button", { name: "harbour.jpg" }).click();
     const viewer = page.getByTestId("viewer");
-    await expect(viewer).toBeVisible();
-    // The newest first, as the strip shows them: the oldest is the last.
-    await expect(viewer.getByTestId("viewer-page")).toHaveText("3 of 3");
-    await page.keyboard.press("Escape");
-    await expect(viewer).toHaveCount(0);
 
     // The library opens in the details' column, under their header with Back.
-    await section.getByTestId("open-shared-media").click();
+    await mediaRow.click();
     const library = page.getByTestId("shared-media");
     await expect(library).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Shared Media", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Media, links and files", exact: true })).toBeVisible();
     await expect(page.getByTestId("group-details")).toHaveCount(0);
     // The conversation stays beside it on a desktop.
     await expect(page.getByTestId("conversation")).toBeVisible({ visible: isDesktop(testInfo) });
@@ -485,7 +472,7 @@ test.describe("a conversation in the app", () => {
     await shotOfMedia(page, "library", testInfo);
     await page.getByTestId("details-page-back").click();
     await expect(page.getByTestId("group-details")).toBeVisible();
-    await section.getByTestId("open-shared-media").click();
+    await mediaRow.click();
 
     // A film opens in the viewer too.
     await library.getByRole("button", { name: "walk.mp4" }).click();
