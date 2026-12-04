@@ -155,8 +155,11 @@ mod tests {
         webview::InvokeRequest,
     };
 
+    // These tests do not call `executor::install`: `cargo test` runs every test of the crate in one process, where
+    // another test may have made Tauri start its own runtime already, and then setting one panics (#1040). Any of
+    // Tauri's runtimes has threads other than the caller's, which is what they check; the app's stack size is checked
+    // in tests/plain_launch.rs and tests/dispatch_stack.rs, each a process of its own.
     use super::{Command, MAX_FUTURE, commands, in_order, on_the_runtime};
-    use crate::executor;
 
     #[tauri::command]
     async fn with_a_future(text: String) -> String {
@@ -172,7 +175,6 @@ mod tests {
     /// runtime and the other on the caller's, and both answer. A name that is not in the list is not dispatched at all.
     #[test]
     fn a_command_with_a_future_is_dispatched_on_the_runtime_and_answers() {
-        executor::install();
         let dispatched: Arc<Mutex<Vec<(String, ThreadId)>>> = Arc::default();
         let generated = {
             let dispatched = dispatched.clone();
@@ -282,7 +284,6 @@ mod tests {
 
     #[test]
     fn work_is_done_in_order_on_the_runtimes_threads() {
-        executor::install();
         let (done, results) = mpsc::channel();
         let queue = in_order(move |number: u32| {
             done.send((number, thread::current().id())).expect("send");

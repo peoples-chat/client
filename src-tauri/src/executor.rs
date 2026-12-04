@@ -59,4 +59,36 @@ mod tests {
         let first = run.lines().nth(1).expect("a statement");
         assert_eq!(first.trim(), "executor::install();");
     }
+
+    /// `cargo test` runs the crate's tests in one process, as GitHub's Verify does. The first of them to use Tauri's
+    /// runtime makes Tauri start one, and setting one after that panics (#1040). So only the app sets it, never a test of
+    /// the crate; nextest, with a process per test, would not show it.
+    #[test]
+    fn no_test_of_the_crate_sets_tauris_runtime() {
+        fn sources(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(folder).expect("read a folder") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    sources(&path, found);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    found.push(path);
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        sources(&root, &mut found);
+        // The app's entry points, and this file.
+        let allowed =
+            ["lib.rs", "executor.rs", "plugins/background/android.rs"].map(|path| root.join(path));
+        let setters: Vec<_> = found
+            .into_iter()
+            .filter(|path| !allowed.contains(path))
+            .filter(|path| {
+                let source = std::fs::read_to_string(path).expect("a source");
+                source.contains("executor::install()") || source.contains("async_runtime::set(")
+            })
+            .collect();
+        assert!(setters.is_empty(), "these set Tauri's runtime: {setters:?}");
+    }
 }
