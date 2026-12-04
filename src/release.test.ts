@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { exportOptions, signProject } from "../scripts/ios-signing";
+import { identifier } from "../scripts/tauri-config";
 import { setNotes, token } from "../scripts/testflight-notes";
 import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } from "../scripts/version";
 
@@ -177,6 +178,9 @@ describe("build.yml", () => {
     }
     expect(job("upload-play").if).toContain("startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.play == 'true'");
     expect(source).toContain(`echo "play=$(all "$PUBLISH" "$ANDROID_SIGNING" "$PLAY")"`);
+    // Play knows the app by its Android application id.
+    const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@"));
+    expect((upload as { with?: Record<string, string> } | undefined)?.with?.packageName).toBe(identifier(join(import.meta.dirname, ".."), "android"));
   });
 
   it("publishes only when PUBLISH_RELEASES is true", () => {
