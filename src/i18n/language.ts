@@ -8,6 +8,7 @@ import { type Translate, type Translation, translator } from "./translate";
 /** The languages, each by its own name. */
 export const languageNames = {
   en: "English",
+  da: "Dansk",
   de: "Deutsch",
   es: "Español",
   fi: "Suomi",

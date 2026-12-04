@@ -55,6 +55,9 @@ targets:
         # Read at run time to find the container the app and its extension share, as in Shared/AppContainerConfig.swift.
         AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
         CFBundleDisplayName: $(PC_DISPLAY_NAME)
+        # The app's languages (src/i18n/language.ts). The web view then reports the system's language, and Settings
+        # offers each as the app's own.
+        CFBundleLocalizations: [en, da, de, es, fi, fr, it, pt, ru, tr, zh-Hans, zh-Hant]
         # The links that open the app: ours, every Marmot app's, and Nostr's.
         CFBundleURLTypes:
           - CFBundleTypeRole: Viewer

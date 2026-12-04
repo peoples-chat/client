@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Writes the languages' files, `untranslated.ts` and `shared.ts` from White Noise's catalogue:
 //   node src/i18n/locales/run-import.ts <whitenoise-ios>/Shared/Localizable.xcstrings
-// Texts the catalogue does not have stay as they are, so translations of our own strings survive.
+// Texts the catalogue does not have stay as they are, so translations of our own strings survive. The files of our own
+// languages (`ownLanguages`, which White Noise does not have) are neither written nor deleted.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { englishMessages, type Message } from "../translate";
 import { missing, type Shared, sameAsEnglish, spelledAsEnglish } from "./check";
 import { type Catalogue, convert } from "./convert";
-import { locales } from "./index";
+import { locales, ownLanguages } from "./index";
 import { shared as sharedNow } from "./shared";
 
 type Texts = Record<string, Message>;
@@ -18,14 +19,21 @@ const line = (key: string, value: unknown) => `  ${JSON.stringify(key)}: ${JSON.
 const fromCatalogue = (catalogue: Catalogue, english: ReadonlyMap<string, Message>, languages: string[]) =>
   Object.fromEntries(languages.map((language) => [language, convert(catalogue, english, language)]));
 
+/** The languages' texts after an import; those of `own` stay as they are. */
 export function merge(
   catalogue: Catalogue,
   english: ReadonlyMap<string, Message>,
   existing: Readonly<Record<string, Texts>>,
+  own: readonly string[] = [],
 ): Record<string, Texts> {
-  const imported = fromCatalogue(catalogue, english, Object.keys(existing));
+  const imported = fromCatalogue(
+    catalogue,
+    english,
+    Object.keys(existing).filter((language) => !own.includes(language)),
+  );
   return Object.fromEntries(
     Object.entries(existing).map(([language, texts]) => {
+      if (own.includes(language)) return [language, texts];
       const all: Texts = { ...texts, ...imported[language] };
       const kept = [...english.keys()].filter((key) => Object.hasOwn(all, key));
       return [language, Object.fromEntries(kept.map((key) => [key, all[key] as Message]))];
@@ -56,14 +64,16 @@ export function sharing(
   return result;
 }
 
-/** Each file's name and content. */
+/** Each file's name and content. The lists count the languages of `own` too, but their files are not written. */
 export function files(
   english: ReadonlyMap<string, Message>,
   texts: Readonly<Record<string, Texts>>,
   shared: Shared = {},
+  own: readonly string[] = [],
 ): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [language, messages] of Object.entries(texts)) {
+    if (own.includes(language)) continue;
     const name = language.replace("-", "");
     result[`${language}.ts`] =
       `${header}// Translated from White Noise: whitenoise-ios/Shared/Localizable.xcstrings.\n` +
@@ -86,9 +96,9 @@ export function files(
 /** Imports the catalogue at `path` into the files in `folder`; says how many texts some language lacks. */
 export function run(path: string, folder: string): string {
   const catalogue = JSON.parse(readFileSync(path, "utf8")) as Catalogue;
-  const texts = merge(catalogue, englishMessages, locales as Record<string, Texts>);
+  const texts = merge(catalogue, englishMessages, locales as Record<string, Texts>, ownLanguages);
   const shared = sharing(catalogue, englishMessages, texts, sharedNow);
-  for (const [name, content] of Object.entries(files(englishMessages, texts, shared))) {
+  for (const [name, content] of Object.entries(files(englishMessages, texts, shared, ownLanguages))) {
     writeFileSync(join(folder, name), content);
   }
   return `${Object.keys(missing(englishMessages, texts)).length} of ${englishMessages.size} texts are not in every language`;

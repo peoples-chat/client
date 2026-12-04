@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { languageNames } from "../language";
-import { englishMessages, type Message, translator } from "../translate";
+import { englishMessages, type Message, messageKeys, translator } from "../translate";
 import { missing, problems } from "./check";
 import { type Catalogue, convert } from "./convert";
 import { files, merge, run, sharing } from "./import";
-import { locales } from "./index";
+import { locales, ownLanguages } from "./index";
 import { shared } from "./shared";
 import { untranslated } from "./untranslated";
 
@@ -34,11 +34,55 @@ describe("the languages", () => {
     expect(problems(englishMessages, locales, untranslated, shared)).toEqual([]);
   });
 
-  it("are White Noise's, in its order", () => {
+  it("are Danish, ours, then White Noise's, in its order", () => {
     expect(["en", ...Object.keys(locales)]).toEqual(Object.keys(languageNames));
+    expect(ownLanguages).toEqual(["da"]);
+    expect(languageNames.da).toBe("Dansk");
+  });
+
+  it("have Danish for every text: no text is listed as English in Danish", () => {
+    const listed = Object.entries(untranslated).filter(([, languages]) => languages === "all" || languages.includes("da"));
+    expect(listed).toEqual([]);
+    expect(messageKeys.filter((key) => !Object.hasOwn(locales.da, key))).toEqual([]);
+  });
+
+  it("are checked in Danish too: a Danish text that is missing fails the check", () => {
+    const lacking = (key: string) => ({
+      ...locales,
+      da: Object.fromEntries(Object.entries(locales.da).filter(([other]) => other !== key)),
+    });
+    // A text every other language has, and one that only Danish has.
+    expect(problems(englishMessages, lacking("settings.title"), untranslated, shared)).toContain(
+      "settings.title: no text in da; translate it or list it in src/i18n/locales/untranslated.ts",
+    );
+    expect(untranslated["accountSettings.account"]).not.toBe("all");
+    expect(problems(englishMessages, lacking("accountSettings.account"), untranslated, shared)).toContain(
+      "accountSettings.account: no text in all; translate it or list it in src/i18n/locales/untranslated.ts",
+    );
+  });
+
+  it("are the languages iOS and macOS offer the app in, so the web view reports a Danish system as Danish", () => {
+    const tauri = join(import.meta.dirname, "../../../src-tauri");
+    const plistLanguages = (file: string) => {
+      const list = /<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(readFileSync(file, "utf8"));
+      return [...(list?.[1] ?? "").matchAll(/<string>([^<]+)<\/string>/g)].map((match) => match[1]);
+    };
+    const all = Object.keys(languageNames);
+    expect(plistLanguages(join(tauri, "gen/apple/peoples-chat_iOS/Info.plist"))).toEqual(all);
+    expect(plistLanguages(join(tauri, "Info.macos.plist"))).toEqual(all);
+    const yml = readFileSync(join(tauri, "gen/apple/project.yml"), "utf8");
+    expect(yml).toContain(`CFBundleLocalizations: [${all.join(", ")}]`);
+  });
+
+  it("count as Danish does, and write Danish numbers", () => {
+    const t = translator("da", locales.da);
+    expect(t("ui.unread-messages", { count: 1, shown: "1" })).toBe("1 ulæst besked");
+    expect(t("ui.unread-messages", { count: 1234, shown: "1.234" })).toBe("1.234 ulæste beskeder");
+    expect(t("radio.mesh-count", { count: 1234, total: 5678 })).toContain("1.234");
   });
 
   it.each([
+    ["da", "Indstillinger", "3 ulæste beskeder"],
     ["de", "Einstellungen", "3 ungelesene Nachrichten"],
     ["es", "Configuración", "3 mensajes sin leer"],
     ["fi", "Asetukset", "3 lukematonta viestiä"],
@@ -165,14 +209,41 @@ describe("the import", () => {
     expect(sharing(whiteNoise, words, merged, { c: ["de", "fr"], d: [] })).toEqual({ a: ["de"], b: ["de"], c: ["de"] });
   });
 
+  it("leaves our own languages as they are, also when the catalogue has them", () => {
+    const withDanish = catalogue("Copy", { da: unit("Fra kataloget"), de: unit("Kopieren") });
+    expect(merge(withDanish, texts, { da: { a: "Kopiér", gone: "Væk" }, de: {} }, ["da"])).toEqual({
+      da: { a: "Kopiér", gone: "Væk" },
+      de: { a: "Kopieren" },
+    });
+    const written = files(texts, { da: { a: "Kopiér", b: "Vores" }, de: { a: "Kopieren" } }, {}, ["da"]);
+    expect(Object.keys(written)).toEqual(["de.ts", "untranslated.ts", "shared.ts"]);
+    expect(written["untranslated.ts"]).toContain('  "b": ["de"],\n  "c": "all",\n');
+  });
+
   it("wrote the files as they are: importing again changes nothing", () => {
     const folder = mkdtempSync(join(tmpdir(), "languages-"));
     try {
       writeFileSync(join(folder, "empty.xcstrings"), JSON.stringify({ strings: {} }));
       expect(run(join(folder, "empty.xcstrings"), folder)).toMatch(/^\d+ of \d+ texts are not in every language$/);
-      for (const name of [...Object.keys(locales).map((language) => `${language}.ts`), "untranslated.ts", "shared.ts"]) {
+      const imported = Object.keys(locales).filter((language) => !ownLanguages.includes(language));
+      for (const name of [...imported.map((language) => `${language}.ts`), "untranslated.ts", "shared.ts"]) {
         expect([name, readFileSync(join(folder, name), "utf8")]).toEqual([name, readFileSync(join(import.meta.dirname, name), "utf8")]);
       }
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps da.ts: an import neither overwrites nor deletes it", () => {
+    const folder = mkdtempSync(join(tmpdir(), "languages-"));
+    try {
+      const danish = readFileSync(join(import.meta.dirname, "da.ts"), "utf8");
+      writeFileSync(join(folder, "da.ts"), danish);
+      const withDanish = { strings: { Settings: { localizations: { da: unit("Fra kataloget") } } } };
+      writeFileSync(join(folder, "da.xcstrings"), JSON.stringify(withDanish));
+      run(join(folder, "da.xcstrings"), folder);
+      expect(readFileSync(join(folder, "da.ts"), "utf8")).toBe(danish);
+      expect(danish).not.toContain("Written by import.ts");
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

@@ -361,7 +361,7 @@ test("appearance", async ({ page }, testInfo) => {
   await page.getByRole("radio", { name: "System" }).click();
   await page.getByTestId("language").click();
   await expect(page.getByTestId("languages").getByRole("radio")).toHaveText([
-    "System", "English", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
+    "System", "English", "Dansk", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
     "简体中文", "繁體中文",
   ]);
   await shot(page, "language", testInfo);

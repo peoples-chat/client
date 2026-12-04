@@ -1034,7 +1034,7 @@ describe("the appearance", () => {
     press("settings-appearance");
     press("language");
     expect(within(screen.getByTestId("languages")).getAllByRole("radio").map((radio) => radio.textContent)).toEqual([
-      "System", "English", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
+      "System", "English", "Dansk", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
       "简体中文", "繁體中文",
     ]);
     fireEvent.click(screen.getByRole("radio", { name: "Deutsch" }));

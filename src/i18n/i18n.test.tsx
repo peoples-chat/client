@@ -103,8 +103,10 @@ describe("the English text", () => {
 describe("the language", () => {
   it.each([
     [["de-AT", "en"], "de", "de-AT"],
-    [["da", "de"], "de", "de"],
-    [["da-DK"], "en", "en"],
+    [["nb", "de"], "de", "de"],
+    [["da", "de"], "da", "da"],
+    [["da-DK"], "da", "da-DK"],
+    [["nb-NO"], "en", "en"],
     [["zh-TW"], "zh-Hant", "zh-TW"],
     [["zh-CN"], "zh-Hans", "zh-CN"],
     [["pt-BR"], "pt", "pt-BR"],
@@ -144,6 +146,22 @@ describe("the language", () => {
     act(() => setLanguage("en"));
     system("de-CH");
     expect(t("chats.title")).toBe("Chats");
+  });
+
+  it("is Danish, with Danish dates, when the system's is Danish", () => {
+    system("da-DK", "en-US");
+    expect(currentLanguage()).toMatchObject({ choice: "system", language: "da", locale: "da-DK" });
+    expect(document.documentElement.lang).toBe("da");
+    expect(t("settings.title")).toBe("Indstillinger");
+    const date = new Intl.DateTimeFormat(currentLanguage().locale, { dateStyle: "long", timeZone: "UTC" });
+    expect(date.format(Date.UTC(2026, 11, 4))).toBe("4. december 2026");
+  });
+
+  it("can be chosen as Danish", () => {
+    act(() => setLanguage("da"));
+    expect(t("settings.title")).toBe("Indstillinger");
+    expect(localStorage.getItem(storageKey)).toBe("da");
+    expect(currentLanguage()).toMatchObject({ choice: "da", language: "da", locale: "da" });
   });
 
   it("lasts until the app closes when nothing can be stored", () => {

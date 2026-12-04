@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AD_HOC, MACOS_ENTITLEMENTS, MACOS_INFO_PLIST, missingBundleKeys } from "../scripts/build";
+import { languageNames } from "./i18n/language";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
@@ -56,8 +57,16 @@ describe("the macOS Info.plist", () => {
     expect(info.ITSAppUsesNonExemptEncryption).toBe(false);
   });
 
-  it("adds only those two keys, and asks for nothing the Mac app does not use", () => {
-    expect(Object.keys(info).sort()).toEqual(["ITSAppUsesNonExemptEncryption", "NSMicrophoneUsageDescription"]);
+  it("names the app's languages, so the web view reports the system's (#1039)", () => {
+    expect(info.CFBundleLocalizations).toEqual(Object.keys(languageNames));
+  });
+
+  it("adds only those three keys, and asks for nothing the Mac app does not use", () => {
+    expect(Object.keys(info).sort()).toEqual([
+      "CFBundleLocalizations",
+      "ITSAppUsesNonExemptEncryption",
+      "NSMicrophoneUsageDescription",
+    ]);
     expect(JSON.stringify(info)).not.toMatch(/white ?noise|dev\.ipf/i);
   });
 });
