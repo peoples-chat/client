@@ -4,6 +4,7 @@
 // Follows the "Configure manual code signing" step of eddie.chat's build.yml (MIT, eddiechat/client).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { identifier as appIdentifier } from "./tauri-config.ts";
 
 const target = "peoples-chat_iOS";
 
@@ -54,7 +55,7 @@ if (process.argv[1]?.endsWith("ios-signing.ts")) {
     process.exit(1);
   }
   const tauri = join(import.meta.dirname, "..", "src-tauri");
-  const { identifier } = JSON.parse(readFileSync(join(tauri, "tauri.conf.json"), "utf8"));
+  const identifier = appIdentifier(join(import.meta.dirname, ".."), "ios");
   const project = join(tauri, "gen/apple/project.yml");
   writeFileSync(project, signProject(readFileSync(project, "utf8"), APPLE_TEAM_ID, PP_NAME));
   writeFileSync(join(tauri, "gen/apple/ExportOptions.plist"), exportOptions(identifier, APPLE_TEAM_ID, PP_NAME));

@@ -142,7 +142,7 @@ The same by hand:
 
 ```sh
 PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 mise run dev:desktop
-SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted chat.peoples.app
+SIMCTL_CHILD_PEOPLES_CHAT_RELAY=ws://127.0.0.1:7777 xcrun simctl launch booted dk.alexandra.peoples.chat
 ```
 
 `--relay` takes only `ws://` with `localhost` or a loopback address, and says so before anything starts. On iOS it becomes
@@ -175,6 +175,10 @@ environment, checked the same way, and no other variable. Use an account: withou
 
 The data folders are side by side: on macOS in `~/Library/Application Support/`, on Linux in `~/.local/share/`, on Windows in
 `%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
+
+On a phone the app's id is `dk.alexandra.peoples.chat`: `src-tauri/tauri.android.conf.json` and `tauri.ios.conf.json` set it over
+`tauri.conf.json`, whose `chat.peoples.app` stays the id on computers. The keychain service is `chat.peoples.app` on every
+platform: changing it would strand the secrets of existing installs.
 
 macOS takes every rebuild for another app and asks for the login password before it may read what an earlier one stored.
 So a debug build on a computer does not use the keychain. A debug and a release build on one computer never open each
@@ -261,7 +265,7 @@ into every bundle through `bundle.resources` in `src-tauri/tauri.conf.json` (`pa
 Not set up, and `npm run dev:ios` only chooses simulators. It needs, from a person with the Apple account:
 
 1. A developer team, in `APPLE_DEVELOPMENT_TEAM` (its identifier) or chosen in Xcode.
-2. The app id `chat.peoples.app` and the App Group `group.chat.peoples.app` registered to that team, or other ones in
+2. The app id `dk.alexandra.peoples.chat` and the App Group `group.dk.alexandra.peoples.chat` registered to that team, or other ones in
    `src-tauri/gen/apple/Config/Shared.xcconfig`. The present ones are placeholders.
 3. An Apple Development certificate on this Mac, and the phone in Developer Mode, paired and trusted.
 4. `rustup target add aarch64-apple-ios`.

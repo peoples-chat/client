@@ -712,7 +712,7 @@ describe("plain-launches.ts", () => {
       // Records what simctl got, and answers a launch with a process that is up: this test's.
       writeFileSync(
         join(folder, "xcrun"),
-        '#!/bin/sh\necho "$* | relay=${SIMCTL_CHILD_PEOPLES_CHAT_RELAY-none} other=${SIMCTL_CHILD_OTHER-none}" >> "$LOG"\nif [ "$2" = launch ]; then echo "chat.peoples.app: $ALIVE"; fi\n',
+        '#!/bin/sh\necho "$* | relay=${SIMCTL_CHILD_PEOPLES_CHAT_RELAY-none} other=${SIMCTL_CHILD_OTHER-none}" >> "$LOG"\nif [ "$2" = launch ]; then echo "dk.alexandra.peoples.chat: $ALIVE"; fi\n',
         { mode: 0o755 },
       );
     });
@@ -734,16 +734,16 @@ describe("plain-launches.ts", () => {
       expect(stdout).toContain(`relay: ${relay} only`);
       expect(stdout).toContain("1 of 1 stayed up");
       expect(log).toEqual([
-        `simctl terminate SIM chat.peoples.app | relay=${relay} other=none`,
-        `simctl launch SIM chat.peoples.app | relay=${relay} other=none`,
-        `simctl terminate SIM chat.peoples.app | relay=${relay} other=none`,
+        `simctl terminate SIM dk.alexandra.peoples.chat | relay=${relay} other=none`,
+        `simctl launch SIM dk.alexandra.peoples.chat | relay=${relay} other=none`,
+        `simctl terminate SIM dk.alexandra.peoples.chat | relay=${relay} other=none`,
       ]);
     });
 
     it("launches without a relay when none is given", () => {
       const { status, log } = run(["SIM", "1", "0"]);
       expect(status).toBe(0);
-      expect(log[1]).toBe("simctl launch SIM chat.peoples.app | relay=none other=none");
+      expect(log[1]).toBe("simctl launch SIM dk.alexandra.peoples.chat | relay=none other=none");
     });
 
     it("starts nothing when the relay is not on this computer", () => {

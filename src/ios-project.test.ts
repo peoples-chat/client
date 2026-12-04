@@ -6,10 +6,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { signProject } from "../scripts/ios-signing";
+import { identifier } from "../scripts/tauri-config";
 
 const apple = "src-tauri/gen/apple";
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+const id = identifier(process.cwd(), "ios");
 
 type Plist = string | boolean | Plist[] | { [key: string]: Plist };
 
@@ -146,8 +148,9 @@ const entitlements = plist(`${apple}/peoples-chat_iOS/peoples-chat_iOS.entitleme
 const config = xcconfig(`${apple}/Config/Shared.xcconfig`);
 
 describe("identity", () => {
-  it("is the app of tauri.conf.json", () => {
-    expect(new Set(settings("PRODUCT_BUNDLE_IDENTIFIER"))).toEqual(new Set([conf.identifier]));
+  it("is the app of tauri.ios.conf.json, with the version and name of tauri.conf.json", () => {
+    expect(new Set(settings("PRODUCT_BUNDLE_IDENTIFIER"))).toEqual(new Set([id]));
+    expect((info.CFBundleURLTypes as { CFBundleURLName: string }[]).map((type) => type.CFBundleURLName)).toEqual([id]);
     expect([info.CFBundleShortVersionString, info.CFBundleVersion]).toEqual([conf.version, conf.version]);
     expect(info.CFBundleDisplayName).toBe("$(PC_DISPLAY_NAME)");
     expect(config.get("PC_DISPLAY_NAME")).toBe(conf.productName);
@@ -178,12 +181,12 @@ describe("entitlements", () => {
   it("has the App Group, under the name the app reads from its Info.plist", () => {
     expect(entitlements["com.apple.security.application-groups"]).toEqual(["$(APP_GROUP_IDENTIFIER)"]);
     expect(info.AppGroupIdentifier).toBe("$(APP_GROUP_IDENTIFIER)");
-    expect(config.get("APP_GROUP_IDENTIFIER")).toBe(`group.${conf.identifier}`);
+    expect(config.get("APP_GROUP_IDENTIFIER")).toBe(`group.${id}`);
   });
 
   it("has a keychain group behind the team's prefix", () => {
     expect(entitlements["keychain-access-groups"]).toEqual(["$(KEYCHAIN_ACCESS_GROUP)"]);
-    expect(config.get("KEYCHAIN_ACCESS_GROUP")).toBe(`$(AppIdentifierPrefix)${conf.identifier}`);
+    expect(config.get("KEYCHAIN_ACCESS_GROUP")).toBe(`$(AppIdentifierPrefix)${id}`);
   });
 
   it("are used, with the settings file, by both configurations", () => {
@@ -270,8 +273,8 @@ describe("project.yml", () => {
   });
 
   it("has the identity and the minimum system", () => {
-    expect([app.PRODUCT_BUNDLE_IDENTIFIER, app.PRODUCT_NAME]).toEqual([conf.identifier, conf.productName]);
-    expect(spec.options.bundleIdPrefix).toBe(conf.identifier);
+    expect([app.PRODUCT_BUNDLE_IDENTIFIER, app.PRODUCT_NAME]).toEqual([id, conf.productName]);
+    expect(spec.options.bundleIdPrefix).toBe(id);
     // As text: YAML reads 18.0 as the number 18.
     const minimum = /^ {2}deploymentTarget:\n {4}iOS: (.+)$/m.exec(read(`${apple}/project.yml`))?.[1];
     expect(new Set(settings("IPHONEOS_DEPLOYMENT_TARGET"))).toEqual(new Set([minimum]));

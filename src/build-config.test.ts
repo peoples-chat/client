@@ -22,6 +22,7 @@ import {
   signSteps,
 } from "../scripts/build";
 import type { System } from "../scripts/dev";
+import { identifier } from "../scripts/tauri-config";
 import { readVersion } from "../scripts/version";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -130,13 +131,16 @@ describe("Android", () => {
 });
 
 describe("identifiers and version", () => {
-  it("are chat.peoples.app everywhere: Tauri, Android, iOS and the keychain", () => {
+  it("are chat.peoples.app on computers and in the keychain, dk.alexandra.peoples.chat on phones", () => {
     expect(conf.identifier).toBe("chat.peoples.app");
     expect(conf.productName).toBe("peoples.chat");
+    const phone = "dk.alexandra.peoples.chat";
+    expect([identifier(root, "android"), identifier(root, "ios")]).toEqual([phone, phone]);
     const gradle = read("src-tauri/gen/android/app/build.gradle.kts");
-    expect(gradle).toContain(`applicationId = "${conf.identifier}"`);
-    expect(gradle).toContain(`namespace = "${conf.identifier}"`);
-    expect(read("src-tauri/gen/apple/project.yml")).toContain(`PRODUCT_BUNDLE_IDENTIFIER: ${conf.identifier}`);
+    expect(gradle).toContain(`applicationId = "${phone}"`);
+    expect(gradle).toContain(`namespace = "${phone}"`);
+    expect(read("src-tauri/gen/apple/project.yml")).toContain(`PRODUCT_BUNDLE_IDENTIFIER: ${phone}`);
+    // The keychain service is the same on every platform: changing it strands the secrets of existing installs.
     expect(read("src-tauri/src/runtime/deployment.rs")).toContain(`pub const KEYCHAIN_SERVICE: &str = "${conf.identifier}";`);
   });
 

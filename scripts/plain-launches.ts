@@ -3,10 +3,12 @@
 // `node scripts/plain-launches.ts <simulator> [times] [seconds] [--relay <address>]`. The app gets no variable except
 // PEOPLES_CHAT_RELAY: from --relay, else from this script's own environment.
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { DevError, localRelay, relayVariable, simulatorRelayVariable, takeRelay } from "./dev.ts";
+import { identifier } from "./tauri-config.ts";
 
-const id = "chat.peoples.app";
+const id = identifier(join(import.meta.dirname, ".."), "ios");
 const usage = "usage: node scripts/plain-launches.ts <simulator> [times] [seconds] [--relay ws://127.0.0.1:<port>]";
 
 export interface Launches {

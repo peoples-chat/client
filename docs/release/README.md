@@ -86,7 +86,7 @@ adb install -r dist-app/peoples.chat_<version>_arm64.apk
 ```
 
 The debug key is that of this Mac: an APK from another computer cannot be installed over it (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`)
-until the app is removed (`adb uninstall chat.peoples.app`), and removing it removes its accounts.
+until the app is removed (`adb uninstall dk.alexandra.peoples.chat`), and removing it removes its accounts.
 
 ### No iPhone builds
 
@@ -141,7 +141,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `KEYCHAIN_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Any password, for the temporary keychain |
 | `MAC_INSTALLER_CERTIFICATE`, `MAC_INSTALLER_CERTIFICATE_PASSWORD` | `build-macos-appstore` | Mac Installer Distribution certificate (.p12) |
 | `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `chat.peoples.app` |
-| `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `chat.peoples.app` |
+| `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `dk.alexandra.peoples.chat` |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `upload-play` | Google Cloud service account key (JSON, plain text) with release access to the app in the Play Console |

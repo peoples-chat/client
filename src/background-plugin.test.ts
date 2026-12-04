@@ -62,7 +62,7 @@ describe("the native functions", () => {
   });
 
   it("are given the context before Tao gives it, in the activity", () => {
-    const activity = read("src-tauri/gen/android/app/src/main/java/chat/peoples/app/MainActivity.kt");
+    const activity = read("src-tauri/gen/android/app/src/main/java/dk/alexandra/peoples/chat/MainActivity.kt");
     const handOver = activity.indexOf("BackgroundNative.handOverContext()");
     expect(handOver).toBeGreaterThan(-1);
     expect(handOver).toBeLessThan(activity.indexOf("super.onCreate("));

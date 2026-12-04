@@ -5,12 +5,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { identifier } from "../scripts/tauri-config";
 
 const android = "src-tauri/gen/android";
 const main = `${android}/app/src/main`;
 const debug = `${android}/app/src/debug`;
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+const id = identifier(process.cwd(), "android");
+const idPath = id.split(".").join("/");
 const gradle = read(`${android}/app/build.gradle.kts`);
 
 function xml(path: string) {
@@ -37,9 +40,11 @@ const activity = only(manifest, "activity");
 const tracked = execFileSync("git", ["ls-files", "-z", "--", android], { encoding: "utf8" }).split("\0").filter(Boolean);
 
 describe("identity", () => {
-  it("is the app of tauri.conf.json, from its minimum system, for White Noise's target", () => {
-    expect(gradle).toContain(`applicationId = "${conf.identifier}"`);
-    expect(gradle).toContain(`namespace = "${conf.identifier}"`);
+  it("is the app of tauri.android.conf.json, from tauri.conf.json's minimum system, for White Noise's target", () => {
+    expect(gradle).toContain(`applicationId = "${id}"`);
+    expect(gradle).toContain(`namespace = "${id}"`);
+    // The manifest's .MainActivity is resolved against the namespace.
+    expect(read(`${main}/java/${idPath}/MainActivity.kt`).startsWith(`package ${id}\n`)).toBe(true);
     expect(gradle).toContain(`minSdk = ${conf.bundle.android.minSdkVersion}\n`);
     expect(gradle).toContain("targetSdk = 36\n");
     const strings = all(xml(`${main}/res/values/strings.xml`), "string");
@@ -283,7 +288,7 @@ describe("build", () => {
           "buildSrc/src/main/java/chat/peoples/app/kotlin/RustPlugin.kt",
           "app/proguard-rules.pro",
           "app/src/main/AndroidManifest.xml",
-          "app/src/main/java/chat/peoples/app/MainActivity.kt",
+          `app/src/main/java/${idPath}/MainActivity.kt`,
           "app/src/main/res/xml/backup_rules.xml",
           "app/src/main/res/xml/data_extraction_rules.xml",
           "app/src/main/res/xml/file_paths.xml",

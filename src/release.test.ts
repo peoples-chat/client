@@ -276,8 +276,8 @@ targets:
   });
 
   it("writes the export options", () => {
-    const plist = exportOptions("chat.peoples.app", "TEAM123456", "A & B");
-    expect(plist).toContain("<key>chat.peoples.app</key>\n        <string>A &amp; B</string>");
+    const plist = exportOptions("dk.alexandra.peoples.chat", "TEAM123456", "A & B");
+    expect(plist).toContain("<key>dk.alexandra.peoples.chat</key>\n        <string>A &amp; B</string>");
     expect(plist).toContain("<string>app-store-connect</string>");
   });
 });
@@ -303,7 +303,7 @@ describe("TestFlight notes", () => {
       return new Response(JSON.stringify({ data }));
     };
     let waits = 0;
-    const options = { identifier: "chat.peoples.app", version: "1.2.3", notes: "New", bearer: "b", fetch, wait: async () => void waits++ };
+    const options = { identifier: "dk.alexandra.peoples.chat", version: "1.2.3", notes: "New", bearer: "b", fetch, wait: async () => void waits++ };
     return { calls, options, waits: () => waits };
   }
 

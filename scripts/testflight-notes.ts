@@ -5,6 +5,7 @@
 import { sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { identifier as appIdentifier } from "./tauri-config.ts";
 import { readVersion } from "./version.ts";
 
 const api = "https://api.appstoreconnect.apple.com/v1";
@@ -94,7 +95,7 @@ if (process.argv[1]?.endsWith("testflight-notes.ts")) {
   }
   const key = readFileSync(APPLE_API_KEY_PATH, "utf8");
   const set = await setNotes({
-    identifier: JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8")).identifier,
+    identifier: appIdentifier(root, "ios"),
     version: readVersion(root),
     notes: readFileSync(notes, "utf8").trim(),
     bearer: token(key, APPLE_API_KEY_ID, APPLE_API_ISSUER, Math.floor(Date.now() / 1000)),

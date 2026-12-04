@@ -3,12 +3,24 @@
 // What the project files promise to the platforms.
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { identifier, merge } from "../scripts/tauri-config";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
 
-it("is peoples.chat, chat.peoples.app", () => {
+it("is peoples.chat: chat.peoples.app on computers, dk.alexandra.peoples.chat on phones", () => {
   expect([conf.productName, conf.identifier]).toEqual(["peoples.chat", "chat.peoples.app"]);
+  // The phones' id is set over tauri.conf.json by their platform files, which set nothing else.
+  for (const platform of ["android", "ios"] as const) {
+    const own = JSON.parse(read(`src-tauri/tauri.${platform}.conf.json`));
+    expect(Object.keys(own).sort()).toEqual(["$schema", "identifier"]);
+    expect(identifier(process.cwd(), platform)).toBe("dk.alexandra.peoples.chat");
+  }
+  expect(identifier(process.cwd(), "macos")).toBe(conf.identifier);
+});
+
+it("reads a platform file as Tauri merges it: objects merge, null removes, the rest replaces", () => {
+  expect(merge({ a: { b: 1, c: 2 }, d: [1], e: 3 }, { a: { b: null, f: 4 }, d: [2], e: { g: 5 } })).toEqual({ a: { c: 2, f: 4 }, d: [2], e: { g: 5 } });
 });
 
 it("has the minimum systems of White Noise iOS and of MDK", () => {
