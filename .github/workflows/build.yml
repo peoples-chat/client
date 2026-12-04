@@ -160,6 +160,8 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+            # Tauri's AppImage bundler leaves its linuxdeploy tools (also .AppImage) beside the app; they are not ours.
+            !src-tauri/target/${{ matrix.target }}/release/bundle/**/linuxdeploy*.AppImage
           if-no-files-found: error
           retention-days: 30
 

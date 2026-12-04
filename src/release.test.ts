@@ -178,6 +178,8 @@ describe("build.yml", () => {
     }
     expect(job("upload-play").if).toContain("startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.play == 'true'");
     expect(source).toContain(`echo "play=$(all "$PUBLISH" "$ANDROID_SIGNING" "$PLAY")"`);
+    // The AppImage bundler's own linuxdeploy tools are not uploaded with the app.
+    expect(source).toContain("!src-tauri/target/${{ matrix.target }}/release/bundle/**/linuxdeploy*.AppImage");
     // Play knows the app by its Android application id.
     const upload = job("upload-play").steps.find(({ uses }) => uses?.startsWith("r0adkll/upload-google-play@"));
     expect((upload as { with?: Record<string, string> } | undefined)?.with?.packageName).toBe(identifier(join(import.meta.dirname, ".."), "android"));
