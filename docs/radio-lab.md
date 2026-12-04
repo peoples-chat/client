@@ -8,6 +8,7 @@
 ```sh
 npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
 npm run verify:radio -- --dry-run  # lists the radios it found and their firmware; sends nothing
+npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (below)
 ```
 
 It runs on macOS and Linux. It exits with 0 when all passed, 1 when something failed, 2 for a wrong argument and 130
@@ -71,6 +72,38 @@ ended, and hides the port until it "plugs it in" again.
 
 `npm run test:rust` runs the same tests against two fake radios (`fake_lab_tests.rs`), and the checks, the lock and the
 power cycling against smaller fakes (`tests.rs`).
+
+## The outage run
+
+`--outage` (#49), `outage.rs`: the bench version of losing the internet in the middle of a chat. The radio checks, the
+lock, the frame log, the two apps, the pairing, the records and the contacts are those above; then, in place of the
+over-the-air tests, one direct chat goes through a relay outage. Every text is sent as the app sends it: MDK's
+`submit_text`, then the radio path's `after_submit`, which picks the relay, the radio or waiting. The relay is the
+harness's own, on this computer, and goes offline with `TestRelay::set_offline`; no public relay is used.
+
+| Step | Passes when |
+| --- | --- |
+| 1. Both online | A text from the first app reaches the second by the relay; neither path logs a transmission, and the frame log has no send-text command (2) to either radio |
+| 2. Relay offline | Both chats become reachable by radio. The first app sends two texts, a second apart; each arrives and is confirmed as in the message tests, and the second app's timeline (MDK's rows with the radio's laid over them, #1030) has both once, in order, each its own row marked as received by radio |
+| 3. The answer | The second app answers by radio, the same way; the first app's timeline has it once, marked as by radio |
+| 5. A mention, offline | A text with a mention waits (`after_submit` says so): its id has a tag a packet can't carry ([radio.md](radio.md), #1025). No send-text command goes to a radio, and the other app hasn't got it |
+| 4. Relay back | Each app tells MDK, as on the network's return (`notify_connectivity_restored`, then `catch_up_accounts`). The relay copies of the three radio texts and the waiting mention arrive. In both timelines each message is there once, as MDK's row, at its sender's time; the radio texts keep their marks (the sender's as confirmed), the relay's own texts have none, and the radio store has dropped the received texts |
+
+Step 5 is sent before step 4, as it must go while the relay is away. The run prints the times: a radio text's arrival
+and confirmation after the send, with the radio's estimate, as in the message tests; each relay copy's arrival after the
+relay came back; and the mention's arrival after its send.
+
+**What goes on the air:** three short texts (two from the first radio, one from the second), any retry, and the radios'
+confirmations. No advert: the apps put the contacts on the radios from the records, and a text to a contact without a
+known route floods, which a radio in direct range hears.
+
+**The relay's return is told to MDK** by the run, as the app's connectivity recovery (`src-tauri/src/connectivity/`) does
+when the system reports the network back. A relay that goes away while the network stays up is left to MDK's own
+reconnect in the app, which the spike (#1025) found slow: see [radio.md](radio.md).
+
+`fake_lab_tests.rs` runs the outage against two fake radios in `npm run test:rust`
+(`one_chat_survives_a_relay_outage_over_two_radios`), and a run whose first radio text is lost twice fails before the
+relay comes back.
 
 ## The lab file
 
@@ -149,6 +182,7 @@ A log still holds public keys, contact names and message packets. Look at it bef
 | --- | --- | --- |
 | 2026-12-04 | R1 and R2, Seeed Wio Tracker L1, firmware v1.18.0-81dbae5, private-test preset at 2 dBm | Passed. Both clocks were a few seconds ahead and left alone. Each advert was heard at the first try. Messages arrived after 0.4–0.5 s and were confirmed after 0.7–0.8 s, with no retry; the radio estimated 5.5 s (2.6 s after the reconnect). R2 was back 1.1 s after its port returned. |
 | 2026-12-04 (#52) | R1 and R2, as above | Passed, with the idle phases: 90 s with the relay and 90 s without it, 11 to 17 commands to each radio (9 link checks), none that transmits. Over the whole run the apps sent `SEND_TXT_MSG` (2) three times, for the three messages, with no retry, and `SEND_SELF_ADVERT` (7) once per radio, for the adverts check. |
+| 2026-12-04 (#49) | The same, `--outage`, twice in a row | Passed both times. Online, the text arrived by the relay after 1.0 s and no text went to a radio. The chats were reachable by radio 10.0 s after the relay went (`DOWN_AFTER`). The three radio texts arrived after 0.4–0.5 s and were confirmed after 0.7–0.9 s, with no retry (the radio estimated 6.4 s for the first, 3.0 s after). The mention waited. Once the relay was back, the chats were on the internet again after 5.0 and 0.5 s; the relay copies to the second app arrived after 5.3 and 0.8 s, the reply's to the first after 10.4 and 5.9 s, and the mention 12.4 and 7.9 s after it was sent. Each message once, at its sender's time, with its radio mark |
 
 **Left out of the earlier harness:** the Bluetooth radio through the bridge (P21), the path spike and the adverts listen
 (measurements of the earlier client, not of this app), and saving a run's frames as fixtures for the fake radio.

@@ -29,7 +29,7 @@ use marmot_app::{
 use peoples_chat_lib::radio::{
     Connection, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, Port, Radio, RadioContact,
     RadioError, RadioEvent, RadioInfo, RadioPath, RadioPorts, RadioRecords, RadioStore, Reach,
-    SendPath, Sent, TransmissionReason, follow, follow_relays,
+    SendPath, Sent, TransmissionReason, follow, follow_relays, overlay::RadioOverlay,
 };
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -292,10 +292,12 @@ impl RadioPorts for LabPorts {
 }
 
 /// One side of the test: an app's MDK runtime and account, its radio path, and its radio.
-struct Side {
-    label: String,
-    client: Client,
-    path: Arc<RadioPath>,
+pub struct Side {
+    pub label: String,
+    pub client: Client,
+    pub path: Arc<RadioPath>,
+    /// Its radio messages, as the timeline lays them over MDK's rows (#1030).
+    pub overlay: RadioOverlay,
     ports: Arc<LabPorts>,
     followers: Vec<JoinHandle<()>>,
 }
@@ -330,7 +332,8 @@ impl Side {
                 .messages_with_query(&known_account, query)
                 .is_ok_and(|messages| messages.iter().any(|m| m.message_id_hex == id))
         });
-        let path = RadioPath::new(Arc::clone(&records), known);
+        let path = RadioPath::new(Arc::clone(&records), Arc::clone(&known));
+        let overlay = RadioOverlay::over(Arc::clone(path.store()), known);
         path.set_reconnect_wait(Duration::from_secs(1));
         let liveness = Arc::new(
             lease
@@ -354,12 +357,13 @@ impl Side {
             label: entry.label.clone(),
             client,
             path,
+            overlay,
             ports: LabPorts::new(bench, entry),
             followers,
         }
     }
 
-    fn account(&self) -> &str {
+    pub fn account(&self) -> &str {
         self.client.account()
     }
 
@@ -407,14 +411,14 @@ async fn next_links(
         .map(|rows| links(&rows))
 }
 
-fn now_seconds() -> u64 {
+pub fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
 }
 
 /// Waits up to `wait` until `done` gives something.
-async fn within<T>(
+pub async fn within<T>(
     wait: Duration,
     what: &str,
     mut done: impl AsyncFnMut() -> Option<T>,
@@ -431,8 +435,8 @@ async fn within<T>(
     }
 }
 
-/// Runs the over-the-air tests on the lab's first two USB radios.
-pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), String> {
+/// Runs the over-the-air tests on the lab's first two USB radios, or with `outage` the outage scenario (`outage.rs`).
+pub async fn run(bench: &Bench, outage: bool, out: &mut (dyn Write + Send)) -> Result<(), String> {
     let usb: Vec<&RadioEntry> = bench
         .config
         .radios
@@ -450,7 +454,13 @@ pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), Stri
     let relay = TestRelay::start().await;
     let ada = Side::start(bench, first, &relay).await;
     let bea = Side::start(bench, second, &relay).await;
-    let result = scenario(bench, &relay, &ada, &bea, out).await;
+    let result = match set_up(bench, &ada, &bea, out).await {
+        Ok(group) if outage => {
+            crate::outage::scenario(bench, &relay, &ada, &bea, &group, out).await
+        }
+        Ok(group) => scenario(bench, &relay, &ada, &bea, &group, out).await,
+        Err(error) => Err(error),
+    };
     for side in [&ada, &bea] {
         // Lets go of the port before the lab lock is released.
         let _ = side.path.forget_radio().await;
@@ -458,13 +468,14 @@ pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), Stri
     result
 }
 
-async fn scenario(
+/// What both scenarios start with: a direct chat between the two apps, each with its radio paired over USB, each holding
+/// the other's radio record, and each radio holding the other's, put there by its app. The relay is up.
+async fn set_up(
     bench: &Bench,
-    relay: &TestRelay,
     ada: &Side,
     bea: &Side,
     out: &mut (dyn Write + Send),
-) -> Result<(), String> {
+) -> Result<GroupId, String> {
     let waits = bench.waits;
     let group = direct_chat(ada, bea).await?;
     let chat = hex::encode(group.as_slice());
@@ -532,6 +543,20 @@ async fn scenario(
             side.label, other.label
         );
     }
+    Ok(group)
+}
+
+/// The over-the-air tests, once [`set_up`] is done.
+async fn scenario(
+    bench: &Bench,
+    relay: &TestRelay,
+    ada: &Side,
+    bea: &Side,
+    group: &GroupId,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
+    let waits = bench.waits;
+    let chat = hex::encode(group.as_slice());
 
     // Paired, the contact's radio known, nothing to send: the apps put nothing on the air (#52).
     idle(bench, [ada, bea], &chat, "with the relay", out).await?;
@@ -555,8 +580,8 @@ async fn scenario(
     heard_after_advert(bench, ada, bea, out).await?;
 
     // A message each way.
-    exchange(waits.delivery, ada, bea, &group, "Lab message 1", out).await?;
-    exchange(waits.delivery, bea, ada, &group, "Lab reply", out).await?;
+    exchange(waits.delivery, ada, bea, group, "Lab message 1", out).await?;
+    exchange(waits.delivery, bea, ada, group, "Lab reply", out).await?;
 
     // The second radio goes away and comes back.
     bea.ports.unplug().await?;
@@ -584,7 +609,7 @@ async fn scenario(
         bea.label,
         back.elapsed().as_secs_f32()
     );
-    exchange(waits.delivery, ada, bea, &group, "Lab message 2", out).await?;
+    exchange(waits.delivery, ada, bea, group, "Lab message 2", out).await?;
     Ok(())
 }
 
@@ -802,15 +827,15 @@ async fn heard_after_advert(
 }
 
 /// `from` sends `text`, as the app does: MDK takes it, and the radio path sends it by radio. It must arrive on `to` and be
-/// confirmed within `wait`, with at most one retry.
-async fn exchange(
+/// confirmed within `wait`, with at most one retry. Gives MDK's id for it. `text` is also the send's client token.
+pub async fn exchange(
     wait: Duration,
     from: &Side,
     to: &Side,
     group: &GroupId,
     text: &str,
     out: &mut (dyn Write + Send),
-) -> Result<(), String> {
+) -> Result<String, String> {
     let what = format!("{text:?} from {} to {}", from.label, to.label);
     let chat = hex::encode(group.as_slice());
     let retries_before = from.retries();
@@ -874,7 +899,7 @@ async fn exchange(
                 confirmed.as_secs_f32(),
                 estimate.as_secs_f32()
             );
-            Ok(())
+            Ok(id)
         }
         (Ok(true), ..) => Err(format!("{what}: {retries} retries, more than one")),
         (Ok(false), ..) => Err(format!(

@@ -97,6 +97,24 @@ impl FrameLog {
         &self.path
     }
 
+    /// How many frames with the command `code` went to `radio` so far, read back from the log.
+    pub fn sent(&self, radio: &str, code: u8) -> Result<usize, String> {
+        let first = hex::encode([code]);
+        let log = std::fs::read_to_string(&self.path)
+            .map_err(|error| format!("{}: {error}", self.path.display()))?;
+        Ok(log
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|frame| {
+                frame["dir"] == "to_radio"
+                    && frame["radio"] == radio
+                    && frame["frame"]
+                        .as_str()
+                        .is_some_and(|frame| frame.starts_with(&first))
+            })
+            .count())
+    }
+
     /// Whether any frame could not be written.
     pub fn failed(&self) -> bool {
         self.failed.load(Ordering::SeqCst)
