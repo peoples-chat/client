@@ -40,20 +40,23 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
   const { commands } = backend;
   const phone = usePhoneSystem();
   const camera = phone !== null;
-  const [desktop, setDesktop] = useState<Awaited<ReturnType<typeof commands.desktopSystem>>>(null);
+  /** The computer's system; `undefined` until it is known (#1020: the first code went out without it). */
+  const [desktop, setDesktop] = useState<Awaited<ReturnType<typeof commands.desktopSystem>> | undefined>(undefined);
   useEffect(() => {
     if (camera) return;
     let current = true;
     commands.desktopSystem().then(
       (system) => current && setDesktop(system),
-      () => {},
+      () => current && setDesktop(null),
     );
     return () => {
       current = false;
     };
   }, [commands, camera]);
   const deviceName = defaultDeviceName(phone, t);
-  const platform = platformName(phone, desktop);
+  const platform = platformName(phone, desktop ?? null);
+  /** What this device tells the other (S1) is known: a phone's system, or a computer's once asked. */
+  const known = camera || desktop !== undefined;
 
   /** Flow A shows this device's code; flow B (phones only) scans the other device's. */
   const [mode, setMode] = useState<"show" | "scan">("show");
@@ -75,10 +78,10 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
     setMode("scan");
   };
 
-  // The code is shown at once, and a new one comes by itself every two minutes.
+  // The code is shown at once, as soon as this device knows what it is, and a new one comes by itself every two minutes.
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || !known) return;
     started.current = true;
     show();
   });

@@ -1,6 +1,6 @@
 # Keyless device linking: research and protocol description
 
-Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are built (task #1019), with the import of the key for a device without a camera; their deviations and gaps are in section 6.13.
+Status: proposal for security review, revised 2026-12-03 (task #1015; first version task #1011). The kind number, labels and limits are proposals. The shared base (sections 6.1, 6.5, 6.8, 6.9) is built in `src-tauri/src/linking/` (task #1016); the encodings it had to fix where this document left them open are in section 6.10. Flow A with the device-group step (6.2, 6.6, 6.7) is built too (task #1017); where it had to deviate or fill a gap is in section 6.11. Flow B with its rows (6.3, 6.4) is built (task #1018); its deviations and gaps are in section 6.12. The screens are built (task #1019), with the import of the key for a device without a camera; their deviations and gaps are in section 6.13. The two apps are tested end to end over a local relay (task #1020); what that found is in section 6.14.
 
 **Changes in this revision** (after Brian's review, 2026-12-03):
 
@@ -450,7 +450,7 @@ This document named the fields but left their byte layout open. `src-tauri/src/l
 - **Bind tag (6.7).** The role is one byte, as the QR flag: 0 Target, 1 Source.
 - **Checks before S3.** The Target derives the public key from the secret and refuses a secret that is not a valid key or whose public key differs from the one named.
 
-**Gap found while building (#1016).** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays (task #1020) before release; until then a session succeeds when at least one relay takes each message.
+**Gap found while building (#1016).** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays before release (task #1020 could not: it publishes nothing to public relays, see 6.14); until then a session succeeds when at least one relay takes each message.
 
 ### 6.11 Flow A, as built (#1017)
 
@@ -503,6 +503,18 @@ Deviations and gaps, each a decision of this implementation for reviewers:
 - **Leaving a screen** ends a handover that has not moved the key yet (`cancelCodeLink`). Once the key moved, the new device cannot go back: its way on is into the chats.
 - **After the key arrived but no link** (`linkFailed`, section 7): the new device opens its chats and MDK's "Signed in on another device?" offer follows. `setupNeeded` goes on to the setup of the sign-in.
 - **Not built here.** The extension of section 10; a remote-signer pairing offered from the old device (6.5): it says "There is no key to send" and to use the signer app on the new device; a notice on the other devices beyond MDK's (6.6).
+
+### 6.14 End to end, as tested (#1020)
+
+`tests/e2e/linking.spec.ts` runs flows A and B between two or three installations of the app (each its own process, data and keys) over the tests' relay on this machine, through the screens of 6.13; `docs/e2e.md` lists the scenarios. They cover, besides both flows to the end: two answers to one flow B code, a decoy row, "None of these", Cancel on the old device's approval, "No, stop" on the new device, a code of the wrong role in both directions, a code that expired (both flows), and the import of the key on a device without a camera. After each link, neither the key nor the code is in the relay's or the apps' logs. The checks of each message (wrong tags, the commitment, `tag_s` before the emoji, sealed frames, the limits) stay where they can be forced: `flow_a_tests.rs`, `flow_b_tests.rs` and `command_tests.rs`.
+
+Gaps and deviations found by these tests, for reviewers:
+
+- **The scan.** The tested apps are computers, which have no camera in this app (6.13), so the tests hand the code the other screen draws to the command the camera hands it to (`scanLinkCode`, `scanSourceLinkCode`). The camera's own refusal of a text that is not a code is tested in the screens' unit tests.
+- **The words of a declined link.** After "No, stop" on the new device (S5 "declined"), the old device says the link was stopped on the other device (`cancelledElsewhere`), not "declined"; the new device says "declined". Both are right for their side; section 9 has no line for either.
+- **S1's platform was empty from a new computer.** Its screen showed the first code before it knew its own system; it now waits for it (fixed in `LinkThisDevice.tsx`). The platform remains a claim, only shown (6.4).
+- **A code of the wrong role** is refused by the scanner before anything starts, so nothing reaches the other device and the screen that shows its code goes on, as section 7 asks.
+- **Real relays (gap of 6.10) not checked.** Whether the White Noise relays among the defaults take kind 24910 still has to be tried against them before release. The factory publishes nothing to public relays, so these tests use the local relay only, which takes every kind.
 
 ## 7. Failure cases
 

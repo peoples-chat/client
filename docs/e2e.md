@@ -92,7 +92,47 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 | Search | `search.spec.ts` | what the other wrote is found in the chat and in all messages, and opens at the message |
 | Safety | `safety.spec.ts` | blocking hides the blocked person's messages, unblocking brings them back; a report reaches the admin, who deletes the message for everyone |
 | Linked devices | `devices.spec.ts` | a second app of one account is linked with the code; both have the chats, and a third person sees one sender |
+| Linking by code | `linking.spec.ts` | [below](#linking-by-code-1020): flows A and B, two answers, a wrong row, None of these, a declined approval, a code of the wrong role, an expired code, and the import of the key |
 | Settings | `settings.spec.ts` | language and theme stay this app's own; a deleted profile is seen by the other person |
+
+### Linking by code (#1020)
+
+`linking.spec.ts` runs [device-linking-protocol.md](device-linking-protocol.md) between two (or three) apps over the
+tests' relay, with the real handover kind, the apps' one-time relay clients, MDK's pairing and the device-group step of
+6.7. Screenshots of the first run go to `evidence/1020/`.
+
+- **The scan.** The apps are computers, and a computer has no camera in this app (6.13). Where a phone's camera would read
+  the other screen's code, the test reads the code that screen draws (`code_link_state`) and hands it to the command the
+  camera hands it to: `scan_link_code` on the old device (flow A), `scan_source_link_code` on the new one (flow B), through
+  the bridge. The other device's steps, the approval, the rows, "Sign in as …?" and the endings are on the screens. A code
+  of the wrong role is refused before anything starts, and only the scanner's answer says so (no state changes), so that
+  scenario checks the answer and that both screens go on with their codes; the screens' words for it are tested in
+  `CodeLinkSheet.test.tsx` and `LinkThisDevice.test.tsx`.
+- **Keys and codes in the logs.** After each link, neither the account key (`nsec1…` and hex) nor the code is in the
+  relay's or either app's log (6.5).
+
+| Scenario | Sections | What is checked, on both devices |
+| --- | --- | --- |
+| Flow A | 6.2, 6.4, 6.6, 6.7 | the new device shows its code; the old device warns first, scans, shows the new device's claimed name and system; the new device waits; after Link it asks "Sign in as Alice?" with nothing stored yet; both say linked without an emoji comparison for the user (6.7 step 4); each lists the other |
+| Flow B | 6.3, 6.4, 6.7 | the old device (a computer) shows its code after the warning; the new device shows three pictures, the old one three rows; the row with the same pictures moves the key; then as flow A |
+| Flow B checks | 6.3, 6.4, 7 | two devices scan one code: the old device stops with "two devices scanned", and neither new device gets anything; a decoy row, and "None of these", end both devices with "did not match"; no profile on either new device |
+| A declined approval | 6.6, 6.10 (S5) | Cancel on the old device's approval: the new device says it was cancelled there; then "No, stop" on "Sign in as Alice?": the old device is told, and the new device stored no profile |
+| A code of the wrong role | 6.1, 7 | a new device scans another new device's code, and an old device another old device's: `sameRole`, and both codes stay on their screens |
+| An expired code | 6.8, 7 | both devices' codes renew after two minutes; a scan of the old code gets no answer within ten seconds, in flow B and in flow A, and the device that showed it goes on showing its new one |
+| No camera: import the key | 6.13 | a new computer offers "Import my key instead", not a scan; the key's sign-in, then MDK's link with the emoji compared by the user |
+
+Found by these scenarios:
+
+- **A bug, fixed:** a new computer showed its first code before it knew its own system, so the old device was told an
+  empty platform (S1). `LinkThisDevice` now shows the code once the system is known (`LinkThisDevice.test.tsx`).
+- Chromium's clipboard lost the key copied in Settings → Account with three pages open, so these scenarios read it with
+  the command Copy calls (`reveal_nsec`). Once, at load ~90, that call got no answer for the rest of the test after flow A
+  had linked; it did not come back in the next runs. The read now fails in two minutes.
+
+Runs on the shared Mac (load 60 to 90): the whole file once (4 passed; flow A on the bug above, flow B and the import on
+the clipboard, the declined approval on an account's setup of over five minutes), then the four again (3 passed, flow A on
+the hang above), then flow A alone (passed, 27 s). On a quiet machine a scenario takes 10 to 30 s, the expired code
+two and a half minutes.
 
 ## Not shown this way
 
@@ -104,6 +144,7 @@ One spec file per area; each runs alone (`npm run test:e2e -- tests/e2e/groups.s
 | Stickers and custom emoji | They are pictures from a media server (`sticker:`), as above. Plain emoji are covered. |
 | Forward | Not in the app yet (#915). |
 | Push and the system's notifications | No push server (#909); notifications are the operating system's, outside the web view. |
+| A camera scanning a code (linking) | The apps are computers, which have no camera in this app. `linking.spec.ts` hands the code the other screen draws to the command the camera hands it to; see [below](#linking-by-code-1020). |
 | Phone-only features | This runs the desktop app: on-screen keyboard, Android back, share sheets, app badge. The phone width is covered as a layout (`chats.spec.ts`). |
 | What only the app's window has | Its focus (`appFocusChanged` never comes), menus, the clipboard as the app sees it, deep links. |
 

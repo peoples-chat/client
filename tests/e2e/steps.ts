@@ -26,6 +26,21 @@ export async function copyKey(person: Person): Promise<string> {
 }
 
 /**
+ * The account's key, read with the command Settings' Copy calls (`reveal_nsec`). Chromium's clipboard is not dependable
+ * with three pages open: scenarios with three apps lost it (#1020), so they use this; `copyKey` remains for the Copy itself.
+ */
+export async function revealKey(person: Person): Promise<string> {
+  const listed = await command<{ accounts: { label: string }[] }>(person, "list_accounts");
+  // Once (flow A, at load ~90) the answer never came: fail in two minutes, not at the test's twenty.
+  const nsec = await Promise.race([
+    command<string>(person, "reveal_nsec", { accountRef: listed.accounts[0]?.label }),
+    new Promise<string>((_, failed) => setTimeout(() => failed(new Error("reveal_nsec: no answer in 2 min")), 120_000)),
+  ]);
+  expect(nsec).toMatch(/^nsec1[0-9a-z]+$/);
+  return nsec;
+}
+
+/**
  * From Welcome: Sign in with a key, through the checks of the account, to the chat list. An account that is in use on
  * another device asks to be told so ("Chats on this device"); that is acknowledged.
  */
@@ -34,6 +49,12 @@ export async function signIn(person: Person, key: string) {
   await page.getByTestId("sign-in").click();
   // Welcome back chooses between the link and the key (#1019).
   await page.getByTestId("way-key").click();
+  await enterKey(person, key);
+}
+
+/** On the sign-in with the key: the key, then through the checks of the account to the chat list. */
+export async function enterKey(person: Person, key: string) {
+  const { page } = person;
   // An app that has a signed-out profile offers it first, "Ready to sign in"; its Sign In asks for the key.
   const field = page.getByTestId("key");
   const recovery = page.getByTestId("recovery-ready");
@@ -291,6 +312,53 @@ export async function createGroup(creator: Person, members: Person[], name: stri
 }
 
 // Settings
+
+/**
+ * A device that signed in with the account's key asks to be linked, and the account's device links it after the user
+ * compared MDK's code on both, as White Noise does. `shot` takes the code on the new device ("2-code") and the request on
+ * the old one ("3-approve").
+ */
+export async function linkByComparing(
+  old: Person,
+  added: Person,
+  name: string,
+  shot: (step: string, who: Person) => Promise<void> = async () => {},
+) {
+  // Once it sees the account's other device, a device just set up offers the link over its chat list (#945), as White
+  // Noise's ChatsListView does; its Link This Device starts the link. Without the offer, it is in the settings.
+  const offer = added.page.getByTestId("new-device-offer");
+  const offered = await offer.waitFor({ timeout: 60_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (offered) {
+    await offer.getByTestId("confirm").click();
+  } else {
+    await openSettings(added, "devices");
+    // Linking this device is under Advanced (#974, board 1.9.1).
+    await added.page.getByTestId("open-devices-advanced").click();
+    await added.page.getByTestId("link-this-device").click();
+    await added.page.getByTestId("new-device-link").getByTestId("start-linking").click();
+  }
+  // The code comes once the old device has answered over the relay: on a loaded machine that took over two minutes.
+  await expect(added.page.getByTestId("emoji-code")).toBeVisible({ timeout: START_TIMEOUT_MS });
+  await shot("2-code", added);
+
+  // The request comes to the old device wherever it is, as White Noise's MainView presents it.
+  const sheet = old.page.getByTestId("approve-link");
+  await expect(sheet.getByTestId("emoji-code")).toBeVisible();
+  const onNew = (await added.page.getByTestId("emoji-code").textContent())?.trim();
+  expect(onNew).toBeTruthy();
+  await expect(sheet.getByTestId("emoji-code")).toHaveText(onNew ?? "");
+  await sheet.getByTestId("new-device-name").fill(name);
+  await shot("3-approve", old);
+  await sheet.getByTestId("link-device").click();
+  await added.page.getByTestId("they-match").click();
+  await expect(added.page.getByTestId("link-done")).toBeVisible();
+  await added.page.getByTestId("link-done").click();
+  await expect(sheet.getByTestId("approve-done")).toBeVisible();
+  await sheet.getByTestId("approve-done").click();
+}
 
 /** The pages whose rows are under More settings. */
 const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);

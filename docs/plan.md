@@ -174,7 +174,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #1016 #1017; priority 20
 - [x] **#1019** Linking screens on phone and computer, with import-the-key
   <br>frontend, M; needs #1017 #1018; priority 21
-- [ ] **#1020** Linking end to end: two apps over a local relay
+- [x] **#1020** Linking end to end: two apps over a local relay
   <br>infra, S; needs #1019; priority 22
 
 ## Migration follow-ups

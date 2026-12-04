@@ -67,7 +67,8 @@ describe("flow A on the new device: it shows its code", () => {
     // The code is drawn, never written out.
     expect(page.textContent).not.toContain(fakeTargetCode);
     // It names this device and its system for the other one to show (S1).
-    expect(backend.calls("showLinkCode")).toEqual([["Computer", ""]]);
+    // Only once it knows its system: the first code went out without it (#1020).
+    expect(backend.calls("showLinkCode")).toEqual([["Computer", "macOS"]]);
   });
 
   it("offers the import of the key on a device without a camera, which opens the key form", async () => {
