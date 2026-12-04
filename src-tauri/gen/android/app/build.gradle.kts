@@ -19,6 +19,10 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// A release build is signed with the upload key when the release workflow provides one (Google Play re-signs with the app
+// key); without it the build stays unsigned, as local builds are.
+val uploadKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotEmpty() && file(it).exists() }
+
 android {
     compileSdk = 37
     ndkVersion = "29.0.14206865"
@@ -29,6 +33,16 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -43,6 +57,9 @@ android {
             }
         }
         getByName("release") {
+            if (uploadKeystore != null) {
+                signingConfig = signingConfigs.getByName("upload")
+            }
             optimization {
                enable = true
             }

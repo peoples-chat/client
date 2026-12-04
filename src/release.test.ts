@@ -105,8 +105,8 @@ describe("build.yml", () => {
   const signed = ["build-macos-appstore", "build-ios-appstore"];
   const reference = ["build-desktop", ...signed, "build-android", "release-dev", "release-stable"];
 
-  it("has the reference's jobs, and two more", () => {
-    expect(Object.keys(jobs)).toEqual(["config", "build-desktop", ...signed, "build-ios-simulator", "build-android", "release-dev", "release-stable"]);
+  it("has the reference's jobs, and three more", () => {
+    expect(Object.keys(jobs)).toEqual(["config", "build-desktop", ...signed, "build-ios-simulator", "build-android", "upload-play", "release-dev", "release-stable"]);
     expect(Object.keys(jobs)).toEqual(expect.arrayContaining(reference));
     for (const { steps } of Object.values(jobs)) {
       for (const step of steps) expect([step.name, Boolean(step.run) !== Boolean(step.uses)]).toEqual([step.name, true]);
@@ -160,7 +160,13 @@ describe("build.yml", () => {
       expect(job(name).if).toContain(`needs.config.outputs.${name.slice("build-".length)} == 'true'`);
     }
     const withSecrets = new Set(steps.filter((step) => JSON.stringify(step).includes("secrets.")).map((step) => step.job));
-    expect([...withSecrets]).toEqual(["config", ...signed]);
+    expect([...withSecrets]).toEqual(["config", ...signed, "build-android", "upload-play"]);
+    // Android signs only release builds of a tag, and Google Play gets only what a tag published.
+    for (const step of job("build-android").steps.filter((step) => JSON.stringify(step).includes("secrets."))) {
+      expect(step.if).toContain("startsWith(github.ref, 'refs/tags/v')");
+    }
+    expect(job("upload-play").if).toContain("startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.play == 'true'");
+    expect(source).toContain(`echo "play=$(all "$PUBLISH" "$ANDROID_SIGNING" "$PLAY")"`);
   });
 
   it("publishes only when PUBLISH_RELEASES is true", () => {
@@ -184,7 +190,7 @@ describe("build.yml", () => {
     }
     // Every decoded secret goes to the runner's temp folder, and none is printed.
     const decodes = steps.flatMap(({ run }) => (run ?? "").split("\n").filter((line) => line.includes("base64 --decode")));
-    expect(decodes).toHaveLength(7);
+    expect(decodes).toHaveLength(8);
     for (const line of decodes) expect(line).toMatch(/> "\$RUNNER_TEMP\//);
     const secretNames = [...new Set([...source.matchAll(/secrets\.(\w+)/g)].map((match) => match[1]))];
     for (const name of secretNames) {
@@ -194,6 +200,7 @@ describe("build.yml", () => {
         }
       }
     }
+    expect(job("build-android").steps.find(({ name }) => name === "Remove Android upload key")?.if).toContain("always()");
     for (const name of signed) {
       const cleanup = job(name).steps.at(-1);
       expect(cleanup?.if).toBe("always()");
