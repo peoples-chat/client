@@ -63,8 +63,8 @@ The ad-hoc build keeps Tauri's hardened runtime, under which macOS gives the app
 `com.apple.security.device.audio-input` entitlement: it signs with `src-tauri/Entitlements.adhoc.plist`, which holds that
 one entitlement (`bundle.macOS.entitlements` in `AD_HOC`, `scripts/build.ts`), and the command checks that the signed app
 has it (`codesign -d --entitlements - --xml`).
-The App Store build's `src-tauri/entitlements.plist`, still to be written (see below), needs
-`com.apple.security.device.audio-input` besides the sandbox, network and keychain entitlements, as
+The App Store build signs with `src-tauri/entitlements.plist` (see "The Mac App Store's entitlements" below), which has
+`com.apple.security.device.audio-input` besides the sandbox, as
 `whitenoise-mac/whitenoise-mac/whitenoise-mac.entitlements` has: a sandboxed app gets no microphone without it.
 
 ### Android: `npm run build:android`
@@ -159,9 +159,30 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `PLAY_RELEASE_STATUS` | `upload-play` | `draft` when unset, as Play requires until the app has passed review; then `completed` |
 
 A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
-while there is no `src-tauri/entitlements.plist`. That file is signing configuration, so it is left for a person to decide:
-the App Store asks for the sandbox, network and keychain entitlements, and voice messages need
-`com.apple.security.device.audio-input`.
+while there is no `src-tauri/entitlements.plist`.
+
+### The Mac App Store's entitlements
+
+`src-tauri/entitlements.plist`, approved by Brian on 2026-12-04. It starts from White Noise's Mac entitlements:
+
+| Entitlement | Why |
+| --- | --- |
+| `com.apple.security.app-sandbox` | Required for the Mac App Store |
+| `com.apple.security.network.client` | Relays, media servers, link previews; MeshCore radios over TCP |
+| `com.apple.security.device.audio-input` | Voice messages (`NSMicrophoneUsageDescription` is in `Info.macos.plist`) |
+| `com.apple.security.files.user-selected.read-write`, `files.downloads.read-write`, `files.bookmarks.app-scope` | Sending and saving attachments, importing the profile key from a file |
+| `com.apple.security.device.serial` | Not in White Noise: MeshCore radios over USB serial (`/dev/cu.usbmodem*`) |
+
+Left out on purpose: the camera (a computer never scans; it shows the code and the phone scans it), location (sharing a
+location only opens a maps app), push (`aps-environment`; push is not built yet) and keychain access groups (the app uses
+only its own keychain items, which a sandboxed app may).
+
+To check on the first App Store build, as the sandbox may stop them:
+1. Start at login (`tauri-plugin-autostart`) writes a LaunchAgent, which a sandboxed app may not; it may need Apple's
+   login-item API (`SMAppService`) or to be hidden in the App Store build.
+2. Single instance and deep links: a second launch, or a clicked link, should still reach the running app.
+3. The data lives in the app's container (`~/Library/Containers/…`), so an App Store copy starts without the data of a
+   downloaded copy: expected for a separate install.
 
 Secrets reach the steps as environment variables and are decoded into `$RUNNER_TEMP` only, and removed at the end. Two
 things leave it by design: the provisioning profile is inside the signed app (Apple requires that, and the `.pkg` and IPA
