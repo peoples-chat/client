@@ -87,6 +87,7 @@ fn waits() -> Waits {
         app: Duration::from_secs(60),
         closed: Duration::from_secs(2),
         reconnect: Duration::from_secs(30),
+        idle: Duration::from_secs(3),
     }
 }
 
@@ -165,9 +166,17 @@ async fn two_apps_pass_every_check_over_two_radios() {
             // The apps add each other's radio from them, before any advert.
             "ok R1: its app added R2's radio to its contacts",
             "ok R2: its app added R1's radio to its contacts",
+            // Idle with the relay: nothing on the air (#52).
+            "ok R1: idle with the relay for 3 s",
+            "none that transmits",
+            "ok R2: idle with the relay for 3 s",
+            "none that transmits",
             // Reachable by radio before anything was heard.
             "ok R1: contact reachable by radio, their radio not heard yet",
             "ok R2: contact reachable by radio, their radio not heard yet",
+            // Idle without it, reachable by radio: still nothing.
+            "ok R1: idle without the relay for 3 s",
+            "ok R2: idle without the relay for 3 s",
             "ok R1: heard R2's advert",
             "ok R2: heard R1's advert",
             // Sent, arrived and confirmed, with the one retry.

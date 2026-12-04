@@ -479,6 +479,50 @@ without ports, the contacts); `src/backend/radio.test.ts` (the fake's radio); `s
 the page, pairing, the warning, the link, forgetting); and `tests/browser/radio.spec.ts` (the screens at both widths, in
 light and dark).
 
+## What the app sends, and when (#52)
+
+Mesh etiquette: a MeshCore mesh is shared airtime, so the app puts nothing on the air by itself. A packet goes out only
+as the direct result of something the user did. The radio firmware's own adverts and its confirmations of texts it
+receives are not the app's, and are not counted.
+
+**Every place the app writes to a radio** (`src-tauri/src/radio/`), with the MeshCore companion command
+(meshcore-rs 0.2.0, `commands/base.rs`, from the firmware) and whether the radio transmits for it:
+
+| Where | Triggered by | Command | On the air |
+| --- | --- | --- | --- |
+| `path.rs` `send_by_radio` | The user sends a plain text in a direct chat while no relay can be reached and the chat is reachable by radio | `SEND_TXT_MSG` (2), once | Yes: one text message to the contact's radio |
+| `path.rs` `retry_by_radio` | That message isn't confirmed in time, while the chat is still direct and reachable by radio, no relay is, and the hour's airtime allows | `SEND_TXT_MSG` (2), the same message, at most once (`RADIO_RETRIES`) | Yes: one more. Not after a restart |
+| `meshcore.rs` `greet`, `info` | Pairing (`pairRadio`), opening the paired radio as the account becomes active, and the reconnect after a lost link (1 s, then twice as long, up to 10 s) | `APP_START` (1), `DEVICE_QUERY` (22), `GET_CONTACTS` (4) | No: reads |
+| `records.rs` (`set_contact`, `remove_contact`) | A contact's radio record arrives, changes or goes: on attach, MDK's epochs and every 60 s | `GET_CONTACTS` (4), `ADD_UPDATE_CONTACT` (9), `REMOVE_CONTACT` (15) | No: the radio's contact table |
+| `meshcore.rs` `collect_waiting` | The radio says messages wait | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
+| `meshcore.rs` `watch_link` | Every 10 s on a link that can end silently (TCP, and Bluetooth with P21); not on USB serial | `GET_BATT_AND_STORAGE` (20) | No: the battery level |
+| `meshcore.rs` `advertise` | Nothing in the app: only the lab run (`examples/verify_radio`) calls it | `SEND_SELF_ADVERT` (7) | Yes: one zero-hop advert |
+
+- **Nothing else transmits.** A message that waited for the internet never goes by radio later; a text with mentions, a
+  reply or one over 96 bytes waits; a group never goes by radio; reach is never probed ("nothing is sent to find out");
+  a received packet, accepted or refused, is answered with nothing; no typing, read receipt, presence or key exchange
+  goes by radio, and the radio records travel only in the chat's state, over the relays.
+- **The limits** are those of [the design carried over](#the-design-carried-over): one retry, and at most 36 seconds of
+  airtime an hour (`HOURLY_AIRTIME`), retries included. Every transmission is logged with its reason (`message` or
+  `retry`) in the radio store and shown by `radioState`.
+
+**Tests** (no hardware), `radio::on_air_tests`: two radio paths pair fake MeshCore radios (`fake-radio`, which logs every
+command the app writes and every packet it puts on the air) through ports, as the app does.
+
+| Test | Shows |
+| --- | --- |
+| `pairing_and_the_contacts_sync_stay_on_the_link` | Pairing and the contacts sync write 1, 22, 4 and one 9, and nothing goes on the air |
+| `an_idle_paired_app_puts_nothing_on_the_air_with_or_without_the_internet` | Paired, contacts known, idle with the internet and then without it (reachable by radio), with the records and the reach refreshed and the link checked many times: only commands of the table that stay on the link, nothing on the air, nothing logged |
+| `a_lost_link_is_opened_again_without_anything_on_the_air` | A link that goes quiet is found lost by the link checks and opened again; nothing on the air |
+| `a_text_sent_with_the_internet_puts_nothing_on_the_air` | With a relay, a text goes by the internet only |
+| `a_text_sent_without_the_internet_goes_on_the_air_once` | Exactly one `SEND_TXT_MSG`, to the contact's radio, holding a packet; one `message` logged; the receiving app only collects it |
+| `an_unconfirmed_text_goes_once_more_and_then_nothing` | Two `SEND_TXT_MSG` of the same message to the same radio, `message` and `retry`, then it times out and nothing follows |
+| `advertise_sends_one_advert_and_nothing_else` | `advertise` writes one `SEND_SELF_ADVERT` and puts one advert on the air |
+
+**On the lab radios,** `npm run verify:radio` leaves both apps idle for 90 s with the relay and 90 s without it, once
+each chat is reachable by radio, with the link checked every 10 s, and fails if either app sends its radio a command
+outside 1, 4, 9, 10, 15, 20, 22 or logs a transmission ([radio-lab.md](radio-lab.md)).
+
 ## The lab run on real radios (#1033)
 
 `npm run verify:radio`, apart from `npm run verify`: see [radio-lab.md](radio-lab.md). It reads `~/factory/radios.toml`,

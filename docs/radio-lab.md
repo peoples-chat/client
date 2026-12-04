@@ -50,7 +50,9 @@ apps can put them back.
 | Pairing | Each app pairs its radio on its port, connected, with the settings the radio reports, which are the lab's |
 | Records | Each app has the other's current record, published: its radio and its radio key |
 | Contacts | Each radio lists the other as a contact, added by its app before any advert |
+| Idle, with the relay (#52) | For 90 s, neither app sends its radio a command that transmits: only app start (1), contacts (4), add or update a contact (9), next message (10), remove a contact (15), battery (20) and device query (22); none logs a transmission |
 | Reach | Once the relay counts as gone, each chat is reachable by radio before anything was heard from the other radio |
+| Idle, without the relay (#52) | The same for 90 s more, while each chat is reachable by radio |
 | Heard | Each app records when it hears the other radio's advert |
 | Messages | A message each way goes by radio, arrives in the other app's radio store under MDK's id, and is confirmed within 60 s, with at most one retry |
 | Reconnecting | The second radio's serial port is closed for 5 s; the app sees it gone, opens it again by itself, and the next message arrives |
@@ -58,7 +60,8 @@ apps can put them back.
 The times to arrive and to be confirmed are printed, with the radio's own estimate.
 
 **What goes on the air:** one zero-hop advert from each radio (sent again up to twice if not heard), three short messages,
-any retry, and the radios' own confirmations. All at the lab preset's 2 dBm.
+any retry, and the radios' own confirmations. All at the lab preset's 2 dBm. The apps' links are checked every 10 s
+(battery, 20), as a Bluetooth link is, so that the idle phases include the checks.
 
 **When an advert isn't reported** after three tries, the run fails, and says what the sender's clock reads, the advert time
 the other radio holds for it, and the computer's time. No message is sent instead.
@@ -145,6 +148,7 @@ A log still holds public keys, contact names and message packets. Look at it bef
 | Date | Radios | Result |
 | --- | --- | --- |
 | 2026-12-04 | R1 and R2, Seeed Wio Tracker L1, firmware v1.18.0-81dbae5, private-test preset at 2 dBm | Passed. Both clocks were a few seconds ahead and left alone. Each advert was heard at the first try. Messages arrived after 0.4–0.5 s and were confirmed after 0.7–0.8 s, with no retry; the radio estimated 5.5 s (2.6 s after the reconnect). R2 was back 1.1 s after its port returned. |
+| 2026-12-04 (#52) | R1 and R2, as above | Passed, with the idle phases: 90 s with the relay and 90 s without it, 11 to 17 commands to each radio (9 link checks), none that transmits. Over the whole run the apps sent `SEND_TXT_MSG` (2) three times, for the three messages, with no retry, and `SEND_SELF_ADVERT` (7) once per radio, for the adverts check. |
 
 **Left out of the earlier harness:** the Bluetooth radio through the bridge (P21), the path spike and the adverts listen
 (measurements of the earlier client, not of this app), and saving a run's frames as fixtures for the fake radio.

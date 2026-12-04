@@ -12,7 +12,8 @@
 //! The adverts that follow are only for "heard recently".
 //!
 //! These tests put on the air: adverts from each radio (zero hop, so no repeater passes them on) and three short
-//! messages, plus any retry and the radios' own confirmations.
+//! messages, plus any retry and the radios' own confirmations. Twice, with the relay and without it, both apps stay idle
+//! and must send their radios no command that transmits (#52).
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +54,8 @@ pub struct Waits {
     pub closed: Duration,
     /// The app to find its radio again once the port is back.
     pub reconnect: Duration,
+    /// How long the paired apps stay idle, once with the relay and once without it (#52).
+    pub idle: Duration,
 }
 
 impl Default for Waits {
@@ -63,9 +66,19 @@ impl Default for Waits {
             app: Duration::from_secs(60),
             closed: Duration::from_secs(5),
             reconnect: Duration::from_secs(60),
+            idle: Duration::from_secs(90),
         }
     }
 }
+
+/// How often the link is checked during the run, as `connect_tcp` checks a link that can end silently (Bluetooth): the
+/// checks are part of what an idle app sends its radio.
+const LINK_CHECK: Duration = Duration::from_secs(10);
+
+/// The MeshCore companion commands (meshcore-rs 0.2.0, `commands/base.rs`) that stay between an app and its radio: the
+/// greeting (1), the contacts (4), adding or updating one (9), the next message (10), removing one (15), the battery
+/// (20) and the description (22). An idle app sends only these.
+const ON_THE_LINK: [u8; 7] = [1, 4, 9, 10, 15, 20, 22];
 
 /// How often an advert is sent before giving up: a single packet on the air can be lost.
 const ADVERT_TRIES: usize = 3;
@@ -267,6 +280,7 @@ impl RadioPorts for LabPorts {
             .connect(&self.entry)
             .await
             .map_err(|trouble| RadioError::Link(trouble.message().to_owned()))?;
+        station.radio.watch_link(LINK_CHECK);
         let radio = Arc::new(LabRadio {
             radio: station.radio,
             link: tokio::sync::Mutex::new(Some(station.link)),
@@ -519,6 +533,9 @@ async fn scenario(
         );
     }
 
+    // Paired, the contact's radio known, nothing to send: the apps put nothing on the air (#52).
+    idle(bench, [ada, bea], &chat, "with the relay", out).await?;
+
     // Only the radios from here on.
     relay.set_offline(true);
 
@@ -531,6 +548,8 @@ async fn scenario(
             side.label
         );
     }
+    // Reachable by radio, and still nothing to send.
+    idle(bench, [ada, bea], &chat, "without the relay", out).await?;
     // Each app records when it hears the other radio.
     heard_after_advert(bench, bea, ada, out).await?;
     heard_after_advert(bench, ada, bea, out).await?;
@@ -566,6 +585,62 @@ async fn scenario(
         back.elapsed().as_secs_f32()
     );
     exchange(waits.delivery, ada, bea, &group, "Lab message 2", out).await?;
+    Ok(())
+}
+
+/// Leaves both apps idle for `bench.waits.idle`, their paths following MDK and the relays as the app's do, while the front
+/// end asks for the chat's reach and the radio's state every few seconds. Fails when either app sent its radio a command
+/// that isn't one of [`ON_THE_LINK`], or logged a transmission.
+async fn idle(
+    bench: &Bench,
+    sides: [&Side; 2],
+    chat: &str,
+    when: &str,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
+    let mark = bench.log.mark();
+    let logged: Vec<usize> = sides
+        .iter()
+        .map(|side| side.path.transmissions().len())
+        .collect();
+    let until = Instant::now() + bench.waits.idle;
+    while Instant::now() < until {
+        for side in sides {
+            side.path.chat_reach(chat).await;
+            side.path.status();
+        }
+        tokio::time::sleep(Duration::from_secs(2).min(bench.waits.idle)).await;
+    }
+    let commands = bench.log.commands_since(mark);
+    for (side, logged) in sides.into_iter().zip(logged) {
+        let own: Vec<u8> = commands
+            .iter()
+            .filter(|(radio, _)| *radio == side.label)
+            .map(|(_, code)| *code)
+            .collect();
+        let transmitting: Vec<u8> = own
+            .iter()
+            .copied()
+            .filter(|code| !ON_THE_LINK.contains(code))
+            .collect();
+        let transmissions = side.path.transmissions().len() - logged;
+        if !transmitting.is_empty() || transmissions > 0 {
+            return Err(format!(
+                "{}: idle {when}, the app sent its radio the commands {transmitting:?} and logged {transmissions} \
+                 transmissions",
+                side.label
+            ));
+        }
+        let count = |code: u8| own.iter().filter(|own| **own == code).count();
+        let _ = writeln!(
+            out,
+            "ok {}: idle {when} for {} s, {} commands to its radio ({} link checks), none that transmits",
+            side.label,
+            bench.waits.idle.as_secs(),
+            own.len(),
+            count(20)
+        );
+    }
     Ok(())
 }
 

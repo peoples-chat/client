@@ -29,6 +29,8 @@ mod inbox;
 mod keys;
 mod meshcore;
 mod mock;
+#[cfg(test)]
+mod on_air_tests;
 pub mod overlay;
 mod path;
 mod ports;
