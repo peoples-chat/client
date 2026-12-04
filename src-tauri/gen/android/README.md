@@ -39,7 +39,7 @@ as with `--host`, is refused: `network_security_config.xml` of the debug build a
 
 ## Where the data is
 
-MDK's folder is `Marmot` in the app's data directory (`/data/user/0/chat.peoples.app`), not in `files` as in White Noise.
+MDK's folder is `Marmot` in the app's data directory (`/data/user/0/dk.alexandra.peoples.chat`), not in `files` as in White Noise.
 Backup rules call that directory `root`, so the rules must exclude `root`.
 
 `tao` sets `ndk_context`, which the Android keystore needs, when the activity is created. Don't call MarmotKit's

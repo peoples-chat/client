@@ -114,7 +114,8 @@ The `--config` removes the dev server's address, which Tauri would otherwise bui
 ## The version
 
 `package.json` has the version. `npm run version -- X.Y.Z` writes it there and to `package-lock.json`,
-`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`; `npm run version` prints it, and fails when a copy differs;
+`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and the iOS project (`src-tauri/gen/apple/project.yml` and its
+`Info.plist`); `npm run version` prints it, and fails when a copy differs;
 `npm run version -- --check vX.Y.Z` is what CI runs on a tag. Three plain numbers only.
 
 ## Jobs

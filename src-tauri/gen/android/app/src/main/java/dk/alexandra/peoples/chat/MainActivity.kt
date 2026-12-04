@@ -1,4 +1,4 @@
-package chat.peoples.app
+package dk.alexandra.peoples.chat
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

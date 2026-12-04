@@ -26,9 +26,9 @@ val uploadKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotEm
 android {
     compileSdk = 37
     ndkVersion = "29.0.14206865"
-    namespace = "chat.peoples.app"
+    namespace = "dk.alexandra.peoples.chat"
     defaultConfig {
-        applicationId = "chat.peoples.app"
+        applicationId = "dk.alexandra.peoples.chat"
         minSdk = 26
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

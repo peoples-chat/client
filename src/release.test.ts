@@ -15,11 +15,21 @@ import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } fr
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("the version", () => {
-  const files = ["package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"];
+  const files = [
+    "package.json",
+    "package-lock.json",
+    "src-tauri/tauri.conf.json",
+    "src-tauri/Cargo.toml",
+    "src-tauri/Cargo.lock",
+    "src-tauri/gen/apple/project.yml",
+    "src-tauri/gen/apple/peoples-chat_iOS/Info.plist",
+  ];
+  // The files that carry the version twice.
+  const twice = ["package-lock.json", "src-tauri/gen/apple/project.yml", "src-tauri/gen/apple/peoples-chat_iOS/Info.plist"];
   let root: string;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "peoples-chat-version-"));
-    mkdirSync(join(root, "src-tauri"));
+    mkdirSync(join(root, "src-tauri/gen/apple/peoples-chat_iOS"), { recursive: true });
     for (const file of files) cpSync(file, join(root, file));
   });
   afterEach(() => rmSync(root, { recursive: true }));
@@ -32,13 +42,13 @@ describe("the version", () => {
   it("is changed everywhere, and nothing else is", () => {
     const old = readVersion(root);
     expect(main(root, ["98.76.54"])).toBe("98.76.54");
-    expect(Object.values(readVersions(root))).toEqual(Array(5).fill("98.76.54"));
+    expect(Object.values(readVersions(root))).toEqual(Array(files.length).fill("98.76.54"));
     for (const file of files) {
       const before = read(file).split("\n");
       const after = read(join(root, file)).split("\n");
       const changed = after.filter((line, index) => line !== before[index]);
       expect(after.length).toBe(before.length);
-      expect(changed).toHaveLength(file === "package-lock.json" ? 2 : 1);
+      expect(changed).toHaveLength(twice.includes(file) ? 2 : 1);
       for (const line of changed) expect(line.replace("98.76.54", old)).toBe(before[after.indexOf(line)]);
     }
     expect(JSON.parse(read(join(root, "package.json"))).dependencies).toEqual(JSON.parse(read("package.json")).dependencies);
