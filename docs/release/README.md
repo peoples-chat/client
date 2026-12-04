@@ -72,7 +72,8 @@ The App Store build's `src-tauri/entitlements.plist`, still to be written (see b
 A release APK for arm64 phones (every Pixel since the 3, and the Android emulator on an Apple silicon Mac), signed with the
 debug key: `~/.android/debug.keystore`, the key Android Studio and Gradle make, made by the command when it is missing.
 Gradle builds the unsigned release; the command checks it holds no dev server address, aligns it, signs it (`apksigner`
-of the newest build tools) and verifies the signature. Nothing about signing is in the Gradle project.
+of the newest build tools) and verifies the signature. The Gradle project signs only when `ANDROID_KEYSTORE_PATH` names a keystore, which only the
+release workflow sets (see Google Play below).
 
 There is no universal APK (with 32-bit ARM and x86 too): it would compile the Rust part four times and be about four times
 larger, and no device we test needs it. `npm run tauri -- android build --apk` without `--target` builds it, unsigned.
@@ -125,7 +126,8 @@ The `--config` removes the dev server's address, which Tauri would otherwise bui
 | `build-macos-appstore` | tag or by hand, with its secrets | Signed `.pkg`; uploaded when publishing |
 | `build-ios-appstore` | tag or by hand, with its secrets | Signed IPA; to TestFlight when publishing |
 | `build-ios-simulator` | every run | Unsigned simulator app |
-| `build-android` | every run | Branch and by hand: debug APK. Tag: unsigned release APK and AAB. May fail without failing the run, as in the reference |
+| `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. May fail without failing the run, as in the reference |
+| `upload-play` | tag, when publishing, with its secrets | The signed AAB to a Google Play testing track |
 | `release-dev` | `noise-migration`, when publishing | GitHub pre-release `dev-<commit>` |
 | `release-stable` | tag, when publishing | GitHub release |
 
@@ -141,6 +143,8 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `chat.peoples.app` |
 | `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `chat.peoples.app` |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `upload-play` | Google Cloud service account key (JSON, plain text) with release access to the app in the Play Console |
 
 `config` also looks at each of them, only for whether it is empty. The release jobs use GitHub's own job token.
 
@@ -150,6 +154,8 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `APPLE_TEAM_ID` | `build-ios-appstore` (and `config`, for both store jobs) | Team ID. Not confidential: every signed app shows it |
 | `APPLE_SIGNING_IDENTITY` | `build-macos-appstore` | Name of the distribution certificate |
 | `APPLE_INSTALLER_IDENTITY` | `build-macos-appstore` | Name of the installer certificate |
+| `PLAY_TRACK` | `upload-play` | Play track: `internal` when unset; `alpha`, `beta` or `production` |
+| `PLAY_RELEASE_STATUS` | `upload-play` | `draft` when unset, as Play requires until the app has passed review; then `completed` |
 
 A store job is skipped, not failed, when one of its secrets or variables is missing. `build-macos-appstore` is also skipped
 while there is no `src-tauri/entitlements.plist`. That file is signing configuration, so it is left for a person to decide:
@@ -164,7 +170,8 @@ are uploaded as artifacts), and Xcode finds the iOS profile through a link in `~
 ## Actions
 
 Pinned to the commits MDK's own CI uses (`.github/workflows/ci.yml` in marmot-protocol/mdk): `actions/checkout` v6,
-`actions/upload-artifact` v7, `actions/download-artifact` v8, `swatinem/rust-cache` v2. The reference's other actions are
+`actions/upload-artifact` v7, `actions/download-artifact` v8, `swatinem/rust-cache` v2. Google Play: `r0adkll/upload-google-play`
+v1.1.5, pinned to its release commit. The reference's other actions are
 replaced by what the runner has or by a script, because no commit for them could be verified here:
 
 | Reference | Here |
@@ -271,6 +278,22 @@ quoting.
 - Java, the NDK and `NDK_HOME` are set up in one step, from `$ANDROID_HOME` instead of `$ANDROID_SDK_ROOT`.
 - `scripts/with-tools.ts` sets `RANLIB_*`, as OpenSSL's build needs.
 - The project is the committed one: the reference deletes and generates it, which would lose our manifest.
+
+### Google Play (`upload-play`, not in the reference)
+
+Added 2026-12-04 at Brian's request. Play signs the app with its own app key (Play App Signing); we sign with an upload key.
+
+1. Make the upload key once, on a trusted computer, and keep it and its passwords outside the repository:
+   `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`.
+2. Set the four `ANDROID_*` secrets (`base64 -i upload.jks | pbcopy` for the keystore). From then on a tag builds a
+   signed AAB and APK.
+3. The first bundle of a new app must be uploaded by hand in the Play Console (Testing > Internal testing): download
+   `android-build` from the tag's run and upload its `.aab`. Play's API takes uploads only after that.
+4. For automatic uploads: a Google Cloud service account with a JSON key, invited in the Play Console (Users and
+   permissions) with release rights for the app; its JSON is `PLAY_SERVICE_ACCOUNT_JSON`.
+
+Each version gets its own `versionCode` from the version number (Tauri: major × 1,000,000 + minor × 1,000 + patch), so
+every release needs a new version, as Play refuses a code twice.
 
 ### `release-dev` and `release-stable`
 

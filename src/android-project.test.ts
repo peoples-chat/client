@@ -46,10 +46,14 @@ describe("identity", () => {
     expect(strings.map((string) => string.textContent)).toEqual([`"${conf.productName}"`, `"${conf.productName}"`]);
   });
 
-  it("has Tauri's version, and signs nothing", () => {
+  it("has Tauri's version, and signs only with a key the release workflow provides", () => {
     expect(gradle).toContain('versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")');
     expect(gradle).toContain('versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()');
-    expect(gradle).not.toMatch(/signingConfig|storeFile|storePassword|keyAlias/);
+    // Every signing value comes from the environment; no key or password is in the project.
+    for (const line of gradle.split("\n").filter((line) => /storeFile|storePassword|keyAlias|keyPassword/.test(line))) {
+      expect(line).toMatch(/System\.getenv\("ANDROID_KEY(STORE)?_\w+"\)|file\(uploadKeystore\)/);
+    }
+    expect(gradle).toContain('System.getenv("ANDROID_KEYSTORE_PATH")');
     expect(tracked.filter((file) => /\.(jks|keystore)$|key(store)?\.properties$|google-services\.json$/.test(file))).toEqual([]);
   });
 
