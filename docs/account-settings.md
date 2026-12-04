@@ -6,8 +6,20 @@ language.
 | File | What it holds |
 | --- | --- |
 | `SettingsHome.tsx`, `pages.ts` | The list of the settings section, and its pages. Another feature adds its page to `pages.ts` |
+| `pageIds.ts` | Where a page's row is: on the home, on the profile (`keys`), or under More settings (`more`) |
+| `MoreSettingsPage.tsx` | More settings: Notifications, Chats and storage, then "Advanced" with Erase last |
 | `Profiles.tsx` | The profile's name and key, the switcher, and "Choose a profile" |
-| `AccountPage.tsx`, `Keys.tsx` | The account page, and reading and exporting keys |
+| `ProfileKeyPage.tsx`, `Keys.tsx` | The profile key page, and reading and exporting keys |
+
+## Where things are (the revised 1.8.1, 1.8.2 and 2.1.1, #1001)
+
+- The home's top row opens the profile; its QR icon opens the code. The profile page ends with Profile key, Sign out and
+  Delete profile.
+- The home's last row, More settings, holds Notifications and Chats and storage, then "Advanced": Relays, Quarantined
+  groups, Developer tools and Erase app data. Diagnostics, which the task also puts there, is not offered (#1021).
+- A page reached from another page is opened with `navigation.select(id, parent)` (or `openSettingsPage`): back leads to the
+  parent, on a phone's stack and in the pane beside the list.
+- On a computer the rail has no settings icon: the avatar opens the settings, and is ringed while they are open.
 | `AppearancePage.tsx`, `density.ts` | Theme, density, language. The chat list and the timeline read `useDensity().metrics` |
 | `exit.ts` | Leaving an account, switching and erasing: longer than the screen that started it |
 | `AccountOverlay.tsx` | What `exit.ts` shows, over every root screen (`Screens.Overlay`) |

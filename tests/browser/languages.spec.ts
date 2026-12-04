@@ -18,7 +18,7 @@ for (const [language, settings, loading, retry] of languages) {
     const openSettings = async (page: Page, search: string, desktop: boolean) => {
       await page.goto(`/${search}`);
       await expect(page.locator("html")).toHaveAttribute("lang", language);
-      await page.getByTestId(desktop ? "rail-settings" : "open-settings").click();
+      await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
       await expect(page.getByRole("heading", { name: settings }).first()).toBeVisible();
     };
 

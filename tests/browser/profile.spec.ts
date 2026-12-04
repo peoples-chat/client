@@ -27,7 +27,7 @@ async function openPerson(page: Page, query = "", person = "1") {
 
 async function openSettings(page: Page, testInfo: TestInfo, query = "") {
   await goto(page, query);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
 }
 
 async function openOwn(page: Page, testInfo: TestInfo, query = "") {

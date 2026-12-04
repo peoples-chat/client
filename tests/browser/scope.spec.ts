@@ -17,7 +17,7 @@ test("a dismissed Add Profile leaves the shown account's chats live", async ({ p
   await page.goto("/");
   await expect(page.getByTestId("chats")).toBeVisible();
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   // The fake has two profiles: Add Profile is in the switcher.
   await page.getByTestId("switch-profile").click();
   await page.getByTestId("switcher-add").click();

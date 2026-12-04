@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Where each settings page is reached from, after the revised m-settings and m-settings-more: the profile row opens the
+// profile, whose "Profile key" row opens the keys; "More settings" holds Notifications, Chats and storage and the
+// advanced pages. Kept apart from the pages themselves, so that a feature can open one without importing them all.
+import type { Navigation } from "../../../app/navigation";
+
+export const profilePageId = "profile";
+export const keysPageId = "keys";
+export const morePageId = "more";
+
+/** The page a page is opened from; one not named here is a row of the settings home. */
+export const pageParents: Readonly<Record<string, string>> = {
+  [keysPageId]: profilePageId,
+  notifications: morePageId,
+  storage: morePageId,
+  relays: morePageId,
+  quarantined: morePageId,
+  developer: morePageId,
+};
+
+export const parentOf = (id: string): string | null => pageParents[id] ?? null;
+
+/** Opens a settings page from anywhere, with back leading to where its row is. */
+export function openSettingsPage(navigation: Navigation, id: string) {
+  navigation.showSection("settings");
+  navigation.select(id, parentOf(id));
+}

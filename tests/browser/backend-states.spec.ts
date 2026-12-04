@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 async function openSettings(page: Page, search: string, desktop: boolean) {
   await page.goto(`/${search}`);
-  await page.getByTestId(desktop ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
 }
 
 test("loading, failed and ready", async ({ page }, testInfo) => {
@@ -24,11 +24,11 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
   await shot("failed");
 
-  // With the keyboard: after the profile in the rail, or the header's back button, come the own code, the profiles, the pages
-  // and then the button.
+  // With the keyboard: after the profile in the rail, or the header's back button, come the profile row, its code, the
+  // profiles, the pages and then the button (the revised m-settings, #1001).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
-  const pages = ["account", "profile", "privacy", "blocked", "devices", "appearance", "folders", "quarantined", "desktop", "storage", "notifications", "relays", "help", "developer"];
-  for (const id of ["open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
+  const pages = ["devices", "appearance", "folders", "privacy", "blocked", "desktop", "help", "more"];
+  for (const id of ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }

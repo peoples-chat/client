@@ -37,6 +37,8 @@ export interface NavigationState {
   items: Readonly<Record<Section, string | null>>;
   /** Whether the details beside it are open. */
   details: Readonly<Record<Section, boolean>>;
+  /** The page an open item was reached from, such as More settings for Notifications; back leads there. */
+  within: Readonly<Record<Section, string | null>>;
   listVisible: boolean;
   activeAccountRef: string | null;
   pendingProfile: string | null;
@@ -48,6 +50,7 @@ export interface NavigationState {
 
 const nothingOpen: NavigationState["items"] = { chats: null, calls: null, settings: null };
 const noDetails: NavigationState["details"] = { chats: false, calls: false, settings: false };
+const notWithin: NavigationState["within"] = nothingOpen;
 
 export type Level = "list" | "pane" | "details";
 
@@ -59,7 +62,9 @@ export function levelOf({ section, items, details }: NavigationState): Level {
 
 /** How many screens of a phone's stack lie below this one. Settings are opened from a root list. */
 export function depthOf(state: NavigationState): number {
-  return (state.section === "settings" ? 1 : 0) + { list: 0, pane: 1, details: 2 }[levelOf(state)];
+  const level = levelOf(state);
+  const inner = level !== "list" && state.within[state.section] !== null ? 1 : 0;
+  return (state.section === "settings" ? 1 : 0) + { list: 0, pane: 1, details: 2 }[level] + inner;
 }
 
 export function createNavigation() {
@@ -67,6 +72,7 @@ export function createNavigation() {
     section: "chats",
     items: nothingOpen,
     details: noDetails,
+    within: notWithin,
     listVisible: true,
     activeAccountRef: null,
     pendingProfile: null,
@@ -84,11 +90,12 @@ export function createNavigation() {
     for (const listener of [...listeners]) listener();
   }
 
-  function opened(section: Section, id: string | null): Partial<NavigationState> {
+  function opened(section: Section, id: string | null, within: string | null = null): Partial<NavigationState> {
     return {
       items: { ...state.items, [section]: id },
       // Choosing lands on the thing itself, also when it was open with its details.
       details: { ...state.details, [section]: false },
+      within: { ...state.within, [section]: id === null ? null : within },
       messageTarget: null,
     };
   }
@@ -109,9 +116,9 @@ export function createNavigation() {
       set({ section, listVisible: state.listVisible || section === "settings" });
     },
 
-    /** Opens something in the current section. */
-    select(id: string) {
-      set(opened(state.section, id));
+    /** Opens something in the current section; `within` is the page it was reached from, where back leads. */
+    select(id: string, within: string | null = null) {
+      set(opened(state.section, id, within));
     },
 
     setDetails(shown: boolean) {
@@ -122,7 +129,7 @@ export function createNavigation() {
     back(): boolean {
       const level = levelOf(state);
       if (level === "details") set({ details: { ...state.details, [state.section]: false } });
-      else if (level === "pane") set(opened(state.section, null));
+      else if (level === "pane") set(opened(state.section, state.within[state.section]));
       else if (state.section === "settings") set({ section: root });
       else return false;
       return true;
@@ -131,7 +138,7 @@ export function createNavigation() {
     /** The account left the chat, so it is not open any more, whatever section the user is in now. */
     closeChat(groupIdHex: string, accountRef: string | null) {
       if (state.items.chats !== groupIdHex || state.activeAccountRef !== accountRef) return;
-      set({ items: { ...state.items, chats: null }, details: { ...state.details, chats: false }, messageTarget: null });
+      set(opened("chats", null));
     },
 
     toggleList() {
@@ -177,13 +184,20 @@ export function createNavigation() {
     /** Nothing of one account stays open in another. */
     accountChanged(activeAccountRef: string | null) {
       if (activeAccountRef === state.activeAccountRef) return;
-      set({ activeAccountRef, items: nothingOpen, details: noDetails, messageTarget: null });
+      set({ activeAccountRef, items: nothingOpen, details: noDetails, within: notWithin, messageTarget: null });
     },
 
     /** The main screens are gone. They start afresh when they come back. */
     reset() {
       root = "chats";
-      set({ section: "chats", items: nothingOpen, details: noDetails, listVisible: true, messageTarget: null });
+      set({
+        section: "chats",
+        items: nothingOpen,
+        details: noDetails,
+        within: notWithin,
+        listVisible: true,
+        messageTarget: null,
+      });
     },
 
     beginViewingChat(groupIdHex: string): VisibleChat | null {

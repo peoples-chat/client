@@ -504,7 +504,7 @@ test("pictures of chats and profiles", async ({ page }, testInfo) => {
   await shot944("header-group");
   if (!isDesktop(testInfo)) await page.getByTestId("back").click();
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await drawn(page.getByTestId("account-summary").first());
   await fits(page);
   await shot944("settings");

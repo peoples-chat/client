@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The pages of the settings, in the order of m-settings. A feature adds its own here; a row without a page is not shown.
+// The pages of the settings, in the order of the revised m-settings and m-settings-more. A feature adds its own here; a
+// row without a page is not shown. Where each page's row is: `pageIds.ts`.
 import type { ComponentType } from "react";
 import type { MessageKey } from "../../../i18n";
 import type { IconName } from "../../../ui";
@@ -10,14 +11,22 @@ import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
 import { DesktopPage } from "../../desktop/DesktopPage";
 import { FoldersPage, foldersPageId } from "../../chats/folders";
-import { systemSettingsPages } from "../system/pages";
-import { AccountPage } from "./AccountPage";
+import { HelpPage } from "../about/HelpPage";
+import { DeveloperPage } from "../system/DeveloperPage";
+import { NotificationsPage } from "../system/NotificationsPage";
+import { RelaysPage } from "../system/RelaysPage";
+import { StoragePage } from "../system/StoragePage";
 import { AppearancePage } from "./AppearancePage";
+import { MoreSettingsPage } from "./MoreSettingsPage";
+import { keysPageId, morePageId, parentOf, profilePageId } from "./pageIds";
+import { ProfileKeyPage } from "./ProfileKeyPage";
 
 export interface SettingsPage {
   id: string;
   icon: IconName;
   label: MessageKey;
+  /** The line under its row. */
+  subtitle?: MessageKey;
   Page: ComponentType;
   /** Only on a phone. */
   phone?: boolean;
@@ -25,17 +34,57 @@ export interface SettingsPage {
   desktop?: boolean;
   /** No hairline under its header on a phone, as m-profile. */
   undivided?: boolean;
+  /** Its row is under More settings' "Advanced" (m-settings-more). */
+  advanced?: boolean;
 }
 
 export const settingsPages: SettingsPage[] = [
-  { id: "account", icon: "user", label: "accountSettings.account", Page: AccountPage },
-  { id: "profile", icon: "pencil", label: "profile.own", Page: OwnProfilePage, undivided: true },
-  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage },
-  { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
+  // Opened by the profile row at the top of the home, not by a row of its own (m-settings).
+  { id: profilePageId, icon: "user", label: "profile.own", Page: OwnProfilePage, undivided: true },
+  { id: keysPageId, icon: "key", label: "accountSettings.profile-key", Page: ProfileKeyPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
-  { id: "quarantined", icon: "shield", label: "groupLifecycle.quarantined", Page: QuarantinedGroupsPage },
+  { id: "privacy", icon: "lock", label: "lock.privacy", Page: PrivacyPage },
+  { id: "blocked", icon: "block", label: "safety.blocked", Page: BlockedUsersPage },
   { id: "desktop", icon: "window", label: "desktop.page", Page: DesktopPage, desktop: true },
-  ...systemSettingsPages,
+  { id: "help", icon: "help", label: "help.title", Page: HelpPage },
+  {
+    id: morePageId,
+    icon: "sliders",
+    label: "accountSettings.more",
+    subtitle: "accountSettings.more-hint",
+    Page: MoreSettingsPage,
+  },
+  // More settings (m-settings-more). White Noise's order is SettingsView.swift's: Notifications, Data Usage, Manage
+  // Storage, Relays, and Developer Tools last. Its "Diagnostics & Improvements" is not offered (#1021).
+  { id: "notifications", icon: "bell", label: "systemSettings.notifications", Page: NotificationsPage },
+  { id: "storage", icon: "message", label: "systemSettings.storage", Page: StoragePage },
+  {
+    id: "relays",
+    icon: "globe",
+    label: "systemSettings.relays",
+    subtitle: "systemSettings.relays-hint",
+    Page: RelaysPage,
+    advanced: true,
+  },
+  {
+    id: "quarantined",
+    icon: "shield",
+    label: "groupLifecycle.quarantined",
+    Page: QuarantinedGroupsPage,
+    advanced: true,
+  },
+  { id: "developer", icon: "code", label: "systemSettings.developer", Page: DeveloperPage, advanced: true },
 ];
+
+/** Whether the page can be shown on this kind of device. */
+export const fitsDevice = (page: SettingsPage, phone: boolean) => (!page.phone || phone) && (!page.desktop || !phone);
+
+/** The rows of the settings home, below the profile row. */
+export const homePages = (phone: boolean) =>
+  settingsPages.filter((page) => page.id !== profilePageId && parentOf(page.id) === null && fitsDevice(page, phone));
+
+/** The rows of a page that opens other pages. */
+export const pagesWithin = (parent: string, phone: boolean) =>
+  settingsPages.filter((page) => parentOf(page.id) === parent && fitsDevice(page, phone));

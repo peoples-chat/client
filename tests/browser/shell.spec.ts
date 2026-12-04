@@ -47,7 +47,7 @@ test("shell", async ({ page }, testInfo) => {
   await shot(page, "calls-empty", testInfo);
 
   // The fake back end answers.
-  await page.getByTestId(desktop ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
   await expect(page.getByTestId("version")).toHaveText("Version 0.1.0, MDK 0.19.0");
   await shot(page, "settings", testInfo);
   expect(errors).toEqual([]);
@@ -82,7 +82,7 @@ test("starting, failed, retrying and started", async ({ page }, testInfo) => {
 });
 
 test("settings loading and failed", async ({ page }, testInfo) => {
-  const settings = isDesktop(testInfo) ? "rail-settings" : "open-settings";
+  const settings = isDesktop(testInfo) ? "rail-profile" : "open-settings";
   await page.goto("/?hold=appInfo");
   await page.getByTestId(settings).click();
   await expect(page.getByTestId("version-loading")).toBeVisible();
@@ -218,7 +218,7 @@ test("the list can be made narrower, down to the avatars", async ({ page }, test
   await page.reload();
   await expect(list).toBeVisible();
   await expect.poll(width).toBe(84);
-  await page.getByTestId("rail-settings").click();
+  await page.getByTestId("rail-profile").click();
   await expect.poll(width).toBe(250);
   await page.getByTestId("rail-chats").click();
   await expect.poll(width).toBe(84);

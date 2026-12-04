@@ -281,7 +281,7 @@ describe("the Desktop settings", () => {
     cleanup();
     const phone = open({}, fakePhone());
     await screen.findByTestId("shell");
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     expect(await screen.findByTestId("settings-home")).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(screen.queryByTestId("settings-desktop")).toBeNull();

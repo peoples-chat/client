@@ -36,10 +36,14 @@ const toast = (page: Page) => page.getByTestId("toast");
 
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(`/tests/browser/system-settings/index.html?${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  // These pages are under More settings (m-settings-more).
+  if (underMore.has(id)) await page.getByTestId("settings-more").click();
   await page.getByTestId(`settings-${id}`).click();
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
+
+const underMore = new Set(["notifications", "storage", "relays", "quarantined", "diagnostics", "developer"]);
 
 test.describe("relays", () => {
   test("both lists, adding, a refused address, and the last relay", async ({ page }, testInfo) => {

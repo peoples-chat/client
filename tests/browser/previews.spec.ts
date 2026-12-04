@@ -104,7 +104,7 @@ test("a card opens from the keyboard after the same question as a link", async (
 
 test("the switch is on the privacy page, off at first, on every device", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-privacy").click();
   const toggle = page.getByTestId("link-previews");
   await expect(toggle).toBeEnabled();

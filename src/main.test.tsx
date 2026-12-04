@@ -47,7 +47,7 @@ async function createProfile(name: string) {
 }
 
 async function signOut() {
-  await press("rail-settings");
+  await press("rail-profile");
   await press("sign-out");
   await press("leave-confirm");
 }
@@ -151,7 +151,7 @@ describe("the app as it starts", () => {
       appInfo: async () => ({ version: "1.2.3", mdkVersion: "4.5.6", mdkCommit: "abc" }),
     });
     await start();
-    await press("rail-settings");
+    await press("rail-profile");
     expect((await shown("version")).textContent).toContain("1.2.3");
     expect(within(await shown("settings-home")).getByText("Ava Lind")).toBeTruthy();
     await press("switch-profile");
@@ -162,7 +162,7 @@ describe("the app as it starts", () => {
   it("adds a profile beside the one there is, and opens its chats", async () => {
     backend.setAccounts([fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Ava Lind")]);
     await start();
-    await press("rail-settings");
+    await press("rail-profile");
     await press("add-profile");
     await shown("add-profile-sheet");
     await shown("sign-in");
@@ -206,7 +206,7 @@ describe("the app as it starts", () => {
     const shownAccount = [localStorage.getItem("marmot.activeAccountRef")];
     const lastActivated = () => backend.calls("activateAccountScope").at(-1);
 
-    await press("rail-settings");
+    await press("rail-profile");
     await press("add-profile");
     const sheet = await shown("add-profile-sheet");
     fireEvent.click(within(sheet).getByTestId("sign-in"));

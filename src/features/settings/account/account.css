@@ -108,6 +108,19 @@
   white-space: nowrap;
 }
 
+/* m-settings-more: the line under "Advanced". */
+.settings-section-hint {
+  padding-bottom: 6px;
+}
+
+/* Beside the list, a page reached from another page: back, then its title. */
+.settings-pane-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 8px 0;
+}
+
 .settings-hint {
   padding: 4px var(--gutter-row);
   color: var(--color-text-muted);
@@ -375,10 +388,23 @@
     padding-inline: 12px;
   }
 
-  .settings-pane-body > .settings-pane-title {
+  .settings-pane-body > .settings-pane-title,
+  .settings-pane-heading > .settings-pane-title {
     padding: 22px 20px 6px;
     font-size: var(--text-title-pane);
     font-weight: 700;
+  }
+
+  .settings-pane-heading > .settings-pane-title {
+    padding: 0;
+  }
+
+  /* d-settings: the profile row is chosen as the pages are. */
+  .settings-profile-row[data-selected] {
+    margin-inline: 8px;
+    padding-inline: 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-primary-soft);
   }
 
   .profile-selection {

@@ -49,9 +49,9 @@ test("from the welcome to the chats, and back by signing out", async ({ page }, 
   await fits(page);
   await shot(page, "chats-new-profile", testInfo);
 
-  await page.getByTestId(desktop ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(desktop ? "rail-profile" : "open-settings").click();
   await expect(page.getByTestId("settings-home").getByText("Nora Vind")).toBeVisible();
-  await page.getByTestId("settings-account").click();
+  await page.getByTestId("settings-profile").click();
   await shot(page, "account", testInfo);
   await page.getByTestId("sign-out").click();
   await page.getByTestId("leave-confirm").click();

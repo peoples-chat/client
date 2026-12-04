@@ -66,7 +66,7 @@ async function openPerson(reference: string, ...options: Parameters<typeof show>
 
 async function openOwn(...options: Parameters<typeof show>) {
   show(...options);
-  await press("rail-settings");
+  await press("rail-profile");
   await press("settings-profile");
 }
 
@@ -307,7 +307,7 @@ describe("a nickname", () => {
     const key = "contacts.nicknamesByContactKey";
     localStorage.setItem(key, JSON.stringify({ [`${self.accountIdHex}:${cleo.accountIdHex}`]: "Captain" }));
     show({}, { own: [self, bo] });
-    await press("rail-settings");
+    await press("rail-profile");
     await press("delete-profile");
     await type("confirm-name", "Emil Dahl");
     await press("leave-confirm");
@@ -851,7 +851,7 @@ describe("the own code and link", () => {
 
   it("open from the settings, and from New chat", async () => {
     show();
-    await press("rail-settings");
+    await press("rail-profile");
     await press("open-share");
     await shown("share-profile");
     fireEvent.keyDown(document, { key: "Escape" });

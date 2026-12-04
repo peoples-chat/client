@@ -9,13 +9,19 @@ const shot = (page: Page, name: string, { project }: TestInfo) =>
 
 async function openSettings(page: Page, testInfo: TestInfo, search = "") {
   await page.goto(`/tests/browser/settings/index.html?accounts=2${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
-  await expect(page.getByTestId("settings-account")).toBeVisible();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await expect(page.getByTestId("settings-appearance")).toBeVisible();
 }
 
+/** The pages whose rows are under More settings (m-settings-more). */
+const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
+
+/** A page of the settings; `keys` is the profile's "Profile key" (the revised m-profile). */
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await openSettings(page, testInfo, search);
-  await page.getByTestId(`settings-${id}`).click();
+  if (underMore.has(id)) await page.getByTestId("settings-more").click();
+  await page.getByTestId(`settings-${id === "keys" ? "profile" : id}`).click();
+  if (id === "keys") await page.getByTestId("profile-key").click();
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
 
@@ -44,15 +50,15 @@ test("the home: the phone's page header, the computer's smaller profile block, t
     expect(await border(page, ".list-header")).toBe("0px");
   }
   // Every row has its 22 px icon.
-  for (const id of ["account", "devices", "storage", "notifications", "relays", "developer"]) {
+  for (const id of ["devices", "appearance", "privacy", "help", "more"]) {
     await expect(page.getByTestId(`settings-${id}`).locator(".ui-row-icon svg")).toHaveAttribute("width", "22");
   }
   await shot(page, "settings-home", testInfo);
 });
 
-test("the account page shows the profile block once", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "account");
-  await expect(page.getByTestId("page-account").getByTestId("account-summary")).toHaveCount(isDesktop(testInfo) ? 0 : 1);
+test("the profile key page has no profile block of its own: it is opened from the profile", async ({ page }, testInfo) => {
+  await openPage(page, testInfo, "keys");
+  await expect(page.getByTestId("page-keys").getByTestId("account-summary")).toHaveCount(0);
   await shot(page, "settings-account", testInfo);
 });
 
@@ -85,7 +91,7 @@ test("a page inside a page: its title is the page's heading, its sections below 
 });
 
 test("the kinds of key copy are m-key-export's rows: an icon tile and a tick", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "account");
+  await openPage(page, testInfo, "keys");
   // Opened by the keyboard: the dialog has no ring of its own.
   await page.getByTestId("export-key").focus();
   await page.keyboard.press("Enter");
@@ -108,11 +114,22 @@ test("the kinds of key copy are m-key-export's rows: an icon tile and a tick", a
   await expect(kinds.nth(1).locator(".ui-checkbox svg")).toHaveCount(1);
 });
 
-test("the rail's own avatar opens the profile page, Settings the settings", async ({ page }, testInfo) => {
+test("the rail's own avatar is the only way to the profile and settings, ringed while they are open", async ({ page }, testInfo) => {
   test.skip(!isDesktop(testInfo), "the rail is a computer's");
   await page.goto("/tests/browser/settings/index.html?accounts=2");
-  await page.getByTestId("rail-profile").click();
+  // The revised d-chats: Chats, Calls, and the avatar; no settings icon.
+  await expect(page.getByTestId("rail").getByRole("button")).toHaveCount(3);
+  await expect(page.getByTestId("rail-settings")).toHaveCount(0);
+  const avatar = page.getByTestId("rail-profile");
+  await expect(avatar).toHaveAccessibleName(/^Settings and profile/);
+  await expect(avatar).not.toHaveAttribute("aria-current");
+  await expect(avatar).toHaveCSS("box-shadow", "none");
+  await avatar.click();
   await expect(page.getByTestId("page-profile")).toBeVisible();
-  await expect(page.getByTestId("settings-profile")).toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("settings-profile")).toHaveAttribute("aria-current", "page");
+  await expect(avatar).toHaveAttribute("aria-current", "page");
+  await expect(avatar).not.toHaveCSS("box-shadow", "none");
   await shot(page, "rail-profile", testInfo);
+  await page.getByTestId("rail-chats").click();
+  await expect(avatar).not.toHaveAttribute("aria-current");
 });

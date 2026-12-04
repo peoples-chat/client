@@ -12,7 +12,7 @@ async function fits(page: Page) {
 
 async function openDesktopPage(page: Page, testInfo: TestInfo) {
   await page.goto("/tests/browser/settings/index.html?accounts=2");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-desktop").click();
   await expect(page.getByTestId("desktop-settings")).toBeVisible();
   await expect(page.getByTestId("close-to-tray")).toBeEnabled();

@@ -214,7 +214,7 @@ test.describe("in the app", () => {
 
   test("layers over layers close one at a time, the top one first", async ({ page }, testInfo) => {
     await start(page);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
     const settingsDepth = isDesktop(testInfo) ? 0 : 1;
     await expect.poll(() => depth(page)).toBe(settingsDepth);
     // The fake has two profiles: Add Profile is in the switcher.

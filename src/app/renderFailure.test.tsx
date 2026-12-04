@@ -121,7 +121,7 @@ describe("a pane that throws while rendering", () => {
     expect(screen.getByRole("heading", { name: "Jonas" })).toBeTruthy();
     press("Astrid");
     expect(screen.getByTestId("pane-failed")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("rail-settings"));
+    fireEvent.click(screen.getByTestId("rail-profile"));
     expect(screen.queryByTestId("pane-failed")).toBeNull();
     expect(screen.getByTestId("shell").dataset.section).toBe("settings");
   });

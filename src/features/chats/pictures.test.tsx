@@ -171,7 +171,7 @@ describe("the own avatar", () => {
     const mark = await screen.findByTestId("rail-profile-unread");
     expect(mark.textContent).toBe("3");
     expect(screen.getByTestId("rail-profile").getAttribute("aria-label")).toBe(
-      "Your profile. 3 unread messages in your other profiles",
+      "Settings and profile. 3 unread messages in your other profiles",
     );
   });
 
@@ -179,7 +179,7 @@ describe("the own avatar", () => {
     show(designChats(), { before: (fake) => fake.setAccountUnread(me.accountIdHex, 9) });
     await row(1);
     expect(screen.queryByTestId("rail-profile-unread")).toBeNull();
-    expect(screen.getByTestId("rail-profile").getAttribute("aria-label")).toBe("Your profile");
+    expect(screen.getByTestId("rail-profile").getAttribute("aria-label")).toBe("Settings and profile");
   });
 });
 
@@ -235,7 +235,7 @@ describe("the rows of the profiles", () => {
       },
     });
     const scopeId = await scope();
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     await waitFor(() =>
       expect(picture(screen.getAllByTestId("account-summary")[0] as HTMLElement)).toBe(profilePictureSrc(backend, scopeId, ownPicture)),
     );

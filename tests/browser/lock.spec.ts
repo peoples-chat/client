@@ -35,7 +35,7 @@ const showsApp = (page: Page) =>
 
 async function openPrivacy(page: Page, testInfo: TestInfo, query = "") {
   await goto(page, query);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-privacy").click();
   await expect(page.getByTestId("page-privacy")).toBeVisible();
 }

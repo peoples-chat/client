@@ -144,9 +144,10 @@ test("sign-in: loading, the connection code, a browser check and failures", asyn
 
 async function openAccount(page: Page, testInfo: TestInfo, search: string) {
   await page.goto(`/tests/browser/settings/index.html${search}`);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
-  await page.getByTestId("settings-account").click();
-  await expect(page.getByTestId("page-account")).toBeVisible();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await page.getByTestId("settings-profile").click();
+  await page.getByTestId("profile-key").click();
+  await expect(page.getByTestId("page-keys")).toBeVisible();
 }
 
 test("account: the signer's status and what each state offers", async ({ page }, testInfo) => {

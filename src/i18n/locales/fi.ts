@@ -5,6 +5,7 @@ import type { Translation } from "../translate";
 
 export const fi: Translation = {
   "accountSettings.appearance": "Ulkoasu",
+  "accountSettings.advanced": "Lisäasetukset",
   "accountSettings.unnamed": "Profiili",
   "accountSettings.add-profile": "Lisää profiili",
   "accountSettings.switch-profile": "Vaihda profiilia",

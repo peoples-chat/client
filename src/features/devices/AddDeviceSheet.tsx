@@ -5,6 +5,7 @@
 import { useApp } from "../../app/context";
 import { useT } from "../../i18n";
 import { Button, Sheet, Spinner } from "../../ui";
+import { keysPageId, openSettingsPage } from "../settings/account/pageIds";
 import { StatusHeader, Steps } from "./LinkParts";
 import { useDeviceLinks } from "./useDeviceLinks";
 
@@ -24,8 +25,7 @@ export function AddDeviceSheet() {
           data-testid="show-keys"
           onClick={() => {
             links.sheetDismissed();
-            navigation.showSection("settings");
-            navigation.select("account");
+            openSettingsPage(navigation, keysPageId);
           }}
         >
           {t("devices.show-keys")}

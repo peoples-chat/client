@@ -34,7 +34,9 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
       </BackendProvider>
     </StrictMode>,
   );
-  fireEvent.click(await screen.findByTestId("rail-settings"));
+  fireEvent.click(await screen.findByTestId("rail-profile"));
+  // Every page here is under More settings (m-settings-more).
+  fireEvent.click(await screen.findByTestId("settings-more"));
   fireEvent.click(await screen.findByTestId(`settings-${page}`));
   return backend;
 }
@@ -375,7 +377,10 @@ describe("diagnostics", () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByTestId("diagnostics-prompt")).toBeNull();
 
-      fireEvent.click(await screen.findByTestId(width === 390 ? "open-settings" : "rail-settings"));
+      fireEvent.click(await screen.findByTestId(width === 390 ? "open-settings" : "rail-profile"));
+      expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
+      // Nor under More settings, where the advanced pages are (#1001).
+      fireEvent.click(await screen.findByTestId("settings-more"));
       await screen.findByTestId("settings-developer");
       expect(screen.queryByTestId("settings-diagnostics")).toBeNull();
       expect(screen.queryByText(/Diagnostics & improvements/i)).toBeNull();

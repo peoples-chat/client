@@ -125,7 +125,7 @@ describe("the lock screen", () => {
 describe("the settings", () => {
   async function openPrivacy(phone: ReturnType<typeof fakePhone>) {
     const kit = open(phone);
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     await screen.findByTestId("app-lock");
     return kit;
@@ -135,7 +135,7 @@ describe("the settings", () => {
 
   it("are not there on a computer, where the page has link previews only", async () => {
     open(null);
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
     expect(await screen.findByTestId("link-previews")).toBeTruthy();
     expect(screen.queryByTestId("app-lock")).toBeNull();
@@ -372,7 +372,7 @@ describe("the scanner", () => {
   it("is beside the own code too", async () => {
     camera(() => new Promise(() => {}));
     open(fakePhone());
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("open-share"));
     fireEvent.click(await screen.findByTestId("scan-code"));
     expect(await screen.findByTestId("scanner")).toBeTruthy();

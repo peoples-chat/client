@@ -75,7 +75,7 @@ async function openLink(page: Page, testInfo: TestInfo) {
 async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
   await page.goto(oldDevice(testInfo));
   await holdOtherDevice(page);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-devices").click();
   await page.getByTestId("add-device").click();
   const sheet = page.getByTestId("code-link-sheet");

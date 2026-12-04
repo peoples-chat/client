@@ -15,14 +15,14 @@ test("language and theme are this app's own: the other app stays as it was, and 
     await alice.page.getByTestId("languages").getByRole("radio", { name: "Deutsch" }).click();
     await expect(alice.page.locator("html")).toHaveAttribute("lang", "de");
     await alice.page.keyboard.press("Escape");
-    await expect(alice.page.getByTestId("rail-settings")).toHaveAccessibleName("Einstellungen");
+    await expect(alice.page.getByTestId("list").getByRole("heading", { level: 1 })).toHaveText("Einstellungen");
     await alice.shot("settings-1-german-dark");
   });
 
   await test.step("Bob's app is still English and light, and they still talk", async () => {
     await expect(bob.page.locator("html")).toHaveAttribute("lang", "en");
     await expect(bob.page.locator("html")).not.toHaveAttribute("data-theme", "dark");
-    await expect(bob.page.getByTestId("rail-settings")).toHaveAccessibleName("Settings");
+    await expect(bob.page.getByTestId("rail-profile")).toHaveAccessibleName(/^Settings and profile/);
     await openChats(alice);
     await send(alice, "Guten Tag");
     await sees(bob, "Guten Tag");
@@ -40,7 +40,7 @@ test("deleting a profile leaves its chats: the other person sees that, and canno
   const npub = await ownNpub(alice);
 
   await test.step("Alice deletes her profile, after typing its name", async () => {
-    await openSettings(alice, "account");
+    await openSettings(alice, "profile");
     await alice.page.getByTestId("delete-profile").click();
     const sheet = alice.page.getByTestId("leave-sheet");
     await expect(sheet.getByTestId("leave-confirm")).toBeDisabled();

@@ -57,7 +57,7 @@ async function openHelp() {
       </BackendProvider>
     </StrictMode>,
   );
-  fireEvent.click(await screen.findByTestId("rail-settings"));
+  fireEvent.click(await screen.findByTestId("rail-profile"));
   fireEvent.click(await screen.findByTestId("settings-help"));
   await screen.findByTestId("help");
   return backend;
@@ -76,12 +76,12 @@ afterEach(() => {
 });
 
 describe("the settings", () => {
-  it("have a Help row before Developer Tools, as White Noise's support row is", async () => {
+  it("have a Help row before More settings, which holds Developer Tools, as the revised m-settings draws it", async () => {
     await openHelp();
     const rows = [...screen.getByTestId("settings-home").querySelectorAll("[data-testid^='settings-']")].map((row) =>
       row.getAttribute("data-testid"),
     );
-    expect(rows.slice(-2)).toEqual(["settings-help", "settings-developer"]);
+    expect(rows.slice(-2)).toEqual(["settings-help", "settings-more"]);
     expect(screen.getByTestId("settings-help")).toHaveTextContent("Help");
   });
 

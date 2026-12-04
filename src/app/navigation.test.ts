@@ -23,6 +23,29 @@ describe("the stack", () => {
     expect(navigation.back()).toBe(false);
   });
 
+  it("goes back from a page opened within another page to that page, then to the list (#1001)", () => {
+    navigation.showSection("settings");
+    navigation.select("more");
+    navigation.select("notifications", "more");
+    expect(depthOf(navigation.state())).toBe(3);
+    expect(navigation.state().within.settings).toBe("more");
+    navigation.back();
+    expect([navigation.state().items.settings, navigation.state().within.settings]).toEqual(["more", null]);
+    expect(depthOf(navigation.state())).toBe(2);
+    navigation.back();
+    expect(navigation.state().items.settings).toBeNull();
+  });
+
+  it("forgets where a page was opened from when another is chosen, or the account changes", () => {
+    navigation.showSection("settings");
+    navigation.select("keys", "profile");
+    navigation.select("appearance");
+    expect(navigation.state().within.settings).toBeNull();
+    navigation.select("keys", "profile");
+    navigation.accountChanged("account-b");
+    expect(navigation.state().within.settings).toBeNull();
+  });
+
   it("lands on the chat that was chosen, also again, without its details", () => {
     navigation.select("a");
     navigation.setDetails(true);

@@ -286,7 +286,7 @@ describe("the shell on a desktop", () => {
     expect(screen.queryByText("New chat")).toBeNull();
     expect(screen.getByRole("heading", { name: "Chats" })).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId("rail-settings"));
+    fireEvent.click(screen.getByTestId("rail-profile"));
     expect(list.style.flexBasis).toBe("250px");
     expect(handle.getAttribute("aria-valuemin")).toBe("250");
     expect(localStorage.getItem("layout.chatListWidth")).toBe("84");
@@ -296,7 +296,7 @@ describe("the shell on a desktop", () => {
     act(() => app.navigation.toggleList());
     expect(screen.getByTestId("list").hidden).toBe(true);
     expect(screen.queryByTestId("list-resizer")).toBeNull();
-    fireEvent.click(screen.getByTestId("rail-settings"));
+    fireEvent.click(screen.getByTestId("rail-profile"));
     expect(screen.getByTestId("list").hidden).toBe(false);
   });
 
@@ -390,7 +390,7 @@ describe("what is asked for", () => {
 describe("the version in the settings", () => {
   it("is what the back end reports", async () => {
     showOwn(createFakeBackend({ appInfo: async () => ({ version: "1.2.3", mdkVersion: "4.5.6", mdkCommit: "abc" }) }));
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     expect((await screen.findByTestId("version")).textContent).toBe("Version 1.2.3, MDK 4.5.6");
   });
 
@@ -399,7 +399,7 @@ describe("the version in the settings", () => {
     const gate = backend.hold("appInfo");
     backend.refuse("appInfo", 2);
     showOwn(backend);
-    fireEvent.click(await screen.findByTestId("rail-settings"));
+    fireEvent.click(await screen.findByTestId("rail-profile"));
     expect(screen.getByTestId("version-loading").textContent).toBe("Loading…");
     gate.release();
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Please try again.");

@@ -164,7 +164,7 @@ test("an empty folder kept on the list says so", async ({ page }, testInfo) => {
 test("the page loading and failed", async ({ page }, testInfo) => {
   for (const [name, query] of [["loading", "hold=activateAccountScope"], ["failed", "refuse=activateAccountScope"]] as const) {
     await open(page, query);
-    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
     await page.getByTestId("settings-folders").click();
     await expect(page.getByTestId("page-folders").getByTestId(name === "loading" ? "loading-state" : "error-state")).toBeVisible();
     await shot(page, `folders-${name}`, testInfo);

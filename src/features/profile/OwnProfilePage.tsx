@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ProfileEditView.swift, ProfileEditForm.swift and
 // Components/WNProfileFormSections.swift; the camera button on the shown profile after whitenoise-android's
-// ui/profile/ProfileEditScreen.kt (ProfileHeroHeader, onEditPicture). Layout: m-profile
+// ui/profile/ProfileEditScreen.kt (ProfileHeroHeader, onEditPicture); the account's rows from
+// Settings/SettingsView.swift. Layout: m-profile, as revised
 // The own profile among the settings: shown, and edited on request.
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { useApp } from "../../app/context";
 import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
-import { Button, ConfirmDialog, ErrorState, LoadingState, TextField } from "../../ui";
+import { Button, ConfirmDialog, ErrorState, ListRow, LoadingState, TextField } from "../../ui";
+import { useAccountExit } from "../settings/account/exit";
+import { keysPageId, profilePageId } from "../settings/account/pageIds";
 import { useChatScope } from "../chats/useChats";
 import "../onboarding/onboarding.css";
 import { PrivacyNote } from "../onboarding/PrivacyNote";
@@ -40,12 +44,20 @@ function OwnProfile({ account }: { account: AccountItem }) {
   useEffect(() => {
     if (editor.editing) wasEdited.current = true;
   }, [editor.editing]);
-  if (editor.phase === "loading") return <LoadingState />;
-  if (editor.phase === "failed") return <ErrorState title={t("profile.load-failed")} onRetry={editor.reload} />;
-  return editor.editing ? (
-    <EditedProfile account={account} editor={editor} />
-  ) : (
-    <ShownProfile account={account} editor={editor} wasEdited={wasEdited} />
+  return (
+    <>
+      {editor.phase === "loading" ? (
+        <LoadingState />
+      ) : editor.phase === "failed" ? (
+        <ErrorState title={t("profile.load-failed")} onRetry={editor.reload} />
+      ) : editor.editing ? (
+        <EditedProfile account={account} editor={editor} />
+      ) : (
+        <ShownProfile account={account} editor={editor} wasEdited={wasEdited} />
+      )}
+      {/* The account's rows do not wait for its profile, so it can be signed out of when the profile cannot be read. */}
+      {!editor.editing && <AccountRows account={account} />}
+    </>
   );
 }
 
@@ -107,6 +119,45 @@ function ShownProfile({ account, editor, wasEdited }: ProfileProps & { wasEdited
       </Button>
       {account.npub && <CodeAndLink npub={account.npub} onOpen={() => setSharing(true)} />}
       {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
+    </div>
+  );
+}
+
+/**
+ * The revised m-profile: the profile's own rows under the code card, which White Noise has on its settings home
+ * (SettingsView.swift: Profile Keys, Delete Profile, Sign Out).
+ */
+function AccountRows({ account }: { account: AccountItem }) {
+  const t = useT();
+  const { navigation } = useApp();
+  const { exit, state: exiting } = useAccountExit();
+  return (
+    <div className="own-profile-rows" data-testid="profile-account-rows">
+      <ListRow
+        icon="key"
+        label={t("accountSettings.profile-key")}
+        // Said only of a key this device holds: a signer app holds the other kind.
+        subtitle={account.localSigning ? t("accountSettings.profile-key-hint") : undefined}
+        chevron
+        data-testid="profile-key"
+        onClick={() => navigation.select(keysPageId, profilePageId)}
+      />
+      <ListRow
+        icon="arrow-up-right"
+        label={t("accountSettings.sign-out")}
+        disabled={exiting.busy}
+        data-testid="sign-out"
+        onClick={() => exit.ask("signOut", account)}
+      />
+      <ListRow
+        icon="trash"
+        danger
+        label={t("accountSettings.delete-profile")}
+        subtitle={t("accountSettings.delete-profile-hint")}
+        disabled={exiting.busy}
+        data-testid="delete-profile"
+        onClick={() => exit.ask("deleteProfile", account)}
+      />
     </div>
   );
 }

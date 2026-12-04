@@ -40,7 +40,7 @@ async function openScanner(page: Page, testInfo: TestInfo, query = "") {
   await page.goto(`/tests/browser/lock/index.html?${query}`);
   if (isDesktop(testInfo)) {
     // A tablet: beside the own code.
-    await page.getByTestId("rail-settings").click();
+    await page.getByTestId("rail-profile").click();
     await page.getByTestId("open-share").click();
     await page.getByTestId("scan-code").click();
   } else {

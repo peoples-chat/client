@@ -5,6 +5,7 @@ import type { Translation } from "../translate";
 
 export const tr: Translation = {
   "accountSettings.appearance": "Görünüm",
+  "accountSettings.advanced": "Gelişmiş",
   "accountSettings.unnamed": "Profil",
   "accountSettings.add-profile": "Profil ekle",
   "accountSettings.switch-profile": "Profil değiştir",

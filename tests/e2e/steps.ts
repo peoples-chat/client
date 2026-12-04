@@ -14,10 +14,11 @@ export async function createAccount(person: Person) {
   await expect(page.getByTestId("new-chat")).toBeVisible();
 }
 
-/** The account's key, as Settings > Account copies it after its question. */
+/** The account's key, as Settings > Profile > Profile key copies it after its question. */
 export async function copyKey(person: Person): Promise<string> {
   const { page } = person;
-  await openSettings(person, "account");
+  await openSettings(person, "profile");
+  await page.getByTestId("profile-key").click();
   await page.getByTestId("copy-private-key").click();
   await page.getByTestId("key-consent").getByTestId("confirm").click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^nsec1[0-9a-z]+$/);
@@ -62,10 +63,12 @@ export async function signIn(person: Person, key: string) {
   }
 }
 
-/** The person's npub, from Settings > Account as they would copy it to give it to somebody. */
+/** The person's npub, from Settings > Profile > Profile key as they would copy it to give it to somebody. */
 export async function ownNpub(person: Person): Promise<string> {
   const { page } = person;
-  await page.getByTestId("rail-settings").click();
+  await page.getByTestId("rail-profile").click();
+  await page.getByTestId("settings-profile").click();
+  await page.getByTestId("profile-key").click();
   const npub = (await page.getByTestId("public-key").textContent())?.trim() ?? "";
   expect(npub).toMatch(/^npub1/);
   await page.getByTestId("rail-chats").click();
@@ -289,9 +292,13 @@ export async function createGroup(creator: Person, members: Person[], name: stri
 
 // Settings
 
-/** Opens a page of the settings (`profile`, `blocked`, `devices`, …). */
+/** The pages whose rows are under More settings. */
+const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
+
+/** Opens a page of the settings (`profile`, `blocked`, `devices`, `relays`, …). */
 export async function openSettings(person: Person, id: string) {
-  await person.page.getByTestId("rail-settings").click();
+  await person.page.getByTestId("rail-profile").click();
+  if (underMore.has(id)) await person.page.getByTestId("settings-more").click();
   await person.page.getByTestId(`settings-${id}`).click();
 }
 

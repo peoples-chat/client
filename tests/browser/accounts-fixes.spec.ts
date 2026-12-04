@@ -29,11 +29,14 @@ const app = (search = "") => `/tests/browser/system-settings/index.html?${search
 
 async function openPage(page: Page, testInfo: TestInfo, id: string, search = "") {
   await page.goto(app(search));
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  // These pages are under More settings (m-settings-more).
+  if (underMore.has(id)) await page.getByTestId("settings-more").click();
   await page.getByTestId(`settings-${id}`).click();
   await expect(page.getByTestId(`page-${id}`)).toBeVisible();
 }
 
+const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
 
 test("Add is offered only for an address iOS takes", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "relays");
@@ -51,10 +54,15 @@ test("Add is offered only for an address iOS takes", async ({ page }, testInfo) 
 
 test("text follows the system's text size", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "notifications");
-  await expect(page.locator(".ui-row-subtitle").first()).toBeVisible();
+  // A subtitle of the open page: on a phone, the pages it was reached through (More settings' row has one) stay behind it.
+  const subtitle = '[data-testid="page-notifications"] .ui-row-subtitle';
+  await expect(page.locator(subtitle).first()).toBeVisible();
   const bodySize = () => page.evaluate(() => Number.parseFloat(getComputedStyle(document.body).fontSize));
   const labelSize = () =>
-    page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector(".ui-row-subtitle") ?? document.body).fontSize));
+    page.evaluate(
+      (selector) => Number.parseFloat(getComputedStyle(document.querySelector(selector) ?? document.body).fontSize),
+      subtitle,
+    );
   expect(await bodySize()).toBe(isDesktop(testInfo) ? 15 : 16);
   const label = await labelSize();
   // The system's text size, as a browser's setting or iOS's Dynamic Type gives the root, larger by a quarter.
@@ -108,9 +116,9 @@ test("high contrast: on and off, the chosen option and the selected row stay tol
   expect(on.knob).not.toBe(on.track);
   expect(on.track).not.toBe(off.track);
   if (isDesktop(testInfo)) {
-    // The page that is open, in the list of settings.
+    // The row of the page that is open, in the list of settings: More settings, which holds Notifications.
     const outline = await page
-      .getByTestId("settings-notifications")
+      .getByTestId("settings-more")
       .evaluate((row) => getComputedStyle(row).outlineStyle);
     expect(outline).toBe("solid");
   }

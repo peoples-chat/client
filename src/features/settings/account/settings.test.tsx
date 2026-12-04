@@ -54,12 +54,33 @@ async function open(
 
 async function openSettings(count: number, options?: Parameters<typeof open>[1]) {
   const backend = await open(count, options);
-  fireEvent.click(await screen.findByTestId("rail-settings"));
+  fireEvent.click(await screen.findByTestId("rail-profile"));
   await screen.findByTestId("sign-out");
   return backend;
 }
 
+/** The profile's "Profile key" page (the revised m-profile). */
+async function openKeys(count: number, options?: Parameters<typeof open>[1]) {
+  const backend = await openSettings(count, options);
+  press("profile-key");
+  await screen.findByTestId("page-keys");
+  return backend;
+}
+
+/** More settings, which holds Erase under "Advanced" (m-settings-more). */
+async function openMore(count: number, options?: Parameters<typeof open>[1]) {
+  const backend = await openSettings(count, options);
+  press("settings-more");
+  await screen.findByTestId("more-settings");
+  return backend;
+}
+
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+/** Back on a phone: the pane's when a page is open, else the settings list's. */
+const paneBack = () => {
+  const main = screen.queryByTestId("main");
+  fireEvent.click(main ? within(main).getByTestId("back") : within(screen.getByTestId("list")).getByTestId("back"));
+};
 const type = (testId: string, value: string) => fireEvent.change(screen.getByTestId(testId), { target: { value } });
 const activeRef = () => localStorage.getItem("marmot.activeAccountRef");
 
@@ -83,15 +104,153 @@ afterEach(() => {
 });
 
 describe("the home", () => {
-  it("shows the profile, its pages, and the first page beside them", async () => {
+  it("shows the profile, its pages, and the profile beside them", async () => {
     await openSettings(1);
     const home = within(screen.getByTestId("settings-home"));
     expect(home.getByTestId("account-summary").textContent).toContain("Emil Dahl");
-    expect(screen.getByTestId("settings-account").getAttribute("aria-current")).toBe("true");
+    // The profile row is the first page (the revised d-settings); the account's rows are on it.
+    expect(screen.getByTestId("settings-profile").getAttribute("aria-current")).toBe("page");
+    expect(within(screen.getByTestId("page-profile")).getByTestId("sign-out")).toBeTruthy();
     press("settings-appearance");
     expect(screen.getByTestId("page-appearance")).toBeTruthy();
     expect(screen.getByTestId("settings-appearance").getAttribute("aria-current")).toBe("true");
+    expect(screen.getByTestId("settings-profile").getAttribute("aria-current")).toBeNull();
   });
+
+  /** The ids of the home's rows, in order. */
+  const homeRows = () =>
+    within(screen.getByRole("navigation", { name: "Settings sections" }))
+      .getAllByRole("button")
+      .map((row) => row.dataset.testid);
+
+  it("has the revised m-settings' rows, with the account's and the advanced ones elsewhere", async () => {
+    await openSettings(1);
+    // Recovery, Radio and Invite friends wait until they are built; Chat folders, Blocked and This computer stay here.
+    expect(homeRows()).toEqual([
+      "settings-devices",
+      "settings-appearance",
+      "settings-folders",
+      "settings-privacy",
+      "settings-blocked",
+      "settings-desktop",
+      "settings-help",
+      "settings-more",
+    ]);
+    expect(screen.getByTestId("settings-more").textContent).toBe("More settings");
+    for (const gone of ["account", "notifications", "storage", "relays", "quarantined", "diagnostics", "developer"]) {
+      expect(screen.queryByTestId(`settings-${gone}`)).toBeNull();
+    }
+    expect(screen.queryByTestId("erase-app-data")).toBeNull();
+  });
+
+  it("opens the profile from the profile row and the code from its QR icon", async () => {
+    window.innerWidth = 390;
+    await open(1);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("settings-profile"));
+    expect(await screen.findByTestId("page-profile")).toBeTruthy();
+    paneBack();
+    expect(screen.getByTestId("settings-home")).toBeTruthy();
+    press("open-share");
+    expect(await screen.findByTestId("share-profile")).toBeTruthy();
+  });
+});
+
+describe("the profile page", () => {
+  it("holds the profile key, sign out and delete profile (the revised m-profile)", async () => {
+    await openSettings(1);
+    const rows = within(screen.getByTestId("profile-account-rows"));
+    expect(rows.getAllByRole("button").map((row) => row.dataset.testid)).toEqual([
+      "profile-key",
+      "sign-out",
+      "delete-profile",
+    ]);
+    expect(rows.getByTestId("profile-key").textContent).toBe("Profile keyKept on this device only. Save a copy.");
+    press("delete-profile");
+    expect(await screen.findByTestId("leave-sheet")).toBeTruthy();
+  });
+
+  it("keeps them when the profile itself cannot be read: it can still be signed out of", async () => {
+    const backend = createFakeBackend();
+    backend.fail("personProfile", { code: "StorageFull", details: "" }, 10);
+    await openSettings(1, { backend });
+    expect(await within(screen.getByTestId("page-profile")).findByTestId("error-state")).toBeTruthy();
+    press("sign-out");
+    expect(screen.getByTestId("leave-sheet")).toBeTruthy();
+  });
+
+  it("says the key is on this device only when it is", async () => {
+    await openSettings(1, { first: { localSigning: false } });
+    expect(screen.getByTestId("profile-key").textContent).toBe("Profile key");
+  });
+
+  it("opens the profile key, and back leads to the profile, on a computer", async () => {
+    await openKeys(1);
+    expect(screen.getByTestId("public-key").textContent).toBe(fakePeople[0]?.npub);
+    // Its row on the home is the profile's.
+    expect(screen.getByTestId("settings-profile").getAttribute("aria-current")).toBe("page");
+    press("page-back");
+    expect(await screen.findByTestId("page-profile")).toBeTruthy();
+    expect(screen.queryByTestId("page-back")).toBeNull();
+  });
+
+  it("opens the profile key, and back leads to the profile, on a phone", async () => {
+    window.innerWidth = 390;
+    await open(1);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    fireEvent.click(await screen.findByTestId("settings-profile"));
+    await screen.findByTestId("own-profile");
+    fireEvent.click(screen.getByTestId("profile-key"));
+    expect(await screen.findByTestId("page-keys")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("page-profile")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("settings-home")).toBeTruthy();
+  });
+});
+
+describe("more settings", () => {
+  it("holds Notifications and storage, then the advanced pages and Erase (m-settings-more)", async () => {
+    await openMore(1);
+    const page = within(screen.getByTestId("more-settings"));
+    expect(page.getByRole("heading", { name: "Advanced" })).toBeTruthy();
+    expect(page.getByText("Most people never need to change these.")).toBeTruthy();
+    expect(page.getAllByRole("button").map((row) => row.dataset.testid)).toEqual([
+      "settings-notifications",
+      "settings-storage",
+      "settings-relays",
+      "settings-quarantined",
+      "settings-developer",
+      "erase-app-data",
+    ]);
+    expect(page.getByTestId("settings-relays").textContent).toContain("The servers that carry your messages");
+    expect(screen.getByTestId("settings-more").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("opens its pages with back to it, and keeps its row chosen, on a computer", async () => {
+    await openMore(1);
+    press("settings-relays");
+    expect(await screen.findByTestId("page-relays")).toBeTruthy();
+    expect(screen.getByTestId("settings-more").getAttribute("aria-current")).toBe("true");
+    press("page-back");
+    expect(await screen.findByTestId("more-settings")).toBeTruthy();
+  });
+
+  it("opens its pages with back to it on a phone", async () => {
+    window.innerWidth = 390;
+    await open(1);
+    fireEvent.click(await screen.findByTestId("open-settings"));
+    press("settings-more");
+    press("settings-notifications");
+    expect(await screen.findByTestId("page-notifications")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("more-settings")).toBeTruthy();
+    paneBack();
+    expect(await screen.findByTestId("settings-home")).toBeTruthy();
+  });
+});
+
+describe("the home's profile switcher", () => {
 
   it("offers to add a profile when there is one, else to switch", async () => {
     await openSettings(1);
@@ -118,7 +277,7 @@ describe("the home", () => {
     await screen.findByTestId("shell");
     // The list and the pane read them, each twice in strict mode.
     backend.fail("listAccounts", { code: "StorageFull", details: "/Users/secret" }, 4);
-    fireEvent.click(screen.getByTestId("rail-settings"));
+    fireEvent.click(screen.getByTestId("rail-profile"));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("out of storage");
     expect(alert.textContent).not.toContain("secret");
@@ -256,7 +415,7 @@ describe("the keys", () => {
   const secret = "nsec1thisisnotakeyitisonlyshownbythefake";
 
   it("read the private key only with consent", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     expect(screen.getByTestId("public-key").textContent).toBe(fakePeople[0]?.npub);
     press("show-private-key");
     expect(screen.getByTestId("key-consent").textContent).toContain("Show private key?");
@@ -275,7 +434,7 @@ describe("the keys", () => {
   });
 
   it("copy it, without showing it", async () => {
-    await openSettings(1);
+    await openKeys(1);
     press("copy-private-key");
     expect(screen.getByTestId("key-consent").textContent).toContain("Copy private key?");
     press("confirm");
@@ -286,7 +445,7 @@ describe("the keys", () => {
   });
 
   it("drop a key that comes when the page is gone", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     const gate = backend.hold("revealNsec");
     press("copy-private-key");
     press("confirm");
@@ -296,12 +455,13 @@ describe("the keys", () => {
       await new Promise((resolve) => setTimeout(resolve));
     });
     expect(copied).toEqual([]);
-    press("settings-account");
-    expect(screen.getByTestId("private-key").textContent).not.toContain("nsec");
+    fireEvent.click(await screen.findByTestId("settings-profile"));
+    fireEvent.click(await screen.findByTestId("profile-key"));
+    expect((await screen.findByTestId("private-key")).textContent).not.toContain("nsec");
   });
 
   it("say why it failed", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     backend.fail("revealNsec", { code: "SecretNotFound", details: "nsec1x" });
     press("show-private-key");
     press("confirm");
@@ -309,14 +469,14 @@ describe("the keys", () => {
   });
 
   it("are not there for an account without one", async () => {
-    await openSettings(1, { first: { localSigning: false } });
+    await openKeys(1, { first: { localSigning: false } });
     expect(screen.getByTestId("cannot-export")).toBeTruthy();
     expect(screen.queryByTestId("show-private-key")).toBeNull();
     expect(screen.queryByTestId("export-key")).toBeNull();
   });
 
   it("copy through the back end, which takes the key off the clipboard after two minutes", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     press("copy-private-key");
     press("confirm");
     await waitFor(() => expect(backend.calls("copySecretText")).toEqual([[secret]]));
@@ -324,7 +484,7 @@ describe("the keys", () => {
   });
 
   it("say when the clipboard could not take the key", async () => {
-    await openSettings(1, { backend: createFakeBackend({ copySecretText: async () => ({ type: "failed" as const }) }) });
+    await openKeys(1, { backend: createFakeBackend({ copySecretText: async () => ({ type: "failed" as const }) }) });
     press("copy-private-key");
     press("confirm");
     expect((await screen.findByTestId("key-error")).textContent).toBe("Couldn’t copy the key. Try again.");
@@ -332,7 +492,7 @@ describe("the keys", () => {
   });
 
   it("ask for a password of at least 12 characters, typed once", async () => {
-    await openSettings(1);
+    await openKeys(1);
     press("export-key");
     expect(screen.queryByTestId("confirm-password")).toBeNull();
     const password = screen.getByTestId("password");
@@ -350,7 +510,7 @@ describe("the keys", () => {
   });
 
   it("save the protected copy as a file through the back end, which names no path", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     press("export-key");
     type("password", "correct horse battery");
     press("save-key-file");
@@ -369,7 +529,7 @@ describe("the keys", () => {
     [{ type: "noTarget" as const }, "No share target available"],
     [{ type: "failed" as const }, "Couldn’t save the file. Try again."],
   ])("keep the export open when the file was not saved: %o", async (outcome, message) => {
-    const backend = await openSettings(1, {
+    const backend = await openKeys(1, {
       backend: createFakeBackend({ saveAccountKey: async () => ({ status: "ok" as const, data: outcome }) }),
     });
     press("export-key");
@@ -384,7 +544,7 @@ describe("the keys", () => {
 
   it("close the export once a phone's share sheet took the file", async () => {
     const shared = { status: "ok" as const, data: { type: "shared" as const, completed: true } };
-    await openSettings(1, { backend: createFakeBackend({ saveAccountKey: async () => shared }) });
+    await openKeys(1, { backend: createFakeBackend({ saveAccountKey: async () => shared }) });
     press("export-key");
     type("password", "correct horse battery");
     press("save-key-file");
@@ -392,7 +552,7 @@ describe("the keys", () => {
   });
 
   it("show the protected copy as a QR code a scanner reads", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     press("export-key");
     type("password", "correct horse battery");
     press("show-key-qr");
@@ -415,7 +575,7 @@ describe("the keys", () => {
   });
 
   it("keep the sheet open on a failure, with the field emptied", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     backend.fail("exportEncryptedSecretKey", { code: "KeystoreUnavailable", details: "x" });
     press("export-key");
     type("password", "long password");
@@ -425,7 +585,7 @@ describe("the keys", () => {
   });
 
   it("are exported without a password only after another question, as text", async () => {
-    const backend = await openSettings(1);
+    const backend = await openKeys(1);
     press("export-key");
     fireEvent.click(screen.getByRole("radio", { name: /Plain key/ }));
     expect(screen.queryByTestId("password")).toBeNull();
@@ -444,7 +604,7 @@ describe("the keys", () => {
   it("share a plain key where the system can", async () => {
     const shared: unknown[] = [];
     Object.defineProperty(navigator, "share", { configurable: true, value: async (data: unknown) => void shared.push(data) });
-    await openSettings(1);
+    await openKeys(1);
     press("export-key");
     fireEvent.click(screen.getByRole("radio", { name: /Plain key/ }));
     press("show-plain-key");
@@ -701,7 +861,7 @@ describe("wiping", () => {
 describe("erasing everything", () => {
   it("asks for three words, erases on this device only, and leads to the welcome", async () => {
     const backend = createFakeBackend();
-    await openSettings(2, { backend });
+    await openMore(2, { backend });
     backend.setAccounts([account(0), account(1, { signedOut: true, running: false })]);
     localStorage.setItem("onboarding.acceptedTerms", "true");
     localStorage.setItem(densityKey, "compact");
@@ -720,7 +880,7 @@ describe("erasing everything", () => {
 
   it("is tried again until it is finished, also after a restart", async () => {
     const backend = createFakeBackend();
-    await openSettings(2, { backend });
+    await openMore(2, { backend });
     backend.fail("eraseAppData", { code: "StorageBusy", details: "x" });
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -744,7 +904,7 @@ describe("erasing everything", () => {
 
   it("is offered with a read-only profile here too, and erases it", async () => {
     const backend = createFakeBackend();
-    await openSettings(2, { backend, first: { localSigning: false } });
+    await openMore(2, { backend, first: { localSigning: false } });
     const row = screen.getByTestId("erase-app-data");
     expect(row).toHaveProperty("disabled", false);
     expect(row.textContent).toContain("Signs out every profile and permanently removes all peoples.chat data");
@@ -765,7 +925,7 @@ describe("erasing everything", () => {
         return source.load();
       },
     };
-    await openSettings(2, { backend, accounts });
+    await openMore(2, { backend, accounts });
     localStorage.setItem(densityKey, "compact");
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -786,7 +946,7 @@ describe("erasing everything", () => {
   });
 
   it("can be thought better of", async () => {
-    const backend = await openSettings(1);
+    const backend = await openMore(1);
     press("erase-app-data");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByTestId("erase-sheet")).toBeNull();

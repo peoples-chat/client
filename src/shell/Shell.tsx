@@ -78,8 +78,8 @@ export function Shell({ screens }: { screens: Screens }) {
             {sectionButton("chats", "rail")}
             {sectionButton("calls", "rail")}
             <span className="rail-spacer" />
-            {sectionButton("settings", "rail")}
-            <OwnAvatar label={t("nav.profile")} testId="rail-profile" page="profile" />
+            {/* The revised d-chats: the avatar is the only way to the profile and settings, ringed while they are open. */}
+            <OwnAvatar label={t("nav.settings-and-profile")} testId="rail-profile" current={section === "settings"} />
           </nav>
         )}
 
@@ -187,11 +187,8 @@ function DetailsFailure({ retry }: { retry: () => void }) {
   );
 }
 
-/**
- * The own avatar leads to the settings, which start with the profile. In the rail, beside Settings, it opens the profile
- * page itself (d-chats: two places).
- */
-function OwnAvatar({ label, testId, page }: { label: string; testId: string; page?: string }) {
+/** The own avatar leads to the settings, which start with the profile (White Noise's MainView.swift; m-chats, d-chats). */
+function OwnAvatar({ label, testId, current = false }: { label: string; testId: string; current?: boolean }) {
   const t = useT();
   const backend = useBackend();
   const { navigation } = useApp();
@@ -207,11 +204,9 @@ function OwnAvatar({ label, testId, page }: { label: string; testId: string; pag
       type="button"
       className="avatar-button"
       aria-label={unread === null ? label : `${label}. ${unread}`}
+      aria-current={current ? "page" : undefined}
       data-testid={testId}
-      onClick={() => {
-        navigation.showSection("settings");
-        if (page) navigation.select(page);
-      }}
+      onClick={() => navigation.showSection("settings")}
     >
       {account ? (
         <Avatar name={account.displayName} publicKey={account.accountIdHex} size={36} src={src} />

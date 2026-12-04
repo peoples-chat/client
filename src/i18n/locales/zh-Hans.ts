@@ -5,6 +5,7 @@ import type { Translation } from "../translate";
 
 export const zhHans: Translation = {
   "accountSettings.appearance": "外观",
+  "accountSettings.advanced": "高级",
   "accountSettings.unnamed": "个人资料",
   "accountSettings.add-profile": "添加个人资料",
   "accountSettings.switch-profile": "切换资料",

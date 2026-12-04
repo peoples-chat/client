@@ -10,6 +10,8 @@ export const systemSettings = {
   notifications: "Notifications",
   storage: "Chats and storage",
   relays: "Relays",
+  // m-settings-more
+  "relays-hint": "The servers that carry your messages",
   developer: "Developer tools",
   retry: "Retry",
   "try-again": "Try again",

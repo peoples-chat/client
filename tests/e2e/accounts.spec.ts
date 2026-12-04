@@ -2,7 +2,7 @@
 // Onboarding and sign-in: a new account that others can find, a second account in the same app, signing out and in again
 // with the account's key, each with what the other person's app shows. See docs/e2e.md.
 import { START_TIMEOUT_MS, expect, test } from "./fixtures.ts";
-import { chatRow, copyKey, createAccount, openChats, ownNpub, sees, send, signIn, startChat, waitUntilReachable } from "./steps.ts";
+import { chatRow, copyKey, createAccount, openChats, openSettings, ownNpub, sees, send, signIn, startChat, waitUntilReachable } from "./steps.ts";
 
 test("a new account can be found by the other app at once, with the name it was given", async ({ alice, bob }) => {
   await test.step("Welcome, then a profile with a name", async () => {
@@ -46,7 +46,7 @@ test("a second account in the same app: its own chats, and switching between the
   await expect(chatRow(alice.page, "Bob")).toBeVisible();
 
   await test.step("Alice adds a second profile, Alma", async () => {
-    await alice.page.getByTestId("rail-settings").click();
+    await alice.page.getByTestId("rail-profile").click();
     await alice.page.getByTestId("add-profile").click();
     const sheet = alice.page.getByTestId("add-profile-sheet");
     await sheet.getByTestId("create-account").click();
@@ -82,7 +82,7 @@ test("a second account in the same app: its own chats, and switching between the
   });
 
   await test.step("back as Alice: her chat with Bob, and not Alma's", async () => {
-    await alice.page.getByTestId("rail-settings").click();
+    await alice.page.getByTestId("rail-profile").click();
     await alice.page.getByTestId("switch-profile").click();
     await alice.page.getByTestId("switcher").locator('[data-testid^="profile-"]').filter({ hasText: "Alice" }).click();
     await expect(alice.page.getByTestId("switcher")).toHaveCount(0);
@@ -109,6 +109,7 @@ test("signing out keeps the chats, and signing in again with the key brings the 
   const key = await copyKey(alice);
 
   await test.step("Alice signs out: the app is back at Welcome", async () => {
+    await openSettings(alice, "profile");
     await alice.page.getByTestId("sign-out").click();
     await alice.shot("accounts-7-sign-out");
     await alice.page.getByTestId("leave-sheet").getByTestId("leave-confirm").click();

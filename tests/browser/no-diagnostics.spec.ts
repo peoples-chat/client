@@ -37,18 +37,22 @@ for (const [answer, search] of [
     await page.waitForTimeout(300);
     await nothingOffered(page);
 
-    await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+    await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+    await expect(page.getByTestId("settings-more")).toBeVisible();
+    await nothingOffered(page);
+    // More settings lists the pages that are left (#1001), Developer tools last.
+    await page.getByTestId("settings-more").click();
     await expect(page.getByTestId("settings-developer")).toBeVisible();
     await nothingOffered(page);
-    // Settings lists the pages that are left, Help and Developer tools last.
-    const rows = await page.locator('[data-testid^="settings-"]').evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute("data-testid")),
-    );
-    expect(rows.slice(rows.indexOf("settings-storage"))).toEqual([
-      "settings-storage",
+    const rows = await page
+      .getByTestId("more-settings")
+      .locator('[data-testid^="settings-"]')
+      .evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")));
+    expect(rows).toEqual([
       "settings-notifications",
+      "settings-storage",
       "settings-relays",
-      "settings-help",
+      "settings-quarantined",
       "settings-developer",
     ]);
 
@@ -70,7 +74,8 @@ test("the settings that changed", async ({ page }, testInfo) => {
   await page.waitForTimeout(300);
   await shot(page, "chats-no-question", testInfo);
 
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await page.getByTestId("settings-more").click();
   await expect(page.getByTestId("settings-developer")).toBeVisible();
   await page.getByTestId("settings-developer").scrollIntoViewIfNeeded();
   await shot(page, "settings-home", testInfo);

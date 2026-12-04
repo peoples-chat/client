@@ -41,7 +41,7 @@ async function fits(page: Page) {
 
 async function openHelp(page: Page, testInfo: TestInfo) {
   await page.goto("/tests/browser/system-settings/index.html");
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-help").click();
   await expect(page.getByTestId("help")).toBeVisible();
 }

@@ -46,7 +46,8 @@ async function openDetails(page: Page, group: string, query = "") {
 
 async function openQuarantined(page: Page, query: string) {
   await load(page, query);
-  await page.getByTestId(page.viewportSize()?.width === 390 ? "open-settings" : "rail-settings").click();
+  await page.getByTestId(page.viewportSize()?.width === 390 ? "open-settings" : "rail-profile").click();
+  await page.getByTestId("settings-more").click();
   await page.getByTestId("settings-quarantined").click();
 }
 

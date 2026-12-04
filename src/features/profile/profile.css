@@ -272,12 +272,47 @@
 }
 
 /* What opens the own code from the settings. */
+/* The revised m-settings: the row opens the profile; the QR icon beside it opens the code. */
+.settings-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-profile-row > .ui-icon-button {
+  flex-shrink: 0;
+  margin-inline-end: -10px;
+  color: var(--color-link);
+}
+
 .settings-profile-button {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch);
   display: flex;
   align-items: center;
   gap: 12px;
   text-align: start;
+}
+
+.settings-profile-button > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* m-profile: the rows under the code card reach the page's edges, as the settings rows do, 10 px below it. */
+.own-profile-rows {
+  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.own-profile:has(+ .own-profile-rows) {
+  padding-bottom: 10px;
+}
+
+.own-profile-rows .ui-row {
+  padding-inline: var(--gutter-form);
 }
 
 .settings-profile-button > .account-summary {

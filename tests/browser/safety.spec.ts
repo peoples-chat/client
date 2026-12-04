@@ -44,7 +44,7 @@ const release = (page: Page) => page.evaluate(() => (window as unknown as { gate
 
 async function openBlocked(page: Page, testInfo: TestInfo, search = "") {
   await goto(page, search);
-  await page.getByTestId(isDesktop(testInfo) ? "rail-settings" : "open-settings").click();
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-blocked").click();
   await expect(page.getByTestId("page-blocked")).toBeVisible();
 }
