@@ -2,36 +2,10 @@
 
 ## [0.1.2] - 2026-12-04
 
-The second beta: messages over a LoRa mesh radio when there is no internet.
-
-### Added
-- Radio fallback: pair a MeshCore radio over USB in Settings > Radio. In a chat with one person whose radio you know, a
-  text message goes over the radio when no relay can be reached, and its normal copy follows once the internet is back.
-  Each side shares its radio with the other inside the encrypted chat, automatically.
-- The chat list and the chat show when a contact can be reached by radio and when their radio was last heard; messages
-  sent or received by radio are marked, with their delivery confirmation.
-- The radio reconnects by itself when it is unplugged and plugged in again.
-
-### Known limits
-- Radio works for chats with one person and plain text only (no photos, reactions or groups), over USB; Bluetooth radios
-  and Meshtastic come later.
-- No calls yet, and no push notifications while the app is closed on a phone. iPhone builds wait for Apple.
-
-## [0.1.1] - 2026-12-04
-
-The first beta again, now for Linux and Windows too, and signed for Google Play.
-
-### Fixed
-- The Linux and Windows apps build again (the macOS-only Dock badge was compiled on every platform).
-
-### Changed
-- Android releases are signed with the upload key and can go to Google Play by themselves.
-
-## [0.1.0] - 2026-12-04
-
 The first beta of peoples.chat: a private messenger for people you know, end-to-end encrypted with the Marmot protocol
-(MLS over Nostr relays) and able to talk with White Noise. Builds for macOS, Android, Windows and Linux; iPhone follows
-when the Apple developer account is approved.
+(MLS over Nostr relays) and able to talk with White Noise, with a LoRa mesh radio as a fallback when there is no
+internet. Builds for macOS, Android, Windows and Linux; iPhone follows when the Apple developer account is approved.
+Version 0.1.0 was tagged but never released, and 0.1.1 was skipped.
 
 ### Added
 - Start as a new user with a name and a photo, or bring your profile from another device; no phone number or email.
@@ -46,8 +20,15 @@ when the Apple developer account is approved.
 - Settings: profile and profile key, linked devices, appearance, privacy, More settings for notifications, storage and the
   relays your profile and invitations use.
 - Desktop layout with chat list, conversation and details side by side.
+- Radio fallback: pair a MeshCore radio over USB in Settings > Radio. In a chat with one person whose radio you know, a
+  text message goes over the radio when no relay can be reached, and its normal copy follows once the internet is back.
+  Each side shares its radio with the other inside the encrypted chat, automatically.
+- The chat list and the chat show when a contact can be reached by radio and when their radio was last heard; messages
+  sent or received by radio are marked, with their delivery confirmation.
+- The radio reconnects by itself when it is unplugged and plugged in again.
 
 ### Known limits
+- Radio works for chats with one person and plain text only (no photos, reactions or groups), over USB; Bluetooth radios
+  and Meshtastic come later.
 - No calls yet, and no push notifications while the app is closed on a phone.
-- Radio messaging (MeshCore over USB) is in progress and comes in the next beta.
-- iPhone builds wait for Apple.
+- The Android build is not yet signed for Google Play, and iPhone builds wait for Apple.
