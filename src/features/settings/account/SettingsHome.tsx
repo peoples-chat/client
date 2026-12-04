@@ -11,6 +11,7 @@ import { BackButton, ErrorState, HeadingLevel, Icon, IconButton, ListRow, Loadin
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { ShareProfileSheet } from "../../profile/ShareProfile";
 import { useAccountExit } from "./exit";
+import { PaneActionsSlot } from "./paneActions";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
 import { homePages, settingsPages } from "./pages";
 import { parentOf, profilePageId } from "./pageIds";
@@ -156,16 +157,19 @@ export function SettingsPane({ id }: { id: string }) {
   const { navigation } = useApp();
   const { within } = useNavigation();
   const { columns } = useLayout();
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   const page = settingsPages.find((candidate) => candidate.id === id);
   if (!page) return null;
   const { Page } = page;
-  const title = t(page.label);
+  const title = t(page.title ?? page.label);
+  // Where the page's own buttons go: the header's end on a phone, the title's on a computer.
+  const slot = <span ref={setActions} className="settings-pane-actions" data-testid="pane-actions" />;
   // Beside the list, a page reached from another page has its way back above its title.
   const back = columns === 2 && within.settings !== null;
   return (
-    <>
+    <PaneActionsSlot value={actions}>
       {columns === 1 && (
-        <PaneHeader divided={!page.undivided}>
+        <PaneHeader divided={!page.undivided} actions={slot}>
           <h2 className="settings-pane-title">{title}</h2>
         </PaneHeader>
       )}
@@ -180,13 +184,14 @@ export function SettingsPane({ id }: { id: string }) {
             ) : (
               <h2 className="settings-pane-title">{title}</h2>
             ))}
+          {columns === 2 && slot}
           {/* Its sections are below its title. */}
           <HeadingLevel value={3}>
             <Page />
           </HeadingLevel>
         </div>
       </div>
-    </>
+    </PaneActionsSlot>
   );
 }
 

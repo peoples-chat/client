@@ -10,11 +10,14 @@ import "./system.css";
 export function Subpage({
   title,
   onBack,
+  action,
   children,
   "data-testid": testId,
 }: {
   title: string;
   onBack: () => void;
+  /** A button at the header's end, as the Done of s-m-relays-edit. */
+  action?: ReactNode;
   children: ReactNode;
   "data-testid"?: string;
 }) {
@@ -27,6 +30,7 @@ export function Subpage({
         <h2 ref={heading} tabIndex={-1} className="subpage-title">
           {title}
         </h2>
+        {action}
       </header>
       <HeadingLevel value={3}>{children}</HeadingLevel>
     </section>

@@ -44,8 +44,8 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["usageDiagnosticsSettings", "setUsageDiagnosticsConsent"],
   },
   {
-    why: "#1003 Relays as account relays and inbox relays, with connection state",
-    names: ["accountRelayLiveness", "openRelayLiveness", "reconnectRelay"],
+    why: "#1003 follows openRelayLiveness; s-m-relays has no one-off read and no reconnect button",
+    names: ["accountRelayLiveness", "reconnectRelay"],
   },
   {
     why: "docs/mutations.md: the back end sweeps what expired itself, at once and every 30 seconds (mutations/sweep.rs)",
@@ -84,7 +84,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "attachmentHandoffProgress",
       "cancelAttachmentHandoff",
       "retiredRelayHosts",
-      "defaultRelayLists",
       "setUserSearchFollowStatus",
       "searchCachedUsers",
       "followAvailabilityPage",

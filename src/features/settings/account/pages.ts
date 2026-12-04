@@ -25,6 +25,8 @@ export interface SettingsPage {
   id: string;
   icon: IconName;
   label: MessageKey;
+  /** The page's title, where it is not its row's label. */
+  title?: MessageKey;
   /** The line under its row. */
   subtitle?: MessageKey;
   Page: ComponentType;
@@ -63,7 +65,9 @@ export const settingsPages: SettingsPage[] = [
   {
     id: "relays",
     icon: "globe",
+    // The row is m-settings-more's "Relays"; the page is titled as s-m-relays draws it (#1003).
     label: "systemSettings.relays",
+    title: "systemSettings.relays-and-servers",
     subtitle: "systemSettings.relays-hint",
     Page: RelaysPage,
     advanced: true,

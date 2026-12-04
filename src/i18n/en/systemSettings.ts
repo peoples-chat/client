@@ -9,8 +9,8 @@ export const systemSettings = {
   // The pages
   notifications: "Notifications",
   storage: "Chats and storage",
+  // m-settings-more: the row; the page's own title is "relays-and-servers" (s-m-relays).
   relays: "Relays",
-  // m-settings-more
   "relays-hint": "The servers that carry your messages",
   developer: "Developer tools",
   retry: "Retry",
@@ -21,15 +21,31 @@ export const systemSettings = {
   on: "On",
   off: "Off",
 
-  // Relays
-  "account-relays": "Account relays",
-  "account-relays-footer":
-    "Other Nostr apps find your posts and profile on these relays. Edits are published as your NIP-65 relay list.",
+  // Relays. The page's words are s-m-relays, s-m-relays-warning and s-m-relays-edit (#1003); the rest is White Noise's.
+  "relays-and-servers": "Relays and servers",
+  "relays-intro": "Relays are the servers that carry your messages. None of them can read what you send.",
+  "profile-relays": "Profile relays",
+  "profile-relays-hint": "Where other people's apps find your profile.",
   "inbox-relays": "Inbox relays",
-  "inbox-relays-footer":
-    "People send you chat invitations on these relays. Edits are published as your inbox relay list.",
+  "inbox-relays-hint": "Where invitations to new chats and groups arrive.",
+  "relay-connected": "Connected",
+  "relay-unreachable": "Not reachable",
+  "relay-connecting": "Connecting…",
+  "none-published": "None published",
+  edit: "Edit",
+  done: "Done",
+  "edit-relays": "Edit relays",
+  "add-a-relay": "Add a relay",
+  "keep-one-in-each": "Keep at least one relay in each list.",
+  "unpublished-nip65": "Your profile relays aren't published",
+  "unpublished-nip65-text": "Until they are, other people's apps can't find your profile.",
+  "unpublished-inbox": "Your inbox relays aren't published",
+  "unpublished-inbox-text": "Until they are, invitations to new chats and groups can't reach you.",
+  "unpublished-both": "Your relay lists aren't published",
+  "unpublished-both-text":
+    "Until they are, other people's apps can't find your profile, and invitations to new chats and groups can't reach you.",
+  "publish-again": "Publish again",
   "loading-relays": "Loading relays",
-  "no-relays": "No relays published",
   "add-relay": "Add relay",
   "remove-relay": "Remove {relay}",
   "relay-url": "Relay URL",
@@ -43,12 +59,6 @@ export const systemSettings = {
   "relay-incomplete": "Relay validation returned an incomplete result.",
   "relays-updated": "Relay lists updated",
   "relay-update-failed": "Relay update failed",
-  "published-lists": "Published relay lists",
-  nip65: "NIP-65",
-  inbox: "Inbox",
-  "not-published": "Not published",
-  "all-published": "All relay lists are published.",
-  "missing-lists": "Missing: {lists}. Add a relay to publish them.",
   saving: "Saving…",
 
   // Key packages

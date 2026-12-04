@@ -100,6 +100,36 @@
   padding-bottom: max(24px, env(safe-area-inset-bottom));
 }
 
+.settings-pane-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.settings-pane-actions:empty {
+  display: none;
+}
+
+/* On a computer the buttons are at the end of the title's line. */
+.settings-pane-body {
+  position: relative;
+}
+
+.settings-pane-body > .settings-pane-actions {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+}
+
+.settings-pane-body:has(.subpage) > .settings-pane-actions {
+  display: none;
+}
+
+.settings-pane-body:has(> .settings-pane-actions:not(:empty)) > .settings-pane-title,
+.settings-pane-body:has(> .settings-pane-actions:not(:empty)) > .settings-pane-heading {
+  padding-right: 96px;
+}
+
 .settings-pane-title {
   overflow: hidden;
   font-size: var(--text-title);

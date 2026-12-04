@@ -7,6 +7,8 @@
 //   ?consent=granted   the device answered the diagnostics question: granted or declined
 //   ?developer         developer tools are on
 //   ?long              long names
+//   ?unpublished=inbox the account has not published a relay list: nip65, inbox or both
+//   ?unreachable=wss://relay.three.example  a relay of the lists does not answer (repeatable)
 // Tests reach the fake back end as `window.fake`, and the chats' ids by title as `window.chats`.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -58,6 +60,10 @@ if (params.has("developer")) setDeveloperMode(selfId, true);
 async function seed() {
   const answer = await backend.commands.activateAccountScope(selfId);
   if (answer.status !== "ok") return;
+  const unpublished = params.get("unpublished");
+  if (unpublished === "nip65" || unpublished === "both") backend.unpublishRelayList("nip65");
+  if (unpublished === "inbox" || unpublished === "both") backend.unpublishRelayList("inbox");
+  for (const relay of params.getAll("unreachable")) backend.setRelayStatus(relay, "offline");
   if (params.has("storage")) {
     backend.setRetainedAttachments([
       attachment("Weekend trip", 1, 182 * MB, "video/mp4", long ? `${"Trailhead at sunrise ".repeat(6)}.mov` : "Trailhead.mov", 0),

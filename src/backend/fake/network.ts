@@ -15,12 +15,16 @@ export const retiredHost = "relay.retired.example";
 export interface FakeNetwork {
   /** A relay of the account's lists connects, or loses its connection. */
   setRelayStatus(url: string, status: RelayLiveness["status"]): void;
+  /** The account has not published this list: it has no relays, until one is published. */
+  unpublishRelayList(role: RelayRole): void;
 }
 
 export type RelayRole = "nip65" | "inbox";
 
 export interface FakeNetworkState extends FakeNetwork {
   relays(accountIdHex: string, role: RelayRole): string[];
+  /** The lists the account has not published. */
+  missing(accountIdHex: string): RelayRole[];
   setRelays(accountIdHex: string, role: RelayRole, relays: string[]): void;
   liveness(accountIdHex: string): RelayLiveness[];
   /** Connects to a relay of the lists again. */
@@ -70,8 +74,15 @@ export function createFakeNetwork(subscriptions: FakeSubscriptionState): FakeNet
 
   const state: FakeNetworkState = {
     relays: (id, role) => account(id)[role],
+    missing: (id) => (["nip65", "inbox"] as const).filter((role) => account(id)[role].length === 0),
     setRelays(id, role, relays) {
       account(id)[role] = relays;
+      tell(id);
+    },
+    unpublishRelayList(role) {
+      const id = subscriptions.active()?.accountIdHex;
+      if (id === undefined) throw new Error("no account is active");
+      account(id)[role] = [];
       tell(id);
     },
     liveness(id) {

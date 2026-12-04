@@ -886,7 +886,10 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **White Noise:** as built.
 - **Design:** link previews, keep muted chats archived, backup, recovery words, "Keep messages" (`m-storage`); relays with "Run by … Connected / Not reachable" and "Other servers" (`m-relays`).
 - **Question for Brian:** keep, and do we want relay connection state as the design shows?
-- **Where:** #248, `storage-phone-light.png`, `relays-phone-light.png`.
+- **Relays since #1003:** built to the revised boards 5.4.12 to 5.4.14 (`s-m-relays*`): "Relays and servers" reads the two
+  lists ("Profile relays", "Inbox relays") by host with "Connected" or "Not reachable" from MDK's relay liveness; one card
+  with "Publish again" only while a list is not published; adding and removing behind Edit. No "Run by", no "Other servers".
+- **Where:** #248, `storage-phone-light.png`; #1003 `relays-*`, `relays-warning-*`, `relays-edit-*`.
 
 ### 100. Swipe gestures as buttons
 - **Built:** swipe-to-delete (relays, key packages, attachments) and pull-to-refresh are buttons: a trash button, Delete, Remove, Refresh. Applies across the app (chat list, people, devices, media library).

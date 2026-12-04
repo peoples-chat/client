@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type {
   AccountKeyPackage,
   AttachmentStorageUsage,
+  RelayLiveness,
   RetainedAttachmentSummary,
   UsageDiagnosticsStatus,
 } from "../../../backend/backend";
@@ -26,6 +27,10 @@ import {
   keyPackagesShown,
   migrationNotice,
   normalizedRelayUrl,
+  relayName,
+  relayState,
+  republished,
+  unpublishedCard,
   previewExample,
   receivedBefore,
   rejectionText,
@@ -331,5 +336,49 @@ describe("developer tools", () => {
     expect(developerMode(null, storage)).toBe(false);
     setDeveloperMode("a", false, storage);
     expect(developerMode("a", storage)).toBe(false);
+  });
+});
+
+describe("relays and servers (s-m-relays, #1003)", () => {
+  it("names a relay by its host, and keeps any scheme that is not wss", () => {
+    expect(relayName("wss://relay.peoples.chat")).toBe("relay.peoples.chat");
+    expect(relayName("wss://relay.peoples.chat/")).toBe("relay.peoples.chat");
+    expect(relayName("WSS://Relay.Example/inbox")).toBe("Relay.Example/inbox");
+    expect(relayName("ws://plain.example")).toBe("ws://plain.example");
+    expect(relayName("wss://")).toBe("wss://");
+  });
+
+  it("says Connected, Not reachable or Connecting from MDK's liveness, and nothing before a try", () => {
+    const row = (url: string, status: RelayLiveness["status"]): RelayLiveness => ({
+      url,
+      status,
+      lastAttemptUnix: null,
+      lastError: null,
+    });
+    const liveness = [
+      row("wss://a.example", "connected"),
+      row("wss://b.example", "offline"),
+      row("wss://c.example", "connecting"),
+      row("wss://d.example", "unknown"),
+    ];
+    expect(relayState("wss://a.example", liveness)).toBe("connected");
+    // The list's spelling may differ from the row's.
+    expect(relayState(" wss://A.example/ ", liveness)).toBe("connected");
+    expect(relayState("wss://b.example", liveness)).toBe("unreachable");
+    expect(relayState("wss://c.example", liveness)).toBe("connecting");
+    expect(relayState("wss://d.example", liveness)).toBeNull();
+    expect(relayState("wss://e.example", liveness)).toBeNull();
+  });
+
+  it("has one card for what is missing, and none when both lists are published", () => {
+    expect(unpublishedCard([])).toBeNull();
+    expect(unpublishedCard(["inbox"])).toBe("inbox");
+    expect(unpublishedCard(["nip65"])).toBe("nip65");
+    expect(unpublishedCard(["inbox", "nip65"])).toBe("both");
+  });
+
+  it("publishes again what a list has, or the recommended relays when it has none", () => {
+    expect(republished(["wss://a.example"], ["wss://r.example"])).toEqual(["wss://a.example"]);
+    expect(republished([], ["wss://r.example"])).toEqual(["wss://r.example"]);
   });
 });

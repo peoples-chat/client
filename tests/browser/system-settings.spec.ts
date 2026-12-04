@@ -45,15 +45,68 @@ async function openPage(page: Page, testInfo: TestInfo, id: string, search = "")
 
 const underMore = new Set(["notifications", "storage", "relays", "quarantined", "diagnostics", "developer"]);
 
+/** Boards 5.4.12 to 5.4.14 (#1003). */
+const shot1003 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/1003/${name}-${project.name}.png`, animations: "disabled" });
+
 test.describe("relays", () => {
-  test("both lists, adding, a refused address, and the last relay", async ({ page }, testInfo) => {
+  test("reads both lists with each relay's connection, and Edit opens them (s-m-relays)", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "relays", "unreachable=wss://relay.three.example");
+    const nip65 = page.getByTestId("relays-nip65");
+    await expect(nip65.getByRole("heading")).toHaveText("Profile relays");
+    await expect(page.getByTestId("relays-inbox").getByRole("heading")).toHaveText("Inbox relays");
+    await expect(nip65.getByTestId("relay-row")).toHaveText([
+      "relay.one.exampleConnected",
+      "relay.two.exampleConnected",
+      "relay.three.exampleNot reachable",
+    ]);
+    await expect(page.getByTestId("relays-inbox").getByTestId("relay-connected")).toHaveCount(2);
+    await expect(page.getByTestId("remove-relay")).toHaveCount(0);
+    await expect(page.getByTestId("relays-unpublished")).toHaveCount(0);
+    await expect(page.getByTestId("relays-edit-button")).toBeVisible();
+    await fits(page);
+    await shot1003(page, "relays", testInfo);
+
+    // A relay that comes back says so at once.
+    await page.evaluate(() => window.fake.setRelayStatus("wss://relay.three.example", "connected"));
+    await expect(nip65.getByTestId("relay-connected")).toHaveCount(3);
+
+    await page.getByTestId("relays-edit-button").click();
+    await expect(page.getByTestId("relays-edit").getByRole("heading", { level: 2 })).toHaveText("Edit relays");
+    await expect(page.getByTestId("relays-edit")).toContainText("Keep at least one relay in each list.");
+    await expect(nip65.getByTestId("remove-relay")).toHaveCount(3);
+    await fits(page);
+    await shot1003(page, "relays-edit", testInfo);
+    await page.getByTestId("relays-done").click();
+    await expect(page.getByTestId("relays")).toBeVisible();
+    await expect(page.getByTestId("relays-edit-button")).toBeVisible();
+  });
+
+  test("one card when a list is not published, and Publish again (s-m-relays-warning)", async ({ page }, testInfo) => {
+    await openPage(page, testInfo, "relays", "unpublished=inbox&unreachable=wss://relay.three.example");
+    const card = page.getByTestId("relays-unpublished");
+    await expect(card).toContainText("Your inbox relays aren't published");
+    await expect(card).toContainText("Until they are, invitations to new chats and groups can't reach you.");
+    await expect(page.getByTestId("relays-inbox").getByTestId("relays-none")).toHaveText("None published");
+    await fits(page);
+    await shot1003(page, "relays-warning", testInfo);
+
+    await page.getByTestId("relays-publish-again").click();
+    await expect(toast(page)).toContainText("Relay lists updated");
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId("relays-inbox").getByTestId("relay-row")).toHaveCount(2);
+    expect((await calls(page, "setAccountInboxRelays")).at(-1)?.[1]).toEqual([
+      "wss://relay.one.example",
+      "wss://relay.two.example",
+    ]);
+  });
+
+  test("adding, a refused address, and the last relay, in Edit", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "relays");
+    await page.getByTestId("relays-edit-button").click();
     const nip65 = page.getByTestId("relays-nip65");
     await expect(nip65.getByTestId("relay-row")).toHaveCount(3);
     await expect(page.getByTestId("relays-inbox").getByTestId("relay-row")).toHaveCount(2);
-    await expect(page.getByTestId("page-relays")).toContainText("All relay lists are published.");
-    await fits(page);
-    await shot(page, "relays", testInfo);
 
     // The sheet adds only an address that is new and could be a relay's.
     await page.getByTestId("add-relay-nip65").click();
@@ -86,15 +139,6 @@ test.describe("relays", () => {
     await expect(inbox.getByTestId("relay-row")).toHaveCount(1);
     await fits(page);
     await shot(page, "relays-keep-one", testInfo);
-  });
-
-  test("the published lists open by the keyboard", async ({ page }, testInfo) => {
-    await openPage(page, testInfo, "relays");
-    const published = page.getByTestId("published-inbox");
-    await published.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    await expect(published).toHaveAttribute("open", "");
-    await expect(published.getByRole("listitem")).toHaveCount(2);
   });
 
   test("loading, and lists that cannot be read", async ({ page }, testInfo) => {

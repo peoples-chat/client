@@ -83,7 +83,6 @@ export const shared: Shared = {
   "search.links": ["de","pt"],
   "systemSettings.notifications": ["fr"],
   "systemSettings.relay-placeholder": ["de","fi","it","pt","ru","tr","zh-Hans","zh-Hant"],
-  "systemSettings.nip65": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.type-image": ["fr"],
   "systemSettings.type-audio": ["de","es","fr","it"],
   "systemSettings.type-video": ["de","es"],

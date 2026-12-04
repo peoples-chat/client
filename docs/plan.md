@@ -343,7 +343,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs nothing; priority 39
 - [x] **#1002** Welcome and Welcome back wording without "accounts"
   <br>frontend, S; needs nothing
-- [ ] **#1003** Relays as account relays and inbox relays, with connection state
+- [x] **#1003** Relays as account relays and inbox relays, with connection state
   <br>frontend, S; needs nothing; priority 41
 - [x] **#1004** Link a device as the revised board, on phone and computer
   <br>frontend, M; needs nothing

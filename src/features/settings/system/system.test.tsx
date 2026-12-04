@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../../app/App";
-import type { CommandError } from "../../../backend/backend";
+import type { AccountRelayLists, CommandError } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
@@ -34,7 +34,7 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
       </BackendProvider>
     </StrictMode>,
   );
-  fireEvent.click(await screen.findByTestId("rail-profile"));
+  fireEvent.click(await screen.findByTestId(window.innerWidth < 700 ? "open-settings" : "rail-profile"));
   // Every page here is under More settings (m-settings-more).
   fireEvent.click(await screen.findByTestId("settings-more"));
   fireEvent.click(await screen.findByTestId(`settings-${page}`));
@@ -42,6 +42,11 @@ async function open(page: string, { backend = createFakeBackend(), accounts = 1 
 }
 
 const press = (testId: string) => fireEvent.click(screen.getByTestId(testId));
+/** Leaves the relays for More settings and opens them again, so they are read afresh. */
+async function reopenRelays() {
+  press("page-back");
+  fireEvent.click(await screen.findByTestId("settings-relays"));
+}
 const toastText = async () => (await screen.findByTestId("toast")).textContent;
 const disabled = (element: HTMLElement) => (element as HTMLButtonElement).disabled;
 const checked = (element: HTMLElement) => element.getAttribute("aria-checked");
@@ -58,10 +63,213 @@ afterEach(() => {
   delete translations.de;
 });
 
-describe("relays", () => {
-  it("publishes one list with the back end's spelling, and says so", async () => {
+/** Opens the lists to change, as Edit in the header does (s-m-relays-edit). */
+async function edit() {
+  fireEvent.click(await screen.findByTestId("relays-edit-button"));
+  await screen.findByTestId("relays-edit");
+}
+
+const rows = (target: "nip65" | "inbox") => within(screen.getByTestId(`relays-${target}`)).queryAllByTestId("relay-row");
+const rowText = (target: "nip65" | "inbox") => rows(target).map((row) => row.textContent);
+
+/** The fake as an account whose lists say this, besides what it has. */
+function withLists(change: (lists: AccountRelayLists) => AccountRelayLists) {
+  const backend = createFakeBackend();
+  const read = backend.commands.accountRelayLists;
+  backend.commands.accountRelayLists = async (scopeId) => {
+    const answer = await read(scopeId);
+    return answer.status === "ok" ? { status: "ok", data: change(answer.data) } : answer;
+  };
+  return backend;
+}
+
+describe("relays: what the page shows (s-m-relays)", () => {
+  it("is titled Relays and servers, and reads both lists by host, under the board's names", async () => {
+    await open("relays");
+    await screen.findByTestId("relays");
+    expect(screen.getByTestId("page-relays").querySelector(".settings-pane-title")?.textContent).toBe(
+      "Relays and servers",
+    );
+    expect(screen.getByText(/carry your messages\. None of them can read what you send\./)).toBeTruthy();
+    const nip65 = within(screen.getByTestId("relays-nip65"));
+    expect(nip65.getByRole("heading").textContent).toBe("Profile relays");
+    expect(nip65.getByText("Where other people's apps find your profile.")).toBeTruthy();
+    const inbox = within(screen.getByTestId("relays-inbox"));
+    expect(inbox.getByRole("heading").textContent).toBe("Inbox relays");
+    expect(inbox.getByText("Where invitations to new chats and groups arrive.")).toBeTruthy();
+    expect(rowText("nip65")).toEqual([
+      "relay.one.exampleConnected",
+      "relay.two.exampleConnected",
+      "relay.three.exampleConnected",
+    ]);
+    expect(rowText("inbox")).toEqual(["relay.one.exampleConnected", "relay.two.exampleConnected"]);
+    // Its row under More settings keeps m-settings-more's name.
+    press("page-back");
+    expect((await screen.findByTestId("settings-relays")).textContent).toMatch(/^Relays(?! and)/);
+  });
+
+  it("only reads: changing is behind Edit, and Published relay lists, Run by and Other servers are gone", async () => {
+    await open("relays");
+    await screen.findByTestId("relays");
+    expect(screen.queryAllByTestId("remove-relay")).toEqual([]);
+    expect(screen.queryByTestId("add-relay-nip65")).toBeNull();
+    expect(screen.queryByTestId("relays-unpublished")).toBeNull();
+    const page = screen.getByTestId("page-relays").textContent ?? "";
+    for (const gone of ["Published relay lists", "NIP-65", "Run by", "Other servers", "All relay lists are published."]) {
+      expect(page).not.toContain(gone);
+    }
+  });
+
+  it("says Connected or Not reachable per relay as MDK follows them, and changes when they do", async () => {
     const backend = await open("relays");
     await screen.findByTestId("relays");
+    await waitFor(() => expect(within(screen.getByTestId("relays-nip65")).getAllByTestId("relay-connected")).toHaveLength(3));
+    expect(backend.calls("openRelayLiveness").length).toBeGreaterThan(0);
+
+    act(() => backend.setRelayStatus("wss://relay.three.example", "offline"));
+    await waitFor(() => expect(rowText("nip65")[2]).toBe("relay.three.exampleNot reachable"));
+    expect(within(rows("nip65")[2] as HTMLElement).getByTestId("relay-unreachable").className).toContain("danger");
+
+    act(() => backend.setRelayStatus("wss://relay.two.example", "connecting"));
+    await waitFor(() => expect(rowText("inbox")[1]).toBe("relay.two.exampleConnecting…"));
+    // A relay the app has not tried in this run says nothing yet.
+    act(() => backend.setRelayStatus("wss://relay.one.example", "unknown"));
+    await waitFor(() => expect(rowText("inbox")[0]).toBe("relay.one.example"));
+  });
+
+  it("stops following the connections when the page closes", async () => {
+    const backend = await open("relays");
+    await screen.findByTestId("relays");
+    await waitFor(() => expect(backend.openSubscriptions().length).toBeGreaterThan(0));
+    const before = backend.openSubscriptions().length;
+    // Back to More settings.
+    press("page-back");
+    await waitFor(() => expect(backend.openSubscriptions().length).toBe(before - 1));
+  });
+
+  it("keeps the scheme of an address that is not wss, so it does not pass for an ordinary one", async () => {
+    const backend = withLists((lists) => ({
+      ...lists,
+      inbox: { ...lists.inbox, relays: [...lists.inbox.relays, "ws://plain.example"] },
+    }));
+    await open("relays", { backend });
+    await screen.findByTestId("relays");
+    expect(rowText("inbox")[2]).toBe("ws://plain.example");
+  });
+
+  it("has Edit in the header on a phone too", async () => {
+    window.innerWidth = 390;
+    await open("relays");
+    await screen.findByTestId("relays");
+    const header = screen.getByTestId("pane-actions");
+    expect(within(header).getByTestId("relays-edit-button").textContent).toBe("Edit");
+  });
+});
+
+describe("relays: a list that is not published (s-m-relays-warning)", () => {
+  it("shows one card for the inbox list, with None published under it, and publishes it again", async () => {
+    const backend = createFakeBackend();
+    await open("relays", { backend });
+    await screen.findByTestId("relays");
+    act(() => backend.unpublishRelayList("inbox"));
+    await reopenRelays();
+    const card = await screen.findByTestId("relays-unpublished");
+    expect(card.textContent).toContain("Your inbox relays aren't published");
+    expect(card.textContent).toContain("Until they are, invitations to new chats and groups can't reach you.");
+    expect(within(screen.getByTestId("relays-inbox")).getByTestId("relays-none").textContent).toBe("None published");
+    expect(screen.getAllByTestId("relays-unpublished")).toHaveLength(1);
+
+    press("relays-publish-again");
+    expect(await toastText()).toContain("Relay lists updated");
+    // It had none: the recommended ones, as sign-in proposes them.
+    expect(backend.calls("defaultRelayLists")).toHaveLength(1);
+    expect(backend.calls("setAccountInboxRelays")[0]?.[1]).toEqual(["wss://relay.one.example", "wss://relay.two.example"]);
+    expect(backend.calls("setAccountNip65Relays")).toEqual([]);
+    await waitFor(() => expect(screen.queryByTestId("relays-unpublished")).toBeNull());
+    expect(rows("inbox")).toHaveLength(2);
+  });
+
+  it("names the profile list when that one is missing", async () => {
+    const backend = withLists((lists) => ({
+      ...lists,
+      complete: false,
+      missing: ["nip65"],
+      nip65: { ...lists.nip65, relays: [] },
+    }));
+    await open("relays", { backend });
+    const card = await screen.findByTestId("relays-unpublished");
+    expect(card.textContent).toContain("Your profile relays aren't published");
+    expect(card.textContent).toContain("Until they are, other people's apps can't find your profile.");
+  });
+
+  it("is one card for both lists, and publishes both, the profile list first", async () => {
+    const backend = createFakeBackend();
+    await open("relays", { backend });
+    await screen.findByTestId("relays");
+    act(() => {
+      backend.unpublishRelayList("nip65");
+      backend.unpublishRelayList("inbox");
+    });
+    await reopenRelays();
+    const card = await screen.findByTestId("relays-unpublished");
+    expect(card.textContent).toContain("Your relay lists aren't published");
+    press("relays-publish-again");
+    expect(await toastText()).toContain("Relay lists updated");
+    expect(backend.calls("defaultRelayLists")).toHaveLength(1);
+    expect(backend.calls("setAccountNip65Relays")[0]?.[1]).toHaveLength(3);
+    expect(backend.calls("setAccountInboxRelays")[0]?.[1]).toHaveLength(2);
+    await waitFor(() => expect(screen.queryByTestId("relays-unpublished")).toBeNull());
+  });
+
+  it("publishes again what a missing list still has here, without asking for the recommended ones", async () => {
+    const backend = withLists((lists) => ({ ...lists, complete: false, missing: ["inbox"] }));
+    await open("relays", { backend });
+    await screen.findByTestId("relays-publish-again");
+    press("relays-publish-again");
+    expect(await toastText()).toContain("Relay lists updated");
+    expect(backend.calls("setAccountInboxRelays")[0]?.[1]).toEqual(["wss://relay.one.example", "wss://relay.two.example"]);
+    expect(backend.calls("defaultRelayLists")).toEqual([]);
+  });
+
+  it("says why publishing again failed, and keeps the card", async () => {
+    const backend = withLists((lists) => ({ ...lists, complete: false, missing: ["inbox"] }));
+    await open("relays", { backend });
+    await screen.findByTestId("relays-publish-again");
+    backend.fail("setAccountInboxRelays", busy);
+    press("relays-publish-again");
+    expect(await toastText()).toContain("Relay update failed");
+    expect(screen.getByTestId("relays-unpublished")).toBeTruthy();
+  });
+});
+
+describe("relays: Edit (s-m-relays-edit)", () => {
+  it("opens Edit relays with Done, keeps the two lists apart, and Done and Back return to reading", async () => {
+    await open("relays");
+    await edit();
+    const page = screen.getByTestId("relays-edit");
+    expect(within(page).getByRole("heading", { level: 2 }).textContent).toBe("Edit relays");
+    expect(screen.getByTestId("relays-done").textContent).toBe("Done");
+    expect(rowText("nip65")).toEqual(["relay.one.example", "relay.two.example", "relay.three.example"]);
+    expect(within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay")).toHaveLength(3);
+    expect(within(screen.getByTestId("relays-inbox")).getAllByTestId("remove-relay")).toHaveLength(2);
+    expect(screen.getByTestId("add-relay-nip65").textContent).toBe("Add a relay");
+    expect(screen.getByTestId("add-relay-inbox").textContent).toBe("Add a relay");
+    expect(page.textContent).toContain("Keep at least one relay in each list.");
+    expect(within(rows("nip65")[0] as HTMLElement).getByTestId("remove-relay").getAttribute("aria-label")).toBe(
+      "Remove relay.one.example",
+    );
+
+    press("relays-done");
+    await screen.findByTestId("relays");
+    expect(screen.queryByTestId("relays-edit")).toBeNull();
+    await edit();
+    press("subpage-back");
+    await screen.findByTestId("relays");
+  });
+
+  it("publishes one list with the back end's spelling, and says so", async () => {
+    const backend = await open("relays");
+    await edit();
     press("add-relay-inbox");
     fireEvent.change(screen.getByTestId("relay-url"), { target: { value: " wss://Relay.Four.example/ " } });
     press("add-relay");
@@ -77,7 +285,7 @@ describe("relays", () => {
 
   it("says why a publication failed, and keeps the list", async () => {
     const backend = await open("relays");
-    await screen.findByTestId("relays");
+    await edit();
     backend.fail("setAccountNip65Relays", busy);
     const reads = backend.calls("accountRelayLists").length;
     const [first] = within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay");
@@ -90,7 +298,7 @@ describe("relays", () => {
 
   it("refuses a second change while one is published", async () => {
     const backend = await open("relays");
-    await screen.findByTestId("relays");
+    await edit();
     const gate = backend.hold("setAccountNip65Relays");
     const [first] = within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay");
     if (first) fireEvent.click(first);
@@ -112,7 +320,7 @@ describe("relays", () => {
       return { status: "ok", data: { ...answer.data, inbox: { ...answer.data.inbox, relays } } };
     };
     await open("relays", { backend });
-    await screen.findByTestId("relays");
+    await edit();
     press("add-relay-inbox");
     for (const refused of ["ws://relay.five.example", "wss://localhost", "wss://10.0.0.1", "wss://[::1]"]) {
       fireEvent.change(screen.getByTestId("relay-url"), { target: { value: refused } });
@@ -129,19 +337,28 @@ describe("relays", () => {
     ]);
   });
 
-  it("says which lists are missing", async () => {
-    const backend = createFakeBackend();
-    const read = backend.commands.accountRelayLists;
-    backend.commands.accountRelayLists = async (scopeId) => {
-      const answer = await read(scopeId);
-      if (answer.status !== "ok") return answer;
-      const inbox = { kind: 10050, relays: [] };
-      return { status: "ok", data: { ...answer.data, complete: false, missing: ["inbox"], inbox } };
-    };
-    await open("relays", { backend });
-    expect(await screen.findByText("Missing: Inbox. Add a relay to publish them.")).toBeTruthy();
-    expect(within(screen.getByTestId("relays-inbox")).getByText("No relays published")).toBeTruthy();
-    expect(within(screen.getByTestId("published-inbox")).getByText("Not published")).toBeTruthy();
+  it("keeps the last relay of a list, and says so", async () => {
+    const backend = await open("relays");
+    await edit();
+    const inbox = () => within(screen.getByTestId("relays-inbox"));
+    const [first] = inbox().getAllByTestId("remove-relay");
+    if (first) fireEvent.click(first);
+    await waitFor(() => expect(rows("inbox")).toHaveLength(1));
+    fireEvent.click(inbox().getByTestId("remove-relay"));
+    expect((await inbox().findByTestId("keep-one")).textContent).toBe("Keep at least one relay.");
+    expect(rows("inbox")).toHaveLength(1);
+    expect(backend.calls("setAccountInboxRelays")).toHaveLength(1);
+  });
+
+  it("shows the edited lists when it returns to reading", async () => {
+    await open("relays");
+    await edit();
+    const [first] = within(screen.getByTestId("relays-nip65")).getAllByTestId("remove-relay");
+    if (first) fireEvent.click(first);
+    expect(await toastText()).toContain("Relay lists updated");
+    press("relays-done");
+    await screen.findByTestId("relays");
+    expect(rowText("nip65")).toEqual(["relay.two.exampleConnected", "relay.three.exampleConnected"]);
   });
 });
 

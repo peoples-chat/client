@@ -36,9 +36,10 @@ export const network = ((context: FakeContext) => {
   const { network: state, runtime, subscriptions } = context;
   const { inScope } = scopedCommands(context);
 
+  // The fake's rule: a list with no relays is one the account has not published.
   const listsOf = (accountIdHex: string): AccountRelayLists => ({
-    complete: true,
-    missing: [],
+    complete: state.missing(accountIdHex).length === 0,
+    missing: state.missing(accountIdHex),
     defaultRelays: fakeRelays.nip65,
     bootstrapRelays: [],
     nip65: { kind: 10002, relays: state.relays(accountIdHex, "nip65") },

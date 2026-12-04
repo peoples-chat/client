@@ -16,6 +16,7 @@ import type {
   MediaAutoDownloadLevels,
   MediaAutoDownloadType,
   RelayEndpointClassification,
+  RelayLiveness,
   RetainedAttachmentSummary,
   UsageDiagnosticsStatus,
 } from "../../../backend/backend";
@@ -74,6 +75,51 @@ export function rejectionText({ policy, relay }: RelayRejection, t: Translate): 
 
 /** Addresses come from relays, and nobody checked them. */
 export const shownRelay = (relay: string): string | null => plainLine(relay, 120);
+
+/**
+ * A relay as s-m-relays names it: its host, and its path if it has one. Only `wss://` goes, which every relay the app
+ * adds has; any other scheme stays, so that an unusual address does not pass for an ordinary one.
+ */
+export function relayName(relay: string): string {
+  const shown = shownRelay(relay) ?? "";
+  return /^wss:\/\/./i.test(shown) ? shown.slice("wss://".length).replace(/\/+$/, "") : shown;
+}
+
+/** What s-m-relays says of a relay's connection. Nothing before the app has tried it in this run. */
+export type RelayState = "connected" | "unreachable" | "connecting" | null;
+
+/** As MDK spells a relay's address in its liveness rows (relay_liveness.rs): trimmed, lower case, no trailing slash. */
+const livenessKey = (relay: string) => relay.trim().replace(/\/+$/, "").toLowerCase();
+
+export function relayState(relay: string, liveness: readonly RelayLiveness[]): RelayState {
+  const key = livenessKey(relay);
+  const row = liveness.find((one) => livenessKey(one.url) === key);
+  switch (row?.status) {
+    case "connected":
+      return "connected";
+    case "offline":
+      return "unreachable";
+    case "connecting":
+      return "connecting";
+    default:
+      return null;
+  }
+}
+
+/** The card of s-m-relays-warning: which lists the account has not published, or nothing when both are. */
+export function unpublishedCard(missing: readonly RelayTarget[]): RelayTarget | "both" | null {
+  const nip65 = missing.includes("nip65");
+  const inbox = missing.includes("inbox");
+  if (nip65 && inbox) return "both";
+  return nip65 ? "nip65" : inbox ? "inbox" : null;
+}
+
+/**
+ * What "Publish again" publishes for a list: what the account has in it, or the app's recommended relays for it when it
+ * has none, as sign-in proposes them (`defaultRelayLists`).
+ */
+export const republished = (relays: readonly string[], recommended: readonly string[]): string[] =>
+  relays.length > 0 ? [...relays] : [...recommended];
 
 // Key packages
 

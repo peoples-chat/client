@@ -40,6 +40,7 @@ const underMore = new Set(["notifications", "storage", "relays", "quarantined", 
 
 test("Add is offered only for an address iOS takes", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "relays");
+  await page.getByTestId("relays-edit-button").click();
   await page.getByTestId("add-relay-inbox").click();
   const sheet = page.getByTestId("add-relay-sheet");
   for (const refused of ["ws://relay.five.example", "wss://localhost", "wss://192.168.1.20", "wss://[::1]"]) {
