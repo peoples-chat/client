@@ -18,8 +18,8 @@ command puts Tauri's icon back. Build once before committing: the build quotes a
 then stays as it is. `tauri.conf.json` names `project.yml` as Tauri's template; Tauri resolves that path from the
 folder the command runs in. Tauri reads it as a Handlebars template, so it can't contain double braces.
 
-`project.yml` has the version too, twice. `npm run version -- X.Y.Z` doesn't change it: change both lines and run the commands
-above, or the tests fail.
+`project.yml` and `Info.plist` have the version too, twice each. `npm run version -- X.Y.Z` sets it in both, so the
+commands above are not needed for a version change.
 
 ## Building for the simulator
 
@@ -30,14 +30,14 @@ No signing key or team is needed. Once per machine: `npm install`, `scripts/setu
 npm run tauri -- ios build --debug --target aarch64-sim --ci
 xcrun simctl boot "iPhone 17"
 xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/peoples.chat.app"
-xcrun simctl launch booted chat.peoples.app
+xcrun simctl launch booted dk.alexandra.peoples.chat
 ```
 
 The build phase calls `npm run tauri`, the script in `package.json`, which sets `ODIN` and `RUST_MIN_STACK` for MDK's build.
 
 ## Entitlements
 
-`group.chat.peoples.app` and the keychain group `<prefix>chat.peoples.app` are placeholders: Apple has neither on record yet.
+`group.dk.alexandra.peoples.chat` and the keychain group `<prefix>dk.alexandra.peoples.chat` are placeholders: Apple has neither on record yet.
 The simulator accepts them as they are. A build for a phone needs a team that has registered the App Group.
 
 The app finds its shared folder through the `AppGroupIdentifier` key of its Info.plist, as White Noise does.

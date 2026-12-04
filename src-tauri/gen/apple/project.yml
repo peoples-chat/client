@@ -5,7 +5,7 @@
 # `npm run tauri -- ios init --ci` (tauri.conf.json names this file as the template; README.md has the steps after it).
 name: peoples-chat
 options:
-  bundleIdPrefix: chat.peoples.app
+  bundleIdPrefix: dk.alexandra.peoples.chat
   deploymentTarget:
     iOS: 18.0
 # Tauri's `fileGroups: [../../src]` is left out: it lists every Rust file in the committed project, only for browsing.
@@ -16,7 +16,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: peoples.chat
-      PRODUCT_BUNDLE_IDENTIFIER: chat.peoples.app
+      PRODUCT_BUNDLE_IDENTIFIER: dk.alexandra.peoples.chat
 targetTemplates:
   app:
     type: application
@@ -58,7 +58,7 @@ targets:
         # The links that open the app: ours, every Marmot app's, and Nostr's.
         CFBundleURLTypes:
           - CFBundleTypeRole: Viewer
-            CFBundleURLName: chat.peoples.app
+            CFBundleURLName: dk.alexandra.peoples.chat
             CFBundleURLSchemes: [peopleschat, marmot, nostr]
         # As whitenoise-ios/Info.plist: App Store Connect then asks no export-compliance question for each upload.
         ITSAppUsesNonExemptEncryption: false
@@ -81,8 +81,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 0.1.0
-        CFBundleVersion: "0.1.0"
+        CFBundleShortVersionString: 0.1.4
+        CFBundleVersion: "0.1.4"
     entitlements:
       path: peoples-chat_iOS/peoples-chat_iOS.entitlements
       properties:

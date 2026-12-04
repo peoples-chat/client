@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.4] - 2026-12-04
+
+Version 0.1.3 was tagged but never released.
+
+### Changed
+- On Android and iOS the app is now `dk.alexandra.peoples.chat`. A phone sees it as a new app: install it beside the old
+  one, sign in with your key, and remove the old one.
+
+### Fixed
+- The iOS project and the app's own version check carry the release version, and `npm run version` now sets the iOS
+  project's version too, so a release tag can no longer disagree with it.
+
 ## [0.1.2] - 2026-12-04
 
 The first beta of peoples.chat: a private messenger for people you know, end-to-end encrypted with the Marmot protocol

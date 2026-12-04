@@ -7,5 +7,5 @@ PC_DISPLAY_NAME = peoples.chat
 
 // Placeholders: neither group is registered with Apple yet. The notification extension will share both, so they are keyed
 // to the app's bundle id. Xcode fills in AppIdentifierPrefix.
-APP_GROUP_IDENTIFIER = group.chat.peoples.app
-KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)chat.peoples.app
+APP_GROUP_IDENTIFIER = group.dk.alexandra.peoples.chat
+KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)dk.alexandra.peoples.chat

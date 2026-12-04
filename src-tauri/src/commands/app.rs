@@ -36,7 +36,10 @@ mod tests {
     #[test]
     fn app_info_names_the_app_and_mdk_versions() {
         let info = app_info();
-        assert_eq!(info.version, "0.1.0");
+        // Cargo built in the version of Cargo.toml; the release sets the same one in tauri.conf.json (scripts/version.ts).
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(Some(info.version.as_str()), conf["version"].as_str());
         assert_eq!(info.mdk_version, "0.19.0");
         assert_eq!(info.mdk_commit, "3fce95465cdea1edc8456dbd1c6691d1c8dc1f2e");
     }

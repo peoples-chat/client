@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The app's version. package.json is the source; this script writes it, and every copy of it.
+// The app's version. package.json is the source; this script writes it, and every copy of it, the iOS project's included.
 //   npm run version                     prints the version, and fails when a copy differs
 //   npm run version -- 0.2.0            sets it everywhere
 //   npm run version -- --check v0.2.0   fails unless the version is 0.2.0 everywhere (a release tag, in CI)
@@ -13,6 +13,12 @@ const files = {
   "src-tauri/tauri.conf.json": [/^( {2}"version": ")([^"]*)(")/m],
   "src-tauri/Cargo.toml": [/^(\[package\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/m],
   "src-tauri/Cargo.lock": [/^(\[\[package\]\]\nname = "peoples-chat"\nversion = ")([^"]*)(")/m],
+  // The committed iOS project: Tauri generates it once from project.yml, and both files carry the version twice.
+  "src-tauri/gen/apple/project.yml": [/^( {8}CFBundleShortVersionString: )(\S+)()$/m, /^( {8}CFBundleVersion: ")([^"]*)(")/m],
+  "src-tauri/gen/apple/peoples-chat_iOS/Info.plist": [
+    /(<key>CFBundleShortVersionString<\/key>\n\t<string>)([^<]*)(<\/string>)/,
+    /(<key>CFBundleVersion<\/key>\n\t<string>)([^<]*)(<\/string>)/,
+  ],
 } as const;
 
 type File = keyof typeof files;
