@@ -757,3 +757,84 @@ async fn opening_stops_when_the_account_is_switched_away() {
     let late = until_scope_closes(&scope, async {}).await;
     assert_eq!(late, Err(OpenError::SCOPE_CLOSED));
 }
+
+/// A received radio message MDK doesn't have is the chat's preview, marked as by radio, and one more unread; the live list
+/// is sent again when the radio changes, and once the user read it the count is MDK's again (#1030).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_message_is_the_chats_preview_and_counts_unread() {
+    let kit = Kit::new(&["Radio"]).await;
+    let id = kit.ids(view("chats")).await.expect("ids").remove(0);
+    let (opened, mut messages) = kit.open(view("chats"), None).await.expect("open");
+    let first = serde_json::to_value(&opened.snapshot).expect("serialise");
+    let before = upsert(&first, &id).expect("the row")["row"].clone();
+    assert!(before["lastMessage"].is_null() || before["lastMessage"]["radio"].is_null());
+
+    let lease = kit.owner.lease().expect("lease");
+    let path = crate::radio::scope::path(&kit.scope, &lease)
+        .await
+        .expect("the radio path");
+    let overlay = crate::radio::scope::overlay(&kit.scope, &lease);
+    drop(lease);
+    let message_id = "ab".repeat(32);
+    let sent_at = (crate::radio::scope::now_seconds() + 5) * 1000;
+    let mut message = crate::radio::RadioMessage::sent(
+        &id,
+        &message_id,
+        &"cd".repeat(32),
+        sent_at,
+        (1, 0),
+        String::new(),
+        0,
+        sent_at,
+    );
+    message.outgoing = false;
+    message.ack = None;
+    message.confirm_by = None;
+    message.text = Some("By radio".to_owned());
+    assert!(path.store().add_message(message).expect("kept"));
+    kit.scope.radio().tell(crate::radio::RadioUpdate::Message {
+        chat_id: id.clone(),
+        message_id: message_id.clone(),
+    });
+    let shown = kit
+        .until(&mut messages, |update| {
+            upsert(update, &id)
+                .is_some_and(|row| row["row"]["lastMessage"]["messageIdHex"] == message_id)
+        })
+        .await;
+    let row = &upsert(&shown, &id).expect("the row")["row"];
+    assert_eq!(row["lastMessage"]["plaintext"], "By radio");
+    assert_eq!(row["lastMessage"]["kind"], 9);
+    assert_eq!(row["lastMessage"]["radio"]["outgoing"], false);
+    assert_eq!(
+        row["unreadCount"],
+        before["unreadCount"].as_u64().unwrap() + 1
+    );
+    assert_eq!(row["hasUnread"], true);
+    let presented = presented_chat_list_row(kit.scope(), id.clone(), kit.runtime(), kit.session())
+        .await
+        .expect("a row")
+        .expect("the chat");
+    assert_eq!(presented.row.unread_count, row["unreadCount"]);
+    assert!(
+        presented
+            .row
+            .last_message
+            .is_some_and(|last| last.radio.is_some())
+    );
+
+    // Read as a row of its own.
+    assert!(overlay.mark_read(&id, &message_id));
+    let read = kit
+        .until(&mut messages, |update| {
+            upsert(update, &id)
+                .is_some_and(|row| row["row"]["unreadCount"] == before["unreadCount"])
+        })
+        .await;
+    let row = &upsert(&read, &id).expect("the row")["row"];
+    assert_eq!(
+        row["lastMessage"]["messageIdHex"], message_id,
+        "still the preview"
+    );
+    kit.owner.shut_down().await;
+}

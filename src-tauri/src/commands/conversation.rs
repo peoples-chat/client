@@ -20,6 +20,10 @@ use crate::{
     error::CommandError,
     ids::group_id_from_hex,
     ipc::U64Text,
+    radio::{
+        self,
+        overlay::{Fed, RadioFed, Replay},
+    },
     runtime::AppRuntime,
     scope::SessionState,
     subscriptions::{
@@ -64,19 +68,30 @@ pub async fn open_conversation_window(
         ),
     ))
     .await??;
+    // The radio's messages of the chat lie over MDK's rows (#1030).
+    let radio = radio::scope::overlay(&scope, &lease);
     drop(lease);
+    let chat = hex::encode(group.as_slice());
     let mut diff = ConversationDiff::new(scope.drafts().clone());
     let commands = ConversationCommands {
         window: source.window_handle(),
         generation: source.snapshot.revision.generation.clone(),
+        radio: Some(radio.clone()),
     };
+    let snapshot = source.snapshot.clone();
+    let mut replay = Replay::new(snapshot.clone());
+    let source = RadioFed::new(source, Some(radio.updates()), Some(chat.clone()));
     registry.open(
         ticket,
         Opening {
-            snapshot: source.snapshot.clone(),
+            snapshot: Fed::Native(snapshot),
             commands,
             source,
-            convert: move |snapshot| diff.update(snapshot),
+            convert: move |item| {
+                let update = diff.update_with(replay.take(item), &radio.chat(&chat));
+                radio.shown(&chat, diff.neighbors().clone());
+                update
+            },
             sink: channel,
         },
     )
@@ -113,7 +128,7 @@ pub async fn set_conversation_window_anchor(
     registry: State<'_, SubscriptionRegistry>,
 ) -> Result<ConversationWindowRevision, CommandError> {
     let open = OpenWindow::find(&registry, sub_id, revision)?;
-    let id = target_message(message_id_hex)?;
+    let id = open.native_id(target_message(message_id_hex)?);
     open.run(timeout_ms, |window, revision| async move {
         window.set_visible_anchor(&revision, &id).await
     })
@@ -147,7 +162,7 @@ pub async fn jump_conversation_window_to_message(
     registry: State<'_, SubscriptionRegistry>,
 ) -> Result<ConversationWindowRevision, CommandError> {
     let open = OpenWindow::find(&registry, sub_id, revision)?;
-    let id = target_message(message_id_hex)?;
+    let id = open.native_id(target_message(message_id_hex)?);
     open.run(timeout_ms, |window, revision| async move {
         window.jump_to_message(&revision, &id).await
     })
@@ -180,19 +195,25 @@ async fn deadline<T>(
 
 /// An open window, and the state of it that a command is for.
 struct OpenWindow {
-    handle:
-        crate::subscriptions::SubscriptionHandle<ConversationCommands, ConversationWindowSnapshot>,
+    handle: crate::subscriptions::SubscriptionHandle<
+        ConversationCommands,
+        Fed<ConversationWindowSnapshot>,
+    >,
     revision: marmot_app::ConversationWindowRevision,
 }
 
 impl OpenWindow {
+    fn native_id(&self, id: String) -> String {
+        self.handle.commands().native_id(id)
+    }
+
     fn find(
         registry: &SubscriptionRegistry,
         sub_id: U64Text,
         revision: ConversationWindowRevision,
     ) -> Result<Self, CommandError> {
         let handle = registry
-            .handle::<ConversationCommands, ConversationWindowSnapshot>(sub_id.into())
+            .handle::<ConversationCommands, Fed<ConversationWindowSnapshot>>(sub_id.into())
             .ok_or(CommandError::ConversationWindowClosed)?;
         let revision = handle.commands().revision(revision)?;
         Ok(Self { handle, revision })
@@ -214,7 +235,7 @@ impl OpenWindow {
             .await
             .ok_or(CommandError::ConversationWindowClosed)??;
         let revision = snapshot.revision.clone().into();
-        self.handle.publish(snapshot);
+        self.handle.publish(Fed::Native(snapshot));
         Ok(revision)
     }
 }

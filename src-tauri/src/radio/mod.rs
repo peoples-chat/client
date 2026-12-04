@@ -29,6 +29,7 @@ mod inbox;
 mod keys;
 mod meshcore;
 mod mock;
+pub mod overlay;
 mod path;
 mod ports;
 mod reach;

@@ -351,7 +351,7 @@ A confirmation that comes before `send_text` returns is kept for it (16 at most)
 **Receiving.** The radio's text messages go through the inbox (#1027). The sending radio's chat is tried first when its
 contact has exactly one direct chat; a packet that doesn't open makes the records be read again once. What passes is kept
 in the radio store until its relay copy comes; one whose copy came meanwhile loses its text at once. The timeline shows
-them in #1030.
+them ([below](#radio-messages-in-the-timeline-1030)).
 
 **The interface:**
 
@@ -382,3 +382,43 @@ commands, a scope that ended, the `reach` change when the relay goes), and `src-
 relay and fake MeshCore radios: MDK's liveness makes the chat reachable by radio, a text MDK takes offline goes by radio,
 Bob's app keeps it under MDK's id, his radio confirms it, a mention waits, and the relay copy has the same id; and without
 a radio a text waits.
+
+## Radio messages in the timeline (#1030)
+
+`src-tauri/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `commands/conversation.rs`), the
+chat list (`chats/window.rs`, `chats/row.rs`, `commands/chats.rs`) and `markTimelineMessageRead` (`commands/messages.rs`),
+carried over from the earlier client (`core/src/app.rs`: `message_view`, `radio_view`; `core/src/app/radio.rs`:
+`receive_by_radio`; its test `core/tests/radio_chat.rs`). This is [the overlay](#the-overlay), built.
+
+| Where | What the radio adds |
+| --- | --- |
+| A row of the conversation window | `radio`: the message's radio fields (as `radioMessages` gives them), on MDK's row of every message that travelled by radio, sent or received. A row without them didn't |
+| The window's rows | A received radio message MDK doesn't have yet is a row of its own: `kind` 9, `direction` `received`, the sender, the text, `timelineAt` the sender's time, no `sourceMessageIdHex`, no reactions. It goes between MDK's rows by that time, after MDK's of the same second. A window with more before it takes none older than its first row, one with more after it none newer than its last |
+| The window's read state | Such a row is unread until the user reads it or MDK's read state passes its time: `unreadCount` counts it, and it is `firstUnreadMessageIdHex` when MDK has none. A window of radio rows alone follows the latest |
+| A chat list row | Such a row newer than MDK's last message is the preview (`lastMessage`, with `radio`, and `preview` `message` in place of `empty`); else MDK's last message keeps its `radio`. Unread ones add to `unreadCount`, set `hasUnread` and `canMarkRead`. Also in `presentedChatListRow` and the row `markTimelineMessageRead` answers with |
+
+- **The relay copy replaces the row.** Whenever a window or the list is drawn, a radio row whose id MDK has now loses its
+  text in the store, and MDK's row is shown under the same id, with its radio fields: the front end gets it as a changed
+  row, not a removed one, so it stays where it was read.
+- **Live.** The window and the list follow the radio's `message` changes besides MDK's: on one, MDK's last state is sent
+  again with the radio's new part, under the same revision. The changes come on one channel per account, which outlives
+  a radio path, and the store is shared with the path, so the timeline shows what the store keeps after a restart, before
+  anything opened the radio path. A store is opened for the timeline only when its file exists: an account that never
+  used a radio reads nothing.
+- **Commands about a radio row** (`setConversationWindowAnchor`, `jumpConversationWindowToMessage`) name MDK's row before
+  it, else after it, in the window that showed it. **Reading one** (`markTimelineMessageRead` with its id) marks it and
+  the received radio rows before it read (`read` in the store), and MDK's row before it, or MDK's last message no newer
+  than it when no window showed it. With nothing of MDK's before it, the answer is none.
+
+**Left out:** the chat list's order is MDK's (a chat with a new radio row doesn't move up, and its `activitySortAt` is
+MDK's); the account's total of unread chats (`accountAttention`) and notifications don't count radio rows; a received
+radio message doesn't follow the chat's disappearing timer before its relay copy comes (the store keeps its text until
+then); and the screens (#1032). The fake back end has no radio: `radio` is always null.
+
+**Tests** (no hardware): `radio::overlay` (which messages are rows, unread, the place among MDK's rows on each kind of
+page, the neighbors, the chat list row, reading, the relay copy, commands); `commands::conversation` (a radio row in a
+live window over a runtime: its place, fields, unread count, anchoring on it, and reading it re-sends the window);
+`commands::chats` (the preview, the mark, the unread count in the live list and `presentedChatListRow`, and after reading);
+and `src-tauri/tests/radio_sending.rs` over MDK, a relay and fake MeshCore radios: Bob's window and list show Alice's text
+received by radio as a row of its own, the preview and one more unread, Alice's shows her own row with the radio's fields,
+and once the relay copy comes Bob's MDK row replaces the radio row under the same id and keeps the mark.

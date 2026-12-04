@@ -19,6 +19,7 @@ use super::{
     *,
 };
 use crate::{
+    radio::{RadioMessage, RadioStore},
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
@@ -700,7 +701,7 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
     let (id, mut messages, screen) = kit.open_live(latest(), 2).await;
     let handle = kit
         .registry()
-        .handle::<ConversationCommands, ConversationWindowSnapshot>(id.into())
+        .handle::<ConversationCommands, Fed<ConversationWindowSnapshot>>(id.into())
         .expect("open");
     let snapshot = handle
         .commands()
@@ -715,8 +716,88 @@ async fn closing_ends_a_command_that_waits_and_nothing_is_sent_after_it() {
     });
     assert_eq!(code(answer), "ConversationWindowClosed");
     while messages.try_recv().is_ok() {}
-    assert_eq!(handle.publish(snapshot), Published::Closed);
+    assert_eq!(handle.publish(Fed::Native(snapshot)), Published::Closed);
     assert!(messages.try_recv().is_err());
+    kit.owner.shut_down().await;
+}
+
+/// A received radio message MDK doesn't have is a row of the window among MDK's, by its sender's time, and unread. A command
+/// about it names MDK's row before it; reading it reads it and what MDK has before it, and the window is sent again
+/// (#1030).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
+    let kit = Kit::new(2).await;
+    let id = "ab".repeat(32);
+    let sent_at = (crate::radio::scope::now_seconds() + 5) * 1000;
+    {
+        let lease = kit.owner.lease().expect("lease");
+        let account = &kit.scope.account().account_id_hex;
+        let store = RadioStore::open_for_account(&lease.home, account).expect("a store");
+        let message = RadioMessage {
+            chat_id: kit.group_hex(),
+            id: id.clone(),
+            outgoing: false,
+            sender: "cd".repeat(32),
+            text: Some("By radio".to_owned()),
+            sent_at,
+            key_number: Some(1),
+            counter: Some(0),
+            kept_at: sent_at,
+            deleted: false,
+            expires_at: None,
+            expired: false,
+            ack: None,
+            retry_acks: Vec::new(),
+            confirmed: false,
+            confirm_by: None,
+            timed_out: false,
+            read: false,
+        };
+        assert!(store.add_message(message).expect("kept"));
+    }
+    let (sub, mut messages, mut screen) = kit.open_live(latest(), 10).await;
+    // MDK's two were sent within one second, which says nothing about their order.
+    let mut texts = screen.texts();
+    assert_eq!(texts.pop().as_deref(), Some("By radio"), "the newest");
+    texts.sort();
+    assert_eq!(texts, ["**message** 0", "**message** 1"]);
+    let row = &screen.rows[&id];
+    assert_eq!(row["radio"]["outgoing"], false);
+    assert_eq!(row["timeline"]["direction"], "received");
+    assert_eq!(row["timeline"]["timelineAt"], sent_at / 1000);
+    assert!(
+        row["references"]["sender"].is_null(),
+        "nobody the window knows"
+    );
+    let mdk_row = &screen.rows[&screen.order()[1]];
+    assert!(
+        mdk_row["radio"].is_null(),
+        "MDK's own rows have no radio mark"
+    );
+    assert_eq!(screen.state["readState"]["unreadCount"], 1);
+    assert_eq!(screen.state["readState"]["firstUnreadMessageIdHex"], id);
+    let (kind, anchored) = screen.anchor();
+    assert_eq!(
+        (kind.as_str(), anchored.as_str()),
+        ("latest", screen.order()[1].as_str())
+    );
+
+    // Anchoring on the radio row anchors on MDK's row before it.
+    let answer = kit.anchor(sub, screen.revision(), &id).await;
+    kit.until(&mut messages, &mut screen, answer).await;
+    assert_eq!(screen.anchor().1, screen.order()[1]);
+
+    // Reading it.
+    let row = kit.mark_read(kit.group_hex(), &id).await.expect("read");
+    assert_eq!(row["unreadCount"], 0);
+    while screen.state["readState"]["unreadCount"] != 0 {
+        kit.next(&mut messages, &mut screen).await;
+    }
+    assert_eq!(
+        screen.order().last(),
+        Some(&id),
+        "still there, until its relay copy comes"
+    );
     kit.owner.shut_down().await;
 }
 

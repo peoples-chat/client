@@ -50,6 +50,7 @@ fn received(id: &str, text: Option<&str>) -> RadioMessage {
         confirmed: false,
         confirm_by: None,
         timed_out: false,
+        read: false,
     }
 }
 

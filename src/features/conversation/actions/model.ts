@@ -287,6 +287,7 @@ export function withActions(window: ConversationState, state: ActionState, own: 
           ...(isDeleting && { deleted: true, deletionSource: "unknown" as const }),
         },
         references: change ? { ...references, reactions: withChange(references.reactions, change, own) } : references,
+        radio: message.radio,
       },
     ];
   });

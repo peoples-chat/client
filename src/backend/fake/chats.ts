@@ -99,6 +99,8 @@ function fakeChat(seed: Seed,index: number, accountIdHex: string, others: string
           attachmentKind: null,
           attachmentCount: 0,
           deliveryState: "notApplicable",
+          // The fake back end has no radio.
+          radio: null,
         };
   const row: ChatListRow = {
     groupIdHex: id,

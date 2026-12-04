@@ -2006,6 +2006,8 @@ export type ChatListMessagePreview_Deserialize = {
 	attachmentKind?: ChatListAttachmentKind | null,
 	attachmentCount: number,
 	deliveryState: ChatListMessageDeliveryState,
+	/**  The message travelled by radio. A received one MDK doesn't have yet is shown until its relay copy comes. */
+	radio?: MessageRadio_Deserialize | null,
 };
 
 export type ChatListMessagePreview_Serialize = {
@@ -2027,6 +2029,8 @@ export type ChatListMessagePreview_Serialize = {
 	attachmentKind: ChatListAttachmentKind | null,
 	attachmentCount: number,
 	deliveryState: ChatListMessageDeliveryState,
+	/**  The message travelled by radio. A received one MDK doesn't have yet is shown until its relay copy comes. */
+	radio: MessageRadio_Serialize | null,
 };
 
 export type ChatListPageDirection = "forward" | "backward";
@@ -2758,12 +2762,22 @@ export type ConversationMessageReferences_Serialize = {
 export type ConversationMessage_Deserialize = {
 	timeline: TimelineMessageRecord_Deserialize,
 	references: ConversationMessageReferences_Deserialize,
+	/**
+	 *  It travelled by radio. A received one MDK doesn't have yet is a row of the radio's own, with `kind` 9 and no
+	 *  `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
+	 */
+	radio?: MessageRadio_Deserialize | null,
 };
 
 /**  The message with what it refers to. */
 export type ConversationMessage_Serialize = {
 	timeline: TimelineMessageRecord_Serialize,
 	references: ConversationMessageReferences_Serialize,
+	/**
+	 *  It travelled by radio. A received one MDK doesn't have yet is a row of the radio's own, with `kind` 9 and no
+	 *  `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
+	 */
+	radio: MessageRadio_Serialize | null,
 };
 
 export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;

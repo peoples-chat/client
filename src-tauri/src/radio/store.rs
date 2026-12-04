@@ -175,6 +175,10 @@ pub struct RadioMessage {
     /// Sent: no confirmation came in time, after the retry. One that comes later still confirms it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub timed_out: bool,
+    /// Received: the user saw it while it was a radio row of its own (#1030). One MDK's read state passes counts as read
+    /// too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read: bool,
 }
 
 impl RadioMessage {
@@ -198,6 +202,7 @@ impl RadioMessage {
             confirmed: false,
             confirm_by: None,
             timed_out: false,
+            read: false,
         }
     }
 
@@ -233,6 +238,7 @@ impl RadioMessage {
             confirmed: false,
             confirm_by: Some(confirm_by),
             timed_out: false,
+            read: false,
         }
     }
 
@@ -457,6 +463,12 @@ impl RadioStore {
         // The label comes from the account's own record, which MDK checked when it wrote it.
         let folder = home.account_dir(&account.label);
         Ok(Self::open(&folder, &account, &secret))
+    }
+
+    /// Whether the account `account_ref` has a store file: without one it has no radio message either.
+    pub fn exists_for_account(home: &AccountHome, account_ref: &str) -> bool {
+        home.account(account_ref)
+            .is_ok_and(|account| home.account_dir(&account.label).join(STORE_FILE).exists())
     }
 
     /// The store in `folder`, the folder of `account`, under a key derived from `secret`. A file that can't be read, or
@@ -1060,6 +1072,36 @@ impl RadioStore {
         };
         message.text = None;
         self.save(&data)?;
+        Ok(true)
+    }
+
+    /// Marks the received message `id` of the chat `chat_id` read, and every received one of the chat kept before it
+    /// (by the sender's time, then by when it was kept). Returns false, and marks nothing, when the chat has no received
+    /// message with that id.
+    pub fn mark_read(&self, chat_id: &str, id: &str) -> std::io::Result<bool> {
+        let mut data = self.lock();
+        let Some(through) = data
+            .messages
+            .iter()
+            .find(|message| message.chat_id == chat_id && message.id == id && !message.outgoing)
+            .map(|message| (message.sent_at, message.kept_at))
+        else {
+            return Ok(false);
+        };
+        let mut changed = false;
+        for message in &mut data.messages {
+            if message.chat_id == chat_id
+                && !message.outgoing
+                && !message.read
+                && (message.sent_at, message.kept_at) <= through
+            {
+                message.read = true;
+                changed = true;
+            }
+        }
+        if changed {
+            self.save(&data)?;
+        }
         Ok(true)
     }
 

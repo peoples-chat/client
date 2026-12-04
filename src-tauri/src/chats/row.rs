@@ -3,12 +3,17 @@
 // avatar.rs, and the parts of timeline.rs, sticker.rs and group.rs that a chat row contains.
 //! One chat in the list. Names and fields are those of MarmotKit's `…Ffi` records.
 
+use cgka_traits::app_event::MARMOT_APP_EVENT_KIND_CHAT;
 use marmot_app as app;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::query::into_native;
 use crate::ipc::{SelfMembership, U64Text, redact};
+use crate::radio::{
+    overlay::{RadioRow, RowRadio},
+    view::MessageRadio,
+};
 
 /// A count that is only shown.
 fn count(value: u64) -> u32 {
@@ -222,8 +227,34 @@ pub struct ChatListMessagePreview {
     pub attachment_kind: Option<ChatListAttachmentKind>,
     pub attachment_count: u32,
     pub delivery_state: ChatListMessageDeliveryState,
+    /// The message travelled by radio. A received one MDK doesn't have yet is shown until its relay copy comes.
+    pub radio: Option<MessageRadio>,
 }
 redact!(ChatListMessagePreview);
+
+impl ChatListMessagePreview {
+    /// A received radio message MDK doesn't have yet, with its radio fields.
+    pub fn radio_row(row: &RadioRow, radio: Option<MessageRadio>) -> Self {
+        Self {
+            group_system: None,
+            message_id_hex: row.id.clone(),
+            sender: row.sender.clone(),
+            sender_display_name: None,
+            plaintext: row.text.clone(),
+            kind: MARMOT_APP_EVENT_KIND_CHAT,
+            sticker: None,
+            timeline_at: row.timeline_at(),
+            retention_seconds: None,
+            retention_expires_at: None,
+            deleted: false,
+            deletion_source: DeletionSource::Unknown,
+            attachment_kind: None,
+            attachment_count: 0,
+            delivery_state: ChatListMessageDeliveryState::NotApplicable,
+            radio,
+        }
+    }
+}
 
 impl From<app::ChatListMessagePreview> for ChatListMessagePreview {
     fn from(value: app::ChatListMessagePreview) -> Self {
@@ -244,6 +275,7 @@ impl From<app::ChatListMessagePreview> for ChatListMessagePreview {
             attachment_kind: value.attachment_kind.map(Into::into),
             attachment_count: value.attachment_count,
             delivery_state: value.delivery_state.into(),
+            radio: None,
         }
     }
 }
@@ -592,6 +624,45 @@ impl From<app::PresentedChatRow> for PresentedChatRow {
             row: value.row.into(),
             presentation: value.presentation.into(),
             avatar_asset: value.avatar_asset.map(Into::into),
+        }
+    }
+}
+
+impl ChatListRow {
+    /// MDK's row with the radio's messages laid over it (#1030): a received radio message newer than MDK's last one is
+    /// the preview, every message that travelled by radio keeps its mark, and the radio rows the user hasn't seen count
+    /// as unread.
+    pub fn with_radio(&mut self, radio: &RowRadio) {
+        if let Some(row) = &radio.last {
+            self.last_message = Some(ChatListMessagePreview::radio_row(row, radio.mark.clone()));
+        } else if let Some(last) = self.last_message.as_mut() {
+            last.radio.clone_from(&radio.mark);
+        }
+        if let Some(first) = &radio.first_unread {
+            self.unread_count = self.unread_count.saturating_add(radio.unread);
+            self.has_unread = true;
+            self.first_unread_message_id_hex
+                .get_or_insert_with(|| first.clone());
+        }
+    }
+
+    /// MDK's last message: its id and `timeline_at`.
+    pub fn last_message_at(&self) -> Option<(&str, u64)> {
+        self.last_message
+            .as_ref()
+            .map(|last| (last.message_id_hex.as_str(), last.timeline_at))
+    }
+}
+
+impl PresentedChatRow {
+    /// [`ChatListRow::with_radio`], and the preview shows the radio's message, or the draft over it.
+    pub fn with_radio(&mut self, radio: &RowRadio) {
+        self.row.with_radio(radio);
+        if radio.last.is_some() && self.preview == SelectedChatPreview::Empty {
+            self.preview = SelectedChatPreview::Message;
+        }
+        if radio.unread > 0 {
+            self.actions.can_mark_read = true;
         }
     }
 }

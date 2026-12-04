@@ -175,6 +175,7 @@ export function createFakeConversations(
           ? {
               timeline: { ...message.timeline, ...timeline },
               references: reactions ? { ...message.references, reactions } : message.references,
+              radio: message.radio,
             }
           : message,
       ),
@@ -345,7 +346,11 @@ export function createFakeConversations(
       const event = message(id, groupIdHex, sender, accountIdHex, timeline.plaintext ?? "", at);
       conversation.messages = [
         ...conversation.messages,
-        { timeline: { ...event.timeline, ...timeline }, references: { ...event.references, ...references } },
+        {
+          timeline: { ...event.timeline, ...timeline },
+          references: { ...event.references, ...references },
+          radio: null,
+        },
       ];
       changed();
       return id;
@@ -534,6 +539,8 @@ function message(
       system: null,
       reactions: { totalCount: 0, totalKinds: 0, items: [], omittedKinds: 0 },
     },
+    // The fake back end has no radio.
+    radio: null,
   };
 }
 

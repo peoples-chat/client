@@ -215,7 +215,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #1027
 - [x] **#1029** Radio: reach, path choice, airtime and confirmation
   <br>rust-core, M; needs #1028; priority 28
-- [ ] **#1030** Radio: radio messages in the timeline
+- [x] **#1030** Radio: radio messages in the timeline
   <br>rust-core, M; needs #1029; priority 29
 - [ ] **#1031** Radio: pair a radio over USB, and the Radio settings page
   <br>frontend, M; needs #1030; priority 30

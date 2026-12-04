@@ -3,8 +3,10 @@
 // and commands/conversation_window.rs (what to open). The difference between two snapshots is ours.
 //! A window over a conversation, sent as what changed in it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use cgka_traits::app_event::MARMOT_APP_EVENT_KIND_CHAT;
 use marmot_app::{self as app, conversation_presentation as presentation};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -19,6 +21,10 @@ use crate::{
     ids::optional_message_id_hex,
     ipc::{U64Text, redact, saturating_u32},
     messages::DraftRevisions,
+    radio::{
+        overlay::{ChatOverlay, Neighbors, RadioOverlay, RadioRow, Slot, neighbors, place},
+        view::MessageRadio,
+    },
 };
 
 /// Where a window opens. No way of opening marks anything as read.
@@ -447,6 +453,9 @@ impl From<app::ConversationOpenAnchorOutcome> for ConversationAnchorOutcome {
 pub struct ConversationMessage {
     pub timeline: TimelineMessageRecord,
     pub references: ConversationMessageReferences,
+    /// It travelled by radio. A received one MDK doesn't have yet is a row of the radio's own, with `kind` 9 and no
+    /// `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
+    pub radio: Option<MessageRadio>,
 }
 redact!(ConversationMessage);
 
@@ -480,9 +489,17 @@ redact!(ConversationWindowUpdate);
 #[derive(Default)]
 pub struct ConversationDiff {
     cache: ConversionCache,
-    references: HashMap<String, presentation::ConversationMessageReferences>,
+    references: HashMap<
+        String,
+        (
+            presentation::ConversationMessageReferences,
+            Option<MessageRadio>,
+        ),
+    >,
     identities: BTreeMap<String, presentation::ConversationIdentity>,
     drafts: DraftRevisions,
+    /// MDK's rows around each radio row of the last update.
+    neighbors: HashMap<String, Neighbors>,
 }
 
 impl ConversationDiff {
@@ -498,31 +515,83 @@ impl ConversationDiff {
         &mut self,
         snapshot: app::ConversationWindowSnapshot,
     ) -> ConversationWindowUpdate {
+        self.update_with(snapshot, &ChatOverlay::default())
+    }
+
+    /// MDK's rows of the chat with the radio's laid over them (`radio`): a received radio message MDK doesn't have yet
+    /// is a row between MDK's by its sender's time, and counts as unread until the user sees it or MDK's read state
+    /// passes it.
+    pub fn update_with(
+        &mut self,
+        snapshot: app::ConversationWindowSnapshot,
+        radio: &ChatOverlay,
+    ) -> ConversationWindowUpdate {
         let page = snapshot.page.page();
+        let times: Vec<u64> = page.messages.iter().map(|row| row.timeline_at).collect();
+        let slots = place(
+            &times,
+            page.has_more_before,
+            page.has_more_after,
+            &radio.rows,
+        );
+        let ids: Vec<&str> = page
+            .messages
+            .iter()
+            .map(|row| row.message_id_hex.as_str())
+            .collect();
+        self.neighbors = neighbors(&slots, &ids, &radio.rows);
+        let identities = snapshot.presentation.identities;
+        let mut native_references: Vec<Option<presentation::ConversationMessageReferences>> =
+            snapshot
+                .presentation
+                .messages
+                .into_iter()
+                .map(Some)
+                .collect();
         let mut before = std::mem::take(&mut self.references);
-        let mut order = Vec::with_capacity(page.messages.len());
+        let mut order = Vec::with_capacity(slots.len());
         let mut upserts = Vec::new();
-        let rows = page.messages.iter().zip(snapshot.presentation.messages);
-        for (index, (row, references)) in rows.enumerate() {
-            let trusted = snapshot.page.authenticated_system_content(index).is_some();
-            let (timeline, changed) = self.cache.row(row, trusted);
+        let mut native_index = HashMap::with_capacity(page.messages.len());
+        for slot in &slots {
+            let (row, trusted, references) = match *slot {
+                Slot::Native(index) => {
+                    native_index.insert(index, order.len());
+                    let Some(references) = native_references.get_mut(index).and_then(Option::take)
+                    else {
+                        continue;
+                    };
+                    let trusted = snapshot.page.authenticated_system_content(index).is_some();
+                    (Cow::Borrowed(&page.messages[index]), trusted, references)
+                }
+                Slot::Radio(index) => {
+                    let radio_row = &radio.rows[index];
+                    let Some(row) = radio_record(radio_row) else {
+                        continue;
+                    };
+                    let references = radio_references(radio_row, &identities);
+                    (Cow::Owned(row), false, references)
+                }
+            };
+            let (timeline, changed) = self.cache.row(&row, trusted);
             let id = row.message_id_hex.clone();
+            let mark = radio.mark(&id);
+            let shown = (references, mark);
             let known = before.remove(&id);
-            if changed || known.as_ref() != Some(&references) {
+            if changed || known.as_ref() != Some(&shown) {
                 upserts.push(ConversationMessage {
                     timeline: timeline.clone(),
-                    references: references.clone().into(),
+                    references: shown.0.clone().into(),
+                    radio: shown.1.clone(),
                 });
             }
             order.push(id.clone());
-            self.references.insert(id, references);
+            self.references.insert(id, shown);
         }
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();
         self.cache
             .retain(&order.iter().map(String::as_str).collect::<HashSet<_>>());
 
-        let identities = snapshot.presentation.identities;
         let identities_removed = self
             .identities
             .keys()
@@ -536,6 +605,30 @@ impl ConversationDiff {
             .collect();
         self.identities = identities;
 
+        let mut read_state: ConversationOpenReadState = snapshot.read_state.into();
+        let unread: Vec<_> = radio.unread(read_state.last_read_timeline_at).collect();
+        if let Some(first) = unread.first() {
+            read_state.unread_count = read_state
+                .unread_count
+                .saturating_add(saturating_u32(unread.len()));
+            read_state
+                .first_unread_message_id_hex
+                .get_or_insert_with(|| first.id.clone());
+        }
+        let mut anchor: ConversationAnchorOutcome = snapshot.anchor.into();
+        // MDK's index is in its own rows.
+        anchor.index = anchor
+            .index
+            .and_then(|index| native_index.get(&(index as usize)))
+            .map(|index| saturating_u32(*index));
+        if anchor.kind == ConversationAnchorKind::Empty && !order.is_empty() {
+            // Only radio rows: the window follows the latest.
+            anchor = ConversationAnchorOutcome {
+                kind: ConversationAnchorKind::Latest,
+                index: Some(saturating_u32(order.len() - 1)),
+            };
+        }
+
         ConversationWindowUpdate {
             revision: snapshot.revision.into(),
             header: snapshot.presentation.header.into(),
@@ -544,13 +637,64 @@ impl ConversationDiff {
             removed,
             identity_upserts,
             identities_removed,
-            read_state: snapshot.read_state.into(),
+            read_state,
             draft: self.drafts.selected(snapshot.draft),
             pending_confirmation: snapshot.pending_confirmation,
-            anchor: snapshot.anchor.into(),
+            anchor,
             has_more_before: page.has_more_before,
             has_more_after: page.has_more_after,
         }
+    }
+
+    /// MDK's rows around each radio row of the last update.
+    pub fn neighbors(&self) -> &HashMap<String, Neighbors> {
+        &self.neighbors
+    }
+}
+
+/// A received radio message as a row of MDK's: a plain text (kind 9) without tags, at its sender's time, that no relay
+/// has carried.
+fn radio_record(row: &RadioRow) -> Option<app::TimelineMessageRecord> {
+    let record = serde_json::from_value(serde_json::json!({
+        "message_id_hex": row.id,
+        "direction": "received",
+        "group_id_hex": row.chat_id,
+        "sender": row.sender,
+        "plaintext": row.text,
+        "kind": MARMOT_APP_EVENT_KIND_CHAT,
+        "tags": [],
+        "timeline_at": row.timeline_at(),
+        "received_at": row.kept_at / 1000,
+        "reactions": { "by_emoji": {}, "user_reactions": [] },
+        "deleted": false,
+    }));
+    record
+        .inspect_err(|error| log::warn!("a radio message has no row: {error}"))
+        .ok()
+}
+
+/// What a radio row refers to: its sender, when the window knows them.
+fn radio_references(
+    row: &RadioRow,
+    identities: &BTreeMap<String, presentation::ConversationIdentity>,
+) -> presentation::ConversationMessageReferences {
+    presentation::ConversationMessageReferences {
+        message_id_hex: row.id.clone(),
+        sender: identities
+            .contains_key(&row.sender)
+            .then(|| row.sender.clone()),
+        reply_author: None,
+        mentions: Vec::new(),
+        mentions_truncated: false,
+        reply_mentions: Vec::new(),
+        reply_mentions_truncated: false,
+        system: None,
+        reactions: presentation::ConversationReactions {
+            total_count: 0,
+            total_kinds: 0,
+            items: Vec::new(),
+            omitted_kinds: 0,
+        },
     }
 }
 
@@ -559,9 +703,19 @@ impl ConversationDiff {
 pub struct ConversationCommands {
     pub window: app::ConversationWindowHandle,
     pub generation: String,
+    /// The radio rows laid over the window, if any.
+    pub radio: Option<RadioOverlay>,
 }
 
 impl ConversationCommands {
+    /// The message a command names, in MDK's terms: for a radio row MDK doesn't have, the row of MDK's next to it.
+    pub fn native_id(&self, id: String) -> String {
+        match &self.radio {
+            Some(radio) => radio.native_id(id),
+            None => id,
+        }
+    }
+
     /// The revision in MDK's form. One of another window is refused.
     pub fn revision(
         &self,

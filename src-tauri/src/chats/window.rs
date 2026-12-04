@@ -3,7 +3,7 @@
 // difference between two snapshots is ours.
 //! A window over the chat list, sent as what changed in it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use marmot_app as app;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use super::{
     row::PresentedChatRow,
 };
 use crate::ipc::{U64Text, redact, saturating_u32};
+use crate::radio::overlay::{ChatOverlay, RowRadio};
 
 into_native! {
     ChatListPageDirection { Forward, Backward }
@@ -91,24 +92,46 @@ redact!(ChatListWindowUpdate);
 /// What a window's front end has. Every snapshot is given to it once, in order.
 #[derive(Default)]
 pub struct ChatListDiff {
-    sent: HashMap<String, app::PresentedChatRow>,
+    sent: HashMap<String, (app::PresentedChatRow, RowRadio)>,
 }
 
 impl ChatListDiff {
     pub fn update(&mut self, snapshot: app::ChatListWindowSnapshot) -> ChatListWindowUpdate {
+        self.update_with(snapshot, &BTreeMap::new())
+    }
+
+    /// MDK's rows with the radio's messages of each chat laid over them (`radio`, by the chat's id).
+    pub fn update_with(
+        &mut self,
+        snapshot: app::ChatListWindowSnapshot,
+        radio: &BTreeMap<String, ChatOverlay>,
+    ) -> ChatListWindowUpdate {
         let mut before = std::mem::take(&mut self.sent);
         let mut order = Vec::with_capacity(snapshot.rows.len());
         let mut upserts = Vec::new();
         for row in snapshot.rows {
             let id = row.row.group_id_hex.clone();
-            let same = before
-                .remove(&id)
-                .is_some_and(|earlier| same_content(earlier, &row));
+            let row_radio = radio
+                .get(&id)
+                .map(|overlay| {
+                    let last = row.row.last_message.as_ref();
+                    RowRadio::new(
+                        overlay,
+                        last.map(|last| (last.message_id_hex.as_str(), last.timeline_at)),
+                        row.row.last_read_timeline_at,
+                    )
+                })
+                .unwrap_or_default();
+            let same = before.remove(&id).is_some_and(|(earlier, earlier_radio)| {
+                earlier_radio == row_radio && same_content(earlier, &row)
+            });
             if !same {
-                upserts.push(row.clone().into());
+                let mut presented = PresentedChatRow::from(row.clone());
+                presented.with_radio(&row_radio);
+                upserts.push(presented);
             }
             order.push(id.clone());
-            self.sent.insert(id, row);
+            self.sent.insert(id, (row, row_radio));
         }
         let mut removed: Vec<String> = before.into_keys().collect();
         removed.sort_unstable();

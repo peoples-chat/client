@@ -12,13 +12,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::GroupId;
 use marmot_app::{
-    AppMessageQuery, DirectConversationOptions, LocalSendStatus, RelayLivenessStatus,
-    RuntimeRelayLivenessSubscription,
+    AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget, DirectConversationOptions,
+    LocalSendStatus, RelayLivenessStatus, RuntimeRelayLivenessSubscription,
 };
 use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
+use peoples_chat_lib::chats::{
+    ChatListDiff, ChatListViewQuery, ChatListWindowUpdate, PresentedChatRow,
+};
+use peoples_chat_lib::conversation::{ConversationDiff, ConversationWindowUpdate};
 use peoples_chat_lib::radio::{
-    ChatReach, MdkChatState, Mesh, MeshCoreRadio, RadioIssue, RadioPath, RadioRecords, RadioStore,
-    Reach, SendPath, TransmissionReason, follow, follow_relays,
+    ChatReach, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, RadioIssue, RadioPath,
+    RadioRecords, RadioStore, Reach, SendPath, TransmissionReason, follow, follow_relays,
+    overlay::RadioOverlay,
 };
 use support::{Client, STAGE_DEADLINE, TestRelay, scenario};
 use tokio::task::JoinHandle;
@@ -28,6 +33,8 @@ use tokio::time::Instant;
 struct Side {
     client: Client,
     path: Arc<RadioPath>,
+    /// Its radio messages, as the timeline and the chat list lay them over MDK's rows (#1030).
+    overlay: RadioOverlay,
     fake: FakeRadio,
     radio: Arc<MeshCoreRadio>,
     followers: Vec<JoinHandle<()>>,
@@ -51,19 +58,18 @@ impl Side {
         let records = Arc::new(RadioRecords::new(Arc::new(state), Arc::new(store)));
         let runtime = lease.runtime.clone();
         let known_account = account.clone();
-        let path = RadioPath::new(
-            Arc::clone(&records),
-            Arc::new(move |chat, id| {
-                let query = AppMessageQuery {
-                    group_id_hex: Some(chat.to_owned()),
-                    kinds: Some(vec![9]),
-                    limit: None,
-                };
-                runtime
-                    .messages_with_query(&known_account, query)
-                    .is_ok_and(|messages| messages.iter().any(|m| m.message_id_hex == id))
-            }),
-        );
+        let known: KnownMessage = Arc::new(move |chat, id| {
+            let query = AppMessageQuery {
+                group_id_hex: Some(chat.to_owned()),
+                kinds: Some(vec![9]),
+                limit: None,
+            };
+            runtime
+                .messages_with_query(&known_account, query)
+                .is_ok_and(|messages| messages.iter().any(|m| m.message_id_hex == id))
+        });
+        let path = RadioPath::new(Arc::clone(&records), Arc::clone(&known));
+        let overlay = RadioOverlay::over(Arc::clone(path.store()), known);
         let liveness = Arc::new(
             lease
                 .runtime
@@ -96,6 +102,7 @@ impl Side {
         Self {
             client,
             path,
+            overlay,
             fake,
             radio,
             followers,
@@ -109,6 +116,66 @@ impl Side {
     async fn reach(&self, chat: &str) -> ChatReach {
         self.path.chat_reach(chat).await
     }
+
+    /// The chat's conversation window and the chat list as the app sends them: MDK's, with the radio's messages laid
+    /// over them, each as the difference to what `seen` sent before. Also MDK's own unread counts of the two.
+    async fn shown(&self, group: &GroupId, seen: &mut Seen) -> Shown {
+        let lease = self.client.lease();
+        let window = lease
+            .runtime
+            .open_conversation_window(
+                self.account(),
+                group,
+                ConversationOpenQuery {
+                    target: ConversationOpenTarget::Latest,
+                    limit: 50,
+                },
+            )
+            .await
+            .expect("a window");
+        let query: ChatListViewQuery =
+            serde_json::from_value(serde_json::json!({ "view": "chats", "filter": [] })).unwrap();
+        let list = lease
+            .runtime
+            .open_chat_list_window(
+                self.account(),
+                marmot_app::ChatListViewQuery::try_from(query).unwrap(),
+                None,
+            )
+            .await
+            .expect("a chat list");
+        let chat = chat_id(group);
+        let mdk_window = ConversationDiff::default().update(window.snapshot.clone());
+        let mdk_list = ChatListDiff::default().update(list.snapshot.clone());
+        let mdk_list_unread = row_of(&mdk_list, &chat).map_or(0, |row| row.row.unread_count);
+        Shown {
+            window: seen
+                .window
+                .update_with(window.snapshot.clone(), &self.overlay.chat(&chat)),
+            list: seen
+                .list
+                .update_with(list.snapshot.clone(), &self.overlay.chats()),
+            mdk_window_unread: mdk_window.read_state.unread_count,
+            mdk_list_unread,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Seen {
+    window: ConversationDiff,
+    list: ChatListDiff,
+}
+
+struct Shown {
+    window: ConversationWindowUpdate,
+    list: ChatListWindowUpdate,
+    mdk_window_unread: u32,
+    mdk_list_unread: u32,
+}
+
+fn row_of<'a>(list: &'a ChatListWindowUpdate, chat: &str) -> Option<&'a PresentedChatRow> {
+    list.upserts.iter().find(|row| row.row.group_id_hex == chat)
 }
 
 /// As the app's glue does: each relay by its address, and whether it is connected.
@@ -256,6 +323,45 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         .await;
         assert_eq!(received.text.as_deref(), Some(text));
         assert_eq!(received.sender, alice.account());
+
+        // Bob's timeline and chat list show it before MDK has it (#1030): a row of its own by Alice's time, marked as
+        // by radio, the chat's preview, and one more unread.
+        let mut seen = Seen::default();
+        let shown = bob.shown(&group, &mut seen).await;
+        let window = &shown.window;
+        assert_eq!(window.order.iter().filter(|known| **known == id).count(), 1);
+        assert_eq!(window.order.last(), Some(&id), "the newest");
+        let row = window
+            .upserts
+            .iter()
+            .find(|message| message.timeline.message_id_hex == id)
+            .expect("the radio row");
+        assert_eq!(row.timeline.plaintext, text);
+        assert_eq!(row.timeline.direction, "received");
+        assert_eq!(row.timeline.sender, alice.account());
+        assert_eq!(row.timeline.kind, 9);
+        assert!(row.timeline.source_message_id_hex.is_none());
+        assert_eq!(row.timeline.timeline_at * 1000, received.sent_at);
+        let mark = row.radio.as_ref().expect("marked as by radio");
+        assert!(!mark.outgoing && mark.confirmation.is_none());
+        assert_eq!(window.read_state.unread_count, shown.mdk_window_unread + 1);
+        let listed = row_of(&shown.list, &chat).expect("the chat's row");
+        let preview = listed.row.last_message.as_ref().expect("a preview");
+        assert_eq!(preview.message_id_hex, id);
+        assert_eq!(preview.plaintext, text);
+        assert!(preview.radio.is_some());
+        assert_eq!(listed.row.unread_count, shown.mdk_list_unread + 1);
+        assert!(listed.row.has_unread);
+        // Alice's own text is MDK's row, with the radio's fields.
+        let mine = alice.shown(&group, &mut Seen::default()).await;
+        let sent = mine
+            .window
+            .upserts
+            .iter()
+            .find(|message| message.timeline.message_id_hex == id)
+            .expect("Alice's row");
+        assert_eq!(sent.timeline.direction, "sent");
+        assert!(sent.radio.as_ref().is_some_and(|mark| mark.outgoing));
         until("Bob's radio confirms it", async || {
             alice
                 .path
@@ -323,6 +429,30 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         }
         let copy = bob.client.receive(&alice.client, &group, text).await;
         assert_eq!(copy, id);
+
+        // MDK's row replaces the radio row under the same id, and keeps the radio's mark; the store keeps no text.
+        let shown = bob.shown(&group, &mut seen).await;
+        let window = &shown.window;
+        assert_eq!(window.order.iter().filter(|known| **known == id).count(), 1);
+        assert!(!window.removed.contains(&id));
+        let row = window
+            .upserts
+            .iter()
+            .find(|message| message.timeline.message_id_hex == id)
+            .expect("MDK's row, sent again");
+        assert!(
+            row.timeline.source_message_id_hex.is_some(),
+            "the relay copy"
+        );
+        assert!(row.radio.as_ref().is_some_and(|mark| !mark.outgoing));
+        assert_eq!(window.read_state.unread_count, shown.mdk_window_unread);
+        assert!(bob.path.store().message(&id).unwrap().text.is_none());
+        let listed = row_of(&shown.list, &chat).expect("the chat's row, changed");
+        assert_eq!(listed.row.unread_count, shown.mdk_list_unread);
+        let preview = listed.row.last_message.as_ref().expect("a preview");
+        if preview.message_id_hex == id {
+            assert!(preview.radio.is_some(), "the preview keeps the mark");
+        }
     })
     .await;
 }

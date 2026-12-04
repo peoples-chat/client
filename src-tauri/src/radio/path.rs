@@ -78,6 +78,11 @@ pub enum RadioUpdate {
     Message { chat_id: String, message_id: String },
 }
 
+/// A channel for a path's [`RadioUpdate`]s.
+pub fn update_channel() -> broadcast::Sender<RadioUpdate> {
+    broadcast::channel(UPDATE_BUFFER).0
+}
+
 /// The radio the path sends with, and the task that follows its events.
 struct Link {
     radio: Arc<dyn Radio>,
@@ -143,6 +148,16 @@ impl RadioPath {
     /// The path of the account whose radio records are `records`. `known` tells whether MDK has a message. Messages whose
     /// confirmation was due while the app was closed time out now; those still due are awaited, without a retry.
     pub fn new(records: Arc<RadioRecords>, known: KnownMessage) -> Arc<Self> {
+        Self::with_updates(records, known, update_channel())
+    }
+
+    /// The same, telling its changes on `updates`, which may outlive it: the account's timeline and chat list follow
+    /// one channel whichever path is open.
+    pub fn with_updates(
+        records: Arc<RadioRecords>,
+        known: KnownMessage,
+        updates: broadcast::Sender<RadioUpdate>,
+    ) -> Arc<Self> {
         let path = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             records,
@@ -153,7 +168,7 @@ impl RadioPath {
             tuning: Mutex::default(),
             early: Mutex::default(),
             followed: Mutex::default(),
-            updates: broadcast::channel(UPDATE_BUFFER).0,
+            updates,
             following: AtomicBool::new(true),
         });
         let store = path.store();

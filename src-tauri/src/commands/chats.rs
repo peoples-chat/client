@@ -20,6 +20,10 @@ use crate::{
     error::CommandError,
     ids::group_id_from_hex,
     ipc::U64Text,
+    radio::{
+        self,
+        overlay::{Fed, RadioFed, Replay, RowRadio},
+    },
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
     scope::{AccountScope, SessionState},
     subscriptions::{
@@ -53,15 +57,21 @@ pub async fn open_chat_list_window(
         ),
     )
     .await??;
+    // The radio's messages lie over the rows (#1030).
+    let radio = radio::scope::overlay(&scope, &lease);
     drop(lease);
     let mut diff = ChatListDiff::default();
+    let snapshot = source.snapshot.clone();
+    let mut replay = Replay::new(snapshot.clone());
+    let commands = source.window_handle();
+    let source = RadioFed::new(source, Some(radio.updates()), None);
     registry.open(
         ticket,
         Opening {
-            snapshot: source.snapshot.clone(),
-            commands: source.window_handle(),
+            snapshot: Fed::Native(snapshot),
+            commands,
             source,
-            convert: move |snapshot| diff.update(snapshot),
+            convert: move |item| diff.update_with(replay.take(item), &radio.chats()),
             sink: channel,
         },
     )
@@ -164,11 +174,21 @@ pub async fn presented_chat_list_row(
     let scope = session.scope(scope_id.into())?;
     let group_id_hex = normalized(&group_id_hex)?;
     let lease = runtime.lease()?;
-    Ok(lease
+    let row = lease
         .runtime
         .presented_chat_list_row(&scope.account().account_ref, &group_id_hex)
-        .await?
-        .map(Into::into))
+        .await?;
+    let overlay = radio::scope::overlay(&scope, &lease).chat(&group_id_hex);
+    Ok(row.map(|row| {
+        let mut presented = PresentedChatRow::from(row);
+        let row_radio = RowRadio::new(
+            &overlay,
+            presented.row.last_message_at(),
+            presented.row.last_read_timeline_at,
+        );
+        presented.with_radio(&row_radio);
+        presented
+    }))
 }
 
 /// Pins a chat at the top of the pinned ones, or unpins it. An archived chat cannot be pinned (`InvalidChatPin`).
@@ -398,14 +418,14 @@ where
     F: Future<Output = Result<ChatListWindowSnapshot, ChatListWindowError>>,
 {
     let handle = registry
-        .handle::<ChatListWindowHandle, ChatListWindowSnapshot>(sub_id.into())
+        .handle::<ChatListWindowHandle, Fed<ChatListWindowSnapshot>>(sub_id.into())
         .ok_or(CommandError::ChatWindowClosed)?;
     let snapshot = handle
         .until_closed(command(handle.commands().clone()))
         .await
         .ok_or(CommandError::ChatWindowClosed)??;
     let sequence = U64Text(snapshot.sequence);
-    handle.publish(snapshot);
+    handle.publish(Fed::Native(snapshot));
     Ok(sequence)
 }
 

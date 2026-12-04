@@ -20,6 +20,7 @@ use tokio::time::Instant;
 use super::{
     KnownMessage, MdkChatState, RadioPath, RadioRecords, RadioStore, RadioUpdate, StoreError,
     follow, follow_relays,
+    overlay::{RadioOverlay, RadioShared},
 };
 use crate::error::CommandError;
 use crate::runtime::OpenRuntime;
@@ -33,6 +34,8 @@ pub(crate) struct RadioSlot {
     path: Arc<Mutex<Option<Arc<RadioPath>>>>,
     /// One opening at a time.
     opening: tokio::sync::Mutex<()>,
+    /// The store and the changes, which outlive a path: the timeline and the chat list follow them (#1030).
+    shared: Arc<RadioShared>,
 }
 
 impl RadioSlot {
@@ -43,6 +46,12 @@ impl RadioSlot {
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
             .filter(|path| path.following())
+    }
+
+    /// Tells the account's timeline and chat list a change, as a path does.
+    #[cfg(test)]
+    pub(crate) fn tell(&self, update: RadioUpdate) {
+        let _ = self.shared.updates().send(update);
     }
 
     /// Whether it holds a path at all, following or not.
@@ -84,8 +93,10 @@ async fn open_path(
     held: &Arc<Mutex<Option<Arc<RadioPath>>>>,
 ) -> Result<Arc<RadioPath>, CommandError> {
     let account = scope.account().account_id_hex.to_ascii_lowercase();
-    let store =
-        RadioStore::open_for_account(&open.home, &account).map_err(|error| match error {
+    let shared = &scope.radio().shared;
+    let store = shared
+        .store_or_open(|| RadioStore::open_for_account(&open.home, &account))
+        .map_err(|error| match error {
             StoreError::NoSecret => CommandError::Runtime {
                 details: "the account can't sign, and has no radio".to_owned(),
             },
@@ -99,8 +110,12 @@ async fn open_path(
         .await
         .map_err(CommandError::from)?;
     let state = MdkChatState::new(open.runtime.clone(), &account);
-    let records = Arc::new(RadioRecords::new(Arc::new(state), Arc::new(store)));
-    let path = RadioPath::new(Arc::clone(&records), known(open.runtime.clone(), &account));
+    let records = Arc::new(RadioRecords::new(Arc::new(state), store));
+    let path = RadioPath::with_updates(
+        Arc::clone(&records),
+        known(open.runtime.clone(), &account),
+        shared.updates().clone(),
+    );
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
     let liveness = Arc::new(liveness);
     scope.own(tokio::spawn(follow(
@@ -121,6 +136,21 @@ async fn open_path(
         }
     }));
     Ok(path)
+}
+
+/// The radio messages of the account of `scope`, to lay over MDK's rows. Its store is opened here only when it has a file:
+/// an account that never used a radio has nothing to lay over, and gets its store when a radio path opens. An account
+/// that can't sign has none.
+pub(crate) fn overlay(scope: &AccountScope, open: &OpenRuntime) -> RadioOverlay {
+    let account = scope.account().account_id_hex.to_ascii_lowercase();
+    let shared = Arc::clone(&scope.radio().shared);
+    if shared.store().is_none() && RadioStore::exists_for_account(&open.home, &account) {
+        let opened = shared.store_or_open(|| RadioStore::open_for_account(&open.home, &account));
+        if let Err(error) = opened {
+            log::warn!("could not open the radio store: {error}");
+        }
+    }
+    RadioOverlay::new(shared, known(open.runtime.clone(), &account))
 }
 
 /// MDK has taken `text` in the chat `group_id_hex` as `message_id_hex`, at a time within `sent_between` (seconds since the
