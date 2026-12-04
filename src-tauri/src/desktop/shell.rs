@@ -580,11 +580,11 @@ fn show_attention(
         && let Some(window) = app.get_webview_window(MAIN_WINDOW)
     {
         // The Dock's badge on a Mac; elsewhere the window's title, as White Noise for Linux.
-        if cfg!(target_os = "macos") {
-            let _ = window.set_badge_label(label);
-        } else {
-            let _ = window.set_title(&badge::window_title(&app_name(app), label.as_deref()));
-        }
+        // set_badge_label exists only on macOS, so the choice is made at compile time.
+        #[cfg(target_os = "macos")]
+        let _ = window.set_badge_label(label);
+        #[cfg(not(target_os = "macos"))]
+        let _ = window.set_title(&badge::window_title(&app_name(app), label.as_deref()));
     }
     let active = app
         .state::<SessionState>()

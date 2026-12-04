@@ -31,6 +31,8 @@ impl BadgeController {
 }
 
 /// The window's title with the total in front, as White Noise for Linux has it: "(3) peoples.chat".
+// Used off macOS only; macOS shows the count on the Dock instead.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn window_title(app_name: &str, label: Option<&str>) -> String {
     match label {
         Some(label) => format!("({label}) {app_name}"),
