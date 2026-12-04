@@ -15,21 +15,38 @@
 //!
 //! Nothing here changes a radio's firmware, frequency, preset or power: the app reads them, and
 //! writes only the radio's contacts.
+//!
+//! What travels over a radio is a packet of [`format`] v0, sealed with the sender's radio key ([`keys`]). The
+//! [`RadioStore`] keeps the keys, their counters and the messages that travelled by radio, encrypted, in the account's
+//! folder; the [`RadioInbox`] decides which packets to accept.
 
+pub mod format;
+mod inbox;
+mod keys;
 mod meshcore;
 mod mock;
 mod ports;
+mod store;
 
 use std::time::Duration;
 
 use async_trait::async_trait;
 use tokio::sync::broadcast;
 
+pub use self::inbox::{
+    ChatKeys, InboxKey, REPLAY_WINDOW, RadioInbox, ReceiveError, ReceivedText, Refusal,
+    receive_text_message,
+};
+pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_hex};
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
 pub use self::ports::{Port, RadioPorts};
+pub use self::store::{
+    AccountSecret, ContactKey, OLD_KEY_GRACE_MS, OwnKey, RadioMessage, RadioStore, STORE_FILE,
+    SendingKey, StoreError, account_secret,
+};
 
 /// How many events a listener may fall behind before it misses some.
 const EVENT_BUFFER: usize = 256;

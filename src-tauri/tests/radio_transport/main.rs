@@ -3,11 +3,13 @@
 // core/tests/issue_35_radio_contacts.rs, core/tests/issue_135_ble_link.rs and fake-radio/tests/. Brian allowed taking the
 // radio code from main (2026-12-03). White Noise has no radio.
 //! The radio transport (#1026, docs/radio.md): the `Radio` trait over mock radios on a mock mesh and mock ports, and
-//! `MeshCoreRadio` over meshcore-rs against fake companion radios, in memory and over TCP. No hardware.
+//! `MeshCoreRadio` over meshcore-rs against fake companion radios, in memory and over TCP; and packets of format v0
+//! between two accounts' radio stores through the inbox (#1027). No hardware.
 
 mod fake_radio;
 mod meshcore;
 mod mock;
+mod packets;
 
 use std::time::Duration;
 

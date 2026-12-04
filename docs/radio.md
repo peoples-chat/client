@@ -87,7 +87,7 @@ are laid over MDK's rows by id.
 - **Deleted, edited or expired** messages follow MDK's row once it is there. Before, a received radio message follows the
   chat's disappearing timer from the sender's time.
 
-The packet, the store and the inbox are P14; the records in the chat's state P15; reach, sending and confirmation P16;
+The packet, the store and the inbox are P14 ([below](#packets-the-radio-store-and-the-inbox-1027)); the records in the chat's state P15; reach, sending and confirmation P16;
 the merge into the window and the chat list P17.
 
 ## The transport (#1026)
@@ -189,3 +189,56 @@ firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run si
 - `fake_radio.rs`: meshcore-rs, unchanged, against the fake: each command, a pair, each knob, the replay, the lab
   captures and adverts.
 - `src/radio/`: the contact name, the text check, mesh names, and the USB port listing.
+
+## Packets, the radio store and the inbox (#1027)
+
+`src-tauri/src/radio/{format,keys,inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
+`core/src/radio_store.rs`, `core/src/vault.rs`, `core/fuzz/`, `scripts/radio_vectors.py`). The format, its rules and its test
+vectors are unchanged: [radio-format-v0.md](radio-format-v0.md). No command, event or screen uses them yet: the records
+(P15) fill the keys, sending (P16) takes counters, and the window (P17) shows the messages.
+
+**The packet** (`format.rs`): an 8-byte header (version and type, key hint, the counter's low 16 bits, the send time in
+seconds), the text sealed with ChaCha20-Poly1305 under the sender's radio key with the header as associated data, and the
+16-byte tag. It travels in a MeshCore text message as unpadded base64: 96 bytes of text make 160 characters. The receiver
+rebuilds MDK's message id from the sender, the time and the text.
+
+**The radio store** (`store.rs`), one per account, in `radio.store` in the account's folder (`accounts/<label>/` in the
+storage root, where MDK keeps the account's record):
+
+| What | Kept |
+| --- | --- |
+| This device's key for each chat and mesh | Its number, when it was made, whether the chat's state has had it, and the next counter. The counter is written before it is handed out, so no nonce repeats |
+| The contact's keys for each chat and mesh | The current one, and up to three it replaced; a replaced one opens what was sent before the newer one for 10 minutes. A key of this device's own is never taken as the contact's |
+| Every message that travelled by radio | Chat, MDK's id, sender, send time, key number and counter; a received one's text until the relay copy comes, the sender deletes it, or it expires. The id and counter stay |
+
+- **Encrypted like the rest.** MDK keeps the account's databases with SQLCipher under keys derived with HKDF-SHA256 from
+  the account's secret and a random salt per database (`marmot-app/src/sqlcipher.rs`). The radio store's key is derived
+  the same way from the same secret: the signing key, or for an account with an external signer the database secret MDK
+  keeps for it. The salt is in the file's header, and the whole file is sealed with ChaCha20-Poly1305 and a fresh nonce on
+  every write. So no secret of its own lies anywhere, and an account that can't sign has no store.
+- **Written whole**, synced and moved into place, readable by its owner only. A file that doesn't open is put aside as
+  `radio.store.damaged`, and its keys and counters are lost: the device makes new keys.
+- **Goes with the account**: removing the account removes its folder, and erasing the app's data its storage folder.
+- The earlier client kept one `radio.json` per installation, with the keys in the clear and only message text sealed,
+  under a random key in the key store. This app has a store per account, sealed whole, with no new key-store entry.
+
+**The inbox** (`inbox.rs`), for every packet that arrives:
+
+1. **Authentic:** it opens with one of the contact's kept keys whose number matches the key hint, in the chat of the
+   sending radio, or in any direct chat when the radio is unknown. A changed byte, a stranger's key or the device's own
+   packet reflected back doesn't open. A replaced key opens nothing sent after the newer one was made.
+2. **Inside the replay window:** a counter higher than any seen under that key, or one of the 64 below the highest not
+   seen yet. Only an authentic packet counts, so a forgery uses up nothing. The windows live in memory, and
+   `RadioInbox::restore` fills them again at start from the counters of the messages the store keeps, so the counter of
+   a key far into its life is still rebuilt and a replay still refused.
+3. **Not a duplicate by id:** neither the store nor MDK (the relay copy came first) has the message's id.
+
+`receive_text_message` takes a MeshCore text message through the three and keeps what passes in the store. A refusal
+returns nothing to show and sends nothing.
+
+**Tests** (no hardware): `radio::format` against the vectors, refusals, the counter table, 20,000 random inputs and the
+fuzz seeds; `radio::inbox` for each rule and the restored windows; `radio::store` for keys and counters across restarts,
+the contact's keys, messages, the sealed file, a damaged file, and the account's folder; and
+`src-tauri/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
+radios, with replays, forgeries, reflections, strangers, relay copies and a restart refused, and the longest text in one
+text message. The fuzz target is in `src-tauri/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
