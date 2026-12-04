@@ -164,7 +164,9 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#1022** Make the flaky browser tests steady
   <br>frontend, S; needs nothing
 - [x] **#1037** The nightly end-to-end runs failed
-  <br>infra, S; needs nothing; priority 2
+  <br>infra, S; needs nothing
+- [x] **#1040** GitHub's Verify fails: two dispatch tests set Tauri's runtime twice in one process
+  <br>infra, S; needs nothing
 
 ## Device linking
 
@@ -214,15 +216,15 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#1028** Radio: radio records in the direct chat's state
   <br>rust-core, M; needs #1027
 - [x] **#1029** Radio: reach, path choice, airtime and confirmation
-  <br>rust-core, M; needs #1028; priority 28
+  <br>rust-core, M; needs #1028
 - [x] **#1030** Radio: radio messages in the timeline
-  <br>rust-core, M; needs #1029; priority 29
+  <br>rust-core, M; needs #1029
 - [x] **#1031** Radio: pair a radio over USB, and the Radio settings page
-  <br>frontend, M; needs #1030; priority 30
+  <br>frontend, M; needs #1030
 - [x] **#1032** Radio: chat list and chat on radio
-  <br>frontend, M; needs #1031; priority 31
+  <br>frontend, M; needs #1031
 - [x] **#1033** Radio: lab run on real radios
-  <br>rust-core, M; needs #1032; priority 32
+  <br>rust-core, M; needs #1032
 
 ## Review findings
 
@@ -424,14 +426,14 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>infra, S; needs nothing
 - [x] **#967** Dev commands on a free port, so agents don't block each other
   <br>infra, S; needs nothing
-- [ ] **#1024** First beta on every platform we can build
-  <br>foreman, M; needs 24 other tasks; priority 44
+- [x] **#1024** First beta on every platform we can build
+  <br>foreman, M; needs 24 other tasks
 - [ ] **#1034** Merge noise-migration into main
   <br>foreman, M; needs #1036; priority 46
 - [ ] **#1035** One board: merge the old and the new board
   <br>foreman, S; needs #1034; priority 47
-- [ ] **#1036** Beta 2 with the radio fallback
-  <br>foreman, S; needs #1024 #1033; priority 45
+- [x] **#1036** Beta 2 with the radio fallback
+  <br>foreman, S; needs #1024 #1033
 
 ## Later, not planned yet
 
