@@ -443,6 +443,25 @@ struct Data {
     /// What the app sent on air in the last [`KEEP_TRANSMISSIONS_MS`], oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     transmissions: Vec<Transmission>,
+    /// The radio paired over USB, opened again by itself (#1031).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pairing: Option<Pairing>,
+    /// A contact's radio's public key → when the paired radio last heard it, in milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    last_heard: BTreeMap<String, u64>,
+}
+
+/// The radio paired over a cable, remembered so that it is opened again: at start, and after it restarts or is plugged in
+/// again, on its port or on another with its USB serial number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pairing {
+    /// The port it was on last.
+    pub port: String,
+    /// The USB device's serial number, which goes with the radio when it is plugged in elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_number: Option<String>,
+    /// The radio, its name and its settings, as it reported them last.
+    pub radio: RecordedRadio,
 }
 
 /// The radio store of one account. See the module's documentation.
@@ -1268,6 +1287,43 @@ impl RadioStore {
             .first()
             .map(|transmission| transmission.at.saturating_add(AIRTIME_WINDOW_MS));
         (used, frees_at)
+    }
+
+    /// The radio paired over a cable, if one is.
+    pub fn pairing(&self) -> Option<Pairing> {
+        self.lock().pairing.clone()
+    }
+
+    /// Remembers `pairing` as the paired radio, or forgets it with `None`.
+    pub fn set_pairing(&self, pairing: Option<Pairing>) -> std::io::Result<()> {
+        let mut data = self.lock();
+        if data.pairing == pairing {
+            return Ok(());
+        }
+        data.pairing = pairing;
+        self.save(&data)
+    }
+
+    /// When the paired radio last heard the radio with the public key `radio`, in milliseconds since the Unix epoch.
+    pub fn last_heard(&self, radio: &str) -> Option<u64> {
+        self.lock()
+            .last_heard
+            .get(&radio.to_ascii_lowercase())
+            .copied()
+    }
+
+    /// Keeps that the radio with the public key `radio` was heard at `at_ms`. An earlier time changes nothing.
+    pub fn set_last_heard(&self, radio: &str, at_ms: u64) -> std::io::Result<()> {
+        let mut data = self.lock();
+        let heard = data
+            .last_heard
+            .entry(radio.to_ascii_lowercase())
+            .or_default();
+        if *heard >= at_ms {
+            return Ok(());
+        }
+        *heard = at_ms;
+        self.save(&data)
     }
 
     /// Forgets everything, and removes the files.

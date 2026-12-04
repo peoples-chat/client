@@ -38,7 +38,7 @@ pub mod people;
 pub mod plugins;
 pub mod polls;
 pub mod push;
-// The radio fallback's transport: no command or screen uses it yet (docs/radio.md).
+// The radio fallback (docs/radio.md).
 pub mod radio;
 pub mod runtime;
 pub mod safety;
@@ -79,7 +79,9 @@ pub fn run() {
         .manage(plugins::phone::OpenedLink::default())
         // Before the setup too: a tap can start the app.
         .plugin(tauri_plugin_notify::init())
-        .manage(plugins::notify::LocalNotifications::default());
+        .manage(plugins::notify::LocalNotifications::default())
+        // Where radios are paired: the computer's USB serial ports; none on a phone yet (docs/radio.md).
+        .manage(radio::scope::RadioPortsState::system());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());

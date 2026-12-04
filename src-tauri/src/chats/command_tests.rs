@@ -770,7 +770,7 @@ async fn a_radio_message_is_the_chats_preview_and_counts_unread() {
     assert!(before["lastMessage"].is_null() || before["lastMessage"]["radio"].is_null());
 
     let lease = kit.owner.lease().expect("lease");
-    let path = crate::radio::scope::path(&kit.scope, &lease)
+    let path = crate::radio::scope::path(&kit.scope, &lease, &Default::default())
         .await
         .expect("the radio path");
     let overlay = crate::radio::scope::overlay(&kit.scope, &lease);

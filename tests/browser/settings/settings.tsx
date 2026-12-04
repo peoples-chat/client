@@ -12,7 +12,13 @@ import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
 import type { AccountAttentionState, Commands, RemoteSignerHealth } from "../../../src/backend/backend";
 import { BackendProvider } from "../../../src/backend/context";
-import { fakeAccount, fakePeople, fakeRemoteSignerStatus } from "../../../src/backend/fake";
+import {
+  FAKE_RADIO_PORT,
+  fakeAccount,
+  fakePeople,
+  fakeRadio,
+  fakeRemoteSignerStatus,
+} from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
@@ -59,6 +65,18 @@ if (params.has("unread")) {
       })),
       applicationBadgeCount: null,
     });
+}
+
+// ?radio=far: the radio on the USB port is on another preset than the EU/UK (Narrow) the app expects (#1031).
+if (params.get("radio") === "far") {
+  backend.radio.plug(FAKE_RADIO_PORT, {
+    ...fakeRadio,
+    name: "Far radio",
+    frequencyKhz: 869_525,
+    bandwidthHz: 250_000,
+    spreadingFactor: 11,
+    codingRate: 5,
+  });
 }
 
 const wipe = params.get("wipe");

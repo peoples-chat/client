@@ -52,8 +52,9 @@ pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_he
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 pub use self::path::{
-    CONFIRM_MARGIN, ChatReach, KnownMessage, RADIO_RETRIES, REACH_REFRESH, RadioPath, RadioUpdate,
-    SendPath, follow_relays,
+    CONFIRM_MARGIN, ChatReach, Connection, HEARD_RECENTLY_MS, HeardContact, KnownMessage,
+    RADIO_RETRIES, REACH_REFRESH, RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate,
+    SendPath, StatusRadio, follow_relays,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
@@ -69,7 +70,7 @@ pub use self::records::{
 };
 pub use self::store::{
     AIRTIME_WINDOW_MS, AccountSecret, ContactKey, ContactRadio, KEEP_TRANSMISSIONS_MS,
-    LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey, OwnRecord, RadioMessage, RadioStore,
+    LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey, OwnRecord, Pairing, RadioMessage, RadioStore,
     STORE_FILE, SendingKey, StoreError, Transmission, TransmissionReason, account_secret,
 };
 

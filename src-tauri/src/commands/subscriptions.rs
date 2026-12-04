@@ -10,6 +10,7 @@ use tauri::State;
 use crate::{
     error::CommandError,
     ipc::{U64Text, redact},
+    radio::{self, scope::RadioPortsState},
     runtime::AppRuntime,
     scope::{AccountScope, ScopeAccount, SessionState},
     subscriptions::{OpenError, SubscriptionRegistry},
@@ -41,6 +42,7 @@ pub async fn activate_account_scope(
     account_ref: String,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
 ) -> Result<AccountScopeInfo, OpenError> {
     // Before anything is awaited, so that switches are ordered as they were asked for.
     let request = session.request();
@@ -71,9 +73,20 @@ pub async fn activate_account_scope(
     if unlinked.contains(&account.account_id_hex) {
         return Err(CommandError::AccountUnlinked { account_ref }.into());
     }
-    Ok(AccountScopeInfo::from(
-        session.activate(request, account).await?.as_ref(),
-    ))
+    let scope = session.activate(request, account).await?;
+    // A radio paired on this computer is opened again as its account becomes active, without waiting (docs/radio.md).
+    if ports.0.is_some() {
+        let runtime = (*runtime).clone();
+        let ports = (*ports).clone();
+        let opening = std::sync::Arc::downgrade(&scope);
+        scope.own(tokio::spawn(async move {
+            let (Some(scope), Ok(lease)) = (opening.upgrade(), runtime.lease()) else {
+                return;
+            };
+            radio::scope::open_if_paired(&scope, &lease, &ports).await;
+        }));
+    }
+    Ok(AccountScopeInfo::from(scope.as_ref()))
 }
 
 /// Leaves no account active, and closes everything the active one had open.

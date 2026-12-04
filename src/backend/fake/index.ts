@@ -27,6 +27,7 @@ import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
+import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
@@ -36,6 +37,7 @@ export { fakeAccount } from "./accounts";
 export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";
 export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone } from "./areas/phone";
+export { FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakeRadio } from "./areas/radio";
 export { fail, ok } from "./context";
 export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";
 export { fakePeople } from "./fixtures";
@@ -77,6 +79,8 @@ export interface FakeBackend
   expireMessages(groupIdHex: string, messageIdHexes: string[]): void;
   /** While they are held, installs of emoji sets stay under way. They finish when they are no longer held. */
   holdInstalls(held: boolean): void;
+  /** The computer's USB ports and the radio on one (areas/radio.ts). */
+  radio: FakeRadioControl;
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -113,6 +117,7 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
+  const radio = createFakeRadio(subscriptions, phone);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -147,6 +152,7 @@ export function createFakeBackend(
     safety,
     network,
     storage,
+    radio,
     installs,
     phone,
     fileDialog: phone === null ? fileDialog : null,
@@ -219,6 +225,7 @@ export function createFakeBackend(
     setModerationReporting: safety.setModerationReporting,
     setRecoveryStatus: safety.setRecoveryStatus,
     setDiagnosticsConsent: safety.setDiagnosticsConsent,
+    radio: radio.control,
     setRelayStatus: network.setRelayStatus,
     unpublishRelayList: network.unpublishRelayList,
     setRemoteSignerUser: remoteSigners.setRemoteSignerUser,

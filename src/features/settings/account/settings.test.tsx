@@ -125,10 +125,12 @@ describe("the home", () => {
 
   it("has the revised m-settings' rows, with the account's and the advanced ones elsewhere", async () => {
     await openSettings(1);
-    // Recovery, Radio and Invite friends wait until they are built; Chat folders and This computer stay here. Blocked is
-    // Privacy's first row (#1005).
+    // Recovery and Invite friends wait until they are built; Chat folders and This computer stay here. Blocked is
+    // Privacy's first row (#1005). Radio is where the device can pair one, as this computer (#1031).
+    await screen.findByTestId("settings-radio");
     expect(homeRows()).toEqual([
       "settings-devices",
+      "settings-radio",
       "settings-appearance",
       "settings-folders",
       "settings-privacy",

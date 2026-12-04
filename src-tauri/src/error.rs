@@ -438,6 +438,11 @@ command_error! {
     /// Recovery has to start again, not retry.
     #[error("group recovery requires a fresh challenge")]
     GroupRecoverySourceMismatch { group_id_hex: String },
+    /// A radio could not be paired, listed or forgotten (radio/pairing.rs). Nothing on the radio changed.
+    #[error("radio pairing failed: {problem}")]
+    RadioPairing {
+        problem: crate::radio::RadioPairingProblem,
+    },
     /// Everything without a code of its own.
     #[error("marmot runtime error: {details}")]
     Runtime { details: String },

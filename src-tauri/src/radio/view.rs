@@ -5,29 +5,39 @@
 //! What the front end is told of the radio path: `radioState`, `chatReach`, the radio fields of a message, and the
 //! changes that say when to ask again. The commands are in commands/radio.rs. See docs/radio.md.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use specta::Type;
 
 use super::{
-    ChatReach, RadioInfo, RadioIssue, RadioMessage, RadioUpdate, Reach, Transmission,
-    TransmissionReason,
+    ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, RadioIssue, RadioMessage,
+    RadioUpdate, Reach, RecordedRadio, StatusRadio, Transmission, TransmissionReason,
 };
 use crate::chats::EpochMs;
 use crate::ipc::{redact, saturating_u32};
+
+/// MeshCore's EU/UK (Narrow) preset, which the app expects: 869.618 MHz, 62.5 kHz, spreading factor 8, coding rate 4/8.
+/// Frequency in kHz, bandwidth in Hz, as the records have them.
+pub const EXPECTED_PRESET: (u32, u32, u8, u8) = (869_618, 62_500, 8, 8);
 
 /// The radio this device sends with, and the hour's airtime.
 #[derive(Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RadioState {
-    /// None before a radio is paired.
+    /// The radio in use, or the paired one while the app looks for it. None before a radio is paired.
     pub radio: Option<RadioView>,
+    /// This device can pair a radio: over USB on a computer. Phones can't yet.
+    pub can_pair: bool,
+    /// "Share my radio address" is on: the radio's address is in every direct chat's state.
+    pub sharing: bool,
     pub airtime: AirtimeView,
     /// What the app sent on air in the last two days, oldest first.
     pub transmissions: Vec<TransmissionView>,
 }
 redact!(RadioState);
 
-/// A radio, as it reports itself.
+/// A radio, as it reported itself last.
 #[derive(Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RadioView {
@@ -38,26 +48,141 @@ pub struct RadioView {
     pub public_key: String,
     /// Its link is open. While it isn't, nothing goes by radio.
     pub connected: bool,
+    /// The same, and whether the app is opening it again.
+    pub connection: Connection,
+    /// Where it is plugged in, for one paired over USB.
+    pub port: Option<String>,
     pub frequency_khz: u32,
     pub bandwidth_hz: u32,
     pub spreading_factor: u8,
     /// As the 8 of 4/8.
     pub coding_rate: u8,
+    /// Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own.
+    pub expected_preset: bool,
 }
 redact!(RadioView);
 
 impl RadioView {
-    pub fn new(info: &RadioInfo, connected: bool) -> Self {
-        let settings = &info.settings;
+    pub fn new(status: &StatusRadio) -> Self {
+        let radio = &status.radio;
         Self {
-            mesh: info.mesh.name().to_owned(),
-            name: info.name.clone(),
-            public_key: info.public_key.to_ascii_lowercase(),
-            connected,
-            frequency_khz: (settings.frequency_mhz * 1000.0).round() as u32,
-            bandwidth_hz: (settings.bandwidth_khz * 1000.0).round() as u32,
-            spreading_factor: settings.spreading_factor,
-            coding_rate: settings.coding_rate,
+            mesh: radio.mesh.clone(),
+            name: radio.name.clone(),
+            public_key: radio.addr.key().to_ascii_lowercase(),
+            connected: status.connection == Connection::Connected,
+            connection: status.connection,
+            port: status.port.clone(),
+            frequency_khz: radio.freq,
+            bandwidth_hz: radio.bw,
+            spreading_factor: radio.sf,
+            coding_rate: radio.cr,
+            expected_preset: (radio.freq, radio.bw, radio.sf, radio.cr) == EXPECTED_PRESET,
+        }
+    }
+}
+
+/// A port a radio may be plugged into, for pairing.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioPortView {
+    /// `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows.
+    pub path: String,
+    /// What the device on it says it is, such as its USB product name.
+    pub description: Option<String>,
+}
+redact!(RadioPortView);
+
+impl From<Port> for RadioPortView {
+    fn from(value: Port) -> Self {
+        Self {
+            path: value.path,
+            description: value.description,
+        }
+    }
+}
+
+/// What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RadioContactsView {
+    /// The people the account has a direct chat with: what the counts are of.
+    pub direct_contacts: u32,
+    /// How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one.
+    pub by_mesh: Vec<MeshContactsView>,
+    /// How many have a radio on more than one mesh.
+    pub on_several_meshes: u32,
+    /// How many have a MeshCore radio on [`EXPECTED_PRESET`].
+    pub on_expected_preset: u32,
+    /// The contacts whose radio the paired radio heard in the last day, newest first.
+    pub heard: Vec<HeardView>,
+}
+redact!(RadioContactsView);
+
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshContactsView {
+    /// `meshcore` or `meshtastic`.
+    pub mesh: String,
+    pub contacts: u32,
+}
+redact!(MeshContactsView);
+
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HeardView {
+    pub account_id_hex: String,
+    pub at_ms: EpochMs,
+}
+redact!(HeardView);
+
+impl RadioContactsView {
+    /// From the counts of `by_mesh`, the MeshCore radios' settings of `meshcore` and what the radio `heard`.
+    pub fn new(
+        direct_contacts: usize,
+        by_mesh: &[ContactsByMesh],
+        meshcore: &[RecordedRadio],
+        heard: &[HeardContact],
+    ) -> Self {
+        let mut meshes: Vec<MeshContactsView> = by_mesh
+            .iter()
+            .map(|mesh| MeshContactsView {
+                mesh: mesh.mesh.name().to_owned(),
+                contacts: saturating_u32(mesh.contacts.len()),
+            })
+            .collect();
+        if !by_mesh.iter().any(|mesh| mesh.mesh == Mesh::MeshCore) {
+            meshes.insert(
+                0,
+                MeshContactsView {
+                    mesh: Mesh::MeshCore.name().to_owned(),
+                    contacts: 0,
+                },
+            );
+        }
+        let mut seen = BTreeSet::new();
+        let mut several = BTreeSet::new();
+        for contact in by_mesh.iter().flat_map(|mesh| &mesh.contacts) {
+            if !seen.insert(contact) {
+                several.insert(contact);
+            }
+        }
+        Self {
+            direct_contacts: saturating_u32(direct_contacts),
+            by_mesh: meshes,
+            on_several_meshes: saturating_u32(several.len()),
+            on_expected_preset: saturating_u32(
+                meshcore
+                    .iter()
+                    .filter(|radio| (radio.freq, radio.bw, radio.sf, radio.cr) == EXPECTED_PRESET)
+                    .count(),
+            ),
+            heard: heard
+                .iter()
+                .map(|heard| HeardView {
+                    account_id_hex: heard.contact.clone(),
+                    at_ms: epoch(heard.at_ms),
+                })
+                .collect(),
         }
     }
 }
@@ -213,7 +338,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::radio::MOCK_SETTINGS;
+    use crate::radio::{MOCK_SETTINGS, RadioInfo};
 
     #[test]
     fn the_wire_names_are_camel_case() {
@@ -305,7 +430,12 @@ mod tests {
             model: None,
             meshtastic: None,
         };
-        let view = RadioView::new(&info, false);
+        let status = StatusRadio {
+            radio: RecordedRadio::new(&info),
+            connection: Connection::Connecting,
+            port: Some("/dev/cu.usbmodem1101".to_owned()),
+        };
+        let view = RadioView::new(&status);
         assert_eq!(view.public_key, "ab".repeat(32));
         assert_eq!(
             (
@@ -314,10 +444,104 @@ mod tests {
                 view.bandwidth_hz,
                 view.spreading_factor,
                 view.coding_rate,
-                view.connected
+                view.connected,
+                view.expected_preset
             ),
-            ("meshcore", 869_618, 62_500, 8, 8, false)
+            ("meshcore", 869_618, 62_500, 8, 8, false, true)
         );
+        let wire = serde_json::to_value(&view).unwrap();
+        assert_eq!(wire["connection"], "connecting");
+        assert_eq!(wire["port"], "/dev/cu.usbmodem1101");
+        assert_eq!(wire["expectedPreset"], true);
         assert_eq!(format!("{view:?}"), "RadioView { .. }");
+
+        // Another preset: the Radio settings warn.
+        let far = RadioInfo {
+            settings: crate::radio::RadioSettings {
+                frequency_mhz: 869.525,
+                bandwidth_khz: 250.0,
+                spreading_factor: 11,
+                coding_rate: 5,
+                tx_power_dbm: 22,
+            },
+            ..info
+        };
+        let view = RadioView::new(&StatusRadio {
+            radio: RecordedRadio::new(&far),
+            connection: Connection::Connected,
+            port: None,
+        });
+        assert_eq!(
+            (
+                view.frequency_khz,
+                view.bandwidth_hz,
+                view.spreading_factor,
+                view.coding_rate,
+                view.connected,
+                view.expected_preset
+            ),
+            (869_525, 250_000, 11, 5, true, false)
+        );
+    }
+
+    #[test]
+    fn the_contacts_count_by_mesh_with_meshcore_always_first() {
+        let radio = |key: &str, freq: u32| {
+            RecordedRadio::new(&RadioInfo {
+                mesh: Mesh::MeshCore,
+                public_key: key.repeat(32),
+                name: "r".to_owned(),
+                settings: crate::radio::RadioSettings {
+                    frequency_mhz: f64::from(freq) / 1000.0,
+                    ..MOCK_SETTINGS
+                },
+                firmware: None,
+                model: None,
+                meshtastic: None,
+            })
+        };
+        // Nobody has a radio yet: MeshCore shows, with none.
+        let none = RadioContactsView::new(3, &[], &[], &[]);
+        let wire = serde_json::to_value(&none).unwrap();
+        assert_eq!(
+            wire,
+            json!({
+                "directContacts": 3,
+                "byMesh": [{"mesh": "meshcore", "contacts": 0}],
+                "onSeveralMeshes": 0,
+                "onExpectedPreset": 0,
+                "heard": [],
+            })
+        );
+        let by_mesh = [
+            ContactsByMesh {
+                mesh: Mesh::MeshCore,
+                contacts: vec!["a".to_owned(), "b".to_owned()],
+            },
+            ContactsByMesh {
+                mesh: Mesh::Meshtastic,
+                contacts: vec!["b".to_owned(), "c".to_owned()],
+            },
+        ];
+        let heard = [HeardContact {
+            contact: "b".to_owned(),
+            at_ms: 1_795_300_000_000,
+        }];
+        let some = RadioContactsView::new(
+            4,
+            &by_mesh,
+            &[radio("aa", 869_618), radio("bb", 869_525)],
+            &heard,
+        );
+        assert_eq!(
+            serde_json::to_value(&some).unwrap(),
+            json!({
+                "directContacts": 4,
+                "byMesh": [{"mesh": "meshcore", "contacts": 2}, {"mesh": "meshtastic", "contacts": 2}],
+                "onSeveralMeshes": 1,
+                "onExpectedPreset": 1,
+                "heard": [{"accountIdHex": "b", "atMs": 1_795_300_000_000_i64}],
+            })
+        );
     }
 }

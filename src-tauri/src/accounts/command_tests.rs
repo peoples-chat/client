@@ -95,6 +95,8 @@ fn accounts_are_driven_by_commands() {
         .manage(SessionState::new(registry.clone()))
         .manage(registry.clone())
         .manage(Accounts::new(Arc::new(|_| {})))
+        // As on a phone: no ports to pair a radio on.
+        .manage(crate::radio::scope::RadioPortsState::default())
         .manage(crate::push::without_device(owner.clone()))
         .manage(notifications.clone())
         .manage(crate::link_previews::LinkPreviews::new(

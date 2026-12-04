@@ -31,6 +31,7 @@ import { onboarding } from "./onboarding";
 import { people } from "./people";
 import { polls } from "./polls";
 import { profile } from "./profile";
+import { radio } from "./radio";
 import { relaySetup } from "./relaySetup";
 import { remoteSigner } from "./remoteSigner";
 import { runtimeError } from "./runtimeError";
@@ -77,6 +78,7 @@ export const en = {
   people,
   polls,
   profile,
+  radio,
   relaySetup,
   remoteSigner,
   runtimeError,

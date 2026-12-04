@@ -38,6 +38,12 @@ use super::{
     Mesh, Radio, RadioError, RadioEvent, RadioInbox, RadioInfo, RadioRecords, RecordedRadio,
 };
 
+#[path = "pairing.rs"]
+mod pairing;
+pub use self::pairing::{
+    Connection, HEARD_RECENTLY_MS, HeardContact, RadioPairingProblem, RadioStatus, StatusRadio,
+};
+
 /// What the app adds to the radio's own estimate of how long a confirmation may take: the confirmation still has to come
 /// over the link from the radio. Provisional, until the lab run measures it.
 pub const CONFIRM_MARGIN: Duration = Duration::from_secs(1);
@@ -142,6 +148,8 @@ pub struct RadioPath {
     updates: broadcast::Sender<RadioUpdate>,
     /// [`follow_relays`] runs for it: false once the relays' reports ended, as when MDK's runtime stopped.
     following: AtomicBool,
+    /// The ports, and the look for the paired radio (pairing.rs).
+    pairing: pairing::PairingParts,
 }
 
 impl RadioPath {
@@ -170,6 +178,7 @@ impl RadioPath {
             followed: Mutex::default(),
             updates,
             following: AtomicBool::new(true),
+            pairing: pairing::PairingParts::default(),
         });
         let store = path.store();
         let now = now_ms();
@@ -633,24 +642,41 @@ impl RadioPath {
                 }
             }
         };
+        // The contact's radio confirmed it, so it was heard.
+        let radio = self
+            .store()
+            .contact_record(&confirmed.chat_id, Mesh::MeshCore)
+            .map(|record| record.radio().addr.key().to_owned());
         self.tell(RadioUpdate::Message {
             chat_id: confirmed.chat_id,
             message_id: confirmed.id,
         });
+        if let Some(radio) = radio {
+            self.hear(&radio);
+        }
     }
 
     async fn on_radio_event(&self, event: RadioEvent) {
         match event {
             RadioEvent::TextReceived { from, text, .. } => {
                 self.receive(from.as_deref(), &text).await;
+                // After taking it: that may have read the record that names this radio.
+                if let Some(radio) = &from {
+                    self.hear(radio);
+                }
             }
             RadioEvent::Delivered { ack } => self.confirmed(&ack),
-            RadioEvent::ContactHeard { .. } => {}
+            RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
             RadioEvent::Disconnected => {
-                if let Some(link) = self.link().as_mut() {
+                let radio = self.link().as_mut().map(|link| {
                     link.connected = false;
-                }
+                    link.info.public_key.clone()
+                });
                 log::info!("the radio's link ended");
+                // The paired radio restarted, or its cable was pulled: the path looks for it.
+                if let Some(radio) = radio {
+                    self.link_dropped(&radio);
+                }
                 self.tell(RadioUpdate::Radio);
                 self.reach_changed();
             }

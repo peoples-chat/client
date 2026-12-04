@@ -4,6 +4,7 @@
 //! `radioState`, `chatReach`, `radioMessages` and `openRadioChanges` over a real runtime and a relay in this process.
 //! Sending by radio is in tests/radio_sending.rs.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use cgka_traits::TransportEndpoint;
@@ -21,7 +22,7 @@ use super::*;
 use crate::{
     commands::chats::command_tests::{TURN, relay},
     error::CommandError,
-    radio::view::ChatReachView,
+    radio::{MockMesh, MockPorts, view::ChatReachView},
     runtime::{
         MarmotHost, RuntimeOwner,
         testing::{self, MemorySecretStore},
@@ -37,10 +38,25 @@ struct Kit {
     _turn: tokio::sync::MutexGuard<'static, ()>,
     owner: AppRuntime,
     app: App<MockRuntime>,
+    /// The computer's USB ports, with mock radios.
+    ports: MockPorts,
 }
 
 impl Kit {
     async fn new() -> Self {
+        Self::with_ports(true).await
+    }
+
+    /// Without ports, as on a phone.
+    async fn phone() -> Self {
+        Self::with_ports(false).await
+    }
+
+    async fn with_ports(computer: bool) -> Self {
+        let ports = MockPorts::new();
+        let state = RadioPortsState(
+            computer.then(|| Arc::new(ports.clone()) as Arc<dyn crate::radio::RadioPorts>),
+        );
         let turn = TURN.lock().await;
         let relay = relay::TestRelay::start().await;
         let app_data = tempfile::tempdir().expect("temporary directory");
@@ -52,6 +68,7 @@ impl Kit {
             .manage(owner.clone())
             .manage(SessionState::new(registry.clone()))
             .manage(registry)
+            .manage(state)
             .build(mock_context(noop_assets()))
             .expect("build");
         Self {
@@ -60,6 +77,7 @@ impl Kit {
             _turn: turn,
             owner,
             app,
+            ports,
         }
     }
 
@@ -91,15 +109,70 @@ impl Kit {
     }
 
     async fn state(&self, scope: U64Text) -> Result<RadioState, OpenError> {
-        radio_state(scope, self.app.state(), self.app.state()).await
+        radio_state(scope, self.app.state(), self.app.state(), self.app.state()).await
     }
 
     async fn reach(&self, scope: U64Text, group: &str) -> Result<ChatReachView, OpenError> {
-        chat_reach(scope, group.to_owned(), self.app.state(), self.app.state()).await
+        chat_reach(
+            scope,
+            group.to_owned(),
+            self.app.state(),
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
     }
 
     async fn messages(&self, scope: U64Text, group: &str) -> Result<Vec<MessageRadio>, OpenError> {
-        radio_messages(scope, group.to_owned(), self.app.state(), self.app.state()).await
+        radio_messages(
+            scope,
+            group.to_owned(),
+            self.app.state(),
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
+    }
+
+    async fn ports_listed(&self, scope: U64Text) -> Result<Vec<RadioPortView>, OpenError> {
+        radio_ports(scope, self.app.state(), self.app.state(), self.app.state()).await
+    }
+
+    async fn pair(&self, scope: U64Text, port: &str) -> Result<(), OpenError> {
+        pair_radio(
+            scope,
+            port.to_owned(),
+            self.app.state(),
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
+    }
+
+    async fn forget(&self, scope: U64Text) -> Result<(), OpenError> {
+        forget_radio(scope, self.app.state(), self.app.state(), self.app.state()).await
+    }
+
+    async fn contacts(&self, scope: U64Text) -> Result<RadioContactsView, OpenError> {
+        radio_contacts(scope, self.app.state(), self.app.state(), self.app.state()).await
+    }
+
+    /// The radio's state once `check` holds for it.
+    async fn state_until(
+        &self,
+        scope: U64Text,
+        what: &str,
+        check: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let state = wire(self.state(scope).await.expect("the radio's state"));
+            if check(&state) {
+                return state;
+            }
+            assert!(Instant::now() < deadline, "{what}: {state}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     async fn changes(
@@ -116,6 +189,7 @@ impl Kit {
         let opened = open_radio_changes(
             scope,
             channel,
+            self.app.state(),
             self.app.state(),
             self.app.state(),
             self.app.state(),
@@ -142,6 +216,8 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
         wire(kit.state(scope).await.expect("the radio's state")),
         json!({
             "radio": null,
+            "canPair": true,
+            "sharing": true,
             "airtime": {"usedMs": 0, "capMs": 36_000, "left": true, "freesAtMs": null},
             "transmissions": [],
         })
@@ -240,6 +316,218 @@ async fn another_accounts_scope_is_refused() {
     );
     assert_eq!(
         kit.changes(old).await.0.err(),
+        Some(OpenError::SCOPE_CLOSED)
+    );
+}
+
+const RADIO_PORT: &str = "/dev/cu.usbmodem1101";
+const MOVED_PORT: &str = "/dev/cu.usbmodem2101";
+const OTHER_PORT: &str = "/dev/cu.usbserial-0001";
+
+/// The problem a pairing command failed with.
+fn problem<T>(result: Result<T, OpenError>) -> RadioPairingProblem {
+    match result {
+        Err(OpenError::Command(CommandError::RadioPairing { problem })) => problem,
+        Err(other) => panic!("expected a pairing problem, got {}", wire(other)),
+        Ok(_) => panic!("expected a pairing problem"),
+    }
+}
+
+/// Pairing over USB with mock radios on mock ports (adapted from the earlier client's core/tests/radio_pairing.rs): the
+/// ports, the refusals, the radio with its port and preset, its link dropping and coming back, and forgetting it.
+#[tokio::test(flavor = "multi_thread")]
+async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
+    let kit = Kit::new().await;
+    let account = kit.account().await;
+    let scope = kit.activate(&account).await;
+    let mesh = MockMesh::new();
+    let radio = mesh.radio("Ada's radio");
+    kit.ports.plug(RADIO_PORT, &radio);
+    kit.ports.plug_other(OTHER_PORT, "CP2102 USB to UART");
+    let (opened, mut changes) = kit.changes(scope).await;
+    let opened = opened.expect("open the radio's changes");
+
+    assert_eq!(
+        wire(kit.ports_listed(scope).await.expect("the ports")),
+        json!([
+            {"path": RADIO_PORT, "description": "Mock radio"},
+            {"path": OTHER_PORT, "description": "CP2102 USB to UART"},
+        ])
+    );
+    // A device that isn't a radio doesn't answer, and a port that went can't be paired.
+    assert_eq!(
+        problem(kit.pair(scope, OTHER_PORT).await),
+        RadioPairingProblem::NoAnswer
+    );
+    assert_eq!(
+        problem(kit.pair(scope, "/dev/cu.gone").await),
+        RadioPairingProblem::PortGone
+    );
+    assert_eq!(
+        wire(kit.state(scope).await.expect("state"))["radio"],
+        json!(null)
+    );
+
+    kit.pair(scope, RADIO_PORT).await.expect("pair");
+    let state = wire(kit.state(scope).await.expect("state"));
+    assert_eq!(
+        state["radio"],
+        json!({
+            "mesh": "meshcore",
+            "name": "Ada's radio",
+            "publicKey": radio.public_key(),
+            "connected": true,
+            "connection": "connected",
+            "port": RADIO_PORT,
+            "frequencyKhz": 869_618,
+            "bandwidthHz": 62_500,
+            "spreadingFactor": 8,
+            "codingRate": 8,
+            "expectedPreset": true,
+        })
+    );
+    // The front end hears of it.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let message = tokio::time::timeout(left, changes.recv())
+            .await
+            .expect("a `radio` change in time")
+            .expect("a message");
+        kit.app
+            .state::<SubscriptionRegistry>()
+            .acknowledge(opened.sub_id.into());
+        if message["data"]["kind"] == "radio" {
+            break;
+        }
+    }
+    // Pairing it again changes nothing.
+    let opened_ports = kit.ports.opened().len();
+    kit.pair(scope, RADIO_PORT).await.expect("pair again");
+    assert_eq!(kit.ports.opened().len(), opened_ports);
+
+    // The radio restarts: the app looks for it until it is back, also on another port with its serial number.
+    let session = kit.app.state::<SessionState>();
+    session
+        .scope(scope.into())
+        .expect("the scope")
+        .radio()
+        .current()
+        .expect("the path")
+        .set_reconnect_wait(Duration::from_millis(50));
+    kit.ports.unplug(RADIO_PORT);
+    let looking = kit
+        .state_until(scope, "looking for it", |state| {
+            state["radio"]["connection"] == "connecting"
+        })
+        .await;
+    assert_eq!(looking["radio"]["port"], RADIO_PORT);
+    assert_eq!(looking["radio"]["connected"], false);
+    kit.ports.plug(MOVED_PORT, &radio);
+    let back = kit
+        .state_until(scope, "back on the other port", |state| {
+            state["radio"]["connection"] == "connected"
+        })
+        .await;
+    assert_eq!(back["radio"]["port"], MOVED_PORT);
+
+    // Forgotten: the app stops using it and stops looking for it.
+    kit.forget(scope).await.expect("forget");
+    assert_eq!(
+        wire(kit.state(scope).await.expect("state"))["radio"],
+        json!(null)
+    );
+    kit.ports.unplug(MOVED_PORT);
+    kit.ports.plug(RADIO_PORT, &radio);
+    let opened_ports = kit.ports.opened().len();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        kit.ports.opened().len(),
+        opened_ports,
+        "nothing looks for it"
+    );
+}
+
+/// The paired radio is remembered with the account: when the account becomes active again, its new scope opens the radio
+/// by itself, before anything asks for the radio.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_paired_radio_is_opened_again_when_its_account_becomes_active() {
+    let kit = Kit::new().await;
+    let first = kit.account().await;
+    let second = kit.account().await;
+    let mesh = MockMesh::new();
+    let radio = mesh.radio("Ada's radio");
+    kit.ports.plug(RADIO_PORT, &radio);
+    let scope = kit.activate(&first).await;
+    kit.pair(scope, RADIO_PORT).await.expect("pair");
+
+    // Another account: it has no radio of its own, and nothing is opened for it.
+    let other = kit.activate(&second).await;
+    let session = kit.app.state::<SessionState>();
+    let ports = kit.app.state::<RadioPortsState>();
+    let lease = kit.owner.lease().expect("lease");
+    let other_scope = session.scope(other.into()).expect("the scope");
+    radio::scope::open_if_paired(&other_scope, &lease, &ports).await;
+    assert!(
+        other_scope.radio().current().is_none(),
+        "nothing paired, nothing opened"
+    );
+
+    // Back to the first: its radio opens again.
+    let again = kit.activate(&first).await;
+    let scope = session.scope(again.into()).expect("the scope");
+    let opened = kit.ports.opened().len();
+    radio::scope::open_if_paired(&scope, &lease, &ports).await;
+    drop(lease);
+    let path = scope.radio().current().expect("the path opened");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while path.status().radio.map(|radio| radio.connection) != Some(radio::Connection::Connected) {
+        assert!(Instant::now() < deadline, "the paired radio opened again");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(kit.ports.opened().len() > opened);
+}
+
+/// A phone has no ports: nothing to list or pair, and the Radio row is not offered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_without_ports_cant_pair() {
+    let kit = Kit::phone().await;
+    let account = kit.account().await;
+    let scope = kit.activate(&account).await;
+    assert_eq!(
+        wire(kit.state(scope).await.expect("state"))["canPair"],
+        false
+    );
+    assert_eq!(
+        problem(kit.ports_listed(scope).await),
+        RadioPairingProblem::CantPair
+    );
+    assert_eq!(
+        problem(kit.pair(scope, RADIO_PORT).await),
+        RadioPairingProblem::CantPair
+    );
+}
+
+/// Without contacts with radios: MeshCore with none, and nobody heard.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_contacts_without_radios() {
+    let kit = Kit::new().await;
+    let account = kit.account().await;
+    let scope = kit.activate(&account).await;
+    assert_eq!(
+        wire(kit.contacts(scope).await.expect("contacts")),
+        json!({
+            "directContacts": 0,
+            "byMesh": [{"mesh": "meshcore", "contacts": 0}],
+            "onSeveralMeshes": 0,
+            "onExpectedPreset": 0,
+            "heard": [],
+        })
+    );
+    let other = kit.account().await;
+    kit.activate(&other).await;
+    assert_eq!(
+        kit.contacts(scope).await.err(),
         Some(OpenError::SCOPE_CLOSED)
     );
 }

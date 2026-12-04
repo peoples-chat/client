@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/UserFacingError.swift,
 // whitenoise-ios/whitenoise-ios/Devices/DeviceLinkPresentation.swift (DeviceGroupRefusal), and, for the errors iOS has no
-// text for, whitenoise-mac/whitenoise-mac/Core/UserFacingError.swift.
+// text for, whitenoise-mac/whitenoise-mac/Core/UserFacingError.swift. White Noise has no radio: pairing's are the earlier
+// peoples.chat client's (core/src/app/pairing.rs on origin/main).
 // The one place an error becomes text the user reads. The text depends on the error's code only: `details` can hold keys,
 // ids and other people's words, and is never shown.
 import {
@@ -81,6 +82,7 @@ const specific = {
   EmojiImageUnsupported: "errors.emoji-unsupported",
   EmojiSetInstallCancelled: "errors.emoji-set-cancelled",
   StorageFull: "errors.storage-full",
+  RadioPairing: "errors.radio-failed",
 } as const satisfies Partial<Record<ErrorCode, ErrorKey>>;
 
 /**
@@ -185,6 +187,14 @@ const signer: Record<Reason<"Nip46", "reason">, ErrorKey> = {
   requestNotFound: "errors.signer-failed",
 };
 
+const radioPairing: Record<Reason<"RadioPairing", "problem">, ErrorKey> = {
+  cantPair: "errors.radio-cant-pair",
+  portGone: "errors.radio-port-gone",
+  noAnswer: "errors.radio-no-answer",
+  portBusy: "errors.radio-port-busy",
+  failed: "errors.radio-failed",
+};
+
 const deviceGroupRefusals = new Map<string, ErrorKey>([
   ["pairing_unsupported", "errors.devices-unsupported"],
   ["roster_unsupported", "errors.devices-unsupported"],
@@ -228,6 +238,8 @@ function specificKey(error: CommandError): ErrorKey | undefined {
       return tooLarge[error.artifact];
     case "MediaAttachmentRejected":
       return error.kind === "unsupportedFormat" ? "errors.media-unsupported" : specific.MediaAttachmentRejected;
+    case "RadioPairing":
+      return radioPairing[error.problem];
     case "Runtime": {
       const reason = deviceGroupRefusal(error);
       return reason === undefined ? undefined : (deviceGroupRefusals.get(reason) ?? "errors.devices-failed");

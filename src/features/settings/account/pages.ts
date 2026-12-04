@@ -10,6 +10,8 @@ import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
 import { BlockedUsersPage } from "../../safety/BlockedUsersPage";
 import { DesktopPage } from "../../desktop/DesktopPage";
+import { PairRadioPage } from "../../radio/PairRadioPage";
+import { pairRadioPageId, RadioPage, radioPageId } from "../../radio/RadioPage";
 import { FoldersPage, foldersPageId } from "../../chats/folders";
 import { HelpPage } from "../about/HelpPage";
 import { DeveloperPage } from "../system/DeveloperPage";
@@ -38,6 +40,8 @@ export interface SettingsPage {
   undivided?: boolean;
   /** Its row is under More settings' "Advanced" (m-settings-more). */
   advanced?: boolean;
+  /** Only where the device can pair a radio. */
+  radio?: boolean;
 }
 
 export const settingsPages: SettingsPage[] = [
@@ -45,6 +49,10 @@ export const settingsPages: SettingsPage[] = [
   { id: profilePageId, icon: "user", label: "profile.own", Page: OwnProfilePage, undivided: true },
   { id: keysPageId, icon: "key", label: "accountSettings.profile-key", Page: ProfileKeyPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
+  // Only where the device can pair a radio (#1031): over USB on a computer, for now. d-radio puts it after Recovery.
+  { id: radioPageId, icon: "radio", label: "radio.title", Page: RadioPage, radio: true },
+  // Opened from Radio.
+  { id: pairRadioPageId, icon: "plus", label: "radio.pair", Page: PairRadioPage, radio: true },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
   { id: privacyPageId, icon: "lock", label: "lock.privacy", Page: PrivacyPage },
@@ -86,9 +94,12 @@ export const settingsPages: SettingsPage[] = [
 /** Whether the page can be shown on this kind of device. */
 export const fitsDevice = (page: SettingsPage, phone: boolean) => (!page.phone || phone) && (!page.desktop || !phone);
 
-/** The rows of the settings home, below the profile row. */
-export const homePages = (phone: boolean) =>
-  settingsPages.filter((page) => page.id !== profilePageId && parentOf(page.id) === null && fitsDevice(page, phone));
+/** The rows of the settings home, below the profile row. `radio`: the device can pair a radio. */
+export const homePages = (phone: boolean, radio = false) =>
+  settingsPages.filter(
+    (page) =>
+      page.id !== profilePageId && parentOf(page.id) === null && fitsDevice(page, phone) && (radio || !page.radio),
+  );
 
 /** The rows of a page that opens other pages. */
 export const pagesWithin = (parent: string, phone: boolean) =>

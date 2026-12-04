@@ -109,6 +109,13 @@ export const errors = {
   "media-stale": "The group changed before this attachment was sent. Attach the file again.",
   "media-unsettled": "This chat is still syncing. Wait a moment, then send the attachment again.",
 
+  // Pairing a radio (the earlier peoples.chat client's core/src/app/pairing.rs; White Noise has no radio)
+  "radio-cant-pair": "This device can’t pair a radio yet.",
+  "radio-port-gone": "That port is gone. Plug the radio in and look again.",
+  "radio-no-answer": "The device didn’t answer. Is it a MeshCore radio with companion firmware for USB?",
+  "radio-port-busy": "Couldn’t open the port. Another app may be using it.",
+  "radio-failed": "Couldn’t pair the radio. Try again.",
+
   // Stickers
   "sticker-invalid": "This sticker pack isn’t valid.",
   "sticker-not-found": "Couldn’t find this sticker pack.",

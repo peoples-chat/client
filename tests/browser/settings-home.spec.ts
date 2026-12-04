@@ -24,9 +24,11 @@ test.beforeEach(async ({ page }) => {
 test("the home: the profile row, the QR icon, and More settings", async ({ page }, testInfo) => {
   await openSettings(page, testInfo);
   const rows = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
-  // The browser is no phone system, so "Desktop" is there at both widths; d-settings draws one line a row.
+  // The browser is no phone system, so "Desktop" is there at both widths; d-settings draws one line a row. The fake back
+  // end is a computer that can pair a radio over USB, so "Radio" is there too (#1031).
   await expect(rows).toHaveText([
     "Linked devices",
+    "Radio",
     "Appearance",
     "Folders",
     // Blocked is Privacy's first row (#1005).

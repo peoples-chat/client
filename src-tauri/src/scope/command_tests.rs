@@ -87,6 +87,8 @@ fn scopes_and_subscriptions_are_driven_by_commands() {
         .manage(owner.clone())
         .manage(SessionState::new(registry.clone()))
         .manage(registry.clone())
+        // As on a phone: no ports to pair a radio on.
+        .manage(crate::radio::scope::RadioPortsState::default())
         .invoke_handler(tauri::generate_handler![
             activate_account_scope,
             deactivate_account_scope,

@@ -425,6 +425,25 @@ impl RadioRecords {
         meshes
     }
 
+    /// How many people the account has a direct chat with: what "Your contacts by mesh" counts against. A chat whose
+    /// members can't be read now counts with the contact its records named.
+    pub async fn direct_contacts(&self) -> usize {
+        let known = self.store.known_chats();
+        let mut contacts = BTreeSet::new();
+        for chat_id in self.direct_chats().await {
+            match self.state.members(&chat_id).await {
+                Ok(members) => contacts.extend(
+                    members
+                        .into_iter()
+                        .map(|(member, _)| member.to_ascii_lowercase())
+                        .filter(|member| member != self.account()),
+                ),
+                Err(_) => contacts.extend(known.get(&chat_id).cloned()),
+            }
+        }
+        contacts.len()
+    }
+
     /// Brings the paired radio's contacts up to date with the contacts' records. A radio that fails or refuses is tried
     /// again the next time.
     pub async fn load_radio_contacts(&self) {

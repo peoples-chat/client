@@ -902,10 +902,25 @@ export const commands = {
 	 */
 	pollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, afterVotedAt: number | null, afterVoterAccountIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<PollVotePage, OpenError>(__TAURI_INVOKE("poll_votes", { scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit }, options)),
 	/**
-	 *  The radio this device sends with, if one is paired, the airtime the app used in the last hour of what it may, and what
-	 *  it sent on air in the last two days.
+	 *  The radio this device sends with, or the paired one while the app opens it again, whether this device can pair one,
+	 *  whether the radio's address is shared, the airtime the app used in the last hour of what it may, and what it sent on
+	 *  air in the last two days.
 	 */
 	radioState: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioState_Serialize, OpenError>(__TAURI_INVOKE("radio_state", { scopeId }, options)),
+	/**  The USB ports a radio may be plugged into now, sorted by path. Fails with `cantPair` on a device without them. */
+	radioPorts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioPortView_Serialize[], OpenError>(__TAURI_INVOKE("radio_ports", { scopeId }, options)),
+	/**
+	 *  Pairs the radio on the port at `path`: opens it, reads its key, name and settings, remembers it, and uses it in place
+	 *  of any radio before. Nothing on the radio changes but its contacts. A `radio` change follows.
+	 */
+	pairRadio: (scopeId: U64Text, path: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("pair_radio", { scopeId, path }, options)),
+	/**  Stops using the paired radio, closes its link and forgets it. Nothing on the radio changes. A `radio` change follows. */
+	forgetRadio: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("forget_radio", { scopeId }, options)),
+	/**
+	 *  What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
+	 *  on the expected preset, and whose radio the paired radio heard in the last day.
+	 */
+	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
 	/**
 	 *  How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
 	 *  the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
@@ -918,8 +933,9 @@ export const commands = {
 	 */
 	radioMessages: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<MessageRadio_Serialize[], OpenError>(__TAURI_INVOKE("radio_messages", { scopeId, groupIdHex }, options)),
 	/**
-	 *  What changes on the account's radio path, followed: the radio, its link or the hour's airtime (`radio`); the reach of a
-	 *  chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`). The first is `radio`.
+	 *  What changes on the account's radio path, followed: the radio, its link, the hour's airtime or a contact's radio heard
+	 *  (`radio`); the reach of a chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`).
+	 *  The first is `radio`.
 	 */
 	openRadioChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<RadioChange_Serialize>, OpenError>(__TAURI_INVOKE("open_radio_changes", { scopeId, channel }, options)),
 	/**
@@ -1095,7 +1111,7 @@ export const events = {
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -2536,6 +2552,8 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 { code: "GroupRecoveryUnsettled"; groupIdHex: string } | 
 /**  Recovery has to start again, not retry. */
 { code: "GroupRecoverySourceMismatch"; groupIdHex: string } | 
+/**  A radio could not be paired, listed or forgotten (radio/pairing.rs). Nothing on the radio changed. */
+{ code: "RadioPairing"; problem: RadioPairingProblem } | 
 /**  Everything without a code of its own. */
 { code: "Runtime"; details: string } | 
 /**  The operation was not started; safe to retry later. */
@@ -2577,6 +2595,11 @@ export type CompromiseWarningReason =
 "rejectedSignIn" | 
 /**  A key package in this device's place that it did not make. It has replaced it. */
 "foreignOwnSlotKeyPackage";
+
+/**  Whether the link to the paired radio is open. */
+export type Connection = "connected" | 
+/**  The path is opening it again: when the account's path opened, or after the radio restarted or was unplugged. */
+"connecting" | "disconnected";
 
 /**  One person's report of one message. */
 export type ContentReport = {
@@ -4280,6 +4303,11 @@ export type GroupsWithPerson_Serialize = {
 	directChatGroupIdHex: string | null,
 };
 
+export type HeardView = {
+	accountIdHex: string,
+	atMs: EpochMs,
+};
+
 /**  Where an imported message came from. A backup has no device. */
 export type HistoryImportProvenance = { type: "device"; deviceSlotIdHex: string } | { type: "backup"; source: BackupHistorySource };
 
@@ -4961,6 +4989,12 @@ export type MenuState = {
 	chatOpen: boolean,
 	/**  Its details are open. */
 	infoOpen: boolean,
+};
+
+export type MeshContactsView = {
+	/**  `meshcore` or `meshtastic`. */
+	mesh: string,
+	contacts: number,
 };
 
 /**
@@ -6019,6 +6053,20 @@ export type RadioConfirmation =
 /**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
 "timedOut";
 
+/**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
+export type RadioContactsView = {
+	/**  The people the account has a direct chat with: what the counts are of. */
+	directContacts: number,
+	/**  How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one. */
+	byMesh: MeshContactsView[],
+	/**  How many have a radio on more than one mesh. */
+	onSeveralMeshes: number,
+	/**  How many have a MeshCore radio on [`EXPECTED_PRESET`]. */
+	onExpectedPreset: number,
+	/**  The contacts whose radio the paired radio heard in the last day, newest first. */
+	heard: HeardView[],
+};
+
 /**  Why a chat can't be reached by radio. */
 export type RadioIssue = 
 /**  The user has no radio, or its link is down. */
@@ -6032,13 +6080,49 @@ export type RadioIssue =
 /**  The user's radio has used the airtime the app allows it for this hour. */
 "airtimeUsed";
 
+/**  Why a radio could not be listed, paired or forgotten. The front end has a sentence for each. */
+export type RadioPairingProblem = 
+/**  This device has no ports to pair a radio on: a phone, until Bluetooth comes. */
+"cantPair" | 
+/**  The port is not listed any more. */
+"portGone" | 
+/**  The device on the port didn't answer as a MeshCore companion radio over USB. */
+"noAnswer" | 
+/**  The port couldn't be opened: another app may hold it. */
+"portBusy" | 
+/**  Anything else, such as the store not being written. */
+"failed";
+
+/**  A port a radio may be plugged into, for pairing. */
+export type RadioPortView = RadioPortView_Serialize | RadioPortView_Deserialize;
+
+/**  A port a radio may be plugged into, for pairing. */
+export type RadioPortView_Deserialize = {
+	/**  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows. */
+	path: string,
+	/**  What the device on it says it is, such as its USB product name. */
+	description?: string | null,
+};
+
+/**  A port a radio may be plugged into, for pairing. */
+export type RadioPortView_Serialize = {
+	/**  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows. */
+	path: string,
+	/**  What the device on it says it is, such as its USB product name. */
+	description: string | null,
+};
+
 /**  The radio this device sends with, and the hour's airtime. */
 export type RadioState = RadioState_Serialize | RadioState_Deserialize;
 
 /**  The radio this device sends with, and the hour's airtime. */
 export type RadioState_Deserialize = {
-	/**  None before a radio is paired. */
-	radio?: RadioView | null,
+	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
+	radio?: RadioView_Deserialize | null,
+	/**  This device can pair a radio: over USB on a computer. Phones can't yet. */
+	canPair: boolean,
+	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
+	sharing: boolean,
 	airtime: AirtimeView_Deserialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],
@@ -6046,15 +6130,22 @@ export type RadioState_Deserialize = {
 
 /**  The radio this device sends with, and the hour's airtime. */
 export type RadioState_Serialize = {
-	/**  None before a radio is paired. */
-	radio: RadioView | null,
+	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
+	radio: RadioView_Serialize | null,
+	/**  This device can pair a radio: over USB on a computer. Phones can't yet. */
+	canPair: boolean,
+	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
+	sharing: boolean,
 	airtime: AirtimeView_Serialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],
 };
 
-/**  A radio, as it reports itself. */
-export type RadioView = {
+/**  A radio, as it reported itself last. */
+export type RadioView = RadioView_Serialize | RadioView_Deserialize;
+
+/**  A radio, as it reported itself last. */
+export type RadioView_Deserialize = {
 	/**  `meshcore` or `meshtastic`: only a MeshCore radio sends. */
 	mesh: string,
 	name: string,
@@ -6062,11 +6153,39 @@ export type RadioView = {
 	publicKey: string,
 	/**  Its link is open. While it isn't, nothing goes by radio. */
 	connected: boolean,
+	/**  The same, and whether the app is opening it again. */
+	connection: Connection,
+	/**  Where it is plugged in, for one paired over USB. */
+	port?: string | null,
 	frequencyKhz: number,
 	bandwidthHz: number,
 	spreadingFactor: number,
 	/**  As the 8 of 4/8. */
 	codingRate: number,
+	/**  Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own. */
+	expectedPreset: boolean,
+};
+
+/**  A radio, as it reported itself last. */
+export type RadioView_Serialize = {
+	/**  `meshcore` or `meshtastic`: only a MeshCore radio sends. */
+	mesh: string,
+	name: string,
+	/**  Its address on the mesh, in hex. */
+	publicKey: string,
+	/**  Its link is open. While it isn't, nothing goes by radio. */
+	connected: boolean,
+	/**  The same, and whether the app is opening it again. */
+	connection: Connection,
+	/**  Where it is plugged in, for one paired over USB. */
+	port: string | null,
+	frequencyKhz: number,
+	bandwidthHz: number,
+	spreadingFactor: number,
+	/**  As the 8 of 4/8. */
+	codingRate: number,
+	/**  Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own. */
+	expectedPreset: boolean,
 };
 
 /**  How a chat's messages can travel now. */

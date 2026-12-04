@@ -18,8 +18,8 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::time::Instant;
 
 use super::{
-    KnownMessage, MdkChatState, RadioPath, RadioRecords, RadioStore, RadioUpdate, StoreError,
-    follow, follow_relays,
+    KnownMessage, MdkChatState, RadioPath, RadioPorts, RadioRecords, RadioStore, RadioUpdate,
+    StoreError, follow, follow_relays,
     overlay::{RadioOverlay, RadioShared},
 };
 use crate::error::CommandError;
@@ -64,12 +64,29 @@ impl RadioSlot {
     }
 }
 
+/// Where this device's radios are plugged in, for pairing: the computer's USB serial ports, none on a phone (Bluetooth
+/// pairing is later), and mock ports in tests. The app manages one.
+#[derive(Clone, Default)]
+pub struct RadioPortsState(pub Option<Arc<dyn RadioPorts>>);
+
+impl RadioPortsState {
+    /// This device's own.
+    pub fn system() -> Self {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let ports: Option<Arc<dyn RadioPorts>> = Some(Arc::new(super::SerialPorts));
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let ports: Option<Arc<dyn RadioPorts>> = None;
+        Self(ports)
+    }
+}
+
 /// The radio path of the account of `scope`, opened on first use, and again after MDK's runtime it followed stopped (as
-/// when a phone suspends the app): its records follow MDK's events, and its reach the relays' liveness. All of it ends
-/// with the scope.
+/// when a phone suspends the app): its records follow MDK's events, and its reach the relays' liveness. A new path pairs
+/// on `ports`, and opens the radio paired there. All of it ends with the scope.
 pub(crate) async fn path(
     scope: &AccountScope,
     open: &OpenRuntime,
+    ports: &RadioPortsState,
 ) -> Result<Arc<RadioPath>, CommandError> {
     let slot = scope.radio();
     let _one_at_a_time = slot.opening.lock().await;
@@ -82,9 +99,44 @@ pub(crate) async fn path(
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .replace(Arc::clone(&path));
-    // Its radio goes with it; pairing (#1031) attaches it again.
-    drop(previous);
+    // Its radio goes with it, and its link with the port: the new path opens the paired radio again.
+    if let Some(previous) = previous {
+        previous.close();
+    }
+    if let Some(ports) = &ports.0 {
+        path.use_ports(Arc::clone(ports));
+    }
     Ok(path)
+}
+
+/// Opens the account's radio path when the account has a radio paired on this device's ports, so that the paired radio is
+/// opened again as the account becomes active, before anything asks for the path. Nothing on a device without ports, nor
+/// for an account that never paired a radio.
+pub(crate) async fn open_if_paired(
+    scope: &AccountScope,
+    open: &OpenRuntime,
+    ports: &RadioPortsState,
+) {
+    if ports.0.is_none() {
+        return;
+    }
+    let account = scope.account().account_id_hex.to_ascii_lowercase();
+    if !RadioStore::exists_for_account(&open.home, &account) {
+        return;
+    }
+    let shared = &scope.radio().shared;
+    let paired = shared
+        .store_or_open(|| RadioStore::open_for_account(&open.home, &account))
+        .is_ok_and(|store| store.pairing().is_some());
+    if !paired {
+        return;
+    }
+    if let Err(error) = path(scope, open, ports).await {
+        log::warn!(
+            "could not open the radio path for the paired radio: {}",
+            error.code()
+        );
+    }
 }
 
 async fn open_path(

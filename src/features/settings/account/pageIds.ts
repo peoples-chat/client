@@ -15,6 +15,8 @@ export const pageParents: Readonly<Record<string, string>> = {
   [keysPageId]: profilePageId,
   // The first row of Privacy (m-privacy, d-settings).
   [blockedPageId]: privacyPageId,
+  // Pairing a radio is opened from Radio (#1031).
+  "radio-pair": "radio",
   notifications: morePageId,
   storage: morePageId,
   relays: morePageId,

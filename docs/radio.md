@@ -362,16 +362,14 @@ them ([below](#radio-messages-in-the-timeline-1030)).
 | `radioMessages(scopeId, groupIdHex)` | The radio fields of the chat's messages that travelled by radio: `messageIdHex`, `outgoing`, `sentAtMs`, and for a sent one its `confirmation`: `awaiting`, `confirmed` or `timedOut` |
 | `openRadioChanges(scopeId, channel)` | A subscription of the scope, as the app's others ([subscriptions.md](subscriptions.md)): `{kind: "radio"}` first and whenever the radio, its link or the hour's airtime changes; `{kind: "reach", groupIdHex, reach}`; `{kind: "message", groupIdHex, messageIdHex}`. 16 may be on their way unanswered; one missed becomes `radio` |
 
-The account's radio path opens on the first of these commands and ends with the account's scope, so it changes nothing at
-the app's start; until pairing (#1031) attaches a radio, nothing goes by radio. When MDK's runtime stops (a phone
-suspends the app), its relay reports end: the scope lets go of the path and all it held of that runtime, and the next
-command opens a new one, without the radio, which pairing attaches again. The fake back end has no radio: every
-chat is `internet`.
+The account's radio path opens on the first of these commands and ends with the account's scope; an account with a
+radio paired on this computer also opens it as it becomes active ([below](#pairing-over-usb-1031)). When MDK's runtime
+stops (a phone suspends the app), its relay reports end: the scope lets go of the path and all it held of that runtime,
+and the next command opens a new one, which opens the paired radio again. The fake back end's chats are all `internet`.
 
 **Left out, from the earlier client:** the switch that sent everything by radio, for testing before the app chose the
-way by itself; sending by radio a message that waited, once radio becomes reachable (MDK keeps such a message and
-publishes it when a relay is back); and when a contact's radio was last heard, which the screens of #1031 and #1032 will
-need.
+way by itself; and sending by radio a message that waited, once radio becomes reachable (MDK keeps such a message and
+publishes it when a relay is back). When a contact's radio was last heard came with #1031.
 
 **Tests** (no hardware): `radio::reach` (the relays, the radio's reach, every row of the route), `radio::airtime` (the
 formula and the cap), `radio::store` (confirmation, retry, time-out, restart, the log and the hour), `radio::path` over a
@@ -422,3 +420,61 @@ live window over a runtime: its place, fields, unread count, anchoring on it, an
 and `src-tauri/tests/radio_sending.rs` over MDK, a relay and fake MeshCore radios: Bob's window and list show Alice's text
 received by radio as a row of its own, the preview and one more unread, Alice's shows her own row with the radio's fields,
 and once the relay copy comes Bob's MDK row replaces the radio row under the same id and keeps the mark.
+
+## Pairing over USB (#1031)
+
+`src-tauri/src/radio/pairing.rs` (a part of the path), the pairing and last-heard parts of `store.rs`, `radioPorts`,
+`pairRadio`, `forgetRadio` and `radioContacts` in `commands/radio.rs`, and the screens in `src/features/radio/`, carried
+over from the earlier client (`core/src/app/pairing.rs`, `radio_status` and `hear` of `core/src/app/radio.rs`, its test
+`core/tests/radio_pairing.rs`, and `src/screens/RadioSettings.tsx` and `PairRadio.tsx`). Nothing on the radio changes but
+its contacts (#1028).
+
+**Pairing.** The app manages the ports radios are paired on (`RadioPortsState`): the computer's USB serial ports
+(`SerialPorts`), none on a phone (Bluetooth is P21). `pairRadio(path)` lists the ports, opens the radio on the chosen one,
+reads its key, name and settings, remembers it in the account's radio store and attaches it to the path in place of any
+radio before, closing that one's link so that its port is free.
+
+| What happens | What the app does |
+| --- | --- |
+| The port is no longer listed | `RadioPairing` `portGone` |
+| The device there doesn't answer as a MeshCore companion radio | `noAnswer`, and its port is let go of |
+| The port can't be opened | `portBusy` |
+| A device without ports | `cantPair`, and `radioState.canPair` is false: the Radio row is not shown |
+| The paired radio again, connected | Nothing: the port isn't opened twice |
+| The radio's link drops (restart, cable) | `connection` `connecting`; the app looks for it after 1 s, then waits twice as long each time, up to 10 s; it finds it on its port or on another with its USB serial number; another radio there isn't taken for it |
+| The account becomes active (`activateAccountScope`), with a radio paired on this computer | Its path opens and the radio is opened again, before anything asks |
+| A new path replaces one whose runtime stopped | The old one lets go of the radio; the new one opens it again |
+| `forgetRadio` | The radio's link closes and the pairing is forgotten, also for the next start; nothing looks for it any more |
+
+- **Per account.** The pairing is in the account's radio store, as the radio's key is the account's address on the mesh:
+  another account on the same computer pairs its own. The earlier client kept one pairing per installation.
+- **The status** (`radioState.radio`): the radio in use, else the paired one while the app looks for it, with
+  `connection` (`connected`, `connecting`, `disconnected`), `port`, and `expectedPreset`: whether it is MeshCore's EU/UK
+  (Narrow) preset, 869.618 MHz, 62.5 kHz, SF 8, CR 4/8. `sharing` is "Share my radio address".
+
+**Heard.** The paired radio hears a contact's radio when it announces itself (an advert), sends a text the inbox takes,
+or confirms a message. Only a radio that a contact's record names is kept, with the time, in the store; each is a
+`radio` change. `radioContacts` gives those heard in the last day (`HEARD_RECENTLY_MS`), newest first, with the people
+with a direct chat (`directContacts`), how many have a radio on each mesh (MeshCore always first), on more than one, and
+on MeshCore with the expected preset.
+
+**The screens** (boards 1.8.1, 1.8.5, 1.8.6, 2.1.7): the Radio row after Linked devices in the settings home, which is the
+simplified settings on a phone and the settings behind the avatar on a computer, only where the device can pair; the
+Radio page with the radio card (name, connection, preset, "Address shared with"), the warning for another preset, "Pair
+a radio" or "Pair another radio", "Forget this radio" after asking, what the app never changes, "Your contacts by mesh"
+with a bar against all direct contacts, and "Heard recently" while a radio is paired; and "Pair a radio" with the USB
+ports, "Look again", what went wrong, and "What your contacts use". The fake back end has a computer's two USB devices, a
+MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one also on Meshtastic, and two heard.
+
+**Left out:** Bluetooth pairing and the Nearby list (P21); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
+on m-radio): the radio's contacts tell whether a route is known, not its length; the chevron on the radio card, which
+leads nowhere yet; the "Share my radio address" switch (P22).
+
+**Tests** (no hardware): `radio::path::pairing` (the waits, finding the port by serial number, the problems' names);
+`radio::path` over mock radios on mock ports (another radio on the paired port, the pairing remembered across a restart and
+forgotten, a contact heard by advert and by confirmation, and not a stranger); `radio::view` (the wire of the radio and the
+contacts); `commands::radio` over a runtime and a relay (pairing through the commands with its refusals, the radio's link
+dropping and coming back on another port, forgetting, the radio opened again when its account becomes active, a device
+without ports, the contacts); `src/backend/radio.test.ts` (the fake's radio); `src/features/radio/radio.test.tsx` (the row,
+the page, pairing, the warning, the link, forgetting); and `tests/browser/radio.spec.ts` (the screens at both widths, in
+light and dark).

@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Adapted from the earlier peoples.chat client (origin/main): src/screens/RadioSettings.tsx. Brian allowed taking the radio
+// code from main (2026-12-03). White Noise has no radio. Layout: m-radio and d-radio.
+// The Radio settings: the paired radio with its connection and preset, the warning for another preset, pairing another
+// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately.
+import { useCallback, useState } from "react";
+import { useApp, useNavigation } from "../../app/context";
+import type { RadioContactsView, RadioState, RadioView } from "../../backend/backend";
+import { unwrap } from "../../backend/call";
+import { useBackend } from "../../backend/context";
+import { useLoad } from "../../backend/hooks";
+import { useLanguage, useT, userFacingError } from "../../i18n";
+import { Avatar, ConfirmDialog, Icon, ListRow, LoadingState, SectionHeading, toasts } from "../../ui";
+import { npubOf } from "../conversation/messages/bech32";
+import { personLines, usableName } from "../people/identity";
+import { nicknameOf, useNicknames } from "../profile/nicknames";
+import { relativeText } from "../settings/system/rules";
+import { connectionKey, meshRows, presetText } from "./rules";
+import { useRadio } from "./useRadio";
+import "./radio.css";
+
+export const radioPageId = "radio";
+export const pairRadioPageId = "radio-pair";
+
+export function RadioPage() {
+  const t = useT();
+  const { scopeId, state, contacts, error } = useRadio();
+  if (state === null) {
+    return error ? <p className="settings-error">{userFacingError(error)}</p> : <LoadingState />;
+  }
+  return (
+    <div className="radio-settings" data-testid="radio-settings">
+      <RadioCard state={state} />
+      {state.radio && !state.radio.expectedPreset && (
+        <p className="radio-warning" role="note" data-testid="radio-preset-warning">
+          <Icon name="info" size={20} />
+          <span>{t("radio.preset-warning")}</span>
+        </p>
+      )}
+      {scopeId !== null && <Actions state={state} scopeId={scopeId} />}
+      <p className="settings-hint" data-testid="radio-changes">
+        {t("radio.changes")}
+      </p>
+      {contacts && <ByMesh contacts={contacts} />}
+      {contacts && state.radio && <Heard contacts={contacts} />}
+    </div>
+  );
+}
+
+function RadioCard({ state }: { state: RadioState }) {
+  const t = useT();
+  const { radio } = state;
+  return (
+    <section className="radio-card" aria-labelledby="radio-name" data-testid="radio-card">
+      <div className="radio-card-top">
+        <span className="radio-card-icon" aria-hidden="true">
+          <Icon name="radio" size={22} />
+        </span>
+        <span className="radio-card-text">
+          <span id="radio-name" className="radio-card-name" data-testid="radio-name">
+            {radio ? radio.name : t("radio.no-radio")}
+          </span>
+          <span className="radio-card-status" data-testid="radio-connection">
+            {radio ? t(connectionKey(radio)) : t("radio.no-radio-hint")}
+          </span>
+        </span>
+      </div>
+      {radio && (
+        <dl className="radio-card-details">
+          <div>
+            <dt>{t("radio.preset")}</dt>
+            <dd data-testid="radio-preset">{presetText(radio, t)}</dd>
+          </div>
+          <div>
+            <dt>{t("radio.shared-with")}</dt>
+            <dd data-testid="radio-shared-with">{t(state.sharing ? "radio.shared-direct" : "radio.shared-nobody")}</dd>
+          </div>
+        </dl>
+      )}
+    </section>
+  );
+}
+
+function Actions({ state, scopeId }: { state: RadioState; scopeId: string }) {
+  const t = useT();
+  const backend = useBackend();
+  const { navigation } = useApp();
+  const { items } = useNavigation();
+  const [forgetting, setForgetting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { radio } = state;
+
+  const forget = async () => {
+    setBusy(true);
+    try {
+      await unwrap(backend.commands.forgetRadio(scopeId));
+      setForgetting(false);
+    } catch (error) {
+      toasts.error({ title: t("radio.forget"), message: userFacingError(error) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {state.canPair && (
+        <ListRow
+          icon="plus"
+          iconTone="accent"
+          label={t(radio ? "radio.pair-another" : "radio.pair")}
+          chevron
+          disabled={busy}
+          data-testid="radio-pair"
+          onClick={() => navigation.select(pairRadioPageId, items.settings)}
+        />
+      )}
+      {radio && (
+        <ListRow
+          icon="trash"
+          danger
+          label={t("radio.forget")}
+          disabled={busy}
+          data-testid="radio-forget"
+          onClick={() => setForgetting(true)}
+        />
+      )}
+      {forgetting && radio && (
+        <ForgetDialog radio={radio} busy={busy} onForget={forget} onClose={() => setForgetting(false)} />
+      )}
+    </>
+  );
+}
+
+function ForgetDialog({
+  radio,
+  busy,
+  onForget,
+  onClose,
+}: {
+  radio: RadioView;
+  busy: boolean;
+  onForget: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const t = useT();
+  return (
+    <ConfirmDialog
+      title={t("radio.forget-title", { name: radio.name })}
+      message={t("radio.forget-text")}
+      action={{ label: t("radio.forget-confirm"), destructive: true, disabled: busy }}
+      onConfirm={() => void onForget()}
+      onClose={onClose}
+      data-testid="radio-forget-dialog"
+    />
+  );
+}
+
+function ByMesh({ contacts }: { contacts: RadioContactsView }) {
+  const t = useT();
+  const total = contacts.directContacts;
+  return (
+    <section aria-labelledby="radio-by-mesh" data-testid="radio-by-mesh">
+      <SectionHeading id="radio-by-mesh">{t("radio.by-mesh")}</SectionHeading>
+      {meshRows(contacts).map(({ mesh, label, count, percent }) => (
+        <div key={mesh} className="radio-mesh-row" data-testid={`radio-mesh-${mesh}`}>
+          <span className="radio-mesh-name">{t(label)}</span>
+          <span className="radio-mesh-bar" aria-hidden="true">
+            <span className={mesh === "meshcore" ? "radio-mesh-fill radio-mesh-fill-main" : "radio-mesh-fill"} style={{ width: `${percent}%` }} />
+          </span>
+          <span className="radio-mesh-count" aria-label={t("radio.mesh-count", { count, total })}>
+            {count}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** The names this device knows, without the network. */
+function useNames(ids: readonly string[]) {
+  const { commands } = useBackend();
+  const key = [...new Set(ids)].slice(0, 100).join();
+  const { state } = useLoad(
+    useCallback(async () => {
+      if (key === "") return new Map<string, string | null>();
+      const identities = await unwrap(commands.cachedIdentities(key.split(",")));
+      return new Map(identities.map(({ requestedId, resolvedName }) => [requestedId, usableName(resolvedName)]));
+    }, [commands, key]),
+  );
+  useNicknames();
+  const known = state.status === "ready" ? state.data : null;
+  return (accountIdHex: string) => nicknameOf(accountIdHex) ?? known?.get(accountIdHex) ?? null;
+}
+
+function Heard({ contacts }: { contacts: RadioContactsView }) {
+  const t = useT();
+  const { locale } = useLanguage();
+  const nameOf = useNames(contacts.heard.map(({ accountIdHex }) => accountIdHex));
+  const now = new Date();
+  return (
+    <section aria-labelledby="radio-heard" data-testid="radio-heard">
+      <SectionHeading id="radio-heard">{t("radio.heard")}</SectionHeading>
+      {contacts.heard.length === 0 ? (
+        <p className="settings-hint">{t("radio.heard-none")}</p>
+      ) : (
+        contacts.heard.map(({ accountIdHex, atMs }) => {
+          const name = personLines(nameOf(accountIdHex), npubOf(accountIdHex)).title;
+          return (
+            <ListRow
+              key={accountIdHex}
+              avatar={<Avatar name={name} publicKey={accountIdHex} />}
+              label={name}
+              subtitle={relativeText(new Date(Number(atMs)), now, locale)}
+              trailing={
+                <span className="radio-heard-mark">
+                  <Icon name="radio" size={16} label={t("radio.reachable")} />
+                </span>
+              }
+              data-testid="radio-heard-row"
+            />
+          );
+        })
+      )}
+    </section>
+  );
+}

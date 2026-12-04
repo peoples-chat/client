@@ -4,6 +4,7 @@ import type { CommandError, CommandResult, Commands, EventName, EventPayload } f
 import type { FakeAccountState } from "./accounts";
 import type { FakeFileDialog } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
+import type { FakeRadioState } from "./areas/radio";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
@@ -32,6 +33,7 @@ export interface FakeContext {
   safety: FakeSafetyState;
   network: FakeNetworkState;
   storage: FakeStorageState;
+  radio: FakeRadioState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The phone it runs on; `null` is a computer. */

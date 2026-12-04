@@ -10,6 +10,7 @@ import { useLayout } from "../../../shell/layout";
 import { BackButton, ErrorState, HeadingLevel, Icon, IconButton, ListRow, LoadingState } from "../../../ui";
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { ShareProfileSheet } from "../../profile/ShareProfile";
+import { useCanPairRadio } from "../../radio/useRadio";
 import { useAccountExit } from "./exit";
 import { PaneActionsSlot } from "./paneActions";
 import { AccountAvatar, AccountSummary, AvatarStack, ProfileSwitcher } from "./Profiles";
@@ -32,13 +33,14 @@ export function SettingsHome({ footer }: { footer?: ReactNode }) {
   const { items } = useNavigation();
   const { columns } = useLayout();
   const phone = usePhoneSystem() !== null;
+  const radio = useCanPairRadio();
   // A desktop opens the first page by itself.
   const open = homeRowOf(items.settings ?? (columns === 2 ? firstPage : null));
   return (
     <div className="settings-home" data-testid="settings-home">
       <Profile saysTrouble={columns === 1 || open !== profilePageId} selected={open === profilePageId} />
       <nav aria-label={t("accountSettings.pages")} className="settings-pages">
-        {homePages(phone).map(({ id, icon, label, subtitle }) => (
+        {homePages(phone, radio).map(({ id, icon, label, subtitle }) => (
           <ListRow
             key={id}
             icon={icon}

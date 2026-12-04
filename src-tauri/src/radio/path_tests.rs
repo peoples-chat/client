@@ -16,7 +16,7 @@ use super::*;
 use crate::radio::airtime::{self, meshcore_text_bytes, time_on_air};
 use crate::radio::fake_state::{Chat, FakeState, SharedWorld, World, direct};
 use crate::radio::{
-    AIRTIME_WINDOW_MS, DOWN_AFTER, MOCK_SETTINGS, MockMesh, MockRadio, RadioSettings,
+    AIRTIME_WINDOW_MS, DOWN_AFTER, MOCK_SETTINGS, MockMesh, MockPorts, MockRadio, RadioSettings,
 };
 
 const ADA: &str = "aaaa000000000000000000000000000000000000000000000000000000000000";
@@ -542,4 +542,197 @@ async fn the_relays_reports_move_the_reach_and_their_end_stops_the_following() {
     drop(sender);
     follower.await.unwrap();
     assert!(!ada.path.following());
+}
+
+// Pairing over USB (pairing.rs), adapted from the earlier client's core/tests/radio_pairing.rs.
+
+const RADIO_PORT: &str = "/dev/cu.usbmodem1101";
+const MOVED_PORT: &str = "/dev/cu.usbmodem2101";
+
+fn connection(side: &Side) -> Option<Connection> {
+    side.path.status().radio.map(|radio| radio.connection)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_radio_on_the_paired_port_is_not_taken_for_it() {
+    let world = world_of(vec![(CHAT, direct(ADA, BEA))]);
+    let ada = Side::new(ADA, &world);
+    ada.path.set_reconnect_wait(Duration::from_millis(50));
+    let mesh = MockMesh::new();
+    let radio = mesh.radio("Ada's radio");
+    let stranger = mesh.radio("Someone else's radio");
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &radio);
+    ada.path.use_ports(Arc::new(ports.clone()));
+    ada.path.pair_radio(RADIO_PORT).await.unwrap();
+    assert_eq!(connection(&ada), Some(Connection::Connected));
+
+    // Unplugged: the path looks for it, and says so.
+    ports.unplug(RADIO_PORT);
+    until("looking for it", || {
+        connection(&ada) == Some(Connection::Connecting)
+    })
+    .await;
+    // Another radio on its port, and on the other port with another serial number, isn't taken for it.
+    ports.plug(MOVED_PORT, &stranger);
+    ports.plug(RADIO_PORT, &stranger);
+    until("a few looks at the other radio", || {
+        ports
+            .opened()
+            .iter()
+            .filter(|path| *path == RADIO_PORT)
+            .count()
+            >= 4
+    })
+    .await;
+    let still = ada.path.status().radio.unwrap();
+    assert_eq!(
+        (still.radio.addr.key(), still.connection),
+        (radio.public_key(), Connection::Connecting)
+    );
+    // While it is away, nothing goes by radio.
+    ada.relays_gone();
+    assert_eq!(
+        ada.reach(CHAT).await,
+        (Reach::Unreachable, Some(RadioIssue::NoRadio))
+    );
+    ports.unplug(RADIO_PORT);
+    ports.plug(RADIO_PORT, &radio);
+    until("back", || connection(&ada) == Some(Connection::Connected)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_paired_radio_is_remembered_and_opened_again_after_a_restart() {
+    let world = world_of(vec![(CHAT, direct(ADA, BEA))]);
+    let ada = Side::new(ADA, &world);
+    let mesh = MockMesh::new();
+    let radio = mesh.radio_with(
+        "Ada's radio",
+        RadioSettings {
+            frequency_mhz: 869.525,
+            bandwidth_khz: 250.0,
+            spreading_factor: 11,
+            coding_rate: 5,
+            tx_power_dbm: 22,
+        },
+    );
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &radio);
+    // Without ports, as on a phone, nothing can be paired.
+    assert!(!ada.path.status().can_pair);
+    assert_eq!(
+        ada.path.pair_radio(RADIO_PORT).await,
+        Err(RadioPairingProblem::CantPair)
+    );
+    ada.path.use_ports(Arc::new(ports.clone()));
+    assert!(ada.path.status().can_pair);
+    ada.path.pair_radio(RADIO_PORT).await.unwrap();
+    let paired = ada.path.status().radio.unwrap();
+    assert_eq!(
+        (
+            paired.radio.name.as_str(),
+            paired.radio.freq,
+            paired.radio.bw,
+            paired.radio.sf,
+            paired.radio.cr,
+            paired.port.as_deref()
+        ),
+        ("Ada's radio", 869_525, 250_000, 11, 5, Some(RADIO_PORT))
+    );
+
+    // The app closes; on the next start the path remembers the radio, and opens it once it has its ports.
+    let Side { _folder, path, .. } = ada;
+    path.close();
+    drop(path);
+    let ada = Side::open(ADA, &world, _folder);
+    let remembered = ada.path.status().radio.unwrap();
+    assert_eq!(
+        (
+            remembered.radio.addr.key(),
+            remembered.connection,
+            remembered.port.as_deref()
+        ),
+        (
+            radio.public_key(),
+            Connection::Disconnected,
+            Some(RADIO_PORT)
+        )
+    );
+    ada.path.use_ports(Arc::new(ports.clone()));
+    until("opened again", || {
+        connection(&ada) == Some(Connection::Connected)
+    })
+    .await;
+
+    // Forgotten, also after the next start.
+    ada.path.forget_radio().await.unwrap();
+    assert_eq!(ada.path.status().radio, None);
+    let Side { _folder, path, .. } = ada;
+    drop(path);
+    let ada = Side::open(ADA, &world, _folder);
+    ada.path.use_ports(Arc::new(ports.clone()));
+    assert_eq!(ada.path.status().radio, None);
+    let opened = ports.opened().len();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(ports.opened().len(), opened, "nothing looks for it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contacts_radio_heard_is_heard_recently() {
+    let Bench {
+        ada,
+        bea,
+        bea_radio,
+        mesh,
+        ..
+    } = bench().await;
+    assert!(ada.path.heard_recently(now_ms()).is_empty());
+    assert_eq!(ada.path.records().direct_contacts().await, 1);
+
+    // Bea's radio announces itself: Ada's hears it, and the front end is told.
+    let mut updates = ada.path.updates();
+    bea_radio.advertise();
+    until("Bea heard", || {
+        !ada.path.heard_recently(now_ms()).is_empty()
+    })
+    .await;
+    let heard = ada.path.heard_recently(now_ms());
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].contact, BEA);
+    assert!(heard[0].at_ms <= now_ms());
+    let told = tokio::time::timeout(DEADLINE, async {
+        loop {
+            if updates.recv().await.unwrap() == RadioUpdate::Radio {
+                break;
+            }
+        }
+    })
+    .await;
+    assert!(told.is_ok(), "a `radio` update");
+
+    // A radio that isn't a contact's is not kept.
+    let stranger = mesh.radio("Someone else's radio");
+    stranger.advertise();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(ada.path.store().last_heard(stranger.public_key()), None);
+
+    // A day later it isn't recent any more.
+    let later = now_ms() + HEARD_RECENTLY_MS + 1000;
+    assert!(ada.path.heard_recently(later).is_empty());
+
+    // Bea's radio confirms a message: also heard.
+    let before = ada.path.store().last_heard(bea_radio.public_key()).unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    ada.relays_gone();
+    bea.relays_gone();
+    let (id, went) = ada.send(CHAT, "hi").await;
+    assert_eq!(went, SendPath::Radio);
+    until("confirmed", || confirmed(&ada, &id)).await;
+    until("heard again", || {
+        ada.path
+            .store()
+            .last_heard(bea_radio.public_key())
+            .is_some_and(|at| at > before)
+    })
+    .await;
 }

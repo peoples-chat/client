@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Radio settings and pairing over USB (#1031), over the fake back end's radio. After the earlier peoples.chat client's
+// core/tests/radio_pairing.rs and src/screens tests (origin/main). White Noise has no radio.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { App } from "../../app/App";
+import type { AccountItem, RadioContactsView, RadioView } from "../../backend/backend";
+import { BackendProvider } from "../../backend/context";
+import {
+  createFakeBackend,
+  FAKE_OTHER_PORT,
+  FAKE_RADIO_PORT,
+  type FakeBackend,
+  fakeAccount,
+  fakePeople,
+  fakeRadio,
+  ok,
+} from "../../backend/fake";
+import { setLanguage, t } from "../../i18n";
+import { SignUpProvider } from "../onboarding/context";
+import { createFakeIdentityService } from "../onboarding/fakeService";
+import { createSignUp } from "../onboarding/signUp";
+import { homePages } from "../settings/account/pages";
+import { backendAccounts } from "../settings/account/rules";
+import { connectionKey, contactsUse, meshRows, presetText } from "./rules";
+
+const account = (): AccountItem =>
+  fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Emil Dahl");
+
+beforeEach(() => setLanguage("en"));
+afterEach(cleanup);
+
+async function openSettings(backend: FakeBackend = createFakeBackend()) {
+  backend.setAccounts([account()]);
+  render(
+    <StrictMode>
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <App accounts={backendAccounts(backend)} />
+        </SignUpProvider>
+      </BackendProvider>
+    </StrictMode>,
+  );
+  fireEvent.click(await screen.findByTestId("rail-profile"));
+  await screen.findByTestId("sign-out");
+  return backend;
+}
+
+async function openRadio(backend?: FakeBackend) {
+  const opened = await openSettings(backend);
+  fireEvent.click(await screen.findByTestId("settings-radio"));
+  await screen.findByTestId("radio-settings");
+  return opened;
+}
+
+/** Pairs the radio on `port`, from Radio or from the pairing page. */
+async function pair(port: string) {
+  if (!screen.queryByTestId("radio-pair-page")) fireEvent.click(screen.getByTestId("radio-pair"));
+  await screen.findByTestId("radio-pair-page");
+  const row = (await screen.findAllByTestId("radio-port")).find((candidate) => candidate.textContent?.includes(port));
+  if (!row) throw new Error(`no row for ${port}`);
+  fireEvent.click(within(row).getByTestId("radio-pair-port"));
+}
+
+const text = (testId: string) => screen.getByTestId(testId).textContent;
+
+describe("the Radio row in Settings", () => {
+  it("is there where the device can pair a radio, after Linked devices", async () => {
+    await openSettings();
+    await screen.findByTestId("settings-radio");
+    const rows = within(screen.getByRole("navigation", { name: "Settings sections" }))
+      .getAllByRole("button")
+      .map((row) => row.dataset.testid);
+    expect(rows.indexOf("settings-radio")).toBe(rows.indexOf("settings-devices") + 1);
+  });
+
+  it("is not there where it can't, as on a phone", async () => {
+    const backend = createFakeBackend({
+      radioState: async () =>
+        ok({
+          radio: null,
+          canPair: false,
+          sharing: true,
+          airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
+          transmissions: [],
+        }),
+    });
+    await openSettings(backend);
+    await waitFor(() => expect(backend.calls("radioState").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("settings-radio")).toBeNull();
+    expect(homePages(true, false).some((page) => page.id === "radio")).toBe(false);
+    expect(homePages(false, true).some((page) => page.id === "radio")).toBe(true);
+    // Pairing is reached from Radio, never from the home.
+    expect(homePages(false, true).some((page) => page.id === "radio-pair")).toBe(false);
+  });
+});
+
+describe("the Radio settings", () => {
+  it("without a radio: says so, offers pairing, and counts the contacts by mesh", async () => {
+    await openRadio();
+    expect(text("radio-name")).toBe("No radio paired");
+    expect(text("radio-connection")).toBe(t("radio.no-radio-hint"));
+    expect(text("radio-pair")).toContain("Pair a radio");
+    expect(screen.queryByTestId("radio-forget")).toBeNull();
+    expect(screen.queryByTestId("radio-preset-warning")).toBeNull();
+    expect(text("radio-changes")).toContain("never changes your radio’s settings");
+    await screen.findByTestId("radio-by-mesh");
+    expect(text("radio-mesh-meshcore")).toBe("MeshCore2");
+    expect(text("radio-mesh-meshtastic")).toBe("Meshtastic1");
+    expect(text("radio-mesh-several")).toBe("Both1");
+    expect(within(screen.getByTestId("radio-mesh-meshcore")).getByLabelText("2 of 4 contacts")).toBeTruthy();
+    // Nothing is heard without a radio.
+    expect(screen.queryByTestId("radio-heard")).toBeNull();
+  });
+
+  it("pairs the radio over USB: the card with its connection and preset, Pair another radio, and Heard recently", async () => {
+    await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await screen.findByTestId("radio-settings");
+    await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
+    expect(text("radio-connection")).toBe("Connected by USB");
+    expect(text("radio-preset")).toBe("EU/UK (Narrow)");
+    expect(text("radio-shared-with")).toBe("Direct contacts");
+    expect(screen.queryByTestId("radio-preset-warning")).toBeNull();
+    expect(text("radio-pair")).toContain("Pair another radio");
+    expect(screen.getByTestId("radio-forget")).toBeTruthy();
+    const heard = await screen.findAllByTestId("radio-heard-row");
+    expect(heard).toHaveLength(2);
+    expect(heard[0]?.textContent).toContain("5 minutes ago");
+    expect(heard[1]?.textContent).toContain("12 minutes ago");
+    expect(within(heard[0] as HTMLElement).getByRole("img", { name: "Reachable by radio" })).toBeTruthy();
+  });
+
+  it("warns about another preset", async () => {
+    const backend = createFakeBackend();
+    backend.radio.plug("/dev/cu.usbmodem3101", {
+      ...fakeRadio,
+      name: "Far radio",
+      frequencyKhz: 869_525,
+      bandwidthHz: 250_000,
+      spreadingFactor: 11,
+      codingRate: 5,
+    });
+    await openRadio(backend);
+    await pair("/dev/cu.usbmodem3101");
+    await waitFor(() => expect(text("radio-name")).toBe("Far radio"));
+    expect(text("radio-preset")).toBe("869.525 MHz, 250 kHz, SF11, CR 4/5");
+    expect(text("radio-preset-warning")).toContain("isn’t the EU/UK (Narrow) preset");
+  });
+
+  it("follows the radio's link: looking for it while unplugged, connected again once back", async () => {
+    const backend = await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by USB"));
+    backend.radio.unplug(FAKE_RADIO_PORT);
+    await waitFor(() => expect(text("radio-connection")).toBe("Looking for it. Check that it’s plugged in."));
+    backend.radio.plug(FAKE_RADIO_PORT, fakeRadio);
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by USB"));
+  });
+
+  it("forgets the radio after asking", async () => {
+    await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    fireEvent.click(await screen.findByTestId("radio-forget"));
+    const dialog = await screen.findByTestId("radio-forget-dialog");
+    expect(dialog.textContent).toContain(`Forget ${fakeRadio.name}?`);
+    expect(dialog.textContent).toContain("Nothing on the radio changes.");
+    fireEvent.click(within(dialog).getByTestId("confirm"));
+    await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
+  });
+});
+
+describe("Pair a radio", () => {
+  it("lists the USB ports, says what went wrong, and says what the contacts use", async () => {
+    await openRadio();
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    await screen.findByTestId("radio-pair-page");
+    const ports = await screen.findAllByTestId("radio-port");
+    expect(ports.map((row) => row.textContent)).toEqual([
+      `T1000-E${FAKE_RADIO_PORT}Pair`,
+      `CP2102 USB to UART${FAKE_OTHER_PORT}Pair`,
+    ]);
+    expect(text("radio-contacts-use")).toContain("What your contacts use");
+    expect(text("radio-contacts-use")).toContain("MeshCore 2, Meshtastic 1. Most use the EU/UK (Narrow) preset.");
+    expect(text("radio-pair-changes")).toContain("never changes your radio’s settings");
+
+    await pair(FAKE_OTHER_PORT);
+    expect(await screen.findByTestId("radio-pair-error")).toBeTruthy();
+    expect(text("radio-pair-error")).toBe(
+      "The device didn’t answer. Is it a MeshCore radio with companion firmware for USB?",
+    );
+    // Still here, to choose another.
+    expect(screen.getByTestId("radio-pair-page")).toBeTruthy();
+  });
+
+  it("says when nothing is plugged in", async () => {
+    const backend = createFakeBackend();
+    backend.radio.unplug(FAKE_RADIO_PORT);
+    backend.radio.unplug(FAKE_OTHER_PORT);
+    await openRadio(backend);
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    expect(await screen.findByTestId("radio-no-ports")).toBeTruthy();
+    expect(text("radio-no-ports")).toContain("Nothing plugged in");
+  });
+
+  it("names the radio it replaces", async () => {
+    await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    await screen.findByTestId("radio-pair-page");
+    await waitFor(() =>
+      expect(screen.getByTestId("radio-pair-page").textContent).toContain(
+        `The radio you choose takes the place of ${fakeRadio.name}.`,
+      ),
+    );
+  });
+});
+
+describe("the rules", () => {
+  const radio: RadioView = {
+    mesh: "meshcore",
+    name: "r",
+    publicKey: "ab",
+    connected: true,
+    connection: "connected",
+    port: null,
+    frequencyKhz: 869_618,
+    bandwidthHz: 62_500,
+    spreadingFactor: 8,
+    codingRate: 8,
+    expectedPreset: true,
+  };
+
+  it("name the preset and the connection", () => {
+    expect(presetText(radio, t)).toBe("EU/UK (Narrow)");
+    expect(presetText({ ...radio, expectedPreset: false, frequencyKhz: 915_000, bandwidthHz: 125_000 }, t)).toBe(
+      "915 MHz, 125 kHz, SF8, CR 4/8",
+    );
+    expect(connectionKey(radio)).toBe("radio.connected");
+    expect(connectionKey({ ...radio, port: "/dev/x" })).toBe("radio.connected-usb");
+    expect(connectionKey({ ...radio, connection: "connecting" })).toBe("radio.connecting");
+    expect(connectionKey({ ...radio, connection: "disconnected" })).toBe("radio.disconnected");
+  });
+
+  it("count the contacts by mesh", () => {
+    const none: RadioContactsView = {
+      directContacts: 0,
+      byMesh: [{ mesh: "meshcore", contacts: 0 }],
+      onSeveralMeshes: 0,
+      onExpectedPreset: 0,
+      heard: [],
+    };
+    expect(meshRows(none)).toEqual([{ mesh: "meshcore", label: "radio.meshcore", count: 0, percent: 0 }]);
+    expect(contactsUse(none)).toBeNull();
+    const some: RadioContactsView = {
+      directContacts: 12,
+      byMesh: [
+        { mesh: "meshcore", contacts: 9 },
+        { mesh: "meshtastic", contacts: 2 },
+        { mesh: "reticulum", contacts: 1 },
+      ],
+      onSeveralMeshes: 1,
+      onExpectedPreset: 4,
+      heard: [],
+    };
+    expect(meshRows(some).map(({ mesh, percent }) => [mesh, percent])).toEqual([
+      ["meshcore", 75],
+      ["meshtastic", 17],
+      ["several", 8],
+    ]);
+    // Four of nine is not most.
+    expect(contactsUse(some)).toEqual({ meshcore: 9, meshtastic: 2, expected: false });
+    expect(contactsUse({ ...some, onExpectedPreset: 5 })?.expected).toBe(true);
+  });
+});
