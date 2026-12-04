@@ -95,8 +95,6 @@ fn words(query: &[&str]) -> Vec<String> {
     query.iter().map(|word| (*word).to_owned()).collect()
 }
 
-static TURNS: Searches = Searches::new();
-
 fn ids(found: &[ConversationSearchMatch]) -> Vec<&str> {
     found
         .iter()
@@ -126,6 +124,9 @@ fn only_an_ascii_word_narrows_the_pages() {
 
 #[test]
 fn the_newest_50_of_the_chats_named_newest_first() {
+    // Each test counts turns on its own: the tests run at once, and on a shared counter another test's search would
+    // supersede this one's.
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     for number in 0..60 {
         store.add(number % 3, &format!("Lunch at {number}"));
@@ -161,6 +162,7 @@ fn the_newest_50_of_the_chats_named_newest_first() {
 
 #[test]
 fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     for number in 0..450 {
         store.add(1, &format!("plan {number}"));
@@ -191,6 +193,7 @@ fn a_chat_is_read_back_only_until_its_pages_are_older_than_the_oldest_of_50() {
 
 #[test]
 fn every_match_of_a_chat_past_one_page_oldest_first() {
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     let mut expected = Vec::new();
     for number in 0..450 {
@@ -229,6 +232,7 @@ fn every_match_of_a_chat_past_one_page_oldest_first() {
 
 #[test]
 fn only_chat_messages_that_stand_are_found() {
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     let chat = store.add(0, "plan the trip");
     store.add_kind(0, "plan as a poll", 1068);
@@ -269,6 +273,7 @@ fn found_in(record: &marmot_app::TimelineMessageRecord, words: &[String]) -> boo
 /// and other scripts meet.
 #[test]
 fn the_narrowed_pages_find_what_all_pages_find() {
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     let texts = [
         "Cafe\u{301} au lait",
@@ -343,6 +348,7 @@ fn the_narrowed_pages_find_what_all_pages_find() {
 
 #[test]
 fn a_query_without_words_reads_nothing() {
+    static TURNS: Searches = Searches::new();
     let store = Store::new();
     store.add(0, "anything");
     let reads = Cell::new(0);
