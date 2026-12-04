@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn the_root_is_created_once_and_kept() {
         let app_data = tempfile::tempdir().expect("temporary directory");
-        let base = app_data.path().join("missing/chat.peoples.app");
+        let base = app_data.path().join("missing/dk.alexandra.peoples.chat");
         let root = resolve(&base).expect("create the root");
         assert_eq!(root, base.join("Marmot"));
         fs::write(root.join("kept"), "x").expect("write a file");

@@ -131,17 +131,19 @@ describe("Android", () => {
 });
 
 describe("identifiers and version", () => {
-  it("are chat.peoples.app on computers and in the keychain, dk.alexandra.peoples.chat on phones", () => {
-    expect(conf.identifier).toBe("chat.peoples.app");
+  it("are dk.alexandra.peoples.chat on every platform and in the keychain", () => {
+    expect(conf.identifier).toBe("dk.alexandra.peoples.chat");
     expect(conf.productName).toBe("peoples.chat");
-    const phone = "dk.alexandra.peoples.chat";
-    expect([identifier(root, "android"), identifier(root, "ios")]).toEqual([phone, phone]);
+    const phone = conf.identifier;
+    expect([identifier(root, "android"), identifier(root, "ios"), identifier(root, "macos")]).toEqual([phone, phone, phone]);
     const gradle = read("src-tauri/gen/android/app/build.gradle.kts");
     expect(gradle).toContain(`applicationId = "${phone}"`);
     expect(gradle).toContain(`namespace = "${phone}"`);
     expect(read("src-tauri/gen/apple/project.yml")).toContain(`PRODUCT_BUNDLE_IDENTIFIER: ${phone}`);
-    // The keychain service is the same on every platform: changing it strands the secrets of existing installs.
-    expect(read("src-tauri/src/runtime/deployment.rs")).toContain(`pub const KEYCHAIN_SERVICE: &str = "${conf.identifier}";`);
+    // The keychain service is the app's id on every platform; the one before #1041 is still read (runtime/legacy_id.rs).
+    const deployment = read("src-tauri/src/runtime/deployment.rs");
+    expect(deployment).toContain(`pub const APP_ID: &str = "${conf.identifier}";`);
+    expect(deployment).toContain("pub const KEYCHAIN_SERVICE: &str = APP_ID;");
   });
 
   it("is one version in every file, the one in the file names, and Android's comes from Tauri", () => {

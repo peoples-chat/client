@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The Tauri configuration of a platform, as Tauri reads it: tauri.conf.json with tauri.<platform>.conf.json merged over
-// it (a JSON merge patch: objects merge, null removes, anything else replaces). The phones have an identifier of their
-// own there, so a script that names the app on a phone takes it from here, not from tauri.conf.json.
+// it (a JSON merge patch: objects merge, null removes, anything else replaces). A script that names the app on a
+// platform takes the id from here, so that a platform file could set its own.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

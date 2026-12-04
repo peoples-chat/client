@@ -154,7 +154,7 @@ relays, and so it is for `dev:android` (below). `src/dev-command.test.ts` tests 
 - Only `ws://` or `wss://` with `localhost` or a loopback address. With anything else the app ends with a message, rather
   than go on with the public relays. The log names the relay it uses.
 - The data and keys are apart from the usual ones: `development-relay` in the debug build's data folder (below), with the
-  keys in it on a computer, and `chat.peoples.app.development` where the keychain is used. An account from one side is never opened with the other side's relays.
+  keys in it on a computer, and `dk.alexandra.peoples.chat.development` where the keychain is used. An account from one side is never opened with the other side's relays.
 - The example relay (the tests' one; another port is its argument) keeps everything in memory. After a restart of it, start
   with a new account.
 - The variable has to reach the app's process. On a simulator the `SIMCTL_CHILD_` form does that, for an app that is
@@ -169,16 +169,29 @@ environment, checked the same way, and no other variable. Use an account: withou
 
 | Build | Data folder | Account keys |
 | --- | --- | --- |
-| Debug, on macOS, Windows and Linux | `chat.peoples.app.debug` (with `PEOPLES_CHAT_RELAY`, its `development-relay`) | Files in `Marmot/development-secrets` in it; keychain service `chat.peoples.app.debug` (with the relay, `chat.peoples.app.development`) |
-| Debug, on a phone, a simulator or an emulator | The app's | The platform keychain, `chat.peoples.app` |
-| Release | `chat.peoples.app` | The platform keychain, `chat.peoples.app` |
+| Debug, on macOS, Windows and Linux | `dk.alexandra.peoples.chat.debug` (with `PEOPLES_CHAT_RELAY`, its `development-relay`) | Files in `Marmot/development-secrets` in it; keychain service `dk.alexandra.peoples.chat.debug` (with the relay, `dk.alexandra.peoples.chat.development`) |
+| Debug, on a phone, a simulator or an emulator | The app's | The platform keychain, `dk.alexandra.peoples.chat` |
+| Release | `dk.alexandra.peoples.chat` | The platform keychain, `dk.alexandra.peoples.chat` |
 
 The data folders are side by side: on macOS in `~/Library/Application Support/`, on Linux in `~/.local/share/`, on Windows in
 `%APPDATA%\`. A test's folder (`PEOPLES_CHAT_E2E_DATA`) is used as it is.
 
-On a phone the app's id is `dk.alexandra.peoples.chat`: `src-tauri/tauri.android.conf.json` and `tauri.ios.conf.json` set it over
-`tauri.conf.json`, whose `chat.peoples.app` stays the id on computers. The keychain service is `chat.peoples.app` on every
-platform: changing it would strand the secrets of existing installs.
+The app's id is `dk.alexandra.peoples.chat` on every platform, set once in `src-tauri/tauri.conf.json`; the keychain service
+is the same (`APP_ID` in `src-tauri/src/runtime/deployment.rs`).
+
+### The id up to 0.1.4
+
+Up to 0.1.4 the computers had the id `chat.peoples.app`, and every build its folder and keychain service named after it
+(`chat.peoples.app`, `chat.peoples.app.debug`, `chat.peoples.app.development`). `src-tauri/src/runtime/legacy_id.rs` takes
+them over:
+
+- **Data.** At a start, when the build's folder has no data (an empty `Marmot`, or one with MDK's lock file alone) and the
+  old folder beside it has, the old `Marmot` folder is moved into the new one, as a whole. Then the old folder has nothing
+  left to move, so this happens once; it is removed when nothing else is in it. When the new folder has data, nothing is
+  touched. An app of the old id that has its data open is left alone, and its data is taken over at a later start.
+- **Keys.** A key only the old keychain service has is read from there, written under the new one, read back, and then
+  removed from the old one. Writing or removing a key clears the old service's copy too. macOS may ask once for the login
+  password: the old entries belong to the app of the old id.
 
 macOS takes every rebuild for another app and asks for the login password before it may read what an earlier one stored.
 So a debug build on a computer does not use the keychain. A debug and a release build on one computer never open each
@@ -195,19 +208,19 @@ back with its chats. A keychain that cannot be read now (locked) signs nobody ou
 
 ### Debug accounts made before the folders were apart
 
-Debug builds before this change kept their accounts in `chat.peoples.app`, the release build's folder. A debug build now
-starts empty, and a release build shows those accounts as needing to be signed in again. To keep them for debug builds,
-quit every copy of the app and copy the folder (on macOS):
+Debug builds before this change kept their accounts in the release build's folder. A debug build now starts empty, and a
+release build shows those accounts as needing to be signed in again. To keep them for debug builds, quit every copy of the
+app and copy the folder (on macOS, once a release build has taken it over from the old id, above):
 
 ```sh
 cd ~/Library/Application\ Support
-mkdir -p chat.peoples.app.debug && cp -Rp chat.peoples.app/Marmot chat.peoples.app.debug/
+mkdir -p dk.alexandra.peoples.chat.debug && cp -Rp dk.alexandra.peoples.chat/Marmot dk.alexandra.peoples.chat.debug/
 ```
 
 Copy rather than move: release accounts in the same folder stay where the release build looks for them. In the debug copy
 they are signed out (their keys are in the release build's keychain entries), and in the release folder the debug accounts
-are: remove them there, in Settings, or delete `chat.peoples.app/Marmot/development-secrets`, which holds their keys in the
-clear, once the copy works.
+are: remove them there, in Settings, or delete `dk.alexandra.peoples.chat/Marmot/development-secrets`, which holds their keys
+in the clear, once the copy works.
 
 - **The files hold the secrets in the clear.** Use development accounts only. On macOS and Linux only your user can read them
   (0600 in a 0700 folder).

@@ -40,7 +40,7 @@ const activity = only(manifest, "activity");
 const tracked = execFileSync("git", ["ls-files", "-z", "--", android], { encoding: "utf8" }).split("\0").filter(Boolean);
 
 describe("identity", () => {
-  it("is the app of tauri.android.conf.json, from tauri.conf.json's minimum system, for White Noise's target", () => {
+  it("is the app of tauri.conf.json's id, from tauri.conf.json's minimum system, for White Noise's target", () => {
     expect(gradle).toContain(`applicationId = "${id}"`);
     expect(gradle).toContain(`namespace = "${id}"`);
     // The manifest's .MainActivity is resolved against the namespace.

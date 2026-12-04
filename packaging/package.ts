@@ -140,7 +140,7 @@ export function linuxProblems(root: string): string[] {
     problems.push(`${entry}: no icon ${icon}.png in usr/share/icons/hicolor`);
   }
 
-  const metadata = join(root, "usr/share/metainfo/chat.peoples.app.metainfo.xml");
+  const metadata = join(root, "usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml");
   if (!existsSync(metadata)) return [...problems, "no metainfo file"];
   const launchable = readFileSync(metadata, "utf8").match(/<launchable type="desktop-id">(.*?)<\/launchable>/)?.[1];
   if (launchable !== entry) problems.push(`the metainfo launches ${launchable}, the desktop entry is ${entry}`);

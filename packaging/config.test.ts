@@ -69,7 +69,7 @@ describe("the Tauri files", () => {
     for (const part of ["deb", "rpm", "appimage"]) {
       const sources = Object.values(linux.bundle.linux[part].files);
       expect(sources, part).toEqual(
-        expect.arrayContaining(["../LICENSE", "../NOTICE.md", "../packaging/linux/chat.peoples.app.metainfo.xml"]),
+        expect.arrayContaining(["../LICENSE", "../NOTICE.md", "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml"]),
       );
     }
     expect(Object.keys(windows.bundle.resources)).toEqual(["../LICENSE", "../NOTICE.md"]);
@@ -83,7 +83,7 @@ describe("the Tauri files", () => {
 
 describe("the desktop entry and the metadata", () => {
   const entry = read("packaging/linux/peoples-chat.desktop");
-  const metadata = read("packaging/linux/chat.peoples.app.metainfo.xml");
+  const metadata = read("packaging/linux/dk.alexandra.peoples.chat.metainfo.xml");
 
   it("show the app as White Noise Linux shows its own, and take links once the app declares schemes", () => {
     expect(entry).toContain("GenericName=Secure Messenger");
@@ -96,6 +96,11 @@ describe("the desktop entry and the metadata", () => {
   it("name this app", () => {
     const conf = json("src-tauri/tauri.conf.json");
     expect(metadata).toContain(`<id>${conf.identifier}</id>`);
+    // AppStream wants the file named after the component id, which is the app's (#1041).
+    const file = `${conf.identifier}.metainfo.xml`;
+    for (const part of ["deb", "rpm", "appimage"]) {
+      expect(linux.bundle.linux[part].files[`/usr/share/metainfo/${file}`], part).toBe(`../packaging/linux/${file}`);
+    }
     expect(metadata).toContain(`<name>${conf.productName}</name>`);
     expect(metadata).toContain(`<launchable type="desktop-id">${conf.productName}.desktop</launchable>`);
     expect(metadata).toContain("<project_license>AGPL-3.0-only</project_license>");

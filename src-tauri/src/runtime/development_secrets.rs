@@ -15,7 +15,7 @@ use std::{
 
 use marmot_account::{
     AccountHome, AccountHomeError, AccountHomeResult, AccountSecretStore, AccountSummary,
-    ExternalSecretMode, KeychainSecretStore, LocalFileSecretStore,
+    ExternalSecretMode, LocalFileSecretStore,
 };
 use nostr::prelude::Keys;
 use serde::{Deserialize, Serialize};
@@ -59,7 +59,7 @@ impl DevelopmentSecrets {
     pub fn platform(write_to: WriteTo) -> Self {
         Self {
             write_to,
-            open_keychain: Arc::new(|service| Ok(Arc::new(KeychainSecretStore::new(service)?))),
+            open_keychain: Arc::new(super::legacy_id::keychain),
             log: Arc::new(|line| eprintln!("Keys: {line}")),
         }
     }

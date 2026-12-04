@@ -12,7 +12,7 @@ use marmot_app::{MarmotApp, MarmotAppRuntime};
 
 use super::{
     RuntimeConfig, RuntimeError, RuntimeErrorCode, RuntimeHost, SecretStorage,
-    development_secrets::DevelopmentSecretStore, storage_root,
+    development_secrets::DevelopmentSecretStore, legacy_id, storage_root,
 };
 
 /// An open runtime and the app it runs over.
@@ -94,9 +94,10 @@ fn open(app_data: &Path, config: &RuntimeConfig) -> Result<OpenRuntime, RuntimeE
     let marmot = config.marmot();
     let mut development = None;
     let account_home = match &config.secrets {
-        SecretStorage::Keychain => {
-            AccountHome::open_with_keychain(&root, marmot.deployment.keychain_service.clone())?
-        }
+        SecretStorage::Keychain => AccountHome::open_with_secret_store(
+            &root,
+            legacy_id::keychain(&marmot.deployment.keychain_service)?,
+        ),
         SecretStorage::Development(secrets) => {
             let service = marmot.deployment.keychain_service.clone();
             let store = Arc::new(DevelopmentSecretStore::open(

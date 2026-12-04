@@ -141,7 +141,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Apple Distribution certificate (.p12) |
 | `KEYCHAIN_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Any password, for the temporary keychain |
 | `MAC_INSTALLER_CERTIFICATE`, `MAC_INSTALLER_CERTIFICATE_PASSWORD` | `build-macos-appstore` | Mac Installer Distribution certificate (.p12) |
-| `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `chat.peoples.app` |
+| `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `dk.alexandra.peoples.chat` |
 | `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `dk.alexandra.peoples.chat` |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |

@@ -9,6 +9,7 @@ mod error;
 mod host;
 pub(crate) mod launch;
 mod lease;
+mod legacy_id;
 mod owner;
 mod state;
 pub(crate) mod storage_root;

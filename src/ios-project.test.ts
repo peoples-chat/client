@@ -148,7 +148,7 @@ const entitlements = plist(`${apple}/peoples-chat_iOS/peoples-chat_iOS.entitleme
 const config = xcconfig(`${apple}/Config/Shared.xcconfig`);
 
 describe("identity", () => {
-  it("is the app of tauri.ios.conf.json, with the version and name of tauri.conf.json", () => {
+  it("is the app of tauri.conf.json, with its id, version and name", () => {
     expect(new Set(settings("PRODUCT_BUNDLE_IDENTIFIER"))).toEqual(new Set([id]));
     expect((info.CFBundleURLTypes as { CFBundleURLName: string }[]).map((type) => type.CFBundleURLName)).toEqual([id]);
     expect([info.CFBundleShortVersionString, info.CFBundleVersion]).toEqual([conf.version, conf.version]);

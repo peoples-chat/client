@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Translated from White Noise Linux: assets/whitenoise-linux.metainfo.xml -->
 <component type="desktop-application">
-  <id>chat.peoples.app</id>
+  <id>dk.alexandra.peoples.chat</id>
   <name>peoples.chat</name>
   <summary>A private messenger compatible with Marmot apps</summary>
   <developer id="chat.peoples">

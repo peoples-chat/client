@@ -46,8 +46,12 @@ const WHITE_NOISE_RELAYS: [&str; 2] = [
     "wss://relay.eu.whitenoise.chat",
 ];
 
-/// Where the platform keychain keeps account secrets. Changing it strands the secrets of existing installs.
-pub const KEYCHAIN_SERVICE: &str = "chat.peoples.app";
+/// The app's id on every platform, as in tauri.conf.json. Its data folder on a computer is named after it.
+pub const APP_ID: &str = "dk.alexandra.peoples.chat";
+
+/// Where the platform keychain keeps account secrets. Changing it strands the secrets of existing installs, unless the
+/// old name is still read, as `legacy_id.rs` does for the one before #1041.
+pub const KEYCHAIN_SERVICE: &str = APP_ID;
 
 /// The public label on our KeyPackages, and with the platform, on the account's Devices list.
 pub const CLIENT_NAME: &str = "peoples.chat";
@@ -140,7 +144,7 @@ mod tests {
     #[test]
     fn secrets_and_reports_are_not_shared_with_white_noise() {
         let ours = deployment();
-        assert_eq!(ours.keychain_service, "chat.peoples.app");
+        assert_eq!(ours.keychain_service, "dk.alexandra.peoples.chat");
         assert_eq!(ours.moderation_label_namespace, None);
         assert_eq!(ours.open_ranking, None);
         assert!(ours.recovery_operated_relays.is_empty());

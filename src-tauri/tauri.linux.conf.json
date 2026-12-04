@@ -8,7 +8,7 @@
         "recommends": ["gnome-keyring | keepassxc"],
         "desktopTemplate": "../packaging/linux/peoples-chat.desktop",
         "files": {
-          "/usr/share/metainfo/chat.peoples.app.metainfo.xml": "../packaging/linux/chat.peoples.app.metainfo.xml",
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
           "/usr/share/doc/peoples-chat/copyright": "../LICENSE",
           "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
         }
@@ -17,14 +17,14 @@
         "recommends": ["gnome-keyring"],
         "desktopTemplate": "../packaging/linux/peoples-chat.desktop",
         "files": {
-          "/usr/share/metainfo/chat.peoples.app.metainfo.xml": "../packaging/linux/chat.peoples.app.metainfo.xml",
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
           "/usr/share/licenses/peoples-chat/LICENSE": "../LICENSE",
           "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
         }
       },
       "appimage": {
         "files": {
-          "/usr/share/metainfo/chat.peoples.app.metainfo.xml": "../packaging/linux/chat.peoples.app.metainfo.xml",
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
           "/usr/share/doc/peoples-chat/copyright": "../LICENSE",
           "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
         }

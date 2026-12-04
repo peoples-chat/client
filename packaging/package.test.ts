@@ -71,7 +71,7 @@ const entry = [
   "Categories=Network;InstantMessaging;Chat;",
   "",
 ].join("\n");
-const metadata = readFileSync("packaging/linux/chat.peoples.app.metainfo.xml", "utf8");
+const metadata = readFileSync("packaging/linux/dk.alexandra.peoples.chat.metainfo.xml", "utf8");
 
 describe("packages", () => {
   it.each([
@@ -137,7 +137,7 @@ describe("a Linux package", () => {
     put("usr/bin/peoples-chat");
     put("usr/share/icons/hicolor/128x128/apps/peoples-chat.png");
     put("usr/share/applications/peoples.chat.desktop", entry);
-    put("usr/share/metainfo/chat.peoples.app.metainfo.xml", metadata);
+    put("usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml", metadata);
   });
 
   it("passes with its entry, icon and metadata", () => expect(linuxProblems(root)).toEqual([]));
@@ -163,7 +163,7 @@ describe("a Linux package", () => {
   });
 
   it("fails when the metadata launches another entry, or there is not exactly one", () => {
-    put("usr/share/metainfo/chat.peoples.app.metainfo.xml", metadata.replace("peoples.chat.desktop", "x.desktop"));
+    put("usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml", metadata.replace("peoples.chat.desktop", "x.desktop"));
     expect(linuxProblems(root)).toEqual(["the metainfo launches x.desktop, the desktop entry is peoples.chat.desktop"]);
     put("usr/share/applications/second.desktop", entry);
     expect(linuxProblems(root)).toEqual(["expected one desktop entry, found 2"]);
@@ -221,7 +221,7 @@ describe("the check of a whole package", () => {
       "usr/bin/peoples-chat": "",
       "usr/share/applications/peoples.chat.desktop": entry,
       "usr/share/icons/hicolor/128x128/apps/peoples-chat.png": "",
-      "usr/share/metainfo/chat.peoples.app.metainfo.xml": metadata,
+      "usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": metadata,
       ...change,
     };
     return program(
@@ -250,7 +250,7 @@ describe("the check of a whole package", () => {
   });
 
   it.runIf(canRun)("fails on a Linux package without its metadata", async () => {
-    const problems = await checkPackage(appImage({ "usr/share/metainfo/chat.peoples.app.metainfo.xml": null }), "0.1.0");
+    const problems = await checkPackage(appImage({ "usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": null }), "0.1.0");
     expect(problems).toEqual(["no metainfo file"]);
   });
 

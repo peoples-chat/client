@@ -484,7 +484,10 @@ mod the_app_group {
 
     #[test]
     fn holds_a_folder_of_this_product() {
-        let found = base(Some("group.chat.peoples.app"), Some(Path::new("/group")));
+        let found = base(
+            Some("group.dk.alexandra.peoples.chat"),
+            Some(Path::new("/group")),
+        );
         assert_eq!(found, Some(PathBuf::from("/group/peoples.chat")));
     }
 
@@ -493,7 +496,7 @@ mod the_app_group {
         let missing = [
             base(None, Some(Path::new("/group"))),
             base(Some(""), Some(Path::new("/group"))),
-            base(Some("group.chat.peoples.app"), None),
+            base(Some("group.dk.alexandra.peoples.chat"), None),
         ];
         for app_data in missing {
             assert_eq!(app_data, None);

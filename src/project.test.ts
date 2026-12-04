@@ -8,15 +8,14 @@ import { identifier, merge } from "../scripts/tauri-config";
 const read = (path: string) => readFileSync(path, "utf8");
 const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
 
-it("is peoples.chat: chat.peoples.app on computers, dk.alexandra.peoples.chat on phones", () => {
-  expect([conf.productName, conf.identifier]).toEqual(["peoples.chat", "chat.peoples.app"]);
-  // The phones' id is set over tauri.conf.json by their platform files, which set nothing else.
-  for (const platform of ["android", "ios"] as const) {
-    const own = JSON.parse(read(`src-tauri/tauri.${platform}.conf.json`));
-    expect(Object.keys(own).sort()).toEqual(["$schema", "identifier"]);
+it("is peoples.chat: dk.alexandra.peoples.chat on every platform", () => {
+  expect([conf.productName, conf.identifier]).toEqual(["peoples.chat", "dk.alexandra.peoples.chat"]);
+  // One source of truth (#1041): no platform file sets an id of its own over tauri.conf.json.
+  for (const platform of ["android", "ios", "linux", "macos", "windows"] as const) {
+    const own = `src-tauri/tauri.${platform}.conf.json`;
+    if (existsSync(own)) expect(JSON.parse(read(own)), own).not.toHaveProperty("identifier");
     expect(identifier(process.cwd(), platform)).toBe("dk.alexandra.peoples.chat");
   }
-  expect(identifier(process.cwd(), "macos")).toBe(conf.identifier);
 });
 
 it("reads a platform file as Tauri merges it: objects merge, null removes, the rest replaces", () => {
