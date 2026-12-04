@@ -18,7 +18,8 @@
 //!
 //! What travels over a radio is a packet of [`format`] v0, sealed with the sender's radio key ([`keys`]). The
 //! [`RadioStore`] keeps the keys, their counters and the messages that travelled by radio, encrypted, in the account's
-//! folder; the [`RadioInbox`] decides which packets to accept.
+//! folder; the [`RadioInbox`] decides which packets to accept. The keys travel in each member's [`RadioRecord`] in the
+//! direct chat's state, which [`RadioRecords`] writes and reads.
 
 pub mod format;
 mod inbox;
@@ -26,6 +27,8 @@ mod keys;
 mod meshcore;
 mod mock;
 mod ports;
+mod record;
+mod records;
 mod store;
 
 use std::time::Duration;
@@ -43,9 +46,17 @@ pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
 pub use self::ports::{Port, RadioPorts};
+pub use self::record::{
+    MeshAddress, RADIO_COMPONENT_ID, RADIO_RECORD_VERSION, RadioRecord, RecordedRadio,
+    decode_component, encode_component, radio_component_id,
+};
+pub use self::records::{
+    ChatState, ChatStateError, ContactsByMesh, MdkChatState, RECORD_REFRESH, RadioRecords,
+    chat_to_sync, follow,
+};
 pub use self::store::{
-    AccountSecret, ContactKey, OLD_KEY_GRACE_MS, OwnKey, RadioMessage, RadioStore, STORE_FILE,
-    SendingKey, StoreError, account_secret,
+    AccountSecret, ContactKey, ContactRadio, LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey,
+    OwnRecord, RadioMessage, RadioStore, STORE_FILE, SendingKey, StoreError, account_secret,
 };
 
 /// How many events a listener may fall behind before it misses some.

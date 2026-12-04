@@ -10,7 +10,7 @@ fail-fast = false
 two-clients = { max-threads = 4 }
 
 [[profile.default.overrides]]
-filter = 'binary(two_clients) | binary(plain_launch)'
+filter = 'binary(two_clients) | binary(plain_launch) | binary(radio_records)'
 test-group = 'two-clients'
 # First, so that they do not queue at the end.
 priority = 50

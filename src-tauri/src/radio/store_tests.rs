@@ -477,3 +477,250 @@ fn an_account_without_a_secret_has_no_store() {
         Err(StoreError::NoSecret)
     ));
 }
+
+// The records in the chats' state (#1028).
+
+fn members(bea_devices: u32) -> Members {
+    vec![(ACCOUNT.to_owned(), 1), (BEA.to_owned(), bea_devices)]
+}
+
+fn radio(mesh: Mesh, sf: u8) -> RecordedRadio {
+    let info = crate::radio::RadioInfo {
+        mesh,
+        public_key: "a1".repeat(32),
+        name: "Ada's radio".to_owned(),
+        settings: crate::radio::RadioSettings {
+            spreading_factor: sf,
+            ..crate::radio::MOCK_SETTINGS
+        },
+        firmware: None,
+        model: None,
+        meshtastic: (mesh == Mesh::Meshtastic).then_some(crate::radio::MeshtasticInfo {
+            node_num: 7,
+            preset: None,
+            region: None,
+        }),
+    };
+    RecordedRadio::new(&info)
+}
+
+/// Brings the chat `a`'s records up to date and notes that its state has them.
+fn publish(store: &RadioStore, radio: &RecordedRadio, devices: u32, now_ms: u64) -> OwnRecord {
+    store
+        .keep_own_records("a", BEA, Some(radio), Some(&members(devices)), now_ms)
+        .unwrap();
+    let component = store.own_component("a").unwrap();
+    store.set_component_published("a", &component).unwrap();
+    store
+        .own_record("a", Mesh::from_name(&radio.mesh).unwrap())
+        .unwrap()
+}
+
+fn contact_record(number: u64) -> Value {
+    let record = RadioRecord::new(
+        &radio(Mesh::MeshCore, 8),
+        &new_radio_key(),
+        number,
+        number * 1_000_000,
+    );
+    serde_json::to_value(record).unwrap()
+}
+
+#[test]
+fn own_records_survive_restarts_and_change_with_the_members_and_the_radio() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let meshcore = radio(Mesh::MeshCore, 8);
+    store
+        .keep_own_records("a", BEA, Some(&meshcore), Some(&members(1)), 1_000)
+        .unwrap();
+    let first = store.own_record("a", Mesh::MeshCore).unwrap();
+    assert_eq!(
+        (first.record.rkn, first.record.at, first.published),
+        (1, 1_000, false)
+    );
+    // Only what the component holds makes it published.
+    assert!(!store.set_component_published("a", b"[]").unwrap());
+    assert!(store.take_counter("a", Mesh::MeshCore).unwrap().is_none());
+    publish(&store, &meshcore, 1, 1_000);
+    assert_eq!(take(&store).2, 0);
+
+    // The same record, key and next counter after a restart; the chat's contact is known.
+    let reopened = open(folder.path());
+    assert_eq!(publish(&reopened, &meshcore, 1, 2_000).record, first.record);
+    assert_eq!(take(&reopened).2, 1);
+    assert_eq!(
+        reopened.known_chats().get("a").map(String::as_str),
+        Some(BEA)
+    );
+
+    // Another mesh has a record of its own; both are in the component, one per mesh.
+    let meshtastic = publish(&reopened, &radio(Mesh::Meshtastic, 11), 1, 2_000);
+    assert_ne!(meshtastic.record.rk, first.record.rk);
+    let component = crate::radio::decode_component(&reopened.own_component("a").unwrap());
+    assert_eq!(component.len(), 2);
+
+    // The members change: a new key on every mesh, made later even with the clock gone back.
+    reopened
+        .keep_own_records("a", BEA, None, Some(&members(2)), 500)
+        .unwrap();
+    for mesh in [Mesh::MeshCore, Mesh::Meshtastic] {
+        let after = reopened.own_record("a", mesh).unwrap();
+        assert_eq!(after.record.rkn, 2, "{mesh:?}");
+        assert!(after.record.at > 1_000, "{mesh:?}");
+        assert!(!after.published, "{mesh:?}");
+    }
+    // New settings, also while the members can't be read.
+    reopened
+        .keep_own_records("a", BEA, Some(&radio(Mesh::MeshCore, 7)), None, 4_000)
+        .unwrap();
+    let after = reopened.own_record("a", Mesh::MeshCore).unwrap();
+    assert_eq!((after.record.rkn, after.record.sf), (3, 7));
+    // A chat whose members can't be read gets no first record.
+    reopened
+        .keep_own_records("b", BEA, Some(&meshcore), None, 5_000)
+        .unwrap();
+    assert!(!reopened.has_own_records("b"));
+}
+
+#[test]
+fn a_contacts_records_give_their_keys_and_their_radio() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let first = contact_record(1);
+    assert!(
+        store
+            .set_contact_records("a", BEA, vec![first.clone()], 100)
+            .unwrap()
+    );
+    assert!(
+        !store
+            .set_contact_records("a", BEA, vec![first.clone()], 100)
+            .unwrap()
+    );
+    assert_eq!(numbers(&store, Mesh::MeshCore, 100), vec![(1, None)]);
+    let radios = store.contact_radios(BEA);
+    assert_eq!(radios.len(), 1);
+    assert_eq!(radios[0].key(), "a1".repeat(32));
+    assert_eq!(
+        store.contact_with_radio(&"A1".repeat(32)).as_deref(),
+        Some(BEA)
+    );
+    assert_eq!(store.contacts_with_records().len(), 1);
+
+    // The record goes (an empty component): its key is replaced, and opens what is on the way for a while.
+    assert!(
+        store
+            .set_contact_records("a", BEA, Vec::new(), 5_000)
+            .unwrap()
+    );
+    assert_eq!(numbers(&store, Mesh::MeshCore, 5_000), vec![(1, Some(5))]);
+    assert!(store.contact_radios(BEA).is_empty());
+    // It comes back: current again.
+    store
+        .set_contact_records("a", BEA, vec![first], 6_000)
+        .unwrap();
+    let reopened = open(folder.path());
+    assert_eq!(
+        numbers(&reopened, Mesh::MeshCore, u64::MAX / 2),
+        vec![(1, None)]
+    );
+    assert!(reopened.contact_record("a", Mesh::MeshCore).is_some());
+}
+
+#[test]
+fn an_exposed_key_is_never_used_or_accepted_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let meshcore = radio(Mesh::MeshCore, 8);
+    for chat in ["a", "b"] {
+        store
+            .keep_own_records(chat, BEA, Some(&meshcore), Some(&members(1)), 1_000)
+            .unwrap();
+        let component = store.own_component(chat).unwrap();
+        store.set_component_published(chat, &component).unwrap();
+    }
+    let own = |store: &RadioStore, chat: &str| store.own_record(chat, Mesh::MeshCore).unwrap();
+    let (in_a, in_b) = (own(&store, "a"), own(&store, "b"));
+    let contacts = contact_record(1);
+    store
+        .set_contact_records("a", BEA, vec![contacts.clone()], 100)
+        .unwrap();
+    let in_state = vec![contacts["rk"].as_str().unwrap().to_owned()];
+
+    let others = ["b".to_owned()];
+    assert!(store.expose("a", &in_state, &others, 2_000).unwrap());
+    for (chat, before) in [("a", &in_a), ("b", &in_b)] {
+        let after = own(&store, chat);
+        assert_ne!(after.record.rk, before.record.rk, "{chat}");
+        assert_eq!(after.record.rkn, before.record.rkn + 1, "{chat}");
+        assert!(!after.published, "{chat}");
+    }
+    assert!(store.receiving_keys("a", Mesh::MeshCore, 2_000).is_empty());
+    assert!(store.contact_records("a").is_empty());
+
+    // Once only, also after a restart and with the old keys still in the chat's state.
+    let reopened = open(folder.path());
+    let rotated = own(&reopened, "b");
+    assert!(!reopened.expose("a", &in_state, &others, 3_000).unwrap());
+    assert_eq!(own(&reopened, "b"), rotated);
+    // Refused wherever it comes back; a new one is taken.
+    for chat in ["a", "b"] {
+        reopened
+            .set_contact_records(chat, BEA, vec![contacts.clone()], 4_000)
+            .unwrap();
+        assert!(
+            reopened
+                .receiving_keys(chat, Mesh::MeshCore, 4_000)
+                .is_empty()
+        );
+        assert!(reopened.contact_record(chat, Mesh::MeshCore).is_none());
+    }
+    reopened
+        .set_contact_records("a", BEA, vec![contact_record(2)], 4_000)
+        .unwrap();
+    assert_eq!(numbers(&reopened, Mesh::MeshCore, 4_000), vec![(2, None)]);
+}
+
+#[test]
+fn the_share_switch_and_the_radios_contacts_survive_restarts() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let meshcore = radio(Mesh::MeshCore, 8);
+    let first = publish(&store, &meshcore, 1, 1_000);
+    assert!(store.sharing());
+
+    assert!(store.set_sharing(false, 2_000).unwrap());
+    assert!(!store.set_sharing(false, 2_000).unwrap());
+    assert_eq!(store.own_component("a"), Some(Vec::new()));
+    assert!(store.take_counter("a", Mesh::MeshCore).unwrap().is_none());
+    // Nothing is published while off, even what the state had.
+    let records = crate::radio::encode_component([&first.record]);
+    assert!(!store.set_component_published("a", &records).unwrap());
+
+    let entry = LoadedContact {
+        key: "b1".repeat(32),
+        name: "Bea's radio".to_owned(),
+        added: true,
+    };
+    store
+        .set_loaded_contact(&"A1".repeat(32), BEA, Some(entry.clone()))
+        .unwrap();
+    let reopened = open(folder.path());
+    assert!(!reopened.sharing());
+    assert_eq!(
+        reopened.loaded_contacts(&"a1".repeat(32)).get(BEA),
+        Some(&entry)
+    );
+    reopened
+        .set_loaded_contact(&"a1".repeat(32), BEA, None)
+        .unwrap();
+    assert!(reopened.loaded_contacts(&"a1".repeat(32)).is_empty());
+
+    // On again: a new key, published once the state has it.
+    assert!(reopened.set_sharing(true, 3_000).unwrap());
+    let again = publish(&reopened, &meshcore, 1, 3_000);
+    assert_eq!(again.record.rkn, first.record.rkn + 1);
+    assert_ne!(again.record.rk, first.record.rk);
+    assert!(again.published);
+}

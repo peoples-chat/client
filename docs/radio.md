@@ -87,8 +87,9 @@ are laid over MDK's rows by id.
 - **Deleted, edited or expired** messages follow MDK's row once it is there. Before, a received radio message follows the
   chat's disappearing timer from the sender's time.
 
-The packet, the store and the inbox are P14 ([below](#packets-the-radio-store-and-the-inbox-1027)); the records in the chat's state P15; reach, sending and confirmation P16;
-the merge into the window and the chat list P17.
+The packet, the store and the inbox are P14 ([below](#packets-the-radio-store-and-the-inbox-1027)); the records in the
+chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending and confirmation P16; the merge into the
+window and the chat list P17.
 
 ## The transport (#1026)
 
@@ -242,3 +243,51 @@ the contact's keys, messages, the sealed file, a damaged file, and the account's
 `src-tauri/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
 radios, with replays, forgeries, reflections, strangers, relay copies and a restart refused, and the longest text in one
 text message. The fuzz target is in `src-tauri/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
+
+## The records in the chat's state (#1028)
+
+`src-tauri/src/radio/{record,records}.rs` and the record parts of `store.rs`, carried over from the earlier client
+(`core/src/radio/address.rs`, the records in `core/src/app/radio.rs`, `core/src/app/radio_contacts.rs`, and their tests
+`core/tests/issue_128_radio_records.rs`, `issue_163_exposed_radio_keys.rs`, `issue_35_radio_contacts.rs`). The record is
+version 1 of [the design carried over](#the-design-carried-over), unchanged. No command, event or screen uses it yet:
+pairing (#1031) attaches a radio, and the screens (#1031, #1032) show what `RadioRecords` answers.
+
+**`RadioRecords`**, one per account, over a `ChatState`: `MdkChatState` reads with `group_app_component`, writes with
+`update_app_component`, and takes the direct chats from the chat list (`Direct`, accepted, still a member) and the members
+from `group_roster`.
+
+| When | What happens |
+| --- | --- |
+| A radio is attached (`attach_radio`) | Every direct chat gets a record of this device's, with a random key, in the account's component (`0xf910` for the account whose key sorts first, `0xf911` for the other) |
+| Another radio, or the same with another name or settings | A new record with a new key (the next `rkn`), written again |
+| The chat's members change (a device linked or gone) | A new key on every mesh, written again |
+| An epoch, a joined chat, or a changed state (`follow`, on MDK's `EpochChanged`, `GroupJoined`, `GroupStateUpdated`), and every 60 seconds | The contact's records are read again; this device's are written where the state hasn't them |
+| A change to the chat waits for the relays (`group_roster` not `Stable`) | Nothing is written: MDK sends the change by itself. A key seals packets only once the settled state holds its record |
+| A write fails | Tried again on the next epoch or refresh; the key seals nothing until then |
+| Someone else is in a direct chat (another app added them; this one never does) | This account's component is emptied (MDK keeps an empty one: it can't remove it), every key that was in the chat's state, this device's and the contact's, is retired for good (kept as SHA-256 digests in the store), the contact's records of the chat are forgotten, and the contact's other direct chats get new keys |
+| "Share my radio address" off (`set_sharing(false)`) | Every direct chat's component is emptied, and this device's keys seal nothing |
+| … on again | Every record gets a new key, as the contact took the old one for replaced when the record went |
+
+- **Only a chat of exactly the account and its contact** gets a record: never a group, nor a chat MDK doesn't list as
+  direct.
+- **The contact's records**: one per mesh, those the app can't use kept as they came. A key that is this device's own,
+  or retired, is never taken. A record that goes (an empty component) replaces its key, which still opens packets on the
+  way for 10 minutes (#1027); one that comes back is current again.
+- **The paired radio's contacts** get the MeshCore radio each contact's newest record names, under the name it gives
+  (`contact_name`), so that the radio sends to it and reads what it sends without having heard an advert. A new name
+  renames the app's entry; another radio replaces it; a contact whose record goes loses it. An entry the radio held
+  already, from an advert or another app, is left as it is. A radio that refuses a new contact, as a full one does, gets
+  no more this time and is tried again later. Nothing goes on the air.
+- **What the screens get**: `contact_radios(contact)` (a contact's Radio row, 1.6.1) and `contacts_by_mesh()` (the Radio
+  settings' "Your contacts by mesh", 1.8.5). The records themselves hold keys and stay in Rust.
+- **The switch is per account** and defaults to on, as the earlier client decided (`docs/spec.md` there: "all direct
+  contacts by default ... The user can exclude a contact or turn sharing off"). Excluding one contact is not built.
+
+**Tests** (no hardware): `radio::record` (the canonical JSON, a component's records, the component ids);
+`radio::store` (records across restarts and with new members, radios and settings, the contact's records and radios, a
+retired key refused wherever it comes back, the switch and the radio's contacts across restarts); `radio::records` over a
+chat state in memory shared by two or three accounts and radios with a contact list (every row of the table, a group, an
+entry the radio held already, a full radio, the events that read the records again); and `src-tauri/tests/radio_records.rs`
+over MDK and a relay with fake MeshCore radios over TCP: the records travel both ways by the epoch alone, each radio holds
+the other's, and a packet sealed with one record's key opens with the key the other took; a new radio; Carol added to the
+direct chat by Bob's other app; and the switch off and on.
