@@ -300,6 +300,8 @@ pub struct Side {
     pub overlay: RadioOverlay,
     ports: Arc<LabPorts>,
     followers: Vec<JoinHandle<()>>,
+    /// When the path told that a relay came back, and the app's recovery ran for it (#1042).
+    pub relays_back: Arc<Mutex<Vec<Instant>>>,
 }
 
 impl Drop for Side {
@@ -335,6 +337,20 @@ impl Side {
         let path = RadioPath::new(Arc::clone(&records), Arc::clone(&known));
         let overlay = RadioOverlay::over(Arc::clone(path.store()), known);
         path.set_reconnect_wait(Duration::from_secs(1));
+        // A relay back after it had counted as gone: MDK is told, as on the network's return, and the account catches up,
+        // as the app's connectivity recovery does when the path tells it (src/radio/scope.rs, #1042).
+        let relays_back = Arc::new(Mutex::new(Vec::new()));
+        let (runtime, seen) = (lease.runtime.clone(), Arc::clone(&relays_back));
+        path.on_relays_back(Arc::new(move || {
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Instant::now());
+            let runtime = runtime.clone();
+            tokio::spawn(async move {
+                let woken = runtime.notify_connectivity_restored();
+                let _ = tokio::join!(woken, runtime.catch_up_accounts());
+            });
+        }));
         let liveness = Arc::new(
             lease
                 .runtime
@@ -360,6 +376,7 @@ impl Side {
             overlay,
             ports: LabPorts::new(bench, entry),
             followers,
+            relays_back,
         }
     }
 
@@ -435,8 +452,13 @@ pub async fn within<T>(
     }
 }
 
-/// Runs the over-the-air tests on the lab's first two USB radios, or with `outage` the outage scenario (`outage.rs`).
-pub async fn run(bench: &Bench, outage: bool, out: &mut (dyn Write + Send)) -> Result<(), String> {
+/// Runs the over-the-air tests on the lab's first two USB radios, or with `outage` the outage scenario (`outage.rs`), the
+/// relay's return told to MDK by the run or noticed by the apps.
+pub async fn run(
+    bench: &Bench,
+    outage: Option<crate::outage::Return>,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
     let usb: Vec<&RadioEntry> = bench
         .config
         .radios
@@ -455,10 +477,12 @@ pub async fn run(bench: &Bench, outage: bool, out: &mut (dyn Write + Send)) -> R
     let ada = Side::start(bench, first, &relay).await;
     let bea = Side::start(bench, second, &relay).await;
     let result = match set_up(bench, &ada, &bea, out).await {
-        Ok(group) if outage => {
-            crate::outage::scenario(bench, &relay, &ada, &bea, &group, out).await
-        }
-        Ok(group) => scenario(bench, &relay, &ada, &bea, &group, out).await,
+        Ok(group) => match outage {
+            Some(back) => {
+                crate::outage::scenario(bench, &relay, &ada, &bea, &group, back, out).await
+            }
+            None => scenario(bench, &relay, &ada, &bea, &group, out).await,
+        },
         Err(error) => Err(error),
     };
     for side in [&ada, &bea] {

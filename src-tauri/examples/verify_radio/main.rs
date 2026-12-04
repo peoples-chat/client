@@ -8,6 +8,7 @@
 //! npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
 //! npm run verify:radio -- --dry-run  # lists the radios found and their firmware; sends nothing
 //! npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (outage.rs)
+//! npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves
 //! ```
 //!
 //! It holds the lab lock for the whole run, finds radios by their USB serial numbers, refuses to go on when a radio's
@@ -53,10 +54,11 @@ use crate::{
     power::Uhubctl,
 };
 
-const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage]
+const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed]
 
-  --dry-run    lists the radios and checks them against the lab; sends nothing
-  --outage     after the checks, one chat through a relay outage instead of the message tests
+  --dry-run         lists the radios and checks them against the lab; sends nothing
+  --outage          after the checks, one chat through a relay outage instead of the message tests
+  --outage-noticed  the same outage, but the run doesn't tell the apps that the relay is back: they notice it
 
 Environment:
   RADIOS_TOML     the lab file (default: ~/factory/radios.toml)
@@ -155,8 +157,10 @@ enum Mode {
     DryRun,
     /// The over-the-air tests of `messages.rs`.
     Messages,
-    /// One chat through a relay outage, `outage.rs`.
+    /// One chat through a relay outage, `outage.rs`, the relay's return told to MDK by the run.
     Outage,
+    /// The same, the relay's return noticed by the apps (#1042).
+    OutageNoticed,
 }
 
 /// What the command line asks for.
@@ -165,6 +169,7 @@ fn mode(args: &[String]) -> Result<Mode, String> {
         [] => Ok(Mode::Messages),
         [only] if only == "--dry-run" => Ok(Mode::DryRun),
         [only] if only == "--outage" => Ok(Mode::Outage),
+        [only] if only == "--outage-noticed" => Ok(Mode::OutageNoticed),
         [other, ..] => Err(format!("Unknown argument {other:?}")),
     }
 }
@@ -220,7 +225,12 @@ async fn checks_and_tests(
         timing: lab.timing,
         waits,
     };
-    messages::run(&bench, mode == Mode::Outage, out).await
+    let outage = match mode {
+        Mode::Outage => Some(outage::Return::Told),
+        Mode::OutageNoticed => Some(outage::Return::Noticed),
+        Mode::DryRun | Mode::Messages => None,
+    };
+    messages::run(&bench, outage, out).await
 }
 
 fn main() {

@@ -9,6 +9,7 @@
 npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
 npm run verify:radio -- --dry-run  # lists the radios it found and their firmware; sends nothing
 npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (below)
+npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves (#1042)
 ```
 
 It runs on macOS and Linux. It exits with 0 when all passed, 1 when something failed, 2 for a wrong argument and 130
@@ -98,12 +99,16 @@ confirmations. No advert: the apps put the contacts on the radios from the recor
 known route floods, which a radio in direct range hears.
 
 **The relay's return is told to MDK** by the run, as the app's connectivity recovery (`src-tauri/src/connectivity/`) does
-when the system reports the network back. A relay that goes away while the network stays up is left to MDK's own
-reconnect in the app, which the spike (#1025) found slow: see [radio.md](radio.md).
+when the system reports the network back.
+
+**`--outage-noticed`** (#1042) runs the same outage, but at step 4 the run tells MDK nothing, as when a relay comes back
+while the network stayed up. Each app's radio path notices the relay in MDK's relay liveness and runs the app's recovery
+(in the run, the same two calls); step 4 passes when both apps noticed it, and the four relay copies arrived, within 15 s
+of the relay's return. The run prints when each app noticed it. See [radio.md](radio.md#the-relays-return-1042).
 
 `fake_lab_tests.rs` runs the outage against two fake radios in `npm run test:rust`
-(`one_chat_survives_a_relay_outage_over_two_radios`), and a run whose first radio text is lost twice fails before the
-relay comes back.
+(`one_chat_survives_a_relay_outage_over_two_radios`, and `the_apps_notice_the_relays_return_without_being_told` for
+`--outage-noticed`), and a run whose first radio text is lost twice fails before the relay comes back.
 
 ## The lab file
 
@@ -183,6 +188,7 @@ A log still holds public keys, contact names and message packets. Look at it bef
 | 2026-12-04 | R1 and R2, Seeed Wio Tracker L1, firmware v1.18.0-81dbae5, private-test preset at 2 dBm | Passed. Both clocks were a few seconds ahead and left alone. Each advert was heard at the first try. Messages arrived after 0.4–0.5 s and were confirmed after 0.7–0.8 s, with no retry; the radio estimated 5.5 s (2.6 s after the reconnect). R2 was back 1.1 s after its port returned. |
 | 2026-12-04 (#52) | R1 and R2, as above | Passed, with the idle phases: 90 s with the relay and 90 s without it, 11 to 17 commands to each radio (9 link checks), none that transmits. Over the whole run the apps sent `SEND_TXT_MSG` (2) three times, for the three messages, with no retry, and `SEND_SELF_ADVERT` (7) once per radio, for the adverts check. |
 | 2026-12-04 (#49) | The same, `--outage`, twice in a row | Passed both times. Online, the text arrived by the relay after 1.0 s and no text went to a radio. The chats were reachable by radio 10.0 s after the relay went (`DOWN_AFTER`). The three radio texts arrived after 0.4–0.5 s and were confirmed after 0.7–0.9 s, with no retry (the radio estimated 6.4 s for the first, 3.0 s after). The mention waited. Once the relay was back, the chats were on the internet again after 5.0 and 0.5 s; the relay copies to the second app arrived after 5.3 and 0.8 s, the reply's to the first after 10.4 and 5.9 s, and the mention 12.4 and 7.9 s after it was sent. Each message once, at its sender's time, with its radio mark |
+| 2026-12-05 (#1042) | The same, `--outage-noticed`, twice in a row | Passed both times, with nothing told to MDK when the relay came back. Both apps noticed the relay's return after 0.3 s in the first run and 4.9 s in the second (MDK tries again every 5 s), and their chats were on the internet again then. The relay copies to the second app and the mention arrived after 0.4 and 5.2 s; the reply's copy to the first app after 5.8 and 9.8 s, as slow as with the run's call in #49 (10.4 and 5.9 s). The radio texts went as in #49: arrived after 0.4–0.5 s, confirmed after 0.7–0.9 s, no retry |
 
 **Left out of the earlier harness:** the Bluetooth radio through the bridge (P21), the path spike and the adverts listen
 (measurements of the earlier client, not of this app), and saving a run's frames as fixtures for the fake radio.

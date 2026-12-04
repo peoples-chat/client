@@ -131,6 +131,10 @@ struct Retry {
 /// Whether MDK has a message with this id in this chat: `(chat_id, message_id)`.
 pub type KnownMessage = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
 
+/// What the app does when a relay that had counted as gone connects again: in the app, the connectivity recovery that
+/// the network's return starts (src/connectivity/), so that what waited goes now (#1042).
+pub type RelaysBack = Arc<dyn Fn() + Send + Sync>;
+
 /// The radio path of one account. See the module's documentation.
 pub struct RadioPath {
     me: Weak<RadioPath>,
@@ -138,6 +142,7 @@ pub struct RadioPath {
     known: KnownMessage,
     link: Mutex<Option<Link>>,
     relays: Mutex<Reachability>,
+    relays_back: Mutex<Option<RelaysBack>>,
     inbox: Mutex<RadioInbox>,
     tuning: Mutex<Tuning>,
     /// Confirmations of no message the store holds yet. Held while keeping a sent message or a confirmation, so that each
@@ -172,6 +177,7 @@ impl RadioPath {
             known,
             link: Mutex::new(None),
             relays: Mutex::default(),
+            relays_back: Mutex::default(),
             inbox: Mutex::default(),
             tuning: Mutex::default(),
             early: Mutex::default(),
@@ -264,8 +270,28 @@ impl RadioPath {
 
     /// Takes the account's relays as MDK reports them at `now`: each by its address, connected or not.
     pub fn relays_changed(&self, links: &[(String, bool)], now: Instant) {
-        self.relays().update(links, now);
+        let back = self.relays().update(links, now);
         self.reach_changed();
+        if back {
+            log::info!("a relay that had gone is connected again: what waited goes now");
+            let hook = self
+                .relays_back
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+    }
+
+    /// Calls `hook` whenever a relay that had counted as gone ([`super::DOWN_AFTER`] unconnected) connects again: a relay
+    /// outage that ended while the device kept its network, which the system doesn't report as the network's return.
+    pub fn on_relays_back(&self, hook: RelaysBack) {
+        self.relays_back
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(hook);
     }
 
     /// When a chat's reach may change next by itself: a relay counts as gone, or airtime comes free.

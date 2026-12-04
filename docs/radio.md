@@ -41,8 +41,8 @@ stored; its information document stays readable (below).
 - **Later is when the app says so.** After the outage MDK published nothing by itself within a minute, and messages sent
   meanwhile did not arrive either. Once each app called `notify_connectivity_restored` and `catch_up_accounts`, as
   `src-tauri/src/connectivity/` does on the network's return (after White Noise), the queued text arrived about 4
-  seconds later. Radio needs no extra step for it, but a relay that comes back without the system seeing a network
-  change (a relay outage, not the phone's) is left to MDK's own reconnect.
+  seconds later. Radio needs no extra step for it. A relay that comes back without the system seeing a network change
+  (a relay outage, not the phone's) is noticed by the radio path since #1042 ([below](#the-relays-return-1042)).
 - **The relay's information document matters.** In a first version of the test the outage also refused the relay's
   information document (NIP-11). Then, in about half the runs, neither side received anything for over a minute after
   the recovery, also with recoveries repeated every two seconds, although both published: MDK holds a group's live input
@@ -530,3 +530,49 @@ takes the lab lock, checks every radio's firmware, preset and power before anyth
 between the lab's two USB radios: pairing, records, contacts, reach, a message each way and a reconnect. It changes no
 radio setting. Its tests run the same against fake radios. The first run (2026-12-04) passed; confirmations came within a
 second, well inside the radio's estimate and `CONFIRM_MARGIN`.
+
+## The relay's return (#1042)
+
+A relay can go away while the device keeps its internet: the relay's own outage, or a path to it that dies. The system
+then reports no change of network, so the app's connectivity recovery (`src-tauri/src/connectivity/`, after White
+Noise's), which tells MDK `notify_connectivity_restored` and then `catch_up_accounts` when the network comes back, used to
+have nothing to start it. Radio messages' relay copies and the messages that waited (mentions, replies, texts sent while
+the relay was gone) were left to MDK alone.
+
+**How the app notices.** By the signal that took the chat to radio: MDK's relay liveness (`subscribe_relay_liveness`),
+which the radio path follows ([reach](#reach-path-and-confirmation-1029)). A relay counts as gone after `DOWN_AFTER`
+(10 s) unconnected; when one that had counted as gone is `connected` again, the path (`RadioPath::on_relays_back`) tells
+the app, which runs the same recovery as for the network's return (`connectivity::relays_returned`): one at a time, a
+newer request starting afresh, retried up to four times. A short drop, a relay that keeps failing, or a relay added to the
+account asks nothing.
+
+**No polling of its own.** MDK's transport tries an unconnected relay again every 5 seconds by itself
+(`SDK_RELAY_RETRY_INTERVAL` in transport-nostr-adapter's `sdk_client.rs`, which pins nostr-sdk's growing interval), and
+reports each attempt in the liveness. So the app learns of the return within about 5 s of it, without sending anything of
+its own, and adds no wake-ups on a phone. MDK's `reconnect_relay` would dial once more, but it waits for no answer and
+flushes nothing; it isn't needed.
+
+**Why the recovery, when MDK reconnects anyway.** By MDK's source, a send whose connection was refused is tried again
+every 5 s; one that reached the relay without an answer (the relay went quiet in the middle) is tried again after 30 s,
+then 60 s, doubling up to an hour (marmot-session's `FROZEN_FANOUT_AMBIGUOUS_RETRY_BASE_MS`), unless MDK is told that
+connectivity is back; and the catch-up fetches what the relay kept for the account meanwhile. The spike (#1025) saw
+nothing go for a minute without the recovery. In this task's tests, though, MDK sent everything that waited about 5 s
+after the relay's return also with the recovery left out, the unanswered text included (probably MDK's wake of retained sends
+when a transport opens again, `wake_retained_sends_after_transport_start`). So on this machine the recovery doesn't change the time; it makes sure a relay's return does all
+that the network's return does, whichever of MDK's retries a send is in.
+
+**Only with the radio path.** The path follows the liveness only for an account whose radio path is open (a radio command
+was used, or a radio is paired on this computer). Elsewhere a relay's return is still left to MDK, as in White Noise,
+which has no such watch.
+
+**Tests.** `radio::path` (`a_relay_that_comes_back_after_counting_as_gone_is_told_once`: told once, not for a short
+drop, a relay that keeps failing, or a new relay); `commands::radio`
+(`a_relay_back_after_an_outage_asks_the_connectivity_recovery`: the account's path over a runtime and a relay asks the
+app's recovery once, after the relay is back, and not during the outage); and `src-tauri/tests/radio_sending.rs`
+(`a_relay_back_while_the_network_stayed_up_sends_what_waited_within_seconds`): two apps and a relay on this machine
+(`TestRelay`), the relay first goes quiet (`set_stalled`) on a text sent by the internet, then offline; a text each way
+goes by radio and a mention waits; the relay comes back, nobody calls the network-return path, and the relay copies of
+both radio texts, the mention and the unanswered text arrive within 15 s (`RELAY_BACK_BOUND`). They came after about
+5 s. On the lab radios: `npm run verify:radio -- --outage-noticed` ([radio-lab.md](radio-lab.md#the-outage-run)), which
+passed twice on R1 and R2 (2026-12-05): the apps noticed the relay 0.3 and 4.9 s after its return, and every relay copy
+came within 9.8 s.

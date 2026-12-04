@@ -62,6 +62,7 @@ pub struct TestRelay {
     url: String,
     refuse_group_events: Arc<AtomicBool>,
     offline: watch::Sender<bool>,
+    stalled: watch::Sender<bool>,
     _relay: LocalRelay,
     proxy: JoinHandle<()>,
 }
@@ -94,19 +95,32 @@ impl TestRelay {
             .expect("bind the relay's port");
         let address = listener.local_addr().expect("the relay's address");
         let (offline, watching) = watch::channel(false);
+        let (stalled, watching_stalled) = watch::channel(false);
         Self {
             url: format!("ws://{address}"),
             refuse_group_events,
             offline,
+            stalled,
             _relay: relay,
-            proxy: tokio::spawn(serve(listener, upstream, watching)),
+            proxy: tokio::spawn(serve(listener, upstream, watching, watching_stalled)),
         }
+    }
+
+    /// The path to the relay dies silently, as a real outage often begins: the open connections stay open but carry
+    /// nothing more either way, so an event sent now gets no answer, and new connections are refused. `set_offline`
+    /// then cuts them; going online again ends the stall too.
+    #[allow(dead_code)] // Not every test binary with this file uses it.
+    pub fn set_stalled(&self, stalled: bool) {
+        self.stalled.send_replace(stalled);
     }
 
     /// Cuts every connection and refuses new ones, as when the internet is gone, or takes them again. The relay keeps
     /// what it stored meanwhile.
     #[allow(dead_code)] // Not every test binary with this file uses it.
     pub fn set_offline(&self, offline: bool) {
+        if !offline {
+            self.stalled.send_replace(false);
+        }
         self.offline.send_replace(offline);
     }
 
@@ -127,13 +141,18 @@ impl Drop for TestRelay {
     }
 }
 
-async fn serve(listener: TcpListener, upstream: String, offline: watch::Receiver<bool>) {
+async fn serve(
+    listener: TcpListener,
+    upstream: String,
+    offline: watch::Receiver<bool>,
+    stalled: watch::Receiver<bool>,
+) {
     let mut connections = JoinSet::new();
     loop {
         tokio::select! {
             accepted = listener.accept() => {
                 let (client, _) = accepted.expect("accept a connection");
-                connections.spawn(forward(client, upstream.clone(), offline.clone()));
+                connections.spawn(forward(client, upstream.clone(), offline.clone(), stalled.clone()));
             }
             Some(_) = connections.join_next(), if !connections.is_empty() => {}
         }
@@ -141,8 +160,13 @@ async fn serve(listener: TcpListener, upstream: String, offline: watch::Receiver
 }
 
 /// Answers a request for the information document, also while offline; passes everything else to the relay while online,
-/// and cuts it when the relay goes offline.
-async fn forward(mut client: TcpStream, upstream: String, mut offline: watch::Receiver<bool>) {
+/// and cuts it when the relay goes offline. A stall stops it without closing it, until the relay goes offline or online.
+async fn forward(
+    mut client: TcpStream,
+    upstream: String,
+    mut offline: watch::Receiver<bool>,
+    mut stalled: watch::Receiver<bool>,
+) {
     let Ok(Some(header)) = timeout(HEADER_TIMEOUT, read_header(&mut client)).await else {
         return;
     };
@@ -160,12 +184,21 @@ async fn forward(mut client: TcpStream, upstream: String, mut offline: watch::Re
         );
         let _ = client.write_all(reply.as_bytes()).await;
     } else if !*offline.borrow()
+        && !*stalled.borrow()
         && let Ok(mut relay) = TcpStream::connect(&upstream).await
         && relay.write_all(&header).await.is_ok()
     {
-        tokio::select! {
-            _ = copy_bidirectional(&mut client, &mut relay) => {}
-            _ = offline.wait_for(|offline| *offline) => {}
+        let went_quiet = tokio::select! {
+            _ = copy_bidirectional(&mut client, &mut relay) => false,
+            _ = offline.wait_for(|offline| *offline) => false,
+            _ = stalled.wait_for(|stalled| *stalled) => true,
+        };
+        if went_quiet {
+            // Held open, carrying nothing, until the relay goes offline or the stall ends.
+            tokio::select! {
+                _ = offline.wait_for(|offline| *offline) => {}
+                _ = stalled.wait_for(|stalled| !*stalled) => {}
+            }
         }
     }
 }

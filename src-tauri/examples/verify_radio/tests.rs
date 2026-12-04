@@ -313,6 +313,10 @@ fn the_command_line_takes_a_dry_run_or_the_outage_and_nothing_else() {
     assert_eq!(mode(&[]), Ok(Mode::Messages));
     assert_eq!(mode(&["--dry-run".to_owned()]), Ok(Mode::DryRun));
     assert_eq!(mode(&["--outage".to_owned()]), Ok(Mode::Outage));
+    assert_eq!(
+        mode(&["--outage-noticed".to_owned()]),
+        Ok(Mode::OutageNoticed)
+    );
     assert!(mode(&["--usb-only".to_owned()]).is_err());
     assert!(mode(&["--dry-run".to_owned(), "x".to_owned()]).is_err());
     assert!(mode(&["--dry-run".to_owned(), "--outage".to_owned()]).is_err());

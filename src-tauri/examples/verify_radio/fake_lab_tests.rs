@@ -273,6 +273,37 @@ async fn one_chat_survives_a_relay_outage_over_two_radios() {
     .await;
 }
 
+/// The outage run with `--outage-noticed` (#1042), over two fake radios: the run tells MDK nothing when the relay is
+/// back; each app notices it in MDK's relay liveness, runs its recovery, and the relay copies and the mention arrive
+/// within 15 s of the relay's return.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_apps_notice_the_relays_return_without_being_told() {
+    support::scenario(async {
+        let radios = radios().await;
+        let (result, out, _folder, _) = run_as(&radios, Mode::OutageNoticed).await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        let mut rest = out.as_str();
+        for expected in [
+            "ok step 5, offline: a text with a mention from R1 waits for the relay",
+            "ok R1: noticed the relay's return",
+            "with nothing told",
+            "ok R2: noticed the relay's return",
+            "ok step 4, relay back",
+            "ok R2: the relay copy of \"Outage 2: by radio, first\" arrived",
+            "ok R2: the relay copy of \"Outage 3: by radio, second\" arrived",
+            "ok R1: the relay copy of \"Outage 4: the reply, by radio\" arrived",
+            "ok R2: the relay copy of \"Outage 5: nostr:npub",
+            "ok step 4: each message once in both timelines, at its sender's time; the radio marks kept",
+        ] {
+            let at = rest
+                .find(expected)
+                .unwrap_or_else(|| panic!("missing {expected:?} in:\n{out}"));
+            rest = &rest[at + expected.len()..];
+        }
+    })
+    .await;
+}
+
 /// The outage run fails when a text by radio is never confirmed: R1 loses the first one and its retry, so the run stops
 /// there, before the relay comes back.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

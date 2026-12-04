@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // After the earlier peoples.chat client's headline bench scenario (its issue #49, "one chat survives an outage"), on this
 // app's radio path over MDK (src/radio/) and with the relay's return handled as src/connectivity/ handles the network's
-// (translated from White Noise's connectivity recovery). White Noise has no radio.
+// (translated from White Noise's connectivity recovery), or noticed by the apps (#1042). White Noise has no radio.
 //! `npm run verify:radio -- --outage`: one direct chat through a relay outage, on the lab's first two USB radios.
 //!
 //! Every send is the app's own: MDK's `submit_text`, then the radio path's `after_submit`, which picks the relay, the
@@ -14,7 +14,8 @@
 //! 5. While still offline, Ada sends a text with a mention: MDK's id for it has a `p` tag no packet carries, so it waits,
 //!    and no radio sends anything.
 //! 4. The relay is back: each app tells MDK, as on the network's return. The relay copies of the three radio texts arrive,
-//!    and the waiting mention is sent and arrives. Each message is in each timeline once, at its sender's time; the radio
+//!    and the waiting mention is sent and arrives. With `--outage-noticed` (#1042) the run tells MDK nothing: each app
+//!    notices the relay in MDK's relay liveness and runs its recovery itself, and the copies arrive within 15 s. Each message is in each timeline once, at its sender's time; the radio
 //!    texts keep their radio marks (docs/radio.md, #1030), the others have none.
 //!
 //! Step 5 runs before step 4, as its text must be sent while the relay is away.
@@ -40,6 +41,20 @@ const FIRST: &str = "Outage 2: by radio, first";
 const SECOND: &str = "Outage 3: by radio, second";
 const REPLY: &str = "Outage 4: the reply, by radio";
 
+/// How MDK learns that the relay is back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Return {
+    /// The run tells it, as the app does when the system reports the network back (`--outage`, #49).
+    Told,
+    /// Nobody tells it: the network stayed up, and each app notices the relay in MDK's relay liveness and runs its
+    /// recovery (`--outage-noticed`, #1042).
+    Noticed,
+}
+
+/// How soon after the relay's return the apps must have noticed it, when nobody tells them: MDK tries the relay again
+/// every 5 seconds.
+const NOTICED_WITHIN: Duration = Duration::from_secs(15);
+
 /// The outage scenario, once both apps share a direct chat with their radios paired and the relay up.
 pub async fn scenario(
     bench: &Bench,
@@ -47,6 +62,7 @@ pub async fn scenario(
     ada: &Side,
     bea: &Side,
     group: &GroupId,
+    back_by: Return,
     out: &mut (dyn Write + Send),
 ) -> Result<(), String> {
     let waits = bench.waits;
@@ -197,19 +213,47 @@ pub async fn scenario(
         reach(waits.app, side, &chat, Reach::Internet).await?;
     }
     let online_again = back.elapsed();
-    // What the app does when the network returns (src/connectivity/): MDK is told, then the accounts catch up.
-    for side in [ada, bea] {
-        let lease = side.client.lease();
-        lease
-            .runtime
-            .notify_connectivity_restored()
-            .await
-            .map_err(|error| format!("{}: {error}", side.label))?;
-        lease
-            .runtime
-            .catch_up_accounts()
-            .await
-            .map_err(|error| format!("{}: {error}", side.label))?;
+    match back_by {
+        // What the app does when the network returns (src/connectivity/): MDK is told, then the accounts catch up.
+        Return::Told => {
+            for side in [ada, bea] {
+                let lease = side.client.lease();
+                lease
+                    .runtime
+                    .notify_connectivity_restored()
+                    .await
+                    .map_err(|error| format!("{}: {error}", side.label))?;
+                lease
+                    .runtime
+                    .catch_up_accounts()
+                    .await
+                    .map_err(|error| format!("{}: {error}", side.label))?;
+            }
+        }
+        // Each app's path tells its recovery once the relay counts as connected again.
+        Return::Noticed => {
+            for side in [ada, bea] {
+                let noticed = within(
+                    NOTICED_WITHIN,
+                    &format!("{}: the app notices the relay's return", side.label),
+                    async || {
+                        side.relays_back
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .iter()
+                            .find(|at| **at >= back)
+                            .copied()
+                    },
+                )
+                .await?;
+                let _ = writeln!(
+                    out,
+                    "ok {}: noticed the relay's return {:.1} s after it came back, with nothing told",
+                    side.label,
+                    noticed.duration_since(back).as_secs_f32()
+                );
+            }
+        }
     }
     let copies = [
         (bea, &first, FIRST),
@@ -218,7 +262,12 @@ pub async fn scenario(
         (bea, &mentioned, mention.as_str()),
     ];
     let mut came = [None; 4];
-    within(waits.app, "the relay copies", async || {
+    // Noticed by the apps, the copies must come within the bound, counted from the relay's return.
+    let copies_within = match back_by {
+        Return::Told => waits.app,
+        Return::Noticed => NOTICED_WITHIN.saturating_sub(back.elapsed()),
+    };
+    within(copies_within, "the relay copies", async || {
         for (index, (side, id, _)) in copies.iter().enumerate() {
             if came[index].is_none() && has(side, group, id) {
                 came[index] = Some(back.elapsed());
