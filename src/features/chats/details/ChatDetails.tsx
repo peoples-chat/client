@@ -33,6 +33,7 @@ import { FollowRow, NicknameRow } from "../../profile/ProfileSheet";
 import { ShareContactRow } from "../../profile/ShareContact";
 import { useDeclaredAddress, useGroupsWith, useProfile } from "../../profile/useProfile";
 import { BlockUserSection } from "../../safety/Block";
+import { ContactRadioRow } from "../../radio/marks";
 import { useBlockList, useTeamReporting } from "../../safety/blockList";
 import { ReportSheet } from "../../safety/ReportSheet";
 import { requestConversationSearch } from "../../search/handOff";
@@ -258,6 +259,8 @@ function Loaded({ scope, chat, member, person, onOpenLibrary }: PersonProps & { 
           onClick={changesTimer ? () => setDialog("timer") : undefined}
           data-testid="chat-details-timer"
         />
+        {/* m-contact: after Disappearing messages (#1032). */}
+        {!isSelf && <ContactRadioRow accountIdHex={id} />}
         <ListRow
           icon="picture"
           label={t("chatDetails.media")}

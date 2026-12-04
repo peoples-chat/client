@@ -8,6 +8,7 @@ import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, CheckboxRow, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
+import { PersonRadioMark } from "../radio/marks";
 import { personLines, secondLines } from "./identity";
 import type { People, Person } from "./usePeople";
 
@@ -52,6 +53,8 @@ function PersonRow({
             <Icon name="shield-check" size={20} label={t("people.verified")} />
           </span>
         )}
+        {/* m-new-chat: the contacts whose radio the paired radio heard lately (#1032). */}
+        <PersonRadioMark accountIdHex={person.accountIdHex} />
         {trailing?.(person)}
       </>
     ),

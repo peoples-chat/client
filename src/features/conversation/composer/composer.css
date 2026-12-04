@@ -203,3 +203,30 @@
     font-size: var(--text-message);
   }
 }
+
+/* m-chat-radio (#1032): the send button in the radio's colour, and the bytes the radio would carry. */
+.composer-send-radio,
+.composer-send-plain {
+  display: contents;
+}
+
+.composer-send-radio .ui-icon-button-primary,
+.composer-send-radio .ui-icon-button-primary:disabled {
+  background: var(--color-radio);
+  color: var(--color-on-radio);
+}
+
+/* At the top of the field, so the text keeps its width on a phone. */
+.composer-radio-count {
+  align-self: flex-end;
+  padding: 6px 16px 0;
+  color: var(--color-radio-text);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.composer-radio-count.composer-radio-waits {
+  color: var(--color-text-muted);
+}

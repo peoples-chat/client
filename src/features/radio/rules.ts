@@ -3,8 +3,33 @@
 // src/screens/RadioSettings.tsx (connectionText, MeshRow). Brian allowed taking the radio code from main (2026-12-03).
 // White Noise has no radio.
 // What the Radio settings say about the radio and the contacts, without React.
-import type { RadioContactsView, RadioView } from "../../backend/backend";
+import type { RadioContactsView, RadioView, TimelineMessageRecord } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
+import { kindOf } from "../media/rules";
+
+/** The longest text that goes by radio, in UTF-8 bytes: `MAX_RADIO_TEXT_BYTES` in src-tauri/src/radio/format.rs. */
+export const RADIO_TEXT_BYTES = 96;
+
+const encoder = new TextEncoder();
+
+/** The size of `text` as the radio counts it (the earlier client's radioBytes): the UTF-8 bytes of the text, trimmed. */
+export const radioBytes = (text: string): number => encoder.encode(text.trim()).length;
+
+/** What a message of media that waits for the internet says (m-chat-radio: "Photo waits for internet"). */
+export function waitingKey(media: TimelineMessageRecord["media"]): MessageKey {
+  const [first] = media;
+  if (media.length !== 1 || first?.type !== "accepted") return "radio.waits-file";
+  switch (kindOf(first.reference.mediaType, first.reference.fileName)) {
+    case "image":
+      return "radio.waits-photo";
+    case "video":
+      return "radio.waits-video";
+    case "audio":
+      return "radio.waits-voice";
+    default:
+      return "radio.waits-file";
+  }
+}
 
 /** A radio's preset as the Radio settings show it: "EU/UK (Narrow)" for the one the app expects, else its settings. */
 export function presetText(radio: RadioView, t: Translate): string {

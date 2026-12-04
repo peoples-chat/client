@@ -8,8 +8,13 @@ import { createFakeBackend, FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakePeople, fakePh
 import { HOURLY_AIRTIME_MS } from "./fake/areas/radio";
 import { createTauriBackend } from "./tauri";
 
-const [alice, bob] = fakePeople;
-if (!alice || !bob) throw new Error("the fake knows too few people");
+function person(place: number) {
+  const found = fakePeople[place];
+  if (!found) throw new Error("the fake knows too few people");
+  return found;
+}
+const alice = person(0);
+const bob = person(1);
 
 afterEach(() => clearMocks());
 
@@ -142,6 +147,109 @@ describe("pairing over USB in the fake", () => {
     expect(await heard()).toEqual([bob.accountIdHex]);
     backend.radio.hear(carol, 1000);
     expect(await heard()).toEqual([carol, bob.accountIdHex]);
+  });
+});
+
+describe("without the internet in the fake (#1032)", () => {
+  // The usual chats' ids are their place, from 1.
+  const groupOf = (place: number) => place.toString(16).padStart(32, "0");
+  const weekend = groupOf(1); // a group
+  const ana = groupOf(2); // with Bob, on MeshCore
+  const ben = groupOf(4); // with Carol, on MeshCore
+
+  async function paired() {
+    const backend = createFakeBackend();
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    const updates: unknown[] = [];
+    await unwrap(commands.openRadioChanges(scopeId, backend.channel<unknown>((message) => updates.push(message))));
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+    return { backend, commands, scopeId, updates };
+  }
+
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("goes by radio in a direct chat whose contact has a radio, and tells the chats asked about", async () => {
+    const { backend, commands, scopeId, updates } = await paired();
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "internet", radioIssue: null });
+    expect(await unwrap(commands.chatReach(scopeId, weekend))).toEqual({ reach: "internet", radioIssue: null });
+    backend.radio.setInternet(false);
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "radio", radioIssue: null });
+    // A group never goes by radio.
+    expect(await unwrap(commands.chatReach(scopeId, weekend))).toEqual({ reach: "unreachable", radioIssue: null });
+    expect(updates).toContainEqual(
+      expect.objectContaining({ data: { kind: "reach", groupIdHex: ana, reach: { reach: "radio", radioIssue: null } } }),
+    );
+    backend.radio.setInternet(true);
+    expect(updates.slice(-2)).toContainEqual(
+      expect.objectContaining({ data: { kind: "reach", groupIdHex: ana, reach: { reach: "internet", radioIssue: null } } }),
+    );
+  });
+
+  it("says why a chat can't go by radio", async () => {
+    const backend = createFakeBackend();
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    backend.radio.setInternet(false);
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "unreachable", radioIssue: "noRadio" });
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+    backend.radio.setContactRadio(bob.accountIdHex, false);
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "unreachable", radioIssue: "noContactRadio" });
+    backend.radio.setContactRadio(bob.accountIdHex, true);
+    backend.radio.unplug(FAKE_RADIO_PORT);
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "unreachable", radioIssue: "noRadio" });
+    backend.radio.plug("/dev/cu.far", { ...fakeRadio, publicKey: "ff".repeat(32), spreadingFactor: 11 });
+    await unwrap(commands.pairRadio(scopeId, "/dev/cu.far"));
+    expect(await unwrap(commands.chatReach(scopeId, ana))).toEqual({ reach: "unreachable", radioIssue: "otherPreset" });
+  });
+
+  it("sends a short text by radio, which the other radio confirms, and publishes it once a relay is back", async () => {
+    const { backend, commands, scopeId, updates } = await paired();
+    backend.radio.setInternet(false);
+    const sent = await unwrap(commands.sendTextWithClientToken(scopeId, ana, "All fine here", [], "radio-1"));
+    await tick();
+    await tick();
+    const [radio] = await unwrap(commands.radioMessages(scopeId, ana));
+    expect(radio).toMatchObject({ messageIdHex: sent.messageIdHex, outgoing: true, confirmation: "confirmed" });
+    expect(updates).toContainEqual(
+      expect.objectContaining({ data: { kind: "message", groupIdHex: ana, messageIdHex: sent.messageIdHex } }),
+    );
+    expect(await unwrap(commands.localSendStatus(scopeId, ana, "radio-1"))).toMatchObject({ type: "completed" });
+  });
+
+  it("keeps what doesn't fit the radio, a reply or a group's for the internet", async () => {
+    const { backend, commands, scopeId } = await paired();
+    backend.radio.setInternet(false);
+    await unwrap(commands.sendTextWithClientToken(scopeId, ana, "x".repeat(97), [], "long"));
+    await unwrap(commands.sendTextWithClientToken(scopeId, weekend, "Hi all", [], "group"));
+    await tick();
+    expect(await unwrap(commands.radioMessages(scopeId, ana))).toEqual([]);
+    expect(await unwrap(commands.radioMessages(scopeId, weekend))).toEqual([]);
+    // 96 bytes go: "ø" is two.
+    await unwrap(commands.sendTextWithClientToken(scopeId, ana, "ø".repeat(48), [], "fits"));
+    await tick();
+    expect(await unwrap(commands.radioMessages(scopeId, ana))).toHaveLength(1);
+  });
+
+  it("can leave a radio message unconfirmed", async () => {
+    const { backend, commands, scopeId } = await paired();
+    backend.radio.setInternet(false);
+    backend.radio.setOutcome("timedOut");
+    await unwrap(commands.sendTextWithClientToken(scopeId, ben, "Are you there?", [], "lost"));
+    await tick();
+    await tick();
+    expect(await unwrap(commands.radioMessages(scopeId, ben))).toEqual([
+      expect.objectContaining({ outgoing: true, confirmation: "timedOut" }),
+    ]);
+  });
+
+  it("receives a text by radio before its relay copy", async () => {
+    const { backend, commands, scopeId } = await paired();
+    backend.radio.setInternet(false);
+    const id = backend.radio.receiveByRadio(ana, "Power is out on the whole street.");
+    expect(await unwrap(commands.radioMessages(scopeId, ana))).toEqual([
+      expect.objectContaining({ messageIdHex: id, outgoing: false, confirmation: null }),
+    ]);
   });
 });
 

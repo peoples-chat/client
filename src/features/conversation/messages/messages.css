@@ -516,3 +516,55 @@ button.message-chip::before {
     max-width: min(520px, 80%);
   }
 }
+
+/* m-chat-radio (#1032): a message sent by radio is radio-soft, and what travelled by radio says so in the radio's colour. */
+.message-own .message-bubble.message-bubble-radio {
+  --message-muted: var(--color-radio-text);
+  --message-shade: color-mix(in srgb, var(--color-radio-text) 14%, transparent);
+  --message-inset: color-mix(in srgb, var(--color-radio-text) 14%, transparent);
+  --message-link: var(--color-radio-text);
+  background: var(--color-radio-soft);
+  color: var(--color-text);
+}
+
+.message-meta.message-meta-radio {
+  color: var(--color-radio-text);
+  font-weight: 500;
+}
+
+.message-radio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A text of the user's that waits for a relay: the dashed outline of the design's waiting message. */
+.message-own .message-bubble.message-bubble-waiting {
+  --message-muted: var(--color-text-muted);
+  --message-link: var(--color-link);
+  border: 1.5px dashed var(--color-disabled);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.message-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1.5px dashed var(--color-disabled);
+  border-radius: var(--radius-bubble) var(--radius-bubble) 8px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.message-waiting > svg {
+  flex-shrink: 0;
+}
+
+.message-radio-note {
+  margin: 2px 4px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  text-align: end;
+}

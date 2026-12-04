@@ -91,6 +91,13 @@ function createOwnSends(context: FakeContext) {
       return {
         messageIdHex,
         settle: () => {
+          // Without a relay MDK keeps it and publishes it later; a short text may go by radio meanwhile.
+          if (!context.radio.internet()) {
+            context.radio.sentOffline(accountIdHex, groupIdHex, messageIdHex, () =>
+              conversations.publish(accountIdHex, groupIdHex, messageIdHex),
+            );
+            return completed(messageIdHex);
+          }
           const failed = conversations.publish(accountIdHex, groupIdHex, messageIdHex);
           if (failed === undefined) return completed(messageIdHex);
           // What relays refuse was the engine's before, and MDK notes nothing after that.

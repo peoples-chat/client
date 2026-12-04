@@ -15,6 +15,7 @@ import { npubOf } from "../conversation/messages/bech32";
 import { personLines, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
+import { radioPrivacyPageId } from "./RadioPrivacy";
 import { connectionKey, meshRows, presetText } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
@@ -115,6 +116,13 @@ function Actions({ state, scopeId }: { state: RadioState; scopeId: string }) {
           onClick={() => navigation.select(pairRadioPageId, items.settings)}
         />
       )}
+      <ListRow
+        icon="eye"
+        label={t("radio.privacy-title")}
+        chevron
+        data-testid="radio-privacy-row"
+        onClick={() => navigation.select(radioPrivacyPageId, items.settings)}
+      />
       {radio && (
         <ListRow
           icon="trash"

@@ -56,6 +56,8 @@ export interface FakeConversations {
 export interface FakeEvent {
   timeline: Partial<ConversationMessage["timeline"]>;
   references?: Partial<ConversationMessage["references"]>;
+  /** It travelled by radio. */
+  radio?: ConversationMessage["radio"];
 }
 
 export type FakeSendFailure = "refused" | "rejected";
@@ -104,6 +106,8 @@ export interface FakeConversationState extends FakeConversations {
 export interface MessageChange {
   timeline?: Partial<ConversationMessage["timeline"]>;
   reactions?: ConversationReactions;
+  /** It travelled by radio (areas/radio.ts). */
+  radio?: ConversationMessage["radio"];
 }
 
 export interface OwnMessage {
@@ -167,7 +171,7 @@ export function createFakeConversations(
     for (const handler of handlers) handler(accountIdHex, groupIdHex);
   }
 
-  function changeMessage(accountIdHex: string, groupIdHex: string, id: string, { timeline, reactions }: MessageChange) {
+  function changeMessage(accountIdHex: string, groupIdHex: string, id: string, { timeline, reactions, radio }: MessageChange) {
     const messages = of(accountIdHex, groupIdHex)?.messages ?? [];
     change(accountIdHex, groupIdHex, {
       messages: messages.map((message) =>
@@ -175,7 +179,7 @@ export function createFakeConversations(
           ? {
               timeline: { ...message.timeline, ...timeline },
               references: reactions ? { ...message.references, reactions } : message.references,
-              radio: message.radio,
+              radio: radio === undefined ? message.radio : radio,
             }
           : message,
       ),
@@ -337,7 +341,7 @@ export function createFakeConversations(
       changed();
       return id;
     },
-    receiveEvent(groupIdHex, { timeline, references }) {
+    receiveEvent(groupIdHex, { timeline, references, radio = null }) {
       const { accountIdHex, conversation, changed } = active(groupIdHex);
       const last = conversation.messages.at(-1);
       const id = newId(groupIdHex);
@@ -349,7 +353,7 @@ export function createFakeConversations(
         {
           timeline: { ...event.timeline, ...timeline },
           references: { ...event.references, ...references },
-          radio: null,
+          radio,
         },
       ];
       changed();

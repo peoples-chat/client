@@ -52,6 +52,26 @@
   font-weight: 600;
 }
 
+/* m-chats-radio: the radio banner, two lines beside the radio mark. */
+.offline-band-radio {
+  justify-content: flex-start;
+  gap: 12px;
+  padding-left: 16px;
+  color: var(--color-text);
+  font-weight: 400;
+}
+
+.offline-band-radio > svg {
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+.offline-band-radio > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
 /* The band has the safe area. */
 .offline + .app-root {
   --safe-top: 0px;

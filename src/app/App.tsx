@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import { answeredError } from "../backend/backend";
 import { useNicknameAccounts } from "../features/profile/nicknames";
+import { radioConnected, useRadioLive } from "../features/radio/live";
 import { usePushNotices } from "../features/push/push";
 import { t as translate, useT, userFacingError } from "../i18n";
 import { asRuntimeError, runtimeErrorMessage } from "../runtime/runtimeError";
@@ -130,18 +131,31 @@ function PendingProfile({ screens: { Profile } }: { screens: Screens }) {
   return <Profile key={pendingProfile} npub={pendingProfile} onClose={navigation.clearPendingProfile} />;
 }
 
-/** True on every screen, and not to be dismissed. */
+/**
+ * True on every screen, and not to be dismissed. With a radio connected it is the honey banner of m-chats-radio in its
+ * place (#1032).
+ */
 function OfflineBand() {
   const t = useT();
   const offline = useOffline();
+  const radio = radioConnected(useRadioLive());
   return (
     <div aria-live="polite" className={offline ? "offline" : undefined}>
-      {offline && (
-        <div className="offline-band" data-testid="offline-band">
-          <Icon name="info" size={18} />
-          <span>{t("app.offline")}</span>
-        </div>
-      )}
+      {offline &&
+        (radio ? (
+          <div className="offline-band offline-band-radio" data-testid="radio-banner">
+            <Icon name="radio" size={22} />
+            <span>
+              <b>{t("radio.banner-title")}</b>
+              <span>{t("radio.banner-text")}</span>
+            </span>
+          </div>
+        ) : (
+          <div className="offline-band" data-testid="offline-band">
+            <Icon name="info" size={18} />
+            <span>{t("app.offline")}</span>
+          </div>
+        ))}
     </div>
   );
 }

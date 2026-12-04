@@ -12,6 +12,7 @@ import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { useT } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
+import { useLayout } from "../../shell/layout";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
 import type { ChatScope } from "../chats/useChats";
@@ -23,6 +24,9 @@ import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
 import { useLocation } from "../location/useLocation";
 import { usePolls } from "../polls/usePolls";
+import { AttachWaits, RadioNotice } from "../radio/chat";
+import { ReachLine, useChatRadio } from "../radio/marks";
+import { RadioPrivacySheet } from "../radio/RadioPrivacy";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { BlockedConversationNotice } from "../safety/BlockedConversationNotice";
 import { useBlockList } from "../safety/blockList";
@@ -101,6 +105,11 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const group = !isDirect(chat);
   const { navigation } = useApp();
   const { messageTarget } = useNavigation();
+  const { columns } = useLayout();
+  // How the chat goes without the internet (#1032).
+  const radio = useChatRadio(chat);
+  const byRadio = radio.reach?.reach === "radio";
+  const [radioPrivacy, setRadioPrivacy] = useState(false);
   const timeline = useRef<TimelineHandle>(null);
   const area = useRef<HTMLDivElement>(null);
   const showLatest = () => timeline.current?.showLatest();
@@ -223,6 +232,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       {...row}
       ownAccountIdHex={accountIdHex}
       group={group}
+      offline={radio.offline}
       actions={actions}
       parts={{
         // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
@@ -265,7 +275,9 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           composing={composing}
           onSent={showLatest}
           onEditLast={acting.editLast}
-          leading={attachments.button}
+          radio={byRadio}
+          // On radio there are no attachments (m-chat-radio).
+          leading={byRadio ? <AttachWaits /> : attachments.button}
           attachments={attachments.composer}
           // The emoji and stickers: in the field on a phone, after it on a desktop, then the mic of a desktop. A phone's camera
           // and mic are where Send comes (m-chat: attach, field, camera, mic).
@@ -309,7 +321,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
           </>
         }
       >
-        <ChatHeading chat={chat} heading={heading} secondary={secondary} />
+        <ChatHeading
+          chat={chat}
+          heading={heading}
+          secondary={secondary}
+          radio={<ReachLine radio={radio} direct={!group} wide={columns > 1} />}
+        />
       </PaneHeader>
       <ConversationSearchBar search={search} state={searching} container={container} />
       {status.banners}
@@ -337,9 +354,13 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
             start={<TimerLine seconds={retentionSeconds} />}
           />
         )}
+        {radio.offline && !invitation.pending && (
+          <RadioNotice chat={chat} radio={radio} onOpen={() => setRadioPrivacy(true)} />
+        )}
         <ActionFooter acting={acting}>{footer}</ActionFooter>
         {attachments.dropOverlay}
       </div>
+      {radioPrivacy && <RadioPrivacySheet onClose={() => setRadioPrivacy(false)} />}
       <ActionLayer acting={acting} renderMessage={message} />
       {media.layer}
       {emoji.layer}

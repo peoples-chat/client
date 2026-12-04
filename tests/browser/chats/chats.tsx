@@ -4,6 +4,7 @@
 //   ?chats=usual       the fake's own chats, which can be left and deleted
 //   ?first             the first steps that other tasks build lead nowhere yet
 //   ?pictures          chats and the own profile have pictures, and another profile has unread messages
+//   ?radio             a radio is paired and two contacts have one (#1032); offline, their chats go by radio
 // and what fakeBackendFromUrl takes.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -27,10 +28,34 @@ function seedChats(accountIdHex: string) {
   if (asked === "usual") return usualChats(accountIdHex);
   if (asked === "archived") return [fakeChat({ title: "Old flat", message: "Bye", row: { archived: true } }, 1)];
   if (asked !== null) return manyChats(Number(asked));
-  return params.has("pictures") ? withPictures(designChats()) : designChats();
+  const chats = params.has("pictures") ? withPictures(designChats()) : designChats();
+  return params.has("radio") ? onRadio(chats, accountIdHex) : chats;
+}
+
+/** m-chats-radio: the user's last message in Familien waits for a relay. */
+function onRadio(chats: ReturnType<typeof designChats>, accountIdHex: string) {
+  return chats.map((chat) => {
+    const last = chat.row.lastMessage;
+    if (chat.row.title !== "Familien" || !last) return chat;
+    const lastMessage = { ...last, sender: accountIdHex, plaintext: "We are fine. Candles are lit.", deliveryState: "pending" as const };
+    return { ...chat, row: { ...chat.row, lastMessage, unreadCount: 0, hasUnread: false } };
+  });
 }
 
 const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({}, { seedChats }));
+// ?radio: a radio is paired, and Astrid and Jonas have one on the same mesh and preset, heard lately (#1032). Going offline
+// (Playwright's setOffline) then takes the chats with them to radio.
+if (params.has("radio")) {
+  backend.radio.pairNow();
+  for (const [number, agoMs] of [
+    [1, 5 * 60_000],
+    [4, 9 * 60_000],
+  ] as const) {
+    const peer = number.toString(16).padStart(64, "0");
+    backend.radio.setContactRadio(peer, true);
+    backend.radio.hear(peer, agoMs);
+  }
+}
 if (params.has("pictures")) {
   // Three profiles on this device: two with a picture, and the second has something unread.
   const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær"];
@@ -57,6 +82,8 @@ const screens: Screens = {
 
 const [person] = fakePeople;
 if (!person) throw new Error("The fake has no people");
+// Whose the account is, for tests that add its messages.
+Object.assign(window, { self: person.accountIdHex });
 const self = {
   accountRef: person.accountIdHex,
   accountIdHex: person.accountIdHex,

@@ -10,10 +10,12 @@ import { useOptionalBackend } from "../../backend/context";
 import { useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { Avatar, Badge, Icon, Spinner, UnreadBadge } from "../../ui";
+import { RadioMark, useChatRadio } from "../radio/marks";
 import {
   avatarSeedOf,
   badgeOf,
   isDirect,
+  type Preview,
   previewOf,
   remotePictureOf,
   type RowContext,
@@ -64,9 +66,13 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
   const { t, now, locale } = context;
   const { columns } = useLayout();
   const status = statusOf(chat, t);
-  const preview = previewOf(chat, context);
+  const radio = useChatRadio(chat);
   const message = shownMessage(chat, now);
-  const { pinned, muted } = chat.row;
+  const { pinned, muted, lastMessage } = chat.row;
+  // m-chats-radio: the user's last message waits for a relay while there is none.
+  const waits =
+    radio.offline && lastMessage?.deliveryState === "pending" && lastMessage.sender === context.ownAccountIdHex;
+  const preview: Preview = waits ? { prefix: null, text: t("radio.row-waits"), icon: "clock" } : previewOf(chat, context);
   return (
     <>
       <ChatAvatar chat={chat} size={columns === 1 ? 52 : 48} />
@@ -97,6 +103,7 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
               <Icon name="bell-off" size={15} label={t("chats.muted")} />
             </span>
           )}
+          {radio.marked && <RadioMark />}
           <RowBadge chat={chat} />
           {busy && (
             <span className="chat-row-mark" role="img" aria-label={t("chats.updating")}>

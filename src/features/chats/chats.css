@@ -323,6 +323,10 @@
   color: var(--color-text-muted);
 }
 
+.chat-row-mark.chat-row-radio {
+  color: var(--color-radio-text);
+}
+
 /* The menu's button: for the keyboard and screen readers, and on a desktop where the pointer is. */
 .chat-more {
   position: absolute;

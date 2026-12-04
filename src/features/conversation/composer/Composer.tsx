@@ -18,7 +18,8 @@ import {
 } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
-import { Button, Dialog, Icon, IconButton } from "../../../ui";
+import { Button, classes, Dialog, Icon, IconButton } from "../../../ui";
+import { RADIO_TEXT_BYTES, radioBytes } from "../../radio/rules";
 import { noDistinction, secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { personName, singleLine } from "../../chats/text";
@@ -78,6 +79,11 @@ export interface ComposerProps {
   attachments?: ComposerAttachments;
   /** In place of the buttons and the text while another feature has the composer, such as a voice recording (#238). */
   takeover?: ComposerTakeover | null;
+  /**
+   * The chat's messages go by radio (m-chat-radio, #1032): short text, a byte counter against the radio's limit, and the
+   * send button in the radio's colour. Longer text can still be sent, and waits for the internet.
+   */
+  radio?: boolean;
   ref?: Ref<ComposerHandle>;
 }
 
@@ -144,10 +150,13 @@ function Entry({
   idle,
   attachments: given,
   takeover,
+  radio: byRadio = false,
   ref,
 }: ComposerProps) {
   // An edit changes the text of a sent message only.
   const attachments = editing ? undefined : given;
+  // An edit never goes by radio.
+  const radio = byRadio && !editing;
   const attached = (attachments?.count ?? 0) > 0;
   /** Files on their way into the draft: Send shows, and waits for them. */
   const waiting = attachments !== undefined && !attachments.ready;
@@ -310,16 +319,39 @@ function Entry({
     send();
   };
 
+  // By radio: the text the radio would carry, and whether it is too long and waits for the internet instead.
+  const bytes = radio ? radioBytes(text) : 0;
+  const radioWaits = radio && bytes > RADIO_TEXT_BYTES;
+  const counterId = useId();
+  const counter = radio && text.trim() !== "" && (
+    <span id={counterId} className={classes("composer-radio-count", radioWaits && "composer-radio-waits")} data-testid="composer-radio-count">
+      <span aria-hidden="true">{radioWaits ? t("radio.waits-text") : `${bytes}/${RADIO_TEXT_BYTES}`}</span>
+      <span className="ui-visually-hidden">
+        {t(radioWaits ? "radio.too-long-label" : "radio.count-label", {
+          bytes: String(bytes),
+          limit: String(RADIO_TEXT_BYTES),
+        })}
+      </span>
+    </span>
+  );
+
+  const sendLabel = editing
+    ? t("messageActions.save-edit")
+    : radio
+      ? t(radioWaits ? "radio.send-waits" : "radio.send")
+      : t("composer.send");
   const sendButton = (
-    <IconButton
-      icon={editing ? "tick" : "arrow-up"}
-      emphasis="primary"
-      label={t(editing ? "messageActions.save-edit" : "composer.send")}
-      disabled={!canSend && !editing?.saving && !busy}
-      loading={editing?.saving || busy}
-      data-testid="composer-send"
-      onClick={send}
-    />
+    <span className={radio && !radioWaits ? "composer-send-radio" : "composer-send-plain"}>
+      <IconButton
+        icon={editing ? "tick" : "arrow-up"}
+        emphasis="primary"
+        label={sendLabel}
+        disabled={!canSend && !editing?.saving && !busy}
+        loading={editing?.saving || busy}
+        data-testid="composer-send"
+        onClick={send}
+      />
+    </span>
   );
 
   return (
@@ -361,19 +393,20 @@ function Entry({
           {editing && <EditBanner {...editing} />}
           {replyTo !== null && <ReplyBanner composing={composing} messageIdHex={replyTo} />}
           {attachments?.tray}
+          {counter}
           <div className="composer-entry">
             <textarea
               ref={field}
               className={isExpanded ? "composer-text composer-text-expanded" : "composer-text"}
               rows={1}
               value={text}
-              placeholder={t("composer.message")}
+              placeholder={t(radio ? "radio.placeholder" : "composer.message")}
               aria-label={t("composer.message")}
               aria-autocomplete="list"
               aria-controls={people.length > 0 ? listId : undefined}
               aria-activedescendant={chosen ? `${listId}-${chosen.accountIdHex}` : undefined}
               aria-invalid={overage !== null || undefined}
-              aria-describedby={overage !== null ? errorId : undefined}
+              aria-describedby={overage !== null ? errorId : counter ? counterId : undefined}
               autoCapitalize="sentences"
               data-testid="composer-text"
               readOnly={editing?.saving || busy}
@@ -394,13 +427,14 @@ function Entry({
                 }}
               />
             )}
-            {columns === 1 && smiley}
+            {columns === 1 && !radio && smiley}
           </div>
         </div>}
-        {!takeover && columns === 2 && smiley}
-        {!takeover && trailing}
-        {/* A desktop shows it always, as the design draws it; a phone once there is something to send. */}
-        {takeover?.end ?? (columns === 1 ? (hasContent ? sendButton : idle) : sendButton)}
+        {!takeover && columns === 2 && !radio && smiley}
+        {!takeover && !radio && trailing}
+        {/* A desktop shows it always, as the design draws it; a phone once there is something to send, and always on
+            radio, where there are no photos or voice messages (m-chat-radio). */}
+        {takeover?.end ?? (columns === 1 && !radio ? (hasContent ? sendButton : idle) : sendButton)}
       </div>
     </>
   );

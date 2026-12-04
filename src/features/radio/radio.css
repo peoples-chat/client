@@ -159,3 +159,119 @@
   flex-shrink: 0;
   color: var(--color-radio-text);
 }
+
+/* The chat list and a chat on radio (#1032): m-chats-radio, m-chat-radio and d-chats. */
+.chat-pane-secondary-row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.chat-pane-secondary.radio-reach {
+  color: var(--color-radio-text);
+}
+
+.chat-pane-secondary.radio-unreachable {
+  color: var(--color-danger-text);
+}
+
+/* The desktop header's "MeshCore". */
+.radio-pill-small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.radio-notice-place {
+  display: flex;
+  justify-content: center;
+  padding: 8px 12px 6px;
+}
+
+.radio-notice {
+  min-height: var(--size-touch);
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.radio-notice.radio-notice-on {
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+}
+
+.radio-notice > svg {
+  flex-shrink: 0;
+}
+
+/* Radio and privacy. */
+.radio-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 20px 24px;
+}
+
+.radio-privacy-intro {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 15.5px;
+}
+
+.radio-privacy-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.radio-privacy-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.radio-privacy-point > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-radio-text);
+}
+
+.radio-privacy-point > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-privacy-point > span > span {
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+}
+
+.person-radio {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--color-radio-text);
+}

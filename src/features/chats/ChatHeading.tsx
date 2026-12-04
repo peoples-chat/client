@@ -2,7 +2,7 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (conversationTitle,
 // conversationHeaderSecondary), drawn as the header of m-chat and m-group-chat
 // What an open chat is: its picture, its title and the line under it.
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
 import { useLanguage, useT } from "../../i18n";
@@ -20,17 +20,28 @@ export function ChatHeading({
   chat,
   heading,
   secondary,
+  radio,
 }: {
   chat: PresentedChatRow;
   heading: RefObject<HTMLHeadingElement | null>;
   /** The line under the title. Without one the title stands alone. */
   secondary?: HeaderSecondary;
+  /** How the chat's contact can be reached by radio, beside that line (m-chat-radio, d-chats; #1032). */
+  radio?: ReactNode;
 }) {
   const t = useT();
   const { navigation } = useApp();
   const title = titleOf(chat, t);
   const avatar = <ChatAvatar chat={chat} size={40} />;
-  const line = secondary && <Secondary value={secondary} />;
+  const said = secondary && <Secondary value={secondary} />;
+  const line = radio ? (
+    <span className="chat-pane-secondary-row">
+      {said}
+      {radio}
+    </span>
+  ) : (
+    said
+  );
   return (
     <h2 ref={heading} className="chat-pane-heading" tabIndex={-1}>
       <button

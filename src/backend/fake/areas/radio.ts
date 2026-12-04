@@ -2,8 +2,10 @@
 // The rules are those of src-tauri/src/radio/ (docs/radio.md: "Reach, path and confirmation" and "Pairing over USB").
 // White Noise has no radio.
 // A computer with two USB devices: a MeshCore radio on the EU/UK (Narrow) preset, and a serial adapter that is not a
-// radio. Pairing the radio's port pairs it; a phone has no ports. Every chat still goes by the internet, and nothing
-// travelled by radio. Tests can unplug the radio, plug in one on another preset, and have contacts heard.
+// radio. Pairing the radio's port pairs it; a phone has no ports. Tests can unplug the radio, plug in one on another
+// preset, and have contacts heard. While the internet is up every chat goes by it; without it (`setInternet`, or a browser
+// gone offline) a direct chat whose contact has a radio is reachable by radio, a short text sent there travels by radio
+// and is confirmed, and every send waits for a relay (#1032).
 import type {
   ChannelId,
   ChatReachView,
@@ -14,10 +16,12 @@ import type {
   RadioPortView,
   RadioState,
   RadioView,
+  Reach,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import type { FakeConversationState } from "../conversations";
 import { fakePeople } from "../fixtures";
-import { scopedCommands } from "../scoped";
+import { bytes, scopedCommands } from "../scoped";
 import type { FakeSubscriptionState } from "../subscriptions";
 import type { FakePhone } from "./phone";
 
@@ -63,7 +67,24 @@ export interface FakeRadioControl {
   unplug(path: string): void;
   /** The paired radio heard the contact's radio `agoMs` ago. */
   hear(accountIdHex: string, agoMs: number): void;
+  /** The radio at `path` (the fake's own by default) is paired, as `pairRadio` does. */
+  pairNow(path?: string): void;
+  /**
+   * No relay is reachable (`false`), or one is again (#1032). Without one a direct chat whose contact has a radio goes by
+   * radio, if the paired radio is connected; what was sent meanwhile is published once a relay is back. A browser that
+   * goes offline does the same.
+   */
+  setInternet(up: boolean): void;
+  /** The contact's record in their direct chats names a MeshCore radio on the expected preset, or no longer does. */
+  setContactRadio(accountIdHex: string, has: boolean): void;
+  /** What comes of the next texts sent by radio: the other radio confirms them (at first), or doesn't. */
+  setOutcome(outcome: "confirmed" | "timedOut" | "awaiting"): void;
+  /** The contact's text comes by radio into the active account's direct chat, before its relay copy. Answers its id. */
+  receiveByRadio(groupIdHex: string, text: string): string;
 }
+
+/** As `MAX_RADIO_TEXT_BYTES` in src-tauri/src/radio/format.rs. */
+export const RADIO_TEXT_BYTES = 96;
 
 const expected = (radio: FakeRadio) =>
   radio.frequencyKhz === 869_618 && radio.bandwidthHz === 62_500 && radio.spreadingFactor === 8 && radio.codingRate === 8;
@@ -72,7 +93,11 @@ const expected = (radio: FakeRadio) =>
 const onMeshCore = fakePeople.slice(0, 3).map(({ accountIdHex }) => accountIdHex);
 const onMeshtastic = fakePeople.slice(2, 3).map(({ accountIdHex }) => accountIdHex);
 
-export function createFakeRadio(subscriptions: FakeSubscriptionState, phone: FakePhone | null) {
+export function createFakeRadio(
+  subscriptions: FakeSubscriptionState,
+  phone: FakePhone | null,
+  conversations: FakeConversationState,
+) {
   const computer = phone === null;
   const ports = new Map<string, Plugged>([
     [FAKE_RADIO_PORT, { description: "T1000-E", radio: fakeRadio }],
@@ -83,15 +108,80 @@ export function createFakeRadio(subscriptions: FakeSubscriptionState, phone: Fak
     [onMeshCore[1] ?? "", Date.now() - 5 * 60_000],
     [onMeshCore[2] ?? "", Date.now() - 12 * 60_000],
   ]);
-  const open = new Set<string>();
+  /** The subscriptions, by the account whose they are. */
+  const open = new Map<string, string>();
+  let internet = true;
+  /** Sends that wait for a relay. */
+  let waiting: (() => void)[] = [];
+  const contactRadios = new Set(onMeshCore);
+  /** The chats `chatReach` was asked about, by account, with what it answered last. */
+  const asked = new Map<string, Map<string, Reach>>();
+  /** What travelled by radio, by account and chat. */
+  const travelled = new Map<string, MessageRadio[]>();
+  let outcome: "confirmed" | "timedOut" | "awaiting" = "confirmed";
 
-  const changed = () => {
+  const send = (accountIdHex: string, change: RadioChange) => {
     const live = new Set(subscriptions.openSubscriptions().map(({ subId }) => subId));
-    for (const subId of open) {
-      if (live.has(subId)) subscriptions.sendUpdate<RadioChange>(subId, { kind: "radio" });
-      else open.delete(subId);
+    for (const [subId, owner] of open) {
+      if (!live.has(subId)) open.delete(subId);
+      else if (owner === accountIdHex) subscriptions.sendUpdate<RadioChange>(subId, change);
     }
   };
+
+  /** As `RadioReach::chat` in src-tauri/src/radio/reach.rs. */
+  function reachOf(accountIdHex: string, groupIdHex: string): ChatReachView {
+    if (internet) return { reach: "internet", radioIssue: null };
+    const conversation = conversations.of(accountIdHex, groupIdHex);
+    const peer = conversation?.row.conversationKind === "direct" ? conversation.presentation.peerId : null;
+    if (!peer) return { reach: "unreachable", radioIssue: null };
+    if (!paired?.connected) return { reach: "unreachable", radioIssue: "noRadio" };
+    if (!contactRadios.has(peer.toLowerCase())) return { reach: "unreachable", radioIssue: "noContactRadio" };
+    if (!expected(paired.radio)) return { reach: "unreachable", radioIssue: "otherPreset" };
+    return { reach: "radio", radioIssue: null };
+  }
+
+  const changed = () => {
+    for (const accountIdHex of new Set(open.values())) {
+      send(accountIdHex, { kind: "radio" });
+      for (const [groupIdHex, before] of asked.get(accountIdHex) ?? []) {
+        const reach = reachOf(accountIdHex, groupIdHex);
+        if (reach.reach === before) continue;
+        asked.get(accountIdHex)?.set(groupIdHex, reach.reach);
+        send(accountIdHex, { kind: "reach", groupIdHex, reach });
+      }
+    }
+  };
+
+  const key = (accountIdHex: string, groupIdHex: string) => `${accountIdHex}:${groupIdHex}`;
+
+  function mark(accountIdHex: string, groupIdHex: string, radio: MessageRadio) {
+    const list = (travelled.get(key(accountIdHex, groupIdHex)) ?? []).filter((one) => one.messageIdHex !== radio.messageIdHex);
+    travelled.set(key(accountIdHex, groupIdHex), [...list, radio]);
+    conversations.changeMessage(accountIdHex, groupIdHex, radio.messageIdHex, { radio });
+    send(accountIdHex, { kind: "message", groupIdHex, messageIdHex: radio.messageIdHex });
+  }
+
+  /**
+   * A message MDK took while no relay is reachable, as `RadioPath::route` in src-tauri/src/radio/path.rs: a text that fits,
+   * without a reply or mentions, goes by radio in a chat reachable by radio; it is published once a relay is back.
+   */
+  function sentOffline(accountIdHex: string, groupIdHex: string, messageIdHex: string, publish: () => void) {
+    waiting.push(publish);
+    const message = conversations.of(accountIdHex, groupIdHex)?.messages.find((one) => one.timeline.messageIdHex === messageIdHex);
+    if (!message || reachOf(accountIdHex, groupIdHex).reach !== "radio") return;
+    const { timeline, references } = message;
+    const fits = timeline.kind === 9 && timeline.media.length === 0 && bytes(timeline.plaintext) <= RADIO_TEXT_BYTES;
+    if (!fits || timeline.replyToMessageIdHex !== null || references.mentions.length > 0) return;
+    const sent = { messageIdHex, outgoing: true, sentAtMs: timeline.timelineAt * 1000 };
+    mark(accountIdHex, groupIdHex, { ...sent, confirmation: "awaiting" });
+    const result = outcome;
+    if (result !== "awaiting") setTimeout(() => mark(accountIdHex, groupIdHex, { ...sent, confirmation: result }), 0);
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("offline", () => control.setInternet(false));
+    window.addEventListener("online", () => control.setInternet(true));
+  }
 
   const control: FakeRadioControl = {
     plug(path, radio = fakeRadio, description) {
@@ -110,6 +200,44 @@ export function createFakeRadio(subscriptions: FakeSubscriptionState, phone: Fak
     hear(accountIdHex, agoMs) {
       heard.set(accountIdHex.toLowerCase(), Date.now() - agoMs);
       changed();
+    },
+    pairNow(path = FAKE_RADIO_PORT) {
+      const radio = ports.get(path)?.radio;
+      if (!radio) throw new Error(`no radio at ${path}`);
+      paired = { port: path, radio, connected: true };
+      changed();
+    },
+    setInternet(up) {
+      if (internet === up) return;
+      internet = up;
+      if (up) {
+        const sends = waiting;
+        waiting = [];
+        for (const publish of sends) publish();
+      }
+      changed();
+    },
+    setContactRadio(accountIdHex, has) {
+      if (has) contactRadios.add(accountIdHex.toLowerCase());
+      else contactRadios.delete(accountIdHex.toLowerCase());
+      changed();
+    },
+    setOutcome(next) {
+      outcome = next;
+    },
+    receiveByRadio(groupIdHex, text) {
+      const messageIdHex = conversations.receiveMessage(groupIdHex, text);
+      const accountIdHex = subscriptions.active()?.accountIdHex ?? "";
+      const message = conversations.of(accountIdHex, groupIdHex)?.messages.find((one) => one.timeline.messageIdHex === messageIdHex);
+      // A row of the radio's own: MDK doesn't have it yet.
+      conversations.changeMessage(accountIdHex, groupIdHex, messageIdHex, { timeline: { sourceMessageIdHex: null } });
+      mark(accountIdHex, groupIdHex, {
+        messageIdHex,
+        outgoing: false,
+        sentAtMs: (message?.timeline.timelineAt ?? 0) * 1000,
+        confirmation: null,
+      });
+      return messageIdHex;
     },
   };
 
@@ -173,13 +301,23 @@ export function createFakeRadio(subscriptions: FakeSubscriptionState, phone: Fak
         onExpectedPreset: meshcore.length,
         heard: paired
           ? [...heard.entries()]
-              .filter(([contact, at]) => others.includes(contact) && at + HEARD_RECENTLY_MS > now)
+              .filter(([contact, at]) => contact !== accountIdHex && at + HEARD_RECENTLY_MS > now)
               .sort(([, a], [, b]) => b - a)
               .map(([accountIdHex, atMs]) => ({ accountIdHex, atMs }))
           : [],
       };
     },
-    follow: (subId: string) => open.add(subId),
+    follow: (subId: string, accountIdHex: string) => open.set(subId, accountIdHex),
+    internet: () => internet,
+    sentOffline,
+    reach(accountIdHex: string, groupIdHex: string): ChatReachView {
+      const reach = reachOf(accountIdHex, groupIdHex);
+      const chats = asked.get(accountIdHex) ?? new Map<string, Reach>();
+      chats.set(groupIdHex, reach.reach);
+      asked.set(accountIdHex, chats);
+      return reach;
+    },
+    travelled: (accountIdHex: string, groupIdHex: string) => travelled.get(key(accountIdHex, groupIdHex)) ?? [],
   };
 }
 
@@ -208,15 +346,16 @@ export const radio = ((context: FakeContext) => {
       return inScope<RadioContactsView>(scopeId, false, (accountIdHex) => ok(fake.contacts(accountIdHex)));
     },
     async chatReach(scopeId: string, groupIdHex: string) {
-      return inChat<ChatReachView>(scopeId, groupIdHex, false, () => ok({ reach: "internet", radioIssue: null }));
+      return inChat<ChatReachView>(scopeId, groupIdHex, false, (accountIdHex, group) => ok(fake.reach(accountIdHex, group)));
     },
     async radioMessages(scopeId: string, groupIdHex: string) {
-      return inChat<MessageRadio[]>(scopeId, groupIdHex, false, () => ok([]));
+      return inChat<MessageRadio[]>(scopeId, groupIdHex, false, (accountIdHex, group) => ok(fake.travelled(accountIdHex, group)));
     },
     async openRadioChanges(scopeId: string, channel: ChannelId) {
       const snapshot: RadioChange = { kind: "radio" };
       const opened = subscriptions.openSubscription(scopeId, channel, snapshot, CHANGES_IN_FLIGHT);
-      if (opened.status === "ok") fake.follow(opened.data.subId);
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (opened.status === "ok" && accountIdHex !== undefined) fake.follow(opened.data.subId, accountIdHex);
       return opened;
     },
   };

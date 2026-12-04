@@ -395,7 +395,10 @@ export const media_write = ((context: FakeContext) => {
         conversations.changeMessage(accountIdHex, groupIdHex, messageIdHex, { timeline: { media } });
         conversations.setDraft(accountIdHex, groupIdHex, null);
         sends.set(key, messageIdHex);
-        setTimeout(() => conversations.publish(accountIdHex, groupIdHex, messageIdHex), 0);
+        const publish = () => conversations.publish(accountIdHex, groupIdHex, messageIdHex);
+        // Without a relay it waits for one: media never goes by radio.
+        if (context.radio.internet()) setTimeout(publish, 0);
+        else context.radio.sentOffline(accountIdHex, groupIdHex, messageIdHex, publish);
         return ok({ clientToken, messageIdHex });
       });
     },

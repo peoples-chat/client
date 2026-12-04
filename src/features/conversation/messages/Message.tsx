@@ -4,7 +4,8 @@
 // (replyPreview: no quote of somebody blocked). Drawn as m-chat and m-group-chat.
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
-import type { TimelineMessageRecord } from "../../../backend/backend";
+import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
+import { waitingKey } from "../../radio/rules";
 import { useT } from "../../../i18n";
 import { classes, Icon, paletteIndex, Sheet } from "../../../ui";
 import type { TimelineRow } from "../timeline/Timeline";
@@ -60,6 +61,8 @@ export interface MessageProps extends TimelineRow {
   parts?: MessageParts;
   /** The messages of the window. Without it, the quote of a poll that cannot be displayed says its question. */
   loaded?: LoadedMessage;
+  /** No relay can be reached: a message of the user's that waits for one says so (m-chat-radio, #1032). */
+  offline?: boolean;
 }
 
 export function Message(props: MessageProps) {
@@ -119,6 +122,7 @@ function Bubble({
   actions,
   parts,
   loaded,
+  offline = false,
 }: MessageProps & { kind: BubbleKind }) {
   const t = useT();
   const { timeline: row } = message;
@@ -127,6 +131,10 @@ function Bubble({
   const state = deliveryState(row, ownAccountIdHex);
   const agent = useMemo(() => (kind === "agentActivity" ? agentEvent(row, t) : null), [kind, row, t]);
   if (kind === "agentActivity" && !agent && !row.deleted) return null;
+  // It travelled by radio (#1032); one of the user's that went neither way waits for a relay.
+  const radio = message.radio ?? null;
+  const waits = mine && state === "sending" && offline && radio === null && !row.deleted;
+  if (waits && row.media.length > 0) return <WaitingMedia row={row} />;
 
   const name = nameOf(row.sender, identities, t);
   // As TimelineStore.replyPreview: a reply to somebody blocked stays, without their words.
@@ -135,12 +143,22 @@ function Bubble({
   const reactions = row.deleted ? null : message.references.reactions;
   const failed = state === "failed" && !row.deleted;
   const onFailed = failed ? actions.showFailed : undefined;
-  const footer = showsFooter(row, state, cluster);
+  // What came by radio says so below every bubble (m-chat-radio).
+  const footer = showsFooter(row, state, cluster) || radio !== null;
   // The notice takes the place of the time, but not of what else is said there.
   const saysTime = footer && (!onFailed || row.edit !== null || row.hasReports);
   const emoji = standaloneEmoji(kind, row, quote !== null, markdown);
   const footerView = (
-    <Footer row={row} state={state} mine={mine} mark={!row.deleted && !onFailed} actions={actions} visible={saysTime} />
+    <Footer
+      row={row}
+      state={state}
+      mine={mine}
+      mark={!row.deleted && !onFailed}
+      actions={actions}
+      visible={saysTime}
+      radio={radio}
+      waits={waits}
+    />
   );
   return (
     <div
@@ -157,7 +175,14 @@ function Bubble({
           {footerView}
         </div>
       ) : (
-        <div className="message-bubble" data-testid="bubble">
+        <div
+          className={classes(
+            "message-bubble",
+            mine && radio !== null && "message-bubble-radio",
+            waits && "message-bubble-waiting",
+          )}
+          data-testid="bubble"
+        >
           {!mine && group && cluster.startsCluster && <Sender row={row} name={name} actions={actions} />}
           {quote && (
             <button
@@ -188,6 +213,25 @@ function Bubble({
           {t("messages.failed-options")}
         </button>
       )}
+      {mine && state === "sending" && radio?.confirmation === "timedOut" && (
+        <p className="message-radio-note" data-testid="radio-timed-out">
+          {t("radio.timed-out")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A photo, a video, a voice message or a file of the user's that waits for a relay: media never goes by radio. */
+function WaitingMedia({ row }: { row: TimelineMessageRecord }) {
+  const t = useT();
+  const said = t(waitingKey(row.media));
+  return (
+    <div className="message message-own" role="group" aria-label={t("messages.message-from-you")} data-testid="message" data-state="sending">
+      <div className="message-waiting" data-testid="message-waiting">
+        <Icon name="clock" size={16} />
+        <span>{said}</span>
+      </div>
     </div>
   );
 }
@@ -342,6 +386,8 @@ function Footer({
   mark,
   visible,
   actions,
+  radio,
+  waits,
 }: {
   row: TimelineMessageRecord;
   state: DeliveryState;
@@ -349,13 +395,32 @@ function Footer({
   mark: boolean;
   visible: boolean;
   actions: MessageActions;
+  radio: MessageRadio | null;
+  waits: boolean;
 }) {
   const t = useT();
   const locale = useDisplayLocale();
   const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(row.timelineAt * 1000);
   const { showEdits } = actions;
+  // Until its relay copy goes, a message sent by radio has the radio's tick: "confirmed by the other radio" and no more.
+  const byRadio = state === "sending" && radio?.outgoing ? radio.confirmation : null;
+  const markIcon = byRadio === "confirmed" ? "tick" : state === "received" ? null : marks[state];
+  const markLabel =
+    byRadio === "confirmed"
+      ? t("radio.confirmed")
+      : byRadio === "awaiting"
+        ? t("radio.awaiting")
+        : waits
+          ? t("radio.waits-text")
+          : t(`messages.${state === "received" ? "sent" : state}`);
   return (
-    <div className={visible ? "message-meta" : "ui-visually-hidden"} data-testid="message-meta">
+    <div className={classes(visible ? "message-meta" : "ui-visually-hidden", radio && "message-meta-radio")} data-testid="message-meta">
+      {radio && (
+        <span className="message-radio" data-testid="message-radio">
+          <Icon name="radio" size={12} stroke={2.4} />
+          {t("radio.meta")}
+        </span>
+      )}
       {row.hasReports && <Icon name="flag" size={13} label={t("messages.reported")} />}
       {row.edit && !row.deleted && (
         <>
@@ -370,9 +435,9 @@ function Footer({
         </>
       )}
       <span>{time}</span>
-      {mine && mark && state !== "received" && (
-        <span className={`message-mark-${state}`} data-testid="delivery">
-          <Icon name={marks[state]} size={15} stroke={2.3} label={t(`messages.${state}`)} />
+      {mine && mark && markIcon && (
+        <span className={byRadio === "confirmed" ? "message-mark-radio" : `message-mark-${state}`} data-testid="delivery">
+          <Icon name={markIcon} size={15} stroke={2.3} label={markLabel} />
         </span>
       )}
     </div>

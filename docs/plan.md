@@ -219,7 +219,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #1029; priority 29
 - [x] **#1031** Radio: pair a radio over USB, and the Radio settings page
   <br>frontend, M; needs #1030; priority 30
-- [ ] **#1032** Radio: chat list and chat on radio
+- [x] **#1032** Radio: chat list and chat on radio
   <br>frontend, M; needs #1031; priority 31
 - [ ] **#1033** Radio: lab run on real radios
   <br>rust-core, M; needs #1032; priority 32
