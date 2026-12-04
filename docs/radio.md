@@ -88,8 +88,8 @@ are laid over MDK's rows by id.
   chat's disappearing timer from the sender's time.
 
 The packet, the store and the inbox are P14 ([below](#packets-the-radio-store-and-the-inbox-1027)); the records in the
-chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending and confirmation P16; the merge into the
-window and the chat list P17.
+chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending and confirmation P16
+([below](#reach-path-and-confirmation-1029)); the merge into the window and the chat list P17.
 
 ## The transport (#1026)
 
@@ -291,3 +291,94 @@ entry the radio held already, a full radio, the events that read the records aga
 over MDK and a relay with fake MeshCore radios over TCP: the records travel both ways by the epoch alone, each radio holds
 the other's, and a packet sealed with one record's key opens with the key the other took; a new radio; Carol added to the
 direct chat by Bob's other app; and the switch off and on.
+
+## Reach, path and confirmation (#1029)
+
+`src-tauri/src/radio/{reach,airtime,path,scope,view}.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
+receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
+`core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
+[the design carried over](#the-design-carried-over), unchanged.
+
+**Reach**, per chat, is `internet`, `radio` or `unreachable`:
+
+| When | Reach | `radioIssue` |
+| --- | --- | --- |
+| A relay of the account is connected, or dropped less than 10 seconds ago (`DOWN_AFTER`), or MDK has reported none yet | `internet` | none |
+| Otherwise, a chat that isn't direct (radio keys are for the two people of a direct chat) | `unreachable` | none |
+| Otherwise, this device's radio is connected and MeshCore, the contact's record in the chat names a radio on the same mesh and preset (frequency, bandwidth, spreading factor, coding rate), and the hour's airtime has room for the shortest message | `radio` | none |
+| … no radio, or its link is down | `unreachable` | `noRadio` |
+| … no record of the contact's in the chat | `unreachable` | `noContactRadio` |
+| … another mesh, another preset | `unreachable` | `otherMesh`, `otherPreset` |
+| … the hour's airtime is used | `unreachable` | `airtimeUsed` |
+
+- **The relays** come from MDK's relay liveness (`subscribe_relay_liveness`, as `src-tauri/src/network/` shows them): a
+  relay counts as connected only when MDK says `connected`. A relay that keeps failing doesn't restart the 10 seconds,
+  and one that connects brings the internet back at once. The system's online flag plays no part.
+- **Nothing is sent to find out** whether the contact's radio is in range, as in the earlier client: a radio that is off
+  shows only as messages that time out.
+- **The account's relays, not the chat's.** MDK reports the liveness of the account's relays only; the earlier client
+  followed a chat's own relays where the account had them, and else all of the account's, which is what MDK allows here.
+
+**The route** of a send, after MDK has taken it (`send_text_with_client_token`, and `send_message_draft_with_client_token`
+for a draft without a reply or attachments): the internet while a relay is reachable; else radio, when the chat is
+reachable by radio; else it waits, and MDK publishes it once a relay is back. A message never goes by radio while a relay
+is reachable. By radio:
+
+- The text must fit (96 bytes) and MDK's id must be the one a packet rebuilds: the account, MDK's time (a second between
+  just before and just after the submit) and the text, without tags. A reply, or a text with mentions, waits.
+- A new key first, if the chat's members changed, and the contact's radio into the radio's contacts (#1028); then the
+  hour's airtime; then the counter, stored as used before the packet goes; then the radio.
+- What the radio can't take (it fails, the key isn't in the chat's state yet) waits for the internet. The command answers
+  as soon as MDK has the message: the radio's part runs on, and a `message` change tells what came of it.
+
+**Airtime.** Every packet's size and time on air (LoRa's formula, MeshCore's framing, `airtime.rs`) goes into a log in
+the radio store, kept two days. At most 36 seconds in any hour (`HOURLY_AIRTIME`), retries included; the app sends
+nothing that would go over it. `radioState` shows the hour's use, the cap, when the oldest of it comes free, and the log.
+
+**Confirmation.** A packet that went is kept in the radio store with the radio's confirmation code, and is `awaiting`.
+
+| What happens | It is |
+| --- | --- |
+| The other radio confirms the first try or the retry, also after it timed out | `confirmed` |
+| No confirmation within the radio's estimate and a second (`CONFIRM_MARGIN`), and the chat is still direct and reachable by radio, no relay is, and the airtime allows | sent once more, as it was, with its own code (`retry` in the log) |
+| No confirmation after the retry, or no retry allowed | `timedOut` |
+| The app closed while awaiting | on start, overdue ones are `timedOut`; the others are awaited, without a retry |
+
+A tick means only "confirmed by the other radio". The relay copy goes as for any message, whatever came of the radio.
+A confirmation that comes before `send_text` returns is kept for it (16 at most).
+
+**Receiving.** The radio's text messages go through the inbox (#1027). The sending radio's chat is tried first when its
+contact has exactly one direct chat; a packet that doesn't open makes the records be read again once. What passes is kept
+in the radio store until its relay copy comes; one whose copy came meanwhile loses its text at once. The timeline shows
+them in #1030.
+
+**The interface:**
+
+| Command | Answers |
+| --- | --- |
+| `radioState(scopeId)` | The radio (mesh, name, key, connected, frequency in kHz, bandwidth in Hz, spreading factor, coding rate) or none, the hour's airtime (`usedMs`, `capMs`, `left`, `freesAtMs`), and the transmissions of the last two days (`atMs`, `bytes`, `airtimeMs`, `reason`: `message` or `retry`) |
+| `chatReach(scopeId, groupIdHex)` | `reach` and `radioIssue`; from then on a change is a `reach` change |
+| `radioMessages(scopeId, groupIdHex)` | The radio fields of the chat's messages that travelled by radio: `messageIdHex`, `outgoing`, `sentAtMs`, and for a sent one its `confirmation`: `awaiting`, `confirmed` or `timedOut` |
+| `openRadioChanges(scopeId, channel)` | A subscription of the scope, as the app's others ([subscriptions.md](subscriptions.md)): `{kind: "radio"}` first and whenever the radio, its link or the hour's airtime changes; `{kind: "reach", groupIdHex, reach}`; `{kind: "message", groupIdHex, messageIdHex}`. 16 may be on their way unanswered; one missed becomes `radio` |
+
+The account's radio path opens on the first of these commands and ends with the account's scope, so it changes nothing at
+the app's start; until pairing (#1031) attaches a radio, nothing goes by radio. When MDK's runtime stops (a phone
+suspends the app), its relay reports end: the scope lets go of the path and all it held of that runtime, and the next
+command opens a new one, without the radio, which pairing attaches again. The fake back end has no radio: every
+chat is `internet`.
+
+**Left out, from the earlier client:** the switch that sent everything by radio, for testing before the app chose the
+way by itself; sending by radio a message that waited, once radio becomes reachable (MDK keeps such a message and
+publishes it when a relay is back); and when a contact's radio was last heard, which the screens of #1031 and #1032 will
+need.
+
+**Tests** (no hardware): `radio::reach` (the relays, the radio's reach, every row of the route), `radio::airtime` (the
+formula and the cap), `radio::store` (confirmation, retry, time-out, restart, the log and the hour), `radio::path` over a
+chat state in memory and mock radios (reach by internet, radio and why not; the route; a retry that gets through; a
+message that times out after one retry and nothing more; no retry without airtime, once a relay is back, or without a
+radio; after a restart; a duplicate refused), `radio::view` (the wire), `commands::radio` over a runtime and a relay (the
+commands, a scope that ended, the `reach` change when the relay goes), and `src-tauri/tests/radio_sending.rs` over MDK, a
+relay and fake MeshCore radios: MDK's liveness makes the chat reachable by radio, a text MDK takes offline goes by radio,
+Bob's app keeps it under MDK's id, his radio confirms it, a mention waits, and the relay copy has the same id; and without
+a radio a text waits.

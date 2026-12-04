@@ -21,15 +21,22 @@
 //! folder; the [`RadioInbox`] decides which packets to accept. The keys travel in each member's [`RadioRecord`] in the
 //! direct chat's state, which [`RadioRecords`] writes and reads.
 
+pub mod airtime;
+#[cfg(test)]
+mod fake_state;
 pub mod format;
 mod inbox;
 mod keys;
 mod meshcore;
 mod mock;
+mod path;
 mod ports;
+mod reach;
 mod record;
 mod records;
+pub(crate) mod scope;
 mod store;
+pub mod view;
 
 use std::time::Duration;
 
@@ -43,9 +50,14 @@ pub use self::inbox::{
 pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_hex};
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
+pub use self::path::{
+    CONFIRM_MARGIN, ChatReach, KnownMessage, RADIO_RETRIES, REACH_REFRESH, RadioPath, RadioUpdate,
+    SendPath, follow_relays,
+};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
 pub use self::ports::{Port, RadioPorts};
+pub use self::reach::{DOWN_AFTER, RadioIssue, Reach, Reachability, Route, radio_reach, route};
 pub use self::record::{
     MeshAddress, RADIO_COMPONENT_ID, RADIO_RECORD_VERSION, RadioRecord, RecordedRadio,
     decode_component, encode_component, radio_component_id,
@@ -55,8 +67,9 @@ pub use self::records::{
     chat_to_sync, follow,
 };
 pub use self::store::{
-    AccountSecret, ContactKey, ContactRadio, LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey,
-    OwnRecord, RadioMessage, RadioStore, STORE_FILE, SendingKey, StoreError, account_secret,
+    AIRTIME_WINDOW_MS, AccountSecret, ContactKey, ContactRadio, KEEP_TRANSMISSIONS_MS,
+    LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey, OwnRecord, RadioMessage, RadioStore,
+    STORE_FILE, SendingKey, StoreError, Transmission, TransmissionReason, account_secret,
 };
 
 /// How many events a listener may fall behind before it misses some.

@@ -45,7 +45,132 @@ fn received(id: &str, text: Option<&str>) -> RadioMessage {
         deleted: false,
         expires_at: None,
         expired: false,
+        ack: None,
+        retry_acks: Vec::new(),
+        confirmed: false,
+        confirm_by: None,
+        timed_out: false,
     }
+}
+
+/// A message sent by radio with the confirmation code `ack`.
+fn sent(id: &str, ack: &str, confirm_by: u64) -> RadioMessage {
+    RadioMessage::sent(
+        "chat",
+        id,
+        ACCOUNT,
+        1_795_300_000_000,
+        (1, 0),
+        ack.to_owned(),
+        confirm_by,
+        1_795_300_000_100,
+    )
+}
+
+#[test]
+fn a_retry_or_a_late_confirmation_still_confirms() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let first = sent("m1", "0001", 1_000);
+    assert!(first.awaits_confirmation() && first.text.is_none());
+    store.add_message(first).unwrap();
+    assert!(store.retried("m1", "0002".to_owned(), 2_000).unwrap());
+    let retried = store.message("m1").unwrap();
+    assert_eq!(retried.retry_acks, vec!["0002".to_owned()]);
+    assert_eq!(retried.confirm_by, Some(2_000));
+    // The retry's code confirms it.
+    assert!(store.confirm("0002").unwrap().unwrap().confirmed);
+    assert_eq!(store.message("m1").unwrap().confirm_by, None);
+    // Nothing more happens to a confirmed message.
+    assert!(!store.retried("m1", "0003".to_owned(), 3_000).unwrap());
+    assert_eq!(store.time_out("m1").unwrap(), None);
+    assert_eq!(store.confirm("0002").unwrap(), None);
+
+    // A message that timed out stays so across a restart, and its confirmation still counts when it comes late.
+    store.add_message(sent("m2", "0004", 1_000)).unwrap();
+    let timed_out = store.time_out("m2").unwrap().unwrap();
+    assert!(timed_out.timed_out && !timed_out.confirmed);
+    assert_eq!(store.time_out("m2").unwrap(), None);
+    assert!(!store.retried("m2", "0005".to_owned(), 3_000).unwrap());
+    let reopened = open(folder.path());
+    assert!(reopened.message("m2").unwrap().timed_out);
+    let late = reopened.confirm("0004").unwrap().unwrap();
+    assert!(late.confirmed && late.timed_out);
+
+    // A received message has no code, and unknown messages change nothing.
+    reopened.add_message(received("m3", Some("hi"))).unwrap();
+    assert_eq!(reopened.time_out("m3").unwrap(), None);
+    assert!(!reopened.retried("m9", "0006".to_owned(), 3_000).unwrap());
+    assert_eq!(reopened.time_out("m9").unwrap(), None);
+    assert_eq!(reopened.confirm("ffff").unwrap(), None);
+}
+
+#[test]
+fn after_a_restart_overdue_confirmations_time_out() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    store.add_message(sent("overdue", "0001", 1_000)).unwrap();
+    store.add_message(sent("awaited", "0002", 5_000)).unwrap();
+    store.add_message(sent("confirmed", "0004", 1_000)).unwrap();
+    store.confirm("0004").unwrap();
+    store.add_message(received("received", Some("hi"))).unwrap();
+
+    let awaited = store.after_restart(2_000).unwrap();
+    assert_eq!(
+        awaited.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        ["awaited"]
+    );
+    let reopened = open(folder.path());
+    let timed_out = |id: &str| reopened.message(id).unwrap().timed_out;
+    assert!(timed_out("overdue"));
+    assert!(!timed_out("awaited") && !timed_out("confirmed") && !timed_out("received"));
+}
+
+#[test]
+fn logs_transmissions_and_counts_the_last_hour_of_airtime() {
+    const HOUR: u64 = AIRTIME_WINDOW_MS;
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    let sent = |at: u64, airtime_ms: u64, reason: TransmissionReason| Transmission {
+        at,
+        bytes: 70,
+        airtime_ms,
+        reason,
+    };
+    assert_eq!(store.airtime_used(HOUR), (0, None));
+    store
+        .log_transmission(sent(HOUR, 700, TransmissionReason::Message), HOUR)
+        .unwrap();
+    store
+        .log_transmission(
+            sent(HOUR + 1_000, 1_600, TransmissionReason::Retry),
+            HOUR + 1_000,
+        )
+        .unwrap();
+    assert_eq!(store.airtime_used(HOUR + 2_000), (2_300, Some(2 * HOUR)));
+    // An hour on, the first drops out of the count, and frees its airtime.
+    assert_eq!(
+        store.airtime_used(2 * HOUR),
+        (1_600, Some(2 * HOUR + 1_000))
+    );
+    assert_eq!(store.airtime_used(2 * HOUR + 1_000), (0, None));
+
+    // The log stays across a restart, sealed with the rest, for two days.
+    let bytes = std::fs::read(store.path()).unwrap();
+    assert!(!bytes.windows(5).any(|window| window == b"retry"));
+    let reopened = open(folder.path());
+    assert_eq!(reopened.transmissions_since(0).len(), 2);
+    assert_eq!(
+        reopened.transmissions_since(HOUR + 1),
+        vec![sent(HOUR + 1_000, 1_600, TransmissionReason::Retry)]
+    );
+    reopened
+        .log_transmission(sent(50 * HOUR, 700, TransmissionReason::Message), 50 * HOUR)
+        .unwrap();
+    assert_eq!(
+        reopened.transmissions_since(0),
+        vec![sent(50 * HOUR, 700, TransmissionReason::Message)]
+    );
 }
 
 #[test]

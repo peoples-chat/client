@@ -19,6 +19,7 @@ use crate::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
     },
     plugins::notify::LocalNotifications,
+    radio,
     runtime::{AppRuntime, OpenRuntime, RuntimeLease},
     scope::{AccountScope, SessionState},
     subscriptions::OpenError,
@@ -42,13 +43,21 @@ pub async fn send_text_with_client_token(
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
+    let radio_text = tags.is_empty().then(|| text.clone());
+    let before = radio::scope::now_seconds();
     // MDK finishes what it admitted also when the page that asked for it is gone.
     let sent = scope.sends().admitted(&group_id_hex, || {
         lease
             .runtime
             .submit_tagged_text(account, &group, text, tags, client_token)
     });
-    Ok(sent.await?.into())
+    let accepted = sent.await?;
+    if let Some(text) = radio_text {
+        let sent_between = before..=radio::scope::now_seconds();
+        let group = hex::encode(group.as_slice());
+        radio::scope::after_submit(&scope, &group, &accepted.message_id_hex, text, sent_between);
+    }
+    Ok(accepted.into())
 }
 
 /// The same for an answer to a message. MDK makes its `e` and `q` tags and refuses them in `tags`.
@@ -121,12 +130,34 @@ pub async fn send_message_draft_with_client_token(
     let group_id_hex = revision.group_id_hex().to_owned();
     let group = group_id_from_hex(&group_id_hex)?;
     let account = &scope.account().account_ref;
+    // Text alone, without a reply, can go by radio too; the radio checks that MDK's id is the one a packet rebuilds.
+    let radio_text = scope
+        .radio()
+        .current()
+        .and_then(|_| {
+            lease
+                .app
+                .selected_message_draft(account, &hex::encode(group.as_slice()))
+                .ok()
+        })
+        .and_then(|selected| selected.draft)
+        .filter(|draft| {
+            draft.reply_to_message_id_hex.is_none() && draft.media_attachments.is_empty()
+        })
+        .map(|draft| draft.content);
+    let before = radio::scope::now_seconds();
     let sent = scope.sends().admitted(&group_id_hex, || {
         lease
             .runtime
             .submit_message_draft(account, &group, revision, Vec::new(), client_token)
     });
-    Ok(sent.await?.into())
+    let accepted = sent.await?;
+    if let Some(text) = radio_text {
+        let sent_between = before..=radio::scope::now_seconds();
+        let group = hex::encode(group.as_slice());
+        radio::scope::after_submit(&scope, &group, &accepted.message_id_hex, text, sent_between);
+    }
+    Ok(accepted.into())
 }
 
 /// How far a send got, also after a restart. None when this device knows no send with the token.

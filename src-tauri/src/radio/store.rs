@@ -160,6 +160,21 @@ pub struct RadioMessage {
     /// Its time was up, and its text is gone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub expired: bool,
+    /// Sent: the code the other radio's confirmation of the first try carries, in hex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ack: Option<String>,
+    /// Sent: the codes of the retries' confirmations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retry_acks: Vec<String>,
+    /// Sent: the other radio confirmed it, the first try or a retry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+    /// Sent, and its confirmation awaited: when it is due, in milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm_by: Option<u64>,
+    /// Sent: no confirmation came in time, after the retry. One that comes later still confirms it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub timed_out: bool,
 }
 
 impl RadioMessage {
@@ -178,7 +193,52 @@ impl RadioMessage {
             deleted: false,
             expires_at: None,
             expired: false,
+            ack: None,
+            retry_acks: Vec::new(),
+            confirmed: false,
+            confirm_by: None,
+            timed_out: false,
         }
+    }
+
+    /// A text this device sent by radio, sealed with key `number` and `counter`: MDK has its text, so the store keeps
+    /// none. Its confirmation carries `ack`, and is due by `confirm_by`.
+    #[allow(clippy::too_many_arguments)] // each is a field of the message
+    pub fn sent(
+        chat_id: &str,
+        id: &str,
+        sender: &str,
+        sent_at_ms: u64,
+        sending: (u64, u64),
+        ack: String,
+        confirm_by: u64,
+        now_ms: u64,
+    ) -> Self {
+        let (number, counter) = sending;
+        Self {
+            chat_id: chat_id.to_owned(),
+            id: id.to_owned(),
+            outgoing: true,
+            sender: sender.to_owned(),
+            text: None,
+            sent_at: sent_at_ms,
+            key_number: Some(number),
+            counter: Some(counter),
+            kept_at: now_ms,
+            deleted: false,
+            expires_at: None,
+            expired: false,
+            ack: Some(ack),
+            retry_acks: Vec::new(),
+            confirmed: false,
+            confirm_by: Some(confirm_by),
+            timed_out: false,
+        }
+    }
+
+    /// Whether this device sent it by radio, and still awaits its confirmation.
+    pub fn awaits_confirmation(&self) -> bool {
+        self.outgoing && !self.confirmed && !self.timed_out
     }
 
     /// Whether the store still keeps the message's text.
@@ -228,6 +288,33 @@ pub struct LoadedContact {
 
 /// A chat's members, each with how many devices it has there, sorted.
 pub type Members = Vec<(String, u32)>;
+
+/// A transmission the app caused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Transmission {
+    /// Milliseconds since the Unix epoch.
+    pub at: u64,
+    /// The packet's size on air, in bytes.
+    pub bytes: usize,
+    /// Its time on air, in milliseconds.
+    pub airtime_ms: u64,
+    pub reason: TransmissionReason,
+}
+
+/// Why the app sent something on air.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum TransmissionReason {
+    /// A message the user sent.
+    Message,
+    /// The same message once more, because no confirmation came.
+    Retry,
+}
+
+/// How long the transmission log keeps an entry: long enough for a 24-hour idle run.
+pub const KEEP_TRANSMISSIONS_MS: u64 = 48 * 60 * 60 * 1000;
+/// The window the airtime cap counts over.
+pub const AIRTIME_WINDOW_MS: u64 = 60 * 60 * 1000;
 
 /// This device's current key for one chat and mesh, as stored. No `Debug`, and wiped when dropped.
 #[derive(Clone, Serialize, Deserialize)]
@@ -347,6 +434,9 @@ struct Data {
     /// Oldest first.
     #[serde(default)]
     messages: Vec<RadioMessage>,
+    /// What the app sent on air in the last [`KEEP_TRANSMISSIONS_MS`], oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    transmissions: Vec<Transmission>,
 }
 
 /// The radio store of one account. See the module's documentation.
@@ -1018,6 +1108,124 @@ impl RadioStore {
             .filter(|message| !message.expired)
             .filter_map(|message| message.expires_at)
             .min()
+    }
+
+    /// Marks the sent message whose confirmation carries `ack` as confirmed, and returns it: the code of its first try or
+    /// of a retry, also after it timed out. Nothing for a code that isn't known, or a message confirmed already.
+    pub fn confirm(&self, ack: &str) -> std::io::Result<Option<RadioMessage>> {
+        let mut data = self.lock();
+        let Some(message) = data.messages.iter_mut().rev().find(|message| {
+            message.outgoing
+                && !message.confirmed
+                && (message.ack.as_deref() == Some(ack)
+                    || message.retry_acks.iter().any(|code| code == ack))
+        }) else {
+            return Ok(None);
+        };
+        message.confirmed = true;
+        message.confirm_by = None;
+        let confirmed = message.clone();
+        self.save(&data)?;
+        Ok(Some(confirmed))
+    }
+
+    /// Notes a retry of the sent message `id`: its confirmation carries `ack`, and is due by `confirm_by`. Returns false,
+    /// and notes nothing, for a message that is confirmed or timed out already, or unknown.
+    pub fn retried(&self, id: &str, ack: String, confirm_by: u64) -> std::io::Result<bool> {
+        let mut data = self.lock();
+        let Some(message) = data
+            .messages
+            .iter_mut()
+            .find(|message| message.id == id && message.awaits_confirmation())
+        else {
+            return Ok(false);
+        };
+        message.retry_acks.push(ack);
+        message.confirm_by = Some(confirm_by);
+        self.save(&data)?;
+        Ok(true)
+    }
+
+    /// Marks the sent message `id` as timed out, and returns it. Nothing for a message that is confirmed or timed out
+    /// already, or unknown.
+    pub fn time_out(&self, id: &str) -> std::io::Result<Option<RadioMessage>> {
+        let mut data = self.lock();
+        let Some(message) = data
+            .messages
+            .iter_mut()
+            .find(|message| message.id == id && message.awaits_confirmation())
+        else {
+            return Ok(None);
+        };
+        message.timed_out = true;
+        message.confirm_by = None;
+        let timed_out = message.clone();
+        self.save(&data)?;
+        Ok(Some(timed_out))
+    }
+
+    /// After a start: marks the sent messages whose confirmation was due by `now_ms` as timed out, and returns those still
+    /// awaited. Retries don't outlive the app.
+    pub fn after_restart(&self, now_ms: u64) -> std::io::Result<Vec<RadioMessage>> {
+        let mut data = self.lock();
+        let mut changed = false;
+        let mut awaited = Vec::new();
+        for message in data
+            .messages
+            .iter_mut()
+            .filter(|message| message.awaits_confirmation())
+        {
+            match message.confirm_by {
+                Some(due) if due > now_ms => awaited.push(message.clone()),
+                _ => {
+                    message.timed_out = true;
+                    message.confirm_by = None;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.save(&data)?;
+        }
+        Ok(awaited)
+    }
+
+    /// Logs a transmission the app caused at `now_ms`, and forgets those older than [`KEEP_TRANSMISSIONS_MS`].
+    pub fn log_transmission(&self, transmission: Transmission, now_ms: u64) -> std::io::Result<()> {
+        let mut data = self.lock();
+        data.transmissions
+            .retain(|known| known.at.saturating_add(KEEP_TRANSMISSIONS_MS) > now_ms);
+        data.transmissions.push(transmission);
+        self.save(&data)
+    }
+
+    /// The transmissions the app caused since `since_ms`, oldest first.
+    pub fn transmissions_since(&self, since_ms: u64) -> Vec<Transmission> {
+        self.lock()
+            .transmissions
+            .iter()
+            .filter(|transmission| transmission.at >= since_ms)
+            .cloned()
+            .collect()
+    }
+
+    /// The airtime the app used in the hour before `now_ms`, in milliseconds, and when the oldest of it drops out of the
+    /// hour.
+    pub fn airtime_used(&self, now_ms: u64) -> (u64, Option<u64>) {
+        let data = self.lock();
+        let in_hour: Vec<&Transmission> = data
+            .transmissions
+            .iter()
+            .filter(|transmission| transmission.at.saturating_add(AIRTIME_WINDOW_MS) > now_ms)
+            .collect();
+        let used = in_hour
+            .iter()
+            .map(|transmission| transmission.airtime_ms)
+            .sum();
+        let frees_at = in_hour
+            .first()
+            .map(|transmission| transmission.at.saturating_add(AIRTIME_WINDOW_MS));
+        (used, frees_at)
     }
 
     /// Forgets everything, and removes the files.

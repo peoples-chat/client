@@ -29,6 +29,7 @@ import { onboarding } from "./onboarding";
 import { people } from "./people";
 import { phone } from "./phone";
 import { polls } from "./polls";
+import { radio } from "./radio";
 import { safety } from "./safety";
 import { search } from "./search";
 import { share } from "./share";
@@ -65,6 +66,7 @@ const areas = {
   people,
   phone,
   polls,
+  radio,
   safety,
   search,
   share,

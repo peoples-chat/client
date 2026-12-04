@@ -14,6 +14,7 @@ use crate::{
     ipc::redact,
     media::read::ScopeAttachments,
     messages::{DraftRevisions, SendOrder},
+    radio::scope::RadioSlot,
     stickers::pictures::HeldPictures,
     subscriptions::{ScopeId, SubscriptionRegistry},
 };
@@ -52,6 +53,8 @@ pub struct AccountScope {
     pictures: HeldPictures,
     emoji_installs: EmojiInstalls,
     attachments: ScopeAttachments,
+    /// The account's radio path, once something asked for it. See commands/radio.rs.
+    radio: RadioSlot,
     owned: Mutex<Owned>,
 }
 redact!(AccountScope);
@@ -67,8 +70,14 @@ impl AccountScope {
             pictures: HeldPictures::default(),
             emoji_installs: EmojiInstalls::default(),
             attachments: ScopeAttachments::default(),
+            radio: RadioSlot::default(),
             owned: Mutex::default(),
         }
+    }
+
+    /// The account's radio path: opened by commands/radio.rs, and ended with the scope.
+    pub(crate) fn radio(&self) -> &RadioSlot {
+        &self.radio
     }
 
     /// The pictures of stickers and emoji the account's front end was given.

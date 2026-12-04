@@ -213,7 +213,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #1026
 - [x] **#1028** Radio: radio records in the direct chat's state
   <br>rust-core, M; needs #1027
-- [ ] **#1029** Radio: reach, path choice, airtime and confirmation
+- [x] **#1029** Radio: reach, path choice, airtime and confirmation
   <br>rust-core, M; needs #1028; priority 28
 - [ ] **#1030** Radio: radio messages in the timeline
   <br>rust-core, M; needs #1029; priority 29

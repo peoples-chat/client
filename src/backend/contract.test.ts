@@ -98,6 +98,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     why: "#1019: each linking screen starts its own link by code and follows codeLinkChanged, so none reads the state first",
     names: ["codeLinkState"],
   },
+  {
+    why: "#1029 is the back end of the radio path; the Radio settings (#1031) and the chat and chat list on radio (#1032) show it",
+    names: ["radioState", "chatReach", "radioMessages", "openRadioChanges"],
+  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 

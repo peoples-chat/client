@@ -117,6 +117,16 @@ impl RadioRecords {
         &self.store
     }
 
+    /// The account's public key, in lowercase hex.
+    pub fn account(&self) -> &str {
+        self.state.account()
+    }
+
+    /// Whether MDK lists the chat `chat_id` among the account's direct chats. False while the list can't be read.
+    pub async fn is_direct(&self, chat_id: &str) -> bool {
+        self.direct_chats().await.contains(chat_id)
+    }
+
     /// Uses `radio` for the records from now on, in place of any radio before, and brings every direct chat's records up
     /// to date with it: a new radio, or new settings, give each a new record.
     pub async fn attach_radio(&self, radio: Arc<dyn Radio>) -> Result<RadioInfo, RadioError> {

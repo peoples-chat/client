@@ -63,6 +63,7 @@ pub mod onboarding;
 pub mod people;
 pub mod phone;
 pub mod polls;
+pub mod radio;
 pub mod safety;
 pub mod search;
 pub mod share;
@@ -118,6 +119,7 @@ areas! {
     people,
     phone,
     polls,
+    radio,
     safety,
     search,
     share,

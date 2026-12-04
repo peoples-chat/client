@@ -5,8 +5,7 @@
 //! The records over a chat state in memory that two or three accounts share, and radios that keep a contact list in
 //! memory. No MDK, no hardware: `tests/radio_records.rs` does the same over MDK and a relay.
 
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use marmot_account::AccountSummary;
 use marmot_app::RuntimeGroupEvent;
@@ -14,6 +13,7 @@ use tokio::sync::broadcast;
 use zeroize::Zeroizing;
 
 use super::*;
+use crate::radio::fake_state::{Chat, FakeState, SharedWorld, World};
 use crate::radio::{ContactKind, MOCK_SETTINGS, RadioEvent, RadioSettings, Sent, encode_component};
 
 const ADA: &str = "aaaa000000000000000000000000000000000000000000000000000000000000";
@@ -21,98 +21,6 @@ const BEA: &str = "bbbb000000000000000000000000000000000000000000000000000000000
 const CAI: &str = "cccc000000000000000000000000000000000000000000000000000000000000";
 const CHAT: &str = "c1c1";
 const OTHER_CHAT: &str = "c2c2";
-
-/// One chat's state as every member's MDK has it.
-#[derive(Default)]
-struct Chat {
-    members: Members,
-    /// A named group, not a direct chat.
-    group: bool,
-    components: BTreeMap<u16, Vec<u8>>,
-    /// A change waits for the relays.
-    pending: bool,
-}
-
-#[derive(Default)]
-struct World {
-    chats: BTreeMap<String, Chat>,
-}
-
-type SharedWorld = Arc<Mutex<World>>;
-
-/// One account's view of the shared state.
-struct FakeState {
-    account: String,
-    world: SharedWorld,
-    refuse_writes: AtomicBool,
-}
-
-impl FakeState {
-    fn world(&self) -> MutexGuard<'_, World> {
-        self.world.lock().unwrap()
-    }
-}
-
-#[async_trait]
-impl ChatState for FakeState {
-    fn account(&self) -> &str {
-        &self.account
-    }
-
-    async fn direct_chats(&self) -> Result<Vec<String>, ChatStateError> {
-        Ok(self
-            .world()
-            .chats
-            .iter()
-            .filter(|(_, chat)| {
-                !chat.group
-                    && chat.members.len() == 2
-                    && chat.members.iter().any(|(id, _)| *id == self.account)
-            })
-            .map(|(id, _)| id.clone())
-            .collect())
-    }
-
-    async fn members(&self, chat_id: &str) -> Result<Members, ChatStateError> {
-        let world = self.world();
-        let chat = world
-            .chats
-            .get(chat_id)
-            .ok_or_else(|| ChatStateError("no such chat".to_owned()))?;
-        if chat.pending {
-            return Err(ChatStateError("a change to the chat waits".to_owned()));
-        }
-        let mut members = chat.members.clone();
-        members.sort();
-        Ok(members)
-    }
-
-    async fn component(&self, chat_id: &str, id: u16) -> Result<Option<Vec<u8>>, ChatStateError> {
-        Ok(self
-            .world()
-            .chats
-            .get(chat_id)
-            .and_then(|chat| chat.components.get(&id).cloned()))
-    }
-
-    async fn set_component(
-        &self,
-        chat_id: &str,
-        id: u16,
-        data: Vec<u8>,
-    ) -> Result<(), ChatStateError> {
-        if self.refuse_writes.load(Ordering::SeqCst) {
-            return Err(ChatStateError("no relay".to_owned()));
-        }
-        let mut world = self.world();
-        let chat = world.chats.get_mut(chat_id).expect("the chat");
-        if chat.pending {
-            return Err(ChatStateError("a change to the chat waits".to_owned()));
-        }
-        chat.components.insert(id, data);
-        Ok(())
-    }
-}
 
 /// A radio that keeps a contact list, as a MeshCore companion radio does, and can be full.
 struct ListRadio {
@@ -234,11 +142,7 @@ impl Side {
             unlinked: false,
         };
         let store = RadioStore::open(folder.path(), &summary, &Zeroizing::new([9; 32]));
-        let state = Arc::new(FakeState {
-            account: account.to_owned(),
-            world: Arc::clone(world),
-            refuse_writes: AtomicBool::new(false),
-        });
+        let state = Arc::new(FakeState::new(account, world));
         let records = RadioRecords::new(state.clone(), Arc::new(store));
         Self {
             _folder: folder,

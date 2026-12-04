@@ -902,6 +902,27 @@ export const commands = {
 	 */
 	pollVotes: (scopeId: U64Text, groupIdHex: string, pollEventIdHex: string, afterVotedAt: number | null, afterVoterAccountIdHex: string | null, limit: number, options?: InvokeOptions) => typedError<PollVotePage, OpenError>(__TAURI_INVOKE("poll_votes", { scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit }, options)),
 	/**
+	 *  The radio this device sends with, if one is paired, the airtime the app used in the last hour of what it may, and what
+	 *  it sent on air in the last two days.
+	 */
+	radioState: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioState_Serialize, OpenError>(__TAURI_INVOKE("radio_state", { scopeId }, options)),
+	/**
+	 *  How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
+	 *  the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
+	 *  change of `openRadioChanges`.
+	 */
+	chatReach: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<ChatReachView_Serialize, OpenError>(__TAURI_INVOKE("chat_reach", { scopeId, groupIdHex }, options)),
+	/**
+	 *  The radio fields of the chat's messages that travelled by radio, oldest first: sent ones with what came of them, and
+	 *  received ones.
+	 */
+	radioMessages: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<MessageRadio_Serialize[], OpenError>(__TAURI_INVOKE("radio_messages", { scopeId, groupIdHex }, options)),
+	/**
+	 *  What changes on the account's radio path, followed: the radio, its link or the hour's airtime (`radio`); the reach of a
+	 *  chat `chatReach` was asked about (`reach`); a message that travelled by radio (`message`). The first is `radio`.
+	 */
+	openRadioChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<RadioChange_Serialize>, OpenError>(__TAURI_INVOKE("open_radio_changes", { scopeId, channel }, options)),
+	/**
 	 *  Blocks a person, with the account's published block list. Blocking oneself does nothing. `BlockPublicationUncertain`:
 	 *  a relay may have it; only the same change again can tell, and others are refused until then.
 	 */
@@ -1340,6 +1361,29 @@ export type AccountsChanged_Deserialize = {
 /**  The accounts changed: one was added, removed, signed in or signed out. */
 export type AccountsChanged_Serialize = {
 	list: AccountList_Serialize,
+};
+
+/**  The airtime the app may use for the user's messages in any hour, and what it used in the last one. */
+export type AirtimeView = AirtimeView_Serialize | AirtimeView_Deserialize;
+
+/**  The airtime the app may use for the user's messages in any hour, and what it used in the last one. */
+export type AirtimeView_Deserialize = {
+	usedMs: number,
+	capMs: number,
+	/**  Room is left for the shortest message. */
+	left: boolean,
+	/**  When the oldest airtime in the count comes free. */
+	freesAtMs?: EpochMs | null,
+};
+
+/**  The airtime the app may use for the user's messages in any hour, and what it used in the last one. */
+export type AirtimeView_Serialize = {
+	usedMs: number,
+	capMs: number,
+	/**  Room is left for the shortest message. */
+	left: boolean,
+	/**  When the oldest airtime in the count comes free. */
+	freesAtMs: EpochMs | null,
 };
 
 /**  The app's window got or lost the focus. */
@@ -2221,6 +2265,23 @@ export type ChatNotifyState_Serialize = {
 /**  Every pinned chat of the account, in the order of the list. */
 export type ChatPinState = {
 	orderedGroupIds: string[],
+};
+
+/**  How a chat can be reached now. */
+export type ChatReachView = ChatReachView_Serialize | ChatReachView_Deserialize;
+
+/**  How a chat can be reached now. */
+export type ChatReachView_Deserialize = {
+	reach: Reach,
+	/**  When the chat is `unreachable` and direct: why radio can't carry its messages. */
+	radioIssue?: RadioIssue | null,
+};
+
+/**  How a chat can be reached now. */
+export type ChatReachView_Serialize = {
+	reach: Reach,
+	/**  When the chat is `unreachable` and direct: why radio can't carry its messages. */
+	radioIssue: RadioIssue | null,
 };
 
 /**  Where the next page of chats starts. */
@@ -4898,6 +4959,31 @@ export type MessageDraftAttachmentInput =
 /**  Removes it and its file. An id the draft does not have changes nothing. */
 { type: "removed"; id: string };
 
+/**  The radio fields of a message: it travelled by radio. A message without them didn't. */
+export type MessageRadio = MessageRadio_Serialize | MessageRadio_Deserialize;
+
+/**  The radio fields of a message: it travelled by radio. A message without them didn't. */
+export type MessageRadio_Deserialize = {
+	messageIdHex: string,
+	/**  This device sent it; else it was received. */
+	outgoing: boolean,
+	/**  The sender's time, in whole seconds. */
+	sentAtMs: EpochMs,
+	/**  Sent: what came of it. None for one received. */
+	confirmation?: RadioConfirmation | null,
+};
+
+/**  The radio fields of a message: it travelled by radio. A message without them didn't. */
+export type MessageRadio_Serialize = {
+	messageIdHex: string,
+	/**  This device sent it; else it was received. */
+	outgoing: boolean,
+	/**  The sender's time, in whole seconds. */
+	sentAtMs: EpochMs,
+	/**  Sent: what came of it. None for one received. */
+	confirmation: RadioConfirmation | null,
+};
+
 /**  A match of a search of all messages. The front end names the sender and the chat and cuts the snippet. */
 export type MessageSearchHit = {
 	groupIdHex: string,
@@ -5888,6 +5974,95 @@ export type QuarantinedGroup = {
 	groupIdHex: string,
 	reason: GroupHydrationQuarantineReason,
 };
+
+/**  What changed on the account's radio path (`openRadioChanges`). The first, on opening, is `radio`. */
+export type RadioChange = RadioChange_Serialize | RadioChange_Deserialize;
+
+/**  What changed on the account's radio path (`openRadioChanges`). The first, on opening, is `radio`. */
+export type RadioChange_Deserialize = 
+/**  The radio, its link or the hour's airtime: read `radioState` again. */
+{ kind: "radio" } | 
+/**  A chat that `chatReach` was asked about can be reached another way now. */
+{ kind: "reach"; groupIdHex: string; reach: ChatReachView_Deserialize } | 
+/**  A message travelled by radio, or what came of it changed: read `radioMessages` of the chat again. */
+{ kind: "message"; groupIdHex: string; messageIdHex: string };
+
+/**  What changed on the account's radio path (`openRadioChanges`). The first, on opening, is `radio`. */
+export type RadioChange_Serialize = 
+/**  The radio, its link or the hour's airtime: read `radioState` again. */
+{ kind: "radio" } | 
+/**  A chat that `chatReach` was asked about can be reached another way now. */
+{ kind: "reach"; groupIdHex: string; reach: ChatReachView_Serialize } | 
+/**  A message travelled by radio, or what came of it changed: read `radioMessages` of the chat again. */
+{ kind: "message"; groupIdHex: string; messageIdHex: string };
+
+/**  What came of a message sent by radio. */
+export type RadioConfirmation = 
+/**  Sent; the other radio's confirmation is awaited. */
+"awaiting" | 
+/**  The other radio confirmed it. Nothing more: not that it was read, nor that the other app took it. */
+"confirmed" | 
+/**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
+"timedOut";
+
+/**  Why a chat can't be reached by radio. */
+export type RadioIssue = 
+/**  The user has no radio, or its link is down. */
+"noRadio" | 
+/**  The contact's record in the chat names no radio: they haven't shared one, or the chat isn't direct. */
+"noContactRadio" | 
+/**  The contact's radio runs another mesh. */
+"otherMesh" | 
+/**  The contact's radio uses another region or preset. */
+"otherPreset" | 
+/**  The user's radio has used the airtime the app allows it for this hour. */
+"airtimeUsed";
+
+/**  The radio this device sends with, and the hour's airtime. */
+export type RadioState = RadioState_Serialize | RadioState_Deserialize;
+
+/**  The radio this device sends with, and the hour's airtime. */
+export type RadioState_Deserialize = {
+	/**  None before a radio is paired. */
+	radio?: RadioView | null,
+	airtime: AirtimeView_Deserialize,
+	/**  What the app sent on air in the last two days, oldest first. */
+	transmissions: TransmissionView[],
+};
+
+/**  The radio this device sends with, and the hour's airtime. */
+export type RadioState_Serialize = {
+	/**  None before a radio is paired. */
+	radio: RadioView | null,
+	airtime: AirtimeView_Serialize,
+	/**  What the app sent on air in the last two days, oldest first. */
+	transmissions: TransmissionView[],
+};
+
+/**  A radio, as it reports itself. */
+export type RadioView = {
+	/**  `meshcore` or `meshtastic`: only a MeshCore radio sends. */
+	mesh: string,
+	name: string,
+	/**  Its address on the mesh, in hex. */
+	publicKey: string,
+	/**  Its link is open. While it isn't, nothing goes by radio. */
+	connected: boolean,
+	frequencyKhz: number,
+	bandwidthHz: number,
+	spreadingFactor: number,
+	/**  As the 8 of 4/8. */
+	codingRate: number,
+};
+
+/**  How a chat's messages can travel now. */
+export type Reach = 
+/**  At least one relay is reachable. */
+"internet" | 
+/**  No relay is reachable, and the contact's radio is on the same mesh and preset as the user's. */
+"radio" | 
+/**  Neither: messages wait for a relay. */
+"unreachable";
 
 /**  Who was meant. */
 export type RecipientResolution = RecipientResolution_Serialize | RecipientResolution_Deserialize;
@@ -6923,6 +7098,22 @@ export type TransferProgress_Serialize = {
 	processedBytes: number,
 	/**  0 to 1. Null for an upload of more than one attachment: MDK counts only the furthest one. */
 	fraction: number | null,
+};
+
+/**  Why the app sent something on air. */
+export type TransmissionReason = 
+/**  A message the user sent. */
+"message" | 
+/**  The same message once more, because no confirmation came. */
+"retry";
+
+/**  One transmission the app caused. */
+export type TransmissionView = {
+	atMs: EpochMs,
+	/**  Its size on air. */
+	bytes: number,
+	airtimeMs: number,
+	reason: TransmissionReason,
 };
 
 /**  A `u64` as decimal text, for epochs, sequences and revisions: JavaScript numbers are exact only up to 2^53. */
