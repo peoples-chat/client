@@ -183,7 +183,17 @@ tempfile = "3.27.0"
 # platform the tests build for. Nothing of this is in the app.
 peoples-chat-fake-radio = { path = "../fake-radio" }
 meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
-tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "test-util"] }
+# `signal`: the radio lab run (examples/verify_radio) lets go of the lab lock on Ctrl-C, SIGTERM and SIGHUP. It brings in
+# signal-hook-registry, which the lockfile has already.
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "signal", "test-util"] }
+# The radio lab run reads ~/factory/radios.toml. The version the build script uses already.
+toml = "0.9"
+
+# `npm run verify:radio`: the lab run on real radios (docs/radio-lab.md). `test = true` has `npm run test:rust` run its
+# tests, against fake radios.
+[[example]]
+name = "verify_radio"
+test = true
 
 # One test with a real web view, which needs the main thread: see the file.
 [[test]]

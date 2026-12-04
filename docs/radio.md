@@ -478,3 +478,11 @@ dropping and coming back on another port, forgetting, the radio opened again whe
 without ports, the contacts); `src/backend/radio.test.ts` (the fake's radio); `src/features/radio/radio.test.tsx` (the row,
 the page, pairing, the warning, the link, forgetting); and `tests/browser/radio.spec.ts` (the screens at both widths, in
 light and dark).
+
+## The lab run on real radios (#1033)
+
+`npm run verify:radio`, apart from `npm run verify`: see [radio-lab.md](radio-lab.md). It reads `~/factory/radios.toml`,
+takes the lab lock, checks every radio's firmware, preset and power before anything is sent, and then runs this path
+between the lab's two USB radios: pairing, records, contacts, reach, a message each way and a reconnect. It changes no
+radio setting. Its tests run the same against fake radios. The first run (2026-12-04) passed; confirmations came within a
+second, well inside the radio's estimate and `CONFIRM_MARGIN`.
