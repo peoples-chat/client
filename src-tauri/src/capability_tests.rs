@@ -22,18 +22,19 @@ fn identifier(permission: &Value) -> &str {
 }
 
 #[test]
-fn the_opener_may_open_http_and_https_links_and_nothing_else() {
+fn the_opener_may_open_http_https_and_geo_links_and_nothing_else() {
     let permissions = permissions();
     let opener: Vec<&Value> = permissions
         .iter()
         .filter(|permission| identifier(permission).starts_with("opener:"))
         .collect();
-    // Not `opener:default`: that one opens `mailto:`, `tel:` and files too.
+    // Not `opener:default`: that one opens `mailto:`, `tel:` and files too. `geo:` is a shared location for Android's maps
+    // app (#1008).
     assert_eq!(
         opener,
         [&json!({
             "identifier": "opener:allow-open-url",
-            "allow": [{ "url": "http://*" }, { "url": "https://*" }]
+            "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "geo:*" }]
         })]
     );
 }

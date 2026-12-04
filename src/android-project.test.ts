@@ -127,6 +127,9 @@ describe("permissions", () => {
         "CAMERA",
         "RECORD_AUDIO",
         "MODIFY_AUDIO_SETTINGS",
+        // Sharing a location (#1008), as White Noise's manifest.
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "FOREGROUND_SERVICE",

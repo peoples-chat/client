@@ -593,3 +593,29 @@ test("rows that wait have no place in a window that does not reach the end", asy
   expect(overlays(withPending(window, model.state().pending, self, groupIdHex).messages)).toHaveLength(1);
   expect(withPending({ ...window, hasMoreAfter: true }, model.state().pending, self, groupIdHex).messages).toBe(window.messages);
 });
+
+describe("a text another feature made (#1008, sendPreparedComposerText)", () => {
+  const place = "https://maps.apple.com/?ll=1,2";
+
+  test("goes out as it is, shown at once, and leaves what is typed and its draft alone", async () => {
+    const { model, backend, shown, draft } = await open("Book club");
+    model.setText("Still typing");
+    await model.flush();
+    expect(model.sendText(place, true)).toBe(true);
+    expect(overlays(shown()).map(text)).toEqual([place]);
+    await pass();
+    expect(backend.calls("sendTextWithClientToken").map(([, , sent]) => sent)).toEqual([place]);
+    expect(model.state().text).toBe("Still typing");
+    expect((await draft())?.content).toBe("Still typing");
+  });
+
+  test("is not sent where MDK does not allow it, nor when it is empty or too long", async () => {
+    const { model, backend } = await open("Book club");
+    expect(model.sendText(place, false)).toBe(false);
+    expect(model.sendText("", true)).toBe(false);
+    expect(model.sendText("x".repeat(maxMessageLength + 1), true)).toBe(false);
+    await pass();
+    expect(backend.calls("sendTextWithClientToken")).toEqual([]);
+    expect(model.state().pending).toEqual([]);
+  });
+});

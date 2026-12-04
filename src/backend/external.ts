@@ -18,6 +18,29 @@ export async function openExternal(url: string): Promise<boolean> {
       () => false,
     );
   }
+  return openInNewWindow(url);
+}
+
+/** A place for Android's maps app; the window's capability allows `geo:` for it. */
+const geo = /^geo:-?\d+(\.\d+)?,-?\d+(\.\d+)?(\?q=-?\d+(\.\d+)?,-?\d+(\.\d+)?)?$/;
+
+/**
+ * Opens a shared location in a maps app; `false` when it cannot. A web link goes as `openExternal` takes it (on an iPhone an
+ * Apple Maps link opens Maps); a `geo:` place goes to Android's own maps app.
+ */
+export async function openMaps(url: string): Promise<boolean> {
+  if (!geo.test(url)) return openExternal(url);
+  if (isTauri()) {
+    return invoke("plugin:opener|open_url", { url }).then(
+      () => true,
+      () => false,
+    );
+  }
+  return openInNewWindow(url);
+}
+
+/** A plain browser's way: a new window, which is not told where it was opened from. */
+function openInNewWindow(url: string): boolean {
   const opened = window.open("about:blank", "_blank");
   if (!opened) return false;
   opened.opener = null;

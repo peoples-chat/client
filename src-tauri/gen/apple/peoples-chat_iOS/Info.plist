@@ -47,6 +47,8 @@
 	<string>peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>peoples.chat uses Face ID to unlock the app.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>peoples.chat uses your location only when you choose to share it in an encrypted chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>peoples.chat uses the microphone to record encrypted voice messages and chat videos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

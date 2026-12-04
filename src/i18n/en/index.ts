@@ -18,6 +18,7 @@ import { groupDetails } from "./groupDetails";
 import { groupLifecycle } from "./groupLifecycle";
 import { help } from "./help";
 import { linkPreviews } from "./linkPreviews";
+import { location } from "./location";
 import { lock } from "./lock";
 import { media } from "./media";
 import { messageActions } from "./messageActions";
@@ -63,6 +64,7 @@ export const en = {
   groupLifecycle,
   help,
   linkPreviews,
+  location,
   lock,
   media,
   messageActions,

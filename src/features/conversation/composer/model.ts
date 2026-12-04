@@ -435,6 +435,19 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       return true;
     },
 
+    /**
+     * Sends a text another feature made, as an answer to the message being answered, as White Noise's
+     * `sendPreparedComposerText` does for a shared location. What is typed stays in the composer. False when nothing was sent.
+     */
+    sendText(text: string, canSend: boolean): boolean {
+      if (!canSend || state.draft === "loading" || !canStage() || text === "" || !admitsText(text)) return false;
+      const send = staged(text, text, state.replyTo);
+      if (state.replyTo !== null) edited({ replyTo: null });
+      set({ pending: [...state.pending, send] });
+      void queue.enqueue(() => admit(send, false, () => sendDirectly(send)));
+      return true;
+    },
+
     /** Tries a refused send again, with a new token in the same row. */
     async retry(id: string, canSend: () => boolean): Promise<void> {
       if (sendOf(id)?.phase !== "failed") return;

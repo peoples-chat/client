@@ -21,6 +21,7 @@ import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
 import { useGroupStatus } from "../groups/lifecycle/GroupStatusCard";
 import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
+import { useLocation } from "../location/useLocation";
 import { usePolls } from "../polls/usePolls";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { BlockedConversationNotice } from "../safety/BlockedConversationNotice";
@@ -142,6 +143,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   });
   const editing = acting.edit !== null;
   const polls = usePolls({ composing, scopeId, accountIdHex, groupIdHex, editing, blocked: safety.blocked, onSent: showLatest });
+  const location = useLocation({ composing, editing, onSent: showLatest });
   const contacts = useContactShare({ composing, scopeId, accountIdHex, groupIdHex, editing, onSent: showLatest });
 
   // Until the group is read nothing is known against media: what another app shared is not thrown away for that.
@@ -155,6 +157,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     // smiley's alone (#1006).
     handlers: {
       ...(polls.canCreate && { poll: polls.openComposer }),
+      ...(location.canShare && { location: location.open }),
       ...(contacts.canShare && { contact: contacts.open }),
     },
   });
@@ -226,10 +229,11 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
         attachments: (one) => emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
-        // A text that is a person (`nostr:npub…`, White Noise's contact share) is their card.
-        text: (one) => contacts.part(one) ?? media.text(one) ?? emoji.text(one),
-        // A text that is a GIF has no card.
-        preview: (one) => (media.text(one) ? null : preview(one)),
+        // A text that is a place (White Noise's maps link) or a person (`nostr:npub…`, White Noise's contact share) is
+        // its card.
+        text: (one) => location.text(one) ?? contacts.part(one) ?? media.text(one) ?? emoji.text(one),
+        // A text that is a GIF or a location has no card: a location's link is not fetched.
+        preview: (one) => (location.isLocation(one) || media.text(one) ? null : preview(one)),
       }}
       loaded={loaded}
     />
@@ -340,6 +344,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       {media.layer}
       {emoji.layer}
       {polls.layer}
+      {location.layer}
       {contacts.layer}
       {safety.layer}
     </>
