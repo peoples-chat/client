@@ -14,20 +14,25 @@ export async function createAccount(person: Person) {
   await expect(page.getByTestId("new-chat")).toBeVisible();
 }
 
-/** The account's key, as Settings > Profile > Profile key copies it after its question. */
+/**
+ * Settings > Profile > Profile key's Copy, after its question, until the app says it copied; then the key it copied. The
+ * Copy puts the key on the computer's clipboard from Rust (#976), which is the whole Mac's, shared with every other app
+ * and test on it; a nightly run read it empty for two minutes (#1037). So the key is read with the command the Copy reads
+ * it with (see revealKey).
+ */
 export async function copyKey(person: Person): Promise<string> {
   const { page } = person;
   await openSettings(person, "profile");
   await page.getByTestId("profile-key").click();
   await page.getByTestId("copy-private-key").click();
   await page.getByTestId("key-consent").getByTestId("confirm").click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^nsec1[0-9a-z]+$/);
-  return page.evaluate(() => navigator.clipboard.readText());
+  await expect(page.getByTestId("copy-private-key")).toHaveAccessibleName("Copied");
+  return revealKey(person);
 }
 
 /**
- * The account's key, read with the command Settings' Copy calls (`reveal_nsec`). Chromium's clipboard is not dependable
- * with three pages open: scenarios with three apps lost it (#1020), so they use this; `copyKey` remains for the Copy itself.
+ * The account's key, read with the command Settings' Copy calls (`reveal_nsec`). The clipboard is not dependable: scenarios
+ * with three apps lost it (#1020), and one with two did too (#1037).
  */
 export async function revealKey(person: Person): Promise<string> {
   const listed = await command<{ accounts: { label: string }[] }>(person, "list_accounts");
@@ -362,11 +367,14 @@ export async function linkByComparing(
 
 /** The pages whose rows are under More settings. */
 const underMore = new Set(["notifications", "storage", "relays", "quarantined", "developer"]);
+/** The pages whose rows are on Privacy: Blocked is its first row (#1005). */
+const underPrivacy = new Set(["blocked"]);
 
 /** Opens a page of the settings (`profile`, `blocked`, `devices`, `relays`, …). */
 export async function openSettings(person: Person, id: string) {
   await person.page.getByTestId("rail-profile").click();
   if (underMore.has(id)) await person.page.getByTestId("settings-more").click();
+  if (underPrivacy.has(id)) await person.page.getByTestId("settings-privacy").click();
   await person.page.getByTestId(`settings-${id}`).click();
 }
 

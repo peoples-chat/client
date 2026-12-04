@@ -6,8 +6,14 @@ use tauri::State;
 
 use super::messages::{for_user, local, message_id};
 use crate::{
-    conversation::PollType, error::CommandError, ids::group_id_from_hex, ipc::U64Text,
-    messages::SendSummary, polls::PollVotePage, runtime::AppRuntime, scope::SessionState,
+    conversation::PollType,
+    error::CommandError,
+    ids::group_id_from_hex,
+    ipc::U64Text,
+    messages::{SendSummary, newest_second},
+    polls::PollVotePage,
+    runtime::AppRuntime,
+    scope::SessionState,
     subscriptions::OpenError,
 };
 
@@ -29,8 +35,9 @@ pub async fn create_poll(
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
+    let newest = newest_second(&lease, &scope.account().account_ref, &group_id_hex).await;
     // It answers once it was published.
-    let sent = scope.sends().started(&group_id_hex, || {
+    let sent = scope.sends().started(&group_id_hex, newest, || {
         lease.runtime.create_tagged_poll(
             &scope.account().account_ref,
             &group,
@@ -59,9 +66,13 @@ pub async fn cast_poll_vote(
     let poll = message_id(poll_event_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
-    let sent = lease
-        .runtime
-        .cast_poll_vote(account, &group, poll, option_ids);
+    // A voter's newest vote counts, by its second and then by chance: a vote that replaces another one of the same second
+    // lost half of the time (#1037). It answers once it was published. Others' messages do not matter to a vote.
+    let sent = scope.sends().started(&group_id_hex, 0, || {
+        lease
+            .runtime
+            .cast_poll_vote(account, &group, poll, option_ids)
+    });
     Ok(sent.await?.into())
 }
 

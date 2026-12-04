@@ -769,6 +769,38 @@ async fn a_poll_is_voted_in_and_a_vote_is_replaced() {
     kit.owner.shut_down().await;
 }
 
+/// #1037: a vote changed at once, in the second of the one it replaces, counted half of the time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_vote_changed_at_once_is_the_one_that_counts() {
+    let kit = Kit::new(0).await;
+    let (_, mut messages, mut screen) = kit.open_live(latest(), 50).await;
+    let single = PollType::SingleChoice;
+    let poll = kit.poll("When?", &["Today", "Tomorrow"], single, None, vec![]);
+    let id = sent_one(poll.await);
+    kit.row_that(&mut messages, &mut screen, &id, |row| {
+        !row["timeline"]["poll"].is_null()
+    })
+    .await;
+
+    kit.vote(&id, &["0"]).await.expect("voted");
+    kit.vote(&id, &["1"]).await.expect("replaced at once");
+    let row = kit
+        .row_that(&mut messages, &mut screen, &id, |row| {
+            row["timeline"]["poll"]["localSelection"] == json!(["1"])
+        })
+        .await;
+    let counts: Vec<_> = row["timeline"]["poll"]["options"]
+        .as_array()
+        .expect("options")
+        .iter()
+        .map(|option| option["votes"].clone())
+        .collect();
+    assert_eq!(counts, [json!(0), json!(1)], "the last vote, once");
+    let page = wire(kit.votes(&id, None, None, 100).await);
+    assert_eq!(page["votes"][0]["optionIds"], json!(["1"]));
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_poll_has_choices_a_deadline_and_context() {
     let kit = Kit::new(1).await;

@@ -17,6 +17,7 @@ use crate::{
     ipc::U64Text,
     messages::{
         DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus, MessageDraftAttachmentInput,
+        newest_second,
     },
     plugins::notify::LocalNotifications,
     radio::{
@@ -46,10 +47,11 @@ pub async fn send_text_with_client_token(
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
+    let newest = newest_second(&lease, account, &group_id_hex).await;
     let radio_text = tags.is_empty().then(|| text.clone());
     let before = radio::scope::now_seconds();
     // MDK finishes what it admitted also when the page that asked for it is gone.
-    let sent = scope.sends().admitted(&group_id_hex, || {
+    let sent = scope.sends().admitted(&group_id_hex, newest, || {
         lease
             .runtime
             .submit_tagged_text(account, &group, text, tags, client_token)
@@ -81,7 +83,8 @@ pub async fn reply_to_message_with_client_token(
     let target = message_id(target_message_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
     let account = &scope.account().account_ref;
-    let sent = scope.sends().admitted(&group_id_hex, || {
+    let newest = newest_second(&lease, account, &group_id_hex).await;
+    let sent = scope.sends().admitted(&group_id_hex, newest, || {
         lease
             .runtime
             .submit_tagged_reply(account, &group, target, text, tags, client_token)
@@ -133,6 +136,7 @@ pub async fn send_message_draft_with_client_token(
     let group_id_hex = revision.group_id_hex().to_owned();
     let group = group_id_from_hex(&group_id_hex)?;
     let account = &scope.account().account_ref;
+    let newest = newest_second(&lease, account, &group_id_hex).await;
     // Text alone, without a reply, can go by radio too; the radio checks that MDK's id is the one a packet rebuilds.
     let radio_text = scope
         .radio()
@@ -149,7 +153,7 @@ pub async fn send_message_draft_with_client_token(
         })
         .map(|draft| draft.content);
     let before = radio::scope::now_seconds();
-    let sent = scope.sends().admitted(&group_id_hex, || {
+    let sent = scope.sends().admitted(&group_id_hex, newest, || {
         lease
             .runtime
             .submit_message_draft(account, &group, revision, Vec::new(), client_token)

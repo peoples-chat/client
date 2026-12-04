@@ -7,6 +7,7 @@ mod send;
 
 pub use draft::{DraftRevisions, MessageDraftAttachmentInput};
 pub use order::SendOrder;
+pub(crate) use order::newest_second;
 pub use send::{
     DiscardFailedSendOutcome, DiscardFailedSendResult, LocalSendAcceptance, LocalSendStatus,
     SendAcceptDisposition, SendMaintenanceDisposition, SendSummary,

@@ -8,8 +8,12 @@ use tauri::State;
 
 use super::messages::{for_user, message_id};
 use crate::{
-    ids::group_id_from_hex, ipc::U64Text, messages::SendSummary, runtime::AppRuntime,
-    scope::SessionState, subscriptions::OpenError,
+    ids::group_id_from_hex,
+    ipc::U64Text,
+    messages::{SendSummary, newest_second},
+    runtime::AppRuntime,
+    scope::SessionState,
+    subscriptions::OpenError,
 };
 
 /// Answers `parentMessageIdHex` in its thread: the root's when the parent is a message of a thread, the parent's own
@@ -32,7 +36,8 @@ pub async fn send_thread_message(
     let group = group_id_from_hex(&group_id_hex)?;
     let parent = message_id(parent_message_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
-    let sent = scope.sends().started(&group_id_hex, || {
+    let newest = newest_second(&lease, &scope.account().account_ref, &group_id_hex).await;
+    let sent = scope.sends().started(&group_id_hex, newest, || {
         lease.runtime.send_thread_message(
             &scope.account().account_ref,
             &group,

@@ -824,6 +824,87 @@ async fn messages_sent_at_once_keep_their_order_on_both_sides() {
     kit.owner.shut_down().await;
 }
 
+/// #1037: an answer written in the second its message came in was in that second too, and MDK put it above the message
+/// half of the time; the answerer's chat list then showed the message as the last one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_at_once_comes_after_what_it_answers_on_both_sides() {
+    let kit = Kit::new(0).await;
+    let (peer, group) = kit.invited().await;
+    let lease = kit.owner.lease().expect("lease");
+    let account = kit.scope.account().account_id_hex.clone();
+    let group_hex = hex::encode(group.as_slice());
+    tokio::time::timeout(Duration::from_secs(60), async {
+        use marmot_app::AppError::AccountWorkerBusy;
+        while let Err(error) = lease.runtime.accept_group_invite(&account, &group).await {
+            assert!(matches!(error, AccountWorkerBusy));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("accepted in time");
+    let preview_of = |id: &str| {
+        let row = lease.runtime.chat_list_row(id, &group_hex).expect("read");
+        row.and_then(|row| row.last_message)
+            .map(|message| message.plaintext)
+    };
+    let messages_of = |id: &str| {
+        let query = marmot_app::AppMessageQuery {
+            group_id_hex: Some(group_hex.clone()),
+            kinds: Some(vec![9]),
+            limit: None,
+        };
+        let messages = lease.runtime.messages_with_query(id, query);
+        messages.expect("read the messages")
+    };
+
+    // The other one writes early in a second, and the answer follows as soon as it is here.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let into_second = now.expect("a clock").subsec_millis();
+    tokio::time::sleep(Duration::from_millis(u64::from(1_000 - into_second))).await;
+    let sent = lease
+        .runtime
+        .send_message(&peer, &group, b"Buy my coins".to_vec());
+    sent.await.expect("send");
+    until(|| preview_of(&account).as_deref() == Some("Buy my coins")).await;
+    send_text_with_client_token(
+        kit.scope_id(),
+        group_hex.clone(),
+        "Who is this?".to_owned(),
+        vec![],
+        "answer".to_owned(),
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("sent");
+
+    let has_answer = |id: &str| {
+        let messages = messages_of(id);
+        messages
+            .iter()
+            .any(|message| message.plaintext == "Who is this?")
+    };
+    until(|| has_answer(&peer)).await;
+    for (side, id) in [("answerer", &account), ("asker", &peer)] {
+        assert_eq!(
+            preview_of(id).as_deref(),
+            Some("Who is this?"),
+            "the {side}'s preview is the answer"
+        );
+        let messages = messages_of(id);
+        let second_of = |text: &str| {
+            let message = messages.iter().find(|message| message.plaintext == text);
+            message.expect("there").recorded_at
+        };
+        assert!(
+            second_of("Buy my coins") < second_of("Who is this?"),
+            "the {side}'s answer is in a later second"
+        );
+    }
+    drop(lease);
+    kit.owner.shut_down().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn nothing_reaches_another_account_and_only_sends_bring_the_runtime_back() {
     let kit = Kit::new(0).await;

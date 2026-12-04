@@ -59,9 +59,11 @@ The first four and `discardFailedSend` are what the user asks for, and bring a s
   (`messages/order.rs`): a send in the second of the one before waits for the next second, up to a second, before MDK gets
   it. Then they are in the order they were sent in, in every member's timeline, the chat list's preview and the unread
   count. Texts, replies and drafts, with or without attachments, also wait until the send before was admitted. Stickers and
-  polls answer only once they were published, so the next send waits only for the second after the one they started in. Others'
-  messages of one second stay in MDK's order. MDK would refuse the same text in the same second as the same event; this
-  makes that impossible too.
+  polls answer only once they were published, so the next send waits only for the second after the one they started in. A
+  send also waits for the second after the newest message this device has in the group, someone else's too, so that an
+  answer written in the second its message came in is not put above it (#1037); a newest message whose second is still to
+  come on this clock (its sender's clock is ahead) is not waited for. Others' messages of one second stay in MDK's order.
+  MDK would refuse the same text in the same second as the same event; this makes that impossible too.
 - `GroupRemoved`, `GroupDisbanding` and `UserBlocked`: nothing was sent. `GroupSendQueueFull`: let the user try again.
 
 ## Drafts

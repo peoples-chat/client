@@ -80,7 +80,8 @@ test("an invitation to a group is declined: it leaves the list, and the inviter'
     // The group's details, too: Alice alone.
     await alice.page.getByTestId("open-group-details").click();
     const details = alice.page.getByTestId("group-details");
-    await expect(details).toContainText("Group · 1 member");
+    // The count under the name, as the design draws it since #984.
+    await expect(details.getByTestId("group-details-count")).toHaveText("1 member");
     await expect(details.getByTestId("group-members").locator('[data-testid^="member-"]')).toHaveCount(1);
     await alice.shot("requests-4-declined-details");
   });

@@ -347,9 +347,10 @@ pub(crate) async fn send(
         })?;
     let group = group_id_from_hex(&group_id_hex)?;
     let account = &scope.account().account_ref;
+    let newest = crate::messages::newest_second(&open, account, &group_id_hex).await;
     let sent = scope
         .sends()
-        .admitted(&group_id_hex, || {
+        .admitted(&group_id_hex, newest, || {
             open.runtime
                 .submit_message_draft(account, &group, revision, references, client_token)
         })

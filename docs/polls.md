@@ -37,5 +37,8 @@ const acting = useActing({ …, extraActions: polls.extraActions });
 - The composer closes when MDK took the poll, or when nothing can be written there any more.
 - A vote replaces the one before, and cannot be taken back (MDK v0.19.0). Only what MDK counted is shown; a vote on its way has a
   spinner. Votes may overlap: when the newest fails, the one before it is on its way again.
+- MDK counts a voter's vote with the newest second, and of one second the one whose event id sorts last. So a vote waits for
+  the second after the account's last send to the group (`messages/order.rs`, as messages do): a vote changed at once
+  counted half of the time, and its spinner stayed (#1037).
 - There is no voting where nothing can be written, nor in a poll that did not get to the group. The votes can be seen there.
 - Who voted is read again with every revision of the conversation. The list stays until the new one is there.

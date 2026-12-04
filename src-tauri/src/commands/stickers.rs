@@ -9,7 +9,7 @@ use crate::{
     chats::StickerRef,
     ids::group_id_from_hex,
     ipc::U64Text,
-    messages::SendSummary,
+    messages::{SendSummary, newest_second},
     runtime::AppRuntime,
     scope::SessionState,
     stickers::{StickerAsset, StickerPack, StickerSyncResult},
@@ -29,8 +29,9 @@ pub async fn send_sticker(
 ) -> Result<SendSummary, OpenError> {
     let group = group_id_from_hex(&group_id_hex)?;
     let (lease, scope) = for_user(&runtime, &session, scope_id).await?;
+    let newest = newest_second(&lease, &scope.account().account_ref, &group_id_hex).await;
     // It answers once it was published.
-    let sent = scope.sends().started(&group_id_hex, || {
+    let sent = scope.sends().started(&group_id_hex, newest, || {
         lease.runtime.send_tagged_sticker(
             &scope.account().account_ref,
             &group,

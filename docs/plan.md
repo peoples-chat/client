@@ -163,7 +163,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs nothing
 - [x] **#1022** Make the flaky browser tests steady
   <br>frontend, S; needs nothing
-- [ ] **#1037** The nightly end-to-end runs failed
+- [x] **#1037** The nightly end-to-end runs failed
   <br>infra, S; needs nothing; priority 2
 
 ## Device linking
