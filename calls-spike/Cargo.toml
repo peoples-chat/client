@@ -1,0 +1,36 @@
+# The calls spike (#992, docs/calls.md): Google's libwebrtc, through LiveKit's Rust crates, driven from Rust. A loopback call
+# and a call between two processes, with echo cancellation on. Its own workspace and lockfile, so nothing of it is in the app
+# or its tests until calls are built: `npm run calls-spike` builds and runs it.
+[package]
+name = "peoples-chat-calls-spike"
+description = "Spike: Google's libwebrtc from the Rust core"
+version = "0.1.0"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+name = "calls_spike"
+path = "src/lib.rs"
+
+[[bin]]
+name = "calls-spike"
+path = "src/main.rs"
+
+[dependencies]
+# LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0). It links webrtc-sys, the C++ bridge, whose build script takes
+# the prebuilt engine from LK_CUSTOM_WEBRTC or downloads it from LiveKit's GitHub releases: see docs/calls.md.
+libwebrtc = "=0.4.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+# The receiving side reads decoded audio and video as streams. libwebrtc links the same crate.
+tokio-stream = "0.1"
+
+# The app's release profile (src-tauri/Cargo.toml), stripped, so the sizes in docs/calls.md are what the engine adds.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
