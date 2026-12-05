@@ -266,8 +266,9 @@ All name the scope, as every scoped command does. Refusals are `CommandError` `C
 | `sendCallSignal(scopeId, callId, signal)` | `{type: "offer" \| "answer", sdp, candidates}` or `{type: "candidates", candidates}`, in turn |
 | `openCallChanges(scopeId, channel)` | The `callChanged` subscription: `{ calls }`, the live call and those that ended in the last minute, each with `remote` (the other side's SDP and candidates). Every update is the whole list. |
 
-The account's calls start on the first of these and stop with the account's scope; nothing starts at launch. Waking a
-sleeping phone for an invite needs the push server (later).
+The account's calls start on the first of these and stop with the account's scope. Since the call screens (#995) the
+app follows the active account's calls (`openCallChanges`) as soon as the account is open, so that a call can ring.
+Waking a sleeping phone for an invite needs the push server (later).
 
 ## The front end's call machine (#994)
 
@@ -301,6 +302,21 @@ Minimise, Speaker, Turn camera on, Mute, End call from the moment it is placed o
 
 There is no media yet, so the fake also plays the engine (`listenMedia`): a call that is connecting connects after 1 s,
 unless it was told to fail. The app hears it through `CallMediaProvider` (`media.tsx`); without one, nothing connects.
+
+## The call screens (#995)
+
+`src/features/calls/CallScreen.tsx` draws the machine over the whole app (`CallOverlay`, in the screens' overlay), always
+dark, at every width:
+- `ringingIn`: board 1.7.2, Decline, Message and Accept. **Message** declines the call and opens the chat with the
+  caller.
+- `ringingOut`, `connecting`, `connected`: board 1.7.3, with "Ringing…", "Connecting…" or the timer under the name.
+  Minimise turns the screen into a bar over the app (the app moves down under it); the bar opens the call again and
+  has End call.
+- Over: a call this user declined or hung up closes at once; one the other side ended, that was missed, refused or
+  failed says so ("Call ended", "Missed call", "Call declined", "Call failed") for two seconds, then closes.
+- Speaker, Turn camera on and Mute go on and off on screen; the media engine (#996) is to act on them.
+
+`tests/browser/calls/` is the app with the design's chats, where Astrid Holm calls; `calls.spec.ts` plays each case.
 
 ## Not done here
 

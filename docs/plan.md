@@ -370,7 +370,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs nothing; not now
 - [x] **#994** Call state machine and the fake back end
   <br>frontend, M; needs #993; not now
-- [ ] **#995** Incoming call and voice call screens
+- [x] **#995** Incoming call and voice call screens
   <br>frontend, M; needs #994; not now
 - [ ] **#996** Two-person voice call with real media
   <br>frontend, M; needs #992 #993 #995; not now

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The app with the design's chats, so that Astrid Holm calls as on boards 1.7.2 and 1.7.3, for the browser tests of the
+// call screens (#995). `?call=incoming|answered|failed` plays a call (src/backend/fake/fromUrl.ts); `window.fake.calling`
+// plays the other person from a test.
+import { createRoot } from "react-dom/client";
+import { App } from "../../../src/app/App";
+import { appScreens } from "../../../src/app/screens";
+import "../../../src/app/theme/theme";
+import { BackendProvider } from "../../../src/backend/context";
+import { createFakeBackend, fakePeople } from "../../../src/backend/fake";
+import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
+import { CallMediaProvider, callMediaOf } from "../../../src/features/calls/media";
+import { designChats } from "../../../src/features/chats/fixtures";
+import "../../../src/styles/base.css";
+import "../../../src/styles/tokens.css";
+
+const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({}, { seedChats: () => designChats() }));
+Object.assign(window, { fake: backend });
+
+const [person] = fakePeople;
+if (!person) throw new Error("The fake has no people");
+const self = {
+  accountRef: person.accountIdHex,
+  accountIdHex: person.accountIdHex,
+  displayName: "Emil Dahl",
+  pictureUrl: null,
+  signedOut: false,
+};
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <BackendProvider backend={backend}>
+    <CallMediaProvider media={callMediaOf(backend)}>
+      <App screens={appScreens} accounts={{ load: async () => [self] }} />
+    </CallMediaProvider>
+  </BackendProvider>,
+);
