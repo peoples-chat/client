@@ -23,6 +23,7 @@ use super::{
     overlay::{RadioOverlay, RadioShared},
 };
 use crate::error::CommandError;
+use crate::notify::radio::Receiver;
 use crate::runtime::OpenRuntime;
 use crate::scope::AccountScope;
 use crate::subscriptions::{Received, SubscriptionSource};
@@ -175,6 +176,16 @@ async fn open_path(
     let owner = account.clone();
     path.on_contact_in_range(Arc::new(move |arrival| {
         super::notice::contact_in_range(&owner, arrival);
+    }));
+    // A text that came over the radio is notified as a message, once; its relay copy is not (#1047).
+    let receiver = Receiver {
+        account_ref: scope.account().account_ref.clone(),
+        account_id_hex: account.clone(),
+    };
+    let names = open.runtime.clone();
+    path.on_text_received(Arc::new(move |received| {
+        let sender_name = names.display_name_for_account_id(&received.sender);
+        super::notice::text_received(&receiver, received, sender_name);
     }));
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
     let liveness = Arc::new(liveness);

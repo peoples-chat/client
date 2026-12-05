@@ -509,6 +509,79 @@ async fn a_packet_whose_relay_copy_came_first_is_refused_by_its_id() {
     assert_eq!(bea.message(&id), None, "a duplicate is refused by its id");
 }
 
+/// The texts the side's path hands on to be notified (#1047).
+fn texts_told(side: &Side) -> Arc<Mutex<Vec<ReceivedText>>> {
+    let told: Arc<Mutex<Vec<ReceivedText>>> = Arc::default();
+    let keep = Arc::clone(&told);
+    side.path.on_text_received(Arc::new(move |text| {
+        keep.lock().unwrap().push(text.clone())
+    }));
+    told
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_text_is_handed_on_to_be_notified_once() {
+    let Bench {
+        ada,
+        bea,
+        ada_radio,
+        bea_radio,
+        ..
+    } = bench().await;
+    let told = texts_told(&bea);
+    let mut heard = bea_radio.events();
+    ada.relays_gone();
+    let (id, path) = ada.send(CHAT, "At the hut").await;
+    assert_eq!(path, SendPath::Radio);
+    until("Bea has it", || received(&bea, &id).is_some()).await;
+    until("told", || !told.lock().unwrap().is_empty()).await;
+    {
+        let told = told.lock().unwrap();
+        assert_eq!(told.len(), 1);
+        assert_eq!(
+            (
+                told[0].chat_id.as_str(),
+                told[0].sender.as_str(),
+                told[0].message_id.as_str(),
+                told[0].text.as_str()
+            ),
+            (CHAT, ADA, id.as_str(), "At the hut")
+        );
+    }
+
+    // The same packet again, as a retry whose first try got through: the inbox refuses it, and nothing more is told.
+    let packet = loop {
+        if let RadioEvent::TextReceived { text, .. } = heard.recv().await.unwrap() {
+            break text;
+        }
+    };
+    ada_radio
+        .send_text(bea_radio.public_key(), &packet)
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(told.lock().unwrap().len(), 1, "a replay is not told");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_text_whose_relay_copy_came_first_is_not_handed_on() {
+    let Bench { ada, bea, .. } = bench().await;
+    let told = texts_told(&bea);
+    ada.relays_gone();
+    let at = u32::try_from(now_ms() / 1000).unwrap();
+    let id = format::message_id(ADA, at, "Late");
+    // MDK told the relay copy already.
+    bea.mdk.lock().unwrap().insert(id.clone());
+    let path = ada
+        .path
+        .after_submit(CHAT, &id, "Late", u64::from(at)..=u64::from(at))
+        .await;
+    assert_eq!(path, SendPath::Radio);
+    until("confirmed", || confirmed(&ada, &id)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(told.lock().unwrap().is_empty());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_relays_reports_move_the_reach_and_their_end_stops_the_following() {
     let Bench { ada, .. } = bench().await;

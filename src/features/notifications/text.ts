@@ -73,6 +73,8 @@ export function notificationText(text: NotificationText, t: Translate = current)
       return t("notificationText.more-messages", { count: text.count });
     case "newMessages":
       return t("notificationText.new-messages", { count: text.count });
+    case "byRadio":
+      return t("notificationText.by-radio", { text: notificationText(text.text, t) });
   }
 }
 

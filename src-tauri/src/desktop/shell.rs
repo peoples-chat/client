@@ -392,7 +392,7 @@ async fn follow_notifications(app: AppHandle) {
         if let Some(mut source) = source {
             loop {
                 match SubscriptionSource::recv(&mut source).await {
-                    Received::Item(update) => consider(&app, update).await,
+                    Received::Item(update) => consider(&app, update, false).await,
                     Received::Failed(_) => {}
                     Received::Ended(_) => break,
                 }
@@ -404,8 +404,13 @@ async fn follow_notifications(app: AppHandle) {
     }
 }
 
+/// A text that came over the radio (#1047): considered as MDK's messages are, marked, once.
+pub(crate) async fn radio_text(app: AppHandle, update: NotificationUpdate) {
+    consider(&app, update, true).await;
+}
+
 /// Reads what decides about one notification, decides, and gives it to the page when its batch window ends.
-async fn consider(app: &AppHandle, update: NotificationUpdate) {
+async fn consider(app: &AppHandle, update: NotificationUpdate, by_radio: bool) {
     if update.is_from_self {
         return;
     }
@@ -452,8 +457,17 @@ async fn consider(app: &AppHandle, update: NotificationUpdate) {
     };
     let desktop = app.state::<Desktop>();
     let app_active = desktop.app_active.load(Ordering::SeqCst);
-    let scheduled =
-        lock(&desktop.deliveries).admit(&update, &reads, &preferences, app_active, now_ms());
+    let scheduled = if by_radio {
+        lock(&desktop.deliveries).admit_by_radio(
+            &update,
+            &reads,
+            &preferences,
+            app_active,
+            now_ms(),
+        )
+    } else {
+        lock(&desktop.deliveries).admit(&update, &reads, &preferences, app_active, now_ms())
+    };
     let Some(scheduled) = scheduled else {
         return;
     };

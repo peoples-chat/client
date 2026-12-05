@@ -34,6 +34,7 @@ describe("notificationText", () => {
       [{ key: "moreMessages", count: 1 }, "1 more message"],
       [{ key: "moreMessages", count: 9 }, "9 more messages"],
       [{ key: "newMessages", count: 3 }, "3 new messages"],
+      [{ key: "byRadio", text: { key: "person", name: alice } }, "Alice · by radio"],
     ];
     for (const [text, english] of cases) expect(notificationText(text)).toBe(english);
   });

@@ -245,7 +245,7 @@ async fn follow(app: AppHandle) {
                     Received::Item(update) => {
                         retry = RETRY_FIRST;
                         told = false;
-                        present(&app, update).await;
+                        present(&app, update, false).await;
                     }
                     Received::Failed(_) => {}
                     // The runtime stops: the phase changes at once.
@@ -269,7 +269,17 @@ async fn follow(app: AppHandle) {
     }
 }
 
-async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate) {
+/// A text that came over the radio (#1047): shown as MDK's messages are, marked, once. Nothing before `launch`, and
+/// nothing on a computer, whose notifications are the desktop integration's.
+#[cfg_attr(desktop, allow(dead_code))]
+pub(crate) async fn radio_text(app: AppHandle, update: marmot_app::NotificationUpdate) {
+    if app.state::<LocalNotifications>().app.get().is_none() {
+        return;
+    }
+    present(&app, update, true).await;
+}
+
+async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate, by_radio: bool) {
     let Ok(lease) = app.state::<AppRuntime>().lease() else {
         return;
     };
@@ -281,9 +291,12 @@ async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate) {
     // MDK's reads touch storage.
     let decided = tokio::task::spawn_blocking(move || {
         let reads = StorageReads::new(&open);
-        notifications
-            .presenter()
-            .present(&update, &preferences, &reads, now_ms())
+        let mut presenter = notifications.presenter();
+        if by_radio {
+            presenter.present_by_radio(&update, &preferences, &reads, now_ms())
+        } else {
+            presenter.present(&update, &preferences, &reads, now_ms())
+        }
     })
     .await;
     let Ok(Some(notification)) = decided else {

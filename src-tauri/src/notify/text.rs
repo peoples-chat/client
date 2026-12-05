@@ -108,6 +108,8 @@ pub enum NotificationText {
     MoreMessages { count: u32 },
     /// "{count} new messages": what came into one chat while the app was open.
     NewMessages { count: u32 },
+    /// "{text} · by radio": the title of a message that came over the radio, without the internet (#1047).
+    ByRadio { text: Box<NotificationText> },
 }
 
 /// The app's name, as `src/i18n/en/app.ts` has it.
@@ -174,6 +176,7 @@ impl NotificationText {
             Self::SenderReacted { sender, emoji } => format!("{} reacted {emoji}", name(sender)),
             Self::MoreMessages { count } => messages(*count, "more"),
             Self::NewMessages { count } => messages(*count, "new"),
+            Self::ByRadio { text } => format!("{} · by radio", text.english()),
         }
     }
 }
@@ -234,6 +237,14 @@ mod tests {
                 "9 more messages",
             ),
             (NotificationText::NewMessages { count: 3 }, "3 new messages"),
+            (
+                NotificationText::ByRadio {
+                    text: Box::new(NotificationText::Person {
+                        name: alice.clone(),
+                    }),
+                },
+                "Alice · by radio",
+            ),
         ];
         for (text, english) in cases {
             assert_eq!(text.english(), english);

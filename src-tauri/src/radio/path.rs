@@ -31,7 +31,7 @@ use tokio::time::Instant;
 
 use super::airtime::{HOURLY_AIRTIME, packet_airtime};
 use super::format;
-use super::inbox::{ReceiveError, Refusal, receive_text_message};
+use super::inbox::{ReceiveError, ReceivedText, Refusal, receive_text_message};
 use super::reach::{RadioIssue, Reach, Reachability, Route, radio_reach, route};
 use super::store::{RadioMessage, RadioStore, Transmission, TransmissionReason};
 use super::{
@@ -149,6 +149,10 @@ pub struct InRange {
 /// Nothing goes on the air for it.
 pub type ContactInRange = Arc<dyn Fn(InRange) + Send + Sync>;
 
+/// What the app does with a text the radio brought that MDK doesn't have yet: in the app, the notification of a message
+/// (src/radio/notice.rs, #1047).
+pub type TextReceived = Arc<dyn Fn(&ReceivedText) + Send + Sync>;
+
 /// The radio path of one account. See the module's documentation.
 pub struct RadioPath {
     me: Weak<RadioPath>,
@@ -158,6 +162,7 @@ pub struct RadioPath {
     relays: Mutex<Reachability>,
     relays_back: Mutex<Option<RelaysBack>>,
     in_range: Mutex<Option<ContactInRange>>,
+    text_received: Mutex<Option<TextReceived>>,
     inbox: Mutex<RadioInbox>,
     tuning: Mutex<Tuning>,
     /// Confirmations of no message the store holds yet. Held while keeping a sent message or a confirmation, so that each
@@ -194,6 +199,7 @@ impl RadioPath {
             relays: Mutex::default(),
             relays_back: Mutex::default(),
             in_range: Mutex::default(),
+            text_received: Mutex::default(),
             inbox: Mutex::default(),
             tuning: Mutex::default(),
             early: Mutex::default(),
@@ -314,6 +320,15 @@ impl RadioPath {
     /// user turned "A contact comes within radio range" on: once per arrival, not again while they stay in range.
     pub fn on_contact_in_range(&self, hook: ContactInRange) {
         self.in_range
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(hook);
+    }
+
+    /// Calls `hook` for each text the radio brings that passes the inbox while MDK doesn't have its relay copy: once per
+    /// message, as the inbox refuses the same packet again.
+    pub fn on_text_received(&self, hook: TextReceived) {
+        self.text_received
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .replace(hook);
@@ -786,11 +801,20 @@ impl RadioPath {
                 return;
             }
         };
-        // The relay copy may have come while this one was being taken.
-        if (self.known)(&received.chat_id, &received.message_id)
-            && let Err(error) = self.store().drop_text(&received.message_id)
-        {
-            log::warn!("could not drop a radio message's text: {error}");
+        // The relay copy may have come while this one was being taken: then MDK told it.
+        if (self.known)(&received.chat_id, &received.message_id) {
+            if let Err(error) = self.store().drop_text(&received.message_id) {
+                log::warn!("could not drop a radio message's text: {error}");
+            }
+        } else {
+            let hook = self
+                .text_received
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            if let Some(hook) = hook {
+                hook(&received);
+            }
         }
         self.tell(RadioUpdate::Message {
             chat_id: received.chat_id,

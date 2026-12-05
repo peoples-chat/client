@@ -115,6 +115,8 @@ pub fn run() {
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             plugins::notify::launch(app.handle());
+            // A text that comes over the radio is notified as a message (#1047), on every platform.
+            radio::notice::launch_texts(app.handle());
             plugins::share::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());
