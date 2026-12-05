@@ -75,6 +75,22 @@ export const commands = {
 	 */
 	setCallMuted: (scopeId: U64Text, callId: string, muted: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_call_muted", { scopeId, callId, muted }, options)),
 	/**
+	 *  Turns the camera of a live call on (the pictures `sendCallPicture` sends go to the other side) or off (nothing goes);
+	 *  every call starts with it off. No new offer and answer are needed. `Call` with `notFound` for a call that is over.
+	 */
+	setCallCamera: (scopeId: U64Text, callId: string, on: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_call_camera", { scopeId, callId, on }, options)),
+	/**
+	 *  Sends a picture of the camera in a live call: a JPEG of at most 1280×720, in base64, as the web view took it. It
+	 *  goes while the camera is on (`setCallCamera`) and the call is connected. `Call` with `notFound` for a call that is
+	 *  over, `badPicture` for what is not such a JPEG.
+	 */
+	sendCallPicture: (scopeId: U64Text, callId: string, jpegBase64: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_picture", { scopeId, callId, jpegBase64 }, options)),
+	/**
+	 *  The other side's camera in the call `call_id`, followed: its latest picture, at most 15 a second, as a JPEG. Nothing
+	 *  comes while its camera is off. The snapshot is always `null`.
+	 */
+	openCallPictures: (scopeId: U64Text, callId: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallPicture | null>, OpenError>(__TAURI_INVOKE("open_call_pictures", { scopeId, callId, channel }, options)),
+	/**
 	 *  The account's calls, followed: the live one and those that ended in the last minute, with what the other side sent
 	 *  for the media. Each update is the whole list.
 	 */
@@ -1972,6 +1988,15 @@ export type CallOutcome =
 /**  Nobody took it: it rang out, the caller stopped, or the callee was in another call. */
 "missed";
 
+/**  A picture of the other side's camera, for the web view. */
+export type CallPicture = {
+	callId: string,
+	width: number,
+	height: number,
+	/**  The picture as a JPEG, in base64. */
+	jpegBase64: string,
+};
+
 /**  Why a command was refused. Nothing changed. */
 export type CallProblem = 
 /**  The account is in another call already. */
@@ -1984,7 +2009,9 @@ export type CallProblem =
  */
 "wrongState" | 
 /**  Calls are between two people for now; groups come with the mesh (#1013). */
-"notOneToOne";
+"notOneToOne" | 
+/**  A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`). */
+"badPicture";
 
 /**
  *  What this side sends for the media: its offer or answer once gathering is complete, with every candidate found, and

@@ -47,10 +47,14 @@ describe("the macOS Info.plist", () => {
     expect(conf.bundle.iOS.infoPlist).toBeUndefined();
   });
 
-  it("says why the app asks for the microphone, in White Noise's words with our name", () => {
+  it("says why the app asks for the microphone, in White Noise's words with our name, and for calls", () => {
     // whitenoise-mac: "White Noise needs microphone access to record voice messages and to dictate messages on this Mac."
-    // There is no dictation here, so that part is left out (.factory/pr.md, Differences).
-    expect(info.NSMicrophoneUsageDescription).toBe("peoples.chat needs microphone access to record voice messages on this Mac.");
+    // There is no dictation here, so that part is left out (.factory/pr.md, Differences); calls are not White Noise's.
+    expect(info.NSMicrophoneUsageDescription).toBe("peoples.chat needs microphone access to record voice messages and for calls on this Mac.");
+  });
+
+  it("says why the app asks for the camera: video calls (#998)", () => {
+    expect(info.NSCameraUsageDescription).toBe("peoples.chat needs camera access to show you in video calls on this Mac.");
   });
 
   it("declares no non-exempt encryption, as whitenoise-mac does", () => {
@@ -72,6 +76,7 @@ describe("the macOS Info.plist", () => {
       "CFBundleLocalizations",
       "ITSAppUsesNonExemptEncryption",
       "NSBluetoothAlwaysUsageDescription",
+      "NSCameraUsageDescription",
       "NSMicrophoneUsageDescription",
     ]);
     expect(JSON.stringify(info)).not.toMatch(/white ?noise|dev\.ipf/i);
@@ -97,10 +102,11 @@ describe("the Mac App Store build's entitlements", () => {
   const store = new DOMParser().parseFromString(read("src-tauri/entitlements.plist"), "application/xml");
   const granted = plistValue(store.documentElement.firstElementChild!) as { [key: string]: Plist };
 
-  it("let the sandboxed app reach a radio over USB and over Bluetooth (#1045), each with its line in the release notes", () => {
+  it("let the sandboxed app reach a radio over USB and over Bluetooth (#1045) and the camera for video calls (#998), each with its line in the release notes", () => {
     expect(store.getElementsByTagName("parsererror")).toHaveLength(0);
     expect(granted["com.apple.security.device.serial"]).toBe(true);
     expect(granted["com.apple.security.device.bluetooth"]).toBe(true);
+    expect(granted["com.apple.security.device.camera"]).toBe(true);
     const notes = read("docs/release/README.md");
     for (const key of Object.keys(granted).filter((key) => key.startsWith("com.apple.security.device."))) {
       expect(notes).toContain(`| \`${key}\` |`);
@@ -117,15 +123,15 @@ describe("the ad-hoc macOS build's entitlements", () => {
     expect(`src-tauri/${AD_HOC.bundle.macOS.entitlements}`).toBe(MACOS_ENTITLEMENTS);
   });
 
-  it("give the hardened runtime's app the microphone, as whitenoise-mac's entitlements do, and nothing else", () => {
+  it("give the hardened runtime's app the microphone, as whitenoise-mac's entitlements do, and the camera of video calls (#998)", () => {
     // The hardened runtime (Tauri's default) stays on: neither the build nor tauri.conf.json turns it off.
     expect(AD_HOC.bundle.macOS).not.toHaveProperty("hardenedRuntime");
     expect(conf.bundle.macOS.hardenedRuntime).toBeUndefined();
-    expect(entitlements).toEqual({ "com.apple.security.device.audio-input": true });
+    expect(entitlements).toEqual({ "com.apple.security.device.audio-input": true, "com.apple.security.device.camera": true });
   });
 
   it("are checked in the signed app: build:macos fails when they are missing", () => {
-    expect(missingBundleKeys({}, entitlements)).toEqual(["com.apple.security.device.audio-input"]);
+    expect(missingBundleKeys({}, entitlements)).toEqual(["com.apple.security.device.audio-input", "com.apple.security.device.camera"]);
     expect(missingBundleKeys({ ...entitlements }, entitlements)).toEqual([]);
     const script = read("scripts/build.ts");
     expect(script).toMatch(/codesign", args: \["-d", "--entitlements", "-", "--xml", app\]/);

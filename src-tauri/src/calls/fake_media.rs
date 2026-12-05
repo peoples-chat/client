@@ -9,10 +9,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use super::media::{Description, MediaEngine, MediaSession, MediaStats};
 use super::sdp::{Fingerprint, fingerprints};
+use super::video::I420;
 use super::{Call, Candidate};
 
 /// The fake's network: every session of every engine made with `FakeMedia::network()`, by its address.
@@ -109,6 +110,9 @@ impl MediaEngine for FakeMedia {
             closed: AtomicBool::new(false),
             lost: AtomicBool::new(false),
             changed: Notify::new(),
+            video: watch::channel(None).0,
+            video_frames: AtomicU64::new(0),
+            camera: AtomicBool::new(false),
         });
         self.network
             .sessions
@@ -138,6 +142,10 @@ pub struct FakeSession {
     closed: AtomicBool,
     lost: AtomicBool,
     changed: Notify,
+    /// The pictures the other side sent, the latest.
+    video: watch::Sender<Option<Arc<I420>>>,
+    video_frames: AtomicU64,
+    camera: AtomicBool,
 }
 
 impl FakeSession {
@@ -215,6 +223,11 @@ impl FakeSession {
         self.muted.load(Ordering::SeqCst)
     }
 
+    /// Whether the camera is on.
+    pub fn is_camera_on(&self) -> bool {
+        self.camera.load(Ordering::SeqCst)
+    }
+
     /// Whether the session was closed.
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
@@ -269,8 +282,30 @@ impl MediaSession for FakeSession {
         self.muted.store(muted, Ordering::SeqCst);
     }
 
+    fn set_camera(&self, on: bool) -> Result<(), String> {
+        self.camera.store(on, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// A picture reaches the other side while the two are connected and the camera is on, and is lost otherwise.
+    fn send_video(&self, picture: &I420) -> Result<(), String> {
+        if !self.camera.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        if let Some(peer) = self.up() {
+            peer.video_frames.fetch_add(1, Ordering::SeqCst);
+            peer.video.send_replace(Some(Arc::new(picture.clone())));
+        }
+        Ok(())
+    }
+
+    fn remote_video(&self) -> watch::Receiver<Option<Arc<I420>>> {
+        self.video.subscribe()
+    }
+
     /// While connected, audio arrives at -10 dBFS, and as silence while the other side is muted.
     async fn stats(&self) -> MediaStats {
+        let video_frames_received = self.video_frames.load(Ordering::SeqCst);
         match self.up() {
             Some(peer) => MediaStats {
                 audio_frames_received: 100,
@@ -279,10 +314,12 @@ impl MediaSession for FakeSession {
                 } else {
                     -10.0
                 },
+                video_frames_received,
             },
             None => MediaStats {
                 audio_frames_received: 0,
                 audio_level_dbfs: f64::NEG_INFINITY,
+                video_frames_received,
             },
         }
     }

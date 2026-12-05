@@ -13,6 +13,7 @@ pub mod machine;
 pub mod media;
 pub mod sdp;
 pub mod signal;
+pub mod video;
 #[cfg(feature = "calls-media")]
 pub mod webrtc;
 
@@ -103,16 +104,25 @@ struct Heard {
     content: String,
 }
 
+/// A picture of the other side's camera, in a call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePicture {
+    pub call_id: String,
+    pub picture: Arc<video::I420>,
+}
+
 /// The peer connection of the call that was taken, and what sets it up.
 struct Running {
     call_id: String,
     session: Option<Arc<dyn MediaSession>>,
     task: Option<JoinHandle<()>>,
+    /// Passes the other side's pictures on.
+    pictures: Option<JoinHandle<()>>,
 }
 
 impl Running {
     fn stop(self) {
-        if let Some(task) = self.task {
+        for task in [self.task, self.pictures].into_iter().flatten() {
             task.abort();
         }
         if let Some(session) = self.session {
@@ -133,6 +143,10 @@ struct Inner {
     media: Mutex<Option<Running>>,
     /// The live call whose microphone is off, also before its connection is made.
     muted: Mutex<Option<String>>,
+    /// The live call whose camera is on, also before its connection is made.
+    camera: Mutex<Option<String>>,
+    /// The latest picture of the other side's camera in the call that is connected; `None` without one.
+    pictures: watch::Sender<Option<RemotePicture>>,
 }
 
 impl Inner {
@@ -146,6 +160,10 @@ impl Inner {
 
     fn muted(&self) -> std::sync::MutexGuard<'_, Option<String>> {
         self.muted.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn camera(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.camera.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn set_media(&self, call_id: &str, state: MediaState) {
@@ -168,6 +186,7 @@ impl Inner {
                 return;
             }
             running.stop();
+            self.pictures.send_replace(None);
         }
         let Some(call) = taken.cloned() else {
             return;
@@ -180,6 +199,7 @@ impl Inner {
                     call_id: call.call_id.clone(),
                     session: None,
                     task: None,
+                    pictures: None,
                 });
                 drop(media);
                 self.set_media(&call.call_id, MediaState::Failed);
@@ -188,6 +208,11 @@ impl Inner {
         };
         if self.muted().as_deref() == Some(call.call_id.as_str()) {
             session.set_muted(true);
+        }
+        if self.camera().as_deref() == Some(call.call_id.as_str())
+            && let Err(why) = session.set_camera(true)
+        {
+            log::warn!("the camera could not be turned on: {why}");
         }
         let inner = Arc::clone(self);
         let calls = self.changes.subscribe();
@@ -221,11 +246,37 @@ impl Inner {
             log::warn!("a call lost its connection");
             inner.set_media(&id, MediaState::Failed);
         });
+        let mut remote = session.remote_video();
+        let (inner, id) = (Arc::clone(self), call_id.clone());
+        let pictures = tokio::spawn(async move {
+            while remote.changed().await.is_ok() {
+                let latest = remote.borrow_and_update().clone();
+                if let Some(picture) = latest {
+                    inner.pictures.send_replace(Some(RemotePicture {
+                        call_id: id.clone(),
+                        picture,
+                    }));
+                }
+            }
+        });
         *media = Some(Running {
             call_id,
             session: Some(session),
             task: Some(task),
+            pictures: Some(pictures),
         });
+    }
+
+    /// The session of the call `call_id`, while it has one.
+    fn session_of(&self, call_id: &str) -> Option<Arc<dyn MediaSession>> {
+        match self.media().as_ref() {
+            Some(Running {
+                call_id: running,
+                session: Some(session),
+                ..
+            }) if running == call_id => Some(Arc::clone(session)),
+            _ => None,
+        }
     }
 
     /// Tells what changed and queues what is to be sent. `changed` is read under the lock, so that changes go out in
@@ -385,6 +436,8 @@ impl CallService {
             engine,
             media: Mutex::new(None),
             muted: Mutex::new(None),
+            camera: Mutex::new(None),
+            pictures: watch::channel(None).0,
         });
         let account = account_id_hex.to_ascii_lowercase();
         let (heard, mut hearing) = mpsc::unbounded_channel::<Heard>();
@@ -462,6 +515,7 @@ impl CallService {
         if let Some(running) = self.inner.media().take() {
             running.stop();
         }
+        self.inner.pictures.send_replace(None);
     }
 
     /// Turns the microphone of the live call `call_id` off (silence goes instead) or on again. A call that is not
@@ -483,17 +537,49 @@ impl CallService {
         Ok(())
     }
 
+    /// Turns the camera of the live call `call_id` on (its pictures go to the other side) or off (nothing goes). A call
+    /// that is not connected yet starts so; every call starts with it off.
+    pub fn set_camera(&self, call_id: &str, on: bool) -> Result<(), OpenError> {
+        if !self.inner.machine().is_live(call_id) {
+            return Err(refused(CallProblem::NotFound));
+        }
+        *self.inner.camera() = on.then(|| call_id.to_owned());
+        if let Some(session) = self.inner.session_of(call_id)
+            && let Err(why) = session.set_camera(on)
+        {
+            log::warn!("the camera could not be turned on or off: {why}");
+        }
+        Ok(())
+    }
+
     /// What arrived so far on the connection of the call `call_id`, while it has one.
     pub async fn media_stats(&self, call_id: &str) -> Option<MediaStats> {
-        let session = match self.inner.media().as_ref() {
-            Some(Running {
-                call_id: running,
-                session: Some(session),
-                ..
-            }) if running == call_id => Arc::clone(session),
-            _ => return None,
-        };
+        let session = self.inner.session_of(call_id)?;
         Some(session.stats().await)
+    }
+
+    /// Sends a picture of the camera, a JPEG as the web view takes it, in the live call `call_id`. A picture before the
+    /// call is connected, or while the camera is off, goes nowhere. `Call` with `notFound` for a call that is over, and
+    /// `badPicture` for what is not a JPEG of at most 1280×720.
+    pub fn send_video(&self, call_id: &str, jpeg: &[u8]) -> Result<(), OpenError> {
+        if !self.inner.machine().is_live(call_id) {
+            return Err(refused(CallProblem::NotFound));
+        }
+        let picture = video::I420::from_jpeg(jpeg).map_err(|why| {
+            log::warn!("a picture of the camera was refused: {why}");
+            refused(CallProblem::BadPicture)
+        })?;
+        if let Some(session) = self.inner.session_of(call_id)
+            && let Err(why) = session.send_video(&picture)
+        {
+            log::warn!("a picture of the camera was not sent: {why}");
+        }
+        Ok(())
+    }
+
+    /// The latest picture of the other side's camera, as it changes; `None` while no call is connected.
+    pub fn pictures(&self) -> watch::Receiver<Option<RemotePicture>> {
+        self.inner.pictures.subscribe()
     }
 
     /// The calls as they now are.
@@ -624,6 +710,69 @@ pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallSer
         }
         // Another command started it first: this one stops as it is dropped.
         Err(_) => Arc::clone(slot.get().expect("set")),
+    }
+}
+
+/// At most this many pictures a second go to the web view; the engine's others are left out.
+pub const PICTURES_PER_SECOND: u64 = 15;
+
+/// A picture of the other side's camera, for the web view.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CallPicture {
+    pub call_id: String,
+    pub width: u32,
+    pub height: u32,
+    /// The picture as a JPEG, in base64.
+    pub jpeg_base64: String,
+}
+redact!(CallPicture);
+
+/// The other side's camera in the call `call_id` as a subscription's source: its latest picture, at most
+/// `PICTURES_PER_SECOND` a second, as a JPEG. Quiet while the other side's camera is off.
+pub(crate) struct CallPictures {
+    pub(crate) pictures: watch::Receiver<Option<RemotePicture>>,
+    pub(crate) call_id: String,
+    pub(crate) last: Option<tokio::time::Instant>,
+}
+
+impl SubscriptionSource for CallPictures {
+    type Item = Option<CallPicture>;
+    const IN_FLIGHT: usize = 1;
+
+    async fn recv(&mut self) -> Received<Option<CallPicture>> {
+        use base64::Engine as _;
+        loop {
+            if let Some(last) = self.last {
+                tokio::time::sleep_until(last + Duration::from_millis(1000 / PICTURES_PER_SECOND))
+                    .await;
+            }
+            if self.pictures.changed().await.is_err() {
+                return Received::Ended(None);
+            }
+            let latest = self.pictures.borrow_and_update().clone();
+            let Some(RemotePicture { call_id, picture }) = latest else {
+                continue;
+            };
+            if call_id != self.call_id {
+                continue;
+            }
+            self.last = Some(tokio::time::Instant::now());
+            let encoded = tokio::task::spawn_blocking(move || {
+                picture.to_jpeg().map(|jpeg| CallPicture {
+                    call_id,
+                    width: picture.width,
+                    height: picture.height,
+                    jpeg_base64: base64::engine::general_purpose::STANDARD.encode(jpeg),
+                })
+            })
+            .await;
+            match encoded {
+                Ok(Ok(picture)) => return Received::Item(Some(picture)),
+                Ok(Err(why)) => log::warn!("a picture of the other side was not shown: {why}"),
+                Err(_) => return Received::Ended(None),
+            }
+        }
     }
 }
 

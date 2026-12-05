@@ -60,9 +60,10 @@ would be merged into the iOS app too, over its own texts) holds the keys Tauri's
 without one) and `ITSAppUsesNonExemptEncryption` (`false`, so App Store Connect asks no export question). The command checks
 that the built app's `Contents/Info.plist` has both. iOS has the same encryption key in `src-tauri/gen/apple/project.yml`.
 The ad-hoc build keeps Tauri's hardened runtime, under which macOS gives the app the microphone only with the
-`com.apple.security.device.audio-input` entitlement: it signs with `src-tauri/Entitlements.adhoc.plist`, which holds that
-one entitlement (`bundle.macOS.entitlements` in `AD_HOC`, `scripts/build.ts`), and the command checks that the signed app
-has it (`codesign -d --entitlements - --xml`).
+`com.apple.security.device.audio-input` entitlement, and the camera only with `com.apple.security.device.camera` (video
+calls, #998): it signs with `src-tauri/Entitlements.adhoc.plist`, which holds those two entitlements
+(`bundle.macOS.entitlements` in `AD_HOC`, `scripts/build.ts`), and the command checks that the signed app has them
+(`codesign -d --entitlements - --xml`).
 The App Store build signs with `src-tauri/entitlements.plist` (see "The Mac App Store's entitlements" below), which has
 `com.apple.security.device.audio-input` besides the sandbox, as
 `whitenoise-mac/whitenoise-mac/whitenoise-mac.entitlements` has: a sandboxed app gets no microphone without it.
@@ -173,8 +174,9 @@ while there is no `src-tauri/entitlements.plist`.
 | `com.apple.security.files.user-selected.read-write`, `files.downloads.read-write`, `files.bookmarks.app-scope` | Sending and saving attachments, importing the profile key from a file |
 | `com.apple.security.device.serial` | Not in White Noise: MeshCore radios over USB serial (`/dev/cu.usbmodem*`) |
 | `com.apple.security.device.bluetooth` | Not in White Noise: MeshCore radios over Bluetooth (#1045; `NSBluetoothAlwaysUsageDescription` is in `Info.macos.plist`) |
+| `com.apple.security.device.camera` | Not in White Noise: the camera of a video call (#998; `NSCameraUsageDescription` is in `Info.macos.plist`). A computer still never scans a code |
 
-Left out on purpose: the camera (a computer never scans; it shows the code and the phone scans it), location (sharing a
+Left out on purpose: location (sharing a
 location only opens a maps app), push (`aps-environment`; push is not built yet) and keychain access groups (the app uses
 only its own keychain items, which a sandboxed app may).
 

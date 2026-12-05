@@ -5,7 +5,16 @@
 // call, an outgoing one that is answered, and one whose connection fails. The media engine is the back end's
 // (src-tauri/src/calls/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
 // connected or failed.
-import type { Call, CallLine, CallList, CallProblem, CallSignal, ChannelId, MediaState } from "../../backend";
+import type {
+  Call,
+  CallLine,
+  CallList,
+  CallPicture,
+  CallProblem,
+  CallSignal,
+  ChannelId,
+  MediaState,
+} from "../../backend";
 import type { FakeChat } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversationState } from "../conversations";
@@ -23,8 +32,10 @@ export const FAKE_CONNECT_MS = 1_000;
  * - `incoming`: the other person of the first direct chat calls; it rings until answered, declined or 30 s are up.
  * - `answered`: a voice call to that person, who answers after 2 s; it connects 1 s later.
  * - `failed`: the same call, whose connection fails 1 s after the answer.
+ * - `video`: a video call to that person, answered as `answered`; their camera is on once it connects.
+ * - `incoming-video`: the other person calls with video; their camera is on once the call is taken and connects.
  */
-export const fakeCallScenarios = ["incoming", "answered", "failed"] as const;
+export const fakeCallScenarios = ["incoming", "answered", "failed", "video", "incoming-video"] as const;
 export type FakeCallScenario = (typeof fakeCallScenarios)[number];
 
 /** What a test does as the other person of the active account's calls. */
@@ -46,6 +57,12 @@ export interface FakeCallControl {
   play(scenario: FakeCallScenario): string | null;
   /** Whether the microphone of the call is off (`setCallMuted`). */
   isMuted(callId: string): boolean;
+  /** The other person turns their camera on (15 pictures a second go while the call is connected) or off. */
+  peerCamera(callId: string, on: boolean): void;
+  /** Whether this account's camera is on in the call (`setCallCamera`). */
+  isCameraOn(callId: string): boolean;
+  /** How many of this account's pictures (`sendCallPicture`) reached the other person: those while connected and on. */
+  picturesSent(callId: string): number;
   /** Whether the build has a media engine (`callsAvailable`); yes at first. Without one the app offers no calls (#997). */
   setAvailable(available: boolean): void;
   /** The active account's live call, as a test that pressed a call button finds it. */
@@ -60,6 +77,50 @@ interface Entry {
   muted: boolean;
   /** When it was taken: `call.accept`. */
   answeredAtMs: number | null;
+  /** This account's camera (`setCallCamera`), and how many of its pictures reached the other person. */
+  camera: boolean;
+  picturesSent: number;
+  /** The other person's camera, and what sends its pictures while it is on. */
+  peerCamera: boolean;
+  peerTimer?: ReturnType<typeof setInterval>;
+}
+
+/** As `PICTURES_PER_SECOND` in src-tauri/src/calls/mod.rs. */
+export const FAKE_PICTURES_PER_SECOND = 15;
+
+/** A picture of one dark pixel, where no canvas draws one (the unit tests' DOM). */
+const PIXEL_JPEG =
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
+
+/**
+ * The other person's camera, picture `frame`: a figure before a wall in the design's greens, which moves a little, so
+ * that a screenshot shows a video and not a person. As a JPEG in base64.
+ */
+export function fakePeerPicture(frame: number): string {
+  // jsdom has no canvas, and says so on the console.
+  if (typeof document === "undefined" || navigator.userAgent.includes("jsdom")) return PIXEL_JPEG;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext?.("2d");
+  if (!context) return PIXEL_JPEG;
+  [canvas.width, canvas.height] = [480, 640];
+  const wall = context.createLinearGradient(0, 0, 480, 640);
+  wall.addColorStop(0, "#3a6647");
+  wall.addColorStop(1, "#1c2721");
+  context.fillStyle = wall;
+  context.fillRect(0, 0, 480, 640);
+  context.fillStyle = "#2c5237";
+  context.fillRect(300, 80, 140, 200);
+  const sway = Math.sin(frame / 12) * 8;
+  context.fillStyle = "#dce8dd";
+  context.beginPath();
+  context.arc(240 + sway, 300, 82, 0, 2 * Math.PI);
+  context.fill();
+  context.beginPath();
+  context.ellipse(240 + sway / 2, 640, 190, 230, 0, Math.PI, 2 * Math.PI);
+  context.fill();
+  const url = canvas.toDataURL("image/jpeg", 0.8);
+  const prefix = "data:image/jpeg;base64,";
+  return url.startsWith(prefix) ? url.slice(prefix.length) : PIXEL_JPEG;
 }
 
 const live = (call: Call) => call.state.type !== "ended";
@@ -73,6 +134,9 @@ export function createFakeCalls(
 ) {
   const byAccount = new Map<string, Entry[]>();
   const followers = new Map<string, string>();
+  /** The subscriptions of `openCallPictures`, by the call they follow. */
+  const pictureFollowers = new Map<string, string>();
+  let frame = 0;
   let waiting: FakeCallScenario | null = null;
   let available = true;
 
@@ -90,6 +154,7 @@ export function createFakeCalls(
   const busy = (accountIdHex: string) => entriesOf(accountIdHex).some(({ call }) => live(call));
   const end = (accountIdHex: string, entry: Entry, reason: string) => {
     entry.call = { ...entry.call, state: { type: "ended", reason } };
+    clearInterval(entry.peerTimer);
     changed(accountIdHex);
     writeLine(accountIdHex, entry, reason);
   };
@@ -108,6 +173,24 @@ export function createFakeCalls(
     const type = reason === "declined" || reason === "busy" ? "call.reject" : "call.end";
     const plaintext = JSON.stringify({ v: 1, ns: "pika.call", type, call_id: callId, ts_ms: Date.now(), body: { reason } });
     conversations.receiveEvent(groupIdHex, { timeline: { kind: 10, plaintext }, call: line });
+  };
+  /** Whether pictures go between the two: the call was taken and its connection is up. */
+  const flowing = ({ call }: Entry) => call.state.type === "connecting" && call.media === "connected";
+  /** The other person's camera sends a picture to each follower of the call, as `CallPictures` in Rust. */
+  const peerPicture = (entry: Entry) => {
+    if (!entry.peerCamera || !flowing(entry)) return;
+    const { callId } = entry.call;
+    for (const [subId, followed] of pictureFollowers) {
+      if (followed !== callId) continue;
+      subscriptions.sendUpdate(subId, {
+        latest: () => ({ callId, width: 480, height: 640, jpegBase64: fakePeerPicture((frame += 1)) }),
+      });
+    }
+  };
+  const setPeerCamera = (entry: Entry, on: boolean) => {
+    entry.peerCamera = on;
+    clearInterval(entry.peerTimer);
+    if (on && live(entry.call)) entry.peerTimer = setInterval(() => peerPicture(entry), 1000 / FAKE_PICTURES_PER_SECOND);
   };
   /** The call of the active account, while it is live. */
   const liveEntry = (callId: string) => {
@@ -147,6 +230,9 @@ export function createFakeCalls(
       mediaFails: false,
       muted: false,
       answeredAtMs: null,
+      camera: false,
+      picturesSent: 0,
+      peerCamera: false,
     };
     entriesOf(accountIdHex).push(entry);
     changed(accountIdHex);
@@ -165,6 +251,10 @@ export function createFakeCalls(
     remote: { sdp: null, candidates: [] },
     media: "waiting",
   });
+
+  /** The call `callId` of any account, over or not. */
+  const anyEntry = (callId: string) =>
+    [...byAccount.values()].flatMap((entries) => entries).find((entry) => entry.call.callId === callId);
 
   /** The first of the account's chats between two people. */
   const firstDirect = (accountIdHex: string) => {
@@ -210,15 +300,32 @@ export function createFakeCalls(
         return null;
       }
       if (scenario === "incoming") return control.ring();
+      if (scenario === "incoming-video") {
+        const callId = control.ring({ video: true });
+        if (callId !== null) control.peerCamera(callId, true);
+        return callId;
+      }
       const direct = firstDirect(accountIdHex);
       if (!direct || busy(accountIdHex)) return null;
-      const entry = add(accountIdHex, newCall(direct.groupIdHex, direct.peer, "outgoing", false));
+      const video = scenario === "video";
+      const entry = add(accountIdHex, newCall(direct.groupIdHex, direct.peer, "outgoing", video));
       entry.mediaFails = scenario === "failed";
+      if (video) setPeerCamera(entry, true);
       setTimeout(() => control.answer(entry.call.callId), FAKE_ANSWER_MS);
       return entry.call.callId;
     },
     isMuted(callId) {
-      return [...byAccount.values()].some((entries) => entries.some((entry) => entry.call.callId === callId && entry.muted));
+      return anyEntry(callId)?.muted ?? false;
+    },
+    peerCamera(callId, on) {
+      const found = liveEntry(callId);
+      if (found) setPeerCamera(found.entry, on);
+    },
+    isCameraOn(callId) {
+      return anyEntry(callId)?.camera ?? false;
+    },
+    picturesSent(callId) {
+      return anyEntry(callId)?.picturesSent ?? 0;
     },
     setAvailable(on) {
       available = on;
@@ -240,6 +347,10 @@ export function createFakeCalls(
     add,
     connect,
     newCall,
+    flowing,
+    followPictures(subId: string, callId: string) {
+      pictureFollowers.set(subId, callId);
+    },
     available: () => available,
     follow(subId: string, accountIdHex: string) {
       followers.set(subId, accountIdHex);
@@ -327,6 +438,33 @@ export const calls = ((context: FakeContext) => {
         entry.muted = muted;
         return ok(null);
       });
+    },
+
+    async setCallCamera(scopeId: string, callId: string, on: boolean) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        entry.camera = on;
+        return ok(null);
+      });
+    },
+
+    async sendCallPicture(scopeId: string, callId: string, jpegBase64: string) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        // As `I420::from_jpeg`: a JPEG starts with FF D8, `/9j/` in base64.
+        if (!jpegBase64.startsWith("/9j/")) return refuse("badPicture");
+        if (entry.camera && fake.flowing(entry)) entry.picturesSent += 1;
+        return ok(null);
+      });
+    },
+
+    async openCallPictures(scopeId: string, callId: string, channel: ChannelId) {
+      // As `CallPictures::IN_FLIGHT`: one at a time, the latest picture; the snapshot is always none.
+      const opened = subscriptions.openSubscription<CallPicture | null>(scopeId, channel, null, 1);
+      if (opened.status === "ok") fake.followPictures(opened.data.subId, callId);
+      return opened;
     },
 
     async openCallChanges(scopeId: string, channel: ChannelId) {

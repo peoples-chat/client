@@ -153,6 +153,8 @@ describe("the fake from an address", () => {
     ["incoming", { direction: "incoming", state: { type: "ringing" } }],
     ["answered", { direction: "outgoing", state: { type: "offering" } }],
     ["failed", { direction: "outgoing", state: { type: "offering" } }],
+    ["video", { direction: "outgoing", video: true, state: { type: "offering" } }],
+    ["incoming-video", { direction: "incoming", video: true, state: { type: "ringing" } }],
   ])("plays ?call=%s once the account follows its calls", async (scenario, expected) => {
     const backend = fakeBackendFromUrl(`?call=${scenario}`);
     const opened = await backend.commands.activateAccountScope(alice.accountIdHex);
@@ -168,7 +170,7 @@ describe("the fake from an address", () => {
     expect(lists).toEqual([{ calls: [expect.objectContaining(expected)] }]);
   });
 
-  it.each(["?hold=nothing", "?refuse=toString", "?fail=appInfo:Nonsense", "?fail=normalizeMemberRef", "?call=video"])(
+  it.each(["?hold=nothing", "?refuse=toString", "?fail=appInfo:Nonsense", "?fail=normalizeMemberRef", "?call=voice"])(
     "refuses %s",
     (search) => {
       expect(() => fakeBackendFromUrl(search)).toThrow(/^There is no/);

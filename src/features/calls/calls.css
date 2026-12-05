@@ -251,3 +251,186 @@ body:has(.call-bar) .app {
   align-items: center;
   justify-content: center;
 }
+
+/* A call with video (#998): the two tiles of boards 1.7.4 and 2.1.5 (m-call-group, d-call) for two people. */
+.call-header-video {
+  gap: 8px;
+  padding: 8px 12px 8px 4px;
+}
+
+.call-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.call-heading .call-title {
+  margin: 0;
+  font-size: calc(1.0625 * var(--rem));
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-heading .call-status {
+  margin: 0;
+  font-size: calc(0.8125 * var(--rem));
+  font-weight: 500;
+}
+
+.call-header-video .call-encrypted {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.call-tiles {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 8px 10px 0;
+}
+
+.call-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--color-call-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-tile-peer {
+  flex: 1;
+  min-width: 0;
+}
+
+/* On a phone this device's camera is a small tile over the other person's. */
+.call-tile-self {
+  position: absolute;
+  right: 22px;
+  bottom: 12px;
+  width: 104px;
+  aspect-ratio: 3 / 4;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.35);
+  z-index: 1;
+}
+
+.call-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.call-picture-mirrored {
+  transform: scaleX(-1);
+}
+
+.call-tile-avatar {
+  display: flex;
+}
+
+.call-tile-avatar .ui-avatar {
+  box-shadow: none;
+}
+
+.call-tile-name {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(0.84375 * var(--rem));
+  font-weight: 600;
+  color: var(--color-call-text);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.call-tile-self .call-tile-name {
+  left: 8px;
+  bottom: 6px;
+}
+
+.call-tile-self .call-tile-avatar .ui-avatar {
+  transform: scale(0.75);
+}
+
+.call-switch {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(15 22 18 / 0.6);
+  color: var(--color-call-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-switch:focus-visible {
+  outline: 2px solid var(--color-call-text);
+  outline-offset: 2px;
+}
+
+.call-screen-video .call-error {
+  max-width: none;
+  margin: 8px 16px 0;
+  text-align: center;
+}
+
+/* On a computer the two tiles stand side by side, as the tiles of d-call. */
+@media (min-width: 700px) {
+  .call-header-video {
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 14px 24px;
+  }
+
+  .call-heading .call-title {
+    font-size: calc(1.125 * var(--rem));
+    font-weight: 700;
+  }
+
+  .call-heading .call-status {
+    font-size: calc(0.84375 * var(--rem));
+    font-weight: 400;
+  }
+
+  .call-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 12px;
+    padding: 0 24px;
+  }
+
+  .call-tile-self {
+    position: relative;
+    inset: auto;
+    width: auto;
+    aspect-ratio: auto;
+    border-radius: 22px;
+    box-shadow: none;
+  }
+
+  .call-tile-self .call-tile-name {
+    left: 12px;
+    bottom: 10px;
+  }
+
+  .call-tile-self .call-tile-avatar .ui-avatar {
+    transform: none;
+  }
+}

@@ -91,9 +91,10 @@ test("Accept: connecting, then the voice call with its timer and buttons (1.7.3)
   await shot(page, "voice", testInfo);
 });
 
-test("Speaker, Turn camera on and Mute go on and off", async ({ page }) => {
+// The camera opens the browser's camera since #998: call-video.spec.ts turns it on and off.
+test("Speaker and Mute go on and off", async ({ page }) => {
   await connected(page);
-  for (const id of ["call-speaker", "call-camera", "call-mute"]) {
+  for (const id of ["call-speaker", "call-mute"]) {
     const button = page.getByTestId(id);
     await expect(button).toHaveAttribute("aria-pressed", "false");
     await button.click();

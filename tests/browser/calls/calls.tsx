@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The app with the design's chats, so that Astrid Holm calls as on boards 1.7.2 and 1.7.3, for the browser tests of the
-// call screens (#995). `?call=incoming|answered|failed` plays a call (src/backend/fake/fromUrl.ts); `window.fake.calling`
+// call screens (#995) and video (#998). `?call=incoming|answered|failed|video|incoming-video` plays a call (src/backend/fake/fromUrl.ts); `window.fake.calling`
 // plays the other person from a test.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";

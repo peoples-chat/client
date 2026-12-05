@@ -24,7 +24,10 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>peoples.chat needs microphone access to record voice messages on this Mac.</string>
+	<string>peoples.chat needs microphone access to record voice messages and for calls on this Mac.</string>
+	<!-- Not in White Noise, which has no calls: the camera of a video call (#998). Asked for when it is first turned on. -->
+	<key>NSCameraUsageDescription</key>
+	<string>peoples.chat needs camera access to show you in video calls on this Mac.</string>
 	<!-- Not in White Noise: a MeshCore radio over Bluetooth (plugins/radio, #1045), as on the iPhone (gen/apple/project.yml).
 	     Asked for when the user first looks for radios nearby. -->
 	<key>NSBluetoothAlwaysUsageDescription</key>

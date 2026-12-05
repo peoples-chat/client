@@ -127,6 +127,8 @@ pub enum CallProblem {
     WrongState,
     /// Calls are between two people for now; groups come with the mesh (#1013).
     NotOneToOne,
+    /// A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`).
+    BadPicture,
 }
 
 /// What the machine holds per call, beside what is shown.
