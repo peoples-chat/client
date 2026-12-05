@@ -10,6 +10,7 @@ export const shared: Shared = {
   "attach.option-contact": ["fr"],
   "attach.option-gifs": ["de","es","pt"],
   "attach.option-stickers": ["es"],
+  "calls.message": ["fr"],
   "chats.photo": ["fr"],
   "chats.sticker": ["de","es","it"],
   "chats.title": ["da","de","es"],

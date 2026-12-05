@@ -1,0 +1,253 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Boards 1.7.2 and 1.7.3 (m-call-incoming, m-call-voice): always dark, in light and dark alike. */
+.call-screen {
+  position: fixed;
+  inset: 0;
+  /* Over sheets and menus; under the toasts and the app lock. */
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--color-call-bg);
+  color: var(--color-call-text);
+  color-scheme: dark;
+  outline: none;
+}
+
+.call-header {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 8px 0 4px;
+}
+
+.call-minimise {
+  width: var(--size-touch);
+  height: var(--size-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-icon-button);
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.call-main-incoming {
+  gap: 16px;
+}
+
+.call-main p {
+  margin: 0;
+}
+
+.call-kind {
+  font-size: calc(0.9375 * var(--rem));
+  color: var(--color-call-text-muted);
+}
+
+.call-avatar,
+.call-avatar-empty {
+  width: 128px;
+  height: 128px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.call-avatar {
+  display: flex;
+}
+
+.call-avatar-empty,
+.call-avatar .ui-avatar {
+  background: var(--color-call-surface);
+  color: var(--color-call-text);
+  box-shadow: none;
+}
+
+.call-name {
+  margin: 0;
+  max-width: 100%;
+  font-size: var(--text-display);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.call-status {
+  font-size: calc(1.125 * var(--rem));
+  color: var(--color-call-text-muted);
+}
+
+.call-timer {
+  font-variant-numeric: tabular-nums;
+}
+
+.call-encrypted {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-chip);
+  color: var(--color-call-text-muted);
+}
+
+.call-error {
+  max-width: 320px;
+  font-size: var(--text-chip);
+  color: var(--color-call-text);
+}
+
+.call-footer {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 14px 16px 46px;
+}
+
+.call-footer-incoming {
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 0;
+  padding: 0 20px 56px;
+}
+
+/* On a computer the three stay together under the name, as the voice call's buttons do. */
+@media (min-width: 700px) {
+  .call-footer-incoming {
+    justify-content: center;
+    gap: 48px;
+  }
+}
+
+.call-labelled {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.call-button-label {
+  font-size: var(--text-label);
+  color: var(--color-call-text-muted);
+}
+
+.call-button {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-button:focus-visible,
+.call-minimise:focus-visible,
+.call-bar button:focus-visible {
+  outline: 2px solid var(--color-call-text);
+  outline-offset: 2px;
+}
+
+.call-button-surface {
+  background: var(--color-call-surface);
+  color: var(--color-call-text);
+}
+
+/* An on and off button that is on. */
+.call-button-surface[aria-pressed="true"] {
+  background: var(--color-call-text);
+  color: var(--color-call-bg);
+}
+
+.call-button-danger {
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+
+.call-button-accept {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* A minimised call: a bar over the app, which moves down under it. */
+.call-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: env(safe-area-inset-top) 8px 0 0;
+  background: var(--color-call-bg);
+  color: var(--color-call-text);
+}
+
+body:has(.call-bar) .app {
+  --safe-top: 0px;
+  padding-top: calc(44px + env(safe-area-inset-top));
+}
+
+.call-bar-open {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-secondary);
+  text-align: start;
+}
+
+.call-bar-open > svg {
+  flex-shrink: 0;
+}
+
+.call-bar-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.call-bar-status {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-call-text-muted);
+}
+
+.call-bar-hint {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  color: var(--color-call-text-muted);
+}
+
+.call-bar-end {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

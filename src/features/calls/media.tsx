@@ -17,6 +17,15 @@ export interface CallMedia {
 /** No engine: no call connects. */
 export const noMedia: CallMedia = { listenMedia: () => () => {} };
 
+/**
+ * The engine a back end brings: the browser build's fake plays one (`calling`, src/backend/fake/areas/calls.ts); the app
+ * has none until #996.
+ */
+export function callMediaOf(backend: object): CallMedia {
+  const calling = (backend as { calling?: Partial<CallMedia> }).calling;
+  return typeof calling?.listenMedia === "function" ? { listenMedia: calling.listenMedia.bind(calling) } : noMedia;
+}
+
 const CallMediaContext = createContext<CallMedia>(noMedia);
 
 export function CallMediaProvider({ media, children }: { media: CallMedia; children: ReactNode }) {

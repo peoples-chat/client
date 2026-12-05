@@ -3,6 +3,7 @@
 import { type ComponentType, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
+import { CallOverlay } from "../features/calls/CallScreen";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatDetailsSlot } from "../features/chats/details/ChatDetails";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
@@ -135,6 +136,7 @@ export const appScreens: Screens = {
       <DesktopIntegration />
       <DevicesOverlay />
       <LocalNotifications />
+      <CallOverlay />
     </>
   ),
   sections: {
