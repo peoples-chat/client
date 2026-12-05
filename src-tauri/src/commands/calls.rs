@@ -94,6 +94,21 @@ pub async fn send_call_signal(
     calls.send_call_signal(&call_id, signal).await
 }
 
+/// Turns the microphone of a live call off (the other side hears silence) or on again: `Call` with `notFound` for a call
+/// that is over.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_call_muted(
+    scope_id: U64Text,
+    call_id: String,
+    muted: bool,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    calls.set_muted(&call_id, muted)
+}
+
 /// The account's calls, followed: the live one and those that ended in the last minute, with what the other side sent
 /// for the media. Each update is the whole list.
 #[tauri::command]
@@ -128,6 +143,7 @@ area_commands!($ calls [
     decline_call,
     end_call,
     send_call_signal,
+    set_call_muted,
     open_call_changes
 ]);
 

@@ -20,12 +20,16 @@ import {
   formatDuration,
   isTerminal,
 } from "./machine";
+import { toneOf, useCallSounds } from "./sounds";
 import { type UseCall, useCall } from "./useCall";
 
 /** How long a call that the other side ended, or that failed, stays on screen saying so. */
 export const ENDED_SHOWN_MS = 2_000;
 
-/** The on and off buttons of board 1.7.3. The media engine (#996) acts on them; until then they are only shown. */
+/**
+ * The on and off buttons of board 1.7.3. Mute turns the microphone off in the media engine; Speaker (phone audio routing,
+ * #1000) and the camera (#998) are only shown for now.
+ */
 export interface CallToggles {
   speaker: boolean;
   camera: boolean;
@@ -50,6 +54,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const shown = state.callId === callId ? state : { callId, minimised: false, closing: false, toggles: allOff };
   if (shown !== state) setState(shown);
   const terminal = machine.phase !== "idle" && isTerminal(machine.phase);
+  useCallSounds(machine.phase);
 
   // A call that this user ended or declined closes at once; one the other side ended says so for a moment.
   useEffect(() => {
@@ -67,8 +72,12 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
     setState({ ...shown, closing: true });
     void work();
   };
-  const toggle = (name: keyof CallToggles) =>
-    setState({ ...shown, toggles: { ...shown.toggles, [name]: !shown.toggles[name] } });
+  const toggle = (name: keyof CallToggles) => {
+    const on = !shown.toggles[name];
+    setState({ ...shown, toggles: { ...shown.toggles, [name]: on } });
+    // The microphone is the back end's engine's; Speaker is the phone call plugin's (#1000), the camera video's (#998).
+    if (name === "mute") void call.setMuted(on);
+  };
   const props: ScreenProps = {
     machine,
     scopeId,
@@ -194,6 +203,7 @@ export function IncomingCall({ machine, scopeId, error, onAccept, onDecline }: S
       tabIndex={-1}
       data-testid="call-incoming"
       data-call-id={machine.call.callId}
+      data-tone={toneOf(machine.phase) ?? undefined}
     >
       <main className="call-main call-main-incoming">
         <p className="call-kind" data-testid="call-kind">
@@ -250,6 +260,7 @@ export function VoiceCall({ machine, scopeId, error, toggles, onEnd, onToggle, o
       data-testid="call-voice"
       data-call-id={machine.call.callId}
       data-phase={machine.phase}
+      data-tone={toneOf(machine.phase) ?? undefined}
     >
       <header className="call-header">
         {actions.includes("minimise") && (

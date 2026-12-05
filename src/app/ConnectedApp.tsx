@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { reportConnectivity } from "../backend/attachments";
 import type { Backend } from "../backend/backend";
 import { BackendProvider } from "../backend/context";
-import { CallMediaProvider, callMediaOf } from "../features/calls/media";
 import { deviceLinksOf } from "../features/devices/useDeviceLinks";
 import { createIdentityService } from "../features/onboarding/backendService";
 import { SignInProvider, SignUpProvider } from "../features/onboarding/context";
@@ -31,7 +30,6 @@ function connect(backend: Backend) {
 
 export function ConnectedApp({ backend }: { backend: Backend }) {
   const [{ signUp, signIn, accounts }] = useState(() => connect(backend));
-  const [media] = useState(() => callMediaOf(backend));
   useEffect(() => reportConnectivity(backend), [backend]);
   useEffect(() => reportNetworkReturns(backend), [backend]);
   // There is nothing to do about a failure: the page has the theme either way.
@@ -41,9 +39,7 @@ export function ConnectedApp({ backend }: { backend: Backend }) {
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={signUp}>
         <SignInProvider signIn={signIn}>
-          <CallMediaProvider media={media}>
-            <App accounts={accounts} />
-          </CallMediaProvider>
+          <App accounts={accounts} />
         </SignInProvider>
       </SignUpProvider>
     </BackendProvider>

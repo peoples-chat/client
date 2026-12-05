@@ -39,7 +39,6 @@ export {
   FAKE_ANSWER_MS,
   FAKE_CONNECT_MS,
   type FakeCallScenario,
-  type FakeMediaEvent,
   fakeCallScenarios,
 } from "./areas/calls";
 export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";

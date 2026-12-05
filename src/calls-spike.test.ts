@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { spikeEnv, WEBRTC_TAG, webrtcTriple } from "../scripts/calls-spike";
+import { testArgs } from "../scripts/test-calls-media";
 
 describe("scripts/calls-spike.ts", () => {
   it("names webrtc-sys-build's folder for every target the app ships", () => {
@@ -45,5 +46,23 @@ describe("scripts/calls-spike.ts", () => {
     expect(lock).toMatch(/name = "webrtc-sys"\nversion = "0\.3\.55"/);
     expect(lock).toMatch(/name = "libwebrtc"\nversion = "0\.4\.2"/);
     expect(WEBRTC_TAG).toBe("webrtc-a545de4");
+  });
+});
+
+describe("scripts/test-calls-media.ts", () => {
+  it("runs the call tests with the engine's feature, and the app links the engine the spike measured", () => {
+    const args = testArgs([]);
+    expect(args.slice(0, 2)).toEqual(["nextest", "run"]);
+    expect(args).toContain("calls-media");
+    expect(args.join(" ")).toContain("--test call_media_webrtc");
+    expect(testArgs(["--test", "calls"]).slice(-2)).toEqual(["--test", "calls"]);
+    expect(testArgs(["clippy"])).toEqual(expect.arrayContaining(["clippy", "calls-media", "-D", "warnings"]));
+    const lock = readFileSync("src-tauri/Cargo.lock", "utf8");
+    expect(lock).toMatch(/name = "webrtc-sys"\nversion = "0\.3\.55"/);
+    expect(lock).toMatch(/name = "libwebrtc"\nversion = "0\.4\.2"/);
+    const manifest = readFileSync("src-tauri/Cargo.toml", "utf8");
+    // Off by default until Brian decides (docs/calls.md, open question 2).
+    expect(manifest).toMatch(/^calls-media = \["dep:libwebrtc"/m);
+    expect(manifest).not.toMatch(/^default = .*calls-media/m);
   });
 });

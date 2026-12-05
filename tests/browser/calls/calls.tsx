@@ -9,7 +9,6 @@ import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
 import { createFakeBackend, fakePeople } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
-import { CallMediaProvider, callMediaOf } from "../../../src/features/calls/media";
 import { designChats } from "../../../src/features/chats/fixtures";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
@@ -29,8 +28,6 @@ const self = {
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <BackendProvider backend={backend}>
-    <CallMediaProvider media={callMediaOf(backend)}>
-      <App screens={appScreens} accounts={{ load: async () => [self] }} />
-    </CallMediaProvider>
+    <App screens={appScreens} accounts={{ load: async () => [self] }} />
   </BackendProvider>,
 );

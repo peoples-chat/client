@@ -1,9 +1,9 @@
 # Calls: the media engine (spike #992)
 
 Status: **spike done on macOS and the iOS simulator; Android built, not run; Windows and Linux not built.** The spike
-is the crate in `calls-spike/`, outside the app: nothing of the engine is linked into peoples.chat yet. **Signalling
-(#993) is in the app**: `src-tauri/src/calls/`, specified under [Signalling](#signalling-the-protocol-993) below. #995
-(call screens) builds on both.
+is the crate in `calls-spike/`. **Signalling (#993) is in the app**: `src-tauri/src/calls/`, specified under
+[Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
+behind the cargo feature `calls-media`, off by default: see [Media](#media-996).
 
 ## Decision (Brian, 2026-12-03)
 
@@ -300,8 +300,8 @@ Minimise, Speaker, Turn camera on, Mute, End call from the moment it is placed o
 - `/?call=answered`: a voice call to Ana, answered after 2 s; it connects 1 s later.
 - `/?call=failed`: the same call, whose connection fails 1 s after the answer.
 
-There is no media yet, so the fake also plays the engine (`listenMedia`): a call that is connecting connects after 1 s,
-unless it was told to fail. The app hears it through `CallMediaProvider` (`media.tsx`); without one, nothing connects.
+The fake also plays the media engine: a call that was taken says `media: "connected"` 1 s later, or `"failed"` when it
+was told to fail. `useCall` turns each call's `media` into the machine's `media` events (see [Media](#media-996)).
 
 ## The call screens (#995)
 
@@ -314,16 +314,109 @@ dark, at every width:
   has End call.
 - Over: a call this user declined or hung up closes at once; one the other side ended, that was missed, refused or
   failed says so ("Call ended", "Missed call", "Call declined", "Call failed") for two seconds, then closes.
-- Speaker, Turn camera on and Mute go on and off on screen; the media engine (#996) is to act on them.
+- Speaker, Turn camera on and Mute go on and off on screen. Mute turns the microphone off in the engine (#996); Speaker
+  waits for the phone call plugin's audio routing (#1000), the camera for video (#998).
 
 `tests/browser/calls/` is the app with the design's chats, where Astrid Holm calls; `calls.spec.ts` plays each case.
+
+## Media (#996)
+
+The back end sets up the media of a call that was taken by itself; the front end only shows how far it got. The code is
+`src-tauri/src/calls/`: `media.rs` (the engine trait and `connect`), `webrtc.rs` (Google's libwebrtc, feature
+`calls-media`), `sdp.rs` (the fingerprint), `fake_media.rs` (a fake engine for tests), and `mod.rs`, which follows the
+call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika and White Noise have nothing to follow here.
+
+### How a call connects
+
+- When a call becomes `connecting` (the callee took it, or glare took it at once), the account's call service opens a
+  peer connection for it on the engine, and closes it when the call ends or leaves the list.
+- **Caller:** creates the offer, waits until every candidate is gathered (at most 10 s, then sends what it found), and
+  sends one `call.offer` with the SDP and the candidates. It waits for `call.answer` and applies it with its candidates.
+- **Callee:** waits for `call.offer`, applies it with its candidates, answers once gathering is complete, and sends one
+  `call.answer`.
+- Candidates that arrive later in `call.candidates` are added while the connection is made. This side never sends
+  `call.candidates`: it gathers everything first (no trickle per candidate, as Brian decided on 2026-12-03, where the
+  design audit's card said "trickle ICE").
+- **The fingerprint.** Once the connection is up, each side reads the fingerprint of the DTLS certificate the other side
+  showed (libwebrtc's statistics: the transport's remote certificate) and checks it against the one `a=fingerprint` line
+  of the other side's SDP, which came in an MLS-authenticated message. Another certificate, or an SDP with two
+  different fingerprints or none, fails the call. libwebrtc itself refuses a handshake whose certificate differs from
+  the SDP (the spike's forged-fingerprint test); the app's check makes the rule its own and does not depend on that.
+- **Time limit: 30 s** from the moment the call was taken to the checked connection. Then the call fails.
+- A connection that was up and is lost (libwebrtc's `failed` or `closed`) fails the call.
+- **STUN:** `stun:stun.l.google.com:19302` (`media::STUN_SERVERS`), so that a direct path is found across home routers.
+  TURN comes later with an "always relay calls" setting (Brian, 2026-12-03), so the design audit's "TURN from
+  configuration" and its command are not built. Tests use no STUN: host candidates are enough on one machine.
+- **Audio:** the platform's audio device module, microphone and loudspeaker, with libwebrtc's echo cancellation, noise
+  suppression and gain control (Apple's voice-processing unit on iOS). Audio only: video is #998.
+- **Mute** (`setCallMuted(scopeId, callId, muted)`): the microphone track is disabled, so the other side hears silence;
+  the connection stays. A call muted while it still rings starts muted. `Call` `notFound` for a call that is over.
+
+### What the front end sees
+
+Each `Call` in the list has `media`: `waiting` (not taken, or offer, answer and connection on their way), `connected`
+(the connection is up and its certificate checked), or `failed` (it could not be made, the certificate was another, the
+30 s ran out, the build has no engine, or the connection was lost). `connected` is Pika's `Active`. Only a call that is
+`connecting` changes it; a call that is over keeps what it had. `useCall` turns `connected` into the machine's
+`connected` phase (the timer runs from then, also for a screen opened later), and `failed` into `failed` with
+`media_failed`: it ends the call with `endCall` once, so the other side hears `user_hangup`.
+
+### Sounds
+
+`src/features/calls/sounds.ts` plays two tones with the Web Audio API, so the app ships no sound files. Neither White
+Noise nor the design has call sounds.
+- **Ringtone**, while a call rings here: 440 Hz and 480 Hz together, 1.5 s on and 2.5 s off.
+- **Ringback**, while a call rings at the other end: the European tone, 425 Hz, 1 s on and 4 s off.
+- They stop as soon as the call is taken, declined, missed or hung up. They play only while the app runs; the system's
+  ringing of a phone is #1000.
+
+### The feature `calls-media`
+
+The engine is linked only with the cargo feature `calls-media` (`src-tauri/Cargo.toml`), off by default until Brian
+answers open questions 2 and 4. A build without it uses `NoEngine`: a call can ring and be taken, and then fails at once
+("Call failed"). With it, `src-tauri/build.rs` adds `-ObjC` on Apple platforms (see above); and today the app aborts as
+it opens an account (below).
+
+### Tests
+
+- `src-tauri/src/calls/media_tests.rs`: `connect` between two fake peer connections: one signal each way, a forged
+  certificate refused on the side that checks it, late candidates added, a call that ends or a signal that cannot be
+  sent stops it. `sdp.rs`: the fingerprint parser.
+- `src-tauri/tests/call_media.rs` (two clients and a relay on this machine, fake engine, in `npm run verify`): a voice call
+  connects by itself with one offer and one answer, Mute reaches the other side as silence and back, hang-up closes both
+  connections; a call muted while ringing starts muted; a forged certificate fails the call; no microphone, or a lost
+  connection, fails it.
+- `src-tauri/tests/call_media_webrtc.rs`, on Google's libwebrtc with a tone instead of the microphone. Run with
+  `npm run test:calls-media`, which builds the back end with the feature and finds the engine as the spike's script
+  does (`PC_WEBRTC_PREBUILT` or the download). Not in `npm run verify`, for the engine's download (open question 2).
+  - Two of the app's peer connections set up by `media::connect`, the signals passed between two call lists: one offer
+    and one answer, the certificate checked on both sides, audio both ways at about -13 dBFS (the tone is -10), Mute
+    makes it silence and back, a closed connection is seen as lost on the other side. **Passes.**
+  - An offer whose fingerprint was changed on its way does not connect. **Passes.**
+  - The same call between two installations over a relay, through MDK. **Aborts** as the first account opens its
+    database: see open question 4.
+
+### Blocked: the engine and the app's database cannot be linked together yet
+
+With `calls-media`, every binary of the back end links two copies of the same C library: libwebrtc's BoringSSL (inside
+the prebuilt `libwebrtc.a`, through `webrtc-sys`) and OpenSSL's libcrypto, which MDK's database brings
+(`storage-sqlite` → `rusqlite` feature `bundled-sqlcipher-vendored-openssl` → `openssl-sys`/`openssl-src`). The linker
+reports 2237 duplicate symbols (`BIO_new`, `EVP_MD_CTX_get0_md`, `EC_KEY_new_by_curve_name`, …), keeps one copy of each,
+and SQLCipher then calls BoringSSL's functions with OpenSSL's structures: the process aborts (SIGABRT) as soon as an
+account's database is opened. The engine alone works (the two tests above). So **the feature must stay off** until this
+is solved, and the app has no real media in any build yet. See open question 4.
+- `src/features/calls/useCall.test.tsx`, `sounds.test.tsx`, and `tests/browser/call-media.spec.ts`: the screens follow
+  `media`, Mute reaches the back end, the ringtone and the ringback play and stop.
 
 ## Not done here
 
 - Android run on the emulator (needs `adb`), Windows and Linux builds (no engine for them on this Mac).
 - STUN: the calls above used host candidates on one machine. The command line takes `--stun stun:host:port`; no run
-  used an outside server, as factory runs use no outside services.
-- Microphone, camera and background behaviour in the app (above).
+  used an outside server, as factory runs use no outside services. The app's STUN server is untested for the same
+  reason.
+- Microphone, camera and background behaviour in the app (above): the factory's machines have no microphone, so the
+  app's device audio (`AudioInput::Device`) has not been heard; the tests send a tone (`AudioInput::Tone`).
+- A call between two machines across the internet, and TURN.
 - The web-view test page of the design audit (boards 1.7.2–1.7.4, 2.1.5): it was to test `RTCPeerConnection`,
   `getDisplayMedia` and encoded transforms in the web views, which the decision of 2026-12-03 replaces. The same
   questions are answered from Rust above. The call screens themselves are #995.
@@ -336,4 +429,22 @@ dark, at every width:
    for hardware encoding on phones? ffmpeg is LGPL; linked statically into an AGPL app whose source is public, that is
    allowed, but it adds a licence to the app's notices.
 2. **When the engine goes into the app.** Linking it adds about 12–14 MiB per architecture and a download of 50–700 MiB
-   per target to every CI build. Behind a cargo feature until calls ship, or straight in?
+   per target to every CI build. Behind a cargo feature until calls ship, or straight in? (#996 put it behind
+   `calls-media`, off, so nothing changes for builds until this is answered.)
+3. **Which public STUN server.** A STUN server learns the public address of everyone who calls. #996 uses Google's
+   (`stun:stun.l.google.com:19302`), the one most WebRTC apps use; another operator, or our own later, is one line in
+   `media::STUN_SERVERS`.
+4. **BoringSSL in libwebrtc against OpenSSL in SQLCipher** (above). Which way out?
+   - **a. The engine in its own dynamic library** (a small crate of ours that links libwebrtc and exports only a narrow C
+     interface, its BoringSSL hidden inside). Works on every platform without changing MDK; costs a C interface
+     between the app and the engine, and packaging per platform (a framework embedded in the iOS app, a `.dylib`,
+     `.so` or `.dll` beside the app elsewhere), which touches the native projects.
+   - **b. Rename BoringSSL's symbols in the prebuilt engine** (`llvm-objcopy --redefine-syms` over `libwebrtc.a`, as a
+     build step per target). No change to the app's shape; needs llvm-objcopy in every build (not on the factory's
+     Mac) and a step that must follow every new engine release.
+   - **c. Ask MDK** for SQLCipher on the system's crypto (CommonCrypto on Apple platforms) instead of vendored OpenSSL.
+     Solves Apple platforms only; Android, Windows and Linux would still need a or b.
+   - **d. Build libwebrtc ourselves** with `BORINGSSL_PREFIX` or against OpenSSL. The spike chose the prebuilt engine to
+     avoid Chromium's toolchain; this brings it back.
+   I'd recommend a: it is the only one that needs neither upstream nor a patched archive, and the engine's interface is
+   already narrow (`MediaEngine`/`MediaSession` in `media.rs`).

@@ -76,6 +76,19 @@ pub struct RemoteMedia {
     pub candidates: Vec<Candidate>,
 }
 
+/// How far the media engine got with a call that was taken (docs/calls.md, "Media"). Pika's `Active` is `connected`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaState {
+    /// Not taken yet, or offer, answer and candidates are on their way.
+    #[default]
+    Waiting,
+    /// The connection is up, and the certificate on it is the one the other side's signal announced.
+    Connected,
+    /// It could not be made, the certificate was another, or a connection that was up was lost.
+    Failed,
+}
+
 /// One call, as the front end sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +104,7 @@ pub struct Call {
     #[specta(type = u32)] // a number in TypeScript, as `EpochMs`
     pub invited_at_ms: i64,
     pub remote: RemoteMedia,
+    pub media: MediaState,
 }
 
 /// A signal to send to a chat.
@@ -202,6 +216,27 @@ impl Machine {
         }
     }
 
+    /// What the media engine says of a call that was taken. True when that changed the list: a call that is over, or not
+    /// taken, keeps what it had.
+    pub fn set_media(&mut self, call_id: &str, media: MediaState) -> bool {
+        match self.find(call_id) {
+            Some(entry)
+                if entry.call.state == CallState::Connecting && entry.call.media != media =>
+            {
+                entry.call.media = media;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `call_id` is a live call of this account.
+    pub fn is_live(&self, call_id: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.call.call_id == call_id && entry.call.state.live())
+    }
+
     fn live(&self) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.call.state.live())
     }
@@ -246,6 +281,7 @@ impl Machine {
             state: CallState::Offering,
             invited_at_ms: now_ms,
             remote: RemoteMedia::default(),
+            media: MediaState::Waiting,
         };
         self.entries.push(Entry {
             call: call.clone(),
@@ -500,6 +536,7 @@ impl Machine {
             state,
             invited_at_ms: ts_ms,
             remote: RemoteMedia::default(),
+            media: MediaState::Waiting,
         };
         self.entries.push(Entry {
             call,

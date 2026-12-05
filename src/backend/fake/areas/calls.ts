@@ -2,9 +2,10 @@
 // The rules are those of src-tauri/src/calls/machine.rs (docs/calls.md), translated from Pika's call_control.rs. White
 // Noise has no calls. Nobody answers in the fake on their own: a call rings until it is hung up or 30 seconds have passed.
 // A test, or the browser build's `/?call=` (fromUrl.ts), plays the other person through `FakeCallControl`: an incoming
-// call, an outgoing one that is answered, and one whose connection fails. There is no media yet (#996): the fake also
-// says what the media engine will say, that a call that is connecting has connected or failed.
-import type { Call, CallList, CallProblem, CallSignal, ChannelId } from "../../backend";
+// call, an outgoing one that is answered, and one whose connection fails. The media engine is the back end's
+// (src-tauri/src/calls/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
+// connected or failed.
+import type { Call, CallList, CallProblem, CallSignal, ChannelId, MediaState } from "../../backend";
 import type { FakeChat } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversationState } from "../conversations";
@@ -17,12 +18,6 @@ export const RING_TIMEOUT_MS = 30_000;
 export const FAKE_ANSWER_MS = 2_000;
 /** How long the fake's media takes to connect a call that is connecting, or to find that it cannot. */
 export const FAKE_CONNECT_MS = 1_000;
-
-/** What the media engine says about a call that is connecting (#996 brings the engine). */
-export interface FakeMediaEvent {
-  callId: string;
-  status: "connected" | "failed";
-}
 
 /**
  * - `incoming`: the other person of the first direct chat calls; it rings until answered, declined or 30 s are up.
@@ -49,8 +44,8 @@ export interface FakeCallControl {
   failMedia(callId: string): void;
   /** Plays a scenario now, or once an account follows its calls when none does yet. Answers the call's id when known. */
   play(scenario: FakeCallScenario): string | null;
-  /** Hears what the media engine says, until the returned function is called. */
-  listenMedia(handler: (event: FakeMediaEvent) => void): () => void;
+  /** Whether the microphone of the call is off (`setCallMuted`). */
+  isMuted(callId: string): boolean;
 }
 
 interface Entry {
@@ -58,6 +53,7 @@ interface Entry {
   sentDescription: boolean;
   candidateMessages: number;
   mediaFails: boolean;
+  muted: boolean;
 }
 
 const live = (call: Call) => call.state.type !== "ended";
@@ -71,7 +67,6 @@ export function createFakeCalls(
 ) {
   const byAccount = new Map<string, Entry[]>();
   const followers = new Map<string, string>();
-  const media = new Set<(event: FakeMediaEvent) => void>();
   let waiting: FakeCallScenario | null = null;
 
   const entriesOf = (accountIdHex: string) => {
@@ -105,19 +100,22 @@ export function createFakeCalls(
     }, RING_TIMEOUT_MS);
   };
 
-  /** No media yet: the fake's engine connects a connecting call after a moment, or finds that it cannot. */
+  /** As `Machine::set_media`: only a call that was taken and is not over says how its media went. */
+  const setMedia = (accountIdHex: string, entry: Entry, media: MediaState) => {
+    if (entry.call.state.type !== "connecting" || entry.call.media === media) return;
+    entry.call = { ...entry.call, media };
+    changed(accountIdHex);
+  };
+
+  /** The fake's engine connects a call that was taken after a moment, or finds that it cannot. */
   const connect = (accountIdHex: string, entry: Entry) => {
     entry.call = { ...entry.call, state: { type: "connecting" } };
     changed(accountIdHex);
-    setTimeout(() => {
-      if (entry.call.state.type !== "connecting") return;
-      const event: FakeMediaEvent = { callId: entry.call.callId, status: entry.mediaFails ? "failed" : "connected" };
-      for (const handler of [...media]) handler(event);
-    }, FAKE_CONNECT_MS);
+    setTimeout(() => setMedia(accountIdHex, entry, entry.mediaFails ? "failed" : "connected"), FAKE_CONNECT_MS);
   };
 
   const add = (accountIdHex: string, call: Call) => {
-    const entry: Entry = { call, sentDescription: false, candidateMessages: 0, mediaFails: false };
+    const entry: Entry = { call, sentDescription: false, candidateMessages: 0, mediaFails: false, muted: false };
     entriesOf(accountIdHex).push(entry);
     changed(accountIdHex);
     ringOut(accountIdHex, entry);
@@ -133,6 +131,7 @@ export function createFakeCalls(
     state: { type: direction === "outgoing" ? "offering" : "ringing" },
     invitedAtMs: Date.now(),
     remote: { sdp: null, candidates: [] },
+    media: "waiting",
   });
 
   /** The first of the account's chats between two people. */
@@ -170,9 +169,7 @@ export function createFakeCalls(
       const found = liveEntry(callId);
       if (!found) return;
       found.entry.mediaFails = true;
-      if (found.entry.call.state.type === "connecting") {
-        for (const handler of [...media]) handler({ callId, status: "failed" });
-      }
+      if (found.entry.call.state.type === "connecting") setMedia(found.accountIdHex, found.entry, "failed");
     },
     play(scenario) {
       const accountIdHex = subscriptions.active()?.accountIdHex;
@@ -188,9 +185,8 @@ export function createFakeCalls(
       setTimeout(() => control.answer(entry.call.callId), FAKE_ANSWER_MS);
       return entry.call.callId;
     },
-    listenMedia(handler) {
-      media.add(handler);
-      return () => void media.delete(handler);
+    isMuted(callId) {
+      return [...byAccount.values()].some((entries) => entries.some((entry) => entry.call.callId === callId && entry.muted));
     },
   };
 
@@ -275,6 +271,15 @@ export const calls = ((context: FakeContext) => {
         else if (signal.type === "answer" && !outgoing && !entry.sentDescription) entry.sentDescription = true;
         else if (signal.type === "candidates" && entry.sentDescription && entry.candidateMessages < 1) entry.candidateMessages += 1;
         else return refuse("wrongState");
+        return ok(null);
+      });
+    },
+
+    async setCallMuted(scopeId: string, callId: string, muted: boolean) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        entry.muted = muted;
         return ok(null);
       });
     },

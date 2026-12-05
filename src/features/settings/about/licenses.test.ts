@@ -21,7 +21,11 @@ const npmVersions = new Set(
   Object.entries(npmLock).map(([path, { version }]) => `${path.replace(/^.*node_modules\//, "")}@${version}`),
 );
 
-/** The `[dependencies]` tables of src-tauri/Cargo.toml, every target's, without our own path crates. */
+/**
+ * The `[dependencies]` tables of src-tauri/Cargo.toml, every target's, without our own path crates, and without optional
+ * crates: a build links those only with their feature (the call engine with `calls-media`), and the list is what the
+ * app ships.
+ */
 function cargoDependencies(): string[] {
   const toml = readFileSync("src-tauri/Cargo.toml", "utf8");
   const tables = toml.split(/^\[/m).filter((table) => /^(target\.[^\]]*\.)?dependencies\]/.test(table));
@@ -30,7 +34,10 @@ function cargoDependencies(): string[] {
       .split("\n")
       .slice(1)
       .map((line) => /^([a-z0-9_-]+)\s*=\s*(.*)$/.exec(line))
-      .filter((match): match is RegExpExecArray => match !== null && !match[2]?.includes("path ="))
+      .filter(
+        (match): match is RegExpExecArray =>
+          match !== null && !match[2]?.includes("path =") && !match[2]?.includes("optional = true"),
+      )
       .map((match) => match[1] as string),
   );
 }

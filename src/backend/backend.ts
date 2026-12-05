@@ -35,6 +35,7 @@ export type {
   CallSignal,
   CallState,
   Candidate,
+  MediaState,
   RemoteMedia_Serialize as RemoteMedia,
   AccountSetupReadiness,
   AppFocusChanged,

@@ -23,6 +23,7 @@
     "verify:radio": "node scripts/with-tools.ts cargo run --manifest-path src-tauri/Cargo.toml --example verify_radio --",
     "bindings": "node scripts/with-tools.ts UPDATE_BINDINGS=1 cargo test --manifest-path src-tauri/Cargo.toml bindings",
     "calls-spike": "node scripts/with-tools.ts node scripts/calls-spike.ts",
+    "test:calls-media": "node scripts/with-tools.ts node scripts/test-calls-media.ts",
     "cargo": "node scripts/with-tools.ts cargo",
     "icons": "node scripts/icons.ts",
     "licenses": "node scripts/with-tools.ts node scripts/licenses.ts",
