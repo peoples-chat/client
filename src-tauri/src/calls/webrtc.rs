@@ -59,25 +59,48 @@ pub struct Options {
     pub audio: AudioInput,
 }
 
-/// One libwebrtc peer connection factory: its threads and, while a call uses them, the microphone and the loudspeaker.
+/// The engine of a process. Each call gets a libwebrtc peer connection factory of its own (its threads, its audio device
+/// and, while the call uses them, the microphone and the loudspeaker), which goes with the call. A factory that had a
+/// call before did not play out the next one: its receive streams got RTP but were never pulled from, and the second
+/// call heard nothing (`a_second_call_on_the_same_engine_carries_audio_as_the_first`, #1048).
 pub struct Engine {
-    factory: PeerConnectionFactory,
     options: Options,
+}
+
+// iOS: the object scripts/webrtc-engine.ts joins libwebrtc's Objective-C categories into (`CATEGORIES_ANCHOR`). Referring
+// to it makes the linker load them, which `-ObjC` does on macOS; without them the factory stops at
+// `+[NSString stringForStdString:]: unrecognized selector`.
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    static PC_WEBRTC_OBJC_CATEGORIES: u8;
 }
 
 impl Engine {
     pub fn new(options: Options) -> Self {
-        Self {
-            factory: PeerConnectionFactory::default(),
-            options,
-        }
+        #[cfg(target_os = "ios")]
+        std::hint::black_box(&raw const PC_WEBRTC_OBJC_CATEGORIES);
+        Self { options }
     }
 }
 
 impl MediaEngine for Engine {
     fn session(&self, _call: &Call) -> Result<Arc<dyn MediaSession>, String> {
-        Ok(Arc::new(Session::new(&self.factory, &self.options)?))
+        let factory = new_factory()?;
+        Ok(Arc::new(Session::new(&factory, &self.options)?))
     }
+}
+
+/// A peer connection factory, started on a thread of its own with the app's stack size: libwebrtc starts its threads
+/// and, on iOS, its audio session there, and the caller may be a worker deep in the call service's futures, or a test
+/// thread with less stack than the app gives its threads (docs/calls.md, "Tests").
+fn new_factory() -> Result<PeerConnectionFactory, String> {
+    std::thread::Builder::new()
+        .name("call-engine-start".into())
+        .stack_size(crate::executor::STACK_SIZE)
+        .spawn(PeerConnectionFactory::default)
+        .map_err(|e| e.to_string())?
+        .join()
+        .map_err(|_| "the call engine did not start".to_owned())
 }
 
 /// What arrived, counted on the stream task (tone mode only).

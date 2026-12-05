@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
+import { buildTarget, engineEnv } from "./webrtc-engine.ts";
 
 const root = join(import.meta.dirname, "..");
 const odin = join(root, ".tools", "odin", process.platform === "win32" ? "odin.exe" : "odin");
@@ -36,6 +37,14 @@ const [command, ...args] = words;
 if (!command) {
   console.error("usage: node scripts/with-tools.ts [NAME=value] <command> [arguments]");
   process.exit(2);
+}
+// The call media engine with BoringSSL's symbols renamed (scripts/webrtc-engine.ts, docs/calls.md), for the target a
+// cargo command or Tauri's Xcode or Gradle script names, or for this machine. If it cannot be prepared, the build says
+// why (src-tauri/build.rs).
+try {
+  Object.assign(env, await engineEnv(env, buildTarget(command, args, env)));
+} catch (error) {
+  console.error(`with-tools: the call media engine is not ready: ${(error as Error).message}`);
 }
 // Windows cannot start a .sh file itself; run it from Git Bash, whose bash is then first on PATH.
 const [program, ...first] = process.platform === "win32" && command.endsWith(".sh") ? ["bash", command] : [command];

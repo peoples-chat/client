@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { spikeEnv, WEBRTC_TAG, webrtcTriple } from "../scripts/calls-spike";
+import { buildEnv, spikeEnv, WEBRTC_TAG, webrtcTriple } from "../scripts/calls-spike";
 import { testArgs } from "../scripts/test-calls-media";
 
 describe("scripts/calls-spike.ts", () => {
@@ -21,13 +21,10 @@ describe("scripts/calls-spike.ts", () => {
     expect(() => webrtcTriple("armv7-linux-androideabi")).toThrow(/no prebuilt/);
   });
 
-  it("points LK_CUSTOM_WEBRTC at the unpacked engine only when PC_WEBRTC_PREBUILT is set", () => {
+  it("builds the spike on the engine the app links, renamed for its target (scripts/webrtc-engine.ts)", async () => {
+    const prepared = { LK_CUSTOM_WEBRTC: "/c/sim.pc-bssl-1", PC_WEBRTC_TARGET: "aarch64-apple-ios-sim" };
+    expect((await buildEnv(prepared, "aarch64-apple-ios-sim")).LK_CUSTOM_WEBRTC).toBe("/c/sim.pc-bssl-1");
     expect(spikeEnv({}, "aarch64-apple-ios-sim").LK_CUSTOM_WEBRTC).toBeUndefined();
-    expect(spikeEnv({ PC_WEBRTC_PREBUILT: "/cache" }, "aarch64-apple-ios-sim").LK_CUSTOM_WEBRTC).toBe(
-      join("/cache", WEBRTC_TAG, "ios-simulator-arm64-release"),
-    );
-    // One set by hand wins.
-    expect(spikeEnv({ PC_WEBRTC_PREBUILT: "/cache", LK_CUSTOM_WEBRTC: "/mine" }, "aarch64-apple-darwin").LK_CUSTOM_WEBRTC).toBe("/mine");
   });
 
   it("builds for Android with the NDK's clang at the app's minimum API level", () => {
@@ -55,14 +52,15 @@ describe("scripts/test-calls-media.ts", () => {
     expect(args.slice(0, 2)).toEqual(["nextest", "run"]);
     expect(args).toContain("calls-media");
     expect(args.join(" ")).toContain("--test call_media_webrtc");
+    expect(args.join(" ")).toContain("--test ssl_symbols");
     expect(testArgs(["--test", "calls"]).slice(-2)).toEqual(["--test", "calls"]);
     expect(testArgs(["clippy"])).toEqual(expect.arrayContaining(["clippy", "calls-media", "-D", "warnings"]));
     const lock = readFileSync("src-tauri/Cargo.lock", "utf8");
     expect(lock).toMatch(/name = "webrtc-sys"\nversion = "0\.3\.55"/);
     expect(lock).toMatch(/name = "libwebrtc"\nversion = "0\.4\.2"/);
     const manifest = readFileSync("src-tauri/Cargo.toml", "utf8");
-    // Off by default until Brian decides (docs/calls.md, open question 2).
+    // On in every build (#1048).
     expect(manifest).toMatch(/^calls-media = \["dep:libwebrtc"/m);
-    expect(manifest).not.toMatch(/^default = .*calls-media/m);
+    expect(manifest).toMatch(/^default = \[.*"calls-media".*\]$/m);
   });
 });
