@@ -65,6 +65,11 @@ export const commands = {
 	 */
 	sendCallSignal: (scopeId: U64Text, callId: string, signal: CallSignal, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_signal", { scopeId, callId, signal }, options)),
 	/**
+	 *  Turns the microphone of a live call off (the other side hears silence) or on again: `Call` with `notFound` for a call
+	 *  that is over.
+	 */
+	setCallMuted: (scopeId: U64Text, callId: string, muted: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_call_muted", { scopeId, callId, muted }, options)),
+	/**
 	 *  The account's calls, followed: the live one and those that ended in the last minute, with what the other side sent
 	 *  for the media. Each update is the whole list.
 	 */
@@ -1971,6 +1976,7 @@ export type Call_Deserialize = {
 	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
 	invitedAtMs: number,
 	remote: RemoteMedia_Deserialize,
+	media: MediaState,
 };
 
 /**  One call, as the front end sees it. */
@@ -1985,6 +1991,7 @@ export type Call_Serialize = {
 	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
 	invitedAtMs: number,
 	remote: RemoteMedia_Serialize,
+	media: MediaState,
 };
 
 /**  Whether the app may use the camera. */
@@ -5042,6 +5049,15 @@ export type MediaLocator = {
 };
 
 export type MediaQuality = "standard" | "high";
+
+/**  How far the media engine got with a call that was taken (docs/calls.md, "Media"). Pika's `Active` is `connected`. */
+export type MediaState = 
+/**  Not taken yet, or offer, answer and candidates are on their way. */
+"waiting" | 
+/**  The connection is up, and the certificate on it is the one the other side's signal announced. */
+"connected" | 
+/**  It could not be made, the certificate was another, or a connection that was up was lost. */
+"failed";
 
 /**  The limits, for the screens: what they refuse before reading a file. */
 export type MediaUploadLimits = {

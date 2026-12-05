@@ -8,7 +8,6 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, FAKE_ANSWER_MS, FAKE_CONNECT_MS, type FakeBackend, fakePeople } from "../../backend/fake";
 import { RING_TIMEOUT_MS } from "../../backend/fake/areas/calls";
 import { MEDIA_FAILED } from "./machine";
-import { CallMediaProvider } from "./media";
 import { useCall } from "./useCall";
 
 /** The fake's second chat is the direct chat with Ana; its first is a group. */
@@ -33,11 +32,7 @@ async function scope(backend: FakeBackend, account = fakePeople[0]) {
 }
 
 function render(backend: FakeBackend, scopeId: string | null) {
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <BackendProvider backend={backend}>
-      <CallMediaProvider media={backend.calling}>{children}</CallMediaProvider>
-    </BackendProvider>
-  );
+  const wrapper = ({ children }: { children: ReactNode }) => <BackendProvider backend={backend}>{children}</BackendProvider>;
   return renderHook(({ scopeId: of }: { scopeId: string | null }) => useCall(of), { wrapper, initialProps: { scopeId } });
 }
 
@@ -251,15 +246,45 @@ describe("the account", () => {
     expect(result.current.machine.phase).toBe("idle");
   });
 
-  it("without media, a taken call stays connecting", async () => {
+  it("follows the media the back end reports, also in the first list it gets", async () => {
     const backend = createFakeBackend();
     const scopeId = await scope(backend);
-    const { result } = renderHook(() => useCall(scopeId), {
-      wrapper: ({ children }: { children: ReactNode }) => <BackendProvider backend={backend}>{children}</BackendProvider>,
-    });
+    act(() => void backend.calling.play("answered"));
+    await settle(FAKE_ANSWER_MS + FAKE_CONNECT_MS);
+    // The screen opens on a call that is already up: the timer runs from now.
+    const { result } = render(backend, scopeId);
+    await settle();
+    expect(result.current.machine).toMatchObject({ phase: "connected", connectedAtMs: expect.any(Number) });
+  });
+});
+
+describe("mute", () => {
+  it("turns the microphone of the call off and on in the back end", async () => {
+    const backend = createFakeBackend();
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
     await settle();
     act(() => void backend.calling.play("answered"));
     await settle(FAKE_ANSWER_MS + FAKE_CONNECT_MS);
-    expect(result.current.machine.phase).toBe("connecting");
+    const machine = result.current.machine;
+    if (machine.phase !== "connected") throw new Error("not connected");
+    await act(() => result.current.setMuted(true));
+    expect(backend.calls("setCallMuted")).toEqual([[scopeId, machine.call.callId, true]]);
+    expect(backend.calling.isMuted(machine.call.callId)).toBe(true);
+    await act(() => result.current.setMuted(false));
+    expect(backend.calling.isMuted(machine.call.callId)).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("does nothing once the call is over", async () => {
+    const backend = createFakeBackend();
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
+    await settle();
+    await act(() => result.current.start(DIRECT, false));
+    await act(() => result.current.end());
+    await settle();
+    await act(() => result.current.setMuted(true));
+    expect(backend.calls("setCallMuted")).toEqual([]);
   });
 });

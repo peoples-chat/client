@@ -25,6 +25,7 @@ const call = (state: CallState, overrides: Partial<Call> = {}): Call => ({
   state,
   invitedAtMs: 1_000,
   remote: { sdp: null, candidates: [] },
+  media: "waiting",
   ...overrides,
 });
 const incoming = (state: CallState, overrides: Partial<Call> = {}) => call(state, { direction: "incoming", ...overrides });

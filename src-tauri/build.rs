@@ -8,6 +8,12 @@ fn main() {
     let (version, commit) = mdk(&fs::read_to_string(&lock).expect("read Cargo.lock"));
     println!("cargo:rustc-env=MDK_VERSION={version}");
     println!("cargo:rustc-env=MDK_COMMIT={commit}");
+    // The call media engine (feature `calls-media`, docs/calls.md): libwebrtc's Objective-C categories link only with
+    // `-ObjC`, which webrtc-sys asks for on iOS only and a dependency cannot pass to the final binary anyway.
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if env::var_os("CARGO_FEATURE_CALLS_MEDIA").is_some() && (os == "macos" || os == "ios") {
+        println!("cargo:rustc-link-arg=-ObjC");
+    }
     tauri_build::build();
 }
 

@@ -55,7 +55,7 @@ export function spikeEnv(env: NodeJS.ProcessEnv, target: string, host = process.
   return out;
 }
 
-function hostTarget(): string {
+export function hostTarget(): string {
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
   if (process.platform === "darwin") return `${arch}-apple-darwin`;
   if (process.platform === "win32") return `${arch}-pc-windows-msvc`;

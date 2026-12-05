@@ -498,6 +498,21 @@ fn ended_calls_leave_the_list_after_a_minute() {
 }
 
 #[test]
+fn the_media_state_is_kept_for_a_call_that_was_taken_only() {
+    let mut callee = ringing();
+    assert!(!callee.set_media("c1", MediaState::Connected), "not taken");
+    callee.accept("c1", T).unwrap();
+    assert!(callee.set_media("c1", MediaState::Connected));
+    assert!(!callee.set_media("c1", MediaState::Connected), "no change");
+    assert_eq!(callee.calls()[0].media, MediaState::Connected);
+    // A later list of the signalling does not take it back, and a call that is over keeps it.
+    callee.hang_up("c1", T).unwrap();
+    assert!(!callee.set_media("c1", MediaState::Failed));
+    assert_eq!(callee.calls()[0].media, MediaState::Connected);
+    assert!(!callee.is_live("c1"));
+}
+
+#[test]
 fn the_call_travels_to_the_front_end_in_camel_case() {
     let machine = ringing();
     let json = serde_json::to_value(&machine.calls()[0]).unwrap();
@@ -512,6 +527,7 @@ fn the_call_travels_to_the_front_end_in_camel_case() {
             "state": { "type": "ringing" },
             "invitedAtMs": T,
             "remote": { "sdp": null, "candidates": [] },
+            "media": "waiting",
         })
     );
     let ended = serde_json::to_value(ended("busy")).unwrap();

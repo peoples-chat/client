@@ -6,8 +6,14 @@
 //! MDK's `send_custom_event` and heard on MDK's events. No server. The commands are in commands/calls.rs; the protocol
 //! is docs/calls.md.
 
+#[doc(hidden)]
+pub mod fake_media;
 pub mod machine;
+pub mod media;
+pub mod sdp;
 pub mod signal;
+#[cfg(feature = "calls-media")]
+pub mod webrtc;
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -19,7 +25,8 @@ use specta::Type;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-pub use machine::{Call, CallDirection, CallProblem, CallState, RemoteMedia};
+pub use machine::{Call, CallDirection, CallProblem, CallState, MediaState, RemoteMedia};
+pub use media::{MediaEngine, MediaSession, MediaStats};
 pub use signal::Candidate;
 
 use crate::{
@@ -95,6 +102,24 @@ struct Heard {
     content: String,
 }
 
+/// The peer connection of the call that was taken, and what sets it up.
+struct Running {
+    call_id: String,
+    session: Option<Arc<dyn MediaSession>>,
+    task: Option<JoinHandle<()>>,
+}
+
+impl Running {
+    fn stop(self) {
+        if let Some(task) = self.task {
+            task.abort();
+        }
+        if let Some(session) = self.session {
+            session.close();
+        }
+    }
+}
+
 struct Inner {
     runtime: AppRuntime,
     /// What MDK's calls take.
@@ -102,11 +127,104 @@ struct Inner {
     machine: Mutex<Machine>,
     changes: watch::Sender<CallList>,
     jobs: mpsc::UnboundedSender<Job>,
+    /// None: the media is the caller's (`send_call_signal`), as for the signalling's own tests.
+    engine: Option<Arc<dyn MediaEngine>>,
+    media: Mutex<Option<Running>>,
+    /// The live call whose microphone is off, also before its connection is made.
+    muted: Mutex<Option<String>>,
 }
 
 impl Inner {
     fn machine(&self) -> std::sync::MutexGuard<'_, Machine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn media(&self) -> std::sync::MutexGuard<'_, Option<Running>> {
+        self.media.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn muted(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.muted.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn set_media(&self, call_id: &str, state: MediaState) {
+        let mut machine = self.machine();
+        if machine.set_media(call_id, state) {
+            self.apply(&machine, Effects::changed_only());
+        }
+    }
+
+    /// Follows the list: the call that was taken gets a peer connection, and one that is over lets go of it.
+    fn follow_media(self: &Arc<Self>, engine: &Arc<dyn MediaEngine>, list: &CallList) {
+        let taken = list
+            .calls
+            .iter()
+            .find(|call| call.state == CallState::Connecting);
+        let mut media = self.media();
+        if let Some(running) = media.take() {
+            if taken.is_some_and(|call| call.call_id == running.call_id) {
+                *media = Some(running);
+                return;
+            }
+            running.stop();
+        }
+        let Some(call) = taken.cloned() else {
+            return;
+        };
+        let session = match engine.session(&call) {
+            Ok(session) => session,
+            Err(why) => {
+                log::warn!("a call has no media: {why}");
+                *media = Some(Running {
+                    call_id: call.call_id.clone(),
+                    session: None,
+                    task: None,
+                });
+                drop(media);
+                self.set_media(&call.call_id, MediaState::Failed);
+                return;
+            }
+        };
+        if self.muted().as_deref() == Some(call.call_id.as_str()) {
+            session.set_muted(true);
+        }
+        let inner = Arc::clone(self);
+        let calls = self.changes.subscribe();
+        let connecting = Arc::clone(&session);
+        let call_id = call.call_id.clone();
+        let task = tokio::spawn(async move {
+            let id = call.call_id.clone();
+            let sender = Arc::clone(&inner);
+            let send = |signal: CallSignal| {
+                let (inner, id) = (Arc::clone(&sender), id.clone());
+                async move {
+                    inner
+                        .change_and_send(|machine| machine.media(&id, signal.into(), now_ms()))
+                        .await
+                        .map_err(|error| format!("the signal was not sent: {error:?}"))
+                }
+            };
+            let went = tokio::time::timeout(
+                media::CONNECT_TIMEOUT,
+                media::connect(connecting.as_ref(), &call, calls, send),
+            )
+            .await
+            .unwrap_or_else(|_| Err("the connection took too long".to_owned()));
+            if let Err(why) = went {
+                log::warn!("a call did not connect: {why}");
+                inner.set_media(&id, MediaState::Failed);
+                return;
+            }
+            inner.set_media(&id, MediaState::Connected);
+            connecting.lost().await;
+            log::warn!("a call lost its connection");
+            inner.set_media(&id, MediaState::Failed);
+        });
+        *media = Some(Running {
+            call_id,
+            session: Some(session),
+            task: Some(task),
+        });
     }
 
     /// Tells what changed and queues what is to be sent. `changed` is read under the lock, so that changes go out in
@@ -233,8 +351,29 @@ pub struct CallService {
 
 impl CallService {
     /// Starts following the account `account_id_hex` (named `account_ref` in MDK's calls) on `runtime`, also after it was
-    /// suspended and started again.
+    /// suspended and started again. Without an engine: offer, answer and candidates are the caller's to send
+    /// (`send_call_signal`).
     pub fn start(runtime: AppRuntime, account_ref: &str, account_id_hex: &str) -> Self {
+        Self::start_with(runtime, account_ref, account_id_hex, None)
+    }
+
+    /// As `start`, and the call that is taken connects on `engine`: offer, answer and candidates go by themselves, and
+    /// each call's `media` says how far it got.
+    pub fn start_with_media(
+        runtime: AppRuntime,
+        account_ref: &str,
+        account_id_hex: &str,
+        engine: Arc<dyn MediaEngine>,
+    ) -> Self {
+        Self::start_with(runtime, account_ref, account_id_hex, Some(engine))
+    }
+
+    fn start_with(
+        runtime: AppRuntime,
+        account_ref: &str,
+        account_id_hex: &str,
+        engine: Option<Arc<dyn MediaEngine>>,
+    ) -> Self {
         let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
         let inner = Arc::new(Inner {
             runtime: runtime.clone(),
@@ -242,6 +381,9 @@ impl CallService {
             machine: Mutex::new(Machine::new(account_id_hex)),
             changes: watch::channel(CallList::default()).0,
             jobs,
+            engine,
+            media: Mutex::new(None),
+            muted: Mutex::new(None),
         });
         let account = account_id_hex.to_ascii_lowercase();
         let (heard, mut hearing) = mpsc::unbounded_channel::<Heard>();
@@ -286,13 +428,27 @@ impl CallService {
                 }
             }
         });
+        let mut tasks = vec![follow, drive, send];
+        if let Some(engine) = inner.engine.clone() {
+            let following = Arc::clone(&inner);
+            let mut changes = inner.changes.subscribe();
+            tasks.push(tokio::spawn(async move {
+                loop {
+                    let list = changes.borrow_and_update().clone();
+                    following.follow_media(&engine, &list);
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
+                }
+            }));
+        }
         Self {
             inner,
-            tasks: Mutex::new(vec![follow, drive, send]),
+            tasks: Mutex::new(tasks),
         }
     }
 
-    /// Stops following and sending. Nothing changes afterwards.
+    /// Stops following and sending, and hangs up the connection of a call. Nothing changes afterwards.
     pub fn stop(&self) {
         for task in self
             .tasks
@@ -302,6 +458,41 @@ impl CallService {
         {
             task.abort();
         }
+        if let Some(running) = self.inner.media().take() {
+            running.stop();
+        }
+    }
+
+    /// Turns the microphone of the live call `call_id` off (silence goes instead) or on again. A call that is not
+    /// connected yet starts so.
+    pub fn set_muted(&self, call_id: &str, muted: bool) -> Result<(), OpenError> {
+        if !self.inner.machine().is_live(call_id) {
+            return Err(refused(CallProblem::NotFound));
+        }
+        *self.inner.muted() = muted.then(|| call_id.to_owned());
+        if let Some(Running {
+            call_id: running,
+            session: Some(session),
+            ..
+        }) = self.inner.media().as_ref()
+            && running == call_id
+        {
+            session.set_muted(muted);
+        }
+        Ok(())
+    }
+
+    /// What arrived so far on the connection of the call `call_id`, while it has one.
+    pub async fn media_stats(&self, call_id: &str) -> Option<MediaStats> {
+        let session = match self.inner.media().as_ref() {
+            Some(Running {
+                call_id: running,
+                session: Some(session),
+                ..
+            }) if running == call_id => Arc::clone(session),
+            _ => return None,
+        };
+        Some(session.stats().await)
     }
 
     /// The calls as they now are.
@@ -414,10 +605,11 @@ pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallSer
         return Arc::clone(service);
     }
     let account = scope.account();
-    let started = Arc::new(CallService::start(
+    let started = Arc::new(CallService::start_with_media(
         runtime.clone(),
         &account.account_ref,
         &account.account_id_hex,
+        media::default_engine(),
     ));
     match slot.set(Arc::clone(&started)) {
         Ok(()) => {

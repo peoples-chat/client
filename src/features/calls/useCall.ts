@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The account's call for the screens of #995: the back end's `callChanged` subscription and the media engine feed the
-// machine (machine.ts), and the user's actions go to the call commands (src-tauri/src/commands/calls.rs, docs/calls.md).
+// The account's call for the screens of #995: the back end's `callChanged` subscription feeds the machine (machine.ts),
+// with what the media engine in the back end says in each call's `media` (src-tauri/src/calls/media.rs), and the user's
+// actions go to the call commands (src-tauri/src/commands/calls.rs, docs/calls.md).
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { unwrap } from "../../backend/call";
 import type { CallList } from "../../backend/backend";
@@ -8,7 +9,6 @@ import { useBackend } from "../../backend/context";
 import { followSubscription } from "../../backend/subscription";
 import { useLatest } from "../../ui";
 import { type CallEvent, type CallMachine, idle, isTerminal, reduce } from "./machine";
-import { useCallMedia } from "./media";
 
 export interface UseCall {
   machine: CallMachine;
@@ -19,6 +19,8 @@ export interface UseCall {
   decline(): Promise<void>;
   /** Hangs up, or stops ringing out. */
   end(): Promise<void>;
+  /** Turns the microphone off (the other side hears silence) or on again. */
+  setMuted(muted: boolean): Promise<void>;
   /** Closes the screen of a call that is over. */
   dismiss(): void;
 }
@@ -31,12 +33,11 @@ interface Scoped {
 /** The call of the account whose scope is `scopeId`; idle without one. */
 export function useCall(scopeId: string | null): UseCall {
   const backend = useBackend();
-  const media = useCallMedia();
   // A machine belongs to its scope: another account's call is not this one's.
   const [scoped, dispatchScoped] = useReducer(
-    (state: Scoped, { scopeId: of, event }: { scopeId: string | null; event: CallEvent | null }): Scoped => {
+    (state: Scoped, { scopeId: of, events }: { scopeId: string | null; events: readonly CallEvent[] }): Scoped => {
       const machine = state.scopeId === of ? state.machine : idle;
-      return { scopeId: of, machine: event ? reduce(machine, event) : machine };
+      return { scopeId: of, machine: events.reduce(reduce, machine) };
     },
     { scopeId, machine: idle },
   );
@@ -44,25 +45,32 @@ export function useCall(scopeId: string | null): UseCall {
   const machine = scoped.scopeId === scopeId ? scoped.machine : idle;
   const current = useLatest(machine);
 
-  const dispatch = useCallback((event: CallEvent) => dispatchScoped({ scopeId, event }), [scopeId]);
+  const dispatch = useCallback(
+    (...events: CallEvent[]) => dispatchScoped({ scopeId, events }),
+    [scopeId],
+  );
 
   useEffect(() => {
     if (scopeId === null) return;
-    const calls = ({ calls }: CallList) => dispatch({ type: "calls", calls, atMs: Date.now() });
-    const stop = followSubscription<CallList>(backend, (channel) => backend.commands.openCallChanges(scopeId, channel), {
+    // Each failed connection is ended once, so that the other side hears it; the screen keeps saying why.
+    const ended = new Set<string>();
+    const calls = ({ calls }: CallList) => {
+      const atMs = Date.now();
+      const media: CallEvent[] = calls.flatMap(({ callId, media }) =>
+        media === "waiting" ? [] : [{ type: "media" as const, callId, status: media, atMs }],
+      );
+      dispatch({ type: "calls", calls, atMs }, ...media);
+      for (const call of calls) {
+        if (call.media !== "failed" || call.state.type === "ended" || ended.has(call.callId)) continue;
+        ended.add(call.callId);
+        void backend.commands.endCall(scopeId, call.callId).catch(() => {});
+      }
+    };
+    return followSubscription<CallList>(backend, (channel) => backend.commands.openCallChanges(scopeId, channel), {
       onSnapshot: calls,
       onUpdate: calls,
     });
-    const stopMedia = media.listenMedia(({ callId, status }) => {
-      dispatch({ type: "media", callId, status, atMs: Date.now() });
-      // The other side hears that it is over; the screen keeps saying why.
-      if (status === "failed") void backend.commands.endCall(scopeId, callId).catch(() => {});
-    });
-    return () => {
-      stop();
-      stopMedia();
-    };
-  }, [backend, media, scopeId, dispatch]);
+  }, [backend, scopeId, dispatch]);
 
   const act = useCallback(
     async (work: (scopeId: string, callId: string) => Promise<unknown>) => {
@@ -94,6 +102,7 @@ export function useCall(scopeId: string | null): UseCall {
     accept: () => act((scope, callId) => unwrap(backend.commands.acceptCall(scope, callId))),
     decline: () => act((scope, callId) => unwrap(backend.commands.declineCall(scope, callId))),
     end: () => act((scope, callId) => unwrap(backend.commands.endCall(scope, callId))),
+    setMuted: (muted) => act((scope, callId) => unwrap(backend.commands.setCallMuted(scope, callId, muted))),
     dismiss: () => dispatch({ type: "dismissed" }),
   };
 }

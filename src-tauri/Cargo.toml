@@ -16,6 +16,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 push = ["dep:tauri-plugin-push"]
 # The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
 e2e = []
+# The call media engine, Google's libwebrtc (src/calls/webrtc.rs, docs/calls.md): off until Brian decides when the engine
+# goes into every build (docs/calls.md, open question 2). Without it a call that is taken fails as it connects. Do not
+# turn it on for the app yet: libwebrtc's BoringSSL and SQLCipher's OpenSSL collide (docs/calls.md, open question 4).
+calls-media = ["dep:libwebrtc", "dep:tokio-stream"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -46,6 +50,9 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 # What the radio adapter notes about a radio that misbehaves (src/radio/meshcore.rs), as meshcore-rs itself does. The
 # version Tauri and meshcore-rs link.
 log = "0.4"
+# Only with the feature `calls-media`: LiveKit's safe Rust API over Google's libwebrtc (Apache-2.0), the crate and version
+# the spike chose and measured (docs/calls.md). Its webrtc-sys links the prebuilt engine.
+libwebrtc = { version = "=0.4.2", optional = true }
 marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
 # Parses the Markdown of messages. marmot-app links it too, but does not export its types.
@@ -82,6 +89,8 @@ tauri-plugin-share = { path = "../plugins/share" }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# Only with `calls-media`: decoded call audio arrives as a stream, measured in tests. The version libwebrtc links.
+tokio-stream = { version = "0.1", optional = true }
 # A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
 unicode-segmentation = "1.13"
 # A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
