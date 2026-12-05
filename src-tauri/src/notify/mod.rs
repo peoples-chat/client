@@ -9,6 +9,7 @@ pub mod mode;
 pub mod policy;
 pub mod preferences;
 pub mod projection;
+pub mod radio;
 pub mod sanitize;
 pub mod service;
 pub mod state;

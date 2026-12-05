@@ -1560,6 +1560,7 @@ export const da: Translation = {
   "notificationText.sender-reacted": "{sender} reagerede med {emoji}",
   "notificationText.more-messages": {"one":"{count} besked mere","other":"{count} beskeder mere"},
   "notificationText.new-messages": {"one":"{count} ny besked","other":"{count} nye beskeder"},
+  "notificationText.by-radio": "{text} · via radio",
   "notificationText.someone": "Nogen",
   "notificationText.sticker": "Klistermærke",
   "notificationText.gif": "GIF via GIPHY",

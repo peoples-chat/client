@@ -110,3 +110,80 @@ describe("Kotlin and Rust", () => {
     expect(connection).toContain("requestMtu(wantedMtu)");
   });
 });
+
+// The iOS half (#1044), over CoreBluetooth: checked as text too, so it runs without Xcode or an iPhone.
+describe("Swift and Rust", () => {
+  const swiftFolder = "plugins/radio/ios/Sources";
+  const swift = read(`${swiftFolder}/RadioPlugin.swift`);
+  const swiftPolicy = read(`${swiftFolder}/RadioPolicy.swift`);
+  const swiftConnection = read(`${swiftFolder}/RadioConnection.swift`);
+
+  it("call the same commands as on Android", () => {
+    const commands = [...swift.matchAll(/@objc public func (\w+)\(_ invoke: Invoke\)/g)].map(([, name]) => name).sort();
+    expect(commands).toEqual(["bonded", "connect", "disconnect", "keepLinks", "scan", "write"]);
+    expect(swift).toContain('@_cdecl("init_plugin_radio")');
+    expect(rust).toContain("tauri::ios_plugin_binding!(init_plugin_radio);");
+    expect(rust).toContain("register_ios_plugin(init_plugin_radio)");
+    expect(read("plugins/radio/build.rs")).toContain('.ios_path("ios")');
+    // Registered on both phones, and nowhere else: computers pair over USB.
+    expect(read("src-tauri/src/lib.rs")).toMatch(
+      /#\[cfg\(mobile\)\]\n\s+let builder = builder\.plugin\(tauri_plugin_radio::init\(\)\);/,
+    );
+  });
+
+  it("use MeshCore's service and characteristics", () => {
+    const names = [
+      ["service", "SERVICE_UUID"],
+      ["rx", "RX_UUID"],
+      ["tx", "TX_UUID"],
+    ] as const;
+    for (const [name, rustName] of names) {
+      const inSwift = new RegExp(`static let ${name} = CBUUID\\(string: "([0-9a-f-]+)"\\)`).exec(swiftPolicy)?.[1];
+      const inRust = new RegExp(`pub const ${rustName}: &str = "([0-9a-f-]+)"`).exec(ble)?.[1];
+      expect(inSwift).toBeDefined();
+      expect(inSwift).toBe(inRust);
+    }
+  });
+
+  it("refuse with the codes Rust knows, those of Android", () => {
+    const codes = [...swiftPolicy.matchAll(/static let \w+ = "(\w+)"\n/g)].map(([, code]) => code).sort();
+    expect(codes).toEqual(["bluetoothOff", "link", "noPermission", "notBonded", "notConnected", "notMeshCore"]);
+    for (const code of codes.filter((code) => code !== "link")) {
+      expect(glue).toContain(`"${code}"`);
+      expect(policy).toContain(`"${code}"`);
+    }
+  });
+
+  it("send what the link brings as Rust reads it", () => {
+    expect(swiftConnection).toContain('let type = "notified"');
+    expect(swiftConnection).toContain("let value: [UInt8]");
+    expect(swiftConnection).toContain('let type = "closed"');
+    // The answers' fields, as plugins/radio/src/lib.rs reads them.
+    expect(swift).toContain("let radios: [FoundRadio]");
+    expect(swift).toContain("let devices: [FoundRadio]");
+    expect(swift).toContain("let mtu: UInt16");
+    expect(swift).toMatch(/struct FoundRadio: Encodable \{\n\s+let address: String\n\s+let name: String\?\n\s+let rssi: Int\?/);
+    expect(swift).toMatch(/struct WriteArgs: Decodable \{\n\s+let address: String\n\s+let value: \[UInt8\]/);
+  });
+
+  it("pair where iOS shows its PIN dialog: turning the radio's notifications on, a cancelled PIN as notBonded", () => {
+    expect(swiftConnection).toContain("peripheral.setNotifyValue(true, for: tx)");
+    expect(swiftConnection.indexOf("discoverServices([RadioPolicy.service])")).toBeLessThan(
+      swiftConnection.indexOf("setNotifyValue(true"),
+    );
+    for (const error of ["insufficientAuthentication", "insufficientEncryption", "peerRemovedPairingInformation"]) {
+      expect(swiftPolicy).toContain(`.Code.${error}.rawValue`);
+    }
+    expect(swiftPolicy).toContain("return notBonded");
+  });
+
+  it("keep the link in the background and restore it, without asking for Bluetooth at launch", () => {
+    expect(swift).toContain("CBCentralManagerOptionRestoreIdentifierKey: RadioPolicy.restoreIdentifier");
+    expect(swift).toContain("willRestoreState");
+    expect(swift).toContain("CBManager.authorization == .allowedAlways");
+    // A kept radio that drops is connected again by the system, with no timeout.
+    expect(swift).toMatch(
+      /if kept\.contains\(id\) && central\.state == \.poweredOn \{\n\s+central\.connect\(peripheral, options: nil\)/,
+    );
+  });
+});

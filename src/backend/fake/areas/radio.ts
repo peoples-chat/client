@@ -2,8 +2,8 @@
 // The rules are those of src-tauri/src/radio/ (docs/radio.md: "Reach, path and confirmation" and "Pairing over USB").
 // White Noise has no radio.
 // A computer with two USB devices: a MeshCore radio on the EU/UK (Narrow) preset, and a serial adapter that is not a
-// radio. Pairing the radio's port pairs it. An Android phone finds two MeshCore radios over Bluetooth instead, the nearer
-// one the fake's own (#1043, "Radio over Bluetooth"); an iPhone has no ports. Tests can unplug the radio (on a phone: it
+// radio. Pairing the radio's port pairs it. A phone, Android (#1043) or iPhone (#1044), finds two MeshCore radios over
+// Bluetooth instead, the nearer one the fake's own ("Radio over Bluetooth"). Tests can unplug the radio (on a phone: it
 // goes out of range), plug in one on another
 // preset, and have contacts heard. While the internet is up every chat goes by it; without it (`setInternet`, or a browser
 // gone offline) a direct chat whose contact has a radio is reachable by radio, a short text sent there travels by radio
@@ -116,8 +116,8 @@ export function createFakeRadio(
   conversations: FakeConversationState,
   emit: FakeContext["emit"] = () => {},
 ) {
-  // A computer pairs over USB, an Android phone over Bluetooth (#1043), an iPhone not yet.
-  const link: RadioLinkView | null = phone === null ? "usb" : phone.system === "android" ? "bluetooth" : null;
+  // A computer pairs over USB, a phone over Bluetooth: Android (#1043) and iPhone (#1044).
+  const link: RadioLinkView | null = phone === null ? "usb" : "bluetooth";
   const pairs = link !== null;
   const ports = new Map<string, Plugged>(
     link === "bluetooth"

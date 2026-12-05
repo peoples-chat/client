@@ -1,16 +1,14 @@
 # Radio over Bluetooth
 
-Android only (#1043). A MeshCore companion radio over Bluetooth Low Energy: the phone finds it, bonds with it (the system
-shows its PIN dialog), connects, and moves frames both ways. Everything else is Rust's, as for a radio over USB: the radio
-path pairs it, reads it, writes its contacts, sends and receives with it, and opens it again after a drop
-([docs/radio.md](../../docs/radio.md#radio-over-bluetooth-on-android-1043)). White Noise has no radio. iOS and the computers
-have no such link here: computers pair over USB, and an iPhone can't pair yet. So the app depends on the plugin and
-registers it on Android only (`src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`): registered on iOS, it left the page white
-on the simulator.
+Android (#1043) and iOS (#1044). A MeshCore companion radio over Bluetooth Low Energy: the phone finds it, bonds with it
+(the system shows its PIN dialog), connects, and moves frames both ways. Everything else is Rust's, as for a radio over
+USB: the radio path pairs it, reads it, writes its contacts, sends and receives with it, and opens it again after a drop
+([docs/radio.md](../../docs/radio.md#radio-over-bluetooth-on-android-1043)). White Noise has no radio. Computers have no
+such link here: they pair over USB. So the app registers the plugin on phones only (`src-tauri/src/lib.rs`, `cfg(mobile)`).
 
 | Where | What it holds |
 | --- | --- |
-| `plugins/radio/src/lib.rs` | `RadioLink`: what the back end calls. Elsewhere than on Android it is never called |
+| `plugins/radio/src/lib.rs` | `RadioLink`: what the back end calls. Computers never call it |
 | `plugins/radio/android/…/RadioPlugin.kt` | The commands: `scan`, `bonded`, `connect`, `write`, `disconnect`, `keepLinks`, and the permission questions |
 | `…/RadioConnection.kt` | One radio's link: bond, GATT connection, MTU, notifications, one write at a time |
 | `…/RadioLinkService.kt` | The `connectedDevice` foreground service and its notification |
@@ -52,9 +50,39 @@ range, restarted), and stops it when the radio is forgotten. It keeps the proces
 reads it, while the phone is locked. It stays when the app is swiped away, as the background connection does
 ([plugins/background](../background/README.md)).
 
+## iOS (#1044)
+
+| Where | What it holds |
+| --- | --- |
+| `ios/Sources/RadioPlugin.swift` | The same six commands over one `CBCentralManager`, on one serial queue; state restoration and the radios kept |
+| `ios/Sources/RadioConnection.swift` | One radio's link: service, characteristics, notifications, writes with or without a response |
+| `ios/Sources/RadioPolicy.swift` | The pure rules: the UUIDs, what a radio is, the refusal codes, what a Bluetooth state or error means |
+
+- **Addresses.** iOS shows no Bluetooth address. The plugin passes the identifier iOS gives each radio for this app
+  (`peripheral.identifier`, a UUID), so a port is `ble:6F1C2A40-…`; Rust treats it as an address.
+- **Permission.** `NSBluetoothAlwaysUsageDescription`, asked for when the central is first made: at the first scan. Never
+  at launch, except when the app was allowed already and keeps a radio. Denied is `noPermission`, Bluetooth off
+  `bluetoothOff`, a device without Bluetooth (the simulator) `link`.
+- **Pairing.** iOS has no call to bond: it shows its PIN dialog when the app first turns on the TX characteristic's
+  notifications, which the radio serves only over an encrypted link. A cancelled or wrong PIN, or a radio that forgot the
+  phone, comes back as an ATT authentication or encryption error, which is `notBonded`. The PIN is never in the app.
+- **MTU.** iOS settles it by itself; the plugin answers the longest write without response plus 3 (commonly 185, enough for
+  every frame). Rust joins and splits as on Android when it is less.
+- **`bonded`.** iOS keeps no list of paired devices for apps: the plugin answers the radios this app was linked to
+  (`UserDefaults`, by identifier, through `retrievePeripherals`) and the MeshCore radios connected now. The radio path
+  opens the paired radio again from there, without a scan, as on Android.
+- **In the background** (`keepLinks`, where Android starts its foreground service). The app has the `bluetooth-central`
+  background mode: the radio's notifications wake it. The radios linked when Rust says keep are remembered; when one
+  drops, the plugin asks iOS to connect it again, a request that never times out, so the system connects it when it is
+  back in range and wakes the app. The central has a restore identifier: when iOS ended the app in the background, it
+  relaunches it for the radio, the plugin makes the central again at launch and takes the restored peripherals, and the
+  radio path's next `connect` uses the link that is up. Forgetting the radio (`keepLinks(false)`) cancels all of it. iOS
+  relaunches nothing after the user swipes the app away.
+
 ## What is not here
 
-- iOS and macOS over CoreBluetooth (the rest of P21).
-- "Connect with a USB cable instead" (Android USB host).
+- macOS over CoreBluetooth (the rest of P21): computers pair over USB.
+- "Connect with a USB cable instead" (Android USB host; not possible on iOS).
 - Meshtastic radios, which the app can't use yet.
-- Battery use over hours, and the link after Doze, which need the phone: see the foreman's steps in the task's report.
+- Battery use over hours, the link after Doze, and iOS's relaunch for the radio, which need the phone: see the foreman's
+  steps in the task's report.

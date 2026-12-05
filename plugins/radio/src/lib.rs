@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043). White Noise has no radio.
-//! MeshCore radios over Bluetooth Low Energy on Android: scanning for MeshCore's service, bonding (the system's PIN
-//! dialog), connecting, frames both ways, and the foreground service that keeps the link while the phone is locked. See
-//! README.md.
+// New for this app (#1043, #1044). White Noise has no radio.
+//! MeshCore radios over Bluetooth Low Energy on phones: scanning for MeshCore's service, pairing (the system's PIN
+//! dialog), connecting, frames both ways, and keeping the link while the phone is locked: on Android a foreground
+//! service, on iOS CoreBluetooth's background mode and state restoration. See README.md.
 //!
 //! The page has no command here: the back end calls `RadioLink` (src-tauri/src/plugins/radio.rs), and everything but
-//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). On every other system it answers `Unsupported`.
+//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). Computers have no link here, and never call it.
 
 use serde::Deserialize;
 use tauri::{
@@ -13,10 +13,14 @@ use tauri::{
     plugin::{Builder, TauriPlugin},
 };
 
+#[cfg(target_os = "ios")]
+tauri::ios_plugin_binding!(init_plugin_radio);
+
 /// A radio a scan found, or a device the phone is paired with.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
+    /// Its Bluetooth address on Android; on iOS the identifier the system gives the radio for this app.
     pub address: String,
     pub name: Option<String>,
     /// How strongly the scan heard it, in dBm; none for a paired device.
@@ -44,9 +48,9 @@ pub enum Error {
 }
 
 pub struct RadioLink<R: Runtime> {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     handle: tauri::plugin::PluginHandle<R>,
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     handle: std::marker::PhantomData<fn() -> R>,
 }
 
@@ -58,7 +62,7 @@ impl<R: Runtime> Clone for RadioLink<R> {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 impl<R: Runtime> RadioLink<R> {
     /// The radios with MeshCore's service that a scan of `duration_ms` hears. Asks for the permission first.
     pub async fn scan(&self, duration_ms: u64) -> Result<Vec<Found>, Error> {
@@ -75,7 +79,8 @@ impl<R: Runtime> RadioLink<R> {
         Ok(answer.radios)
     }
 
-    /// The devices the phone is paired with.
+    /// The devices the phone is paired with: on iOS, which keeps no such list for apps, the radios this app connected
+    /// to before and those connected now.
     pub async fn bonded(&self) -> Result<Vec<Found>, Error> {
         #[derive(Deserialize)]
         struct Answer {
@@ -144,7 +149,8 @@ impl<R: Runtime> RadioLink<R> {
             .map(|_| ())
     }
 
-    /// Starts or stops the foreground service that keeps the links while the phone is locked.
+    /// Keeps the links while the phone is locked, or stops: on Android the foreground service; on iOS the radio the
+    /// system connects again by itself, and relaunches the app for.
     pub async fn keep_links(&self, keep: bool) -> Result<(), Error> {
         #[derive(serde::Serialize)]
         struct Args {
@@ -167,7 +173,7 @@ impl<R: Runtime> RadioLink<R> {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 fn refused(error: tauri::plugin::mobile::PluginInvokeError) -> Error {
     match error {
         tauri::plugin::mobile::PluginInvokeError::InvokeRejected(rejected) => Error::Refused {
@@ -196,7 +202,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .setup(|app, _api| {
             #[cfg(target_os = "android")]
             let handle = _api.register_android_plugin("chat.peoples.radio", "RadioPlugin")?;
-            #[cfg(not(target_os = "android"))]
+            #[cfg(target_os = "ios")]
+            let handle = _api.register_ios_plugin(init_plugin_radio)?;
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let handle = std::marker::PhantomData;
             app.manage(RadioLink::<R> { handle });
             Ok(())

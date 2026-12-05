@@ -514,6 +514,7 @@ export const untranslated: Missing = {
   "notifications.chat-footer": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "notifications.chat-footer-mentions": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "notificationText.open-to-view-invite": ["tr"],
+  "notificationText.by-radio": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "notificationText.preferences-unwritable": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "notificationText.preferences-unavailable": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.tagline": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

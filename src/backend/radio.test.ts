@@ -142,12 +142,30 @@ describe("pairing over USB in the fake", () => {
     expect((await unwrap(commands.radioState(scopeId))).radio).toBeNull();
   });
 
-  it("can't pair on an iPhone", async () => {
-    const { commands } = createFakeBackend({}, { phone: fakePhone() });
+  it("pairs over Bluetooth on an iPhone too (#1044): the radios nearby, then the connected radio", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone() });
+    const { commands } = backend;
     const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
-    expect((await unwrap(commands.radioState(scopeId))).canPair).toBe(false);
-    expect(await commands.radioPorts(scopeId)).toEqual(pairingProblem("cantPair"));
-    expect(await commands.pairRadio(scopeId, FAKE_RADIO_PORT)).toEqual(pairingProblem("cantPair"));
+    const state = await unwrap(commands.radioState(scopeId));
+    expect([state.canPair, state.pairsBy]).toEqual([true, "bluetooth"]);
+    const ports = await unwrap(commands.radioPorts(scopeId));
+    expect(ports.map(({ description, link, signalDbm }) => [description, link, signalDbm])).toEqual([
+      [fakeRadio.name, "bluetooth", -58],
+      [fakeFarRadio.name, "bluetooth", -84],
+    ]);
+    // No USB port on an iPhone.
+    expect(await commands.pairRadio(scopeId, FAKE_RADIO_PORT)).toEqual(pairingProblem("portGone"));
+    await unwrap(commands.pairRadio(scopeId, FAKE_BLUETOOTH_PORT));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({
+      connection: "connected",
+      link: "bluetooth",
+      name: fakeRadio.name,
+    });
+    // Out of range, the app looks for it; back, it is connected again.
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connecting" });
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected" });
   });
 
   it("counts the contacts by mesh, and those heard once a radio is paired", async () => {

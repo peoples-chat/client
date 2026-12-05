@@ -680,3 +680,156 @@ fn what_the_phone_is_told_says_nothing_in_debug_output() {
         "LocalNotification { .. } Route { .. } Delivered { .. } NativeEvent { .. } NativeEvent { .. }"
     );
 }
+
+// A text that came over the radio (#1047).
+
+fn radio_text(message: &str) -> NotificationUpdate {
+    use crate::{
+        notify::radio::{Receiver, radio_update},
+        radio::ReceivedText,
+    };
+    let received = ReceivedText {
+        chat_id: "dm".into(),
+        sender: crate::notify::fixtures::ALICE.into(),
+        message_id: message.into(),
+        text: "at the hut".into(),
+        sent_at: 1_700_000_000,
+        key_number: 1,
+        counter: 1,
+    };
+    let me = Receiver {
+        account_ref: "me".into(),
+        account_id_hex: crate::notify::fixtures::ME.into(),
+    };
+    radio_update(&me, &received, Some("Alice".into()))
+}
+
+/// MDK's notification of the relay copy: the same message, under MDK's own key.
+fn relay_copy(message: &str) -> NotificationUpdate {
+    let mut copy = update("dm", message, 1_700_000_000_000);
+    copy.is_dm = true;
+    copy.group_name = None;
+    copy.preview_text = Some("at the hut".into());
+    copy
+}
+
+#[test]
+fn a_radio_text_is_shown_once_with_the_sender_the_text_and_by_radio() {
+    let mut presenter = Presenter::default();
+    let reads = Reads::default();
+    let told = presenter
+        .present_by_radio(&radio_text("r1"), &shown(), &reads, 1_000)
+        .expect("shown");
+    assert_eq!(told.title, "Alice · by radio");
+    assert_eq!(told.body, "at the hut");
+    assert_eq!(told.route.group_id_hex, "dm");
+    assert_eq!(told.route.message_id_hex.as_deref(), Some("r1"));
+    assert!(told.is_message);
+    assert_eq!(told.channel_id, "messages_dm");
+    // A lock screen set to hide content shows the generic words, as for every message.
+    assert_eq!(told.public_body, "New encrypted message");
+    // The same message handed on again is not shown again.
+    assert_eq!(
+        presenter.present_by_radio(&radio_text("r1"), &shown(), &reads, 1_100),
+        None
+    );
+}
+
+#[test]
+fn the_relay_copy_of_a_radio_text_is_not_shown_again() {
+    let mut presenter = Presenter::default();
+    let reads = Reads::default();
+    assert!(
+        presenter
+            .present_by_radio(&radio_text("ab01"), &shown(), &reads, 1_000)
+            .is_some()
+    );
+    // Minutes later the relay copy comes from MDK, its id in another case.
+    assert_eq!(
+        presenter.present(&relay_copy("AB01"), &shown(), &reads, 600_000),
+        None
+    );
+    // Another message of the chat is shown as ever.
+    assert!(
+        presenter
+            .present(&relay_copy("cd02"), &shown(), &reads, 600_100)
+            .is_some()
+    );
+}
+
+#[test]
+fn a_radio_text_in_a_muted_chat_is_not_shown_nor_its_relay_copy() {
+    let mut presenter = Presenter::default();
+    let muted = Reads {
+        mute: Some(MdkMute {
+            muted: true,
+            muted_until_ms: None,
+        }),
+        ..Reads::default()
+    };
+    assert_eq!(
+        presenter.present_by_radio(&radio_text("r1"), &shown(), &muted, 1_000),
+        None
+    );
+    assert_eq!(
+        presenter.present(&relay_copy("r1"), &shown(), &Reads::default(), 2_000),
+        None
+    );
+    // "Nothing" as the chat's mode on this device holds it back too.
+    let mut nothing = StoredPreferences {
+        preview_mode: NotificationPreviewMode::SenderAndMessage,
+        ..StoredPreferences::default()
+    };
+    nothing.chat_modes.insert(
+        chat_key(crate::notify::fixtures::ME, "dm").unwrap(),
+        ChatNotifyMode::Nothing,
+    );
+    assert_eq!(
+        presenter.present_by_radio(
+            &radio_text("r2"),
+            &PreferencesSnapshot(Some(nothing)),
+            &Reads::default(),
+            3_000
+        ),
+        None
+    );
+}
+
+#[test]
+fn a_radio_text_follows_the_preview_mode_and_the_chat_on_screen() {
+    let reads = Reads::default();
+    let mut presenter = Presenter::default();
+    let sender_only = presenter
+        .present_by_radio(
+            &radio_text("r1"),
+            &preferences(NotificationPreviewMode::SenderOnly),
+            &reads,
+            1_000,
+        )
+        .unwrap();
+    assert_eq!(
+        (sender_only.title.as_str(), sender_only.body.as_str()),
+        ("Alice · by radio", "New encrypted message")
+    );
+    let generic = presenter
+        .present_by_radio(
+            &radio_text("r2"),
+            &preferences(NotificationPreviewMode::Generic),
+            &reads,
+            10_000,
+        )
+        .unwrap();
+    assert_eq!(
+        (generic.title.as_str(), generic.body.as_str()),
+        ("peoples.chat", "New encrypted message")
+    );
+    presenter.set_focus(NotificationFocus {
+        app_active: true,
+        account_ref: Some("me".into()),
+        group_id_hex: Some("dm".into()),
+    });
+    assert_eq!(
+        presenter.present_by_radio(&radio_text("r3"), &shown(), &reads, 20_000),
+        None
+    );
+}

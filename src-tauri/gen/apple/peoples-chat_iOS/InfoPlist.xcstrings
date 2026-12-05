@@ -1,8 +1,20 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSBluetoothAlwaysUsageDescription" : {
+      "comment" : "New for this app (#1044): White Noise has no radio and asks for no Bluetooth",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "peoples.chat uses Bluetooth to connect to your MeshCore radio, so that short texts can go by radio while the internet is down."
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
-      "comment" : "Translated from whitenoise-ios/whitenoise-ios/InfoPlist.xcstrings (AGPL-3.0-only), as every string in this file",
+      "comment" : "Translated from whitenoise-ios/whitenoise-ios/InfoPlist.xcstrings (AGPL-3.0-only), as every string in this file but NSBluetoothAlwaysUsageDescription",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

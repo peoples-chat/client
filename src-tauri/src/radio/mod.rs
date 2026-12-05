@@ -61,7 +61,7 @@ pub use self::path::{
     CONFIRM_MARGIN, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS, HeardContact,
     InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS, RADIO_RETRIES, REACH_REFRESH,
     RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate, RelaysBack, SendPath, StatusRadio,
-    came_within_range, follow_relays,
+    TextReceived, came_within_range, follow_relays,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;

@@ -5588,7 +5588,9 @@ export type NotificationText =
 /**  "{count} more messages": what a wake had no room to show one by one. */
 { key: "moreMessages"; count: number } | 
 /**  "{count} new messages": what came into one chat while the app was open. */
-{ key: "newMessages"; count: number };
+{ key: "newMessages"; count: number } | 
+/**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
+{ key: "byRadio"; text: NotificationText };
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;

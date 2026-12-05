@@ -58,6 +58,8 @@
 	<string>public.app-category.social-networking</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>peoples.chat uses Bluetooth to connect to your MeshCore radio, so that short texts can go by radio while the internet is down.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.</string>
 	<key>NSFaceIDUsageDescription</key>
@@ -70,6 +72,10 @@
 	<string>peoples.chat saves photos and videos to your photo library only when you choose to save them from the share sheet.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>

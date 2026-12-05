@@ -627,8 +627,8 @@ again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bo
   −85 dBm, else weak), and that the PIN comes next; the radio card says "Connected by Bluetooth", and "Looking for it.
   Check that it’s on and close by." while the app looks for it. `radioState.pairsBy` says how the device pairs. The fake
   back end's Android phone (`?phone=android`) finds two radios.
-- **Left out:** iOS (CoreBluetooth), "Connect with a USB cable instead", Meshtastic radios in Nearby, and the eight
-  hours' battery measurement of old #25, which need the phone.
+- **Left out:** iOS (CoreBluetooth, [#1044](#radio-over-bluetooth-on-iphone-1044)), "Connect with a USB cable instead",
+  Meshtastic radios in Nearby, and the eight hours' battery measurement of old #25, which need the phone.
 
 **Tests** (no hardware): `radio::ble` (joining pieces, ports, the UUIDs); `radio::ble_tests`, two radio paths pairing
 fake companion radios (`fake-radio`) through `BluetoothPorts` over a fake phone Bluetooth stack that splits each frame into
@@ -639,6 +639,34 @@ answers let go of, and each refusal; `plugins::radio` (the native codes); `src/r
 permissions and service, and that Kotlin and Rust agree on commands, UUIDs and codes); the Kotlin rules
 (`RadioPolicyTest`); `src/backend/radio.test.ts` and `src/features/radio/radio.test.tsx` (the fake's Android phone, the
 screens, the refusals); `tests/browser/radio-bluetooth.spec.ts` (the screens at phone width, light and dark).
+
+## Radio over Bluetooth on iPhone (#1044)
+
+The iOS part of P21: the same as [on Android](#radio-over-bluetooth-on-android-1043), over CoreBluetooth. The Swift side
+(`plugins/radio/ios/`, [its README](../plugins/radio/README.md#ios-1044)) answers the same six commands with the same
+refusal codes, so `BluetoothPorts`, the radio path and every screen are unchanged; the app registers the plugin and
+`BluetoothPorts` on both phones (`cfg(mobile)`), and only computers pair over USB.
+
+| What differs from Android | On an iPhone |
+| --- | --- |
+| A radio's address | iOS shows none: the identifier iOS gives the radio for this app, so a port is `ble:6F1C2A40-…` |
+| The permission | Bluetooth (`NSBluetoothAlwaysUsageDescription`), asked for at the first scan |
+| Bonding | No call for it: iOS shows the PIN dialog when the app turns the radio's notifications on; a cancelled PIN is `notBonded` |
+| The MTU | iOS settles it (commonly 185); Rust joins and splits as on Android when it is less |
+| The paired radios (`bonded`) | iOS keeps no list for apps: the radios this app was linked to, and those connected now |
+| Keeping the link (`keepLinks`) | The `bluetooth-central` background mode; a dropped kept radio is connected again by the system, without a timeout, and wakes the app; state restoration relaunches an app iOS ended for the radio |
+
+- **The screens** are Android's: Nearby radios with the signal, the PIN to come, "Connected by Bluetooth", and the Radio row
+  and both radio switches in the settings. The fake back end's iPhone (`?phone`, `?phone=ios`) finds the same two radios.
+- **Not checked here:** anything on a real iPhone: the simulator has no Bluetooth, so the plugin answers `link` there and
+  Pair a radio says it couldn't look. The foreman's steps with R3 are in the task's report.
+
+**Tests** (no hardware): `radio::ble_tests` run with iOS's identifiers and MTU as well as Android's (a text each way at an
+MTU of 185 and of 23, and a dropped link and a radio out of range coming back by its identifier); `radio::ble` (an iOS
+port); `src/radio-plugin.test.ts` (Swift and Rust agree on commands, UUIDs, codes, events and answers; pairing through the
+notifications; the restore identifier and no permission at launch); `src/ios-project.test.ts` (the Bluetooth purpose and
+the `bluetooth-central` mode); `src/backend/radio.test.ts`, `src/features/radio/radio.test.tsx` and
+`tests/browser/radio-bluetooth.spec.ts` (the screens on the fake's iPhone).
 
 ## The switches in the settings (#1046)
 
@@ -670,8 +698,8 @@ internet is down", and shows it through `showDesktopNotification`, one per conta
 `radio-in-range:{account}:{contact}`. Not shown while the account's notifications are off. A click brings the window to
 the front.
 
-**Left out:** iPhones, which can't pair a radio until Bluetooth there (P21), and so never hear one (an Android phone
-pairs over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and shows both switches); opening the chat from a
+**Left out:** (phones pair over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and
+[#1044](#radio-over-bluetooth-on-iphone-1044), and show both switches); opening the chat from a
 click on the notice; a notice from a wake of a closed app (a radio is heard only while the app runs). The 12 hours are
 provisional: a contact's radio announces itself as often as its owner set it to, and the app sends nothing to find out.
 
@@ -684,3 +712,46 @@ also after the internet goes while they stay; `a_contact_coming_within_range_is_
 (`share_my_radio_address_off_empties_the_records_and_on_writes_new_keys`); `commands::radio`
 (`the_radio_switches_change_the_state_and_are_kept`); `src/features/radio/switches.test.tsx` (both rows, their defaults,
 a failed change, a phone, and the notice over the fake); and `tests/browser/radio.spec.ts` (the screenshots).
+
+## Notifying a radio text (#1047)
+
+A text that comes over the radio is notified as any message is, with "· by radio" after its title. White Noise has no
+radio; the notification is its notification of a message in a direct chat ([notifications.md](notifications.md)).
+
+**The way.** `RadioPath::receive` hands each text that passes the inbox, and whose relay copy MDK doesn't have yet, to its
+`on_text_received` hook (`TextReceived`). The account's scope (`radio/scope.rs`) points it at `radio::notice::text_received`,
+with the sender's name as MDK knows it (`display_name_for_account_id`). That builds the `NotificationUpdate` MDK would make
+for the message (`notify::radio::radio_update`: a direct chat, MDK's message id, the sender, the text, the sender's time)
+and hands it to the same code as MDK's notifications:
+
+| Where | Code | Shown by |
+| --- | --- | --- |
+| A phone (Android now; iOS once it can pair a radio) | `plugins::notify::radio_text` → `Presenter::present_by_radio` | The plugin notify, as MDK's messages |
+| A computer | `desktop::radio_text` → `Deliveries::admit_by_radio` | The page's `desktopNotificationDue`, as MDK's messages |
+
+- **The same gates**: the account's local notifications, an archived chat, MDK's mute and the chat's mode on this device
+  (muted, mentions only: a radio text never mentions), the chat on screen while the app is in front, the preview mode, and
+  the two-second batch per chat. A tap opens the chat at the message.
+- **The mark** is `NotificationText::ByRadio` around the title: "Alice · by radio" (`notificationText.by-radio`). Not in
+  the generic preview mode, which must not tell more than a wake with nothing; the lock screen of an Android phone set to
+  hide content shows the generic words, as for every message.
+- **Once.** The presenter and the deliveries remember the last 512 radio messages told (`RadioNotified`), by account and
+  message id. A radio text that is decided (shown or held back) is remembered; MDK's notification of its relay copy, which
+  has the same id, is then dropped, and so is the same message handed on again. A relay copy that came first was told by
+  MDK, and the path hands nothing on; a replayed packet is refused by the inbox.
+- **A locked Android phone.** The radio's link runs in the `connectedDevice` foreground service
+  ([#1043](#radio-over-bluetooth-on-android-1043)), so the app, its runtime and the radio path keep running; the presenter
+  shows the notification through the plugin as it does MDK's, with no native code of its own.
+- **iOS** still needs a radio link in the background: CoreBluetooth with the `bluetooth-central` background mode and
+  state restoration (the iOS Bluetooth card), and a runtime that stays open while the app is in the background, which
+  `plugins/lifecycle` closes today. The notifying code is the same; nothing here is Android's only.
+
+**Left out:** a radio text received while the app was closed (a radio is heard only while the app runs), the sender's
+picture, and the user's nickname for the sender (the page's, as for MDK's notifications on a phone).
+
+**Tests.** `radio::path` (`a_radio_text_is_handed_on_to_be_notified_once`, also when the same packet comes again;
+`a_radio_text_whose_relay_copy_came_first_is_not_handed_on`); `notify::radio` (the update, the mark in each preview mode,
+the relay copy by id in any case, the bound); `plugins::notify::presenter` and `desktop::notifications`
+(`a_radio_text_is_shown_once_…`, `the_relay_copy_of_a_radio_text_is_not_shown_again`,
+`a_radio_text_in_a_muted_chat_is_not_shown_nor_its_relay_copy`, and on a phone the preview modes and the chat on screen);
+`notify::text` and `src/features/notifications/text.test.ts` (the words).

@@ -77,7 +77,7 @@ describe("the Radio row in Settings", () => {
     expect(rows.indexOf("settings-radio")).toBe(rows.indexOf("settings-devices") + 1);
   });
 
-  it("is not there where it can't, as on an iPhone", async () => {
+  it("is not there where it can't, as on a device without a radio link", async () => {
     const backend = createFakeBackend({
       radioState: async () =>
         ok({
@@ -222,11 +222,15 @@ describe("Pair a radio", () => {
   });
 });
 
-describe("over Bluetooth on an Android phone (#1043)", () => {
-  const android = () => createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+// The same screens on both phones: Android (#1043) and iPhone (#1044).
+describe.each([
+  ["an Android phone (#1043)", "android"],
+  ["an iPhone (#1044)", "ios"],
+] as const)("over Bluetooth on %s", (_, system) => {
+  const onPhone = () => createFakeBackend({}, { phone: fakePhone({ system }) });
 
   it("shows the Radio row, and Nearby radios with their names and signal, and the PIN to come", async () => {
-    await openRadio(android());
+    await openRadio(onPhone());
     fireEvent.click(screen.getByTestId("radio-pair"));
     const page = await screen.findByTestId("radio-pair-page");
     const radios = await screen.findAllByTestId("radio-port");
@@ -241,7 +245,7 @@ describe("over Bluetooth on an Android phone (#1043)", () => {
   });
 
   it("pairs the radio it finds: Connected by Bluetooth, looking for it out of range, back again", async () => {
-    const backend = await openRadio(android());
+    const backend = await openRadio(onPhone());
     await pair(fakeRadio.name);
     await screen.findByTestId("radio-settings");
     await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
@@ -257,7 +261,7 @@ describe("over Bluetooth on an Android phone (#1043)", () => {
   });
 
   it("says when no radio is nearby", async () => {
-    const backend = android();
+    const backend = onPhone();
     backend.radio.unplug(FAKE_BLUETOOTH_PORT);
     backend.radio.unplug(FAKE_FAR_BLUETOOTH_PORT);
     await openRadio(backend);
@@ -275,7 +279,7 @@ describe("over Bluetooth on an Android phone (#1043)", () => {
     ] as const) {
       const backend = createFakeBackend(
         { pairRadio: async () => ({ status: "error", error: { code: "RadioPairing", problem } }) },
-        { phone: fakePhone({ system: "android" }) },
+        { phone: fakePhone({ system }) },
       );
       await openRadio(backend);
       await pair(fakeRadio.name);

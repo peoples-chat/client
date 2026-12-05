@@ -82,13 +82,12 @@ pub fn run() {
         // Before the setup too: a tap can start the app.
         .plugin(tauri_plugin_notify::init())
         .manage(plugins::notify::LocalNotifications::default());
-    // MeshCore radios over Bluetooth (docs/radio.md): Android only. Registered on iOS, the plugin left the page white on
-    // the simulator (#1043), and it has nothing to do there.
-    #[cfg(target_os = "android")]
+    // MeshCore radios over Bluetooth on phones (docs/radio.md): Android (#1043) and iOS (#1044).
+    #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_radio::init());
-    // Where radios are paired: the computer's USB serial ports; none on an iPhone. Android's Bluetooth comes in the setup,
-    // with the plugin (`plugins::radio::launch`).
-    #[cfg(not(target_os = "android"))]
+    // Where radios are paired: the computer's USB serial ports. A phone's Bluetooth comes in the setup, with the plugin
+    // (`plugins::radio::launch`).
+    #[cfg(desktop)]
     let builder = builder.manage(radio::scope::RadioPortsState::system());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
@@ -115,6 +114,8 @@ pub fn run() {
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
             plugins::notify::launch(app.handle());
+            // A text that comes over the radio is notified as a message (#1047), on every platform.
+            radio::notice::launch_texts(app.handle());
             plugins::share::launch(app.handle());
             scope::launch(app.handle());
             accounts::launch(app.handle());

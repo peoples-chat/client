@@ -19,6 +19,7 @@ use crate::{
         policy::{Gate, should_present},
         preferences::{MdkMute, PreferencesSnapshot, effective_mode},
         projection::{NotificationCategory, generic_content_text, make_presentation},
+        radio::{RadioNotified, mark_by_radio},
     },
     wake::WakeReads,
 };
@@ -87,17 +88,49 @@ pub struct Presenter {
     /// The archived chats of an account, and when they were read.
     archived: HashMap<String, (i64, HashSet<String>)>,
     routes: Vec<NotificationRoute>,
+    /// The radio texts told, so that their relay copies are not (#1047).
+    by_radio: RadioNotified,
 }
 
 impl Presenter {
     /// The notification to show for `update`, or None when it is not shown. Reads what it needs from `reads` only for
-    /// an update that could be shown.
+    /// an update that could be shown. The relay copy of a radio text told already is not shown again.
     pub fn present(
         &mut self,
         update: &NotificationUpdate,
         preferences: &PreferencesSnapshot,
         reads: &dyn WakeReads,
         now_ms: i64,
+    ) -> Option<LocalNotification> {
+        if self.by_radio.is_relay_copy(update) {
+            return None;
+        }
+        self.decide(update, preferences, reads, now_ms, false)
+    }
+
+    /// The notification for a text that came over the radio ([`radio_update`](crate::notify::radio::radio_update)), as
+    /// for MDK's, with "· by radio" after its title. Told once: neither the same packet again nor its relay copy is.
+    pub fn present_by_radio(
+        &mut self,
+        update: &NotificationUpdate,
+        preferences: &PreferencesSnapshot,
+        reads: &dyn WakeReads,
+        now_ms: i64,
+    ) -> Option<LocalNotification> {
+        let message = update.message_id_hex.as_deref()?;
+        if !self.by_radio.remember(&update.account_ref, message) {
+            return None;
+        }
+        self.decide(update, preferences, reads, now_ms, true)
+    }
+
+    fn decide(
+        &mut self,
+        update: &NotificationUpdate,
+        preferences: &PreferencesSnapshot,
+        reads: &dyn WakeReads,
+        now_ms: i64,
+        by_radio: bool,
     ) -> Option<LocalNotification> {
         if update.is_from_self {
             return None;
@@ -130,6 +163,9 @@ impl Presenter {
         let preview_mode = preferences.preview_mode();
         // Nicknames live in the web view's storage, which the back end cannot read.
         let mut presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        if by_radio {
+            presentation = mark_by_radio(presentation, preview_mode);
+        }
         let mut delay_ms = 0;
         if update.trigger == NotificationTrigger::NewMessage {
             let plan = self.batch.schedule(presentation, now_ms, preview_mode);

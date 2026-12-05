@@ -23,6 +23,7 @@ use super::{
     overlay::{RadioOverlay, RadioShared},
 };
 use crate::error::CommandError;
+use crate::notify::radio::Receiver;
 use crate::runtime::OpenRuntime;
 use crate::scope::AccountScope;
 use crate::subscriptions::{Received, SubscriptionSource};
@@ -64,20 +65,16 @@ impl RadioSlot {
     }
 }
 
-/// Where this device's radios are plugged in, for pairing: the computer's USB serial ports, the radios an Android phone
-/// finds over Bluetooth (`plugins::radio`), none on an iPhone, and mock ports in tests. The app manages one.
+/// Where this device's radios are plugged in, for pairing: the computer's USB serial ports, the radios a phone finds over
+/// Bluetooth (`plugins::radio`), and mock ports in tests. The app manages one.
 #[derive(Clone, Default)]
 pub struct RadioPortsState(pub Option<Arc<dyn RadioPorts>>);
 
 impl RadioPortsState {
-    /// This device's own, but Android's: its Bluetooth comes with the app's plugins (`plugins::radio::launch`).
-    #[cfg(not(target_os = "android"))]
+    /// A computer's own: its USB serial ports. A phone's Bluetooth comes with the app's plugins (`plugins::radio::launch`).
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn system() -> Self {
-        #[cfg(not(target_os = "ios"))]
-        let ports: Option<Arc<dyn RadioPorts>> = Some(Arc::new(super::SerialPorts));
-        #[cfg(target_os = "ios")]
-        let ports: Option<Arc<dyn RadioPorts>> = None;
-        Self(ports)
+        Self(Some(Arc::new(super::SerialPorts)))
     }
 }
 
@@ -175,6 +172,16 @@ async fn open_path(
     let owner = account.clone();
     path.on_contact_in_range(Arc::new(move |arrival| {
         super::notice::contact_in_range(&owner, arrival);
+    }));
+    // A text that came over the radio is notified as a message, once; its relay copy is not (#1047).
+    let receiver = Receiver {
+        account_ref: scope.account().account_ref.clone(),
+        account_id_hex: account.clone(),
+    };
+    let names = open.runtime.clone();
+    path.on_text_received(Arc::new(move |received| {
+        let sender_name = names.display_name_for_account_id(&received.sender);
+        super::notice::text_received(&receiver, received, sender_name);
     }));
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
     let liveness = Arc::new(liveness);

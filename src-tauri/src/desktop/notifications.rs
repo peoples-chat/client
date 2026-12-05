@@ -16,6 +16,7 @@ use crate::notify::{
     policy::{Gate, should_present},
     preferences::PreferencesSnapshot,
     projection::{make_presentation, notification_identifier},
+    radio::{RadioNotified, mark_by_radio},
 };
 
 /// How many notifications are remembered as shown, so that one MDK sends again is not shown twice. As White Noise for Mac.
@@ -90,6 +91,8 @@ pub struct Deliveries {
     routes: HashMap<String, NotificationRoute>,
     route_order: VecDeque<String>,
     visible: Option<VisibleChat>,
+    /// The radio texts told, so that their relay copies are not (#1047).
+    by_radio: RadioNotified,
 }
 
 impl Deliveries {
@@ -107,6 +110,39 @@ impl Deliveries {
         preferences: &PreferencesSnapshot,
         app_active: bool,
         now_ms: i64,
+    ) -> Option<Scheduled> {
+        // The relay copy of a radio text told already (#1047).
+        if self.by_radio.is_relay_copy(update) {
+            return None;
+        }
+        self.decide(update, reads, preferences, app_active, now_ms, false)
+    }
+
+    /// A text that came over the radio ([`radio_update`](crate::notify::radio::radio_update)): as MDK's, with "· by radio"
+    /// after its title. Told once: neither the same packet again nor its relay copy is.
+    pub fn admit_by_radio(
+        &mut self,
+        update: &NotificationUpdate,
+        reads: &Reads,
+        preferences: &PreferencesSnapshot,
+        app_active: bool,
+        now_ms: i64,
+    ) -> Option<Scheduled> {
+        let message = update.message_id_hex.as_deref()?;
+        if !self.by_radio.remember(&update.account_ref, message) {
+            return None;
+        }
+        self.decide(update, reads, preferences, app_active, now_ms, true)
+    }
+
+    fn decide(
+        &mut self,
+        update: &NotificationUpdate,
+        reads: &Reads,
+        preferences: &PreferencesSnapshot,
+        app_active: bool,
+        now_ms: i64,
+        by_radio: bool,
     ) -> Option<Scheduled> {
         if update.is_from_self {
             return None;
@@ -138,7 +174,10 @@ impl Deliveries {
             _ => preferences.preview_mode(),
         };
         // Nicknames are the page's: it puts them in when it words the notification.
-        let presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        let mut presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        if by_radio {
+            presentation = mark_by_radio(presentation, preview_mode);
+        }
         self.remember(key);
         let plan = self.batch.schedule(presentation, now_ms, preview_mode);
         self.next_generation += 1;
@@ -250,6 +289,99 @@ mod tests {
         assert_eq!(
             (route.group_id_hex.as_str(), route.message_id_hex.as_deref()),
             ("g1", Some("m1"))
+        );
+    }
+
+    /// Alice's text over the radio in the direct chat "dm" (#1047).
+    fn radio_text(message: &str) -> NotificationUpdate {
+        use crate::{
+            notify::radio::{Receiver, radio_update},
+            radio::ReceivedText,
+        };
+        let received = ReceivedText {
+            chat_id: "dm".into(),
+            sender: crate::notify::fixtures::ALICE.into(),
+            message_id: message.into(),
+            text: "at the hut".into(),
+            sent_at: 1_700_000_000,
+            key_number: 1,
+            counter: 1,
+        };
+        let me = Receiver {
+            account_ref: "me".into(),
+            account_id_hex: ME.into(),
+        };
+        radio_update(&me, &received, Some("Alice".into()))
+    }
+
+    #[test]
+    fn a_radio_text_is_shown_once_by_radio_and_a_click_opens_its_chat() {
+        let mut deliveries = Deliveries::default();
+        let shown = deliveries
+            .admit_by_radio(&radio_text("r1"), &reads(), &preferences(), false, 1_000)
+            .expect("shown");
+        assert_eq!(shown.presentation.title.english(), "Alice · by radio");
+        assert_eq!(shown.presentation.body.english(), "at the hut");
+        assert_eq!(
+            deliveries.admit_by_radio(&radio_text("r1"), &reads(), &preferences(), false, 1_100),
+            None
+        );
+        assert!(deliveries.due(&shown.presentation, shown.generation));
+        let route = deliveries
+            .route(&shown.presentation.identifier)
+            .expect("route");
+        assert_eq!(
+            (route.group_id_hex.as_str(), route.message_id_hex.as_deref()),
+            ("dm", Some("r1"))
+        );
+    }
+
+    #[test]
+    fn the_relay_copy_of_a_radio_text_is_not_shown_again() {
+        let mut deliveries = Deliveries::default();
+        assert!(
+            deliveries
+                .admit_by_radio(&radio_text("ab01"), &reads(), &preferences(), false, 0)
+                .is_some()
+        );
+        let copy = update("dm", "AB01", 1_700_000_000_000);
+        assert_eq!(
+            deliveries.admit(&copy, &reads(), &preferences(), false, 600_000),
+            None
+        );
+        assert!(
+            deliveries
+                .admit(
+                    &update("dm", "cd02", 1),
+                    &reads(),
+                    &preferences(),
+                    false,
+                    600_100
+                )
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_radio_text_in_a_muted_chat_is_not_shown_nor_its_relay_copy() {
+        let mut deliveries = Deliveries::default();
+        let muted = Reads {
+            notify_mode: Some(ChatNotifyMode::Nothing),
+            ..reads()
+        };
+        assert_eq!(
+            deliveries.admit_by_radio(&radio_text("r1"), &muted, &preferences(), false, 0),
+            None
+        );
+        assert_eq!(
+            deliveries.admit(
+                &update("dm", "r1", 1),
+                &reads(),
+                &preferences(),
+                false,
+                1_000
+            ),
+            None
         );
     }
 

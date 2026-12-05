@@ -13,6 +13,7 @@ them. Translated from White Noise iOS's `Shared/` folder.
 | `notify/policy.rs` | `should_present`, the per-chat gate, a wake's decision, ordering, eight additional and eight summaries | `NotificationPresentationPolicy.swift` |
 | `notify/batch.rs` | Two-second windows per chat while the app runs: "3 new messages", taken away on read | `Core/ForegroundNotificationBatch.swift` |
 | `notify/service.rs` | A wake's budget (18 s, waits 8 s, at least 250 ms), archived keys, one read per account | `NotificationServiceProjection.swift` |
+| `notify/radio.rs` | A text that came over the radio as a notification of a message, its "· by radio" mark, and the relay copies not told again ([radio.md](radio.md#notifying-a-radio-text-1047)) | none: White Noise has no radio |
 | `notify/preferences.rs` | The device's choices in `notification-preferences.json` beside MDK's folder | `ChatMuteStore.swift`, `NotificationPreviewStore.swift`, `MutedChatMentionsStore.swift` |
 | `notify/state.rs` | The commands' work and errors | `ChatMuteStore.swift` |
 | `wake/mod.rs`, `wake/ffi.rs` | The wake collector and its C functions; header `src-tauri/include/peoples_chat_wake.h` | `NotificationServiceWakeCoordinator.swift` (one session) |
