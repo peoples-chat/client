@@ -22,6 +22,7 @@ use peoples_chat_lib::calls::{
     Call, CallDirection, CallList, CallService, CallSignal, CallState, MediaEngine, MediaSession,
     MediaState, RemoteMedia,
     media::connect,
+    video::I420,
     webrtc::{AudioInput, Engine, Options},
 };
 use support::{Client, TestRelay, group_of_two, scenario, wait_until};
@@ -168,6 +169,84 @@ async fn two_peer_connections_connect_check_their_certificates_carry_audio_and_m
     tokio::time::timeout(Duration::from_secs(30), callee.lost())
         .await
         .expect("the callee sees the connection go");
+    callee.close();
+}
+
+/// A picture of one colour, as the web view's camera would send it.
+fn solid(width: u32, height: u32, rgb: [u8; 3]) -> I420 {
+    I420::from_rgb(width, height, &rgb.repeat((width * height) as usize))
+}
+
+/// Sends `picture` 15 times a second on `from` until `to` shows a picture of its size, and answers that picture.
+async fn camera_until_seen(
+    from: &dyn MediaSession,
+    to: &dyn MediaSession,
+    picture: &I420,
+) -> Arc<I420> {
+    let mut seen = to.remote_video();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            from.send_video(picture).expect("send a picture");
+            tokio::time::sleep(Duration::from_millis(66)).await;
+            if let Some(shown) = seen.borrow_and_update().clone()
+                && (shown.width, shown.height) == (picture.width, picture.height)
+            {
+                return shown;
+            }
+        }
+    })
+    .await
+    .expect("the picture arrives")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_camera_s_pictures_go_both_ways_on_the_video_track_without_a_new_offer() {
+    let (caller, callee, a, b) = call_between(false).await;
+    assert_eq!((a, b), (Ok(()), Ok(())));
+    // Both cameras are off: pictures sent meanwhile go nowhere, though the video track was there from the start.
+    let red = solid(320, 240, [220, 40, 40]);
+    for _ in 0..15 {
+        caller
+            .send_video(&red)
+            .expect("a picture while the camera is off");
+        tokio::time::sleep(Duration::from_millis(66)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(callee.remote_video().borrow().is_none());
+    assert_eq!(callee.stats().await.video_frames_received, 0);
+
+    // The caller turns the camera on: the offer and answer of the call carry it, no other signal is needed.
+    caller.set_camera(true).expect("camera on");
+    let shown = camera_until_seen(caller.as_ref(), callee.as_ref(), &red).await;
+    let rgb = shown.to_rgb();
+    let centre = ((120 * 320 + 160) * 3) as usize;
+    let pixel = &rgb[centre..centre + 3];
+    assert!(
+        pixel[0] > 150 && pixel[1] < 100 && pixel[2] < 100,
+        "the callee sees red, not {pixel:?}"
+    );
+    assert!(callee.stats().await.video_frames_received > 0);
+
+    // And the callee's camera reaches the caller.
+    callee.set_camera(true).expect("camera on");
+    let blue = solid(320, 240, [30, 60, 220]);
+    let back = camera_until_seen(callee.as_ref(), caller.as_ref(), &blue).await;
+    let rgb = back.to_rgb();
+    assert!(rgb[centre + 2] > 150, "the caller sees blue");
+
+    // The caller turns the camera off: no more pictures arrive, also when the web view sends one late.
+    caller.set_camera(false).expect("camera off");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let before = callee.stats().await.video_frames_received;
+    for _ in 0..15 {
+        caller
+            .send_video(&red)
+            .expect("a picture after the camera went off");
+        tokio::time::sleep(Duration::from_millis(66)).await;
+    }
+    assert_eq!(callee.stats().await.video_frames_received, before);
+
+    caller.close();
     callee.close();
 }
 

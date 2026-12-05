@@ -20,7 +20,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats."
+            "value" : "peoples.chat uses the camera to scan profile QR codes, take your profile photo, take photos and videos for encrypted chats, and show you in encrypted video calls."
           }
         }
       }
@@ -53,7 +53,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "peoples.chat uses the microphone to record encrypted voice messages and chat videos."
+            "value" : "peoples.chat uses the microphone to record encrypted voice messages and chat videos, and for encrypted calls."
           }
         }
       }

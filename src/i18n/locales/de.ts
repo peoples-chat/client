@@ -144,6 +144,7 @@ export const de: Translation = {
   "calls.decline": "Ablehnen",
   "calls.message": "Nachricht",
   "calls.accept": "Annehmen",
+  "calls.you": "Du",
   "calls.mute": "Stummschalten",
   "calls.connecting": "Verbinden…",
   "calls.voice": "Sprache",

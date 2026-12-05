@@ -61,13 +61,13 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>peoples.chat uses Bluetooth to connect to your MeshCore radio, so that short texts can go by radio while the internet is down.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>peoples.chat uses the camera to scan profile QR codes, take your profile photo, and take photos and videos for encrypted chats.</string>
+	<string>peoples.chat uses the camera to scan profile QR codes, take your profile photo, take photos and videos for encrypted chats, and show you in encrypted video calls.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>peoples.chat uses Face ID to unlock the app.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>peoples.chat uses your location only when you choose to share it in an encrypted chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>peoples.chat uses the microphone to record encrypted voice messages and chat videos.</string>
+	<string>peoples.chat uses the microphone to record encrypted voice messages and chat videos, and for encrypted calls.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>peoples.chat saves photos and videos to your photo library only when you choose to save them from the share sheet.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

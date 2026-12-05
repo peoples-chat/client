@@ -6,7 +6,7 @@
 use tauri::State;
 
 use crate::{
-    calls::{self, Call, CallChanges, CallList, CallSignal},
+    calls::{self, Call, CallChanges, CallList, CallPicture, CallPictures, CallSignal},
     ipc::U64Text,
     runtime::AppRuntime,
     scope::SessionState,
@@ -109,6 +109,80 @@ pub async fn set_call_muted(
     calls.set_muted(&call_id, muted)
 }
 
+/// Turns the camera of a live call on (the pictures `sendCallPicture` sends go to the other side) or off (nothing goes);
+/// every call starts with it off. No new offer and answer are needed. `Call` with `notFound` for a call that is over.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_call_camera(
+    scope_id: U64Text,
+    call_id: String,
+    on: bool,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    calls.set_camera(&call_id, on)
+}
+
+/// Sends a picture of the camera in a live call: a JPEG of at most 1280×720, in base64, as the web view took it. It
+/// goes while the camera is on (`setCallCamera`) and the call is connected. `Call` with `notFound` for a call that is
+/// over, `badPicture` for what is not such a JPEG.
+#[tauri::command]
+#[specta::specta]
+pub async fn send_call_picture(
+    scope_id: U64Text,
+    call_id: String,
+    jpeg_base64: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    use base64::Engine as _;
+    let calls = service(scope_id, &runtime, &session)?;
+    let jpeg = base64::engine::general_purpose::STANDARD
+        .decode(jpeg_base64.as_bytes())
+        .map_err(|_| {
+            OpenError::Command(crate::error::CommandError::Call {
+                problem: calls::CallProblem::BadPicture,
+            })
+        })?;
+    tokio::task::spawn_blocking(move || calls.send_video(&call_id, &jpeg))
+        .await
+        .map_err(|_| OpenError::SCOPE_CLOSED)?
+}
+
+/// The other side's camera in the call `call_id`, followed: its latest picture, at most 15 a second, as a JPEG. Nothing
+/// comes while its camera is off. The snapshot is always `null`.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_call_pictures(
+    scope_id: U64Text,
+    call_id: String,
+    channel: SubscriptionChannel<Option<CallPicture>>,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    registry: State<'_, SubscriptionRegistry>,
+) -> Result<OpenedSubscription<Option<CallPicture>>, OpenError> {
+    let scope = session.scope(scope_id.into())?;
+    let ticket = registry.ticket(scope.id())?;
+    let calls = calls::service(&scope, &runtime);
+    let mut pictures = calls.pictures();
+    pictures.borrow_and_update();
+    registry.open(
+        ticket,
+        Opening {
+            source: CallPictures {
+                pictures,
+                call_id,
+                last: None,
+            },
+            snapshot: None,
+            commands: (),
+            convert: |picture| picture,
+            sink: channel,
+        },
+    )
+}
+
 /// The account's calls, followed: the live one and those that ended in the last minute, with what the other side sent
 /// for the media. Each update is the whole list.
 #[tauri::command]
@@ -153,6 +227,9 @@ area_commands!($ calls [
     end_call,
     send_call_signal,
     set_call_muted,
+    set_call_camera,
+    send_call_picture,
+    open_call_pictures,
     open_call_changes
 ]);
 

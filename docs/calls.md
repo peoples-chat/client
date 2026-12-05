@@ -4,7 +4,8 @@ Status: **spike done on macOS and the iOS simulator; Android built, not run; Win
 is the crate in `calls-spike/`. **Signalling (#993) is in the app**: `src-tauri/src/calls/`, specified under
 [Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
 with the cargo feature `calls-media`, **on in every build since #1048**: see [Media](#media-996), and
-[How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048).
+[How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048). **Two-person
+video (#998)** goes on the same connection: see [Video](#video-998).
 
 ## Decision (Brian, 2026-12-03)
 
@@ -189,11 +190,9 @@ Why this one:
   `create_device_audio_track` and `acquire_platform_adm`. On iOS that is Apple's voice-processing audio unit, whose
   built-in echo canceller `enable_builtin_aec` turns on; elsewhere WebRTC's own AEC3, measured above. Not exercised yet:
   the simulator and the factory's runs have no microphone.
-- **Camera.** The crate has no camera capture. The app captures frames itself (AVFoundation on Apple platforms,
-  CameraX on Android, a capture crate on computers) and pushes them into a `NativeVideoSource`, as the spike pushes its
-  test picture. The permission entries come with that: iOS has `NSCameraUsageDescription` already; the Mac needs
-  `NSCameraUsageDescription` in `Info.macos.plist` and the `com.apple.security.device.camera` entitlement; Android has
-  `CAMERA`.
+- **Camera.** The crate has no camera capture. The app captures frames itself and pushes them into a
+  `NativeVideoSource`, as the spike pushes its test picture. #998 takes them from the web view's camera, one platform
+  for all (see [Video](#video-998)), with the permission entries.
 - **Background.** Not measured: a process started with `simctl spawn` has no app lifecycle. From the platforms' rules:
   iOS keeps call audio running in the background only with the `audio` (and for CallKit `voip`) background modes and an
   active `playAndRecord` audio session; Android needs a foreground service of type `microphone` (and `camera` for
@@ -361,6 +360,9 @@ Minimise, Speaker, Turn camera on, Mute, End call from the moment it is placed o
 - `/?call=incoming`: Ana calls; it rings until taken, declined or 30 s are up.
 - `/?call=answered`: a voice call to Ana, answered after 2 s; it connects 1 s later.
 - `/?call=failed`: the same call, whose connection fails 1 s after the answer.
+- `/?call=video`: a video call to Ana, answered as `answered`; her camera (a drawn figure, `fakePeerPicture`) is on once
+  it connects (#998).
+- `/?call=incoming-video`: Ana calls with video; her camera is on once the call is taken and connects.
 
 The fake also plays the media engine: a call that was taken says `media: "connected"` 1 s later, or `"failed"` when it
 was told to fail. `useCall` turns each call's `media` into the machine's `media` events (see [Media](#media-996)).
@@ -377,7 +379,7 @@ dark, at every width:
 - Over: a call this user declined or hung up closes at once; one the other side ended, that was missed, refused or
   failed says so ("Call ended", "Missed call", "Call declined", "Call failed") for two seconds, then closes.
 - Speaker, Turn camera on and Mute go on and off on screen. Mute turns the microphone off in the engine (#996); Speaker
-  waits for the phone call plugin's audio routing (#1000), the camera for video (#998).
+  waits for the phone call plugin's audio routing (#1000). The camera sends video since #998 (see [Video](#video-998)).
 
 `tests/browser/calls/` is the app with the design's chats, where Astrid Holm calls; `calls.spec.ts` plays each case.
 
@@ -435,7 +437,7 @@ call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika and Whi
   TURN comes later with an "always relay calls" setting (Brian, 2026-12-03), so the design audit's "TURN from
   configuration" and its command are not built. Tests use no STUN: host candidates are enough on one machine.
 - **Audio:** the platform's audio device module, microphone and loudspeaker, with libwebrtc's echo cancellation, noise
-  suppression and gain control (Apple's voice-processing unit on iOS). Audio only: video is #998.
+  suppression and gain control (Apple's voice-processing unit on iOS). Video: see [Video](#video-998).
 - **One factory per call.** The process has one engine (`media::default_engine`), and each call gets a libwebrtc peer
   connection factory of its own, which goes with the call. A factory that had carried a call did not play out the next
   one: the second call's receive streams got RTP but were never pulled from, and it heard nothing (#1048, found by
@@ -501,6 +503,88 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 - `src-tauri/tests/ssl_symbols.rs`: no symbol in common between the engine and OpenSSL (above).
 - `src/features/calls/useCall.test.tsx`, `sounds.test.tsx`, and `tests/browser/call-media.spec.ts`: the screens follow
   `media`, Mute reaches the back end, the ringtone and the ringback play and stop.
+
+## Video (#998)
+
+Two-person video over the same peer connection. The code is `src-tauri/src/calls/video.rs` (pictures),
+`webrtc.rs` (the video track), `mod.rs` (`set_camera`, `send_video`, `pictures`, `CallPictures`), and in the front end
+`src/features/calls/camera.ts`, `useCallVideo.ts` and the tiles in `CallScreen.tsx`. Pika and White Noise have nothing to
+follow here; the looks are boards 1.7.3 ("Turn camera on"), 1.7.4 and 2.1.5 (the tiles).
+
+### No second offer
+
+Every call, voice or video, has a video track from its first offer and answer (`m=video`, VP8 between two of our apps).
+So turning the camera on needs **no renegotiation**: no second `call.offer`/`call.answer`, and the signalling of #993
+stays as it is (the machine ignores a second SDP). The design audit's card said "a renegotiation"; this does the same for
+the user with one message less each way and no new rule for a second offer in glare. A call that one side made without
+video (an older build of this app) still connects: its answer has no video, and neither side sees a picture.
+
+- **Camera off** (every call starts so): the video track is disabled. libwebrtc then sends black pictures at a low rate;
+  the other side leaves every all-black picture out (`is_filler`), so it shows nothing. A picture of the camera is never
+  all black: the conversion gives every pixel a brightness of 16 or more. LiveKit's `RtpSender::set_track(None)` (WebRTC's
+  `replaceTrack(null)`), which would send nothing at all, crashed the process (SIGSEGV) as the session started.
+- **Camera on** (`setCallCamera(scopeId, callId, on)`): the track is enabled, and the pictures the web view sends go out.
+  A call whose camera was turned on while it rang (a video call) starts with it on. `Call` `notFound` for a call that is
+  over.
+- **The other side's camera** counts as on while its pictures arrive: the screen shows none after 1.5 s without one
+  (`PICTURE_STALE_MS`). No signal says "camera off"; none was needed.
+
+### Pictures between the web view and the engine
+
+The camera is the web view's (`getUserMedia`), as the QR scanner's: WKWebView, Android's WebView and WebView2 have it,
+and the permission texts are the system's (below). libwebrtc in the back end cannot reach the web view's camera, and
+LiveKit's crate has no camera capture of its own; a native capture per platform (AVFoundation, CameraX, a capture crate)
+would be four implementations. So:
+- The web view draws the camera into a canvas 15 times a second while the call is connected, at most 640 pixels on the
+  longest side, and sends each as a JPEG (quality 0.7, about 30–60 KB) with `sendCallPicture(scopeId, callId,
+  jpegBase64)`, one after the other. The back end decodes it (the `image` crate, already linked), converts it to I420
+  (BT.601, limited range) and gives it to libwebrtc's `NativeVideoSource`. `badPicture` for what is not a JPEG of at most
+  1280×720.
+- What arrives from the other side is decoded by libwebrtc, converted to a JPEG by the back end and sent to the web view
+  by the subscription `openCallPictures(scopeId, callId, channel)`: the latest picture only, at most 15 a second, one at
+  a time (`IN_FLIGHT` 1), so a slow web view gets fewer pictures, not older ones. The snapshot is always `null`.
+- This device's own preview is the web view's `<video>` of the camera, mirrored for the front camera; what is sent is
+  not mirrored.
+
+This costs a JPEG encode and decode per picture on each side, and the IPC of 15 pictures a second. It is the simplest
+path that works on every platform today; a native capture and a native video view can replace either end later without
+changing the engine or the wire.
+
+### The screen
+
+While either camera shows a picture, the voice call's picture and name give way to two tiles in the look of boards 1.7.4
+and 2.1.5 (`#1C2721`, radius 22, the name at the bottom left): the other person and You. On a phone the other person's
+tile fills the screen and You is a small tile in its corner; on a computer the two stand side by side, as on d-call.
+A tile without a picture shows the person's avatar. The header has Minimise, the name with the timer under it, and
+"End-to-end encrypted". The camera button is the design's: light when on, "Turn camera off" (m-call-group, d-call).
+**Switch camera** (not in the design) sits on the You tile where the device has two cameras: the front camera and the one
+at the back. A camera that is refused or taken away turns the button off and says why ("Camera access denied. Enable it
+in Settings to use video in calls.", and the scanner's sentences for the rest).
+
+A video call (`video: true`) starts with the camera on: the caller's while it rings, the callee's once taken. Minimised,
+the camera goes on sending.
+
+### Permission texts
+
+- iOS (`gen/apple/project.yml`, `Info.plist`, `InfoPlist.xcstrings`): the camera "…, and show you in encrypted video
+  calls."; the microphone "…, and for encrypted calls.".
+- macOS (`Info.macos.plist`): `NSCameraUsageDescription` "peoples.chat needs camera access to show you in video calls on
+  this Mac.", the microphone "…and for calls…"; `com.apple.security.device.camera` in both entitlement files (the
+  hardened runtime and the sandbox give no camera without it).
+- Android: `CAMERA` was already declared; Tauri's `RustWebChromeClient` asks for it when the web view wants the camera.
+
+### Tests
+
+- `src-tauri/src/calls/video.rs`: colours through I420 and back, odd sizes, strides, JPEG in and out, what is refused.
+- `src-tauri/src/calls/command_tests.rs`: the pictures' subscription sends only its call's, as JPEGs, at most 15 a second.
+- `src-tauri/tests/call_media.rs`, `the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected` (two
+  installations over a relay, fake engine): a picture while it rings goes nowhere, one once connected arrives, Off stops
+  them, bad pictures and ended calls are refused.
+- `src-tauri/tests/call_media_webrtc.rs`, `the_camera_s_pictures_go_both_ways_on_the_video_track_without_a_new_offer`
+  (libwebrtc): with the cameras off nothing arrives; on, a red picture arrives red and a blue one blue, each way, with the
+  first offer and answer only; off again, nothing more arrives.
+- `src/features/calls/useCallVideo.test.tsx` and `tests/browser/call-video.spec.ts` (the browser's fake camera, two of
+  them): the screens, the button, switching, refusal, an incoming video call, the other side's camera on and off.
 
 ## Not done here
 

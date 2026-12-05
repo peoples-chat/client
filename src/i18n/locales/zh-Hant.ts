@@ -144,6 +144,7 @@ export const zhHant: Translation = {
   "calls.decline": "拒絕",
   "calls.message": "輸入訊息",
   "calls.accept": "接受",
+  "calls.you": "您",
   "calls.mute": "靜音",
   "calls.connecting": "正在連線…",
   "calls.voice": "語音",

@@ -142,6 +142,7 @@ export const tr: Translation = {
   "calls.decline": "Reddet",
   "calls.message": "Mesaj",
   "calls.accept": "Kabul et",
+  "calls.you": "Sen",
   "calls.mute": "Sessize Al",
   "calls.connecting": "Bağlanıyor…",
   "calls.voice": "Ses",

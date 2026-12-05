@@ -143,6 +143,7 @@ export const fi: Translation = {
   "calls.decline": "Hylkää",
   "calls.message": "Viesti",
   "calls.accept": "Hyväksy",
+  "calls.you": "Sinä",
   "calls.mute": "Mykistä",
   "calls.connecting": "Yhdistetään…",
   "calls.voice": "Ääni",

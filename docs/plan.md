@@ -376,7 +376,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #992 #993 #995; not now
 - [x] **#997** Call entry points in chats
   <br>frontend, S; needs #996; not now
-- [ ] **#998** Two-person video
+- [x] **#998** Two-person video
   <br>frontend, M; needs #996; not now
 - [ ] **#999** Call log
   <br>frontend, M; needs #993 #997; not now

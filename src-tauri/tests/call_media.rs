@@ -14,7 +14,7 @@ use marmot_app::AppMessageQuery;
 use peoples_chat_lib::{
     calls::{
         Call, CallProblem, CallService, CallState, MediaEngine, MediaState, fake_media::FakeMedia,
-        signal::Signal,
+        signal::Signal, video::I420,
     },
     error::CommandError,
     subscriptions::OpenError,
@@ -149,6 +149,129 @@ async fn a_voice_call_connects_by_itself_mutes_and_hangs_up() {
             Err(OpenError::Command(CommandError::Call {
                 problem: CallProblem::NotFound
             }))
+        ));
+    })
+    .await;
+}
+
+/// A picture of one colour as a JPEG, as the web view's camera sends it.
+fn camera_picture(width: u32, height: u32) -> Vec<u8> {
+    I420::from_rgb(
+        width,
+        height,
+        &[40, 160, 90].repeat((width * height) as usize),
+    )
+    .to_jpeg()
+    .expect("a JPEG")
+}
+
+fn refused_with(result: Result<(), OpenError>, problem: CallProblem) -> bool {
+    matches!(result, Err(OpenError::Command(CommandError::Call { problem: p })) if p == problem)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let network = FakeMedia::network();
+        let (alice_calls, bob_calls) = (
+            calls_on(&alice, network.engine()),
+            calls_on(&bob, network.engine()),
+        );
+        let call = alice_calls
+            .start_call(&hex(&group), true)
+            .await
+            .expect("start a video call");
+        // Alice's camera is on from the start of her video call; a picture while it rings goes nowhere, and is no error.
+        alice_calls
+            .set_camera(&call.call_id, true)
+            .expect("camera on while it rings");
+        alice_calls
+            .send_video(&call.call_id, &camera_picture(64, 48))
+            .expect("a picture while it rings");
+        wait_until("the call rings", || {
+            bob_calls
+                .calls()
+                .calls
+                .iter()
+                .any(|c| c.call_id == call.call_id && c.state == CallState::Ringing)
+        })
+        .await;
+        assert!(
+            the_call(&bob_calls, &call.call_id).video,
+            "Bob sees a video call"
+        );
+        bob_calls.accept_call(&call.call_id).await.expect("take it");
+        media_is(&alice_calls, &call.call_id, MediaState::Connected).await;
+        media_is(&bob_calls, &call.call_id, MediaState::Connected).await;
+        assert!(
+            bob_calls.pictures().borrow().is_none(),
+            "nothing arrived yet"
+        );
+
+        let mut seen = bob_calls.pictures();
+        alice_calls
+            .send_video(&call.call_id, &camera_picture(64, 48))
+            .expect("a picture");
+        let picture = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            loop {
+                if let Some(picture) = seen.borrow_and_update().clone() {
+                    return picture;
+                }
+                seen.changed().await.expect("Bob's pictures");
+            }
+        })
+        .await
+        .expect("Bob sees Alice's camera");
+        assert_eq!(picture.call_id, call.call_id);
+        assert_eq!((picture.picture.width, picture.picture.height), (64, 48));
+        let stats = bob_calls.media_stats(&call.call_id).await.expect("media");
+        assert_eq!(stats.video_frames_received, 1);
+        // Bob's camera stayed off: his connection has it off, Alice's on.
+        let sessions = network.sessions_of(&call.call_id);
+        assert_eq!(
+            sessions.iter().filter(|s| s.is_camera_on()).count(),
+            1,
+            "only Alice's camera is on"
+        );
+
+        // Alice turns her camera off: what the web view still sends goes nowhere.
+        alice_calls
+            .set_camera(&call.call_id, false)
+            .expect("camera off");
+        assert!(sessions.iter().all(|s| !s.is_camera_on()));
+        alice_calls
+            .send_video(&call.call_id, &camera_picture(64, 48))
+            .expect("a late picture");
+        let stats = bob_calls.media_stats(&call.call_id).await.expect("media");
+        assert_eq!(stats.video_frames_received, 1, "no picture after Off");
+
+        // What is not a JPEG of at most 1280×720 is refused.
+        assert!(refused_with(
+            alice_calls.send_video(&call.call_id, b"not a picture"),
+            CallProblem::BadPicture
+        ));
+        assert!(refused_with(
+            alice_calls.send_video(&call.call_id, &camera_picture(1920, 1080)),
+            CallProblem::BadPicture
+        ));
+
+        // Once the call is over, its pictures are gone and no more are taken.
+        alice_calls.end_call(&call.call_id).await.expect("hang up");
+        wait_until("Bob's picture is gone", || {
+            bob_calls.pictures().borrow().is_none()
+        })
+        .await;
+        assert!(refused_with(
+            alice_calls.send_video(&call.call_id, &camera_picture(64, 48)),
+            CallProblem::NotFound
+        ));
+        assert!(refused_with(
+            alice_calls.set_camera(&call.call_id, true),
+            CallProblem::NotFound
         ));
     })
     .await;

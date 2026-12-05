@@ -47,6 +47,77 @@ fn a_refused_call_command_has_its_own_code_and_problem() {
     );
 }
 
+#[test]
+fn a_picture_that_cannot_be_sent_has_its_own_problem() {
+    let error = CommandError::Call {
+        problem: crate::calls::CallProblem::BadPicture,
+    };
+    assert_eq!(
+        serde_json::to_value(error).unwrap(),
+        json!({ "code": "Call", "problem": "badPicture" })
+    );
+}
+
+#[tokio::test]
+async fn the_other_side_s_pictures_reach_the_web_view_as_jpegs_of_their_call_at_most_15_a_second() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    use base64::Engine as _;
+    use tokio::sync::watch;
+
+    use crate::calls::{CallPicture, CallPictures, RemotePicture, video::I420};
+    use crate::subscriptions::{Received, SubscriptionSource};
+
+    let (pictures, receiver) = watch::channel(None);
+    let mut source = CallPictures {
+        pictures: receiver,
+        call_id: "this".into(),
+        last: None,
+    };
+    let picture = |call_id: &str| {
+        Some(RemotePicture {
+            call_id: call_id.into(),
+            picture: Arc::new(I420::from_rgb(16, 8, &[200, 30, 30].repeat(16 * 8))),
+        })
+    };
+    let received = |item: Received<Option<CallPicture>>| match item {
+        Received::Item(Some(picture)) => picture,
+        _ => panic!("a picture"),
+    };
+
+    // Another call's picture is not this call's.
+    pictures.send_replace(picture("another"));
+    let quiet = tokio::time::timeout(Duration::from_millis(100), source.recv()).await;
+    assert!(quiet.is_err(), "nothing of another call");
+
+    // The turn of the next picture starts when the first one is taken, which is after this (and after its JPEG on a
+    // busy machine): measure from here, so that a slow encoding cannot use up the wait.
+    let start = Instant::now();
+    pictures.send_replace(picture("this"));
+    let first = received(source.recv().await);
+    assert_eq!(
+        (first.call_id.as_str(), first.width, first.height),
+        ("this", 16, 8)
+    );
+    let jpeg = base64::engine::general_purpose::STANDARD
+        .decode(&first.jpeg_base64)
+        .unwrap();
+    assert_eq!(I420::from_jpeg(&jpeg).unwrap().width, 16);
+    assert_eq!(
+        format!("{first:?}"),
+        "CallPicture { .. }",
+        "pictures are not logged"
+    );
+
+    pictures.send_replace(picture("this"));
+    received(source.recv().await);
+    assert!(
+        start.elapsed() >= Duration::from_millis(1000 / crate::calls::PICTURES_PER_SECOND),
+        "the next picture waits for its turn"
+    );
+}
+
 /// The app offers calls where the build has a media engine (#997): every build with `calls-media` but Android's.
 #[test]
 fn calls_are_offered_where_the_build_has_an_engine() {

@@ -33,6 +33,7 @@ export type {
   CallLine_Serialize as CallLine,
   CallList_Serialize as CallList,
   CallOutcome,
+  CallPicture,
   CallProblem,
   CallSignal,
   CallState,

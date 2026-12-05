@@ -2,7 +2,8 @@
 // From the calls spike (#992, calls-spike/src/engine.rs `Peer`), which docs/calls.md measured on macOS and the iOS
 // simulator. White Noise has no calls; Pika carries media over MoQ.
 //! The media engine: Google's libwebrtc through LiveKit's `libwebrtc` crate, only with the feature `calls-media`. One
-//! peer connection per call, audio only (video is #998). Each side gathers every candidate before it sends its
+//! peer connection per call, with audio and a video track that carries the camera's pictures while the web view sends
+//! them (#998). Each side gathers every candidate before it sends its
 //! description (no trickle per candidate), and the certificate on the connection is read from the engine's statistics
 //! for `media::connect` to check against the other side's SDP.
 
@@ -28,12 +29,17 @@ use libwebrtc::{
     },
     session_description::{SdpType, SessionDescription},
     stats::RtcStats,
+    video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation},
+    video_source::{VideoResolution, native::NativeVideoSource},
+    video_stream::native::NativeVideoStream,
+    video_track::RtcVideoTrack,
 };
 use tokio::sync::watch;
 use tokio_stream::StreamExt;
 
 use super::media::{Description, MediaEngine, MediaSession, MediaStats};
 use super::sdp::Fingerprint;
+use super::video::I420;
 use super::{Call, Candidate};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -103,13 +109,32 @@ fn new_factory() -> Result<PeerConnectionFactory, String> {
         .map_err(|_| "the call engine did not start".to_owned())
 }
 
-/// What arrived, counted on the stream task (tone mode only).
-#[derive(Default)]
+/// What arrived, counted on the stream tasks: audio in tone mode only, video always.
 struct Received {
     audio_frames: AtomicU64,
     /// Sum of squares and count of the samples since the last reading.
     energy: Mutex<(f64, u64)>,
+    video_frames: AtomicU64,
+    /// The latest picture of the other side's camera.
+    video: watch::Sender<Option<Arc<I420>>>,
 }
+
+impl Default for Received {
+    fn default() -> Self {
+        Self {
+            audio_frames: AtomicU64::default(),
+            energy: Mutex::default(),
+            video_frames: AtomicU64::default(),
+            video: watch::channel(None).0,
+        }
+    }
+}
+
+/// The size the video source announces before the first picture; the pictures themselves say theirs.
+const VIDEO_RESOLUTION: VideoResolution = VideoResolution {
+    width: 640,
+    height: 480,
+};
 
 struct Session {
     factory: PeerConnectionFactory,
@@ -122,6 +147,35 @@ struct Session {
     /// Stops the tone.
     stop: Arc<AtomicBool>,
     received: Arc<Received>,
+    /// The camera's pictures go here, as the web view sends them.
+    video: NativeVideoSource,
+    /// The video track: enabled while the camera is on.
+    camera: RtcVideoTrack,
+    camera_on: AtomicBool,
+    started: std::time::Instant,
+}
+
+/// Whether a picture is the black one libwebrtc sends by itself: before the source's first picture, and in place of every
+/// picture while the track is disabled (the camera is off). A picture of the camera never is: `I420::from_rgb` gives
+/// every pixel a brightness of 16 or more (limited range), black included.
+fn is_filler(picture: &I420) -> bool {
+    picture.y.iter().all(|&luma| luma < 8)
+}
+
+/// A picture of the other side, as `I420`. Pictures that are not I420 already (a hardware decoder's) are converted by
+/// libwebrtc.
+fn picture_of(buffer: &dyn VideoBuffer) -> I420 {
+    let converted;
+    let i420 = match buffer.as_i420() {
+        Some(i420) => i420,
+        None => {
+            converted = buffer.to_i420();
+            &converted
+        }
+    };
+    let (y, u, v) = i420.data();
+    let (sy, su, sv) = i420.strides();
+    I420::from_planes(i420.width(), i420.height(), (y, sy), (u, su), (v, sv))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -168,6 +222,41 @@ impl Session {
         let received = Arc::new(Received::default());
         let stop = Arc::new(AtomicBool::new(false));
         let device = options.audio == AudioInput::Device;
+        let sink = Arc::clone(&received);
+        let runtime = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
+        pc.on_track(Some(Box::new(move |event| match event.track {
+            // With the microphone the loudspeaker plays the audio; with the tone it is measured instead.
+            MediaStreamTrack::Audio(track) if !device => {
+                let sink = Arc::clone(&sink);
+                runtime.spawn(async move {
+                    let mut stream = NativeAudioStream::new(track, SAMPLE_RATE as i32, 1);
+                    while let Some(frame) = stream.next().await {
+                        sink.audio_frames.fetch_add(1, Ordering::Relaxed);
+                        let squares: f64 = frame.data.iter().map(|&s| f64::from(s).powi(2)).sum();
+                        let mut energy = lock(&sink.energy);
+                        energy.0 += squares;
+                        energy.1 += frame.data.len() as u64;
+                    }
+                });
+            }
+            // The other side's camera: only the latest picture is kept for the web view.
+            MediaStreamTrack::Video(track) => {
+                let sink = Arc::clone(&sink);
+                runtime.spawn(async move {
+                    // Its queue holds one picture: the latest.
+                    let mut stream = NativeVideoStream::new(track);
+                    while let Some(frame) = stream.next().await {
+                        let picture = picture_of(frame.buffer.as_ref());
+                        if is_filler(&picture) {
+                            continue;
+                        }
+                        sink.video_frames.fetch_add(1, Ordering::Relaxed);
+                        sink.video.send_replace(Some(Arc::new(picture)));
+                    }
+                });
+            }
+            MediaStreamTrack::Audio(_) => {}
+        })));
         let track = if device {
             // The microphone and the loudspeaker, for as long as the call has them.
             if !factory.acquire_platform_adm() {
@@ -177,25 +266,6 @@ impl Session {
             factory.set_adm_playout_enabled(true);
             factory.create_device_audio_track("audio0")
         } else {
-            // What arrives is measured, not played.
-            let sink = Arc::clone(&received);
-            let runtime = tokio::runtime::Handle::try_current().map_err(|e| e.to_string())?;
-            pc.on_track(Some(Box::new(move |event| {
-                if let MediaStreamTrack::Audio(track) = event.track {
-                    let sink = Arc::clone(&sink);
-                    runtime.spawn(async move {
-                        let mut stream = NativeAudioStream::new(track, SAMPLE_RATE as i32, 1);
-                        while let Some(frame) = stream.next().await {
-                            sink.audio_frames.fetch_add(1, Ordering::Relaxed);
-                            let squares: f64 =
-                                frame.data.iter().map(|&s| f64::from(s).powi(2)).sum();
-                            let mut energy = lock(&sink.energy);
-                            energy.0 += squares;
-                            energy.1 += frame.data.len() as u64;
-                        }
-                    });
-                }
-            })));
             let source = NativeAudioSource::new(
                 AudioSourceOptions {
                     echo_cancellation: true,
@@ -209,7 +279,17 @@ impl Session {
             tone(source.clone(), Arc::clone(&stop))?;
             factory.create_audio_track("audio0", source)
         };
-        if let Err(e) = pc.add_track(MediaStreamTrack::Audio(track.clone()), &["call"]) {
+        // Every call has a video track from the start, so that the camera can be turned on without a second offer and
+        // answer. While the camera is off the track is disabled: libwebrtc sends black in place of pictures, and the
+        // other side leaves black out (`is_filler`). LiveKit's `RtpSender::set_track(None)`, WebRTC's `replaceTrack(null)`,
+        // crashes the process (SIGSEGV), so it is not used (docs/calls.md, "Video").
+        let video = NativeVideoSource::new(VIDEO_RESOLUTION, false);
+        let camera = factory.create_video_track("video0", video.clone());
+        camera.set_enabled(false);
+        let added = pc
+            .add_track(MediaStreamTrack::Audio(track.clone()), &["call"])
+            .and_then(|_| pc.add_track(MediaStreamTrack::Video(camera.clone()), &["call"]));
+        if let Err(e) = added {
             stop.store(true, Ordering::Relaxed);
             if device {
                 factory.release_platform_adm();
@@ -226,6 +306,10 @@ impl Session {
             device,
             stop,
             received,
+            video,
+            camera,
+            camera_on: AtomicBool::new(false),
+            started: std::time::Instant::now(),
         })
     }
 
@@ -391,9 +475,42 @@ impl MediaSession for Session {
         self.track.set_enabled(!muted);
     }
 
+    fn set_camera(&self, on: bool) -> Result<(), String> {
+        self.camera.set_enabled(on);
+        self.camera_on.store(on, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn send_video(&self, picture: &I420) -> Result<(), String> {
+        if !self.camera_on.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        // `I420Buffer::new` has the layout of `I420`: rows without padding, colour planes of half the size rounded up.
+        let mut buffer = I420Buffer::new(picture.width, picture.height);
+        let (y, u, v) = buffer.data_mut();
+        if (y.len(), u.len(), v.len()) != (picture.y.len(), picture.u.len(), picture.v.len()) {
+            return Err("a picture of the wrong size".to_owned());
+        }
+        y.copy_from_slice(&picture.y);
+        u.copy_from_slice(&picture.u);
+        v.copy_from_slice(&picture.v);
+        self.video.capture_frame(&VideoFrame {
+            rotation: VideoRotation::VideoRotation0,
+            timestamp_us: self.started.elapsed().as_micros() as i64,
+            frame_metadata: None,
+            buffer,
+        });
+        Ok(())
+    }
+
+    fn remote_video(&self) -> watch::Receiver<Option<Arc<I420>>> {
+        self.received.video.subscribe()
+    }
+
     async fn stats(&self) -> MediaStats {
         let (squares, samples) = std::mem::take(&mut *lock(&self.received.energy));
         MediaStats {
+            video_frames_received: self.received.video_frames.load(Ordering::Relaxed),
             audio_frames_received: self.received.audio_frames.load(Ordering::Relaxed),
             audio_level_dbfs: if samples == 0 || squares == 0.0 {
                 f64::NEG_INFINITY

@@ -235,6 +235,11 @@ describe("permissions", () => {
     expect(info.NSCameraUsageDescription).toContain("take your profile photo");
   });
 
+  it("names video calls among what the camera is for, and calls among what the microphone is for (#998)", () => {
+    expect(info.NSCameraUsageDescription).toContain("show you in encrypted video calls");
+    expect(info.NSMicrophoneUsageDescription).toContain("for encrypted calls");
+  });
+
   it("says why in the words of the string catalog", () => {
     expect(catalog.sourceLanguage).toBe("en");
     expect(Object.keys(catalog.strings).sort()).toEqual(purposes.sort());

@@ -15,6 +15,10 @@
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
 
+	<!-- Not in White Noise, which has no calls: the camera of a video call (#998). Info.macos.plist has NSCameraUsageDescription. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
+
 	<!-- Attachments: pick files to send, save received ones, import the profile key from a file. -->
 	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>

@@ -127,6 +127,7 @@ export const errors = {
   "call-not-found": "This call has ended.",
   "call-wrong-state": "The call can’t do that right now.",
   "call-not-one-to-one": "Calls are between two people for now.",
+  "call-bad-picture": "The camera’s picture couldn’t be sent.",
 
   // Stickers
   "sticker-invalid": "This sticker pack isn’t valid.",

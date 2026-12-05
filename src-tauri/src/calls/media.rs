@@ -14,6 +14,7 @@ use async_trait::async_trait;
 use tokio::sync::watch;
 
 use super::sdp::{Fingerprint, fingerprint_matches};
+use super::video::I420;
 use super::{Call, CallDirection, CallList, CallSignal, CallState, Candidate};
 
 /// How long a call that was taken may take to connect, from the moment it was taken: offer, answer and the connection.
@@ -37,6 +38,8 @@ pub struct MediaStats {
     pub audio_frames_received: u64,
     /// Level of that audio since the last reading, in dB below full scale; minus infinity for silence or none.
     pub audio_level_dbfs: f64,
+    /// Pictures decoded from the other side's camera.
+    pub video_frames_received: u64,
 }
 
 /// One call's peer connection.
@@ -56,6 +59,13 @@ pub trait MediaSession: Send + Sync {
     async fn lost(&self);
     /// Sends silence instead of the microphone, or the microphone again.
     fn set_muted(&self, muted: bool);
+    /// Turns the camera on or off: while it is off the video track carries nothing, and pictures are not sent. Every
+    /// call starts with it off. No new offer and answer: the video track was in the first ones (docs/calls.md, "Video").
+    fn set_camera(&self, on: bool) -> Result<(), String>;
+    /// Sends a picture of the camera on the call's video track, while the camera is on.
+    fn send_video(&self, picture: &I420) -> Result<(), String>;
+    /// The latest picture from the other side's camera; `None` until one arrived.
+    fn remote_video(&self) -> watch::Receiver<Option<Arc<I420>>>;
     /// What arrived so far. Engines that cannot tell say nothing arrived.
     async fn stats(&self) -> MediaStats {
         MediaStats {

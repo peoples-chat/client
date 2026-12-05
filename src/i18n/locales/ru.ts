@@ -144,6 +144,7 @@ export const ru: Translation = {
   "calls.decline": "Отклонить",
   "calls.message": "Сообщение",
   "calls.accept": "Принять",
+  "calls.you": "Вы",
   "calls.mute": "Отключить звук",
   "calls.connecting": "Подключение…",
   "calls.voice": "Голосовые",

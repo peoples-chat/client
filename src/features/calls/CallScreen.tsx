@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The call screens of boards 1.7.2 (Incoming call) and 1.7.3 (Voice call), and the bar a minimised call leaves over the
-// app. White Noise has no calls: what the screens show comes from the call machine (machine.ts, docs/calls.md), whose
-// states and reasons are Pika's (rust/src/core/call_control.rs at dd226e2); the looks are the design's.
+// The call screens of boards 1.7.2 (Incoming call) and 1.7.3 (Voice call), with video in the tiles of boards 1.7.4 and
+// 2.1.5 (#998), and the bar a minimised call leaves over the app. White Noise has no calls: what the screens show comes
+// from the call machine (machine.ts, docs/calls.md), whose states and reasons are Pika's (rust/src/core/call_control.rs at
+// dd226e2); the looks are the design's.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useActiveScopeId, useApp } from "../../app/context";
+import { useActiveAccount, useActiveScopeId, useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
 import { type MessageKey, type Translate, useT, userFacingError } from "../../i18n";
 import { Icon, type IconName, toasts, useLatest } from "../../ui";
 import { ChatAvatar } from "../chats/ChatRow";
 import { titleOf } from "../chats/preview";
 import { useChatRow } from "../chats/useChats";
+import { PersonAvatar } from "../people/PersonAvatar";
 import "./calls.css";
 import { onCallRequest } from "./entry";
 import {
@@ -21,15 +23,17 @@ import {
   formatDuration,
   isTerminal,
 } from "./machine";
+import { callCameraMessage } from "./camera";
 import { toneOf, useCallSounds } from "./sounds";
 import { type UseCall, useCall } from "./useCall";
+import { type CallVideo, useCallVideo } from "./useCallVideo";
 
 /** How long a call that the other side ended, or that failed, stays on screen saying so. */
 export const ENDED_SHOWN_MS = 2_000;
 
 /**
- * The on and off buttons of board 1.7.3. Mute turns the microphone off in the media engine; Speaker (phone audio routing,
- * #1000) and the camera (#998) are only shown for now.
+ * The on and off buttons of board 1.7.3. Mute turns the microphone off in the media engine, and the camera sends its
+ * pictures to it (#998); Speaker (phone audio routing, #1000) is only shown for now.
  */
 export interface CallToggles {
   speaker: boolean;
@@ -38,6 +42,14 @@ export interface CallToggles {
 }
 
 const allOff: CallToggles = { speaker: false, camera: false, mute: false };
+
+/** What the screen of one call keeps. */
+interface ViewState {
+  callId: string | null;
+  minimised: boolean;
+  closing: boolean;
+  toggles: CallToggles;
+}
 
 /** The active account's call, over everything: full screen, or as a bar once minimised. */
 export function CallOverlay() {
@@ -67,12 +79,22 @@ function useCallRequests(call: UseCall) {
 export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) {
   const { machine, dismiss } = call;
   const callId = machine.phase === "idle" ? null : machine.call.callId;
-  const [state, setState] = useState({ callId, minimised: false, closing: false, toggles: allOff });
-  // Each call starts full screen, with everything off.
-  const shown = state.callId === callId ? state : { callId, minimised: false, closing: false, toggles: allOff };
+  // Each call starts full screen, with everything off but the camera of a video call.
+  const startOf = (): ViewState => ({
+    callId,
+    minimised: false,
+    closing: false,
+    toggles: { ...allOff, camera: machine.phase !== "idle" && machine.call.video },
+  });
+  const [state, setState] = useState<ViewState>(startOf);
+  const shown = state.callId === callId ? state : startOf();
   if (shown !== state) setState(shown);
   const terminal = machine.phase !== "idle" && isTerminal(machine.phase);
   useCallSounds(machine.phase);
+  // A camera that cannot start, or is taken away, turns its switch off.
+  const video = useCallVideo(scopeId, machine, shown.toggles.camera, () =>
+    setState((now) => (now.callId === callId ? { ...now, toggles: { ...now.toggles, camera: false } } : now)),
+  );
 
   // A call that this user ended or declined closes at once; one the other side ended says so for a moment.
   useEffect(() => {
@@ -93,13 +115,14 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const toggle = (name: keyof CallToggles) => {
     const on = !shown.toggles[name];
     setState({ ...shown, toggles: { ...shown.toggles, [name]: on } });
-    // The microphone is the back end's engine's; Speaker is the phone call plugin's (#1000), the camera video's (#998).
+    // The microphone is the back end's engine's, the camera `useCallVideo`'s; Speaker is the phone call plugin's (#1000).
     if (name === "mute") void call.setMuted(on);
   };
   const props: ScreenProps = {
     machine,
     scopeId,
     error: call.error,
+    video,
     toggles: shown.toggles,
     onAccept: () => void call.accept(),
     onDecline: closing(call.decline),
@@ -118,6 +141,7 @@ interface ScreenProps {
   machine: Shown;
   scopeId: string;
   error: unknown;
+  video: CallVideo;
   toggles: CallToggles;
   onAccept(): void;
   onDecline(): void;
@@ -241,14 +265,21 @@ export function IncomingCall({ machine, scopeId, error, onAccept, onDecline }: S
   );
 }
 
-/** Board 1.7.3: Minimise in the header; Speaker, Turn camera on, Mute and End call. Also a call ringing out, and one that is over. */
-export function VoiceCall({ machine, scopeId, error, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+/**
+ * Board 1.7.3: Minimise in the header; Speaker, Turn camera on, Mute and End call. Also a call ringing out, and one that
+ * is over. While either camera shows a picture, the call's two tiles take the place of the picture and name, in the tile
+ * look of boards 1.7.4 and 2.1.5: the other person large and this device's camera small on a phone, side by side on a
+ * computer.
+ */
+export function VoiceCall({ machine, scopeId, error, video, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
   const t = useT();
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
   const status = useStatus(machine);
   const ref = useFocusOnOpen<HTMLDivElement>();
   const actions = actionsOf(machine);
+  const live = !isTerminal(machine.phase);
+  const showsVideo = live && (video.local !== null || video.remote !== null);
   const toggle = (action: CallAction & keyof CallToggles, label: MessageKey, icon: IconName) => (
     <RoundButton
       key={action}
@@ -263,14 +294,25 @@ export function VoiceCall({ machine, scopeId, error, toggles, onEnd, onToggle, o
   );
   const buttons: Partial<Record<CallAction, ReactNode>> = {
     speaker: toggle("speaker", "calls.speaker", "speaker"),
-    camera: toggle("camera", "calls.camera-on", "video"),
+    camera: toggle("camera", toggles.camera ? "calls.camera-off" : "calls.camera-on", "video"),
     mute: toggle("mute", "calls.mute", "mic"),
     end: <RoundButton key="end" action="end" label={t("calls.end")} icon="call-end" size={60} tone="danger" onClick={onEnd} />,
   };
+  const minimise = actions.includes("minimise") && (
+    <button type="button" className="call-minimise" aria-label={t("calls.minimise")} data-testid="call-minimise" onClick={onMinimise}>
+      <Icon name="chevron-down" size={24} />
+    </button>
+  );
+  const statusLine = (
+    <p className={status.timer ? "call-status call-timer" : "call-status"} role="timer" aria-live="off" data-testid="call-status">
+      {status.text}
+    </p>
+  );
+  const cameraError = video.error && live ? t(callCameraMessage[video.error]) : null;
   return (
     <div
       ref={ref}
-      className="call-screen"
+      className={showsVideo ? "call-screen call-screen-video" : "call-screen"}
       role="dialog"
       aria-modal="true"
       aria-label={t("calls.call-with", { name })}
@@ -278,27 +320,101 @@ export function VoiceCall({ machine, scopeId, error, toggles, onEnd, onToggle, o
       data-testid="call-voice"
       data-call-id={machine.call.callId}
       data-phase={machine.phase}
+      data-video={showsVideo}
       data-tone={toneOf(machine.phase) ?? undefined}
     >
-      <header className="call-header">
-        {actions.includes("minimise") && (
-          <button type="button" className="call-minimise" aria-label={t("calls.minimise")} data-testid="call-minimise" onClick={onMinimise}>
-            <Icon name="chevron-down" size={24} />
-          </button>
-        )}
-      </header>
-      <main className="call-main">
-        <CallAvatar chat={chat} />
-        <h1 className="call-name" data-testid="call-name">
-          {name}
-        </h1>
-        <p className={status.timer ? "call-status call-timer" : "call-status"} role="timer" aria-live="off" data-testid="call-status">
-          {status.text}
-        </p>
-        <Encrypted />
-        <ErrorLine error={error} />
-      </main>
+      {showsVideo ? (
+        <>
+          <header className="call-header call-header-video">
+            {minimise}
+            <div className="call-heading">
+              <h1 className="call-title" data-testid="call-name">
+                {name}
+              </h1>
+              {statusLine}
+            </div>
+            <Encrypted />
+          </header>
+          <main className="call-tiles" data-testid="call-tiles">
+            <div className="call-tile call-tile-peer" data-testid="call-tile-peer">
+              {video.remote ? (
+                <img className="call-picture" src={video.remote.url} alt="" data-testid="call-remote-video" />
+              ) : (
+                <span className="call-tile-avatar">{chat ? <ChatAvatar chat={chat} size={64} /> : null}</span>
+              )}
+              <span className="call-tile-name">{name}</span>
+            </div>
+            <SelfTile video={video} />
+          </main>
+          <ErrorLine error={error} />
+          <CameraErrorLine text={cameraError} />
+        </>
+      ) : (
+        <>
+          <header className="call-header">{minimise}</header>
+          <main className="call-main">
+            <CallAvatar chat={chat} />
+            <h1 className="call-name" data-testid="call-name">
+              {name}
+            </h1>
+            {statusLine}
+            <Encrypted />
+            <ErrorLine error={error} />
+            <CameraErrorLine text={cameraError} />
+          </main>
+        </>
+      )}
       <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
+    </div>
+  );
+}
+
+function CameraErrorLine({ text }: { text: string | null }) {
+  return text ? (
+    <p className="call-error" role="alert" data-testid="call-camera-error">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** This device's tile: the camera's picture (mirrored for the front camera, as a mirror), or the own picture while off. */
+function SelfTile({ video }: { video: CallVideo }) {
+  const t = useT();
+  const own = useActiveAccount();
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.srcObject = video.local;
+    if (video.local) void element.play().catch(() => {});
+  }, [video.local]);
+  return (
+    <div className="call-tile call-tile-self" data-testid="call-tile-self">
+      {video.local ? (
+        <video
+          ref={ref}
+          className={video.facing === "user" ? "call-picture call-picture-mirrored" : "call-picture"}
+          autoPlay
+          muted
+          playsInline
+          data-testid="call-local-video"
+          data-facing={video.facing}
+        />
+      ) : (
+        <span className="call-tile-avatar">{own ? <PersonAvatar accountIdHex={own.accountIdHex} name={own.displayName} size={64} /> : null}</span>
+      )}
+      <span className="call-tile-name">{t("calls.you")}</span>
+      {video.canSwitch && (
+        <button
+          type="button"
+          className="call-switch"
+          aria-label={t("calls.switch-camera")}
+          data-testid="call-switch-camera"
+          onClick={video.switchCamera}
+        >
+          <Icon name="camera-switch" size={20} />
+        </button>
+      )}
     </div>
   );
 }
