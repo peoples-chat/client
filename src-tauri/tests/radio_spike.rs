@@ -87,16 +87,13 @@ async fn component(client: &Client, group: &GroupId, id: u16) -> Option<Vec<u8>>
         .expect("read a component")
 }
 
-/// Polls a component until it holds `expected`.
+/// Waits until a component holds `expected`, looking again on each of the client's MDK events: the epoch brings it.
 async fn until_component(client: &Client, group: &GroupId, id: u16, expected: &[u8]) {
-    let deadline = tokio::time::Instant::now() + support::STAGE_DEADLINE;
-    while component(client, group, id).await.as_deref() != Some(expected) {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "timed out: component {id:#06x} arrives"
-        );
-        tokio::time::sleep(support::POLL_INTERVAL).await;
-    }
+    let stage = format!("component {id:#06x} arrives");
+    support::until(&stage, &client.wake(), async || {
+        (component(client, group, id).await.as_deref() == Some(expected)).then_some(())
+    })
+    .await;
 }
 
 async fn write_component(client: &Client, group: &GroupId, id: u16, data: Vec<u8>) {

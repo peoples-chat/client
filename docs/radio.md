@@ -266,6 +266,7 @@ from `group_roster`.
 | An epoch, a joined chat, or a changed state (`follow`, on MDK's `EpochChanged`, `GroupJoined`, `GroupStateUpdated`), and every 60 seconds | The contact's records are read again; this device's are written where the state hasn't them |
 | A change to the chat waits for the relays (`group_roster` not `Stable`) | Nothing is written: MDK sends the change by itself. A key seals packets only once the settled state holds its record |
 | A write fails | Tried again on the next epoch or refresh; the key seals nothing until then |
+| A write is on its way (MDK queued it for a later epoch: `AcceptedPending`) | The same bytes are not written again on the announcements meanwhile: each would be a commit of its own, racing the contact's, about ten for one change, for seconds and far longer on a busy device (#1049). Written again once MDK tells that it dropped the change (`QueuedIntentRefused`, `GroupChangeNotDelivered`, or `GroupChangeSuperseded` of the components other than `reissued` or `already_satisfied`), and on the 60-second refresh |
 | Someone else is in a direct chat (another app added them; this one never does) | This account's component is emptied (MDK keeps an empty one: it can't remove it), every key that was in the chat's state, this device's and the contact's, is retired for good (kept as SHA-256 digests in the store), the contact's records of the chat are forgotten, and the contact's other direct chats get new keys |
 | "Share my radio address" off (`set_sharing(false)`) | Every direct chat's component is emptied, and this device's keys seal nothing |
 | … on again | Every record gets a new key, as the contact took the old one for replaced when the record went |
@@ -457,7 +458,7 @@ radio before, closing that one's link so that its port is free.
 | The port can't be opened | `portBusy` |
 | A device without ports | `cantPair`, and `radioState.canPair` is false: the Radio row is not shown |
 | The paired radio again, connected | Nothing: the port isn't opened twice |
-| The radio's link drops (restart, cable) | `connection` `connecting`; the app looks for it after 1 s, then waits twice as long each time, up to 10 s; it finds it on its port or on another with its USB serial number; another radio there isn't taken for it |
+| The radio's link drops (restart, cable) | `connection` `connecting`; the app looks for it after 1 s, then waits twice as long each time, up to 10 s; it finds it on its port or on another with its USB serial number; another radio there isn't taken for it. A link that drops again as the radio comes back is looked for again: the look ends only with the link up (#1049) |
 | The account becomes active (`activateAccountScope`), with a radio paired on this computer | Its path opens and the radio is opened again, before anything asks |
 | A new path replaces one whose runtime stopped | The old one lets go of the radio; the new one opens it again |
 | `forgetRadio` | The radio's link closes and the pairing is forgotten, also for the next start; nothing looks for it any more |

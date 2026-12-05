@@ -461,6 +461,90 @@ async fn a_write_that_fails_is_tried_again_and_its_key_seals_nothing_until_then(
     assert!(ada.can_seal(CHAT));
 }
 
+/// MDK queues a write for a later epoch and announces the chat meanwhile: the same record is not given again on each
+/// announcement, as each would be a commit racing the contact's (#1049). It is published once the epoch brings it.
+#[tokio::test]
+async fn a_record_on_its_way_is_not_written_again_until_its_epoch() {
+    let world = world_with(&[(CHAT, &[(ADA, 1), (BEA, 1)])]);
+    let ada = Side::new(ADA, &world);
+    ada.state.queue_writes.store(true, Ordering::SeqCst);
+    ada.records
+        .attach_radio(ListRadio::new(&"a1".repeat(32), "Ada's radio"))
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        ada.records.chat_changed(CHAT).await;
+    }
+    ada.records.refresh().await;
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 1, "written once");
+    assert!(ada.component(CHAT, BEA).is_none());
+    assert!(!ada.own(CHAT).published);
+    assert!(!ada.can_seal(CHAT));
+
+    ada.state.apply_queued();
+    ada.records.chat_changed(CHAT).await;
+    assert!(ada.own(CHAT).published);
+    assert!(ada.can_seal(CHAT));
+    assert_eq!(
+        ada.component(CHAT, BEA),
+        Some(encode_component([&ada.own(CHAT).record]))
+    );
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 1);
+}
+
+/// A new record while the last one is on its way is written at once: only the same bytes wait.
+#[tokio::test]
+async fn a_new_record_is_written_while_an_older_one_is_on_its_way() {
+    let world = world_with(&[(CHAT, &[(ADA, 1), (BEA, 1)])]);
+    let ada = Side::new(ADA, &world);
+    ada.state.queue_writes.store(true, Ordering::SeqCst);
+    let radio = ListRadio::new(&"a1".repeat(32), "Ada's radio");
+    ada.records.attach_radio(radio.clone()).await.unwrap();
+    radio.change(|info| info.name = "Ada's renamed radio".to_owned());
+    ada.records.attach_radio(radio).await.unwrap();
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 2);
+    ada.state.apply_queued();
+    ada.records.chat_changed(CHAT).await;
+    let own = ada.own(CHAT);
+    assert!(own.published);
+    assert_eq!(own.record.name, "Ada's renamed radio");
+    assert_eq!(
+        ada.component(CHAT, BEA),
+        Some(encode_component([&own.record]))
+    );
+}
+
+/// A write MDK dropped, as it tells, or one it lost without a word, which the periodic refresh assumes, is given again.
+#[tokio::test]
+async fn a_write_mdk_dropped_is_given_again() {
+    let world = world_with(&[(CHAT, &[(ADA, 1), (BEA, 1)])]);
+    let ada = Side::new(ADA, &world);
+    ada.state.queue_writes.store(true, Ordering::SeqCst);
+    ada.records
+        .attach_radio(ListRadio::new(&"a1".repeat(32), "Ada's radio"))
+        .await
+        .unwrap();
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 1);
+
+    // Told: dropped in this chat. Another chat's drop changes nothing here.
+    ada.state.queued.lock().unwrap().clear();
+    ada.records.forget_writes(Some(OTHER_CHAT));
+    ada.records.chat_changed(CHAT).await;
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 1);
+    ada.records.forget_writes(Some(CHAT));
+    ada.records.chat_changed(CHAT).await;
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 2);
+
+    // Not told: the refresh gives it again.
+    ada.state.queued.lock().unwrap().clear();
+    ada.records.forget_writes(None);
+    ada.records.refresh().await;
+    assert_eq!(ada.state.writes.load(Ordering::SeqCst), 3);
+    ada.state.apply_queued();
+    ada.records.chat_changed(CHAT).await;
+    assert!(ada.own(CHAT).published);
+}
+
 #[tokio::test]
 async fn someone_added_to_a_direct_chat_gets_no_key_that_is_used_again() {
     // Ada and Bea have two direct chats, both with records.
@@ -788,4 +872,69 @@ fn the_records_are_read_again_on_each_epoch_and_state_change() {
     }
     let other = raised(GroupEvent::GroupCreated { group_id: group });
     assert_eq!(chat_to_sync(&other, ADA), None);
+}
+
+#[test]
+fn a_change_mdk_dropped_is_told_by_its_chat() {
+    use cgka_traits::MessageId;
+    let group = GroupId::new(vec![0xc1, 0xc1]);
+    let raised = |event| {
+        MarmotAppEvent::GroupEvent(RuntimeGroupEvent {
+            account_id_hex: ADA.to_owned(),
+            account_label: "ada".to_owned(),
+            event,
+        })
+    };
+    let superseded = |kind, outcome| MarmotAppEvent::GroupChangeSuperseded {
+        account_id_hex: ADA.to_uppercase(),
+        account_label: "ada".to_owned(),
+        group_id: group.clone(),
+        commit_id_hex: "01".to_owned(),
+        kind,
+        outcome,
+        reason: Default::default(),
+    };
+    use SupersededIntentKind::{AppComponents, GroupProfile};
+    use SupersededIntentOutcome::{Abandoned, AlreadySatisfied, Conflict, NotMember, Reissued};
+    let dropped = [
+        raised(GroupEvent::QueuedIntentRefused {
+            group_id: group.clone(),
+            intent_id: MessageId::new(vec![1]),
+            intent_kind: "update_app_components".to_owned(),
+            reason: "not_delivered".to_owned(),
+            artifact: None,
+            size_class: None,
+        }),
+        raised(GroupEvent::GroupChangeNotDelivered {
+            group_id: group.clone(),
+            commit_id: MessageId::new(vec![2]),
+            intent_kind: "update_app_components".to_owned(),
+            reason: "not_delivered".to_owned(),
+        }),
+        superseded(AppComponents, Conflict),
+        superseded(AppComponents, Abandoned),
+        superseded(AppComponents, NotMember),
+    ];
+    for event in &dropped {
+        assert_eq!(
+            write_dropped(event, ADA).as_deref(),
+            Some(CHAT),
+            "{event:?}"
+        );
+        assert_eq!(write_dropped(event, BEA), None, "another account's");
+    }
+    // MDK sends it again itself, or the state has it already; or it was no write of the records.
+    let kept = [
+        superseded(AppComponents, Reissued),
+        superseded(AppComponents, AlreadySatisfied),
+        superseded(GroupProfile, Abandoned),
+        raised(GroupEvent::EpochChanged {
+            group_id: group.clone(),
+            from: cgka_traits::EpochId(3),
+            to: cgka_traits::EpochId(4),
+        }),
+    ];
+    for event in &kept {
+        assert_eq!(write_dropped(event, ADA), None, "{event:?}");
+    }
 }

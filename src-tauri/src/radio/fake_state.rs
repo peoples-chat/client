@@ -4,7 +4,7 @@
 //! For tests: the direct chats' state in memory, shared by two or three accounts, as each one's MDK has it. No MDK.
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -42,6 +42,13 @@ pub(crate) struct FakeState {
     pub(crate) account: String,
     pub(crate) world: SharedWorld,
     pub(crate) refuse_writes: AtomicBool,
+    /// Writes are taken and applied later, by [`Self::apply_queued`], as MDK queues a change for a later epoch
+    /// (`AcceptedPending`).
+    pub(crate) queue_writes: AtomicBool,
+    /// The writes taken and not applied yet: chat, component and bytes.
+    pub(crate) queued: Mutex<Vec<(String, u16, Vec<u8>)>>,
+    /// How many writes were taken, applied or queued.
+    pub(crate) writes: AtomicUsize,
 }
 
 impl FakeState {
@@ -50,11 +57,28 @@ impl FakeState {
             account: account.to_owned(),
             world: Arc::clone(world),
             refuse_writes: AtomicBool::new(false),
+            queue_writes: AtomicBool::new(false),
+            queued: Mutex::new(Vec::new()),
+            writes: AtomicUsize::new(0),
         }
     }
 
     pub(crate) fn world(&self) -> MutexGuard<'_, World> {
         self.world.lock().unwrap()
+    }
+
+    /// The epoch that applies the queued writes.
+    pub(crate) fn apply_queued(&self) {
+        let queued = std::mem::take(&mut *self.queued.lock().unwrap());
+        let mut world = self.world();
+        for (chat_id, id, data) in queued {
+            world
+                .chats
+                .get_mut(&chat_id)
+                .expect("the chat")
+                .components
+                .insert(id, data);
+        }
     }
 }
 
@@ -114,7 +138,15 @@ impl ChatState for FakeState {
         if chat.pending {
             return Err(ChatStateError("a change to the chat waits".to_owned()));
         }
-        chat.components.insert(id, data);
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        if self.queue_writes.load(Ordering::SeqCst) {
+            self.queued
+                .lock()
+                .unwrap()
+                .push((chat_id.to_owned(), id, data));
+        } else {
+            chat.components.insert(id, data);
+        }
         Ok(())
     }
 }
