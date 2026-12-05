@@ -1,0 +1,48 @@
+name: Verify
+
+# Linux, not macOS: GitHub's macOS runners are short on capacity, and agents verify on a Mac already.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: verify-noise-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nothing to verify before the scaffold
+        id: scaffold
+        run: if [ -f package.json ] && [ -f src-tauri/Cargo.toml ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.scaffold.outputs.ready == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
+      - if: steps.scaffold.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - if: steps.scaffold.outputs.ready == 'true'
+        run: rustup show
+      - if: steps.scaffold.outputs.ready == 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - if: steps.scaffold.outputs.ready == 'true'
+        run: npm ci
+      - if: steps.scaffold.outputs.ready == 'true'
+        run: npm run verify

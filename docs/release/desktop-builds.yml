@@ -1,0 +1,114 @@
+# The Windows and Linux jobs. Not active here: copy this file to .github/workflows/ (see docs/release/desktop.md).
+# Native runners only: MDK v0.19.0 cannot build its Odin parser for Windows on another system.
+name: Desktop builds (noise-migration)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The first line is what verify-noise.yml installs. The rest bundles and opens the packages.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
+          sudo apt-get install -y file xdg-utils xvfb xauth libarchive-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: rustup show
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm run verify
+      - name: Build the packages
+        # linuxdeploy is an AppImage itself, and the runner has no FUSE 2.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri -- build --ci
+      - name: Open the packages
+        shell: bash
+        run: |
+          shopt -s failglob
+          chmod +x src-tauri/target/release/bundle/appimage/*.AppImage
+          node packaging/smoke.ts src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage}
+      - name: Checksums
+        shell: bash
+        run: |
+          mkdir dist-packages
+          cp src-tauri/target/release/bundle/{deb/*.deb,rpm/*.rpm,appimage/*.AppImage} dist-packages/
+          cd dist-packages && sha256sum -- * > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist-packages/
+          if-no-files-found: error
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    timeout-minutes: 150
+    # Git Bash: scripts/setup.sh and scripts/verify.sh are bash scripts.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Git Bash's own perl lacks modules OpenSSL's Configure needs.
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: rustup show
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - run: npm run verify
+      - name: Build the installer
+        run: npm run tauri -- build --ci
+      - name: Pack the portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory portable, dist-packages
+          Copy-Item src-tauri/target/release/peoples-chat.exe portable/
+          Copy-Item LICENSE portable/LICENSE.txt
+          Copy-Item NOTICE.md portable/
+          Compress-Archive portable/* dist-packages/peoples.chat-windows-portable.zip
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe dist-packages/
+      - name: Open the packages
+        # pwsh: the zip needs Windows' own tar, which reads zip files; Git Bash's does not.
+        shell: pwsh
+        run: |
+          $packages = Get-ChildItem dist-packages -File | ForEach-Object FullName
+          node packaging/smoke.ts $packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Checksums
+        run: cd dist-packages && sha256sum -- * > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist-packages/
+          if-no-files-found: error

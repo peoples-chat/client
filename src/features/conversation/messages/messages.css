@@ -1,0 +1,570 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* After m-chat, m-group-chat and d-chats. Markdown, cards and notes are White Noise's, in the design's tokens. */
+
+/* A row that shows nothing takes no space. */
+.timeline-rows > li:has(> .timeline-row:empty) {
+  padding-top: 0 !important;
+}
+
+.message {
+  --message-muted: var(--color-text-muted);
+  --message-shade: color-mix(in srgb, var(--color-text) 8%, transparent);
+  /* The design has none in a received bubble, and its soft green cannot be told from the bubble in the dark. */
+  --message-inset: color-mix(in srgb, var(--color-link) 12%, transparent);
+  --message-link: var(--color-link);
+  /* What only a screen reader sees stays in its row: outside, it would make the page taller. */
+  position: relative;
+  max-width: 78%;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.message-own {
+  --message-muted: var(--color-on-primary-muted);
+  --message-shade: var(--color-primary-quote);
+  --message-inset: var(--color-primary-quote);
+  --message-link: var(--color-on-primary);
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.message-bubble {
+  max-width: 100%;
+  padding: 9px 13px 7px;
+  border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--color-bubble-in);
+  color: var(--color-text);
+  font-size: var(--text-message);
+}
+
+.message-own .message-bubble {
+  border-radius: var(--radius-bubble) var(--radius-bubble) 8px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.message-bubble :focus-visible {
+  outline-color: currentColor;
+}
+
+.message-sender {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: 700;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-sender-plum {
+  color: var(--color-sender-plum);
+}
+
+.message-sender-blue {
+  color: var(--color-sender-blue);
+}
+
+.message-sender-green {
+  color: var(--color-link);
+}
+
+.message-quote {
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding: 7px 10px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--message-inset);
+  text-align: start;
+}
+
+.message-quote-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-quote-text {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--message-muted);
+  font-size: var(--text-chip);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.message-emoji {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.message-emoji > span {
+  font-size: 4rem;
+  line-height: 1.15;
+}
+
+/* On the page, not on a bubble. */
+.message-emoji .message-meta {
+  color: var(--color-text-muted);
+}
+
+.message-more {
+  align-self: flex-start;
+  position: relative;
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* A target of 44 px. */
+.message-more::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+.message-meta {
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--message-muted);
+  font-size: var(--text-meta);
+}
+
+.message-meta button {
+  position: relative;
+  text-decoration: underline;
+}
+
+.message-meta button::before {
+  content: "";
+  position: absolute;
+  inset: -14px -8px;
+}
+
+.message-failed {
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-danger-text);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  text-align: end;
+}
+
+.message-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--message-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.message-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--message-muted);
+}
+
+.message-agent small {
+  font-size: var(--text-meta);
+}
+
+.message-reactions {
+  position: relative;
+  margin: 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.message-reactions::before {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
+
+.message-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text);
+  font-size: var(--text-label);
+}
+
+button.message-chip {
+  position: relative;
+}
+
+button.message-chip::before {
+  content: "";
+  position: absolute;
+  inset: -9px -3px;
+}
+
+.message-chip-who:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.message-chip-own {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.message-system {
+  align-self: center;
+  max-width: 100%;
+  padding: 2px 12px 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.message-operation {
+  max-width: min(520px, 90%);
+  padding-inline-start: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.message-operation-by {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-meta);
+}
+
+.message-event {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.message-event-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-label);
+}
+
+.message-event-title {
+  font-weight: 600;
+}
+
+.message-event-summary {
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-secondary);
+}
+
+.message-event .message-event-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.message-event-more {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+/* Sheets */
+.message-link-url {
+  padding: 0 var(--gutter-row) 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.message-sheet-foot {
+  padding: 8px var(--gutter-row) 0;
+}
+
+.message-sheet-body {
+  padding: 4px var(--gutter-row) 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.message-json {
+  margin: 4px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--color-surface-muted);
+  font-size: var(--text-label);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Markdown */
+.md-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-heading {
+  font-weight: 700;
+}
+
+.md-heading-1 {
+  font-size: 1.25em;
+}
+
+.md-heading-2 {
+  font-size: 1.0625em;
+}
+
+.md-heading-3 {
+  font-size: 0.9375em;
+}
+
+.md-bold {
+  font-weight: 700;
+}
+
+.md-italic {
+  font-style: italic;
+}
+
+.md-strike {
+  text-decoration: line-through;
+}
+
+.md-shaded {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--message-shade, var(--color-surface-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.md-link {
+  color: var(--message-link, var(--color-link));
+  text-decoration: underline;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+
+.md-link:hover {
+  color: var(--message-link, var(--color-link-hover));
+}
+
+.md-mention {
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--message-inset, var(--color-primary-soft));
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-touch-callout: none;
+}
+
+.md-mention:hover {
+  color: inherit;
+}
+
+.md-code {
+  padding: 6px 8px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--message-shade, var(--color-surface-muted));
+}
+
+.md-language {
+  overflow: hidden;
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-meta);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-code pre {
+  margin: 0;
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-code code {
+  font: inherit;
+}
+
+.md-quote {
+  margin: 0;
+  padding-inline-start: 7px;
+  border-inline-start: 3px solid var(--message-muted, var(--color-link));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.md-quote-flat {
+  padding: 0;
+  border: 0;
+}
+
+.md-list {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.md-list-tight {
+  gap: 2px;
+}
+
+.md-list > li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.md-marker {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-task {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  align-self: flex-start;
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.md-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.md-rule {
+  width: 72px;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid currentColor;
+  opacity: 0.25;
+}
+
+@media (min-width: 900px) {
+  .message {
+    max-width: min(520px, 80%);
+  }
+}
+
+/* m-chat-radio (#1032): a message sent by radio is radio-soft, and what travelled by radio says so in the radio's colour. */
+.message-own .message-bubble.message-bubble-radio {
+  --message-muted: var(--color-radio-text);
+  --message-shade: color-mix(in srgb, var(--color-radio-text) 14%, transparent);
+  --message-inset: color-mix(in srgb, var(--color-radio-text) 14%, transparent);
+  --message-link: var(--color-radio-text);
+  background: var(--color-radio-soft);
+  color: var(--color-text);
+}
+
+.message-meta.message-meta-radio {
+  color: var(--color-radio-text);
+  font-weight: 500;
+}
+
+.message-radio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* A text of the user's that waits for a relay: the dashed outline of the design's waiting message. */
+.message-own .message-bubble.message-bubble-waiting {
+  --message-muted: var(--color-text-muted);
+  --message-link: var(--color-link);
+  border: 1.5px dashed var(--color-disabled);
+  background: transparent;
+  color: var(--color-text);
+}
+
+.message-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: 1.5px dashed var(--color-disabled);
+  border-radius: var(--radius-bubble) var(--radius-bubble) 8px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.message-waiting > svg {
+  flex-shrink: 0;
+}
+
+.message-radio-note {
+  margin: 2px 4px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  text-align: end;
+}

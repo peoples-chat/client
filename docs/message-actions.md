@@ -1,0 +1,55 @@
+# Message actions
+
+`src/features/conversation/actions/` is what can be done with a message: reply, edit and its history, delete, hide, react and who
+reacted, copy, information, and choosing several. The bubbles ([bubbles.md](bubbles.md)), the [composer](composer.md) and the
+[timeline](timeline.md) give it and get from it what follows.
+
+| File | What it holds |
+| --- | --- |
+| `useActing.ts` | What the user is doing with the messages of an open conversation, for the screen |
+| `ActionRow.tsx` | Around a bubble: holding it, its other mouse button, its button, and choosing it |
+| `ActionMenu.tsx`, `menuLayout.ts` | The lifted message with its reactions and its menu, and where they are |
+| `ActionLayer.tsx` | The sheets and dialogs, and what takes the composer's place (`ActionFooter`) |
+| `EditHistorySheet.tsx`, `InfoSheet.tsx`, `ReactionsSheet.tsx` | The sheets |
+| `useEditing.ts` | Editing in the composer |
+| `model.ts` | Deleting, editing and reacting: shown at once, taken back when MDK refuses |
+| `reactions.ts`, `rules.ts`, `quickReactions.ts` | The rules, without a screen |
+| `hiddenMessages.ts` | What was deleted for the user only, on this device |
+
+## Using it
+
+```tsx
+const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
+const acting = useActing({ composing, scopeId, accountIdHex, groupIdHex, group, extraActions, emojiPicker });
+const actions = useMessageActions(acting.bubble);
+const message = (row) => <Message {...row} actions={actions} … />;
+<Timeline open={acting.open} renderMessage={(row) => <ActionRow acting={acting} row={row}>{message(row)}</ActionRow>} … />
+<ActionFooter acting={acting}><Composer composing={composing} onEditLast={acting.editLast} … /></ActionFooter>
+<ActionLayer acting={acting} renderMessage={message} />
+```
+
+- The timeline gets `acting.open`: without what is hidden, and with what is on its way. The composer keeps `composing`.
+- `extraActions(row)` are other features' (votes #240, report and block #244): after the edit history, or before Delete.
+- `emojiPicker({ onPick, onClose })` is #239's. Without it there is no "More reactions". It also writes the user's own six
+  reactions, a JSON list under `quickKey`.
+- `group` is false in a chat of two, where no admin may delete another's message.
+- The whole of it is put together in `tests/browser/actions/actions.tsx`.
+
+## Rules
+
+- Menu: Retry send, Reply, Forward, Edit, View edit history, Copy, Select, Info, Delete. A deleted message and one MDK does not
+  know yet have none. Forward, and "Forward selected messages" in the selection bar, open [forwarding](forward.md).
+- Only own chat messages (kind 9) that are there can be edited. One that may not be published yet is edited by its token.
+- Editing replaces the composer. The draft underneath does not change. Escape ends it; the arrow up in an empty composer begins it.
+  When the message is deleted meanwhile, the text stays and saving does nothing.
+- Deleting for everyone: where the user can send, own messages, and valid chat messages of others for an admin of a group. It goes
+  by MDK's row of that moment.
+- Deleting for me hides the message on this device, for this account and conversation. Wiping the account forgets it; signing out
+  does not. A quote of it still shows.
+- A message that never left the device (`local_publish_failed`) is discarded, not deleted.
+- Taking a reaction back takes all own ones of the message back. So a press does that only when it is the only one there can be;
+  otherwise it opens who reacted, with "Remove all my reactions".
+- Additions of different reactions may overlap. Nothing overlaps taking back.
+- Who reacted is read again with every revision of the conversation. What the user just did follows the row.
+- Selected messages are deleted for everyone, so all of them must allow that. Copied, they have a blank line between; media without
+  a caption is copied as its label.

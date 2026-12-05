@@ -1,7 +1,7 @@
 # Uncomment the next line to define a global platform for your project
 
 target 'peoples-chat_iOS' do
-platform :ios, '15.0'
+platform :ios, '18.0'
   # Pods for peoples-chat_iOS
 end
 

@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, type Page, test, type TestInfo } from "@playwright/test";
+import { fakePeople } from "../../src/backend/fake/fixtures";
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/242/${name}-${project.name}.png`, animations: "disabled" });
+const link = `marmot://profile/${fakePeople[0]?.npub}`;
+
+/** Nothing sticks out of the screen, or of the sheet that is open. */
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll(".ui-modal-body, .settings-pane")].every((box) => box.scrollWidth <= box.clientWidth),
+    ),
+  ).toBe(true);
+}
+
+const goto = (page: Page, query = "") => page.goto(`/tests/browser/profile/index.html?${query}`);
+
+async function openPerson(page: Page, query = "", person = "1") {
+  await goto(page, `person=${person}&${query}`);
+  await expect(page.getByTestId("profile-sheet")).toBeVisible();
+}
+
+async function openSettings(page: Page, testInfo: TestInfo, query = "") {
+  await goto(page, query);
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+}
+
+async function openOwn(page: Page, testInfo: TestInfo, query = "") {
+  await openSettings(page, testInfo, query);
+  await page.getByTestId("settings-profile").click();
+  await expect(page.getByTestId("page-profile")).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date(2026, 10, 18, 14, 8));
+});
+
+test("somebody's profile", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openPerson(page);
+  await expect(page.getByTestId("profile-verified")).toBeVisible();
+  await expect(page.getByTestId("follow")).toBeEnabled();
+  await fits(page);
+  await shot(page, "person", testInfo);
+  for (const id of ["nickname", "groups", "add-to-group", "follow", "profile-message"]) {
+    expect((await page.getByTestId(id).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await openPerson(page, "long&unverified");
+  await expect(page.getByTestId("follow")).toBeEnabled();
+  await fits(page);
+  await shot(page, "person-long", testInfo);
+  await openPerson(page, "empty");
+  await expect(page.getByTestId("groups")).toContainText("None");
+  await fits(page);
+  await shot(page, "person-empty", testInfo);
+  expect(errors).toEqual([]);
+});
+
+test("somebody's profile while it loads, when it fails, and one that cannot be read", async ({ page }, testInfo) => {
+  await openPerson(page, "hold=personProfile");
+  await expect(page.getByTestId("profile-sheet").getByTestId("loading-state")).toBeVisible();
+  await shot(page, "person-loading", testInfo);
+  await openPerson(page, "fail=personProfile:StorageBusy");
+  await expect(page.getByTestId("profile-sheet").getByTestId("error-state")).toBeVisible();
+  await shot(page, "person-failed", testInfo);
+  await openPerson(page, "", "nobody");
+  await expect(page.getByText("Couldn't read this profile code.")).toBeVisible();
+  await fits(page);
+  await shot(page, "person-unreadable", testInfo);
+  await openPerson(page, "fail=groupsWithPerson:StorageBusy&fail=isFollowing:StorageBusy");
+  await expect(page.getByText("Couldn't load follow status. Retry.")).toBeVisible();
+  await fits(page);
+  await shot(page, "person-rows-failed", testInfo);
+});
+
+test("a nickname, with the keyboard", async ({ page }, testInfo) => {
+  await openPerson(page);
+  await page.getByTestId("nickname").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("nickname-field")).toBeFocused();
+  await page.keyboard.type("Mor");
+  await fits(page);
+  await shot(page, "nickname-set", testInfo);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("profile-name")).toHaveText("Mor");
+  await expect(page.getByText("Name from profile: Astrid Holm")).toBeVisible();
+  await expect(page.getByTestId("nickname")).toBeFocused();
+  await shot(page, "nickname-shown", testInfo);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("nickname-remove")).toBeVisible();
+  await shot(page, "nickname-edit", testInfo);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-sheet")).toBeVisible();
+  // It is kept, and shown in the list.
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.getByTestId("profile-name")).toHaveText("Mor");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats").getByText("Mor", { exact: true })).toBeVisible();
+  await shot(page, "nickname-in-list", testInfo);
+});
+
+test("the focus goes through a profile from the top", async ({ page }) => {
+  await openPerson(page, "pictures");
+  await expect(page.getByTestId("follow")).toBeEnabled();
+  // The person has a chat of two: its notifications come first.
+  await expect(page.getByTestId("chat-notifications")).toBeVisible();
+  await page.getByTestId("view-photo").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Copy npub" })).toBeFocused();
+  for (const id of ["profile-message", "chat-notifications", "nickname", "groups", "add-to-group", "follow"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+});
+
+test("the photo, large", async ({ page }, testInfo) => {
+  await openPerson(page, "pictures");
+  await page.getByTestId("view-photo").click();
+  await expect(page.getByTestId("photo-viewer-picture")).toBeFocused();
+  await page.keyboard.press("+");
+  await fits(page);
+  await shot(page, "photo", testInfo);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("view-photo")).toBeFocused();
+});
+
+test("groups in common, and adding to one", async ({ page }, testInfo) => {
+  await openPerson(page);
+  await page.getByTestId("groups").click();
+  await expect(page.getByTestId("groups-sheet")).toBeVisible();
+  await fits(page);
+  await shot(page, "groups", testInfo);
+  // Somebody who is in no group yet.
+  await openPerson(page, "", "4");
+  await page.getByTestId("add-to-group").click();
+  await expect(page.getByTestId("add-to-group-sheet").getByText("4 members").first()).toBeVisible();
+  await fits(page);
+  await shot(page, "add-to-group", testInfo);
+  await openPerson(page, "empty");
+  await page.getByTestId("add-to-group").click();
+  await expect(page.getByText("No Available Groups")).toBeVisible();
+  await shot(page, "add-to-group-none", testInfo);
+});
+
+test("the chat's title opens the chat's details, not the profile, on a chat with one person", async ({ page }, testInfo) => {
+  await goto(page);
+  await page.getByTestId("chats").getByText("Ana", { exact: true }).click();
+  await page.getByTestId("open-details").click();
+  await expect(page.getByTestId("chat-details").getByTestId("profile-name")).toBeVisible();
+  await expect(page.getByTestId("profile-sheet")).toHaveCount(0);
+  await page.getByTestId(isDesktop(testInfo) ? "details-close" : "details-back").click();
+  await expect(page.getByTestId("chat-details")).toHaveCount(0);
+  await fits(page);
+  await shot(page, "chat-title", testInfo);
+});
+
+test("the own profile", async ({ page }, testInfo) => {
+  await openOwn(page, testInfo);
+  await expect(page.getByTestId("shown-name")).toHaveText("Emil Dahl");
+  await fits(page);
+  await shot(page, "own", testInfo);
+  await page.getByTestId("edit-profile").click();
+  await expect(page.getByTestId("edit-name")).toBeFocused();
+  await fits(page);
+  await shot(page, "own-edited", testInfo);
+  await page.getByTestId("edit-address").fill("emil");
+  await page.getByTestId("edit-about").focus();
+  await expect(page.getByText("Enter an address like name@example.com.")).toBeVisible();
+  await shot(page, "own-invalid", testInfo);
+  await page.getByTestId("edit-address").fill("emil@example.com");
+  await page.getByTestId("edit-name").fill("Emil D.");
+  await page.getByTestId("save-profile").click();
+  await expect(page.getByTestId("shown-name")).toHaveText("Emil D.");
+  await expect(page.getByTestId("edit-profile")).toBeFocused();
+
+  await openOwn(page, testInfo, "long");
+  await expect(page.getByTestId("shown-about")).toContainText("astronomer");
+  await fits(page);
+  await shot(page, "own-long", testInfo);
+  await openOwn(page, testInfo, "empty");
+  await expect(page.getByTestId("shown-about")).toHaveText("None");
+  await shot(page, "own-empty", testInfo);
+});
+
+test("the own profile while it loads, and when it fails", async ({ page }, testInfo) => {
+  await openOwn(page, testInfo, "hold=personProfile");
+  await expect(page.getByTestId("page-profile").getByTestId("loading-state")).toBeVisible();
+  await shot(page, "own-loading", testInfo);
+  await openOwn(page, testInfo, "fail=personProfile:StorageBusy");
+  await expect(page.getByText("Couldn’t load your profile")).toBeVisible();
+  await shot(page, "own-failed", testInfo);
+  await openOwn(page, testInfo, "hold=publishUserProfile");
+  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("save-profile").click();
+  await expect(page.getByTestId("save-profile")).toHaveAttribute("aria-busy", "true");
+  await shot(page, "own-publishing", testInfo);
+  await openOwn(page, testInfo, "fail=publishUserProfile:StorageBusy");
+  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("save-profile").click();
+  await expect(page.getByTestId("save-failure")).toBeVisible();
+  await fits(page);
+  await shot(page, "own-save-failed", testInfo);
+});
+
+/** A picture of the browser's own drawing, as a file to choose. */
+async function aPhoto(page: Page) {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 400;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no canvas");
+    context.fillStyle = "#7a9c86";
+    context.fillRect(0, 0, 600, 400);
+    context.fillStyle = "#d4a53a";
+    context.beginPath();
+    context.arc(300, 200, 120, 0, 2 * Math.PI);
+    context.fill();
+    return canvas.toDataURL("image/png").split(",")[1] ?? "";
+  });
+  return { name: "photo.png", mimeType: "image/png", buffer: Buffer.from(data, "base64") };
+}
+
+test("the own photo: what is asked, cropped and uploaded", async ({ page }, testInfo) => {
+  await openOwn(page, testInfo, "pictures&hold=uploadProfileImage");
+  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("photo").click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await shot(page, "photo-menu", testInfo);
+  await page.getByRole("menuitem", { name: "Choose a photo" }).click();
+  await expect(page.getByTestId("public-photo")).toBeVisible();
+  await shot(page, "photo-public", testInfo);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("confirm").click();
+  await (await chooser).setFiles(await aPhoto(page));
+  await expect(page.getByTestId("crop-image")).toBeVisible();
+  await page.getByTestId("crop-canvas").focus();
+  await page.keyboard.press("+");
+  await fits(page);
+  await shot(page, "photo-crop", testInfo);
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByText("Uploading photo…")).toBeAttached();
+  await expect(page.getByTestId("save-profile")).toBeDisabled();
+  await shot(page, "photo-uploading", testInfo);
+
+  await openOwn(page, testInfo, "fail=uploadProfileImage:StorageBusy");
+  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("photo-file").setInputFiles(await aPhoto(page));
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByTestId("upload-failure")).toBeVisible();
+  await shot(page, "photo-upload-failed", testInfo);
+});
+
+test("the own photo is changed on the shown profile: taken on a phone, chosen on a computer, and removed (#1012)", async ({
+  page,
+}, testInfo) => {
+  const phone = !isDesktop(testInfo);
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/1012/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  if (phone) {
+    // A phone's web view: a coarse pointer, as `hasCamera` asks.
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = (query) => match(query.includes("pointer: coarse") ? "all" : query);
+    });
+  }
+  await openOwn(page, testInfo, "pictures");
+  await expect(page.getByTestId("shown-name")).toHaveText("Emil Dahl");
+  await fits(page);
+  await evidence("shown");
+  await page.getByTestId("photo").click();
+  const rows = ["Choose a photo", "Remove photo"];
+  await expect(page.getByRole("menuitem")).toHaveText(phone ? ["Take photo", ...rows] : rows);
+  await evidence("menu");
+
+  await page.getByRole("menuitem", { name: phone ? "Take photo" : "Choose a photo" }).click();
+  await expect(page.getByTestId("public-photo")).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("confirm").click();
+  const opened = await chooser;
+  // The camera on a phone; the system's panel of files on a computer.
+  expect(await opened.element().getAttribute("capture")).toBe(phone ? "user" : null);
+  await opened.setFiles(await aPhoto(page));
+  await expect(page.getByTestId("crop-image")).toBeVisible();
+  await evidence("crop");
+  await page.getByTestId("crop-done").click();
+  // Published without the form: the new photo is on the shown profile.
+  await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+  await expect(page.getByTestId("edit-profile")).toBeEnabled();
+  await expect(page.getByTestId("edited-profile")).toHaveCount(0);
+  await fits(page);
+  await evidence("changed");
+
+  await page.getByTestId("photo").click();
+  await page.getByRole("menuitem", { name: "Remove photo" }).click();
+  await expect(page.getByRole("button", { name: "Choose a photo" })).toBeVisible();
+  await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveCount(0);
+  await evidence("removed");
+});
+
+test("the own code and link", async ({ page, context }, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openSettings(page, testInfo);
+  await expect(page.getByTestId("open-share")).toBeVisible();
+  await fits(page);
+  await shot(page, "settings-home", testInfo);
+  await page.getByTestId("open-share").click();
+  const code = page.getByTestId("share-profile").getByTestId("qr-code");
+  await expect(code).toBeVisible();
+  await fits(page);
+  await shot(page, "share", testInfo);
+
+  // A reader that is not ours reads it, where the browser has one.
+  const read = await code.evaluate(async (svg) => {
+    const Detector = (globalThis as { BarcodeDetector?: new (o: object) => { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> } })
+      .BarcodeDetector;
+    if (!Detector) return null;
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(svg.outerHTML.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg" width="450" height="450"'))}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 450;
+    canvas.getContext("2d")?.drawImage(image, 0, 0);
+    const found = await new Detector({ formats: ["qr_code"] }).detect(canvas).catch(() => null);
+    return found && found.map(({ rawValue }) => rawValue);
+  });
+  testInfo.annotations.push({ type: "reader", description: read === null ? "none in this browser" : "read" });
+  if (read !== null) expect(read).toEqual([link]);
+
+  await page.getByTestId("copy-own-link").click();
+  await expect(page.getByTestId("toast")).toContainText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("open-share")).toBeFocused();
+});
+
+test("a profile without a name, and its code", async ({ page }, testInfo) => {
+  await openSettings(page, testInfo, "empty");
+  await page.getByTestId("open-share").click();
+  await expect(page.getByTestId("share-profile").getByTestId("qr-code")).toBeVisible();
+  await fits(page);
+  await shot(page, "share-empty", testInfo);
+  await openSettings(page, testInfo, "long");
+  await page.getByTestId("open-share").click();
+  await expect(page.getByTestId("share-profile").getByTestId("profile-address")).toBeVisible();
+  await fits(page);
+  await shot(page, "share-long", testInfo);
+});
+
+test("the picture to share", async ({ page }, testInfo) => {
+  await goto(page);
+  const data = await page.evaluate(async (npub) => {
+    const { renderShareCard } = await import("/src/features/profile/share.ts" as string);
+    await document.fonts.ready;
+    const blob: Blob = await renderShareCard({ name: "Emil Dahl", npub });
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    document.body.replaceChildren(image);
+    image.style.width = "390px";
+    return [image.naturalWidth, image.naturalHeight];
+  }, fakePeople[0]?.npub ?? "");
+  expect(data).toEqual([1440, 1620]);
+  await page.locator("img").screenshot({ path: `evidence/242/share-picture-${testInfo.project.name}.png` });
+});
+
+test("New chat leads to the own code and link", async ({ page, context }, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // The browser's own share sheet cannot be pressed here.
+  await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
+  await goto(page);
+  await page.getByTestId("new-chat").click();
+  // A phone shares its link (here: copied, as there is no share sheet); a computer copies it (d-new-chat).
+  await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
+  await expect(page.getByTestId("toast")).toContainText("Link copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^marmot:\/\/profile\/npub1/);
+  await shot(page, "new-chat", testInfo);
+  if (!isDesktop(testInfo)) return;
+  await page.getByTestId("new-chat-show-code").click();
+  await expect(page.getByTestId("share-profile")).toBeVisible();
+});
+
+test("a direct chat's notifications from the person's profile", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/939/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openPerson(page);
+  const row = page.getByTestId("chat-notifications");
+  await expect(row).toContainText("On");
+  await fits(page);
+  await evidence("profile-notifications-row");
+  await row.click();
+  const sheet = page.getByTestId("chat-notifications-sheet");
+  await sheet.getByRole("radio", { name: "Nothing" }).click();
+  await expect(sheet.getByRole("radio", { name: "Nothing" })).toHaveAttribute("aria-checked", "true");
+  await fits(page);
+  await evidence("profile-notifications-sheet");
+});
+
+// #941: the profile of somebody blocked offers what White Noise offers, and nothing else.
+test("somebody blocked", async ({ page }, testInfo) => {
+  await openPerson(page);
+  await expect(page.getByTestId("follow")).toBeEnabled();
+  await expect(page.getByTestId("block-toggle")).toBeEnabled();
+  await page.getByTestId("block-toggle").click();
+  await page.getByTestId("block-confirm").click();
+  await expect(page.getByTestId("block-toggle")).toHaveText("Unblock");
+  await expect(page.getByTestId("profile-message")).toHaveCount(0);
+  await expect(page.getByTestId("follow")).toBeDisabled();
+  await expect(page.getByTestId("add-to-group")).toBeDisabled();
+  await expect(page.getByTestId("nickname")).toBeEnabled();
+  await fits(page);
+  await page.screenshot({ path: `evidence/941/profile-blocked-${testInfo.project.name}.png`, animations: "disabled" });
+});

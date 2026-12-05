@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Chat folders. The design draws none: the chips are its filter chips (.ui-chips), the pages its settings rows. */
+
+.folder-chips-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+/* One line that scrolls sideways, as the folder row does: wrapping chips would push the list down. */
+.folder-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.folder-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.folder-chips button {
+  flex-shrink: 0;
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+}
+
+.folder-chips button:focus-visible {
+  outline: none;
+}
+
+.folder-chips button:focus-visible .folder-chip {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.folder-chip {
+  min-height: 32px;
+  max-width: 220px;
+  padding: 0 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+  font-weight: 600;
+}
+
+.folder-chip-selected {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.folder-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-chip-count {
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.folders-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+
+.folder-row > .ui-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.folders-empty {
+  padding: 24px 0;
+}
+
+.folder-field {
+  padding: 8px var(--gutter-row);
+}
+
+.folder-actions {
+  padding: 16px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+}
+
+.folder-delete {
+  margin-top: 24px;
+}
+
+.folder-sheet-hint {
+  padding: 0 var(--gutter-row) 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.folder-choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.folder-sheet-actions {
+  padding: 12px var(--gutter-row) 4px;
+  display: flex;
+  flex-direction: column;
+}

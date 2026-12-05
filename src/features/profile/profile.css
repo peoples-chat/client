@@ -1,0 +1,339 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* m-profile, m-contact and the code of m-invite-share. */
+.profile {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.profile-identity {
+  padding: 4px var(--gutter-row) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.profile-picture {
+  border-radius: 50%;
+}
+
+.profile-name {
+  max-width: 100%;
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-title-list);
+  font-weight: 700;
+}
+
+.profile-line {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--text-message);
+}
+
+.profile-verified {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link);
+  font-size: var(--text-subtitle);
+  font-weight: 600;
+}
+
+.profile-identity .ui-copy-chip {
+  margin-top: 10px;
+}
+
+.profile-buttons {
+  padding: 14px 0 10px;
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+
+.profile-round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.profile-round-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+/* On a raised surface the muted one is too close to it in the dark. */
+.ui-modal .profile-round-icon {
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.profile-about {
+  margin: 4px var(--gutter-card) 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  overflow-wrap: anywhere;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  text-align: center;
+  white-space: pre-line;
+}
+
+.profile-hint,
+.profile-error {
+  padding: 8px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.profile-error {
+  color: var(--color-danger-text);
+}
+
+.nickname-form {
+  padding: 8px 22px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nickname-published {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.photo-viewer {
+  padding: 8px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.photo-viewer-picture {
+  max-width: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--color-media-placeholder);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.photo-viewer-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.qr-code {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.own-code {
+  padding: 16px var(--gutter-form) 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.own-code-tile {
+  width: min(260px, 100%);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.own-code-unavailable {
+  height: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #566259;
+  text-align: center;
+}
+
+.own-code-buttons {
+  align-self: stretch;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.own-profile {
+  padding: 8px var(--gutter-form) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.own-profile > * {
+  flex-shrink: 0;
+}
+
+.own-profile-centred {
+  text-align: center;
+}
+
+.own-profile-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.own-profile-value {
+  min-height: var(--size-field);
+  margin: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+  background: var(--color-surface-muted);
+  white-space: pre-line;
+}
+
+.own-profile-none {
+  color: var(--color-text-muted);
+}
+
+.own-profile-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.own-profile-buttons > * {
+  flex: 1;
+}
+
+.code-and-link {
+  padding: 14px;
+  border-radius: var(--radius-card);
+  display: flex;
+  gap: 14px;
+  background: var(--color-surface-muted);
+}
+
+.code-and-link-code {
+  width: 104px;
+  height: 104px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.code-and-link-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.code-and-link-text h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.code-and-link-text p {
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+}
+
+.code-and-link-buttons {
+  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* What opens the own code from the settings. */
+/* The revised m-settings: the row opens the profile; the QR icon beside it opens the code. */
+.settings-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-profile-row > .ui-icon-button {
+  flex-shrink: 0;
+  margin-inline-end: -10px;
+  color: var(--color-link);
+}
+
+.settings-profile-button {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+
+.settings-profile-button > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* m-profile: the rows under the code card reach the page's edges, as the settings rows do, 10 px below it. */
+.own-profile-rows {
+  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.own-profile:has(+ .own-profile-rows) {
+  padding-bottom: 10px;
+}
+
+.own-profile-rows .ui-row {
+  padding-inline: var(--gutter-form);
+}
+
+.settings-profile-button > .account-summary {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-profile-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.chat-pane-heading {
+  min-width: 0;
+}
+
+.chat-pane-person {
+  max-width: 100%;
+  min-height: var(--size-touch);
+  border-radius: var(--radius-icon-button);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}

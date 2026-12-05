@@ -1,0 +1,300 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The design draws no polls. These are White Noise's, in the design's bubbles, fields, rows and tokens. */
+
+/* In a bubble, whose --message-… it uses. */
+.poll {
+  width: 300px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 0 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.poll p,
+.poll-votes-head p {
+  margin: 0;
+}
+
+.poll-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.poll-question {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.poll-kind,
+.poll-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--message-muted);
+  font-size: var(--text-label);
+}
+
+.poll-options {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+}
+
+.poll-option {
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: 6px 0;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  text-align: start;
+}
+
+.poll-option-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.poll-label {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-intro);
+  overflow-wrap: anywhere;
+}
+
+.poll-count {
+  color: var(--message-muted);
+  font-size: var(--text-intro);
+  font-variant-numeric: tabular-nums;
+}
+
+.poll-option-line > .ui-spinner {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.poll-mark {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  border: 2px solid var(--message-muted);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.poll-mark-many {
+  border-radius: 5px;
+}
+
+.poll-mark-on {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.message-own .poll-mark-on {
+  border-color: var(--color-on-primary);
+  background: var(--color-on-primary);
+  color: var(--color-primary);
+}
+
+.poll-bar {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--message-inset);
+}
+
+.poll-bar > span {
+  height: 100%;
+  border-radius: 2px;
+  display: block;
+  background: var(--message-link);
+  transition: width var(--motion-enter) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poll-bar > span {
+    transition: none;
+  }
+}
+
+.poll-view {
+  align-self: flex-start;
+  min-height: var(--size-touch);
+  margin-block: -6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--message-link);
+  font-size: var(--text-intro);
+  font-weight: 600;
+}
+
+.poll-sending {
+  display: flex;
+}
+
+/* The composer */
+.poll-form {
+  min-width: 0;
+  margin: 0;
+  padding: 4px var(--gutter-row) 8px;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.poll-entries,
+.poll-ends {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poll-entries > p,
+.poll-ends > p {
+  margin: 0;
+}
+
+.poll-entries > .ui-button {
+  align-self: flex-start;
+}
+
+.poll-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.poll-entry > .ui-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.poll-multiple > .ui-row {
+  padding-inline: 0;
+}
+
+.poll-send-error {
+  margin: 0;
+  padding: 0 var(--gutter-row) 8px;
+}
+
+/* In a long sheet they stay in reach. Not over the whole width: they would cover the sheet's round corners. */
+.poll-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 var(--gutter-row);
+  padding: 8px 0 10px;
+  display: flex;
+  gap: 10px;
+  background: var(--color-surface-raised);
+}
+
+.poll-actions > .ui-button {
+  flex: 1;
+}
+
+/* Who voted */
+.poll-votes-head {
+  padding: 0 var(--gutter-row) 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.poll-votes-question {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.poll-votes-count,
+.poll-votes-note,
+.poll-votes-none {
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.poll-votes-note {
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.poll-votes-note > svg {
+  flex-shrink: 0;
+}
+
+.poll-votes-none {
+  margin: 0;
+  padding: 16px var(--gutter-row);
+}
+
+.poll-votes-wait {
+  min-height: 140px;
+}
+
+.poll-group h3 {
+  margin: 0;
+  padding: 12px var(--gutter-row) 4px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-intro);
+  font-weight: 600;
+}
+
+.poll-group h3 > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.poll-group h3 > small {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.poll-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-votes-foot {
+  padding: 12px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+}
+
+.poll-votes-foot p {
+  margin: 0;
+}
+
+/* On a sheet the design's active part is the sheet's own colour, which in the dark cannot be told from the others. */
+.poll-ends .ui-segments > [aria-pressed="true"] {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}

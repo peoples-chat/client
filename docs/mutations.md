@@ -1,0 +1,81 @@
+# Edits, deletions, reactions, polls and disappearing messages
+
+`src-tauri/src/commands/mutations.rs` and `polls.rs` have the commands, `src-tauri/src/mutations/` and `polls/` what they take and
+answer. They are a layer over `marmot-app`, which checks, sends and stores everything.
+
+## Commands
+
+They take the scope's id and fail with an `OpenError`, as those in [messages.md](messages.md). A bad group or message id is
+`InvalidHex`. What they change comes over the open windows.
+
+| Command | What it does |
+| --- | --- |
+| `editMessage(scopeId, groupIdHex, targetMessageIdHex, content)` | Replaces the text of an own message. `InvalidEditTarget` when it is none, is gone or did not reach the group. One whose send failed (`local_publish_failed`) can be edited |
+| `deleteMessage(scopeId, groupIdHex, targetMessageIdHex)` | Marks a message as deleted for the group: an own one, or anybody's chat message for an admin. Otherwise `Runtime` (see below) |
+| `reactToMessage(scopeId, groupIdHex, targetMessageIdHex, emoji)` | Adds a reaction of 1 to 64 characters |
+| `unreactFromMessage(scopeId, groupIdHex, targetMessageIdHex)` | Takes all own reactions back |
+| `unreactFromMessageMatching(…, emoji)` | Takes those with this emoji back |
+| `retryGroupConvergence(scopeId, groupIdHex)` | Publishes what is pending, without a new message |
+| `createPoll(scopeId, groupIdHex, question, options, pollType, endsAt, messageTags)` | Asks a group |
+| `castPollVote(scopeId, groupIdHex, pollEventIdHex, optionIds)` | Votes, or replaces the vote |
+| `updateMessageRetention(scopeId, groupIdHex, disappearingMessageSecs)` | Sets the group's timer; 0 is off. A change of the group, so only an admin can |
+| `messageReactions(scopeId, groupIdHex, messageIdHex)` | Everybody who reacted |
+| `messageEditHistory(scopeId, groupIdHex, targetMessageIdHex, beforeEditedAt, beforeMessageIdHex, limit)` | 1 to 100 accepted versions, without the first text |
+| `pollVotes(scopeId, groupIdHex, pollEventIdHex, afterVotedAt, afterVoterAccountIdHex, limit)` | Who voted for what, 1 to 100 votes |
+| `timelineMessages(scopeId, query)` | Messages that were searched for, or a page of them |
+| `secureDeleteExpired(scopeId, groupIdHex)` | Wipes what expired in a group |
+| `sweepExpiredRetention(scopeId)` | The same in all groups, except what is unread or only just expired |
+
+The first nine are what the user asks for, and bring a suspended runtime back. The others fail with `runtimeUnavailable` then.
+
+- The first nine answer with a `SendSummary` once MDK accepted the event: `messageIds` has its id. A message that has a token and
+  may not be published yet is edited with `editLocalMessageWithClientToken`.
+- Who deletes what: a group's admin removes any available chat message (kind 9), and its `deletionSource` is `"admin"`, for the
+  admin's own ones too. Everything else is deleted by who wrote it, as `"author"`. Somebody else's message that is neither is
+  refused before anything is sent: `Runtime`, whose details are "invalid app message payload: an available chat message and
+  group admin authority are required to remove another account's content".
+- A failed send (`local_publish_failed`) is discarded, not deleted: nobody has it.
+- `ReactionNotFound`: this device knows no such reaction. Look at the message again; other devices may not have caught up.
+- `conversation`'s `references.reactions` has some of the people; `messageReactions` has all, one for each person and emoji.
+  It is empty for a message that is deleted, hidden, gone or did not reach the group. Read it again when the message changes.
+- Cursors have two fields, which come together from the version, vote or message at the page's edge. Half a cursor and a
+  limit out of range are `Runtime`.
+- `timelineMessages` is for search and lists. Conversations open a window. Its pages have no `groupSystem`: only a window
+  vouches for it.
+
+## Polls
+
+2 to 10 options, whose ids are `"0"` to `"9"`. `endsAt` is in the future and at most 30 days ahead. `messageTags` are others,
+such as a reply's `e`: at most 32 with the poll's own (`option`, `polltype`, `endsAt`, `response`), which they cannot be. A vote
+has at least one option, and one only in a `singleChoice` poll. MDK v0.19.0 cannot take a vote back. All of this is `Runtime`
+when it is wrong. A poll's tally is on its message; `pollVotes` has blocked people too, since the tally counts them.
+
+## Disappearing messages
+
+While the app runs, `mutations/sweep.rs` sweeps every signed-in account at once and then every 30 seconds. MDK decides what
+expired, and a group waits as a whole. Nothing in it goes while something expired in the last 5 seconds, since clocks differ
+(`deferredClockSkew`), or else while something that expired is unread (`deferredUnread`). While nothing was ever marked read, all
+that was received is unread. Otherwise the sweep wipes the stored text and the secrets (`pruned`). `secureDeleteExpired` waits
+for neither.
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `messagesExpired` | `{ accountIdHex, groupIdsHex }` | A sweep removed messages of these groups |
+
+MDK does not tell open windows that messages expired: open a window over such a group again when the event comes, and after
+`sweepExpiredRetention` or `secureDeleteExpired` removed something. An open conversation does so in
+`src/features/conversation/timeline/prunes.ts`: on the event, and when this device changed the timer or rejoined the group
+(`noteLocalPrune`).
+
+The presets, the bounds of a custom timer (30 seconds to 365 days in White Noise) and the question before a shorter one are the
+screens'. MDK deletes what is older than a new, shorter timer at once.
+
+## Privacy
+
+Text, emoji, votes and ids are in no log, and the types have a `Debug` that shows their name only.
+
+## The fake
+
+It keeps these rules, with the admins each of its groups has.
+`receivePollVote(groupIdHex, pollEventIdHex, voterAccountIdHex, optionIds)` is somebody else's vote. A change of the timer has no
+system message, and nothing sweeps by itself: `emit("messagesExpired", …)` says that it did.

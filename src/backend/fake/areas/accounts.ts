@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise (shape): whitenoise-mac/whitenoise-mac/DebugSupport/FakeMarmotRuntime.swift
+import type { AccountAttention, ChannelId, CommandError, LocalCleanupReport, RuntimeError, UserProfile } from "../../backend";
+import { fakeAccount } from "../accounts";
+import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { newKeys, npub } from "../fixtures";
+import { fakeProtectedKey } from "./key_export";
+
+const cleaned: LocalCleanupReport = { completed: true, reason: null };
+
+export const accounts = (({ accounts: state, runtime, subscriptions }: FakeContext) => {
+  type Failed = { status: "error"; error: CommandError | RuntimeError };
+  /** As a lease of the runtime, which comes back from the background for what the user asked for. */
+  const whileOpen = <Answer>(answer: () => Answer): Answer | Failed => {
+    const { phase } = runtime.state();
+    if (phase === "failed" || phase === "closed") return { status: "error", error: { code: "runtimeUnavailable" } };
+    return answer();
+  };
+  const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
+
+  const add = (displayName: string | null) => {
+    const used = new Set(state.list().accounts.map((account) => account.accountIdHex));
+    const key = newKeys.find((id) => !used.has(id));
+    if (!key) return null;
+    const account = fakeAccount(key, npub(key), displayName);
+    state.add(account);
+    return account;
+  };
+
+  const enterWithKey = (nsec: string) =>
+    whileOpen(() => {
+      if (!/^nsec1/i.test(nsec.trim())) return fail({ code: "InvalidIdentity", details: "not a private key" });
+      const account = add(null);
+      if (!account) return fail({ code: "DirectoryLookupIncomplete", account: "" });
+      return ok({ account, scope: state.enter(account.accountIdHex) });
+    });
+
+  return {
+    listAccounts: async () =>
+      whileOpen(() => {
+        const list = state.list();
+        const active = subscriptions.active()?.accountIdHex;
+        const signedIn = list.accounts.some((account) => !account.signedOut && account.accountIdHex === active);
+        if (active !== undefined && !signedIn) state.finish();
+        return ok(list);
+      }),
+    createIdentity: async (profile: Partial<UserProfile> | null) =>
+      whileOpen(() => {
+        const name = profile?.displayName?.trim() || profile?.name?.trim() || "Quiet Heron";
+        const account = add(name);
+        if (!account) return fail({ code: "AccountSetupRetryRequired" });
+        return ok({
+          account,
+          scope: state.enter(account.accountIdHex),
+          profile: {
+            name: profile?.name ?? name,
+            displayName: profile?.displayName ?? name,
+            about: profile?.about ?? null,
+            picture: profile?.picture ?? null,
+            banner: profile?.banner ?? null,
+            nip05: profile?.nip05 ?? null,
+            lud16: profile?.lud16 ?? null,
+          },
+          readiness: "localReady" as const,
+        });
+      }),
+    accountSetupReadiness: async (accountRef: string) =>
+      whileOpen(() => (state.find(accountRef) ? ok("networkReady" as const) : unknown(accountRef))),
+    // The fake's setups are always finished, so there is nothing to resume.
+    resumeAccountSetup: async (accountRef: string) =>
+      whileOpen(() => (state.find(accountRef) ? ok(false) : unknown(accountRef))),
+    loginRecoveringIncompleteSetup: async (nsec: string, acknowledgePossibleKeyPackageOrphan: boolean) =>
+      acknowledgePossibleKeyPackageOrphan ? enterWithKey(nsec) : fail({ code: "AccountSetupRecoveryRequired" }),
+    signOut: async (accountRef: string) =>
+      whileOpen(() => {
+        const account = state.find(accountRef);
+        if (!account) return unknown(accountRef);
+        const outcome = account.signedOut
+          ? null
+          : { keyPackagesDeleted: 1, keyPackageFailures: [], localCleanup: cleaned };
+        state.change(account.accountIdHex, { signedOut: true, running: false });
+        return ok({ outcome, next: state.finish() });
+      }),
+    removeAccount: async (accountRef: string) =>
+      whileOpen(() => {
+        const account = state.find(accountRef);
+        const wiped = account && (!account.signedOut || account.unlinked);
+        if (account) state.remove(account.accountIdHex);
+        return ok({
+          removed: true,
+          outcome: wiped
+            ? {
+                groupsLeft: 0,
+                groupLeaveFailures: [],
+                keyPackagesDeleted: 1,
+                keyPackageFailures: [],
+                localCleanup: cleaned,
+                groupsLeftToSiblings: 0,
+                siblingsNotReached: false,
+              }
+            : null,
+          next: state.finish(),
+        });
+      }),
+    removeAccountLocally: async (accountRef: string) =>
+      whileOpen(() => {
+        const account = state.find(accountRef);
+        if (account) state.remove(account.accountIdHex);
+        return ok({ removed: true, outcome: null, next: state.finish() });
+      }),
+    eraseAppData: async () => {
+      // As the back end, which starts a runtime that failed: it needs one to remove the accounts.
+      if (runtime.state().phase === "closed") return whileOpen(() => ok(state.finish()));
+      for (const account of state.list().accounts) state.remove(account.accountIdHex);
+      return ok(state.finish());
+    },
+    revealNsec: async (accountRef: string) =>
+      whileOpen(() => (state.find(accountRef) ? ok("nsec1thisisnotakeyitisonlyshownbythefake") : unknown(accountRef))),
+    exportEncryptedSecretKey: async (accountRef: string, passphrase: string) =>
+      whileOpen(() => {
+        if (!state.find(accountRef)) return unknown(accountRef);
+        if (passphrase === "") return fail({ code: "EmptyPassphrase" });
+        return ok(fakeProtectedKey);
+      }),
+    openAccountAttention: async (channel: ChannelId) => {
+      const signedIn = state.list().accounts.filter((account) => !account.signedOut);
+      const unread = signedIn.map(({ accountIdHex }) => state.unreadOf(accountIdHex));
+      const snapshot: AccountAttention = {
+        accounts: signedIn.map(({ accountIdHex }, index) => ({
+          accountIdHex,
+          state: {
+            type: "ready",
+            unreadCount: unread[index] ?? 0,
+            unreadMentionCount: 0,
+            unreadConversations: unread[index] ? 1 : 0,
+            attentionOnlyConversations: 0,
+            hasUnread: (unread[index] ?? 0) > 0,
+            badgeCount: unread[index] ?? 0,
+          },
+        })),
+        applicationBadgeCount: unread.reduce((sum, count) => sum + count, 0),
+      };
+      return subscriptions.openSubscription(null, channel, snapshot);
+    },
+  };
+}) satisfies FakeArea;

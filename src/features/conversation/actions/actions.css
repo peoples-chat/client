@@ -1,0 +1,399 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* After m-message-actions and m-message-details. The selection, the history and the reactions are White Noise's, in the
+   design's tokens. */
+
+.action-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.action-row > .message {
+  min-width: 0;
+}
+
+.action-row-own,
+.action-row:has(> .message-own) {
+  flex-direction: row-reverse;
+}
+
+@media (pointer: coarse) {
+  /* A hold is for the menu. */
+  .action-row {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+.action-more {
+  position: relative;
+  width: 44px;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.action-more .ui-icon-button {
+  position: absolute;
+  top: calc(50% - 22px);
+  color: var(--color-text-muted);
+}
+
+.action-more:focus-within {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .action-row:hover > .action-more {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .action-more:not(:focus-within) {
+    pointer-events: none;
+  }
+}
+
+/* It is lifted into the menu. Its place stays, and the focus comes back to it. */
+.action-row.action-row-open > .message,
+.action-row.action-row-open > .action-more {
+  opacity: 0;
+}
+
+.action-row-choosable {
+  gap: 4px;
+}
+
+.action-row-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.action-choose {
+  width: 44px;
+  min-height: var(--size-touch);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The whole row can be pressed. */
+.action-choose::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.action-check {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-control-off);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.action-check-on {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* The menu */
+.action-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--color-scrim);
+  animation: action-fade var(--motion-enter) ease-out;
+}
+
+@keyframes action-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.action-group {
+  position: absolute;
+  display: flex;
+  justify-content: flex-start;
+  pointer-events: none;
+}
+
+.action-group-own {
+  justify-content: flex-end;
+}
+
+.action-emojis {
+  max-width: 100%;
+  padding: 4px 6px;
+  border-radius: 28px;
+  display: flex;
+  background: var(--color-surface-raised);
+  overflow-x: auto;
+  pointer-events: auto;
+}
+
+.action-emoji {
+  width: 44px;
+  height: 44px;
+  flex: 0 1 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.action-emoji-own {
+  background: var(--color-primary-soft);
+}
+
+.action-emoji-more {
+  color: var(--color-text-muted);
+}
+
+.action-preview {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-bubble);
+  color: var(--color-text);
+}
+
+.action-preview > .message {
+  max-width: 100%;
+  width: 100%;
+}
+
+.action-preview .message-bubble {
+  width: 100%;
+}
+
+/* Only the bubble is lifted. */
+.action-preview .message-reactions,
+.action-preview .message-failed,
+.action-info-message .message-failed {
+  display: none;
+}
+
+.action-preview-excerpt .message-body {
+  max-height: var(--action-excerpt);
+  overflow: hidden;
+  /* It goes on: no line is cut through. */
+  mask-image: linear-gradient(#000 calc(100% - 44px), transparent);
+}
+
+.ui-menu.action-menu {
+  position: static;
+  width: 240px;
+  flex-shrink: 0;
+  border: 0;
+  pointer-events: auto;
+}
+
+/* Dialogs and sheets */
+.action-sheet-foot {
+  padding: 8px var(--gutter-row) 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+}
+
+.action-tag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.action-person {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.action-person > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action-versions,
+.action-reactors {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.action-versions {
+  padding: 4px var(--gutter-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.action-version {
+  padding: 14px;
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.action-version-past {
+  color: var(--color-text-muted);
+}
+
+.action-version-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.action-info-message {
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.action-facts {
+  margin: 0;
+}
+
+.action-fact {
+  min-height: var(--size-row);
+  padding: 5px var(--gutter-row);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.action-fact > svg {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.action-fact dt {
+  flex-shrink: 0;
+  font-size: var(--text-body);
+}
+
+.action-fact dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  text-align: end;
+}
+
+.action-reactions-wait {
+  min-height: 160px;
+}
+
+.action-filters {
+  padding: 4px var(--gutter-card) 8px;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.action-filter {
+  min-height: var(--size-touch);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.action-filter > span {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--color-surface-muted);
+  font-size: var(--text-chip);
+  font-weight: 600;
+}
+
+.action-filter[aria-pressed="true"] > span {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.action-refresh {
+  padding: 0 var(--gutter-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+
+.action-reacted {
+  max-width: 45%;
+  font-size: 1.25rem;
+  text-align: end;
+}
+
+.action-remove {
+  padding: 0 var(--gutter-row) 4px 55px;
+}
+
+/* In the composer's place */
+.action-selection {
+  flex-shrink: 0;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-bg);
+  outline: 0;
+}
+
+.action-selection p {
+  flex: 1;
+  font-weight: 500;
+  text-align: center;
+}
+
+.action-selection .ui-icon-button:disabled {
+  opacity: 0.4;
+}
+
+.action-busy {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-layer {
+    animation: none;
+  }
+}

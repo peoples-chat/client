@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the areas of the fake share.
+import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
+import type { FakeAccountState } from "./accounts";
+import type { FakeFileDialog } from "./areas/media_write";
+import type { FakePhone } from "./areas/phone";
+import type { FakeRadioState } from "./areas/radio";
+import type { FakeAttachmentState } from "./attachments";
+import type { FakeChat } from "./chats";
+import type { FakeConversationState } from "./conversations";
+import type { FakeDevicesState } from "./devices";
+import type { FakeGroupState } from "./groups";
+import type { FakeNetworkState } from "./network";
+import type { FakeOnboardingState } from "./onboarding";
+import type { FakeRemoteSignerState } from "./remoteSigners";
+import type { FakeRuntime } from "./runtime";
+import type { FakeSafetyState } from "./safety";
+import type { FakeStorageState } from "./storage";
+import type { FakeSubscriptionState } from "./subscriptions";
+
+export interface FakeContext {
+  /** Sends an event to the listeners, as the Rust side would. */
+  emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
+  runtime: FakeRuntime;
+  accounts: FakeAccountState;
+  onboarding: FakeOnboardingState;
+  subscriptions: FakeSubscriptionState;
+  conversations: FakeConversationState;
+  groups: FakeGroupState;
+  devices: FakeDevicesState;
+  remoteSigners: FakeRemoteSignerState;
+  attachments: FakeAttachmentState;
+  safety: FakeSafetyState;
+  network: FakeNetworkState;
+  storage: FakeStorageState;
+  radio: FakeRadioState;
+  /** While a test holds installs of emoji sets, they stay under way. */
+  installs: { held: boolean; onRelease(handler: () => void): void };
+  /** The phone it runs on; `null` is a computer. */
+  phone: FakePhone | null;
+  /** The app's open panel on a computer; `null` is a plain browser, which has the web view's file field. */
+  fileDialog: FakeFileDialog | null;
+  /** The chats an account has at first. */
+  seedChats(accountIdHex: string): FakeChat[];
+}
+
+/** An area's commands. Its state is in the function, so every fake back end starts afresh. */
+export type FakeArea = (context: FakeContext) => Partial<Commands>;
+
+/** A command's success. */
+export const ok = <Data>(data: Data): CommandResult<Data> => ({ status: "ok", data });
+
+/** A command's failure: `fail({ code: "RuntimeBusy" })`. */
+export const fail = (error: CommandError): { status: "error"; error: CommandError } => ({ status: "error", error });

@@ -1,0 +1,102 @@
+# Sends, drafts and read state
+
+`src-tauri/src/commands/messages.rs` has the commands, `src-tauri/src/messages/` what they take and answer. They are a layer
+over `marmot-app`: MDK stores a message before it publishes it, keeps the drafts encrypted, and decides what is unread.
+
+| File | What it holds |
+| --- | --- |
+| `messages/send.rs` | What a send answers, its status, and what discarding one did |
+| `messages/draft.rs` | `DraftRevisions`: the numbers of MDK's draft revisions; what a save does with attachments |
+| `messages/order.rs` | `SendOrder`: an account's sends to a group in seconds that follow each other |
+| `conversation/window.rs` | `SelectedMessageDraft`, a draft as windows and commands show it |
+
+## Commands
+
+They take the scope's id, so one that comes after a switch of accounts fails with `scopeClosed`. They fail with an `OpenError`
+(see [subscriptions.md](subscriptions.md)). A bad group or message id is `InvalidHex`, also a blank message id. There are no
+events: what a command changes comes over the open windows.
+
+| Command | What it does |
+| --- | --- |
+| `sendTextWithClientToken(scopeId, groupIdHex, text, tags, clientToken)` | Sends text: `{ clientToken, messageIdHex }` |
+| `replyToMessageWithClientToken(scopeId, groupIdHex, targetMessageIdHex, text, tags, clientToken)` | Answers a message. Needs text |
+| `editLocalMessageWithClientToken(scopeId, groupIdHex, originalClientToken, content, tags, editClientToken)` | Edits a text or reply that was sent with a token, also before it is published. Needs text |
+| `sendMessageDraftWithClientToken(scopeId, revision, clientToken)` | Sends a draft and clears it in one step |
+| `localSendStatus(scopeId, groupIdHex, clientToken)` | `queued`, `engineOwned`, `completed` with its summary, `rejected`, or null for an unknown token |
+| `discardFailedSend(scopeId, groupIdHex, messageIdHex)` | Removes a failed send here: `discarded`, `stillSending` or `notFailedSend` |
+| `selectedMessageDraft(scopeId, groupIdHex)` | The draft with its revision. Unknown chat: `UnknownGroup` |
+| `saveMessageDraftInputsIfRevision(scopeId, revision, content, replyToMessageIdHex, mediaAttachments)` | Saves the draft and answers with the new revision |
+| `clearMessageDraftIfRevision(scopeId, revision)` | Removes the draft |
+| `markTimelineMessageRead(scopeId, groupIdHex, messageIdHex)` | A message and all before it were seen: the chat's row, or null |
+
+The first four and `discardFailedSend` are what the user asks for, and bring a suspended runtime back. The others fail with
+`runtimeUnavailable` then: saving what is typed and marking what is seen can wait until the runtime runs, as on iOS.
+
+## Sends
+
+- A command answers once the message is stored on this device. It is in the conversation by then, with `clientToken`, so a
+  screen can match it to the row it showed first. MDK publishes it by itself, also after a restart.
+- A token is 1 to 128 bytes of UTF-8 and new for each message. The same call with the same token answers as the first time
+  and sends nothing: use it after an answer that was lost. The same token with something else is `Runtime`.
+- In the conversation, `sourceMessageIdHex` null means not published yet. `invalidationStatus` `local_publish_failed` says
+  that it failed. Ask the row, not `localSendStatus`, which says only how far it got:
+
+  | How it failed | Status | The same call with the same token |
+  | --- | --- | --- |
+  | Relays refused it | `engineOwned`, and it stays so | Answers as the first time, sends nothing |
+  | Before MDK's engine had it | `rejected` | `Runtime`, sends nothing |
+
+- Trying again takes a new token; discard the failed one. Do not delete it: that would tell the group of a message nobody
+  received. Discarding removes the token too: its status is null then, and the same call would be a new send.
+- `stillSending` from a discard: the engine may still publish it. The row stays; let the user try again in a moment.
+- `completionUnknown` in a summary: a relay may have the message. Show it as unresolved and do not send it again.
+- MDK makes the `p` tags of the people in the text (`@npub1…`, `nostr:npub1…`, `nostr:nprofile1…`), and a reply's `e` and
+  `q`. `tags` are for others, such as NIP-30 `emoji`: at most 64, of 16 KiB together, with a name, and no `imeta`. A reply
+  refuses `e` and `q` in them, an edit `e`. All of this is `Runtime`; nothing was sent.
+- MDK does not refuse a send in a chat whose invitation is not accepted. Ask the window's `capabilities.canSend` first.
+- A message's time is a whole second, which MDK takes from the clock when it admits the message, and MDK orders the
+  messages of one second by their event id, which is chance. So an account's sends to a group never share a second
+  (`messages/order.rs`): a send in the second of the one before waits for the next second, up to a second, before MDK gets
+  it. Then they are in the order they were sent in, in every member's timeline, the chat list's preview and the unread
+  count. Texts, replies and drafts, with or without attachments, also wait until the send before was admitted. Stickers and
+  polls answer only once they were published, so the next send waits only for the second after the one they started in. A
+  send also waits for the second after the newest message this device has in the group, someone else's too, so that an
+  answer written in the second its message came in is not put above it (#1037); a newest message whose second is still to
+  come on this clock (its sender's clock is ahead) is not waited for. Others' messages of one second stay in MDK's order.
+  MDK would refuse the same text in the same second as the same event; this makes that impossible too.
+- `GroupRemoved`, `GroupDisbanding` and `UserBlocked`: nothing was sent. `GroupSendQueueFull`: let the user try again.
+
+## Drafts
+
+A revision is text that names MDK's own, which stays in Rust until the account's scope ends. The same revision has the same
+number in every window and answer; the numbers have no order. A save or a clear with another revision than the current one
+is `MessageDraftRevisionConflict` and changes nothing: read the draft again. An empty draft has a revision too, and it is
+another one after each clear.
+
+- Save with the revision of the last answer, not with what a window showed later: White Noise iOS does not let live data move
+  the revision behind an unchanged composer.
+- A composer that becomes empty clears the draft.
+- Sending a draft clears it when the message is stored, and only that draft: what was typed since stays. Do not clear it. Try
+  again with the same revision and token.
+- `mediaAttachments` names attachments the draft has: `retained` puts them first in that order, `removed` deletes them. One it
+  does not name stays. Attachments are added by the media commands, and a draft that has some cannot be sent before they
+  bring the uploads (`InvalidMessageDraft`).
+
+## Read state
+
+`markTimelineMessageRead` never goes back, and a message that is gone changes nothing. The account's own messages count too. It
+also clears the user's own unread mark. Opening or paging a window marks nothing; `initializeChatReadState`
+([chats.md](chats.md)) sets where a new chat starts. Call it for what is really visible, and not for each row: one mark
+covers all before it.
+
+## Privacy
+
+Text, tags, tokens and ids are in no log, and the types have a `Debug` that shows their name only. `details` of an error are
+never shown.
+
+## The fake
+
+The fake keeps these rules, without parsing Markdown: it knows the mentions of `fakePeople`. A send is published as soon as
+timers run. `failNextSend()` makes relays refuse the next one, `failNextSend("rejected")` makes it fail before the engine has
+it. `holdDiscards(true)` makes discards answer `stillSending`. "Ben" has the draft its row shows. The chat list does not follow what
+happens here.

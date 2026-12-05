@@ -1,0 +1,120 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The steps of a new group, after m-group-new-members and m-group-new-name. The sheet is New chat's (people.css). */
+.new-group-step {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  outline: 0;
+}
+
+.new-group-chosen {
+  margin: 0;
+  padding: 0 16px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  list-style: none;
+}
+
+.new-group-chosen li {
+  max-width: 100%;
+}
+
+/* 36 px high in a target of 44. */
+.new-group-chip {
+  max-width: 100%;
+  min-height: var(--size-touch);
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.new-group-chip > span {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px 0 4px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface-muted);
+}
+
+.new-group-chip-name {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  font-size: var(--text-chip);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-group-chip .ui-icon {
+  color: var(--color-text-muted);
+}
+
+.new-group-fields {
+  padding: 10px var(--gutter-form) 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.new-group-fields .profile-photo {
+  margin-bottom: 6px;
+}
+
+.new-group-admin {
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+
+.new-group-note {
+  padding: 8px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+.new-group-footer {
+  flex-shrink: 0;
+  padding: 12px var(--gutter-form) calc(12px + max(8px, env(safe-area-inset-bottom)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.new-group .new-chat-list {
+  padding-bottom: 8px;
+}
+
+.new-group-error {
+  max-height: 30vh;
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@media (min-width: 900px) {
+  /* The second step starts with Back and has no Close (m-group-new-name). */
+  .ui-modal-sheet:has(.new-group) .ui-modal-header:not(:has(.ui-modal-close)) {
+    padding-inline-start: 10px;
+  }
+
+  .new-group-footer {
+    padding-bottom: 20px;
+  }
+}
+
+/* On a phone the first step starts with Close, as New chat does (m-group-new-members), and the second with Back. */
+@media (max-width: 899.98px) {
+  .new-group-footer {
+    padding-bottom: calc(12px + max(16px, env(safe-area-inset-bottom)));
+  }
+}

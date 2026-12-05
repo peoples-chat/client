@@ -1,0 +1,79 @@
+# Account setup
+
+Signing in with a private key: the checks an account goes through before it can chat, their repairs and their recovery.
+MDK keeps the setup on disk, so it goes on after a restart. The welcome and creating a profile are in
+[onboarding.md](onboarding.md).
+
+| File | What it holds |
+| --- | --- |
+| `src-tauri/src/onboarding/mod.rs` | The commands' work, what is done without a screen, and the subscription |
+| `src-tauri/src/onboarding/types.rs` | What crosses the boundary |
+| `src/backend/fake/onboarding.ts` | The fake's saved setups |
+
+## Commands
+
+`accountRef` is a label, a hex id or an `npub`. All fail with an `OpenError`. `OnboardingActionUnavailable` means the setup
+does not offer that, or not any more: show the latest snapshot. Commands without an answer below give the new
+`OnboardingSnapshot`.
+
+| Command | What it does |
+| --- | --- |
+| `listOnboarding()` | The accounts that cannot be used yet: `unfinished` with their snapshot, `recoveryRequired`, or `unreadable` this time |
+| `beginOnboarding(nsec)` | Signs in and makes the account the active one: `{ account, scope, snapshot }`. Nothing is published yet. Without a snapshot there is no setup to show |
+| `onboardingSnapshot(accountRef)` | The saved setup, or `null` |
+| `onboardingRecoveryRequired(accountRef)` | Whether it cannot be read: a boolean |
+| `openOnboarding(scopeId, channel)` | A subscription to the active account's `OnboardingSnapshot`. Open it only when there is a setup |
+| `advanceOnboarding(accountRef, acknowledgeSingleDevice)` | Runs the checks as far as they go without the user |
+| `runOnboarding(accountRef)` | Runs the pending checks only |
+| `retryOnboardingStep(accountRef, step)` | Checks a step and those after it again, or finishes an approved publication |
+| `continueOnboardingWithout(accountRef, step)` | Skips `profile` or `follows` |
+| `setOnboardingDiscoveryRelays(accountRef, discoveryRelays)` | Looks for the account's settings on these 1 to 16 relays only. Publishes nothing |
+| `searchOnboardingDefaultRelays(accountRef)` | The same on the app's relays |
+| `proposeOnboardingRecommendedRelays(accountRef, step)` | Proposes the recommended relays beside those that are there |
+| `proposeOnboardingRelays(accountRef, step, readRelays, writeRelays)` | Proposes an edited list of at most 16 relays. Inbox relays are `readRelays`, with no `writeRelays` |
+| `proposeOnboardingRelayRepair(accountRef, step)` | Proposes the smallest repair. A `manualReview` cannot be approved |
+| `proposeOnboardingProfile(accountRef, profile)`, `proposeOnboardingFollows(accountRef, follows)` | Propose a profile, or the hex ids of the people followed |
+| `useOnboardingRecommendedRelays(accountRef, step)`, `saveOnboardingProfile(accountRef, profile)` | Propose and approve in one press |
+| `approveOnboardingRepair(accountRef, revision, recoveryEpoch, acceptInconclusiveCheck)` | Publishes the proposal |
+| `cancelOnboardingRepair(accountRef)` | Withdraws a proposal that was not approved |
+| `acknowledgeOnboardingSingleDevice(accountRef, revision, recoveryEpoch)` | Continue anyway, for the notice about this device |
+| `cancelOnboarding(accountRef)` | Cancels the sign-in at any step: `{ next }`. The account stays here, signed out |
+| `recoverOnboarding(accountRef, acknowledgeLatestOnlyEvidence)` | Resets a setup that cannot be read: `{ recoveryEpoch, next }`. The account is signed out and needs its key again |
+
+`next` and the events are those of [accounts.md](accounts.md). `accountsChanged` also comes when a setup is finished.
+
+## Rules
+
+- A snapshot's `steps` are in the order they are checked. Offer only the `actions` of a step.
+- Call `advanceOnboarding` when the setup is shown and after each other command that did not finish it. It goes on with what
+  a restart interrupted, skips the people the user follows (nobody is asked about them while signing in) and, with
+  `acknowledgeSingleDevice`, acknowledges the notice about chats on this device. Pass that only where the user can link
+  devices after the setup.
+- An approval and an acknowledgement take the `revision` and the `recoveryEpoch` (`null` too) of the snapshot the user saw.
+  MDK refuses any other.
+- A proposal that is `inconclusive` is never published in one press. Ask the user to accept the risk, then approve it with
+  `acceptInconclusiveCheck`.
+- Revisions are decimal text, ordered within one `recoveryEpoch`. Over the subscription comes a newer one only. A command's
+  answer can be older than what came meanwhile: ignore one with a lower revision in the same epoch.
+- A setup with `cancellationPending` takes nothing but `cancelOnboarding` again.
+- `cancelOnboarding` and `recoverOnboarding` leave the account first, so its scope and subscription are closed. One that fails
+  comes back in a new scope (`accountScopeChanged`), if the account is still signed in. `cancelOnboarding` also works on a
+  finished setup, and signs the account out: do not offer it for an account in use.
+- After `beginOnboarding` failed, read `listOnboarding`: the account may need a recovery. `AccountUnlinked` means it has to be
+  removed here first, `DuplicateIdentity` that it is signed in already, `AccountSetupRecoveryRequired` that
+  `loginRecoveringIncompleteSetup` is the way on.
+- Commands on one account run one after the other in MDK, and one can take a minute. Disable the buttons meanwhile, and keep a
+  step's screen on the snapshot the command started from: it passes through states that look like failures.
+
+## Privacy
+
+The key is zeroized in Rust once it is used; empty its field however the call ends. Snapshots hold relays, profiles and the
+names other apps gave themselves (`client`: plain text, to be trusted for nothing). None of it is logged, and `{:?}` shows
+type names only.
+
+## The fake
+
+Checks in the fake find everything in order and stop at the notice about this device. `setOnboarding(accountIdHex, setup)`
+shows any other setup and tells who follows it; `"recoveryRequired"` is one that cannot be read. `fakeOnboarding(id,
+{ relays: "needsInput" })`, `fakeOnboardingStep` and `fakeOnboardingProposal` make them. A key is for the account whose setup
+was cancelled or reset, or else for a new one.

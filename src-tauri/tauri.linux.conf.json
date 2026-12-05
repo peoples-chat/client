@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "rpm", "appimage"],
+    "linux": {
+      "deb": {
+        "section": "net",
+        "recommends": ["gnome-keyring | keepassxc"],
+        "desktopTemplate": "../packaging/linux/peoples-chat.desktop",
+        "files": {
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
+          "/usr/share/doc/peoples-chat/copyright": "../LICENSE",
+          "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
+        }
+      },
+      "rpm": {
+        "recommends": ["gnome-keyring"],
+        "desktopTemplate": "../packaging/linux/peoples-chat.desktop",
+        "files": {
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
+          "/usr/share/licenses/peoples-chat/LICENSE": "../LICENSE",
+          "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
+        }
+      },
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/dk.alexandra.peoples.chat.metainfo.xml": "../packaging/linux/dk.alexandra.peoples.chat.metainfo.xml",
+          "/usr/share/doc/peoples-chat/copyright": "../LICENSE",
+          "/usr/share/doc/peoples-chat/NOTICE.md": "../NOTICE.md"
+        }
+      }
+    }
+  }
+}

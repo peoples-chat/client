@@ -1,23 +1,15 @@
-.DS_Store
-
-# Rust
-/target/
-
-# Build tools installed by scripts/ (the Odin compiler for MDK)
-/.tools/
-
-# Front end
 node_modules
-/dist
+dist
+dist-app
+target
+.factory
+.tools
+evidence
+*.log
+.DS_Store
+mise.local.toml
+src-tauri/gen/*
+!src-tauri/gen/apple
+!src-tauri/gen/android
+# TypeScript's incremental build cache
 *.tsbuildinfo
-vite.config.ts.timestamp-*
-
-# Local environment and secrets
-.env
-.env.*
-!.env.example
-*.local
-
-# Factory: verify stamp and local evidence (screenshots go to the evidence branch)
-/.factory/
-/evidence/

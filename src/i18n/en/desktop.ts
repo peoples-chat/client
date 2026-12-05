@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Tray, menus, notifications, launch at login and downloads on a computer. From White Noise: whitenoise-mac's
+// Localizable.xcstrings (the menus, the panels, the notification click) and whitenoise-linux's lang (the tray, Startup).
+export const desktop = {
+  page: "Desktop",
+  unavailable: "Only on a computer.",
+  startup: "Startup",
+  "launch-at-login": "Launch at login",
+  "launch-at-login-failed": "Launch at login could not be changed.",
+  "close-to-tray": "Close to tray",
+  "close-to-tray-hint": "Closing the window hides it. The tray icon shows your unread total and brings it back.",
+  "start-in-tray": "Start minimized to tray",
+  "start-in-tray-hint": "Takes effect on the next launch.",
+  downloads: "Downloads",
+  "save-folder": "Save to",
+  "save-folder-none": "Not chosen",
+  "save-folder-change": "Choose where to save downloads",
+  "always-ask": "Ask where to save each file",
+  "preferences-failed": "This setting could not be saved.",
+  saved: "Saved {name}.",
+  "save-failed": "Couldn't save {name}. Please try again.",
+  "notification-unavailable": "This notification is for an account or chat that is no longer available.",
+  "notification-failed": "The notification could not be shown.",
+  // The tray and the menu bar.
+  show: "Show",
+  quit: "Quit",
+  "tray-unread": "{app} · {count} unread",
+  "menu-settings": "Settings…",
+  "menu-new-chat": "New Chat…",
+  "menu-file": "File",
+  "menu-edit": "Edit",
+  "menu-view": "View",
+  "menu-window": "Window",
+  "menu-conversation": "Conversation",
+  "menu-toggle-sidebar": "Toggle Sidebar",
+  "menu-info": "Info",
+  "menu-hide-info": "Hide Info",
+} as const;

@@ -1,0 +1,510 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: MessageBubble.swift, ChatSurfacePresentation.swift
+// (MessageMetadataFooter, MessageFailureNotice), GroupSystemEventRow.swift, AgentEventRow.swift and TimelineStore.swift
+// (replyPreview: no quote of somebody blocked). Drawn as m-chat and m-group-chat.
+// A row of the timeline: a bubble, or a line about the group.
+import { type ReactNode, useMemo, useState } from "react";
+import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
+import { waitingKey } from "../../radio/rules";
+import { useT } from "../../../i18n";
+import { classes, Icon, paletteIndex, Sheet } from "../../../ui";
+import type { TimelineRow } from "../timeline/Timeline";
+import type { MessageActions } from "./actions";
+import { npubOf } from "./bech32";
+import { bodyText, type BuiltMarkdown, type BuildContext, excerpt } from "./markdown";
+import { MarkdownView } from "./MarkdownView";
+import { CopyLinks, MessageActionsContext } from "./MessageLink";
+import "./messages.css";
+import {
+  type AgentEvent,
+  agentEvent,
+  collapsedLength,
+  deletedText,
+  type DeliveryState,
+  deliveryState,
+  isMine,
+  type LoadedMessage,
+  mediaLabel,
+  messageKind,
+  nameOf,
+  needsReader,
+  plainBody,
+  pollTitle,
+  quoteOf,
+  readsSource,
+  showsFooter,
+  singleEmoji,
+  sourceText,
+  systemIcon,
+  systemText,
+} from "./rules";
+import { elided, graphemePrefix, reactionEmoji } from "./sanitize";
+import { UnsupportedEventCard } from "./UnsupportedEvent";
+import { useDisplayLocale, useMarkdown } from "./useMarkdown";
+
+/** What other features draw inside a bubble. Without them a message says what it has. */
+export interface MessageParts {
+  attachments?(row: TimelineMessageRecord): ReactNode;
+  sticker?(row: TimelineMessageRecord): ReactNode;
+  poll?(row: TimelineMessageRecord): ReactNode;
+  /** In place of the text. Nothing: the text. */
+  text?(row: TimelineMessageRecord): ReactNode;
+  /** Above the text: the link preview and Nostr event cards. */
+  preview?(row: TimelineMessageRecord): ReactNode;
+}
+
+export interface MessageProps extends TimelineRow {
+  ownAccountIdHex: string | null;
+  /** In a chat of two nobody's name is on a bubble. */
+  group: boolean;
+  actions: MessageActions;
+  parts?: MessageParts;
+  /** The messages of the window. Without it, the quote of a poll that cannot be displayed says its question. */
+  loaded?: LoadedMessage;
+  /** No relay can be reached: a message of the user's that waits for one says so (m-chat-radio, #1032). */
+  offline?: boolean;
+}
+
+export function Message(props: MessageProps) {
+  const { timeline } = props.message;
+  const kind = messageKind(timeline);
+  if (kind === "control") return null;
+  if (kind === "groupSystem") return <SystemRow {...props} />;
+  return (
+    <MessageActionsContext value={props.actions}>
+      {kind === "agentOperation" ? <AgentOperation {...props} /> : <Bubble {...props} kind={kind} />}
+    </MessageActionsContext>
+  );
+}
+
+function SystemRow({ message, identities, ownAccountIdHex }: MessageProps) {
+  const t = useT();
+  const locale = useDisplayLocale();
+  const text = systemText(message, identities, { ownAccountIdHex, locale, t });
+  if (text === null) return null;
+  return (
+    <div className="message-system" data-testid="system-row">
+      <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} stroke={2.2} />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function AgentOperation({ message: { timeline }, identities }: MessageProps) {
+  const t = useT();
+  const event = agentEvent(timeline, t);
+  if (!event) return null;
+  return (
+    <div className="message-operation" data-testid="agent-operation">
+      <span className="message-operation-by">
+        {nameOf(timeline.sender, identities, t)} <Icon name={event.icon} size={14} />
+      </span>
+      <span>{event.text}</span>
+      {event.status && <span className="message-operation-by">{event.status}</span>}
+    </div>
+  );
+}
+
+type BubbleKind = "chat" | "poll" | "agentActivity" | "unsupported";
+
+const senderTones = ["plum", "blue", "green"] as const;
+const senderTone = (accountIdHex: string) => senderTones[paletteIndex(accountIdHex, senderTones.length)] ?? "plum";
+
+function Bubble({
+  kind,
+  message,
+  cluster,
+  identities,
+  blockedAuthors,
+  showMessage,
+  ownAccountIdHex,
+  group,
+  actions,
+  parts,
+  loaded,
+  offline = false,
+}: MessageProps & { kind: BubbleKind }) {
+  const t = useT();
+  const { timeline: row } = message;
+  const markdown = useMarkdown(row.contentTokens, identities);
+  const mine = isMine(row, ownAccountIdHex);
+  const state = deliveryState(row, ownAccountIdHex);
+  const agent = useMemo(() => (kind === "agentActivity" ? agentEvent(row, t) : null), [kind, row, t]);
+  if (kind === "agentActivity" && !agent && !row.deleted) return null;
+  // It travelled by radio (#1032); one of the user's that went neither way waits for a relay.
+  const radio = message.radio ?? null;
+  const waits = mine && state === "sending" && offline && radio === null && !row.deleted;
+  if (waits && row.media.length > 0) return <WaitingMedia row={row} />;
+
+  const name = nameOf(row.sender, identities, t);
+  // As TimelineStore.replyPreview: a reply to somebody blocked stays, without their words.
+  const quotesBlocked = !!row.replyPreview && !!blockedAuthors?.has(row.replyPreview.sender.toLowerCase());
+  const quote = row.deleted || quotesBlocked ? null : quoteOf(row, identities, markdown.context, t, loaded);
+  const reactions = row.deleted ? null : message.references.reactions;
+  const failed = state === "failed" && !row.deleted;
+  const onFailed = failed ? actions.showFailed : undefined;
+  // What came by radio says so below every bubble (m-chat-radio).
+  const footer = showsFooter(row, state, cluster) || radio !== null;
+  // The notice takes the place of the time, but not of what else is said there.
+  const saysTime = footer && (!onFailed || row.edit !== null || row.hasReports);
+  const emoji = standaloneEmoji(kind, row, quote !== null, markdown);
+  const footerView = (
+    <Footer
+      row={row}
+      state={state}
+      mine={mine}
+      mark={!row.deleted && !onFailed}
+      actions={actions}
+      visible={saysTime}
+      radio={radio}
+      waits={waits}
+    />
+  );
+  return (
+    <div
+      className={classes("message", mine && "message-own")}
+      role="group"
+      aria-label={mine ? t("messages.message-from-you") : t("messages.message-from", { name })}
+      data-testid="message"
+      data-state={state}
+    >
+      {emoji !== null ? (
+        <div className="message-emoji" data-testid="standalone-emoji">
+          {!mine && group && cluster.startsCluster && <Sender row={row} name={name} actions={actions} />}
+          <span>{emoji}</span>
+          {footerView}
+        </div>
+      ) : (
+        <div
+          className={classes(
+            "message-bubble",
+            mine && radio !== null && "message-bubble-radio",
+            waits && "message-bubble-waiting",
+          )}
+          data-testid="bubble"
+        >
+          {!mine && group && cluster.startsCluster && <Sender row={row} name={name} actions={actions} />}
+          {quote && (
+            <button
+              type="button"
+              className="message-quote"
+              aria-label={`${t("messages.reply-to", { name: quote.name })}: ${quote.text}`}
+              data-testid="quote"
+              onClick={() => showMessage(row.replyToMessageIdHex ?? "")}
+            >
+              <span className="message-quote-name">{quote.name}</span>
+              <span className="message-quote-text">{quote.text}</span>
+            </button>
+          )}
+          <Content kind={kind} row={row} mine={mine} name={name} agent={agent} markdown={markdown} parts={parts} />
+          {footerView}
+        </div>
+      )}
+      {reactions && (reactions.items.length > 0 || reactions.omittedKinds > 0) && (
+        <Reactions
+          reactions={reactions}
+          onShow={actions.showReactions && (() => actions.showReactions?.(row.messageIdHex))}
+          onToggle={actions.toggleReaction && ((emoji) => actions.toggleReaction?.(row.messageIdHex, emoji))}
+        />
+      )}
+      {onFailed && (
+        <button type="button" className="message-failed" data-testid="failed-notice" onClick={() => onFailed(row.messageIdHex)}>
+          <Icon name="info" size={15} />
+          {t("messages.failed-options")}
+        </button>
+      )}
+      {mine && state === "sending" && radio?.confirmation === "timedOut" && (
+        <p className="message-radio-note" data-testid="radio-timed-out">
+          {t("radio.timed-out")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A photo, a video, a voice message or a file of the user's that waits for a relay: media never goes by radio. */
+function WaitingMedia({ row }: { row: TimelineMessageRecord }) {
+  const t = useT();
+  const said = t(waitingKey(row.media));
+  return (
+    <div className="message message-own" role="group" aria-label={t("messages.message-from-you")} data-testid="message" data-state="sending">
+      <div className="message-waiting" data-testid="message-waiting">
+        <Icon name="clock" size={16} />
+        <span>{said}</span>
+      </div>
+    </div>
+  );
+}
+
+function Sender({ row, name, actions }: { row: TimelineMessageRecord; name: string; actions: MessageActions }) {
+  return (
+    <button
+      type="button"
+      className={`message-sender message-sender-${senderTone(row.sender)}`}
+      data-testid="sender"
+      onClick={() => actions.openProfile(npubOf(row.sender.toLowerCase()))}
+    >
+      {name}
+    </button>
+  );
+}
+
+function standaloneEmoji(kind: BubbleKind, row: TimelineMessageRecord, quotes: boolean, markdown: BuiltMarkdown): string | null {
+  const stands = kind === "chat" && !row.deleted && !quotes && !row.sticker && row.media.length === 0 && !markdown.truncated;
+  if (!stands || !/[^\x00-\x7f&]|&/.test(row.plaintext)) return null;
+  return singleEmoji(markdown.blocks ? bodyText(markdown.blocks) : row.plaintext);
+}
+
+function Content({
+  kind,
+  row,
+  mine,
+  name,
+  agent,
+  markdown,
+  parts = {},
+}: {
+  kind: BubbleKind;
+  row: TimelineMessageRecord;
+  mine: boolean;
+  name: string;
+  agent: AgentEvent | null;
+  markdown: BuiltMarkdown & { context: BuildContext };
+  parts?: MessageParts;
+}) {
+  const t = useT();
+  if (row.deleted) {
+    return (
+      <span className="message-note" data-testid="deleted">
+        <Icon name="trash" size={16} />
+        {deletedText(row, mine, t)}
+      </span>
+    );
+  }
+  if (agent) {
+    return (
+      <div className="message-agent" data-testid="agent-activity">
+        <span className="message-note">
+          {agent.text}
+          <Icon name={agent.icon} size={15} label={agent.statusInIcon ? (agent.status ?? undefined) : undefined} />
+        </span>
+        {!agent.statusInIcon && agent.status && agent.status !== agent.text && <small>{agent.status}</small>}
+      </div>
+    );
+  }
+  if (kind === "unsupported") return <UnsupportedEventCard row={row} senderName={name} />;
+  if (kind === "poll") {
+    if (!row.poll) return <span className="message-note">{t("messages.poll-unavailable")}</span>;
+    return parts.poll?.(row) ?? <span>{pollTitle(row.poll.question, t)}</span>;
+  }
+  return (
+    <>
+      {row.sticker && (parts.sticker?.(row) ?? <span className="message-note">{t("messages.sticker")}</span>)}
+      {row.media.length > 0 && (parts.attachments?.(row) ?? <Attachments row={row} />)}
+      {row.plaintext !== "" && (
+        <>
+          {parts.preview?.(row)}
+          {parts.text?.(row) ?? <Body row={row} markdown={markdown} />}
+        </>
+      )}
+    </>
+  );
+}
+
+function Attachments({ row }: { row: TimelineMessageRecord }) {
+  const t = useT();
+  return row.media.map((item) => (
+    <span key={item.attachmentIndex} className="message-note" data-testid="attachment">
+      <Icon name="file" size={16} />
+      {item.type === "accepted"
+        ? mediaLabel([item], t).slice(3)
+        : t(item.rejection.kind === "unsupportedFormat" ? "messages.attachment-unsupported" : "messages.attachment-unreadable")}
+    </span>
+  ));
+}
+
+function Body({ row, markdown }: { row: TimelineMessageRecord; markdown: BuiltMarkdown & { context: BuildContext } }) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const [reading, setReading] = useState(false);
+  const { blocks, truncated, context } = markdown;
+  const plain = useMemo(
+    () => (blocks ? null : plainBody(row.plaintext, context.mentionName)),
+    [blocks, row.plaintext, context],
+  );
+  const length = useMemo(() => collapsedLength(blocks ? bodyText(blocks) : (plain ?? "")), [blocks, plain]);
+  const reader = useMemo(() => truncated || needsReader(row.plaintext), [truncated, row.plaintext]);
+  const shown = expanded ? null : length;
+  return (
+    <>
+      <div className="message-body" data-testid="message-body">
+        {blocks ? (
+          <MarkdownView blocks={shown === null ? blocks : excerpt(blocks, shown)} />
+        ) : (
+          <p className="md-text">{shown === null ? plain : `${graphemePrefix(plain ?? "", shown).text.trim()}…`}</p>
+        )}
+      </div>
+      {blocks && <CopyLinks blocks={blocks} />}
+      {(shown !== null || reader) && (
+        <button
+          type="button"
+          className="message-more"
+          aria-expanded={reader ? undefined : expanded}
+          data-testid="read-more"
+          onClick={() => (reader ? setReading(true) : setExpanded(true))}
+        >
+          {t("messages.read-more")}
+          {!reader && <Icon name="chevron-down" size={14} />}
+        </button>
+      )}
+      {reading && (
+        <Sheet title={t("messages.message")} onClose={() => setReading(false)} data-testid="reader">
+          <div className="message-sheet-body message-body">
+            {blocks && !readsSource(row.plaintext, true, truncated) ? (
+              <MarkdownView blocks={blocks} />
+            ) : (
+              <p className="md-text">
+                {readsSource(row.plaintext, blocks !== null, truncated)
+                  ? sourceText(row.plaintext, context.mentionName)
+                  : plain}
+              </p>
+            )}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+const marks = { sending: "clock", sent: "tick", failed: "info" } as const;
+
+/** Where it is not shown a screen reader still says it. */
+function Footer({
+  row,
+  state,
+  mine,
+  mark,
+  visible,
+  actions,
+  radio,
+  waits,
+}: {
+  row: TimelineMessageRecord;
+  state: DeliveryState;
+  mine: boolean;
+  mark: boolean;
+  visible: boolean;
+  actions: MessageActions;
+  radio: MessageRadio | null;
+  waits: boolean;
+}) {
+  const t = useT();
+  const locale = useDisplayLocale();
+  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(row.timelineAt * 1000);
+  const { showEdits } = actions;
+  // Until its relay copy goes, a message sent by radio has the radio's tick: "confirmed by the other radio" and no more.
+  const byRadio = state === "sending" && radio?.outgoing ? radio.confirmation : null;
+  const markIcon = byRadio === "confirmed" ? "tick" : state === "received" ? null : marks[state];
+  const markLabel =
+    byRadio === "confirmed"
+      ? t("radio.confirmed")
+      : byRadio === "awaiting"
+        ? t("radio.awaiting")
+        : waits
+          ? t("radio.waits-text")
+          : t(`messages.${state === "received" ? "sent" : state}`);
+  return (
+    <div className={classes(visible ? "message-meta" : "ui-visually-hidden", radio && "message-meta-radio")} data-testid="message-meta">
+      {radio && (
+        <span className="message-radio" data-testid="message-radio">
+          <Icon name="radio" size={12} stroke={2.4} />
+          {t("radio.meta")}
+        </span>
+      )}
+      {row.hasReports && <Icon name="flag" size={13} label={t("messages.reported")} />}
+      {row.edit && !row.deleted && (
+        <>
+          {showEdits ? (
+            <button type="button" data-testid="edited" onClick={() => showEdits(row.messageIdHex)}>
+              {t("messages.edited")}
+            </button>
+          ) : (
+            <span data-testid="edited">{t("messages.edited")}</span>
+          )}
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      <span>{time}</span>
+      {mine && mark && markIcon && (
+        <span className={byRadio === "confirmed" ? "message-mark-radio" : `message-mark-${state}`} data-testid="delivery">
+          <Icon name={markIcon} size={15} stroke={2.3} label={markLabel} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+const maxChips = 4;
+
+function Reactions({
+  reactions,
+  onShow,
+  onToggle,
+}: {
+  reactions: TimelineRow["message"]["references"]["reactions"];
+  onShow?: () => void;
+  onToggle?: (emoji: string) => void;
+}) {
+  const t = useT();
+  const shown = reactions.items.slice(0, maxChips);
+  const hidden = reactions.items.length - shown.length + reactions.omittedKinds;
+  if (onToggle && onShow) {
+    return (
+      <div className="message-reactions" role="group" aria-label={t("messages.reactions", { count: reactions.totalCount })} data-testid="reactions">
+        {shown.map((item) => (
+          <button
+            key={item.emoji}
+            type="button"
+            className={classes("message-chip", item.viewerReacted && "message-chip-own")}
+            aria-pressed={item.viewerReacted}
+            data-reaction={item.emoji}
+            data-testid="reaction"
+            onClick={() => onToggle(item.emoji)}
+          >
+            {elided(reactionEmoji(item.emoji), 8)} {item.count}
+          </button>
+        ))}
+        {/* Everybody can also be seen by holding a reaction; the keyboard and screen readers have this. */}
+        <button
+          type="button"
+          className={hidden > 0 ? "message-chip" : "message-chip message-chip-who"}
+          aria-label={t("messages.who-reacted")}
+          data-testid="who-reacted"
+          onClick={onShow}
+        >
+          {hidden > 0 ? `+${hidden}` : <Icon name="users" size={14} />}
+        </button>
+      </div>
+    );
+  }
+  const chips = (
+    <>
+      <span className="ui-visually-hidden">{t("messages.reactions", { count: reactions.totalCount })}</span>
+      {shown.map((item) => (
+        <span key={item.emoji} className={classes("message-chip", item.viewerReacted && "message-chip-own")}>
+          {elided(reactionEmoji(item.emoji), 8)} {item.count}
+        </span>
+      ))}
+      {hidden > 0 && <span className="message-chip">+{hidden}</span>}
+    </>
+  );
+  return onShow ? (
+    <button type="button" className="message-reactions" data-testid="reactions" onClick={onShow}>
+      {chips}
+    </button>
+  ) : (
+    <div className="message-reactions" data-testid="reactions">
+      {chips}
+    </div>
+  );
+}

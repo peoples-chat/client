@@ -1,0 +1,277 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Radio settings and pairing: m-radio, d-radio and m-radio-pair. */
+
+.radio-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 16px 0;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+
+.radio-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.radio-card-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+}
+
+.radio-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.radio-card-name {
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-card-status {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.radio-card-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  font-size: 14.5px;
+}
+
+.radio-card-details > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.radio-card-details dt {
+  flex: 1;
+  color: var(--color-text-muted);
+}
+
+.radio-card-details dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.radio-warning,
+.radio-contacts-use {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 14px 16px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--color-radio-soft);
+  color: var(--color-text);
+  font-size: 14.5px;
+}
+
+.radio-warning > svg,
+.radio-contacts-use > svg {
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+.radio-contacts-use + .settings-hint {
+  margin-top: 10px;
+}
+
+.radio-contacts-use p {
+  margin: 0;
+}
+
+.radio-contacts-use-title {
+  font-weight: 700;
+}
+
+.radio-intro {
+  margin: 6px 20px 4px;
+  color: var(--color-text-muted);
+  font-size: 15.5px;
+}
+
+.radio-mesh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 0 20px;
+}
+
+.radio-mesh-name {
+  width: 96px;
+  flex-shrink: 0;
+  font-size: 15px;
+}
+
+.radio-mesh-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+
+.radio-mesh-fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-control-off);
+}
+
+.radio-mesh-fill-main {
+  background: var(--color-radio);
+}
+
+.radio-mesh-count {
+  min-width: 20px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: end;
+}
+
+.radio-heard-mark {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+/* The chat list and a chat on radio (#1032): m-chats-radio, m-chat-radio and d-chats. */
+.chat-pane-secondary-row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.chat-pane-secondary.radio-reach {
+  color: var(--color-radio-text);
+}
+
+.chat-pane-secondary.radio-unreachable {
+  color: var(--color-danger-text);
+}
+
+/* The desktop header's "MeshCore". */
+.radio-pill-small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.radio-notice-place {
+  display: flex;
+  justify-content: center;
+  padding: 8px 12px 6px;
+}
+
+.radio-notice {
+  min-height: var(--size-touch);
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.radio-notice.radio-notice-on {
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+}
+
+.radio-notice > svg {
+  flex-shrink: 0;
+}
+
+/* Radio and privacy. */
+.radio-privacy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 20px 24px;
+}
+
+.radio-privacy-intro {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 15.5px;
+}
+
+.radio-privacy-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.radio-privacy-point {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.radio-privacy-point > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-radio-text);
+}
+
+.radio-privacy-point > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-privacy-point > span > span {
+  color: var(--color-text-muted);
+  font-size: 14.5px;
+}
+
+.person-radio {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--color-radio-text);
+}

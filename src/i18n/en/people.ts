@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// New chat and the people picker. Wording from White Noise (whitenoise-ios: Chats/NewChatFlowView.swift and Recipients/).
+export const people = {
+  archived: "Archived",
+  "choose-conversation": "Choose a conversation to continue, or start a new one.",
+  contacts: "Contacts",
+  conversation: "Conversation",
+  "conversations-with": "Conversations with {name}",
+  dismiss: "Dismiss",
+  // 5.2.5: in place of the list, before anyone is a contact.
+  "find-people": "Find people by name, scan their code, or send them your link.",
+  "empty-hint-paste": "Paste an npub or a name@domain address to start chatting.",
+  "identifier-failed": "Couldn't check that address.",
+  // The sentences of 5.2.7 and 5.2.8, in place of the identifier, relay and key package errors.
+  "not-found": "We couldn't find anyone with that. Check the name or link.",
+  "cant-get-messages": "{name} can't get messages in peoples.chat yet. Ask them to open the app, or invite them.",
+  "lookup-incomplete": "Couldn't finish looking up {name}. Check your connection and try again.",
+  // 5.2.6: what tells two people of one name apart.
+  "in-chats": { one: "In {count} chat with you", other: "In {count} chats with you" },
+  invite: "Invite to peoples.chat",
+  "invite-action": "Invite",
+  "invite-copied": "Invite copied",
+  "invite-message": "Let's chat on peoples.chat — private, secure messaging. Get it and share your profile QR with me.",
+  "invite-share-failed": "Couldn't share the invite",
+  "new-chat": "New chat",
+  "new-group": "New group",
+  "no-results": "No Results for “{query}”",
+  "no-results-hint": "Check the spelling or try a new search.",
+  resolving: "Resolving…",
+  "scan-qr-code": "Scan a QR code",
+  "search-failed": "Search couldn’t be completed.",
+  "search-incomplete": "Some search results may be missing.",
+  "search-prompt": "Name, link or name@domain",
+  searching: "Searching your network…",
+  self: "You can't add yourself to a chat.",
+  "share-link": "Share my invite link",
+  "copy-link": "Copy my invite link",
+  "show-qr-code": "Show my QR code",
+  "start-failed": "Couldn't start chat",
+  "start-new": "Start new conversation",
+  starting: "Starting chat…",
+  verified: "Verified address",
+} as const;

@@ -1,99 +1,173 @@
-//! App shell. It hosts the web view and forwards commands to the Rust core.
-//! No protocol logic belongs here.
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The back end of peoples.chat: a thin, typed layer over `marmot-app`. See docs/architecture.md.
 
-mod bridge;
+pub mod accounts;
+mod bindings;
+#[cfg(test)]
+mod capability_tests;
+pub mod chats;
+mod commands;
+mod connectivity;
+pub mod conversation;
+pub mod desktop;
+pub mod devices;
+pub mod dispatch;
+// The end-to-end tests' bridge: debug builds only (docs/e2e.md). Its own tests run without the feature too.
+#[cfg(any(feature = "e2e", test))]
+#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
+mod e2e;
+pub mod emoji;
+pub mod error;
+mod events;
+pub mod executor;
+pub mod forward;
+pub mod groups;
+pub mod ids;
+pub mod ipc;
+pub mod key_export;
+pub mod link_previews;
+pub mod linking;
+pub mod media;
+pub mod messages;
+pub mod mutations;
+pub mod network;
+pub mod nip46;
+pub mod notify;
+pub mod onboarding;
+pub mod people;
+pub mod plugins;
+pub mod polls;
+pub mod push;
+// The radio fallback (docs/radio.md).
+pub mod radio;
+pub mod runtime;
+pub mod safety;
+pub mod scope;
+pub mod search;
+#[cfg(desktop)]
+mod smoke;
+pub mod stickers;
+pub mod storage;
+pub mod subscriptions;
+pub mod wake;
 
-// The e2e plugins open a WebDriver server inside the app: never in a release build.
-#[cfg(all(feature = "e2e", not(debug_assertions)))]
-compile_error!("the e2e feature is for debug builds only (pnpm e2e builds with --debug)");
+use tauri::Manager;
+use tauri_specta::Event;
 
-/// Stack size of the async runtime's threads. Unoptimized OpenMLS, inside MDK, can outgrow the
-/// default 2 MiB when it creates a group; MDK's own runtime tests use 8 MiB. `RUST_MIN_STACK` in
-/// `.cargo/config.toml` does not help here: it reaches only processes Cargo starts, not an app
-/// that a phone starts.
-const WORKER_STACK: usize = 8 * 1024 * 1024;
+use crate::events::AppFocusChanged;
 
-/// Version of the linked core, shown at the bottom of Settings.
-#[tauri::command]
-fn core_version() -> &'static str {
-    let version = peoples_chat_core::version();
-    log::info!("core_version requested by the interface: {version}");
-    version
-}
-
+/// Builds the app and runs it until its last window closes.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Tauri runs commands and MDK's tasks on this runtime. It lives as long as the process.
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_stack_size(WORKER_STACK)
-        .build()
-        .expect("failed to build the async runtime");
-    tauri::async_runtime::set(Box::leak(Box::new(runtime)).handle().clone());
-
-    // The device unlock before a key export (#86): Android, iOS and macOS. Links that open the
-    // app: web links on phones (#72), the scheme peopleschat:// there and on desktop (#187).
-    let builder = tauri::Builder::default()
+    executor::install();
+    let bindings = bindings::builder();
+    // The computer's plugins first: a second launch hands over to the running app before anything else starts.
+    let builder = desktop::plugins(tauri::Builder::default())
+        .plugin(tauri_plugin_phone::init())
+        .plugin(tauri_plugin_background::init())
+        .plugin(tauri_plugin_share::init())
+        // "Open link". No script of its own: a link opens only through the app's question first.
         .plugin(
-            tauri_plugin_log::Builder::new()
-                .level(log::LevelFilter::Info)
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
                 .build(),
         )
-        .plugin(tauri_plugin_biometric::init())
-        .plugin(tauri_plugin_deep_link::init());
-
-    // Scanning QR codes with the camera, and the system share sheet: iOS and Android only.
-    #[cfg(mobile)]
-    let builder = builder
-        .plugin(tauri_plugin_barcode_scanner::init())
-        .plugin(tauri_plugin_share_sheet::init());
-
-    // Desktop end-to-end tests (pnpm e2e): WebdriverIO drives the app through these.
-    #[cfg(feature = "e2e")]
-    let builder = builder
-        .plugin(tauri_plugin_wdio::init())
-        .plugin(tauri_plugin_wdio_webdriver::init());
-
+        .manage(plugins::share::PickedFiles::default())
+        .manage(media::write::chosen::ChosenFiles::default())
+        .manage(plugins::share::IncomingShares::default())
+        // Before the setup: a link that starts the app can come first.
+        .manage(plugins::phone::OpenedLink::default())
+        // Before the setup too: a tap can start the app.
+        .plugin(tauri_plugin_notify::init())
+        .manage(plugins::notify::LocalNotifications::default())
+        // Where radios are paired: the computer's USB serial ports; none on a phone yet (docs/radio.md).
+        .manage(radio::scope::RadioPortsState::system());
+    // Off until what docs/push.md names is fixed.
+    #[cfg(feature = "push")]
+    let builder = builder.plugin(tauri_plugin_push::init());
     builder
-        .setup(|app| {
-            // Added here rather than in capabilities/, so builds without the plugins never name them.
+        .invoke_handler(dispatch::on_the_runtime(
+            commands::all_commands(),
+            bindings.invoke_handler(),
+        ))
+        .register_asynchronous_uri_scheme_protocol("avatar", people::serve_avatar)
+        .register_asynchronous_uri_scheme_protocol("sticker", stickers::pictures::serve)
+        .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)
+        .setup(move |app| {
+            bindings.mount_events(app);
+            let host = runtime::launch::host(app.handle());
+            #[cfg(desktop)]
+            let host = smoke::start(app.handle()).unwrap_or(host);
             #[cfg(feature = "e2e")]
-            {
-                use tauri::Manager;
-                app.add_capability(include_str!("../e2e-capability.json"))?;
-            }
-            // The core starts with the app, not when the web view first asks for it.
-            bridge::start(app.handle())?;
+            let host = e2e::host().unwrap_or(host);
+            runtime::launch::launch(app.handle(), host);
+            connectivity::launch(app.handle());
+            plugins::lifecycle::launch(app.handle());
+            plugins::phone::launch(app.handle());
+            plugins::notify::launch(app.handle());
+            plugins::share::launch(app.handle());
+            scope::launch(app.handle());
+            accounts::launch(app.handle());
+            people::launch(app.handle());
+            link_previews::launch(app.handle());
+            media::read::policy::launch(app.handle());
+            plugins::background::launch(app.handle());
+            #[cfg(feature = "push")]
+            push::launch(app.handle());
+            #[cfg(not(feature = "push"))]
+            push::leave_out(app.handle());
+            mutations::sweep::launch(app.handle());
+            groups::lifecycle::events::launch(app.handle());
+            devices::events::launch(app.handle());
+            desktop::launch(app.handle());
+            nip46::launch(app.handle());
+            key_export::launch(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            core_version,
-            bridge::core_snapshot,
-            bridge::create_account,
-            bridge::update_profile,
-            bridge::set_profile_photo,
-            bridge::remove_profile_photo,
-            bridge::delete_account,
-            bridge::add_contact,
-            bridge::create_invite,
-            bridge::preview_invite,
-            bridge::save_contact,
-            bridge::remove_contact,
-            bridge::message_contact,
-            bridge::accept_invitation,
-            bridge::send_message,
-            bridge::set_force_radio,
-            bridge::cancel_message,
-            bridge::mark_read,
-            bridge::export_account_key,
-            // Pairing a radio over USB (#24). Phones will pair over Bluetooth (#23).
-            #[cfg(desktop)]
-            bridge::radio_ports,
-            #[cfg(desktop)]
-            bridge::pair_radio,
-            #[cfg(desktop)]
-            bridge::forget_radio
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .on_page_load(|webview, payload| {
+            if let tauri::webview::PageLoadEvent::Started = payload.event() {
+                scope::page_replaced(webview.app_handle());
+            }
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                // The only failure is a window that is closing, which needs no event.
+                let _ = AppFocusChanged { focused: *focused }.emit(window);
+            }
+        })
+        .build(context())
+        .expect("start peoples.chat")
+        .run(|app, event| match event {
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                if runtime::launch::exit_requested(app, code) {
+                    api.prevent_exit();
+                }
+            }
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                runtime::launch::activity_requested(app, activity_id)
+            }
+            tauri::RunEvent::Exit => {
+                key_export::exit(app);
+                runtime::launch::exit(app);
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => desktop::reopen(app),
+            #[cfg(mobile)]
+            tauri::RunEvent::Opened { urls } => {
+                if let Some(url) = urls.into_iter().next_back() {
+                    plugins::phone::opened(app, url.into());
+                }
+            }
+            _ => {}
+        });
+}
+
+/// The app's configuration. With the feature `e2e` the end-to-end tests can point it at their hub.
+fn context() -> tauri::Context<tauri::Wry> {
+    #[cfg_attr(not(feature = "e2e"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "e2e")]
+    e2e::configure(&mut context);
+    context
 }

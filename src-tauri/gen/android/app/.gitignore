@@ -1,6 +1,10 @@
 /src/main/**/generated
 /src/main/jniLibs/**/*.so
 /src/main/assets/tauri.conf.json
+# bundle.resources of tauri.conf.json, copied here by the Tauri CLI.
+/src/main/assets/LICENSE
+/src/main/assets/NOTICE.md
 /tauri.build.gradle.kts
 /proguard-tauri.pro
 /tauri.properties
+/google-services.json

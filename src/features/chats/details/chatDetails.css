@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The details of a chat of two: m-contact, and the details column of d-details. */
+.chat-details {
+  /* What is hidden for the eye, such as a row's spoken value, stays inside where it scrolls. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.chat-details .profile-round:disabled {
+  opacity: 0.5;
+}
+
+/* d-details draws a smaller name in its 280 px column, as its picture. */
+.details[data-beside] .chat-details .profile-name {
+  margin-top: 8px;
+  font-size: var(--text-title-name);
+}
+
+.chat-details-error {
+  margin: 8px var(--gutter-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.chat-details-error .ui-icon {
+  flex-shrink: 0;
+}

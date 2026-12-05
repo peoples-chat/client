@@ -1,0 +1,406 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Linked devices: the list of m-devices, the steps of m-device-link and d-link, in the design's colours. */
+
+.devices {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+}
+
+.device-card {
+  margin: 12px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.device-card > p {
+  overflow-wrap: anywhere;
+}
+
+.device-compromise-items {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: var(--text-meta);
+}
+
+.device-row {
+  min-height: var(--size-row);
+  padding: 6px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.device-row-button {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding: 4px 0;
+  display: flex;
+  text-align: start;
+  color: inherit;
+}
+
+.device-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+
+.device-row-title {
+  font-weight: 500;
+}
+
+.device-muted,
+.device-detail {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.device-progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.device-status-line {
+  display: block;
+  color: var(--color-radio-text);
+  font-weight: 500;
+}
+
+.device-footnote {
+  padding: 4px 20px 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.device-warning {
+  color: var(--color-radio-text);
+}
+
+/* m-devices' "New sign-in … Was this you?" card, in honey */
+.device-sign-in-card {
+  margin: 12px 16px 4px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-radio-soft);
+  color: var(--color-text);
+}
+
+.device-sign-in-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.device-sign-in-card-head > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+.device-sign-in-card-title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.device-sign-in-card-message {
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.device-sign-in-card-client {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.device-sign-in-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Side by side on a phone: "No, it wasn't me" is longer than the board's "No, remove it", so less padding. */
+.device-sign-in-card-actions > .ui-button {
+  flex: 1 1 140px;
+  padding-inline: 12px;
+}
+
+/* m-devices' footer: the one "Link a new device" */
+.device-footer {
+  padding: 12px 24px 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.device-link-section {
+  padding-top: 16px;
+}
+
+.device-link-section > .device-actions,
+.devices .device-actions-row {
+  padding: 4px 20px 8px;
+}
+
+.device-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.device-actions-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.device-error {
+  margin: 8px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The steps of a link */
+.device-flow {
+  padding: 8px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.device-flow .device-footnote,
+.device-flow .device-error {
+  padding-inline: 0;
+  margin-inline: 0;
+}
+
+.device-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.device-status-icon {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+}
+
+.device-status-success {
+  color: var(--color-primary);
+}
+
+.device-status-warning {
+  color: var(--color-radio-text);
+}
+
+.device-status-title {
+  font-size: var(--text-title-dialog);
+  font-weight: 700;
+}
+
+.device-status-message {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.device-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-code {
+  margin: 0;
+  padding: 12px 8px;
+  border-radius: var(--radius-card);
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-items: center;
+  row-gap: 14px;
+  background: var(--color-surface-muted);
+}
+
+.device-code-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.device-code-emoji {
+  font-size: 34px;
+  line-height: 1.1;
+}
+
+.device-code-description {
+  max-width: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.device-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+.device-centered {
+  text-align: center;
+}
+
+.device-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+}
+
+.device-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.device-form > .ui-section-heading {
+  padding-inline: 0;
+}
+
+.device-form > .ui-row {
+  padding-inline: 0;
+}
+
+.device-subheading {
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.device-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.device-saved {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.device-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.device-fact {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.device-fact > dt {
+  color: var(--color-text-muted);
+}
+
+.device-fact > dd {
+  margin: 0;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* The chat list's banner */
+.device-banner {
+  margin: 6px 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--color-surface-muted);
+  font-size: var(--text-meta);
+}
+
+.device-banner > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+.device-banner-warning {
+  background: var(--color-radio-soft);
+}
+
+.device-banner-warning > .ui-icon {
+  color: var(--color-radio-text);
+}
+
+.device-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.device-banner-title {
+  font-size: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* Imported history */
+.imported-divider {
+  margin: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  text-align: center;
+}
+
+.imported-divider::before,
+.imported-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.imported-divider-text {
+  max-width: 75%;
+  overflow-wrap: anywhere;
+}
+
+.receiving-history {
+  padding: 6px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}

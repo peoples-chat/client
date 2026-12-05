@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/SignUpDraftStore.swift
+import { displayName } from "./sanitize";
+import type { IdentityAccount, ProfileMetadata, ProfilePhoto } from "./service";
+
+const stages = ["editing", "creating", "setup", "uploading", "publishing", "completed", "resetting"] as const;
+export type SignUpStage = (typeof stages)[number];
+
+/** A submission that did not finish. Never a key, and never what MDK keeps itself. */
+export interface SignUpDraft {
+  version: 1;
+  id: string;
+  revision: number;
+  displayName: string;
+  // A draft of an earlier version can have `about` too; the form has no About any more, and it is not read.
+  photo: ProfilePhoto | null;
+  uploadedPhotoUrl: string | null;
+  accountRef: string | null;
+  accountIdHex: string | null;
+  /** The accounts there were before this one was created. */
+  baselineAccountIds: string[] | null;
+  stage: SignUpStage;
+}
+
+export function newDraft(): SignUpDraft {
+  return {
+    version: 1,
+    id: crypto.randomUUID(),
+    revision: 0,
+    displayName: "",
+    photo: null,
+    uploadedPhotoUrl: null,
+    accountRef: null,
+    accountIdHex: null,
+    baselineAccountIds: null,
+    stage: "editing",
+  };
+}
+
+/** Whether it was submitted. A form that was only filled in is not kept. */
+export function requiresRecovery(draft: SignUpDraft): boolean {
+  return draft.stage !== "editing" || draft.baselineAccountIds !== null || draft.accountIdHex !== null;
+}
+
+/** The identity's first profile. A photo needs the account to upload, so it follows in a later one. */
+export function initialProfile(draft: SignUpDraft): ProfileMetadata | null {
+  const name = displayName(draft.displayName);
+  if (name === null) return null;
+  return { name, displayName: name, about: null, picture: null, banner: null, nip05: null, lud16: null };
+}
+
+export function matchesPublishedProfile(draft: SignUpDraft, profile: ProfileMetadata): boolean {
+  const name = displayName(draft.displayName);
+  return (
+    profile.name === name &&
+    profile.displayName === name &&
+    profile.picture === draft.uploadedPhotoUrl
+  );
+}
+
+export type DraftFailure = "unreadable" | "accountUnavailable" | "ambiguousAccount" | "writeFailed";
+
+export class SignUpDraftError extends Error {
+  constructor(readonly reason: DraftFailure) {
+    super(reason);
+  }
+}
+
+/** The account this draft created, among those on the device. */
+export function recoveredAccount(draft: SignUpDraft, accounts: IdentityAccount[]): IdentityAccount | null {
+  const signedIn = accounts.filter((account) => !account.signedOut);
+  if (draft.accountIdHex !== null) {
+    const account = signedIn.find(({ accountIdHex }) => accountIdHex === draft.accountIdHex);
+    if (account) return account;
+    if (draft.stage === "resetting") return null;
+    throw new SignUpDraftError("accountUnavailable");
+  }
+  const before = draft.baselineAccountIds;
+  if (!before || signedIn.every(({ accountIdHex }) => before.includes(accountIdHex))) return null;
+  // It can have been imported after creation failed. A new account, even the only one, is not proof that it is ours.
+  throw new SignUpDraftError("ambiguousAccount");
+}
+
+export const draftKey = "onboarding.signUpDraft";
+export const maxDraftLength = 16 * 1024 * 1024;
+
+const isText = (value: unknown) => typeof value === "string";
+const isTextOrNull = (value: unknown) => value === null || isText(value);
+
+function isPhotoOrNull(value: unknown): boolean {
+  if (value === null) return true;
+  if (typeof value !== "object") return false;
+  const photo = value as Partial<ProfilePhoto>;
+  return isText(photo.data) && isText(photo.mediaType) && isText(photo.dim);
+}
+
+function isDraft(value: unknown): value is SignUpDraft {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Partial<SignUpDraft>;
+  const before = draft.baselineAccountIds;
+  return (
+    draft.version === 1 &&
+    isText(draft.id) &&
+    Number.isInteger(draft.revision) &&
+    isText(draft.displayName) &&
+    isPhotoOrNull(draft.photo) &&
+    isTextOrNull(draft.uploadedPhotoUrl) &&
+    isTextOrNull(draft.accountRef) &&
+    isTextOrNull(draft.accountIdHex) &&
+    (before === null || (Array.isArray(before) && before.every(isText))) &&
+    (stages as readonly unknown[]).includes(draft.stage)
+  );
+}
+
+export interface SignUpDraftStore {
+  /** Throws when there is one that cannot be read; it stays. */
+  load(): SignUpDraft | null;
+  /** Throws when it could not be written. An older revision, or one of a cleared draft, is ignored. */
+  save(draft: SignUpDraft): void;
+  clear(id: string): void;
+  discardUnrestorable(): void;
+}
+
+/** One draft, in the device's storage. Unlike the session's, a refused write must be known: an account follows it. */
+export function createSignUpDraftStore(
+  storage: () => Pick<Storage, "getItem" | "setItem" | "removeItem"> = () => localStorage,
+): SignUpDraftStore {
+  let lastRevision = -1;
+  let currentId: string | null = null;
+  const closed = new Set<string>();
+
+  const clear = (id: string) => {
+    if (currentId !== null && currentId !== id) return;
+    storage().removeItem(draftKey);
+    closed.add(id);
+    currentId = null;
+    lastRevision = -1;
+  };
+
+  return {
+    load() {
+      let draft: unknown;
+      try {
+        const text = storage().getItem(draftKey);
+        if (text === null) return null;
+        if (text.length > maxDraftLength) throw new Error("too large");
+        draft = JSON.parse(text);
+      } catch {
+        throw new SignUpDraftError("unreadable");
+      }
+      if (!isDraft(draft)) throw new SignUpDraftError("unreadable");
+      currentId = draft.id;
+      lastRevision = Math.max(lastRevision, draft.revision);
+      if (requiresRecovery(draft)) return draft;
+      clear(draft.id);
+      return null;
+    },
+    save(draft) {
+      if (!requiresRecovery(draft) || closed.has(draft.id)) return;
+      if (currentId === draft.id && draft.revision <= lastRevision) return;
+      try {
+        const text = JSON.stringify(draft);
+        if (text.length > maxDraftLength) throw new Error("too large");
+        storage().setItem(draftKey, text);
+      } catch {
+        throw new SignUpDraftError("writeFailed");
+      }
+      currentId = draft.id;
+      lastRevision = draft.revision;
+    },
+    clear,
+    discardUnrestorable: () => clear(currentId ?? crypto.randomUUID()),
+  };
+}

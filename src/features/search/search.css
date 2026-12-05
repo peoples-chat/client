@@ -1,0 +1,334 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Search in a conversation, search of all messages (m-search) and the shared media library (m-media). */
+
+/* The matched words of the current match, in its bubble: a honey fill takes on-radio (INVENTORY 2.1). */
+::highlight(search-match) {
+  background-color: var(--color-radio);
+  color: var(--color-on-radio);
+}
+
+.search-mark {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+/* ---- In a conversation ---- */
+
+.conversation-search-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px 6px var(--gutter-row);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.conversation-search-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.conversation-search-status {
+  flex-shrink: 0;
+  margin: 0 4px 0 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.conversation-search-status:empty {
+  display: none;
+}
+
+/* The set of icons has a chevron down only. */
+.conversation-search-up {
+  display: contents;
+}
+
+.conversation-search-up svg {
+  rotate: 180deg;
+}
+
+/* ---- All messages, under the chats in the chat list (m-search) ---- */
+
+.global-search-heading {
+  margin: 0;
+  padding: 16px 20px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+.global-search-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.global-search-row {
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 20px;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.global-search-row:hover,
+.global-search-row[aria-selected="true"] {
+  background: var(--color-surface-muted);
+}
+
+.global-search-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.global-search-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.global-search-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.global-search-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.global-search-time {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+}
+
+.global-search-snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.global-search-state {
+  padding: 24px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.global-search-note,
+.shared-media-note {
+  margin: 0;
+  padding: 8px 20px 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+/* ---- Shared media ---- */
+
+.shared-media {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+
+/* Under the details' header, which m-media divides from what scrolls. */
+.shared-media-segments {
+  flex-shrink: 0;
+  padding: 10px 16px 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.shared-media-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.shared-media-month {
+  margin: 0;
+  padding: 16px 20px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+.shared-media-grid {
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+@media (min-width: 900px) {
+  .shared-media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+}
+
+.shared-media-tile {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-media-placeholder);
+  color: var(--color-text-muted);
+}
+
+button.shared-media-tile {
+  cursor: pointer;
+}
+
+.shared-media-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shared-media-play {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 55%);
+  color: #fff;
+}
+
+.shared-media-rows {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+}
+
+.shared-media-link {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 8px;
+}
+
+.shared-media-row {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-row);
+  padding: 8px 20px;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.shared-media-row:hover {
+  background: var(--color-surface-muted);
+}
+
+.shared-media-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.shared-media-row-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.shared-media-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shared-media-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-media-url {
+  overflow-wrap: anywhere;
+}
+
+.shared-media-link .shared-media-row-title {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.shared-media-idn {
+  display: inline-flex;
+  margin-inline-start: 4px;
+  vertical-align: middle;
+  color: var(--color-radio-text);
+}
+
+.shared-media-row-subtitle {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-media-state {
+  padding: 32px var(--gutter-row);
+}
+
+.shared-media-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+}

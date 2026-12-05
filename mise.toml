@@ -1,0 +1,78 @@
+# The tools and tasks of https://mise.jdx.dev: `mise install`, then `mise tasks`. docs/development.md explains them.
+# Optional: everything works without mise, and agents and CI use npm directly.
+
+# The versions the repository already uses; src/mise.test.ts compares them.
+# node: .node-version, which CI reads. java: docs/release/README.md, for Android.
+[tools]
+node = "24.22.3"
+java = "temurin-17"
+
+# mise leaves these alone, also when your own global mise configuration has them: a Rust of mise sets RUSTUP_TOOLCHAIN,
+# which would win over rust-toolchain.toml. rustup installs that toolchain, and scripts/setup.sh the one Odin MDK accepts.
+[settings]
+disable_tools = ["rust", "odin"]
+
+# A task calls the package.json script of its name, the only definition. What follows the name on the command line goes
+# after the last `--`, so it reaches the script and not npm.
+# raw: the program gets the terminal itself, for Vite's keys and for questions.
+
+[tasks.packages]
+description = "Install the packages of package-lock.json when they changed"
+hide = true
+run = "npm install"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+
+[tasks.setup]
+description = "Install the packages, and the Odin compiler into .tools/"
+depends = ["packages"]
+run = "node scripts/with-tools.ts scripts/setup.sh"
+
+[tasks.dev]
+description = "Run the front end in a browser, with the fake back end"
+depends = ["packages"]
+raw = true
+run = "npm run dev --"
+
+[tasks."dev:desktop"]
+description = "Run the app on this computer"
+depends = ["setup"]
+raw = true
+run = "npm run dev:desktop --"
+
+[tasks."dev:ios"]
+description = "Run the app in an iOS simulator"
+depends = ["setup"]
+raw = true
+run = "npm run dev:ios --"
+
+[tasks."dev:android"]
+description = "Run the app on a connected Android phone or in an emulator"
+depends = ["setup"]
+raw = true
+run = "npm run dev:android --"
+
+[tasks.build]
+description = "Check the types and build the front end into dist/"
+depends = ["packages"]
+run = "npm run build --"
+
+[tasks.verify]
+description = "Check everything, as agents and CI do"
+depends = ["packages"]
+run = "npm run verify --"
+
+[tasks."verify:quick"]
+description = "Check everything but the browser tests and the production build"
+depends = ["packages"]
+run = "npm run verify:quick --"
+
+[tasks.test]
+description = "Run the front-end tests"
+depends = ["packages"]
+run = "npm run test --"
+
+[tasks.icons]
+description = "Make the launcher icons from design/assets/"
+depends = ["packages"]
+run = "npm run icons --"

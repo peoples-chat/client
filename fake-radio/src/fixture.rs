@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Adapted from the earlier peoples.chat client (origin/main): fake-radio/src/fixture.rs. White Noise has no radio.
 //! Fixtures: the frames that passed between an app and a radio, as a text file.
 //!
 //! One frame per line, in the order they passed: who sent it, `app` or `radio`, then the

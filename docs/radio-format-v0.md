@@ -3,6 +3,12 @@
 The app's compact format for a chat message in one radio packet (#38). It is a proof-of-concept design: the spec
 requires an independent security review before public release.
 
+This document comes from the earlier peoples.chat client (`origin/main`: `docs/radio-format-v0.md`), which Brian allowed
+to bring over (2026-12-03). The format, its rules and its test vectors are unchanged. Issue numbers such as #38 are the
+earlier client's (`peoples-chat/client`); this app's tasks are named after the design audit's plan (P12 to P20) in
+[radio.md](radio.md). Only [In the app](#in-the-app) is new: it says where the format lives here. MDK v0.19.0 still gives
+a text the id below (the spike of #1025, [radio.md](radio.md)).
+
 **In short:**
 
 - **The packet:** an 8-byte header, the text encrypted with ChaCha20-Poly1305 under the sender's radio key for the
@@ -17,7 +23,7 @@ requires an independent security review before public release.
 
 - **The path is a MeshCore text message**, until #36 measures the options. Text-encoded data in a plain message is the
   one option that works with meshcore-rs 0.2.0 today, and the firmware encrypts and confirms it
-  ([radio.md](radio.md#meshcore-facts-that-shape-the-poc)). Another path changes only the carrier and the budget.
+  ([radio.md](radio.md#meshcore-rs)). Another path changes only the carrier and the budget.
 - **Direct chats only:** a chat with exactly two members.
 - **Keys are in the chat's state:** one per member, chat and mesh.
 
@@ -275,79 +281,33 @@ with the same key bytes, to test the hint and the counter's low bits.
 | 70000 | 4464 | 70000, the highest itself: a replay |
 | 70000 | 4000 | 69536, below the window: dropped |
 
-## In the core
+## In the app
 
-`core/src/radio/format.rs` implements the format as pure functions (#39):
+`src-tauri/src/radio/` (this app's #1027, P14). The store and the inbox are described in [radio.md](radio.md#packets-the-radio-store-and-the-inbox-1027);
+what sends and receives through them comes in P15 to P17.
 
-- `seal_text`, `open_text`, `Header::parse`, `full_counter`;
-- `to_text_message` and `from_text_message`, the base64 carrier;
-- `message_id`, the id rebuild.
+- **`format.rs`** implements the format as pure functions: `seal_text`, `open_text`, `Header::parse`, `full_counter`;
+  `to_text_message` and `from_text_message`, the base64 carrier; `message_id`, the id rebuild; `fits` and
+  `MAX_RADIO_TEXT_BYTES`, the budget. Its unit tests check it against the vectors above, against changed and reflected
+  packets, against the counter table, and against 20,000 random inputs in CI.
+- **`keys.rs`**: a radio key is 32 random bytes from the system, wiped when dropped.
+- **`inbox.rs`**: `RadioInbox` applies the receiving rules above to every packet, and `receive_text_message` takes a
+  MeshCore text message through it into the radio store.
+- **`store.rs`**: `RadioStore`, the keys with their counters, the contacts' keys and the messages, sealed in the
+  account's folder.
 
-Its unit tests check it against the vectors above, against changed and reflected packets, and against 20,000 random
-inputs in CI.
-
-**Receiving.** `RadioInbox` in `core/src/radio/inbox.rs` applies the rules above to every incoming packet (#42):
-
-- It takes each direct chat's keys from the contact's records, for the mesh of the radio in use.
-- It finds the chat by the sending radio, or by trying each chat's keys.
-- It opens the packet and checks its counter against a 64-wide replay window per key.
-- It refuses a message whose id the chat has already.
-
-Only an authentic packet counts against the window, so a forgery can't use up a counter. The windows live in memory; after a
-restart, a replayed packet is caught by its message id, because received radio messages are stored with it (#40). A
-refusal returns nothing to show and nothing to send.
-
-**On the radio** (#40, `core/src/app/radio.rs`). The core uses the radio the user paired (#24); the tests hand it mock
-radios. When `send_message` chooses radio (#45), or the switch that forces radio is on, it sends like this:
-
-1. MDK takes the message and keeps it until a relay can be reached. MDK's id is the id above.
-2. The core rebuilds that id from the account key, the time and the text. If it differs, as for a text with mentions,
-   the message waits for the internet.
-3. It looks at the chat's membership, and makes and writes a new record if it changed. While the chat waits for a
-   relay to confirm a change, its members can't be read and the key stays. A key the chat's state hasn't had seals
-   nothing.
-4. It stores the next counter for the key, then seals the packet and hands it to the radio, addressed to the contact's
-   MeshCore radio from their record (#34).
-
-Every packet the radio receives goes through the inbox. Before giving up on one, the core reads the contacts' records
-from the chats' state once more and tries again.
-
-`core/src/radio_store.rs` keeps, in `radio.json`:
-
-- **this phone's record** for each chat and mesh, with its key's next counter, written and synced before the packet
-  goes out. A damaged file loses keys and counters together: the app then makes new keys.
-- **the contacts' records and keys.** The file holds keys in the clear. On Unix systems, macOS, iOS and Android
-  included, only its owner can read it.
-- **every message that went or came by radio,** with its id and chat. A received one is shown from there until its
-  relay copy arrives, and is marked as radio after that too. Its text is kept only until then (below).
-- **the contacts' radios,** and the switch.
-
-**Message text outside MDK** (#127). MDK keeps messages in its encrypted databases. The core keeps text of its own in two
-cases only: a received radio message until MDK has it, and a message waiting for a path (`outbox.json`).
-
-- **Encrypted** with ChaCha20-Poly1305 under a random key per account (`core/src/vault.rs`), kept where the account key
-  is: the platform's key store, or a file in development builds on computers (#115). Deleting the account removes it.
-- **Owner only:** both files are created readable by their owner only.
-- **Dropped once MDK has the message,** in any state, also deleted or withdrawn. The id, chat and confirmation codes
-  stay, for replay checks and confirmations. A sent message's text is never kept: MDK has it from the start.
-- **Deletions** (#122) of a message MDK has find no copy left.
-- **Disappearing messages** (#124): a received radio message whose relay copy hasn't come is out of MDK's reach. The
-  core takes the chat's timer as it is on receipt, and drops the text and the message from the chat when the time,
-  counted from the sender's clock, is up. One whose time is up on arrival is never stored with its text.
-- Plain text that an earlier version left in these files is encrypted or dropped at the next start.
-
-Two cores with mock radios exchange text this way with the relay blocked (`core/tests/radio_chat.rs`).
-
-**Fuzzing.** `core/fuzz` holds a cargo-fuzz target. It feeds arbitrary input to the decoder, as raw packets and as text
-messages, and checks two things: nothing panics, and a packet that opens seals back to the same bytes. It needs cargo-fuzz and a
-nightly toolchain:
+**Fuzzing.** `src-tauri/fuzz` holds a cargo-fuzz target. It feeds arbitrary input to the decoder, as raw packets and as
+text messages, and checks two things: nothing panics, and a packet that opens seals back to the same bytes. Its body is
+`radio::format::fuzz::check`, which the app's tests also run on every seed and on 20,000 random inputs. It needs
+cargo-fuzz and a nightly toolchain, and Odin for MDK's build:
 
 ```sh
 cargo install cargo-fuzz
-cd core && cargo +nightly fuzz run radio_packet --sanitizer none fuzz/corpus/radio_packet fuzz/seeds/radio_packet
+cd src-tauri && node ../scripts/with-tools.ts cargo +nightly fuzz run radio_packet --sanitizer none \
+  fuzz/corpus/radio_packet fuzz/seeds/radio_packet
 ```
 
-The seeds are the vectors above, so mutations start from packets that open. `--sanitizer none`: the core is safe Rust,
+The seeds are the vectors above, so mutations start from packets that open. `--sanitizer none`: the app is safe Rust,
 so the fuzzer looks for panics, and a sanitizer would only slow it down and reach into MDK's C and Odin code.
 
 ## Not in v0

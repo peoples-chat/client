@@ -1,0 +1,291 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Blocking, reports and notices: rows and texts of the design's lists (m-privacy), cards in its colours. */
+
+.safety-footer {
+  padding: 6px 20px 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.safety-error {
+  margin: 8px 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--color-surface-muted);
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+}
+
+.safety-error > p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.safety-error-text {
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The list of blocked people */
+.blocked-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked-row {
+  min-height: 64px;
+  padding: 4px 20px 4px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.blocked-person {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding: 6px 8px;
+  border-radius: var(--radius-row);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: start;
+  color: inherit;
+}
+
+.blocked-person:hover {
+  background: var(--color-surface-muted);
+}
+
+.blocked-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.blocked-name {
+  overflow: hidden;
+  font-size: var(--text-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.blocked-key {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.blocked-empty,
+.reports-note {
+  padding: 16px 20px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+/* The question before blocking */
+.safety-dialog {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Reporting a message */
+.report-form {
+  padding-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-form > .ui-field,
+.report-form > .safety-error-text,
+.report-form > .ui-button {
+  margin: 0 20px;
+}
+
+/* A standard button is as wide as its box: without its margins. */
+.report-form > .ui-button,
+.reports > .ui-button {
+  width: auto;
+}
+
+.report-form > .safety-footer {
+  padding-top: 0;
+  padding-bottom: 4px;
+}
+
+/* A group's reports */
+.reports {
+  padding-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reports > .ui-button {
+  margin: 0 20px;
+}
+
+.report-list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.report-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--color-surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.report-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.report-reason {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.report-reason > .ui-icon {
+  color: var(--color-danger-text);
+}
+
+.report-time,
+.report-by,
+.report-sender {
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.report-sender {
+  font-weight: 600;
+}
+
+.report-message {
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--color-bg);
+}
+
+.report-text {
+  white-space: pre-wrap;
+}
+
+.report-unavailable {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.reports-progress {
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+/* History may be incomplete */
+.history-notices {
+  padding: 4px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-notice {
+  padding: 12px 8px 12px 14px;
+  border-radius: var(--radius-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--color-radio-soft);
+  font-size: var(--text-subtitle);
+}
+
+.history-notice > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-radio-text);
+}
+
+.history-notice-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-text);
+}
+
+.history-notice-title {
+  font-weight: 700;
+}
+
+.history-notice > .ui-button {
+  flex-shrink: 0;
+  margin-top: -6px;
+}
+
+/* In the composer's place of a chat with a blocked person, as the answer to an invitation. */
+.blocked-conversation {
+  flex-shrink: 0;
+  padding: 10px 16px calc(12px + max(8px, env(safe-area-inset-bottom)));
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.blocked-conversation p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.blocked-conversation p .ui-icon {
+  flex-shrink: 0;
+}
+
+.blocked-conversation-buttons {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  gap: 8px;
+}
+
+.blocked-conversation-buttons .ui-button {
+  flex: 1;
+}

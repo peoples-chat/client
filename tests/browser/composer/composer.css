@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Stand-ins for the bubbles, beside those in ../timeline/timeline.css. */
+.bubble-quote {
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--color-primary-quote);
+  font-size: var(--text-chip);
+}
+
+.bubble-own button {
+  color: var(--color-on-primary-soft);
+}
+
+.bubble .bubble-reply {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--color-link);
+  font-size: var(--text-label);
+}

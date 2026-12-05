@@ -1,0 +1,204 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The setup check, which the design does not draw: with the form and the cards of m-profile-create and m-welcome-back. */
+
+/* Welcome back: other ways to bring the key than typing it. */
+.sign-in-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sign-in-intro {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.setup-bar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.setup-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setup-header h1 {
+  font-size: var(--text-hero);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Focused only to be read out from here. */
+.setup-header h1:focus,
+.onboarding-header h1:focus {
+  outline: none;
+}
+
+.setup-header p {
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.setup-header p.setup-failure {
+  color: var(--color-danger-text);
+}
+
+.setup-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  list-style: none;
+  background: var(--color-surface-raised);
+}
+
+.setup-list > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.setup-row {
+  min-height: 64px;
+  padding: 10px 16px;
+}
+
+.setup-row-title {
+  font-weight: 600;
+}
+
+.setup-mark {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-link);
+}
+
+.setup-mark-pending,
+.setup-mark-checking,
+.setup-mark-skipped {
+  border: 2px solid var(--color-control-off);
+}
+
+.setup-mark-passed {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.setup-mark-optionalReview,
+.setup-mark-acknowledgment {
+  background: var(--color-radio-soft);
+  color: var(--color-radio-text);
+}
+
+.setup-mark-requiredFix {
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+
+.setup-mark-sign {
+  font-weight: 700;
+}
+
+.setup-mark-dash {
+  width: 12px;
+  height: 2px;
+  background: var(--color-control-off);
+}
+
+.setup-callout {
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--color-surface-raised);
+  font-size: var(--text-secondary);
+}
+
+.setup-callout > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-callout > .ui-icon,
+.setup-callout > .ui-spinner {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.setup-callout h2 {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.setup-callout p {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.setup-callout hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.setup-callout-failed h2,
+.setup-callout-failed > .ui-icon {
+  color: var(--color-danger-text);
+}
+
+.setup-address {
+  display: block;
+  color: var(--color-text);
+}
+
+.setup-relays {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-relays h2,
+.setup-profile dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.setup-relay {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.setup-profile {
+  margin: 0;
+}
+
+.setup-profile dd {
+  margin: 2px 0 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.setup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

@@ -1,0 +1,426 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Main.dc.html and m-profile-create.dc.html. On a desktop, which they do not draw, in the middle, as d-link.dc.html does. */
+.onboarding {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.onboarding-header {
+  flex-shrink: 0;
+  min-height: calc(60px + var(--safe-top));
+  padding: calc(8px + var(--safe-top)) 8px 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onboarding-header h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-brand {
+  flex: 1 0 auto;
+  padding: calc(24px + var(--safe-top)) 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.welcome-brand h1 {
+  margin-top: 18px;
+  /* One word that cannot wrap: it grows with the system's text size only until it fills the width (#947). */
+  font-size: min(var(--text-welcome), 12vw);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.welcome-tagline {
+  max-width: 300px;
+  color: var(--color-text-muted);
+  font-size: 1.125rem;
+  text-wrap: balance;
+}
+
+.welcome-actions {
+  flex-shrink: 0;
+  padding: 0 var(--gutter-form) calc(24px + max(20px, env(safe-area-inset-bottom)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.welcome-terms {
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+
+.welcome-terms h2 {
+  font-size: var(--text-title-name);
+  font-weight: 700;
+}
+
+.welcome-terms p,
+.welcome-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+  text-align: center;
+}
+
+.welcome-note {
+  margin-top: 6px;
+}
+
+/* The profiles the start signed out because their key is not here. */
+.welcome-key-missing {
+  margin: 0 0 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--text-chip);
+  text-align: center;
+}
+
+.onboarding-panel,
+.profile-form {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.onboarding-state {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+}
+
+.onboarding-state .ui-state {
+  margin: 0;
+}
+
+.onboarding-state h2 {
+  text-wrap: balance;
+}
+
+.profile-fields {
+  flex: 1;
+  min-height: 0;
+  padding: 16px var(--gutter-form);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.profile-fields > * {
+  flex-shrink: 0;
+}
+
+.profile-fields .ui-card + .ui-card {
+  margin-top: -10px;
+}
+
+.profile-footer {
+  flex-shrink: 0;
+  padding: 12px var(--gutter-form) calc(12px + max(28px, env(safe-area-inset-bottom)));
+}
+
+.profile-photo {
+  position: relative;
+  align-self: center;
+  width: 96px;
+  height: 96px;
+}
+
+.profile-photo-opening {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.profile-photo-button {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+}
+
+.profile-photo-button .ui-icon-button {
+  border: 3px solid var(--color-bg);
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.profile-photo-button .ui-icon-button:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-disabled);
+}
+
+.profile-photo-button .ui-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.link-button {
+  position: relative;
+  margin-top: 4px;
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* A target of 44 px around one line of text. */
+.link-button::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+
+.privacy-details {
+  padding: 4px var(--gutter-form) 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.privacy-details .muted {
+  color: var(--color-text-muted);
+}
+
+.crop {
+  padding: 8px 22px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.crop-canvas {
+  position: relative;
+  max-width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-call-bg);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-canvas img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* What is outside is dimmed, not cut away, so one sees what is left out. */
+.crop-circle {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 80%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 300px rgb(0 0 0 / 50%);
+  pointer-events: none;
+}
+
+.crop-hint {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+.crop-zoom {
+  width: 100%;
+  max-width: 300px;
+  height: var(--size-touch);
+  margin: -10px 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The system draws the track of a dark accent white, also on a dark surface. */
+.crop-zoom::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--color-control-off);
+}
+
+.crop-zoom::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border: 2px solid var(--color-surface-raised);
+  border-radius: 50%;
+  appearance: none;
+  background: var(--color-primary);
+}
+
+@media (min-width: 900px) {
+  .welcome {
+    justify-content: safe center;
+  }
+
+  .welcome-brand {
+    flex: 0 0 auto;
+    padding-bottom: 36px;
+  }
+
+  .welcome-actions {
+    align-self: center;
+    width: min(400px, 100%);
+    padding-bottom: 24px;
+  }
+
+  .onboarding-form {
+    padding: 24px;
+    align-items: center;
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+
+  .onboarding-panel {
+    flex: 0 1 auto;
+    width: min(520px, 100%);
+    min-height: min(560px, 100%);
+    max-height: 100%;
+    border: 1px solid var(--color-border);
+    border-radius: 32px;
+    overflow: hidden;
+    background: var(--color-surface-raised);
+  }
+
+  .onboarding-header {
+    padding: 14px 16px 6px;
+  }
+
+  .profile-fields {
+    padding-inline: 44px;
+  }
+
+  .profile-footer {
+    padding: 12px 44px 32px;
+  }
+
+  .profile-photo-button .ui-icon-button {
+    border-color: var(--color-surface-raised);
+  }
+}
+
+/* Welcome back, the chooser (m-welcome-back.dc.html): one card per way in. */
+.ways-in {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px var(--gutter-form) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ways-in-intro {
+  margin: 0 0 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.way-in {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.way-in:hover {
+  background: var(--color-surface-muted);
+}
+
+.way-in:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.way-in-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: var(--radius-row);
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.way-in-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.way-in-title {
+  font-size: calc(1.03125 * var(--rem));
+  font-weight: 600;
+}
+
+.way-in-subtitle {
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+}
+
+.way-in-chevron {
+  flex-shrink: 0;
+  display: flex;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 900px) {
+  .ways-in {
+    padding: 8px 44px 32px;
+  }
+}

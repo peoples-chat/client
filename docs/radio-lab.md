@@ -1,77 +1,114 @@
-# The radio lab harness
+# The radio lab run
 
-`pnpm verify:radio` (#133) runs the hardware checks against the radios in the lab. It is separate from
-`pnpm verify`, which needs no hardware.
+`npm run verify:radio` (#1033) runs the app's radio path against the real radios in the lab. It is separate from
+`npm run verify`, which needs no hardware and never runs it. Carried over from the earlier client (`origin/main`:
+`core/examples/verify_radio/`, `docs/radio-lab.md`), which Brian allowed (2026-12-03). The code is in
+`src-tauri/examples/verify_radio/`. See [radio.md](radio.md) for the radio path itself.
 
 ```sh
-pnpm verify:radio              # checks every radio, then tests them on the air
-pnpm verify:radio --dry-run    # lists the radios it found and their firmware; sends nothing
-pnpm verify:radio --usb-only   # leaves the radios on Bluetooth alone
-pnpm verify:radio --path-spike --offline   # measures the MeshCore paths from R1 to R2 (#140)
-pnpm verify:radio --adverts 75             # listens for the radios' own adverts for 75 minutes (#140)
+npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
+npm run verify:radio -- --dry-run  # lists the radios it found and their firmware; sends nothing
+npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (below)
+npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves (#1042)
 ```
 
-`npm run verify:radio` runs the same script. The code is in `core/examples/verify_radio/`.
+It runs on macOS and Linux. It exits with 0 when all passed, 1 when something failed, 2 for a wrong argument and 130
+when interrupted.
 
 ## What a run does
 
 1. **Reads the lab file**, `~/factory/radios.toml`. Without it, the run stops before touching anything.
 2. **Takes the lab lock**, `~/factory/locks/radio-lab`, and holds it until the end.
-3. **Finds each USB radio** by its USB serial number. Port names such as `/dev/cu.usbmodem1101` change, and are
-   never used to tell radios apart.
+3. **Finds each USB radio** by its USB serial number. Port names such as `/dev/cu.usbmodem101` change, and are never used
+   to tell radios apart.
 4. **Checks each radio** before anything else happens: its firmware version and public key against its entry, its
    frequency, bandwidth, spreading factor and coding rate against `[lab]`, and its transmit power against
-   `max_tx_power_dbm`. All radios are checked, every difference is reported, and then the run fails.
-5. **Checks that each radio still responds**, by asking for its contacts. A dry run skips this and step 6.
-6. **Sets each radio's clock** to the computer's time (`set_time`, command 6), and prints what it read before and
-   after. This happens once every radio has passed the checks, and before anything goes on the air. A radio ignores an
-   advert that isn't stamped later than the last one it took from that contact, so one whose clock is behind goes
-   unheard. The clock isn't a protected setting; the MeshCore app sets it on every connect. A radio doesn't move its
-   clock back: one that is ahead keeps its time, and the run says so and goes on.
-7. **Runs the Bluetooth test** for each radio with a `ble_name` and no `usb_serial`, through the
-   [bridge](#the-bluetooth-bridge). A dry run connects and checks the radio, and stops there. Without a running bridge
-   the radio is skipped, the run says `SKIPPED`, and it can still pass. A Bluetooth radio's clock isn't set. With
-   `--usb-only`, a radio without a `usb_serial` is listed as not checked.
+   `max_tx_power_dbm`. All radios are checked, every difference is reported, and then the run fails. Until then only
+   reading commands go to a radio: the greeting (1), the description (22) and the contacts (4).
+5. **Checks that each radio still responds**, by asking for its contacts. A dry run stops before this step.
+6. **Sets each radio's clock** to the computer's time (command 6), and prints what it read before and after. This happens
+   once every radio has passed the checks, and before anything goes on the air. A radio ignores an advert that isn't
+   stamped later than the last one it took from that contact, so one whose clock is behind goes unheard. The clock isn't
+   a protected setting; the MeshCore app sets it on every connect. A radio doesn't move its clock back: one that is ahead
+   keeps its time, and the run says so and goes on.
+7. **Lists a radio without a `usb_serial`** (R3, on Bluetooth) as not checked, and leaves it alone. Bluetooth comes with
+   P21.
 
-A run that isn't dry then goes on to the [over-the-air tests](#the-over-the-air-tests) between the first two USB radios.
-A failed Bluetooth test ends the run before them.
-
-It exits with 0 when all passed, 1 when something failed, 2 for a wrong argument and 130 when interrupted.
+A run that isn't dry then goes on to the over-the-air tests between the first two USB radios in the file.
 
 ## The over-the-air tests
 
-After the checks, the first two USB radios in the file are tested on the air (#134, `messages.rs`). Two apps, each with
-its own core and an empty data folder, become contacts through a relay inside the harness. Each core pairs its radio
-over USB as the app does, and writes its radio record, with its radio key (#128), into the chat's state, which the
-relay carries. The relay is then shut, so only the radios can carry what follows.
+`messages.rs`. Two apps, each with its own MDK runtime, account and radio path, wired as the app wires them
+(`src-tauri/src/radio/scope.rs`), start a direct chat through a relay inside the harness. Each path pairs its radio over
+USB as the app does (`pair_radio`), through ports that open the radio with the harness's own link: the radio is checked
+again at every open, and every frame is logged. Each path writes its radio record, with its radio key, into the chat's
+state, which the relay carries. The relay is then cut off, so only the radios can carry what follows.
 
 Before the apps start, each radio is taken off the other's contacts (radios keep them between runs), so that only the
 apps can put them back.
 
 | Check | Passes when |
 | --- | --- |
-| Pairing (#24) | Each app pairs its radio, and warns about the preset unless it is EU/UK (Narrow) |
-| Address records (#34, #128) | Each app has the other's current record: its radio and its radio key |
-| Contacts (#35) | Each radio lists the other as a contact, added by its app before any advert |
-| Reachability (#44) | Each contact is reachable by radio before anything was heard from their radio, and each app records when it hears the other radio's advert |
-| Messages (#40, #41) | A message each way arrives and is acknowledged within 60 s, with at most one retry |
-| Reconnecting (#24) | The second radio's serial port is closed for 5 s; the app opens it again by itself, and the next message arrives |
+| Pairing | Each app pairs its radio on its port, connected, with the settings the radio reports, which are the lab's |
+| Records | Each app has the other's current record, published: its radio and its radio key |
+| Contacts | Each radio lists the other as a contact, added by its app before any advert |
+| Idle, with the relay (#52) | For 90 s, neither app sends its radio a command that transmits: only app start (1), contacts (4), add or update a contact (9), next message (10), remove a contact (15), battery (20) and device query (22); none logs a transmission |
+| Reach | Once the relay counts as gone, each chat is reachable by radio before anything was heard from the other radio |
+| Idle, without the relay (#52) | The same for 90 s more, while each chat is reachable by radio |
+| Heard | Each app records when it hears the other radio's advert |
+| Messages | A message each way goes by radio, arrives in the other app's radio store under MDK's id, and is confirmed within 60 s, with at most one retry |
+| Reconnecting | The second radio's serial port is closed for 5 s; the app sees it gone, opens it again by itself, and the next message arrives |
 
-The times to arrive and to be acknowledged are printed, with the radio's own estimate.
+The times to arrive and to be confirmed are printed, with the radio's own estimate.
 
-**What goes on the air** in these tests (the [Bluetooth test](#run-the-test) adds its own): one zero-hop advert from each radio (sent again up to twice if not heard), three short
-messages, any retry, and the radios' own acknowledgements.
+**What goes on the air:** one zero-hop advert from each radio (sent again up to twice if not heard), three short messages,
+any retry, and the radios' own confirmations. All at the lab preset's 2 dBm. The apps' links are checked every 10 s
+(battery, 20), as a Bluetooth link is, so that the idle phases include the checks.
 
-**When an advert isn't reported** after three tries, the run fails, and says what the sender's clock reads, the advert
-time the other radio holds for it, and the computer's time. No message is sent instead. A held time in the future,
-which setting the clocks can't help with, goes with the contact before the apps start.
-
-The app itself doesn't set a radio's clock; only the harness does.
+**When an advert isn't reported** after three tries, the run fails, and says what the sender's clock reads, the advert time
+the other radio holds for it, and the computer's time. No message is sent instead.
 
 **Closing the port isn't a power cycle.** The radio keeps running. The harness closes the port, tells the app the link
 ended, and hides the port until it "plugs it in" again.
 
-`pnpm verify` runs the same tests against two fake radios (`hardware_tests.rs`).
+`npm run test:rust` runs the same tests against two fake radios (`fake_lab_tests.rs`), and the checks, the lock and the
+power cycling against smaller fakes (`tests.rs`).
+
+## The outage run
+
+`--outage` (#49), `outage.rs`: the bench version of losing the internet in the middle of a chat. The radio checks, the
+lock, the frame log, the two apps, the pairing, the records and the contacts are those above; then, in place of the
+over-the-air tests, one direct chat goes through a relay outage. Every text is sent as the app sends it: MDK's
+`submit_text`, then the radio path's `after_submit`, which picks the relay, the radio or waiting. The relay is the
+harness's own, on this computer, and goes offline with `TestRelay::set_offline`; no public relay is used.
+
+| Step | Passes when |
+| --- | --- |
+| 1. Both online | A text from the first app reaches the second by the relay; neither path logs a transmission, and the frame log has no send-text command (2) to either radio |
+| 2. Relay offline | Both chats become reachable by radio. The first app sends two texts, a second apart; each arrives and is confirmed as in the message tests, and the second app's timeline (MDK's rows with the radio's laid over them, #1030) has both once, in order, each its own row marked as received by radio |
+| 3. The answer | The second app answers by radio, the same way; the first app's timeline has it once, marked as by radio |
+| 5. A mention, offline | A text with a mention waits (`after_submit` says so): its id has a tag a packet can't carry ([radio.md](radio.md), #1025). No send-text command goes to a radio, and the other app hasn't got it |
+| 4. Relay back | Each app tells MDK, as on the network's return (`notify_connectivity_restored`, then `catch_up_accounts`). The relay copies of the three radio texts and the waiting mention arrive. In both timelines each message is there once, as MDK's row, at its sender's time; the radio texts keep their marks (the sender's as confirmed), the relay's own texts have none, and the radio store has dropped the received texts |
+
+Step 5 is sent before step 4, as it must go while the relay is away. The run prints the times: a radio text's arrival
+and confirmation after the send, with the radio's estimate, as in the message tests; each relay copy's arrival after the
+relay came back; and the mention's arrival after its send.
+
+**What goes on the air:** three short texts (two from the first radio, one from the second), any retry, and the radios'
+confirmations. No advert: the apps put the contacts on the radios from the records, and a text to a contact without a
+known route floods, which a radio in direct range hears.
+
+**The relay's return is told to MDK** by the run, as the app's connectivity recovery (`src-tauri/src/connectivity/`) does
+when the system reports the network back.
+
+**`--outage-noticed`** (#1042) runs the same outage, but at step 4 the run tells MDK nothing, as when a relay comes back
+while the network stayed up. Each app's radio path notices the relay in MDK's relay liveness and runs the app's recovery
+(in the run, the same two calls); step 4 passes when both apps noticed it, and the four relay copies arrived, within 15 s
+of the relay's return. The run prints when each app noticed it. See [radio.md](radio.md#the-relays-return-1042).
+
+`fake_lab_tests.rs` runs the outage against two fake radios in `npm run test:rust`
+(`one_chat_survives_a_relay_outage_over_two_radios`, and `the_apps_notice_the_relays_return_without_being_told` for
+`--outage-noticed`), and a run whose first radio text is lost twice fails before the relay comes back.
 
 ## The lab file
 
@@ -90,14 +127,6 @@ usb_serial = "0123456789ABCDEF"
 firmware = "v1.18.0-81dbae5"   # exactly as the radio reports it
 public_key = "abcd…"           # optional; all 64 hex digits, checked when given
 hub_port = "1-1.4:2"           # optional: <hub location>:<port>, as uhubctl names them
-
-[[radio]]
-label = "R3"
-ble_name = "MeshCore-0123456789AB"   # the name the radio advertises over Bluetooth
-firmware = "v1.18.0-81dbae5"
-public_key = "abcd…"
-bridge_port = 5535                   # optional: where the bridge passes frames, on 127.0.0.1
-bridge_control_port = 5536           # optional: the port after bridge_port
 ```
 
 Other fields are ignored. A `hub_port` in angle brackets, such as `"<none: …>"`, means there is none.
@@ -111,120 +140,30 @@ Other fields are ignored. A `hub_port` in angle brackets, such as `"<none: …>"
 
 ## The lock
 
-The lock is a file that exists while a run holds it. It names the process and when it started. It is created in one
-step, so two runs can't both get it, and it is removed after success, failure, a panic, Ctrl-C, SIGTERM and SIGHUP.
+The lock is a file that exists while a run holds it. It names the process and when it started. It is created in one step,
+so two runs can't both get it, and it is removed after success, failure, a panic, Ctrl-C, SIGTERM and SIGHUP.
 
-A process that is killed outright (SIGKILL, power loss) leaves it behind. The next run doesn't take it over: it fails,
-says that the lock is stale, and a person removes the file once sure that no one is using the radios.
+A process that is killed outright (SIGKILL, power loss) leaves it behind. The next run doesn't take it over: it fails, says
+that the lock is stale, and a person removes the file once sure that no one is using the radios.
 
 Anything else that uses the radios must take the same lock the same way: create the file, and fail if it exists.
 
 ## A radio that stops responding
 
-A radio that doesn't answer, or is no longer on USB, gets its power cycled once:
-`uhubctl -l <location> -p <port> -a cycle -d 3`. The run then waits up to 60 seconds for it, and checks it again as in
-step 4. Without a `hub_port`, the run fails and says to restart the radio by hand. A dry run never cycles power. A
-radio with the wrong firmware or settings, or a port that another program holds, is never cycled either.
-
-Cycling a hub port restarts only a radio that has no battery of its own.
-
-## The Bluetooth bridge
-
-macOS asks for Bluetooth permission per program, and an agent can't click Allow. So everything that uses Bluetooth for
-the lab is in one small program, `ble-bridge` (#135, Swift with CoreBluetooth, `tools/ble-bridge/`). It is built once,
-installed at a fixed path, run as its own launchd job and allowed once by a person. The harness never touches
-Bluetooth: the core reaches the radio over TCP on this computer, with meshcore-rs's TCP link
-(`MeshCoreRadio::connect_tcp`). meshcore-rs's own Bluetooth code is therefore not under test.
-
-### What it does
-
-- Finds the radio that advertises `ble_name`, connects over the Nordic UART service and passes companion frames both
-  ways. The radio must already be paired with the Mac.
-- **Frames**, on `127.0.0.1:<bridge_port>`: MeshCore's stream framing, as over serial. One client at a time; a new one
-  replaces the old. While there is no Bluetooth link, a client is turned away, and when the link is lost the client's
-  connection is closed.
-- **Control**, on `127.0.0.1:<bridge_control_port>`: one command per line. `status` answers `connected` or
-  `disconnected`. `drop` disconnects the Bluetooth link and answers `dropped`.
-- Looks for the radio again, 2 seconds after any lost link.
-- **Never raises a prompt by itself.** Before anything touches Bluetooth it reads `CBManager.authorization`. Unless
-  the answer is "allowed", it says so and exits with code 77.
-
-Anything on this computer can connect to the two ports while the bridge runs, and so use the radio. The lab Mac is
-for this only; stop the bridge when that matters.
-
-### Install it (a person, at the Mac)
-
-Needs Xcode's command line tools (`xcrun swiftc`). From the repository:
-
-```sh
-tools/ble-bridge/install.sh                     # builds ~/factory/bin/ble-bridge and its launchd job
-tools/ble-bridge/install.sh --allow-bluetooth   # once: macOS asks on the screen, click Allow
-```
-
-The first command stops with a note that Bluetooth isn't allowed yet. The second runs the bridge once as a launchd job
-that may ask, and after Allow starts the real job. The job is `chat.peoples.factory.ble-bridge`
-(`~/Library/LaunchAgents/chat.peoples.factory.ble-bridge.plist`), started at login, and restarted if it crashes. Its
-log is `~/factory/logs/ble-bridge.log`. It reads the radio's name and the ports from `radios.toml` when it starts, so
-run `install.sh` again after changing them.
-
-The program is built only when it isn't there, because macOS ties the permission to the exact program: it isn't signed
-with an identity. `--rebuild` builds it again, and then `--allow-bluetooth` is needed again. (Expected from how macOS
-records permissions; not yet tried in the lab.) `--uninstall` stops the job and removes both files.
-
-`BLE_BRIDGE_BIN`, `RADIOS_TOML` and `BLE_BRIDGE_LOG` change the paths. `pnpm verify` never installs or starts the
-bridge. Its tests build their own copy under `target/` and run it only with a fake radio.
-
-### Run the test
-
-```sh
-pnpm verify:radio --dry-run   # connects to R3 through the bridge and checks it; sends nothing
-pnpm verify:radio             # the whole run
-```
-
-For the Bluetooth radio (R3) and the first USB radio (R1), a run:
-
-1. Asks the bridge's control port. If nothing listens, R3 is skipped.
-2. Waits up to 45 seconds for the bridge to have its link, connects, and checks R3's firmware, key and settings against
-   the lab file, exactly as for a USB radio. On any difference the run fails before anything is sent to R3 or through
-   it.
-3. Makes sure R1 and R3 hold each other as contacts. A missing one is added as the app adds a contact's radio
-   (command 9, #35), with nothing on the air.
-4. Sends a message from R1, which must arrive on R3, and one from R3, which must arrive on R1.
-5. Has the bridge drop the Bluetooth link. The core must notice. The same process then connects again, checks R3 again,
-   and a message from R1 must arrive over the new link.
-
-A bridge that runs but can't reach the radio fails the run; it isn't skipped.
+A radio that doesn't answer, or is no longer on USB, gets its power cycled once: `uhubctl -l <location> -p <port> -a cycle
+-d 3`. The run then waits up to 60 seconds for it, and checks it again as in step 4. Without a `hub_port`, the run fails
+and says to restart the radio by hand: the lab's hub has no per-port power switching today. A dry run never cycles power.
+A radio with the wrong firmware or settings, or a port that another program holds, is never cycled either.
 
 ## What the harness never does
 
-It never changes a radio's firmware, frequency, preset or power. Every frame to a USB radio goes through the
-harness's own serial link (`link.rs`), which lets only these companion commands through: app start (1), send text (2),
-contacts (4), time (5), set time (6), advert (7), add or update a contact (9), next message (10), reset path (13),
-remove a contact (15), battery (20) and device query (22). Anything else is refused and logged as `blocked`.
+It never changes a radio's firmware, frequency, preset or power. Every frame to a USB radio goes through the harness's own
+serial link (`link.rs`), which lets only these companion commands through: app start (1), send text (2), contacts (4),
+time (5), set time (6), advert (7), add or update a contact (9), next message (10), reset path (13), remove a contact
+(15), battery (20) and device query (22). Anything else is refused and logged as `blocked`.
 
-Frames to the Bluetooth radio go through meshcore-rs's TCP link and the bridge, so they are **not in the frame log and
-no list of commands filters them**. The harness reaches that radio only through `MeshCoreRadio`, which sends app start
-(1), send text (2), contacts (4), add or update a contact (9), next message (10), battery (20) and device query (22).
-
-The over-the-air tests remove the two USB radios' entries for each other, and the apps add them again. No other contact
-is touched.
-
-The path spike's links also let through raw data (25), reading and setting a channel slot (31, 32) and channel data
-(62). It puts its test channel in a free slot and empties it at the end, and leaves each radio holding the other as a
-contact. It refuses `--tx-power` and `--radio-off`.
-
-## Measurements
-
-Both run after the checks above (with the clocks set), under the lock, on the first two USB radios of the lab file,
-instead of the over-the-air tests.
-
-- **`--path-spike`** runs [path_spike](radio-paths.md#running-the-spike) from the first radio to the second, or back
-  with `--reverse`. It takes the spike's other options. The CSV goes beside the frame log, or to `--out`. Interrupting
-  ends at once: the next run finds its test channel (`pc-spike`) and empties it.
-- **`--adverts MINUTES`** keeps both radios open, sends nothing, and reports every advert each one hears. At the end it
-  has each radio send one zero-hop advert, and fails unless the other hears it.
-- **`--fixtures FRAME_LOG FOLDER NAME`** uses no radios: it writes a frame log as fixtures for the fake radio (#132),
-  one file per radio.
+The over-the-air tests remove the two USB radios' entries for each other, and the apps add them again. No other contact is
+touched.
 
 ## The frame log
 
@@ -236,20 +175,20 @@ Each run writes `frames-<unix ms>-<pid>.jsonl`: one line for every frame to or f
 
 - `dir` is `to_radio`, `from_radio`, or `blocked` for a command the harness refused to send.
 - `frame` is the companion frame in hex, without the serial link's start byte and length. A `from_radio` frame can be
-  handed to meshcore-rs's `MessageReader::handle_rx` as it is, so the log serves as fixtures for a fake radio.
+  handed to meshcore-rs's `MessageReader::handle_rx` as it is.
 - The radio's Bluetooth PIN, channel secrets and every position (the radio's own, its contacts' and those in adverts
-  heard) are zeroed, because fixtures end up in the repository. Lengths don't change.
+  heard) are zeroed. Lengths don't change.
 
-Next to the log, each run saves one fixture per radio, `frames-…-R1.frames`, in the format the fake radio's
-`Fixture::load` reads ([radio.md](radio.md#fake-radios-over-tcp)). They are saved also when a test fails.
+A log still holds public keys, contact names and message packets. Look at it before committing or publishing it.
 
-A log and its fixtures still hold public keys, contact names and message packets. Look at them before committing or
-publishing them.
+## Runs
 
-## Adding a hardware test
+| Date | Radios | Result |
+| --- | --- | --- |
+| 2026-12-04 | R1 and R2, Seeed Wio Tracker L1, firmware v1.18.0-81dbae5, private-test preset at 2 dBm | Passed. Both clocks were a few seconds ahead and left alone. Each advert was heard at the first try. Messages arrived after 0.4–0.5 s and were confirmed after 0.7–0.8 s, with no retry; the radio estimated 5.5 s (2.6 s after the reconnect). R2 was back 1.1 s after its port returned. |
+| 2026-12-04 (#52) | R1 and R2, as above | Passed, with the idle phases: 90 s with the relay and 90 s without it, 11 to 17 commands to each radio (9 link checks), none that transmits. Over the whole run the apps sent `SEND_TXT_MSG` (2) three times, for the three messages, with no retry, and `SEND_SELF_ADVERT` (7) once per radio, for the adverts check. |
+| 2026-12-04 (#49) | The same, `--outage`, twice in a row | Passed both times. Online, the text arrived by the relay after 1.0 s and no text went to a radio. The chats were reachable by radio 10.0 s after the relay went (`DOWN_AFTER`). The three radio texts arrived after 0.4–0.5 s and were confirmed after 0.7–0.9 s, with no retry (the radio estimated 6.4 s for the first, 3.0 s after). The mention waited. Once the relay was back, the chats were on the internet again after 5.0 and 0.5 s; the relay copies to the second app arrived after 5.3 and 0.8 s, the reply's to the first after 10.4 and 5.9 s, and the mention 12.4 and 7.9 s after it was sent. Each message once, at its sender's time, with its radio mark |
+| 2026-12-05 (#1042) | The same, `--outage-noticed`, twice in a row | Passed both times, with nothing told to MDK when the relay came back. Both apps noticed the relay's return after 0.3 s in the first run and 4.9 s in the second (MDK tries again every 5 s), and their chats were on the internet again then. The relay copies to the second app and the mention arrived after 0.4 and 5.2 s; the reply's copy to the first app after 5.8 and 9.8 s, as slow as with the run's call in #49 (10.4 and 5.9 s). The radio texts went as in #49: arrived after 0.4–0.5 s, confirmed after 0.7–0.9 s, no retry |
 
-`Lab::stations` in `lab.rs` has every checked radio as a `Station`, with its `MeshCoreRadio`: the same adapter the app
-uses. A test added there runs under the lock, after the checks, with its frames logged.
-
-The Bluetooth test is in `ble.rs`. `ble_tests.rs` runs it with the real bridge program and fake radios, and
-`core/tests/issue_135_ble_bridge.rs` tests the bridge itself the same way. Both need a Mac.
+**Left out of the earlier harness:** the Bluetooth radio through the bridge (P21), the path spike and the adverts listen
+(measurements of the earlier client, not of this app), and saving a run's frames as fixtures for the fake radio.

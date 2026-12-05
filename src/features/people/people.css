@@ -1,0 +1,183 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* New chat and the people picker, after m-new-chat and d-new-chat. */
+.ui-modal-body:has(> .new-chat) {
+  flex: 1;
+  padding-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.new-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.new-chat-search {
+  flex-shrink: 0;
+  display: flex;
+  margin: 4px 16px 8px;
+}
+
+.new-chat-list {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.new-chat-busy {
+  pointer-events: none;
+}
+
+.people-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-verified,
+.person-busy {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-link);
+}
+
+.people-note {
+  padding: 12px var(--gutter-row);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+.people-note p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.people-note svg {
+  flex-shrink: 0;
+}
+
+.people-empty-line {
+  padding: 16px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.people-empty,
+.new-chat-list > .ui-state {
+  margin-block: 24px;
+  overflow-wrap: anywhere;
+}
+
+.start-prompt {
+  margin: 4px 16px 12px;
+  padding: 4px 4px 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  outline: 0;
+}
+
+.start-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.start-prompt-header h3 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.start-prompt-error .start-prompt-header > svg,
+.start-prompt-error h3 {
+  color: var(--color-danger-text);
+}
+
+.start-prompt p {
+  padding-inline-end: 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.start-prompt-actions {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.chooser-hint {
+  padding: 0 var(--gutter-row) 8px;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+}
+
+@media (min-width: 900px) {
+  /* As tall as the dialog of the design, whatever is found. */
+  .ui-modal-sheet:has(.new-chat) {
+    height: min(620px, 100%);
+  }
+
+  .new-chat-search {
+    margin: 4px 18px 6px;
+  }
+
+  .chooser-hint {
+    padding-inline: 22px;
+  }
+}
+
+/* A whole screen on a phone. */
+@media (max-width: 899.98px) {
+  .ui-scrim-sheet:has(.new-chat) {
+    padding: 0;
+  }
+
+  .ui-modal-sheet:has(.new-chat) {
+    height: 100%;
+    padding-top: env(safe-area-inset-top);
+    border-radius: 0;
+    background: var(--color-bg);
+  }
+
+  .ui-modal-sheet:has(.new-chat) .ui-sheet-handle {
+    display: none;
+  }
+
+  .ui-modal-sheet:has(.new-chat) .ui-modal-header {
+    padding: 10px 8px 8px 4px;
+  }
+
+  .ui-modal-sheet:has(.new-chat) .ui-modal-header h2 {
+    font-weight: 600;
+  }
+
+  .ui-modal-sheet:has(.new-chat) .ui-modal-close {
+    order: -1;
+    display: flex;
+  }
+
+  .ui-modal-sheet .ui-modal-body:has(> .new-chat) {
+    padding-bottom: 0;
+  }
+}

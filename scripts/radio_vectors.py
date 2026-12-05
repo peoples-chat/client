@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Test vectors for the radio message format v0 (docs/radio-format-v0.md, #38).
+# SPDX-License-Identifier: AGPL-3.0-only
+# Taken from the earlier peoples.chat client (origin/main): scripts/radio_vectors.py; only this header and the paths in the
+# docstring changed. Brian
+# allowed taking the radio code from main (2026-12-03). White Noise has no radio.
+"""Test vectors for the radio message format v0 (docs/radio-format-v0.md).
 
-A reference written apart from the core, with nothing but the standard library, so that the
-core's implementation (#39) can be checked against something it didn't produce. Each primitive
+A reference written apart from the app, with nothing but the standard library, so that the
+app's implementation (src-tauri/src/radio/format.rs) can be checked against something it didn't
+produce. Each primitive
 first checks itself against a published vector: ChaCha20-Poly1305 against RFC 8439, HKDF against
 RFC 5869, and the event id against MDK's own NIP-01 test.
 

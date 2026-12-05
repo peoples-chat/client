@@ -1,437 +1,578 @@
-# Radio transports in the core
+# Radio
 
-The core talks to a paired LoRa radio through a radio transport (#60). Each mesh is a separate transport: radios of
-different meshes can't talk to each other, and a radio runs one mesh at a time. MeshCore comes first, through
-[meshcore-rs](https://github.com/andrewdavidmackenzie/meshcore-rs). Meshtastic follows after the MVP.
+The radio fallback: plain text in a direct chat goes over a LoRa mesh radio when no relay can be reached, and its relay
+copy follows once one can. It comes from the earlier peoples.chat client (`origin/main`: `core/src/radio/`,
+`core/src/app/radio.rs`, `docs/radio.md`, `docs/radio-format-v0.md`), which Brian allowed to bring over (2026-12-03). White
+Noise has no radio. MeshCore first, over USB first. Nothing here changes a radio's firmware, frequency, preset or power.
 
-The core sends and receives chat text through the radio the user paired (#40). It sends by radio when no relay is
-reachable and the contact's radio is on the same mesh and preset ([Reach](#reach-and-last-heard), #44, #45), or while
-the switch that forces radio is on. Computers pair
-a radio over USB ([Pairing](#pairing), #24); phones will over Bluetooth (#23). The path for the packets comes with #36.
-[radio-format-v0.md](radio-format-v0.md#in-the-core) describes how the core sends and receives.
+This file starts with the spike of #1025: does the earlier format still hold on MDK v0.19.0? The transport, the packet,
+the records and the screens follow in their own tasks (P13 to P20 of the design audit's plan).
 
-**Addresses and keys** (#34, #128). Each app learns its contacts' radios, and the keys they encrypt with, from their
-radio address records, with nobody doing anything. The decisions are on
-[#128](https://github.com/peoples-chat/client/issues/128).
+## The spike on MDK v0.19.0 (#1025)
 
-- **The record** (`core/src/radio/address.rs`), version 1, is small canonical JSON: the mesh (`meshcore` or
-  `meshtastic`), the radio's name and address, its LoRa settings, the app's random radio key for this chat and its
-  number, and when it was made. [radio-format-v0.md](radio-format-v0.md#where-the-keys-come-from) has every field and
-  the rules for the keys.
-- **It lives in the chat's state,** as an MLS app component in the direct chat's GroupContext (`0xf910` or `0xf911`,
-  one for each member; [mdk.md](mdk.md#radio-records-in-the-chats-state)): never a message, never in a group, never
-  published. Nothing shows in either chat.
-- **Writing.** With a radio, the core writes its record in every direct chat whose state doesn't have it: when the
-  radio is attached, when a chat starts or changes, and every minute. A different radio, other settings or a change of
-  membership make a new record with a new key.
-- **Reading.** The core reads the contact's component at start and on every new epoch of the chat. A request's records
-  are read once it is accepted.
-- **Older builds** send version 0, the address and settings alone, as an app event of kind 9911. It is still read, and
-  no longer sent.
-- **What shows.** A contact with a MeshCore radio has `meshes: ["meshCore"]`, and Settings → Radio counts them under
-  "Your contacts by mesh".
-- **Meshtastic.** Records are made, stored and picked by mesh, tested with mock radios. No Meshtastic radio can be
-  paired yet, and only MeshCore sends.
+`src-tauri/tests/radio_spike.rs`: two clients and a relay on this machine ([two-client-tests.md](two-client-tests.md)), and
+a fake radio in memory that carries what a v0 packet carries (the send time and the text) from one app to the other. No
+hardware. The relay can go offline (`TestRelay::set_offline`): it cuts every connection, refuses new ones and keeps what it
+stored; its information document stays readable (below).
 
-**The format.** [radio-format-v0.md](radio-format-v0.md) describes a chat message in one packet (#38), with test
-vectors from `scripts/radio_vectors.py`. `core/src/radio/format.rs` implements it (#39), and `core/fuzz` fuzzes its
-decoder. `RadioInbox` decides which incoming packets to accept: authentic, new to the replay window, and not known
-already (#42).
+| Question | Answer | Test |
+| --- | --- | --- |
+| Can each member of a direct chat write a radio record into the chat's state, and does the other read it? | Yes, both ways | `each_side_reads_the_radio_record_the_other_wrote` |
+| Has a text sent without internet a known id at once? | Yes: `submit_text` answers with it before any relay is reached | `a_text_sent_offline_keeps_the_id_the_radio_rebuilds` |
+| Is that id `canonical_event_id` of sender, time and text, so a receiver can rebuild it from a packet? | Yes, for a text without mentions | the same |
+| Does the relay copy that arrives later carry that id? | Yes; the receiver stores the message once, with the sender's time | the same |
+| And a text with a mention? | MDK adds a `p` tag, so a packet cannot rebuild the id: it waits for the internet | `a_mention_changes_the_id_so_the_text_waits_for_the_internet` |
 
-**Airtime** (#51, `core/src/radio/airtime.rs`). The core counts the time each packet occupies the channel and keeps
-what the user sends within an hourly budget:
+**What it found.**
 
-- **Time on air** follows Semtech's LoRa formula for an explicit header and a CRC, with a 16-symbol preamble to err
-  on the long side. A MeshCore text message on air is 6 bytes plus the encrypted timestamp, flags and text in 16-byte
-  blocks. In the lab, the lengths on air were the worked-out ones; the time on air itself wasn't measured
-  ([radio-paths.md](radio-paths.md#measured-in-the-lab)).
-- **In the EU/UK narrow preset** (SF8, 62.5 kHz, 4/8), the longest message the app sends (160 characters of base64)
-  takes about 1.6 seconds, and a short one about 0.6 seconds.
-- **The cap** is 36 seconds an hour (`HOURLY_AIRTIME`): a tenth of the 10% duty cycle that the EU allows in 869.4 to
-  869.65 MHz at 500 mW e.r.p. ([CEPT ERC Recommendation 70-03](https://docdb.cept.org/download/2369), Annex 1; check
-  the current edition's footnotes, which also allow listen-before-talk with adaptive frequency agility instead). The
-  rest is left for the radio's own traffic, its acknowledgements and the shared mesh. That is about 22 of the longest
-  messages an hour, or over 40 short ones.
-- **The core enforces it.** A message that doesn't fit in what is left of the hour waits (#46). Once even the shortest
-  wouldn't fit, the chat is `unreachable` with `radioIssue: airtimeUsed`, and its notice says "Your radio has used its
-  airtime for this hour." When airtime comes free, the waiting messages go.
+- **The records.** `update_app_component(account, group, id, bytes)` writes, `group_app_component(account, group, id)` reads
+  this device's copy. Ids from `0xf000` up are the apps' (`APP_OWNED_APP_COMPONENT_ID_START`), at most 4,096 bytes
+  (`APP_COMPONENT_DATA_MAX_LEN`). A write is a commit that only an admin may make; MDK makes both members of a direct chat
+  (`start_direct_conversation_with_options`) admins, so each writes its own. A v1 MeshCore record is about 250 bytes.
+- **No removal.** A component can only be replaced; empty bytes are stored and read as `Some([])`, which counts as no
+  record. As on MDK v0.18.0.
+- **The id.** MDK v0.19.0 builds a text as a kind-9 event at `unix_now_seconds()`, whose tags are only the `p` tags of the
+  people it mentions (`marmot-app/src/messages/intents.rs`), and its id is `cgka_traits::app_event::canonical_event_id`
+  of `[0, sender, created_at, 9, tags, text]`. The record's `recorded_at` is that `created_at`, in seconds: it fits the
+  packet's 4-byte send time.
+- **Sending offline.** `submit_text` (the app's send, `src-tauri/src/commands/messages.rs`) stores the message and answers
+  at once. Without a relay its status becomes `Completed` with `published: 0` and `accept_disposition:
+  CompletionUnknown`: MDK keeps the exact event and publishes it later, so the relay copy has the same id.
+- **Later is when the app says so.** After the outage MDK published nothing by itself within a minute, and messages sent
+  meanwhile did not arrive either. Once each app called `notify_connectivity_restored` and `catch_up_accounts`, as
+  `src-tauri/src/connectivity/` does on the network's return (after White Noise), the queued text arrived about 4
+  seconds later. Radio needs no extra step for it. A relay that comes back without the system seeing a network change
+  (a relay outage, not the phone's) is noticed by the radio path since #1042 ([below](#the-relays-return-1042)).
+- **The relay's information document matters.** In a first version of the test the outage also refused the relay's
+  information document (NIP-11). Then, in about half the runs, neither side received anything for over a minute after
+  the recovery, also with recoveries repeated every two seconds, although both published: MDK holds a group's live input
+  while it cannot read that document ([two-client-tests.md](two-client-tests.md)). The test now keeps the document
+  readable during the outage, and is steady. A real outage cuts the document too, so the relay copy, and every other
+  message, may come late after one; P16 and #933 should look at it.
 
-**The transmission log** (#52). Every packet the app makes the radio send is logged in `radio.json` for two days, with
-its time, size, airtime and reason (`message`: one the user sent, or one that waited; `retry`: one sent again for want
-of a confirmation). `Core::radio_transmissions` returns it. The cap counts it, and the tests compare it with what the
-user sent. The firmware's own adverts and acknowledgements aren't the app's, and aren't in it.
+**Not checked here,** and left to the tasks that build it: a record written while offline (on MDK v0.18.0 it waited and
+went by itself), what the conversation window shows for a send in `CompletionUnknown`, and the encryption, counters and
+replay window of the packet (P14).
 
-## Reach and last heard
+## The design carried over
 
-**Reach** (#44, `core/src/reach.rs`). Without a reachable relay, a direct chat is reachable by radio while the user's
-radio is connected and the contact has a radio record on the same mesh and preset, and the hour's airtime isn't used
-up. Nothing has to have been heard from the contact's radio: MeshCore companion radios at their default settings send
-no adverts by themselves ([radio-paths.md](radio-paths.md)), so silence doesn't mean a contact is out of reach. A
-message to a radio that is off or out of range is retried and then times out ([Confirmation](#confirmation)).
+From the earlier client's decisions (#128 there), unchanged:
 
-### Last heard
+- **The record, version 1**, canonical JSON in the direct chat's state as an MLS app component: the account whose key (hex)
+  sorts first writes `0xf910`, the other `0xf911`, each only its own, so two writes at once lose nothing. The ids are
+  provisional until registered with Marmot. Fields: `v`, `mesh`, `name`, `addr`, `freq`, `bw`, `sf`, `cr`, `rk` (the
+  app's random radio key for this chat and mesh), `rkn` (its number) and `at`. Direct chats only, never a group.
+- **The packet, format v0**: an 8-byte header (version and type, key hint, low 16 bits of the counter, send time in
+  seconds), the text sealed with ChaCha20-Poly1305 under the sender's radio key, and a 16-byte tag. In a MeshCore text
+  message it travels as base64, which leaves 96 bytes for the text.
+- **The id**: the receiver rebuilds MDK's id from the sender's account key, the packet's send time and the text. The
+  sender checks before it sends that MDK's id is the rebuilt one; a text with mentions waits for the internet.
+- **Airtime**: at most 36 seconds an hour, one retry; a tick means only "confirmed by the other radio".
+- A security review of the format is due before a public release.
 
-**Last heard** is the last time this app learned that the contact's radio was on the air and in reach of the user's
-radio, from:
+## The overlay
 
-- an advert it sent anyway;
-- a text message from it, whether or not it was one of the app's;
-- its confirmation of one of the user's messages.
+`marmot-app` cannot store a message that did not come over MLS, so radio messages live beside it, in the back end, and
+are laid over MDK's rows by id.
 
-It is the computer's clock when the radio told the app, not the sender's. It is kept in `radio.json` by the radio's
-public key, so it survives a restart, and a contact who changes radios starts without one. The interface has it as
-`Contact.lastHeard`, in milliseconds since the Unix epoch, absent while the radio was never heard, and `contactChanged`
-carries each change ([core-interface.md](core-interface.md#reach)). No screen shows it yet.
+- **The sender** needs no overlay for the text: `submit_text` has stored the message, with the id the packet's receiver
+  will rebuild. The radio store keeps only what MDK does not: that it went by radio, the confirmation codes, and
+  `confirmed` or `timedOut`. Those become radio fields on the row MDK has.
+- **The receiver** keeps an opened packet in the radio store (account folder, encrypted like the rest): chat, rebuilt id,
+  sender, send time, text. The conversation window and the chat list merge these into MDK's rows, ordered by send time,
+  as rows marked `radio`.
+- **The relay copy replaces it.** When MDK's window has a row with the same id, that row is shown and the overlay row
+  dropped; the store drops the text and keeps the id, so a replayed packet is still refused and the row keeps its "by
+  radio" mark. The spike shows the two ids are the same and that MDK stores the copy once.
+- **Deleted, edited or expired** messages follow MDK's row once it is there. Before, a received radio message follows the
+  chat's disappearing timer from the sender's time.
 
-It doesn't say that the contact can be reached now, or that they can't, and it decides nothing. The app sends nothing
-to bring it up to date: no probes, pings or adverts of its own. What it misses:
+The packet, the store and the inbox are P14 ([below](#packets-the-radio-store-and-the-inbox-1027)); the records in the
+chat's state P15 ([below](#the-records-in-the-chats-state-1028)); reach, sending and confirmation P16
+([below](#reach-path-and-confirmation-1029)); the merge into the window and the chat list P17.
 
-- what the radio hears while the app is closed, and anything before the app has the contact's radio record;
-- when something arrived, if the radio held it for the app: a message the radio queued while the app was away counts
-  from when the app collects it.
+## The transport (#1026)
 
-## Confirmation
+`src-tauri/src/radio/`, carried over from the earlier client (`core/src/radio/{mod,meshcore,mock,ports}.rs`) with its
+behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) and sending (#1029) will.
 
-The other radio confirms a text message on receipt (#41). That means it reached the radio, not that anyone read it,
-and it is all the app claims: a message is `confirmed`, or `timedOut` when no confirmation came, never more.
-
-- **How long the core waits** for each try: the radio's own estimate, which `SENT` carries, plus a second for the
-  confirmation to come over the link from the radio (`CONFIRM_MARGIN`). Companion v1.18.0 estimates 0.5 s plus
-  16 times the packet's airtime for a flood, and for a direct message 0.5 s plus 6 times the airtime and 0.25 s for
-  each link on the path: about 10 s to 27 s for the longest message in the EU/UK narrow preset. In the lab, on its
-  faster private preset and a desk, confirmations took 0.65 s to 1.2 s, far less than the estimate
-  ([radio-paths.md](radio-paths.md#measured-in-the-lab)). `Core::set_radio_confirm_wait` replaces the estimate, for
-  tests and tuning.
-- **One retry** (`RADIO_RETRIES`), because each try costs shared airtime. It goes only while the chat is still
-  reachable by radio (the user's radio connected, the same preset, airtime left), the hour's airtime has room for it,
-  and no relay carries the message instead, unless radio is forced. It is logged with the reason `retry`.
-- **The retry sends the same packet again.** meshcore-rs gives it a new timestamp, so the mesh doesn't drop it as a
-  repeat, and the firmware gives it its own confirmation code; either code confirms the message. If the first try got
-  through after all, the other phone drops the second copy as a replay (#42).
-- **Without a confirmation after the retry**, the message is `timedOut`. Its relay copy still goes once a relay is
-  back, as for every radio message (#47), and then it is `sent`. A confirmation that comes later still counts.
-- **Across a restart**, retries stop. A message whose confirmation was due meanwhile is `timedOut`; one still due is
-  waited for until then.
-- **The radio can confirm before `send_text` returns**, as the mock radios always do. The core keeps such a
-  confirmation until the message it belongs to is kept.
-
-`core/tests/radio_confirmation.rs` checks a confirmed message, a retry that gets through, a message to a radio that is
-switched off, a restart, and the relays' return; and that no retry goes once the app has lost its link to its radio,
-or the hour's airtime has no room for it.
-
-## Pairing
-
-A computer pairs a MeshCore companion radio over USB (#24): the user plugs it in and picks its port in Settings →
-Radio → Pair a radio. The radio's public key becomes the user's address on the mesh, which the core shares with every
-contact as its radio address record (#34). [core-interface.md](core-interface.md#radio) has the commands and what the
-interface shows.
-
-- **The ports** (`RadioPorts` in `core/src/radio/ports.rs`). `SerialPorts` lists the computer's USB serial ports.
-  A Mac lists each one twice, as `/dev/cu.…` and `/dev/tty.…`; only the `cu` one is kept, because the `tty` one waits
-  for a carrier when it is opened. Bluetooth ports and debug consoles are left out. Linux without udev can't say what
-  is behind a port, so its USB serial ports are known by their names (`ttyACM`, `ttyUSB`).
-- **Pairing** opens the radio on the chosen port with `MeshCoreRadio::connect_serial`, reads its key, name and
-  settings, and keeps them in `radio.json` with the port and the USB device's serial number. A device that doesn't
-  answer as a companion radio within meshcore-rs's timeout isn't paired, and its port is let go of at once.
-- **The preset.** The interface shows the radio's frequency, bandwidth, spreading factor and coding rate, and warns
-  when they aren't MeshCore's EU/UK (Narrow) preset: 869.618 MHz, 62.5 kHz, spreading factor 8, coding rate 4/8
-  (`EXPECTED_PRESET`). It compares the same four numbers as reach does (#44).
-- **No settings change.** Pairing and opening the radio again send the companion protocol's greeting, the device
-  query and the contact list request, then add the contacts' radios ([below](#contacts-on-the-radio)). Nothing
-  changes a setting: changing the radio's frequency or region is left to the MeshCore app.
-- **Opening it again.** The core opens the paired radio at start, and when its link drops, because the radio restarted
-  or its cable was pulled. It looks on the radio's own port, or on another port with its USB serial number, so it is
-  found when it is plugged in elsewhere. It waits a second before the first look after a drop, then twice as long each
-  time, up to 10 seconds. A look only lists the ports until the radio's port is there, so it costs little. Another
-  radio on that port is let go of again: the radio must have the paired key.
-- **While the app runs it holds the radio's port.** Quit it to use the radio with another app over USB.
-- **Forgetting** closes the link and forgets the radio. Deleting the account forgets it too.
-
-`core/tests/radio_pairing.rs` checks this with mock radios on mock ports (`MockPorts`): listing, pairing, a device that
-isn't a radio, a port that went, the preset and its warning, remembering the radio across a restart, opening it again
-after it restarts or moves to another port, not taking another radio for it, and forgetting it, also with the
-account. Trying it on a real radio waits for hardware day (#12).
-
-## Contacts on the radio
-
-A MeshCore radio sends text only to its contacts, and reads text only from them. So the core puts each contact's radio
-into the paired radio's contacts (#35, `core/src/app/radio_contacts.rs`). Nobody uses the stock MeshCore app for it,
-and neither radio has to hear the other announce itself.
-
-- **What is added.** The MeshCore radio that the record of each contact in a direct chat names, as a person's radio,
-  under the record's name (cut to the 31 bytes a radio keeps), with no route. `ADD_UPDATE_CONTACT` (command 9) writes
-  it. A version 0 record names none, so its entry is named after the start of the key.
-- **No advert time.** The entry's time of the last advert is 0. A radio ignores an advert that isn't stamped later
-  than the last one it took from that contact, and a contact's clock may be anywhere.
-- **When.** When the radio is attached, when a chat or a record changes, every minute while there is a radio (which
-  puts back one that was removed elsewhere), and before the first message to a contact. Only the radio's own list is
-  read and written: nothing goes on the air.
-- **Replacing.** When a record names another radio, the old entry is removed (`REMOVE_CONTACT`, command 15) and the new
-  one added. When the same radio gets a new name, its entry is renamed and keeps its route. meshcore-rs reads a route
-  only up to its first zero byte, so a route it can't read whole is forgotten, not written back cut.
-- **Only the app's own entries** are renamed or removed. An entry the radio held already, from an advert or another
-  app, is left as it is, also when the contact gets another radio. The core keeps which entries it added in
-  `radio.json`.
-- **Reach doesn't wait for this.** A chat is reachable by radio from the records alone
-  ([Reach](#reach-and-last-heard), #44). Adding an entry says nothing about whether the contact's radio is on.
-- **Not covered.** A radio holds a limited number of contacts, and nothing swaps them in and out. A full radio refuses
-  a new one, which the core tries again later. Forgetting the radio or deleting the account leaves the entries on the
-  radio.
-
-### The path for the first message
-
-An entry the app adds has no route (path length `0xFF`, MeshCore's "unknown"). MeshCore finds one with the first
-message; the app does nothing for it.
-
-1. The first text to the contact **floods**: every repeater in range passes it on, and `SENT` says it went as a flood.
-2. The receiving radio decrypts it, because it holds the sender as a contact, and **floods its confirmation back with
-   the route** the text took.
-3. The sending radio keeps that route (it tells its app with `PATH_UPDATED`) and reports the confirmation. Later
-   messages go **direct** along the route, which with no repeater is zero hop.
-
-So both radios need the other as a contact before the first message, which is why each app adds the other. The steps
-come from the firmware at `companion-v1.18.0` ([radio-paths.md](radio-paths.md#what-the-firmware-source-says)). The
-lab's capture shows the sender's side after a route reset: `SENT` as a flood, then `PATH_UPDATED` and the confirmation
-(`fake-radio/tests/fixtures/lab-path-spike-R1.frames`). In the lab, floods and zero hop took about as long, with no
-repeater ([radio-paths.md](radio-paths.md#measured-in-the-lab)).
-
-**A route can go stale,** when a radio moves or a repeater goes. The firmware doesn't fall back to a flood by itself,
-and the app doesn't reset routes yet: its one retry (#41) goes the same way. The message then times out, and goes by
-internet once a relay is back.
-
-`core/tests/issue_35_radio_contacts.rs` checks this against fake radios that never announce themselves: each lists the
-other and a message passes each way, another radio replaces the entry, a new name keeps the route, and entries the app
-didn't add stay. Real radios are checked by `pnpm verify:radio` ([radio-lab.md](radio-lab.md#the-over-the-air-tests)).
-
-## The interface
-
-`Radio` in `core/src/radio/mod.rs`:
+`Radio` (`radio/mod.rs`), one implementation per mesh, held as `Arc<dyn Radio>` (`async-trait`):
 
 | Method | What it does |
 | --- | --- |
 | `mesh()` | Which mesh the radio runs |
 | `info()` | Public key, name, LoRa settings (frequency, bandwidth, spreading factor, coding rate, power), firmware and model |
 | `contacts()` | The contacts the radio holds: public key, name, kind (person, repeater, room, sensor), when last heard, whether a route is known |
-| `set_contact(key, name)` | Adds a person's radio to the radio's contacts, without a route, or renames one it holds |
+| `set_contact(key, name)` | Adds a person's radio to the radio's contacts, without a route, or renames one it holds and keeps its route |
 | `remove_contact(key)` | Takes a contact off the radio, if it holds it |
-| `send_text(to, text)` | Sends text to a contact. Returns the code that the delivery confirmation will carry, and how long it may take |
-| `events()` | Text received, delivered, contact heard, disconnected |
+| `send_text(to, text)` | Sends text to a contact. Returns the code the delivery confirmation will carry, and how long it may take |
+| `events()` | Text received, delivered, contact heard, disconnected. Messages that waited on the radio go to the first listener |
 | `disconnect()` | Ends the link |
 
-- **Connecting** depends on the mesh and the link, so each implementation has its own constructors.
-- **Keys** are hex strings, as elsewhere in the core.
-- **The trait is object-safe** (`async-trait`), so the core can hold radios of different meshes side by side.
+- **Keys** are hex strings. **Text** is at most 160 bytes of UTF-8 without a NUL (`MAX_TEXT_BYTES`); `send_text`
+  refuses anything else before it reaches the radio. The packet's 96 bytes (P14) are a limit above this one.
+- **A contact's name** is cut to 31 bytes between two characters, without control characters (`contact_name`).
+- **Nothing writes a setting.** The app reads firmware, frequency, preset and power, and writes only contacts.
 
 **Implementations:**
 
-- **`MeshCoreRadio`** (`core/src/radio/meshcore.rs`):
-  - `connect_serial(port)` connects over USB serial on desktops. A radio that doesn't answer its greeting, or that is
-    dropped, lets go of the port, so that it can be opened again (#24).
-  - `connect_tcp(host, port)` connects over TCP on desktops, and watches the link from the start. The radio lab
-    reaches its Bluetooth radio this way, through a bridge on the same computer
-    ([radio-lab.md](radio-lab.md#the-bluetooth-bridge), #135). The app doesn't offer Bluetooth or TCP pairing.
-  - `over(commands, dispatcher)` works over meshcore-rs's command handler and event dispatcher. That is for a link
-    the app runs itself, such as Bluetooth on phones (#23), and for tests.
-  - `watch_link(every)` checks a link that can end silently: no more frames arrive, and what is written goes
-    nowhere. A check asks for the battery level (command 20), which changes nothing and puts nothing on the air. Two
-    checks in a row without any answer count as a lost link: `Disconnected` follows, and the core looks for the paired
-    radio again as after any lost link ([Pairing](#pairing)). `connect_tcp` checks every 10 seconds, so such a drop is
-    noticed within about 30. A connection that closes is noticed at once.
-  - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting. The app doesn't
-    call it: it adds contacts itself ([Contacts on the radio](#contacts-on-the-radio)).
-- **`MockMesh` and `MockRadio`** (`core/src/radio/mock.rs`): radios on a mesh in memory. They hear each other, confirm
-  delivery, and can be taken out of range. They're for tests and for interface work without hardware. `MockPorts`
-  plugs them into mock USB ports, for pairing (#24).
+- **`MeshCoreRadio`** (`radio/meshcore.rs`), over `meshcore-rs`:
+  - `connect_serial(port)` (computers) over USB serial at 115,200 baud. A radio that doesn't answer its greeting, or
+    that is dropped, lets go of the port, so that it can be opened again.
+  - `connect_tcp(host, port)` (computers) over TCP, for the radio lab's Bluetooth bridge and the fake radios; it
+    watches the link from the start.
+  - `over(commands, dispatcher)` over meshcore-rs's command handler and event dispatcher: for a link the app runs
+    itself, such as Bluetooth on phones (P21), and for tests.
+  - `watch_link(every)`: a link that ends silently (Bluetooth) is checked by asking for the battery level (command
+    20), which changes nothing and sends nothing on the air. Two checks in a row without an answer count as a lost
+    link, and `Disconnected` follows. `connect_tcp` checks every 10 seconds.
+  - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting.
+- **`MockMesh` and `MockRadio`** (`radio/mock.rs`): radios on a mesh in memory, for tests and for interface work
+  without hardware. They hold each other as contacts, hear each other, confirm delivery, can be taken out of range, and
+  a mock radio can say it runs Meshtastic. `MockPorts` plugs them into mock USB ports; a port with another device on
+  it times out, and unplugging drops the link.
+- **`RadioPorts`** (`radio/ports.rs`): `SerialPorts` lists the computer's USB serial ports (a Mac's `cu.` twin of each
+  `tty.` port only; Linux ports without udev by their names; Bluetooth ports and consoles left out) and opens a
+  `MeshCoreRadio` on one. Phones have none.
 
-**Text** is at most 160 bytes of UTF-8 and has no NUL character. `send_text` refuses anything else before it reaches
-the radio. Shorter limits for the mesh's sake come with #51.
+### meshcore-rs
 
-## Trying a radio
+- **0.2.0, pinned exactly**, MIT, a port of MeshCore's Python client. On computers with its `serial` and `tcp`
+  features; on phones with none (the protocol code only: the link comes through `over`).
+- **Its licences.** All MIT, Apache or BSD, except `serialport` (MPL-2.0), which comes with USB serial, and
+  `unescaper` (MIT OR GPL-3.0-only, taken as MIT), which `serialport` uses on some systems. MPL-2.0 applies per file: our code keeps its licence, and changes to
+  `serialport`'s own files would have to stay open. `tokio-serial` (MIT), which meshcore-rs uses too, lists the ports.
+- **What the adapter works around,** from the earlier client's notes:
+  - The radio's errors mostly arrive as timeouts. The adapter checks the text and that the radio holds the contact
+    before it sends, and that it holds a contact before it removes one. A full radio's refusal of a new contact still
+    arrives as a timeout.
+  - A contact's route is read only up to its first zero byte. The adapter doesn't write back a route it can't read
+    whole: it forgets it, and the next message floods.
+  - `ADVERT` is parsed in an old layout, with only the key's first six bytes right. The adapter finds the contact by
+    that prefix, reading the contacts again for one the radio has just added.
+  - Replies are matched by event type only, and listened for after the command is written: a radio that answers
+    instantly can be missed. Real links are slow enough; the fake radio waits 20 ms.
+  - A dropped `MeshCore` keeps its tasks and the serial port, so the adapter disconnects it when dropped.
+- **The radio keeps 16 messages** for its app and drops new ones when full, so the adapter collects them as soon as the
+  radio says some wait and someone listens. Collecting takes them off the radio.
 
-Plug a MeshCore radio with companion firmware for USB into the computer and run:
+### The fake companion radio
 
-```sh
-cargo run -p peoples-chat-core --example radio_info                          # lists serial ports
-cargo run -p peoples-chat-core --example radio_info -- /dev/cu.usbmodem1101  # describes the radio on that port
-```
+`fake-radio/` (`peoples-chat-fake-radio`), a dev-dependency only: a MeshCore companion radio in software that speaks
+firmware v1.18.0's frames over TCP on 127.0.0.1, on a free port, so tests run side by side. meshcore-rs reaches it with
+`MeshCore::tcp`, and `MeshCoreRadio::connect_tcp` or `over` works on that link.
 
-It prints the radio's public key, name, LoRa settings, firmware and contacts. It only reads: it changes nothing on the
-radio. Waiting for radios: #12.
+- **Commands:** app start, device query, reading, writing and removing contacts, sending a direct message and
+  collecting received ones (with the message-waiting and send-confirmed pushes), reading and setting the clock (never
+  backwards), sending an advert, and the battery level. Anything else gets "unsupported".
+- **Pairs:** `pair` starts two radios that hear each other and hold each other; `link` does so for two running ones;
+  `put_in_range` makes two hear each other without holding each other (each adds the other when it hears its advert).
+  `contacts` and `route` read back what a radio holds.
+- **Knobs** (`Config`, per radio): `loss`, `duplication` and `delay` of what it puts on the air, `max_contacts`, a
+  `seed` that repeats what is lost, `reply_latency` (20 ms), `frequency_khz`. Also `lose_next_messages`, `set_clock`,
+  and `go_quiet`, which makes the link stop answering without closing, as a lost Bluetooth link does.
+- **Fixtures** (`fake-radio/fixtures/`, `FIXTURES`): captured frames, one per line, `app` or `radio` and the payload
+  in hex. `FakeRadio::replay` answers with them. `receive-and-send.frames` is built by hand; `lab-r1` and `lab-r2` are
+  the earlier client's captures from two real radios.
+- **What it isn't:** one hop, no routing, no channels, no airtime. The signal strength is always 7.25 dB.
 
-In the app on the computer (`pnpm tauri dev`), Settings → Radio → Pair a radio lists the same ports and pairs the
-radio ([Pairing](#pairing)). Quit `radio_info` first: only one program can hold the port.
+### Tests
 
-With two radios, `path_spike` measures the three paths for the app's packets (#36). Steps:
-[radio-paths.md](radio-paths.md#running-the-spike). What it measured in the lab:
-[radio-paths.md](radio-paths.md#measured-in-the-lab).
+`src-tauri/tests/radio_transport/` (no hardware):
 
-## meshcore-rs
+- `mock.rs`: mock radios exchange text and confirm it, lose it out of range, hear adverts, refuse what doesn't fit, and
+  stop when disconnected; Meshtastic mock radios and other presets; mock ports list, open, time out and unplug.
+- `meshcore.rs`: `MeshCoreRadio` against a radio in memory that answers in firmware v1.18.0's layouts (identity and
+  settings with their units, firmware, contacts, sending with its ACK code, confirmation, receiving with SNR, adverts,
+  refusals, disconnecting, messages kept for the first listener), and against fake radios over TCP (a message each way
+  with confirmation, a lost message never confirmed, adding, renaming and removing contacts with their routes, a full
+  radio, a link that goes quiet, a new link, a port that doesn't answer).
+- `fake_radio.rs`: meshcore-rs, unchanged, against the fake: each command, a pair, each knob, the replay, the lab
+  captures and adverts.
+- `src/radio/`: the contact name, the text check, mesh names, and the USB port listing.
 
-**Version and licence.**
+## Packets, the radio store and the inbox (#1027)
 
-- 0.2.0 (16 August 2026), pinned exactly in `core/Cargo.toml`. The licence is MIT. It is a port of the project's
-  Python client, `meshcore_py`.
-- Everything it brings in is MIT, Apache or BSD, except `serialport` (MPL-2.0), which comes with USB serial. MPL-2.0
-  applies per file: our code can take any licence, and changes to `serialport`'s own files would have to stay open.
-  This matters for the licence decision (#9).
+`src-tauri/src/radio/{format,keys,inbox,store}.rs`, carried over from the earlier client (`core/src/radio/{format,keys,inbox}.rs`,
+`core/src/radio_store.rs`, `core/src/vault.rs`, `core/fuzz/`, `scripts/radio_vectors.py`). The format, its rules and its test
+vectors are unchanged: [radio-format-v0.md](radio-format-v0.md). No command, event or screen uses them yet: the records
+(P15) fill the keys, sending (P16) takes counters, and the window (P17) shows the messages.
 
-**Platforms.**
+**The packet** (`format.rs`): an 8-byte header (version and type, key hint, the counter's low 16 bits, the send time in
+seconds), the text sealed with ChaCha20-Poly1305 under the sender's radio key with the header as associated data, and the
+16-byte tag. It travels in a MeshCore text message as unpadded base64: 96 bytes of text make 160 characters. The receiver
+rebuilds MDK's message id from the sender, the time and the text.
 
-| Platform | Link | Features |
+**The radio store** (`store.rs`), one per account, in `radio.store` in the account's folder (`accounts/<label>/` in the
+storage root, where MDK keeps the account's record):
+
+| What | Kept |
+| --- | --- |
+| This device's key for each chat and mesh | Its number, when it was made, whether the chat's state has had it, and the next counter. The counter is written before it is handed out, so no nonce repeats |
+| The contact's keys for each chat and mesh | The current one, and up to three it replaced; a replaced one opens what was sent before the newer one for 10 minutes. A key of this device's own is never taken as the contact's |
+| Every message that travelled by radio | Chat, MDK's id, sender, send time, key number and counter; a received one's text until the relay copy comes, the sender deletes it, or it expires. The id and counter stay |
+
+- **Encrypted like the rest.** MDK keeps the account's databases with SQLCipher under keys derived with HKDF-SHA256 from
+  the account's secret and a random salt per database (`marmot-app/src/sqlcipher.rs`). The radio store's key is derived
+  the same way from the same secret: the signing key, or for an account with an external signer the database secret MDK
+  keeps for it. The salt is in the file's header, and the whole file is sealed with ChaCha20-Poly1305 and a fresh nonce on
+  every write. So no secret of its own lies anywhere, and an account that can't sign has no store.
+- **Written whole**, synced and moved into place, readable by its owner only. A file that doesn't open is put aside as
+  `radio.store.damaged`, and its keys and counters are lost: the device makes new keys.
+- **Goes with the account**: removing the account removes its folder, and erasing the app's data its storage folder.
+- The earlier client kept one `radio.json` per installation, with the keys in the clear and only message text sealed,
+  under a random key in the key store. This app has a store per account, sealed whole, with no new key-store entry.
+
+**The inbox** (`inbox.rs`), for every packet that arrives:
+
+1. **Authentic:** it opens with one of the contact's kept keys whose number matches the key hint, in the chat of the
+   sending radio, or in any direct chat when the radio is unknown. A changed byte, a stranger's key or the device's own
+   packet reflected back doesn't open. A replaced key opens nothing sent after the newer one was made.
+2. **Inside the replay window:** a counter higher than any seen under that key, or one of the 64 below the highest not
+   seen yet. Only an authentic packet counts, so a forgery uses up nothing. The windows live in memory, and
+   `RadioInbox::restore` fills them again at start from the counters of the messages the store keeps, so the counter of
+   a key far into its life is still rebuilt and a replay still refused.
+3. **Not a duplicate by id:** neither the store nor MDK (the relay copy came first) has the message's id.
+
+`receive_text_message` takes a MeshCore text message through the three and keeps what passes in the store. A refusal
+returns nothing to show and sends nothing.
+
+**Tests** (no hardware): `radio::format` against the vectors, refusals, the counter table, 20,000 random inputs and the
+fuzz seeds; `radio::inbox` for each rule and the restored windows; `radio::store` for keys and counters across restarts,
+the contact's keys, messages, the sealed file, a damaged file, and the account's folder; and
+`src-tauri/tests/radio_transport/packets.rs`: two accounts exchange packets over mock radios and over fake MeshCore
+radios, with replays, forgeries, reflections, strangers, relay copies and a restart refused, and the longest text in one
+text message. The fuzz target is in `src-tauri/fuzz` ([radio-format-v0.md](radio-format-v0.md#in-the-app)).
+
+## The records in the chat's state (#1028)
+
+`src-tauri/src/radio/{record,records}.rs` and the record parts of `store.rs`, carried over from the earlier client
+(`core/src/radio/address.rs`, the records in `core/src/app/radio.rs`, `core/src/app/radio_contacts.rs`, and their tests
+`core/tests/issue_128_radio_records.rs`, `issue_163_exposed_radio_keys.rs`, `issue_35_radio_contacts.rs`). The record is
+version 1 of [the design carried over](#the-design-carried-over), unchanged. No command, event or screen uses it yet:
+pairing (#1031) attaches a radio, and the screens (#1031, #1032) show what `RadioRecords` answers.
+
+**`RadioRecords`**, one per account, over a `ChatState`: `MdkChatState` reads with `group_app_component`, writes with
+`update_app_component`, and takes the direct chats from the chat list (`Direct`, accepted, still a member) and the members
+from `group_roster`.
+
+| When | What happens |
+| --- | --- |
+| A radio is attached (`attach_radio`) | Every direct chat gets a record of this device's, with a random key, in the account's component (`0xf910` for the account whose key sorts first, `0xf911` for the other) |
+| Another radio, or the same with another name or settings | A new record with a new key (the next `rkn`), written again |
+| The chat's members change (a device linked or gone) | A new key on every mesh, written again |
+| An epoch, a joined chat, or a changed state (`follow`, on MDK's `EpochChanged`, `GroupJoined`, `GroupStateUpdated`), and every 60 seconds | The contact's records are read again; this device's are written where the state hasn't them |
+| A change to the chat waits for the relays (`group_roster` not `Stable`) | Nothing is written: MDK sends the change by itself. A key seals packets only once the settled state holds its record |
+| A write fails | Tried again on the next epoch or refresh; the key seals nothing until then |
+| Someone else is in a direct chat (another app added them; this one never does) | This account's component is emptied (MDK keeps an empty one: it can't remove it), every key that was in the chat's state, this device's and the contact's, is retired for good (kept as SHA-256 digests in the store), the contact's records of the chat are forgotten, and the contact's other direct chats get new keys |
+| "Share my radio address" off (`set_sharing(false)`) | Every direct chat's component is emptied, and this device's keys seal nothing |
+| … on again | Every record gets a new key, as the contact took the old one for replaced when the record went |
+
+- **Only a chat of exactly the account and its contact** gets a record: never a group, nor a chat MDK doesn't list as
+  direct.
+- **The contact's records**: one per mesh, those the app can't use kept as they came. A key that is this device's own,
+  or retired, is never taken. A record that goes (an empty component) replaces its key, which still opens packets on the
+  way for 10 minutes (#1027); one that comes back is current again.
+- **The paired radio's contacts** get the MeshCore radio each contact's newest record names, under the name it gives
+  (`contact_name`), so that the radio sends to it and reads what it sends without having heard an advert. A new name
+  renames the app's entry; another radio replaces it; a contact whose record goes loses it. An entry the radio held
+  already, from an advert or another app, is left as it is. A radio that refuses a new contact, as a full one does, gets
+  no more this time and is tried again later. Nothing goes on the air.
+- **What the screens get**: `contact_radios(contact)` (a contact's Radio row, 1.6.1) and `contacts_by_mesh()` (the Radio
+  settings' "Your contacts by mesh", 1.8.5). The records themselves hold keys and stay in Rust.
+- **The switch is per account** and defaults to on, as the earlier client decided (`docs/spec.md` there: "all direct
+  contacts by default ... The user can exclude a contact or turn sharing off"). Excluding one contact is not built.
+
+**Tests** (no hardware): `radio::record` (the canonical JSON, a component's records, the component ids);
+`radio::store` (records across restarts and with new members, radios and settings, the contact's records and radios, a
+retired key refused wherever it comes back, the switch and the radio's contacts across restarts); `radio::records` over a
+chat state in memory shared by two or three accounts and radios with a contact list (every row of the table, a group, an
+entry the radio held already, a full radio, the events that read the records again); and `src-tauri/tests/radio_records.rs`
+over MDK and a relay with fake MeshCore radios over TCP: the records travel both ways by the epoch alone, each radio holds
+the other's, and a packet sealed with one record's key opens with the key the other took; a new radio; Carol added to the
+direct chat by Bob's other app; and the switch off and on.
+
+## Reach, path and confirmation (#1029)
+
+`src-tauri/src/radio/{reach,airtime,path,scope,view}.rs` and `src-tauri/src/commands/radio.rs`, carried over from the
+earlier client (`core/src/reach.rs`, `core/src/transport.rs`, `core/src/radio/airtime.rs`, the sending, confirming and
+receiving of `core/src/app/radio.rs`, the route of `send_message` in `core/src/app.rs`, and their tests
+`core/tests/radio_reach.rs`, `radio_confirmation.rs` and `radio_chat.rs`). The rules are those of
+[the design carried over](#the-design-carried-over), unchanged.
+
+**Reach**, per chat, is `internet`, `radio` or `unreachable`:
+
+| When | Reach | `radioIssue` |
 | --- | --- | --- |
-| Desktop | USB serial; TCP for the radio lab's Bluetooth bridge (#135) | `serial`, `tcp` |
-| iOS, Android | Bluetooth through the app (#23), passed in with `MeshCoreRadio::over` | none |
+| A relay of the account is connected, or dropped less than 10 seconds ago (`DOWN_AFTER`), or MDK has reported none yet | `internet` | none |
+| Otherwise, a chat that isn't direct (radio keys are for the two people of a direct chat) | `unreachable` | none |
+| Otherwise, this device's radio is connected and MeshCore, the contact's record in the chat names a radio on the same mesh and preset (frequency, bandwidth, spreading factor, coding rate), and the hour's airtime has room for the shortest message | `radio` | none |
+| … no radio, or its link is down | `unreachable` | `noRadio` |
+| … no record of the contact's in the chat | `unreachable` | `noContactRadio` |
+| … another mesh, another preset | `unreachable` | `otherMesh`, `otherPreset` |
+| … the hour's airtime is used | `unreachable` | `airtimeUsed` |
 
-- With no feature, the protocol code still builds, and `cargo check` passes for iOS and Android with every feature.
-- **iOS** apps can't open serial ports.
-- **Android** needs `UsbManager` for USB. meshcore-rs's own Bluetooth (`btleplug`) needs extra Java setup there, and
-  on Apple it can connect only by name.
+- **The relays** come from MDK's relay liveness (`subscribe_relay_liveness`, as `src-tauri/src/network/` shows them): a
+  relay counts as connected only when MDK says `connected`. A relay that keeps failing doesn't restart the 10 seconds,
+  and one that connects brings the internet back at once. The system's online flag plays no part.
+- **Nothing is sent to find out** whether the contact's radio is in range, as in the earlier client: a radio that is off
+  shows only as messages that time out.
+- **The account's relays, not the chat's.** MDK reports the liveness of the account's relays only; the earlier client
+  followed a chat's own relays where the account had them, and else all of the account's, which is what MDK allows here.
 
-**What it covers.** At MeshCore companion firmware v1.18.0 (15 October 2026, firmware code 14):
+**The route** of a send, after MDK has taken it (`send_text_with_client_token`, and `send_message_draft_with_client_token`
+for a draft without a reply or attachments): the internet while a relay is reachable; else radio, when the chat is
+reachable by radio; else it waits, and MDK publishes it once a relay is back. A message never goes by radio while a relay
+is reachable. By radio:
 
-| The PoC needs | Companion protocol | meshcore-rs 0.2.0 |
-| --- | --- | --- |
-| Identity and settings | `APP_START` → `SELF_INFO`, `DEVICE_QUERY` → `DEVICE_INFO` | Yes |
-| Contacts | `GET_CONTACTS`, `ADD_UPDATE_CONTACT`, `REMOVE_CONTACT`, `IMPORT_CONTACT` | Yes. `EXPORT_CONTACT` returns garbled text |
-| Finding a contact by key | `GET_CONTACT_BY_KEY` (30) | No |
-| Sending text | `SEND_TXT_MSG` → `SENT` with the ACK code and a timeout | Yes, first attempt only |
-| Delivery confirmation | push `SEND_CONFIRMED` | Yes (the round-trip time is dropped) |
-| Receiving text | push `MSG_WAITING`, then `SYNC_NEXT_MESSAGE` until none are left | Yes, both message formats |
-| Hearing contacts | pushes `ADVERT`, `NEW_ADVERT` | `ADVERT` keeps only the key's prefix; `NEW_ADVERT` is right |
-| Raw data | `SEND_RAW_DATA` (25), push `RAW_DATA` | Receiving only |
-| Channel data | `SEND_CHANNEL_DATA` (62), `CHANNEL_DATA_RECV` (27), since v1.15 | No. Its main branch adds `send_channel_data()`, unreleased as of 22 November 2026 |
-| Resetting a route | `RESET_PATH` (13) | No |
-| Radio settings | `SET_RADIO_PARAMS` (11) | No. The app never changes them without asking anyway |
-| Path discovery, trace, control data, statistics, CLI | 52, 36, 55, 56, 66 | No, or parsed wrongly |
+- The text must fit (96 bytes) and MDK's id must be the one a packet rebuilds: the account, MDK's time (a second between
+  just before and just after the submit) and the text, without tags. A reply, or a text with mentions, waits.
+- A new key first, if the chat's members changed, and the contact's radio into the radio's contacts (#1028); then the
+  hour's airtime; then the counter, stored as used before the packet goes; then the radio.
+- What the radio can't take (it fails, the key isn't in the chat's state yet) waits for the internet. The command answers
+  as soon as MDK has the message: the radio's part runs on, and a `message` change tells what came of it.
 
-Any command can still be sent as hand-built bytes through meshcore-rs's `send`.
+**Airtime.** Every packet's size and time on air (LoRa's formula, MeshCore's framing, `airtime.rs`) goes into a log in
+the radio store, kept two days. At most 36 seconds in any hour (`HOURLY_AIRTIME`), retries included; the app sends
+nothing that would go over it. `radioState` shows the hour's use, the cap, when the oldest of it comes free, and the log.
 
-**Problems found, and what the adapter does about them:**
+**Confirmation.** A packet that went is kept in the radio store with the radio's confirmation code, and is `awaiting`.
 
-- **The radio's errors arrive as timeouts.** Only two commands look for the radio's ERR frame. The adapter checks the
-  contact and the text first, so the common errors get a real message. A full radio's refusal of a new contact still
-  arrives as a timeout.
-- **A contact's route is read only up to its first zero byte** (`parse_contact`). The adapter doesn't write back a
-  route it can't read whole ([Contacts on the radio](#contacts-on-the-radio)).
-- **A contact's name** is copied into 32 bytes as it is, which can cut a character in two and leave no NUL. The adapter
-  cuts it to 31 bytes first.
-- **`ADVERT` and `PATH_UPDATED` are parsed in an old layout.** Only the key's first six bytes are right. The adapter
-  finds the contact by that prefix, reading the contacts again for one the radio has just added.
-- **Unknown frames.** A queued channel-data frame (27) is an unknown frame to meshcore-rs. Collecting messages then
-  waits 5 seconds before it moves on.
-- **Replies are matched by event type only.** A radio that answers instantly can be missed, because meshcore-rs
-  starts listening after it writes. Real links are slow enough; the test radio waits 20 ms.
-- **A dropped `MeshCore` keeps running.** Its tasks and the serial port stay open, so call `disconnect()`. There is
-  no reconnect.
-- **Others:** the `STATUS_RESPONSE`, `TELEMETRY_RESPONSE`, `TRACE_DATA` and `CONTROL_DATA` layouts are wrong.
-  `max_contacts` is capped at 255. The doc comments give the frequency in the wrong unit: the radio reports kHz, and
-  the bandwidth in Hz.
+| What happens | It is |
+| --- | --- |
+| The other radio confirms the first try or the retry, also after it timed out | `confirmed` |
+| No confirmation within the radio's estimate and a second (`CONFIRM_MARGIN`), and the chat is still direct and reachable by radio, no relay is, and the airtime allows | sent once more, as it was, with its own code (`retry` in the log) |
+| No confirmation after the retry, or no retry allowed | `timedOut` |
+| The app closed while awaiting | on start, overdue ones are `timedOut`; the others are awaited, without a retry |
 
-None of this blocks the PoC. Raising it upstream belongs to #58.
+A tick means only "confirmed by the other radio". The relay copy goes as for any message, whatever came of the radio.
+A confirmation that comes before `send_text` returns is kept for it (16 at most).
 
-## MeshCore facts that shape the PoC
+**Receiving.** The radio's text messages go through the inbox (#1027). The sending radio's chat is tried first when its
+contact has exactly one direct chat; a packet that doesn't open makes the records be read again once. What passes is kept
+in the radio store until its relay copy comes; one whose copy came meanwhile loses its text at once. The timeline shows
+them ([below](#radio-messages-in-the-timeline-1030)).
 
-These come from the firmware source at `companion-v1.18.0`.
+**The interface:**
 
-**Text messages:**
+| Command | Answers |
+| --- | --- |
+| `radioState(scopeId)` | The radio (mesh, name, key, connected, frequency in kHz, bandwidth in Hz, spreading factor, coding rate) or none, the hour's airtime (`usedMs`, `capMs`, `left`, `freesAtMs`), and the transmissions of the last two days (`atMs`, `bytes`, `airtimeMs`, `reason`: `message` or `retry`) |
+| `chatReach(scopeId, groupIdHex)` | `reach` and `radioIssue`; from then on a change is a `reach` change |
+| `radioMessages(scopeId, groupIdHex)` | The radio fields of the chat's messages that travelled by radio: `messageIdHex`, `outgoing`, `sentAtMs`, and for a sent one its `confirmation`: `awaiting`, `confirmed` or `timedOut` |
+| `openRadioChanges(scopeId, channel)` | A subscription of the scope, as the app's others ([subscriptions.md](subscriptions.md)): `{kind: "radio"}` first and whenever the radio, its link or the hour's airtime changes; `{kind: "reach", groupIdHex, reach}`; `{kind: "message", groupIdHex, messageIdHex}`. 16 may be on their way unanswered; one missed becomes `radio` |
 
-- At most 160 bytes. A NUL character ends the text.
-- The recipient's radio confirms on receipt with a 4-byte code, which `SENT` announced. Delivered means it reached
-  the radio, not that someone read it.
-- **The firmware never retries, and never reports a timeout.** An app retries by sending again with the same
-  timestamp and the attempt number raised; meshcore-rs always sends attempt 0. `meshcore_py` tries three times, and
-  falls back to flooding after two direct attempts.
-- **Retries that get through arrive twice.** Drop duplicates by sender, timestamp and text.
+The account's radio path opens on the first of these commands and ends with the account's scope; an account with a
+radio paired on this computer also opens it as it becomes active ([below](#pairing-over-usb-1031)). When MDK's runtime
+stops (a phone suspends the app), its relay reports end: the scope lets go of the path and all it held of that runtime,
+and the next command opens a new one, which opens the paired radio again. The fake back end's chats are all `internet`.
 
-**The radio's queue:**
+**Left out, from the earlier client:** the switch that sent everything by radio, for testing before the app chose the
+way by itself; and sending by radio a message that waited, once radio becomes reachable (MDK keeps such a message and
+publishes it when a relay is back). When a contact's radio was last heard came with #1031.
 
-- It keeps 16 messages for the app. When it is full, a new direct message is dropped, so the adapter collects
-  messages as soon as the radio says some wait.
-- Collecting takes messages off the radio, so the adapter waits until something listens (`events()`).
-- **Every link sees the same replies.** A phone app on Bluetooth and our app on USB, connected at once, share one
-  queue. Collecting from one takes the messages from the other.
+**Tests** (no hardware): `radio::reach` (the relays, the radio's reach, every row of the route), `radio::airtime` (the
+formula and the cap), `radio::store` (confirmation, retry, time-out, restart, the log and the hour), `radio::path` over a
+chat state in memory and mock radios (reach by internet, radio and why not; the route; a retry that gets through; a
+message that times out after one retry and nothing more; no retry without airtime, once a relay is back, or without a
+radio; after a restart; a duplicate refused), `radio::view` (the wire), `commands::radio` over a runtime and a relay (the
+commands, a scope that ended, the `reach` change when the relay goes), and `src-tauri/tests/radio_sending.rs` over MDK, a
+relay and fake MeshCore radios: MDK's liveness makes the chat reachable by radio, a text MDK takes offline goes by radio,
+Bob's app keeps it under MDK's id, his radio confirms it, a mention waits, and the relay copy has the same id; and without
+a radio a text waits.
 
-**Binary data for #36.** Companions can't send each other binary direct messages at v1.18.0. The options:
+## Radio messages in the timeline (#1030)
 
-| Option | Encrypted | Confirmed | Limit | Notes |
-| --- | --- | --- | --- | --- |
-| Text-encoded data in a plain message | Yes | Yes | 160 bytes, no NUL | Works with meshcore-rs today |
-| `SEND_RAW_DATA` | No | No | 172 bytes | Along a path the app gives, never a flood; reaches only an app that is connected at the time |
-| Channel data on a private channel (62) | By the channel key | No | 165 bytes | No sender identity; not in meshcore-rs 0.2.0 |
+`src-tauri/src/radio/overlay.rs`, and the conversation window (`conversation/window.rs`, `commands/conversation.rs`), the
+chat list (`chats/window.rs`, `chats/row.rs`, `commands/chats.rs`) and `markTimelineMessageRead` (`commands/messages.rs`),
+carried over from the earlier client (`core/src/app.rs`: `message_view`, `radio_view`; `core/src/app/radio.rs`:
+`receive_by_radio`; its test `core/tests/radio_chat.rs`). This is [the overlay](#the-overlay), built.
 
-[radio-paths.md](radio-paths.md) compares the three in detail, from the firmware source and from measurements between
-two radios, and recommends text messages.
+| Where | What the radio adds |
+| --- | --- |
+| A row of the conversation window | `radio`: the message's radio fields (as `radioMessages` gives them), on MDK's row of every message that travelled by radio, sent or received. A row without them didn't |
+| The window's rows | A received radio message MDK doesn't have yet is a row of its own: `kind` 9, `direction` `received`, the sender, the text, `timelineAt` the sender's time, no `sourceMessageIdHex`, no reactions. It goes between MDK's rows by that time, after MDK's of the same second. A window with more before it takes none older than its first row, one with more after it none newer than its last |
+| The window's read state | Such a row is unread until the user reads it or MDK's read state passes its time: `unreadCount` counts it, and it is `firstUnreadMessageIdHex` when MDK has none. A window of radio rows alone follows the latest |
+| A chat list row | Such a row newer than MDK's last message is the preview (`lastMessage`, with `radio`, and `preview` `message` in place of `empty`); else MDK's last message keeps its `radio`. Unread ones add to `unreadCount`, set `hasUnread` and `canMarkRead`. Also in `presentedChatListRow` and the row `markTimelineMessageRead` answers with |
 
-## Fake radios over TCP
+- **The relay copy replaces the row.** Whenever a window or the list is drawn, a radio row whose id MDK has now loses its
+  text in the store, and MDK's row is shown under the same id, with its radio fields: the front end gets it as a changed
+  row, not a removed one, so it stays where it was read.
+- **Live.** The window and the list follow the radio's `message` changes besides MDK's: on one, MDK's last state is sent
+  again with the radio's new part, under the same revision. The changes come on one channel per account, which outlives
+  a radio path, and the store is shared with the path, so the timeline shows what the store keeps after a restart, before
+  anything opened the radio path. A store is opened for the timeline only when its file exists: an account that never
+  used a radio reads nothing.
+- **Commands about a radio row** (`setConversationWindowAnchor`, `jumpConversationWindowToMessage`) name MDK's row before
+  it, else after it, in the window that showed it. **Reading one** (`markTimelineMessageRead` with its id) marks it and
+  the received radio rows before it read (`read` in the store), and MDK's row before it, or MDK's last message no newer
+  than it when no window showed it. With nothing of MDK's before it, the answer is none.
 
-`fake-radio/` (`peoples-chat-fake-radio`, #132) is a companion radio in software, for testing radio code without
-hardware. meshcore-rs connects to it with `MeshCore::tcp` (its `tcp` feature), and the core's radio then works over that
-link:
+**Left out:** the chat list's order is MDK's (a chat with a new radio row doesn't move up, and its `activitySortAt` is
+MDK's); the account's total of unread chats (`accountAttention`) and notifications don't count radio rows; a received
+radio message doesn't follow the chat's disappearing timer before its relay copy comes (the store keeps its text until
+then); and the screens (#1032). The fake back end has no radio: `radio` is always null.
 
-```rust
-let (ada, bea) = pair(Config::default(), Config::default()).await?;
-let addr = ada.addr();
-let link = MeshCore::tcp(&addr.ip().to_string(), addr.port()).await?;
-let radio = MeshCoreRadio::over(link.commands().clone(), link.dispatcher()).await?; // keep `link`
-```
+**Tests** (no hardware): `radio::overlay` (which messages are rows, unread, the place among MDK's rows on each kind of
+page, the neighbors, the chat list row, reading, the relay copy, commands); `commands::conversation` (a radio row in a
+live window over a runtime: its place, fields, unread count, anchoring on it, and reading it re-sends the window);
+`commands::chats` (the preview, the mark, the unread count in the live list and `presentedChatListRow`, and after reading);
+and `src-tauri/tests/radio_sending.rs` over MDK, a relay and fake MeshCore radios: Bob's window and list show Alice's text
+received by radio as a row of its own, the preview and one more unread, Alice's shows her own row with the radio's fields,
+and once the relay copy comes Bob's MDK row replaces the radio row under the same id and keeps the mark.
 
-- **Ports.** Each fake listens on 127.0.0.1, on a free port unless `Config::port` names one, so tests run in parallel.
-- **Commands.** App start, device query, reading, writing and removing contacts, sending a direct message and
-  collecting received ones, with the
-  message-waiting and send-confirmed pushes, reading and setting the clock (never backwards), sending an advert (#134)
-  and the battery level (#135). An advert is stamped with the sender's clock. A radio that holds the sender as a contact
-  reports it only if it is later than the last one it took; one that doesn't adds the sender, if it has room. Any other
-  command gets the "unsupported" error. `set_clock` puts a clock off, and `lose_next_messages` loses a chosen number of
-  messages.
-- **Pairs.** `pair` starts two radios that hear each other and hold each other as contacts; `link` does so for two that
-  are already running. `add_contact` adds more. `put_in_range` makes two radios hear each other without making them
-  contacts: each adds the other when it hears it announce itself. `contacts` and `route` read back what a radio holds.
-- **A lost link.** `go_quiet` makes the link to the app go quiet without closing it, as a lost Bluetooth link looks to
-  meshcore-rs. An app that connects again is served as usual.
-- **Knobs** (`Config`, per radio):
+## Pairing over USB (#1031)
 
-  | Field | Effect |
-  | --- | --- |
-  | `loss` | Chance that a packet this radio sends over the air is lost: its messages, and its confirmations of what it received |
-  | `duplication` | Chance that such a packet arrives twice. The app hears of a confirmation once |
-  | `delay` | How long such a packet takes to arrive |
-  | `max_contacts` | Size of the contact table. Reported halved, as firmware does |
-  | `seed` | Repeats the same choice of what is lost or duplicated |
-  | `reply_latency` | How long the radio takes to answer its app, 20 ms by default (see [meshcore-rs](#meshcore-rs)) |
-  | `frequency_khz` | The frequency the radio reports, 869 618 by default |
+`src-tauri/src/radio/pairing.rs` (a part of the path), the pairing and last-heard parts of `store.rs`, `radioPorts`,
+`pairRadio`, `forgetRadio` and `radioContacts` in `commands/radio.rs`, and the screens in `src/features/radio/`, carried
+over from the earlier client (`core/src/app/pairing.rs`, `radio_status` and `hear` of `core/src/app/radio.rs`, its test
+`core/tests/radio_pairing.rs`, and `src/screens/RadioSettings.tsx` and `PairRadio.tsx`). Nothing on the radio changes but
+its contacts (#1028).
 
-- **Fixtures.** `Fixture::load` reads captured frames and `FakeRadio::replay` answers with them. A fixture is a text
-  file with one frame per line, in order: `app` or `radio`, a space, then the payload in hex without the stream
-  framing. `#` starts a comment line. The app's commands are compared by their first byte only; `replay_mismatches` and
-  `replay_remaining` tell whether the app followed the capture.
-- **What it isn't.** One hop, no routing (it keeps the routes an app writes, and uses none), no channels or airtime, and no push for a new contact. The signal strength is always 7.25 dB. Its
-  frames follow the layouts above, not a comparison with a real radio, and the fixture in `fake-radio/tests/fixtures`
-  is built by hand until real captures exist (#133).
+**Pairing.** The app manages the ports radios are paired on (`RadioPortsState`): the computer's USB serial ports
+(`SerialPorts`), none on a phone (Bluetooth is P21). `pairRadio(path)` lists the ports, opens the radio on the chosen one,
+reads its key, name and settings, remembers it in the account's radio store and attaches it to the path in place of any
+radio before, closing that one's link so that its port is free.
 
-## Tests
+| What happens | What the app does |
+| --- | --- |
+| The port is no longer listed | `RadioPairing` `portGone` |
+| The device there doesn't answer as a MeshCore companion radio | `noAnswer`, and its port is let go of |
+| The port can't be opened | `portBusy` |
+| A device without ports | `cantPair`, and `radioState.canPair` is false: the Radio row is not shown |
+| The paired radio again, connected | Nothing: the port isn't opened twice |
+| The radio's link drops (restart, cable) | `connection` `connecting`; the app looks for it after 1 s, then waits twice as long each time, up to 10 s; it finds it on its port or on another with its USB serial number; another radio there isn't taken for it |
+| The account becomes active (`activateAccountScope`), with a radio paired on this computer | Its path opens and the radio is opened again, before anything asks |
+| A new path replaces one whose runtime stopped | The old one lets go of the radio; the new one opens it again |
+| `forgetRadio` | The radio's link closes and the pairing is forgotten, also for the next start; nothing looks for it any more |
 
-`fake-radio/tests/issue_132_fake_radio.rs` runs meshcore-rs against the fake: each command, a pair, each knob and the
-replay. `core/tests/issue_132_radio_over_tcp.rs` runs `MeshCoreRadio` over a pair.
+- **Per account.** The pairing is in the account's radio store, as the radio's key is the account's address on the mesh:
+  another account on the same computer pairs its own. The earlier client kept one pairing per installation.
+- **The status** (`radioState.radio`): the radio in use, else the paired one while the app looks for it, with
+  `connection` (`connected`, `connecting`, `disconnected`), `port`, and `expectedPreset`: whether it is MeshCore's EU/UK
+  (Narrow) preset, 869.618 MHz, 62.5 kHz, SF 8, CR 4/8. `sharing` is "Share my radio address".
 
-`core/tests/issue_135_ble_link.rs` covers the link that ends silently, against a fake that goes quiet: the lost link
-is reported, the core opens the paired radio again without a restart, and radios that announce themselves become
-contacts. `core/tests/issue_135_ble_bridge.rs` runs the Bluetooth bridge with a fake radio behind it (Macs only).
-The same over real Bluetooth is the radio lab's run ([radio-lab.md](radio-lab.md#the-bluetooth-bridge)).
+**Heard.** The paired radio hears a contact's radio when it announces itself (an advert), sends a text the inbox takes,
+or confirms a message. Only a radio that a contact's record names is kept, with the time, in the store; each is a
+`radio` change. `radioContacts` gives those heard in the last day (`HEARD_RECENTLY_MS`), newest first, with the people
+with a direct chat (`directContacts`), how many have a radio on each mesh (MeshCore always first), on more than one, and
+on MeshCore with the expected preset.
 
-`core/tests/issue_35_radio_contacts.rs` covers the radio's contacts ([Contacts on the radio](#contacts-on-the-radio)).
+**The screens** (boards 1.8.1, 1.8.5, 1.8.6, 2.1.7): the Radio row after Linked devices in the settings home, which is the
+simplified settings on a phone and the settings behind the avatar on a computer, only where the device can pair; the
+Radio page with the radio card (name, connection, preset, "Address shared with"), the warning for another preset, "Pair
+a radio" or "Pair another radio", "Forget this radio" after asking, what the app never changes, "Your contacts by mesh"
+with a bar against all direct contacts, and "Heard recently" while a radio is paired; and "Pair a radio" with the USB
+ports, "Look again", what went wrong, and "What your contacts use". The fake back end has a computer's two USB devices, a
+MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one also on Meshtastic, and two heard.
 
-`core/tests/radio.rs`:
+**Left out:** Bluetooth pairing and the Nearby list (P21); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
+on m-radio): the radio's contacts tell whether a route is known, not its length; the chevron on the radio card, which
+leads nowhere yet; the "Share my radio address" switch (P22).
 
-- **Mock radios:** they exchange text and confirm delivery; a radio out of range loses messages; contacts heard; the
-  errors.
-- **`MeshCoreRadio` against a fake companion radio:** the fake answers meshcore-rs's commands with frames laid out as
-  firmware v1.18.0 sends them. The test covers:
-  - the identity and LoRa settings, with their units;
-  - firmware and model;
-  - contacts;
-  - sending, with the ACK code and the confirmation;
-  - receiving a message with its SNR;
-  - adverts;
-  - refusing unknown contacts and long text;
-  - disconnecting;
-  - keeping messages that waited until the first listener.
+**Tests** (no hardware): `radio::path::pairing` (the waits, finding the port by serial number, the problems' names);
+`radio::path` over mock radios on mock ports (another radio on the paired port, the pairing remembered across a restart and
+forgotten, a contact heard by advert and by confirmation, and not a stranger); `radio::view` (the wire of the radio and the
+contacts); `commands::radio` over a runtime and a relay (pairing through the commands with its refusals, the radio's link
+dropping and coming back on another port, forgetting, the radio opened again when its account becomes active, a device
+without ports, the contacts); `src/backend/radio.test.ts` (the fake's radio); `src/features/radio/radio.test.tsx` (the row,
+the page, pairing, the warning, the link, forgetting); and `tests/browser/radio.spec.ts` (the screens at both widths, in
+light and dark).
+
+## What the app sends, and when (#52)
+
+Mesh etiquette: a MeshCore mesh is shared airtime, so the app puts nothing on the air by itself. A packet goes out only
+as the direct result of something the user did. The radio firmware's own adverts and its confirmations of texts it
+receives are not the app's, and are not counted.
+
+**Every place the app writes to a radio** (`src-tauri/src/radio/`), with the MeshCore companion command
+(meshcore-rs 0.2.0, `commands/base.rs`, from the firmware) and whether the radio transmits for it:
+
+| Where | Triggered by | Command | On the air |
+| --- | --- | --- | --- |
+| `path.rs` `send_by_radio` | The user sends a plain text in a direct chat while no relay can be reached and the chat is reachable by radio | `SEND_TXT_MSG` (2), once | Yes: one text message to the contact's radio |
+| `path.rs` `retry_by_radio` | That message isn't confirmed in time, while the chat is still direct and reachable by radio, no relay is, and the hour's airtime allows | `SEND_TXT_MSG` (2), the same message, at most once (`RADIO_RETRIES`) | Yes: one more. Not after a restart |
+| `meshcore.rs` `greet`, `info` | Pairing (`pairRadio`), opening the paired radio as the account becomes active, and the reconnect after a lost link (1 s, then twice as long, up to 10 s) | `APP_START` (1), `DEVICE_QUERY` (22), `GET_CONTACTS` (4) | No: reads |
+| `records.rs` (`set_contact`, `remove_contact`) | A contact's radio record arrives, changes or goes: on attach, MDK's epochs and every 60 s | `GET_CONTACTS` (4), `ADD_UPDATE_CONTACT` (9), `REMOVE_CONTACT` (15) | No: the radio's contact table |
+| `meshcore.rs` `collect_waiting` | The radio says messages wait | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
+| `meshcore.rs` `watch_link` | Every 10 s on a link that can end silently (TCP, and Bluetooth with P21); not on USB serial | `GET_BATT_AND_STORAGE` (20) | No: the battery level |
+| `meshcore.rs` `advertise` | Nothing in the app: only the lab run (`examples/verify_radio`) calls it | `SEND_SELF_ADVERT` (7) | Yes: one zero-hop advert |
+
+- **Nothing else transmits.** A message that waited for the internet never goes by radio later; a text with mentions, a
+  reply or one over 96 bytes waits; a group never goes by radio; reach is never probed ("nothing is sent to find out");
+  a received packet, accepted or refused, is answered with nothing; no typing, read receipt, presence or key exchange
+  goes by radio, and the radio records travel only in the chat's state, over the relays.
+- **The limits** are those of [the design carried over](#the-design-carried-over): one retry, and at most 36 seconds of
+  airtime an hour (`HOURLY_AIRTIME`), retries included. Every transmission is logged with its reason (`message` or
+  `retry`) in the radio store and shown by `radioState`.
+
+**Tests** (no hardware), `radio::on_air_tests`: two radio paths pair fake MeshCore radios (`fake-radio`, which logs every
+command the app writes and every packet it puts on the air) through ports, as the app does.
+
+| Test | Shows |
+| --- | --- |
+| `pairing_and_the_contacts_sync_stay_on_the_link` | Pairing and the contacts sync write 1, 22, 4 and one 9, and nothing goes on the air |
+| `an_idle_paired_app_puts_nothing_on_the_air_with_or_without_the_internet` | Paired, contacts known, idle with the internet and then without it (reachable by radio), with the records and the reach refreshed and the link checked many times: only commands of the table that stay on the link, nothing on the air, nothing logged |
+| `a_lost_link_is_opened_again_without_anything_on_the_air` | A link that goes quiet is found lost by the link checks and opened again; nothing on the air |
+| `a_text_sent_with_the_internet_puts_nothing_on_the_air` | With a relay, a text goes by the internet only |
+| `a_text_sent_without_the_internet_goes_on_the_air_once` | Exactly one `SEND_TXT_MSG`, to the contact's radio, holding a packet; one `message` logged; the receiving app only collects it |
+| `an_unconfirmed_text_goes_once_more_and_then_nothing` | Two `SEND_TXT_MSG` of the same message to the same radio, `message` and `retry`, then it times out and nothing follows |
+| `advertise_sends_one_advert_and_nothing_else` | `advertise` writes one `SEND_SELF_ADVERT` and puts one advert on the air |
+
+**On the lab radios,** `npm run verify:radio` leaves both apps idle for 90 s with the relay and 90 s without it, once
+each chat is reachable by radio, with the link checked every 10 s, and fails if either app sends its radio a command
+outside 1, 4, 9, 10, 15, 20, 22 or logs a transmission ([radio-lab.md](radio-lab.md)).
+
+## The lab run on real radios (#1033)
+
+`npm run verify:radio`, apart from `npm run verify`: see [radio-lab.md](radio-lab.md). It reads `~/factory/radios.toml`,
+takes the lab lock, checks every radio's firmware, preset and power before anything is sent, and then runs this path
+between the lab's two USB radios: pairing, records, contacts, reach, a message each way and a reconnect. It changes no
+radio setting. Its tests run the same against fake radios. The first run (2026-12-04) passed; confirmations came within a
+second, well inside the radio's estimate and `CONFIRM_MARGIN`.
+
+## The relay's return (#1042)
+
+A relay can go away while the device keeps its internet: the relay's own outage, or a path to it that dies. The system
+then reports no change of network, so the app's connectivity recovery (`src-tauri/src/connectivity/`, after White
+Noise's), which tells MDK `notify_connectivity_restored` and then `catch_up_accounts` when the network comes back, used to
+have nothing to start it. Radio messages' relay copies and the messages that waited (mentions, replies, texts sent while
+the relay was gone) were left to MDK alone.
+
+**How the app notices.** By the signal that took the chat to radio: MDK's relay liveness (`subscribe_relay_liveness`),
+which the radio path follows ([reach](#reach-path-and-confirmation-1029)). A relay counts as gone after `DOWN_AFTER`
+(10 s) unconnected; when one that had counted as gone is `connected` again, the path (`RadioPath::on_relays_back`) tells
+the app, which runs the same recovery as for the network's return (`connectivity::relays_returned`): one at a time, a
+newer request starting afresh, retried up to four times. A short drop, a relay that keeps failing, or a relay added to the
+account asks nothing.
+
+**No polling of its own.** MDK's transport tries an unconnected relay again every 5 seconds by itself
+(`SDK_RELAY_RETRY_INTERVAL` in transport-nostr-adapter's `sdk_client.rs`, which pins nostr-sdk's growing interval), and
+reports each attempt in the liveness. So the app learns of the return within about 5 s of it, without sending anything of
+its own, and adds no wake-ups on a phone. MDK's `reconnect_relay` would dial once more, but it waits for no answer and
+flushes nothing; it isn't needed.
+
+**Why the recovery, when MDK reconnects anyway.** By MDK's source, a send whose connection was refused is tried again
+every 5 s; one that reached the relay without an answer (the relay went quiet in the middle) is tried again after 30 s,
+then 60 s, doubling up to an hour (marmot-session's `FROZEN_FANOUT_AMBIGUOUS_RETRY_BASE_MS`), unless MDK is told that
+connectivity is back; and the catch-up fetches what the relay kept for the account meanwhile. The spike (#1025) saw
+nothing go for a minute without the recovery. In this task's tests, though, MDK sent everything that waited about 5 s
+after the relay's return also with the recovery left out, the unanswered text included (probably MDK's wake of retained sends
+when a transport opens again, `wake_retained_sends_after_transport_start`). So on this machine the recovery doesn't change the time; it makes sure a relay's return does all
+that the network's return does, whichever of MDK's retries a send is in.
+
+**Only with the radio path.** The path follows the liveness only for an account whose radio path is open (a radio command
+was used, or a radio is paired on this computer). Elsewhere a relay's return is still left to MDK, as in White Noise,
+which has no such watch.
+
+**Tests.** `radio::path` (`a_relay_that_comes_back_after_counting_as_gone_is_told_once`: told once, not for a short
+drop, a relay that keeps failing, or a new relay); `commands::radio`
+(`a_relay_back_after_an_outage_asks_the_connectivity_recovery`: the account's path over a runtime and a relay asks the
+app's recovery once, after the relay is back, and not during the outage); and `src-tauri/tests/radio_sending.rs`
+(`a_relay_back_while_the_network_stayed_up_sends_what_waited_within_seconds`): two apps and a relay on this machine
+(`TestRelay`), the relay first goes quiet (`set_stalled`) on a text sent by the internet, then offline; a text each way
+goes by radio and a mention waits; the relay comes back, nobody calls the network-return path, and the relay copies of
+both radio texts, the mention and the unanswered text arrive within 15 s (`RELAY_BACK_BOUND`). They came after about
+5 s. On the lab radios: `npm run verify:radio -- --outage-noticed` ([radio-lab.md](radio-lab.md#the-outage-run)), which
+passed twice on R1 and R2 (2026-12-05): the apps noticed the relay 0.3 and 4.9 s after its return, and every relay copy
+came within 9.8 s.

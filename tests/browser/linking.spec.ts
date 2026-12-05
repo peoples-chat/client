@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The linking screens of #1019 (docs/device-linking-protocol.md, flows A and B, worded as section 9): Link to my other device
+// on the new device (boards 1.1.2, 1.1.4, 2.1.10) and Link a new device on the old one (board 1.9.2), at both widths, light
+// and dark. On a phone the browser's camera sees a film of the other device's code (tests/browser/lock/camera.ts).
+import { chromium, expect, type Page, test as base, type TestInfo } from "@playwright/test";
+import { systemChrome } from "../../playwright.config";
+import type { CodeLinkState } from "../../src/backend/backend";
+import type { FakeBackend } from "../../src/backend/fake";
+import type { fakeLinkTiming } from "../../src/backend/fake/areas/linking";
+import { fakeCheckEmoji, fakeSourceCode, fakeTargetCode } from "../../src/backend/fake/areas/linking";
+import { film } from "./lock/camera";
+
+declare global {
+  interface Window {
+    linkTiming: typeof fakeLinkTiming;
+  }
+}
+
+type WithFake = { fake: FakeBackend };
+
+const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
+const shot = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/1019/${name}-${project.name}.png`, animations: "disabled" });
+
+/** The new device: Welcome back of the app, a phone on the phone's width. */
+const newDevice = (testInfo: TestInfo) => `/tests/browser/onboarding/setup.html?link${isDesktop(testInfo) ? "" : "&phone=ios"}`;
+/** The old device: Ava's chats, on a phone at the phone's width. */
+const oldDevice = (testInfo: TestInfo) => `/tests/browser/devices/index.html?devices${isDesktop(testInfo) ? "" : "&phone"}`;
+
+/** A page of a browser whose camera sees that code. */
+const test = base.extend<{ sees: (code: string) => Promise<Page> }>({
+  sees: async ({ baseURL, viewport, colorScheme }, use, testInfo) => {
+    const browsers: Awaited<ReturnType<typeof chromium.launch>>[] = [];
+    await use(async (code) => {
+      const path = film(`${testInfo.project.name}-${testInfo.testId}`, code);
+      const browser = await chromium.launch({
+        channel: systemChrome ? "chrome" : undefined,
+        args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-video-capture=${path}`],
+      });
+      browsers.push(browser);
+      const context = await browser.newContext({ baseURL, viewport, colorScheme, reducedMotion: "reduce", permissions: ["camera"] });
+      return context.newPage();
+    });
+    for (const browser of browsers) await browser.close();
+  },
+});
+
+base.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+/** Nothing sticks out of the screen, or of the sheet that is open. */
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll(".ui-modal-body, .link-new-main")].every((box) => box.scrollWidth <= box.clientWidth),
+    ),
+  ).toBe(true);
+}
+
+/** The other device takes its time: the screen stays as it is until a test says what happens. */
+const holdOtherDevice = (page: Page) =>
+  page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 600_000, approveAfter: 600_000 }));
+const say = (page: Page, state: CodeLinkState) =>
+  page.evaluate((next) => (window as unknown as WithFake).fake.emit("codeLinkChanged", { state: next }), state);
+
+async function openLink(page: Page, testInfo: TestInfo) {
+  await page.goto(newDevice(testInfo));
+  await holdOtherDevice(page);
+  await page.getByTestId("sign-in").click();
+  await expect(page.getByTestId("welcome-back")).toBeVisible();
+}
+
+async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
+  await page.goto(oldDevice(testInfo));
+  await holdOtherDevice(page);
+  await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
+  await page.getByTestId("settings-devices").click();
+  await page.getByTestId("add-device").click();
+  const sheet = page.getByTestId("code-link-sheet");
+  await expect(sheet.getByTestId("link-warning")).toBeVisible();
+  return sheet;
+}
+
+test.describe("the new device: Link to my other device", () => {
+  test("Welcome back offers it first, worded for the code", async ({ page }, testInfo) => {
+    await openLink(page, testInfo);
+    await expect(page.getByTestId("way-link")).toContainText("One device shows a code and the other scans it.");
+    await expect(page.locator("button.way-in")).toHaveCount(2);
+    await fits(page);
+    await shot(page, "1-welcome-back", testInfo);
+  });
+
+  test("shows its code (flow A), with the scan on a phone and the key on a computer", async ({ page }, testInfo) => {
+    await openLink(page, testInfo);
+    await page.getByTestId("way-link").click();
+    const screen = page.getByTestId("link-this-device");
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText(isDesktop(testInfo) ? "Link this computer" : "Link this phone");
+    await expect(screen.getByTestId("link-code")).toBeVisible();
+    await expect(screen).toContainText("Scan this with your other device.");
+    await expect(screen).toContainText("On your other device, open Settings → Linked devices → Link a new device.");
+    const code = await screen.getByTestId("link-code").boundingBox();
+    expect(code?.width).toBeLessThanOrEqual(260);
+    if (isDesktop(testInfo)) {
+      await expect(screen.getByTestId("link-import-key")).toHaveText("Import my key instead");
+      await expect(screen.getByTestId("link-scan-instead")).toHaveCount(0);
+      // The card of d-link: the code beside the text.
+      const text = await screen.locator(".link-new-text").boundingBox();
+      expect((code?.x ?? 0) > (text?.x ?? 0) + (text?.width ?? 0) - 1).toBe(true);
+    } else {
+      await expect(screen.getByTestId("link-scan-instead")).toHaveText("Scan its code instead");
+      await expect(screen.getByTestId("link-import-key")).toHaveCount(0);
+    }
+    const instead = screen.getByTestId(isDesktop(testInfo) ? "link-import-key" : "link-scan-instead");
+    expect((await instead.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await fits(page);
+    await shot(page, "2-new-device-code", testInfo);
+  });
+
+  test("a computer without a camera imports the key instead", async ({ page }, testInfo) => {
+    test.skip(!isDesktop(testInfo), "A phone scans");
+    await openLink(page, testInfo);
+    await page.getByTestId("way-link").click();
+    await page.getByTestId("link-import-key").click();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect(page.getByTestId("key-file")).toHaveText("Open a file");
+    expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("cancelCodeLink").length)).toBe(1);
+  });
+
+  test("scans the old device's code (flow B) and shows the three pictures", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no scan");
+    const page = await sees(fakeSourceCode);
+    await openLink(page, testInfo);
+    await page.getByTestId("way-link").click();
+    await page.getByTestId("link-scan-instead").click();
+    const screen = page.getByTestId("link-this-device");
+    await expect(screen.getByTestId("check-emoji")).toBeVisible();
+    await expect(screen).toContainText("Tap these on your other device.");
+    await expect(screen.getByTestId("check-emoji").getByRole("listitem")).toHaveText(
+      fakeCheckEmoji.map(({ emoji, description }) => `${emoji}${description}`),
+    );
+    const calls = await page.evaluate(() => (window as unknown as WithFake).fake.calls("scanSourceLinkCode"));
+    expect(calls).toEqual([[fakeSourceCode, "iPhone", "iOS"]]);
+    await fits(page);
+    await shot(page, "3-new-device-emoji", testInfo);
+  });
+
+  test("a code of another new device says which screen to open", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no scan");
+    const page = await sees(fakeTargetCode);
+    await openLink(page, testInfo);
+    await page.getByTestId("way-link").click();
+    await page.getByTestId("link-scan-instead").click();
+    await expect(page.getByTestId("link-ended-sameRole")).toContainText("That code is from another new device.");
+    await fits(page);
+    await shot(page, "4-new-device-wrong-code", testInfo);
+  });
+
+  test("asks Sign in as …? before anything is stored, and opens the chats once linked", async ({ page }, testInfo) => {
+    await openLink(page, testInfo);
+    await page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 50, approveAfter: 50 }));
+    await page.getByTestId("way-link").click();
+    const confirm = page.getByTestId("link-confirm");
+    await expect(confirm).toContainText("Sign in as Anna?");
+    await expect(confirm.getByRole("button")).toHaveText(["Yes, that’s me", "No, stop"]);
+    await fits(page);
+    await shot(page, "5-new-device-sign-in-as", testInfo);
+    await confirm.getByTestId("link-confirm-yes").click();
+    await expect(page.getByTestId("link-linked")).toHaveText("You’re in.Your chats are on their way.");
+    await fits(page);
+    await shot(page, "6-new-device-linked", testInfo);
+  });
+
+  test("says that it took too long, and that nothing was shared", async ({ page }, testInfo) => {
+    await openLink(page, testInfo);
+    await page.getByTestId("way-link").click();
+    await expect(page.getByTestId("link-code")).toBeVisible();
+    await say(page, { type: "ended", reason: "timedOut" });
+    await expect(page.getByTestId("link-ended-timedOut")).toContainText("That took too long.Nothing was shared.");
+    await fits(page);
+    await shot(page, "7-new-device-timed-out", testInfo);
+  });
+});
+
+test.describe("the old device: Link a new device", () => {
+  test("warns first: only a device in front of you", async ({ page }, testInfo) => {
+    await openLinkNewDevice(page, testInfo);
+    await fits(page);
+    await shot(page, "8-old-device-warning", testInfo);
+  });
+
+  test("a phone scans the new device's code (flow A) and asks to approve", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no scan");
+    const page = await sees(fakeTargetCode);
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    await expect(sheet).toContainText("Link this device to Emil Dahl’s profile?");
+    await expect(sheet).toContainText("It will be able to read and send your messages as you. Only continue if you are holding it.");
+    await expect(sheet.getByTestId("link-device")).toHaveText("Anna's phoneiOS");
+    await fits(page);
+    await shot(page, "9-old-device-approve", testInfo);
+  });
+
+  test("a phone's camera, which tells another code apart, with a code to show instead", async ({ sees }, testInfo) => {
+    test.skip(isDesktop(testInfo), "A computer has no scan");
+    const page = await sees("https://example.com/menu");
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    await expect(sheet).toContainText("Point at the code on your new device.");
+    await expect(sheet.getByTestId("scanner-hint")).toHaveText("This is not a code for linking a device.");
+    expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("scanLinkCode").length)).toBe(0);
+    await expect(sheet.getByTestId("link-show-instead")).toHaveText("Show a code instead");
+    await fits(page);
+    await shot(page, "10-old-device-scanner", testInfo);
+  });
+
+  test("shows its code (flow B), kept to itself", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    if (!isDesktop(testInfo)) await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-code")).toBeVisible();
+    await expect(sheet).toContainText("Keep this code to yourself. Don’t send it to anyone and don’t show it on a call.");
+    if (isDesktop(testInfo)) await expect(sheet.getByTestId("link-scan-instead")).toHaveCount(0);
+    else await expect(sheet.getByTestId("link-scan-instead")).toHaveText("Scan a code instead");
+    await fits(page);
+    await shot(page, "11-old-device-code", testInfo);
+  });
+
+  test("shows the rows and None of these once its code was scanned, and links with the right row", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    // The fake's new device scans the code at once.
+    await page.evaluate(() => Object.assign(window.linkTiming, { scanAfter: 10 }));
+    await sheet.getByTestId("link-continue").click();
+    if (!isDesktop(testInfo)) await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-rows").getByRole("button")).toHaveCount(3, { timeout: 5000 });
+    await expect(sheet).toContainText("Link “Anna's laptop”?");
+    await expect(sheet).toContainText("Your new device shows three pictures. Tap the same row here.");
+    await expect(sheet.getByTestId("link-none")).toHaveText("None of these");
+    for (const row of await sheet.getByTestId("link-rows").getByRole("button").all()) {
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await fits(page);
+    await shot(page, "12-old-device-rows", testInfo);
+    await sheet.getByTestId("link-row-1").click();
+    await expect(sheet.getByTestId("link-linked")).toHaveText("Linked.You can remove it at any time in Settings → Linked devices.");
+    await fits(page);
+    await shot(page, "13-old-device-linked", testInfo);
+  });
+
+  test("a wrong row stops, and says to cancel on the new device too", async ({ page }, testInfo) => {
+    const sheet = await openLinkNewDevice(page, testInfo);
+    await sheet.getByTestId("link-continue").click();
+    if (!isDesktop(testInfo)) await sheet.getByTestId("link-show-instead").click();
+    await expect(sheet.getByTestId("link-code")).toBeVisible();
+    await say(page, {
+      type: "pickRow",
+      deviceName: "Anna's laptop",
+      platform: "macOS",
+      accountIdHex: "",
+      rows: [fakeCheckEmoji, fakeCheckEmoji, fakeCheckEmoji],
+    });
+    await say(page, { type: "ended", reason: "notMatched" });
+    await expect(sheet.getByTestId("link-ended-notMatched")).toContainText(
+      "The devices did not match, so nothing was shared. Tap Cancel on your new device too.",
+    );
+    await fits(page);
+    await shot(page, "14-old-device-not-matched", testInfo);
+  });
+});

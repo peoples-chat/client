@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The app with its own screens and the fake's accounts, as it is once its session has a source of accounts
+// (docs/account-settings.md). Besides what fromUrl.ts understands, the address says:
+//   ?accounts=1   how many accounts there are
+//   ?readonly     the first one has no key here
+//   ?keymissing   the last one was signed out at the start, because its private key is not on this device
+//   ?unread       what is unread in the others
+//   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
+//   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
+import { createRoot } from "react-dom/client";
+import { App } from "../../../src/app/App";
+import "../../../src/app/theme/theme";
+import type { AccountAttentionState, Commands, RemoteSignerHealth } from "../../../src/backend/backend";
+import { BackendProvider } from "../../../src/backend/context";
+import {
+  FAKE_RADIO_PORT,
+  fakeAccount,
+  fakePeople,
+  fakeRadio,
+  fakeRemoteSignerStatus,
+} from "../../../src/backend/fake";
+import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
+import { SignUpProvider } from "../../../src/features/onboarding/context";
+import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
+import { createSignUp } from "../../../src/features/onboarding/signUp";
+import { backendAccounts } from "../../../src/features/settings/account/rules";
+import "../../../src/styles/base.css";
+import "../../../src/styles/tokens.css";
+
+const params = new URLSearchParams(window.location.search);
+const backend = fakeBackendFromUrl(window.location.search);
+const names = ["Emil Dahl", "Astrid Holm", "Jonas Kjær", "Sofie Lund", "Mikkel Østergaard"];
+
+const count = Number(params.get("accounts") ?? 3);
+backend.setAccounts(
+  fakePeople.slice(0, count).map((person, index) => ({
+    ...fakeAccount(person.accountIdHex, person.npub, names[index] ?? null),
+    localSigning: !((params.has("readonly") || params.has("signer")) && index === 0),
+    externalSigning: params.has("signer") && index === 0,
+    // The start signed it out: its key is not on this device.
+    ...(params.has("keymissing") && index === count - 1 ? { signedOut: true, running: false, keyMissing: true } : {}),
+  })),
+);
+
+// ?signer=unreachable: a remote signer holds the first one's key, and is in that state.
+const signer = params.get("signer");
+const first = fakePeople[0];
+if (signer && first) {
+  const page = { url: "https://signer.example/check?token=t", host: "signer.example", requestId: "r1" };
+  backend.setRemoteSignerUser(first.accountIdHex);
+  backend.setRemoteSignerStatus(first.accountIdHex, fakeRemoteSignerStatus(signer as RemoteSignerHealth, page));
+}
+
+const unread: AccountAttentionState[] = [
+  { type: "ready", unreadCount: 0, unreadMentionCount: 0, unreadConversations: 0, attentionOnlyConversations: 0, hasUnread: false, badgeCount: 0 },
+  { type: "ready", unreadCount: 120, unreadMentionCount: 0, unreadConversations: 3, attentionOnlyConversations: 0, hasUnread: true, badgeCount: 120 },
+  { type: "unavailable", reason: "readFailed" },
+];
+if (params.has("unread")) {
+  backend.commands.openAccountAttention = async (channel) =>
+    backend.openSubscription(null, channel, {
+      accounts: fakePeople.slice(0, count).map(({ accountIdHex }, index) => ({
+        accountIdHex,
+        state: unread[index] ?? (unread[0] as AccountAttentionState),
+      })),
+      applicationBadgeCount: null,
+    });
+}
+
+// ?radio=far: the radio on the USB port is on another preset than the EU/UK (Narrow) the app expects (#1031).
+if (params.get("radio") === "far") {
+  backend.radio.plug(FAKE_RADIO_PORT, {
+    ...fakeRadio,
+    name: "Far radio",
+    frequencyKhz: 869_525,
+    bandwidthHz: 250_000,
+    spreadingFactor: 11,
+    codingRate: 5,
+  });
+}
+
+const wipe = params.get("wipe");
+if (wipe) {
+  const remove = backend.commands.removeAccount;
+  const changed: Commands["removeAccount"] = async (accountRef) => {
+    if (wipe === "stays") return { status: "ok", data: { removed: false, outcome: null, next: { type: "stay" } } };
+    const answer = await remove(accountRef);
+    if (answer.status === "error") return answer;
+    return {
+      status: "ok",
+      data: {
+        ...answer.data,
+        outcome: {
+          groupsLeft: 1,
+          groupLeaveFailures: ["a1", "b2", "c3", "d4", "e5"].map((byte) => ({ groupIdHex: byte.repeat(16), reason: "r" })),
+          keyPackagesDeleted: 2,
+          keyPackageFailures: [],
+          localCleanup: { completed: false, reason: "r" },
+          groupsLeftToSiblings: 2,
+          siblingsNotReached: true,
+        },
+      },
+    };
+  };
+  backend.commands.removeAccount = changed;
+}
+
+// The session has read the accounts by then; only the screens' own reads wait or fail.
+const source = { load: backendAccounts(backend).load };
+const reads = params.get("listAccounts");
+if (reads) {
+  const list = backend.commands.listAccounts;
+  const session = { ...backend, commands: { ...backend.commands, listAccounts: list } };
+  source.load = backendAccounts(session).load;
+  backend.commands.listAccounts = () =>
+    reads === "hold" ? new Promise(() => {}) : Promise.resolve({ status: "error", error: { code: "StorageBusy", details: "" } });
+}
+
+const service = createFakeIdentityService();
+const signUp = createSignUp({ service });
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <BackendProvider backend={backend}>
+    <SignUpProvider signUp={signUp}>
+      <App accounts={signUp.accounts(source)} />
+    </SignUpProvider>
+  </BackendProvider>,
+);

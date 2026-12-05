@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-mac/whitenoise-mac/Core/WorkspaceState+Notifications.swift
+// (handleNotificationUpdate, notificationChatVerdict, rememberDeliveredNotificationKey) with the projection, policy and
+// batching of whitenoise-ios/Shared (src-tauri/src/notify), and Session/NotificationResponseRouter.swift (one held click)
+//! Which of MDK's notifications the computer shows while the app runs, and where a click on one goes.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use marmot_app::{NotificationTrigger, NotificationUpdate};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::notify::{
+    ChatNotifyMode, ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
+    NotificationPreviewMode, NotificationRoute,
+    policy::{Gate, should_present},
+    preferences::PreferencesSnapshot,
+    projection::{make_presentation, notification_identifier},
+};
+
+/// How many notifications are remembered as shown, so that one MDK sends again is not shown twice. As White Noise for Mac.
+pub const DELIVERED_KEY_LIMIT: usize = 256;
+/// How many shown notifications keep where a click on them goes.
+pub const ROUTE_LIMIT: usize = 256;
+
+/// The chat the user has open in the page. Whether the app is in front is the window's.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VisibleChat {
+    pub account_ref: String,
+    pub group_id_hex: String,
+}
+
+/// What the state of the chat allows a notification to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatVerdict {
+    Ring,
+    /// Shown with the generic words: the chat's state could not be read, and it may be an invitation not accepted yet.
+    RingWithoutContent,
+    /// Archived, or an invitation not accepted yet and this is not the invitation.
+    Silence,
+}
+
+/// One row of the account's chats, as far as a notification asks.
+#[derive(Clone, Copy, Debug)]
+pub struct ChatState {
+    pub archived: bool,
+    pub pending_confirmation: bool,
+}
+
+/// The chat's verdict for an update. `chat` is None when the chat is not in the list or the list cannot be read.
+pub fn chat_verdict(trigger: NotificationTrigger, chat: Option<ChatState>) -> ChatVerdict {
+    let silences_pending_invite = trigger != NotificationTrigger::GroupInvite;
+    match chat {
+        Some(chat) if chat.archived || (silences_pending_invite && chat.pending_confirmation) => {
+            ChatVerdict::Silence
+        }
+        Some(_) => ChatVerdict::Ring,
+        // Unreadable rings: a notification the user wanted is worth more. A message rings without its words.
+        None if trigger == NotificationTrigger::NewMessage => ChatVerdict::RingWithoutContent,
+        None => ChatVerdict::Ring,
+    }
+}
+
+/// What was read about one update.
+pub struct Reads {
+    /// The account's switch; None when it cannot be read, which shows nothing.
+    pub local_notifications_enabled: Option<bool>,
+    pub verdict: ChatVerdict,
+    /// The chat's mode; None when it cannot be read, which is a mute.
+    pub notify_mode: Option<ChatNotifyMode>,
+}
+
+/// A notification to give the page after `delay_ms`, unless a newer one of its chat came meanwhile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scheduled {
+    pub presentation: NotificationPresentation,
+    pub delay_ms: u64,
+    pub generation: u64,
+}
+
+/// The notifications while the app runs.
+#[derive(Default)]
+pub struct Deliveries {
+    batch: ForegroundNotificationBatch,
+    delivered: HashSet<String>,
+    delivered_order: VecDeque<String>,
+    generations: HashMap<String, u64>,
+    next_generation: u64,
+    routes: HashMap<String, NotificationRoute>,
+    route_order: VecDeque<String>,
+    visible: Option<VisibleChat>,
+}
+
+impl Deliveries {
+    pub fn set_visible(&mut self, visible: Option<VisibleChat>) {
+        self.visible = visible;
+    }
+
+    /// Whether `update` is shown, and how. The account's own, one shown already, an account whose notifications are off
+    /// or cannot be read, an archived chat, a chat whose mode holds it back, and the chat on screen while the app is in
+    /// front show nothing.
+    pub fn admit(
+        &mut self,
+        update: &NotificationUpdate,
+        reads: &Reads,
+        preferences: &PreferencesSnapshot,
+        app_active: bool,
+        now_ms: i64,
+    ) -> Option<Scheduled> {
+        if update.is_from_self {
+            return None;
+        }
+        let key = notification_identifier(update);
+        if self.delivered.contains(&key) || reads.local_notifications_enabled != Some(true) {
+            return None;
+        }
+        if reads.verdict == ChatVerdict::Silence {
+            return None;
+        }
+        let gate = Gate {
+            local_notifications_enabled: true,
+            is_archived: false,
+            notify_mode: reads.notify_mode.unwrap_or(ChatNotifyMode::Nothing),
+            is_mention: update.is_mention,
+            mentions_break_through_mute: preferences.mentions_break_through_mute(),
+        };
+        let focus = NotificationFocus {
+            app_active,
+            account_ref: self.visible.as_ref().map(|chat| chat.account_ref.clone()),
+            group_id_hex: self.visible.as_ref().map(|chat| chat.group_id_hex.clone()),
+        };
+        if !should_present(gate, &focus, &update.account_ref, &update.group_id_hex) {
+            return None;
+        }
+        let preview_mode = match reads.verdict {
+            ChatVerdict::RingWithoutContent => NotificationPreviewMode::Generic,
+            _ => preferences.preview_mode(),
+        };
+        // Nicknames are the page's: it puts them in when it words the notification.
+        let presentation = make_presentation(update, &|_, _| None, preview_mode)?;
+        self.remember(key);
+        let plan = self.batch.schedule(presentation, now_ms, preview_mode);
+        self.next_generation += 1;
+        let generation = self.next_generation;
+        self.generations
+            .insert(plan.presentation.identifier.clone(), generation);
+        Some(Scheduled {
+            delay_ms: u64::try_from(plan.delay_ms).unwrap_or(0),
+            presentation: plan.presentation,
+            generation,
+        })
+    }
+
+    /// Whether a scheduled notification is still the newest of its chat. Then a click on it is remembered.
+    pub fn due(&mut self, presentation: &NotificationPresentation, generation: u64) -> bool {
+        if self.generations.get(&presentation.identifier) != Some(&generation) {
+            return false;
+        }
+        self.generations.remove(&presentation.identifier);
+        let identifier = presentation.identifier.clone();
+        if self
+            .routes
+            .insert(identifier.clone(), presentation.route.clone())
+            .is_none()
+        {
+            self.route_order.push_back(identifier);
+        }
+        while self.route_order.len() > ROUTE_LIMIT {
+            if let Some(oldest) = self.route_order.pop_front() {
+                self.routes.remove(&oldest);
+            }
+        }
+        true
+    }
+
+    /// Where a click on the notification goes.
+    pub fn route(&self, identifier: &str) -> Option<NotificationRoute> {
+        self.routes.get(identifier).cloned()
+    }
+
+    fn remember(&mut self, key: String) {
+        if !self.delivered.insert(key.clone()) {
+            return;
+        }
+        self.delivered_order.push_back(key);
+        while self.delivered_order.len() > DELIVERED_KEY_LIMIT {
+            if let Some(oldest) = self.delivered_order.pop_front() {
+                self.delivered.remove(&oldest);
+            }
+        }
+    }
+}
+
+/// The notification the page asks to show, in its own words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownNotification {
+    pub identifier: String,
+    pub title: String,
+    pub body: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notify::{
+        NotificationText,
+        fixtures::{ME, update},
+        preferences::PreferencesStore,
+    };
+
+    fn preferences() -> PreferencesSnapshot {
+        let folder = tempfile::tempdir().expect("folder");
+        let store = PreferencesStore::in_folder(folder.path());
+        store
+            .set_preview_mode(NotificationPreviewMode::SenderAndMessage)
+            .expect("write");
+        store.snapshot()
+    }
+
+    fn reads() -> Reads {
+        Reads {
+            local_notifications_enabled: Some(true),
+            verdict: ChatVerdict::Ring,
+            notify_mode: Some(ChatNotifyMode::All),
+        }
+    }
+
+    #[test]
+    fn a_message_is_shown_once_after_the_batch_window() {
+        let mut deliveries = Deliveries::default();
+        let message = update("g1", "m1", 10);
+        let shown = deliveries
+            .admit(&message, &reads(), &preferences(), false, 1_000)
+            .expect("shown");
+        assert_eq!(shown.delay_ms, 2_000);
+        assert!(matches!(
+            shown.presentation.body,
+            NotificationText::SenderSaid { .. }
+        ));
+        assert_eq!(
+            deliveries.admit(&message, &reads(), &preferences(), false, 1_100),
+            None
+        );
+        assert!(deliveries.due(&shown.presentation, shown.generation));
+        let route = deliveries
+            .route(&shown.presentation.identifier)
+            .expect("route");
+        assert_eq!(
+            (route.group_id_hex.as_str(), route.message_id_hex.as_deref()),
+            ("g1", Some("m1"))
+        );
+    }
+
+    #[test]
+    fn a_newer_message_of_the_chat_replaces_the_one_waiting() {
+        let mut deliveries = Deliveries::default();
+        let first = deliveries
+            .admit(&update("g1", "m1", 10), &reads(), &preferences(), false, 0)
+            .expect("first");
+        let second = deliveries
+            .admit(
+                &update("g1", "m2", 20),
+                &reads(),
+                &preferences(),
+                false,
+                500,
+            )
+            .expect("second");
+        assert_eq!(
+            second.presentation.body,
+            NotificationText::NewMessages { count: 2 }
+        );
+        assert!(!deliveries.due(&first.presentation, first.generation));
+        assert!(deliveries.due(&second.presentation, second.generation));
+    }
+
+    #[test]
+    fn what_is_held_back_is_not_shown() {
+        let prefs = preferences();
+        let mut own = update("g1", "m1", 1);
+        own.is_from_self = true;
+        let off = Reads {
+            local_notifications_enabled: Some(false),
+            ..reads()
+        };
+        let unreadable_switch = Reads {
+            local_notifications_enabled: None,
+            ..reads()
+        };
+        let archived = Reads {
+            verdict: ChatVerdict::Silence,
+            ..reads()
+        };
+        let unreadable_mode = Reads {
+            notify_mode: None,
+            ..reads()
+        };
+        let mentions = Reads {
+            notify_mode: Some(ChatNotifyMode::MentionsOnly),
+            ..reads()
+        };
+        let mut deliveries = Deliveries::default();
+        assert_eq!(deliveries.admit(&own, &reads(), &prefs, false, 0), None);
+        for held in [off, unreadable_switch, archived, unreadable_mode, mentions] {
+            assert_eq!(
+                deliveries.admit(&update("g1", "m2", 1), &held, &prefs, false, 0),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn the_chat_on_screen_is_quiet_only_while_the_app_is_in_front() {
+        let prefs = preferences();
+        let mut deliveries = Deliveries::default();
+        deliveries.set_visible(Some(VisibleChat {
+            account_ref: "me".into(),
+            group_id_hex: "g1".into(),
+        }));
+        assert_eq!(
+            deliveries.admit(&update("g1", "m1", 1), &reads(), &prefs, true, 0),
+            None
+        );
+        assert!(
+            deliveries
+                .admit(&update("g2", "m2", 1), &reads(), &prefs, true, 0)
+                .is_some()
+        );
+        assert!(
+            deliveries
+                .admit(&update("g1", "m3", 1), &reads(), &prefs, false, 0)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn an_unreadable_chat_rings_without_its_words() {
+        let mut deliveries = Deliveries::default();
+        let without = Reads {
+            verdict: ChatVerdict::RingWithoutContent,
+            ..reads()
+        };
+        let shown = deliveries
+            .admit(&update("g1", "m1", 1), &without, &preferences(), false, 0)
+            .expect("shown");
+        assert_eq!(shown.presentation.title, NotificationText::AppName);
+        assert_eq!(
+            shown.presentation.body,
+            NotificationText::NewEncryptedMessage
+        );
+        assert_eq!(shown.presentation.account_id_hex, ME);
+    }
+
+    #[test]
+    fn archived_chats_and_invitations_not_accepted_are_silent_except_the_invitation() {
+        use NotificationTrigger::{GroupInvite, MadeAdmin, NewMessage};
+        let pending = ChatState {
+            archived: false,
+            pending_confirmation: true,
+        };
+        let archived = ChatState {
+            archived: true,
+            pending_confirmation: false,
+        };
+        let open = ChatState {
+            archived: false,
+            pending_confirmation: false,
+        };
+        assert_eq!(
+            chat_verdict(NewMessage, Some(pending)),
+            ChatVerdict::Silence
+        );
+        assert_eq!(chat_verdict(MadeAdmin, Some(pending)), ChatVerdict::Silence);
+        assert_eq!(chat_verdict(GroupInvite, Some(pending)), ChatVerdict::Ring);
+        assert_eq!(
+            chat_verdict(GroupInvite, Some(archived)),
+            ChatVerdict::Silence
+        );
+        assert_eq!(chat_verdict(NewMessage, Some(open)), ChatVerdict::Ring);
+        assert_eq!(
+            chat_verdict(NewMessage, None),
+            ChatVerdict::RingWithoutContent
+        );
+        assert_eq!(chat_verdict(MadeAdmin, None), ChatVerdict::Ring);
+    }
+
+    #[test]
+    fn the_memory_of_shown_notifications_is_bounded() {
+        let prefs = preferences();
+        let mut deliveries = Deliveries::default();
+        for index in 0..=DELIVERED_KEY_LIMIT {
+            deliveries.admit(
+                &update(&format!("g{index}"), "m", 1),
+                &reads(),
+                &prefs,
+                false,
+                i64::try_from(index).expect("index") * 10_000,
+            );
+        }
+        assert_eq!(deliveries.delivered.len(), DELIVERED_KEY_LIMIT);
+        // The oldest may come again.
+        assert!(
+            deliveries
+                .admit(&update("g0", "m", 1), &reads(), &prefs, false, i64::MAX / 2)
+                .is_some()
+        );
+    }
+}

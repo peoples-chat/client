@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Help and About: the cards before the bug report, its button, and the licence texts. */
+
+.about-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px var(--gutter-row) 8px;
+}
+
+.about-action {
+  display: flex;
+  flex-direction: column;
+  padding: 16px var(--gutter-row);
+}
+
+/* Selectable body text, as White Noise's SelectionContainer around bodyMedium; reflow() has joined the wrapped lines. */
+.about-text {
+  margin: 0;
+  padding: 8px var(--gutter-row) 20px;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--text-secondary);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.about-text + .about-text {
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+
+.about-note {
+  padding: 6px var(--gutter-row) 12px;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}

@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Media in bubbles and the viewer, with the fake back end. How it looks is in tests/browser/media.spec.ts.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { unwrap } from "../../backend/call";
+import { BackendProvider } from "../../backend/context";
+import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
+import { fakeGif } from "../../backend/fake/attachments";
+import { createTauriBackend } from "../../backend/tauri";
+import { seedChats } from "../../backend/fake/chats";
+import type { FakeEvent } from "../../backend/fake/conversations";
+import { setLanguage } from "../../i18n";
+import { translations } from "../../i18n/language";
+import { toasts } from "../../ui";
+import { Message } from "../conversation/messages/Message";
+import { quoteOf } from "../conversation/messages/rules";
+import { Timeline } from "../conversation/timeline/Timeline";
+import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
+import { ana, fakeReference, self, withMedia } from "./fixtures";
+import { automaticKey, requestedGifs } from "./giphy";
+import { useMedia } from "./useMedia";
+
+const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?.row.groupIdHex ?? "";
+const actions = { openProfile: vi.fn(), openChat: vi.fn(), openExternal: vi.fn() };
+
+afterEach(() => {
+  cleanup();
+  toasts.dismiss();
+  localStorage.clear();
+  requestedGifs.clear();
+  setLanguage("system");
+  delete translations.de;
+  vi.restoreAllMocks();
+});
+
+interface Shown {
+  backend: FakeBackend;
+  ids: string[];
+  showMessage: ReturnType<typeof vi.fn>;
+}
+
+interface ShowOptions {
+  online?: boolean;
+  blocked?: Set<string>;
+  remoteGif?: FakeBackend["remoteGif"];
+  phone?: boolean;
+  deleteFlow?: (messageIdHex: string) => (() => void) | null;
+}
+
+async function show(
+  events: FakeEvent[],
+  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow }: ShowOptions = {},
+): Promise<Shown> {
+  const backend = createFakeBackend({}, { phone: phone ? fakePhone() : null });
+  if (remoteGif) backend.remoteGif = remoteGif;
+  const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+  if (online) await backend.commands.setMediaConnectivity(true);
+  const ids = events.map((event) => backend.receiveEvent(groupIdHex, event));
+  const showMessage = vi.fn();
+  function Screen() {
+    const open = useConversationWindow({ scopeId, groupIdHex });
+    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow });
+    return (
+      <>
+        <Timeline
+          open={open}
+          renderMessage={(row) => (
+            <Message {...row} ownAccountIdHex={self} group actions={actions} parts={{ attachments: media.attachments, text: media.text }} />
+          )}
+        />
+        {media.layer}
+      </>
+    );
+  }
+  render(
+    <BackendProvider backend={backend}>
+      <Screen />
+    </BackendProvider>,
+  );
+  await screen.findAllByTestId("timeline-row");
+  return { backend, ids, showMessage };
+}
+
+const photo = (name = "a.jpg") => fakeReference(name, "image/jpeg", { dim: "1600x900" });
+const tile = (index = 0) => screen.getAllByTestId("media-tile")[index] as HTMLElement;
+const stateOf = (index = 0) => tile(index).getAttribute("data-state");
+const target = (id: string, attachmentIndex = 0) => ({ messageIdHex: id, sourceMessageIdHex: id, attachmentIndex });
+
+describe("a picture in a bubble", () => {
+  it("is downloaded by itself where the app may, and shown", async () => {
+    const { backend } = await show([withMedia(ana, "Look", photo())]);
+    await waitFor(() => expect(stateOf()).toBe("ready"));
+    expect(within(tile()).getByTestId("media-image")).toBeTruthy();
+    expect(backend.calls("requestAutomaticAttachment")).toHaveLength(1);
+    expect(tile().style.width).toBe("236px");
+    expect(tile().style.height).toBe("133px");
+  });
+
+  it("waits for a press where it may not, which downloads it without opening it", async () => {
+    const { backend } = await show([withMedia(ana, "", photo())], { online: false });
+    await waitFor(() => expect(stateOf()).toBe("tap"));
+    expect(tile().getAttribute("aria-label")).toBe("Image, Tap to download");
+    fireEvent.click(tile());
+    await waitFor(() => expect(stateOf()).toBe("ready"));
+    expect(backend.calls("requestExplicitAttachment")).toHaveLength(1);
+    expect(screen.queryByTestId("viewer")).toBeNull();
+  });
+
+  it("is downloaded when the app may again", async () => {
+    const { backend } = await show([withMedia(ana, "", photo())], { online: false });
+    await waitFor(() => expect(stateOf()).toBe("tap"));
+    await act(() => backend.commands.setMediaConnectivity(true));
+    await waitFor(() => expect(stateOf()).toBe("ready"));
+  });
+
+  it("offers a retry when a press failed, which downloads it again", async () => {
+    const { backend, ids } = await show([withMedia(ana, "", photo())], { online: false });
+    await waitFor(() => expect(stateOf()).toBe("tap"));
+    const [id = ""] = ids;
+    backend.setAttachment(groupIdHex, target(id), { state: "failed" });
+    fireEvent.click(tile());
+    await waitFor(() => expect(stateOf()).toBe("failed"));
+    expect(tile().getAttribute("aria-label")).toBe("Image, Retry");
+    fireEvent.click(tile());
+    expect(await screen.findByTestId("viewer")).toBeTruthy();
+    expect(backend.calls("downloadAttachmentAgain")).toHaveLength(1);
+  });
+
+  it("of a message that is not delivered yet cannot be pressed", async () => {
+    await show([{ timeline: { ...withMedia(self, "", photo()).timeline, sourceMessageIdHex: null } }]);
+    expect(tile()).toHaveProperty("disabled", true);
+  });
+
+  it("can be rejected, and says why", async () => {
+    await show([
+      withMedia(ana, "", { type: "rejected", attachmentIndex: 0, rejection: { kind: "unsupportedFormat", detail: "x" } }),
+    ]);
+    expect(screen.getByTestId("media-rejected").textContent).toBe("Unsupported attachment.");
+  });
+
+  it("has its blurred picture until it is there", async () => {
+    await show([withMedia(ana, "", fakeReference("a.jpg", "image/jpeg", { thumbhash: "1QcSHQRnh493V4dIh4eXh1h4kJUI" }))], { online: false });
+    expect(within(tile()).getByTestId("thumbhash")).toBeTruthy();
+  });
+});
+
+describe("an album", () => {
+  it("shows five, and how many more there are", async () => {
+    await show([withMedia(ana, "", ...Array.from({ length: 7 }, (_, index) => photo(`${index}.jpg`)))]);
+    expect(screen.getAllByTestId("media-tile")).toHaveLength(5);
+    expect(tile(4).textContent).toContain("+2");
+    expect(tile(4).getAttribute("aria-label")).toBe("Image, 2 more");
+  });
+
+  it("opens the viewer at the picture that was pressed, and pages through all of the chat's", async () => {
+    await show([withMedia(ana, "First", photo("one.jpg")), withMedia(ana, "", ...["two.jpg", "three.jpg"].map((name) => photo(name)))]);
+    await waitFor(() => expect(stateOf(1)).toBe("ready"));
+    fireEvent.click(tile(1));
+    const viewer = await screen.findByTestId("viewer");
+    await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("2 of 3"));
+    fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
+    await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3"));
+    expect(within(viewer).getByTestId("viewer-caption").textContent).toBe("First");
+  });
+});
+
+describe("the viewer", () => {
+  async function opened(events = [withMedia(ana, "Sunset", photo())], options: ShowOptions = {}) {
+    const shown = await show(events, options);
+    await waitFor(() => expect(stateOf()).toBe("ready"));
+    fireEvent.click(tile());
+    const viewer = await screen.findByTestId("viewer");
+    await waitFor(() => expect(within(viewer).getByTestId("viewer-image")).toBeTruthy());
+    return { ...shown, viewer };
+  }
+
+  it("says who sent it and when, and closes", async () => {
+    const { viewer } = await opened();
+    expect(within(viewer).getByTestId("viewer-title").textContent).toBe("Ben");
+    expect(within(viewer).getByTestId("viewer-time").textContent).toMatch(/ at /);
+    expect(screen.getByRole("dialog", { name: "Media viewer" })).toBe(viewer);
+    fireEvent.click(within(viewer).getByTestId("viewer-close"));
+    expect(screen.queryByTestId("viewer")).toBeNull();
+  });
+
+  it("saves what is still kept here, and says when it is not", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { viewer, backend, ids } = await opened();
+    const save = within(viewer).getByTestId("viewer-save");
+    await waitFor(() => expect(save).toHaveProperty("disabled", false));
+    fireEvent.click(save);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe("a.jpg");
+
+    const [id = ""] = ids;
+    backend.setAttachment(groupIdHex, target(id), { state: "removed" });
+    fireEvent.click(save);
+    expect((await screen.findByTestId("viewer-problem")).textContent).toContain("Media unavailable");
+    expect(click).toHaveBeenCalledTimes(1);
+  });
+
+  it("in the app, stays busy until the save is done, so a second one cannot start", async () => {
+    const saves: unknown[] = [];
+    let finish: (answer: unknown) => void = () => {};
+    mockIPC((command, args) => {
+      if (command !== "save_attachment") return undefined;
+      saves.push(args);
+      return new Promise((resolve) => (finish = resolve));
+    });
+    try {
+      const { viewer } = await opened();
+      const save = within(viewer).getByTestId("viewer-save");
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+      // Only the save goes through Tauri: the viewer was opened over the fake.
+      Reflect.set(globalThis, "isTauri", true);
+      fireEvent.click(save);
+      await waitFor(() => expect(saves).toHaveLength(1));
+      expect(save.getAttribute("aria-busy")).toBe("true");
+      fireEvent.click(save);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(saves).toHaveLength(1);
+
+      await act(async () => finish({ type: "saved", fileName: "a.jpg" }));
+      await waitFor(() => expect(save.getAttribute("aria-busy")).not.toBe("true"));
+      fireEvent.click(save);
+      await waitFor(() => expect(saves).toHaveLength(2));
+    } finally {
+      Reflect.deleteProperty(globalThis, "isTauri");
+      clearMocks();
+    }
+  });
+
+  it("goes to the message, the only entry of More", async () => {
+    const { viewer, ids, showMessage } = await opened();
+    fireEvent.click(within(viewer).getByTestId("viewer-more"));
+    expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go to message" }));
+    expect(showMessage).toHaveBeenCalledWith(ids[0]);
+    expect(screen.queryByTestId("viewer")).toBeNull();
+  });
+
+  describe("its bottom bar (5.2.31)", () => {
+    const bar = (viewer: HTMLElement) =>
+      [...(viewer.querySelector(".viewer-actions")?.querySelectorAll("button[aria-label]") ?? [])].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+
+    it("on a computer: Save, and Delete where the conversation offers it; no Share", async () => {
+      const opener = vi.fn();
+      const deleteFlow = vi.fn(() => opener);
+      const { viewer, ids } = await opened(undefined, { deleteFlow });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save", "Delete"]));
+      expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
+      expect(deleteFlow).toHaveBeenCalledWith(ids[0]);
+
+      // The conversation's delete flow, with the viewer closed.
+      fireEvent.click(within(viewer).getByTestId("viewer-delete"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+      expect(opener).toHaveBeenCalledTimes(1);
+    });
+
+    it("has no Delete where the conversation offers none", async () => {
+      const { viewer } = await opened(undefined, { deleteFlow: () => null });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save"]));
+      expect(within(viewer).queryByTestId("viewer-delete")).toBeNull();
+    });
+
+    it("on a phone: Save to phone, through the phone's share sheet", async () => {
+      const { viewer, backend } = await opened(undefined, { phone: true, deleteFlow: () => () => {} });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Save to phone", "Delete"]));
+      const save = within(viewer).getByTestId("viewer-save");
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+      fireEvent.click(save);
+      await waitFor(() => expect(backend.calls("shareOut")).toHaveLength(1));
+      expect(backend.calls("shareOut")[0]?.[0]?.leases).toHaveLength(1);
+      expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
+    });
+  });
+
+  describe("reads the chat's history by itself", () => {
+    /** One attachment a page, so that there is more to read. */
+    function pageByPage(backend: FakeBackend) {
+      const read = backend.commands.attachmentHistoryPage;
+      return vi
+        .spyOn(backend.commands, "attachmentHistoryPage")
+        .mockImplementation((scopeId, group, _limit, cursor) => read(scopeId, group, 1, cursor));
+    }
+    const three = () => ["one.jpg", "two.jpg", "three.jpg"].map((name) => withMedia(ana, "", photo(name)));
+
+    it("further back while the oldest one is shown, without Load more", async () => {
+      const shown = await show(three());
+      const pages = pageByPage(shown.backend);
+      await waitFor(() => expect(stateOf(0)).toBe("ready"));
+      fireEvent.click(tile(0));
+      const viewer = await screen.findByTestId("viewer");
+      // Newest first: three, two, one, and then there is no more.
+      await waitFor(() => expect(pages).toHaveBeenCalledTimes(3));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pages).toHaveBeenCalledTimes(3);
+      fireEvent.click(within(viewer).getByTestId("viewer-more"));
+      expect(screen.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual(["Go to message"]);
+    });
+
+    it("not while a newer one is shown, until the oldest is paged to", async () => {
+      const shown = await show(three());
+      const pages = pageByPage(shown.backend);
+      await waitFor(() => expect(stateOf(1)).toBe("ready"));
+      fireEvent.click(tile(1));
+      const viewer = await screen.findByTestId("viewer");
+      await waitFor(() => expect(pages).toHaveBeenCalledTimes(1));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pages).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 3"));
+      await waitFor(() => expect(pages.mock.calls.length).toBeGreaterThan(1));
+    });
+
+    it("again when newer ones came, without Refresh", async () => {
+      const { backend, viewer } = await opened();
+      await waitFor(() => expect(backend.calls("attachmentHistoryPage")).toHaveLength(1));
+      act(() => {
+        backend.receiveEvent(groupIdHex, withMedia(ana, "", photo("new.jpg")));
+      });
+      // The history is read from the newest again.
+      await waitFor(() => expect(backend.calls("attachmentHistoryPage").length).toBeGreaterThan(1));
+      expect(backend.calls("attachmentHistoryPage").at(-1)?.[3]).toBeNull();
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-page").textContent).toBe("1 of 2"));
+    });
+  });
+
+  it("closes when what it shows is gone", async () => {
+    const { backend, ids } = await opened();
+    act(() => backend.removeMessage(groupIdHex, ids[0] ?? ""));
+    await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
+  });
+
+  it("does not page past those that are hidden or of people who are blocked", async () => {
+    const shown = await show([withMedia(ana, "", photo("mine.jpg")), withMedia(ana, "", photo("theirs.jpg"))], {
+      blocked: new Set([ana]),
+    });
+    await waitFor(() => expect(stateOf()).toBe("ready"));
+    expect(shown.ids).toHaveLength(2);
+    fireEvent.click(tile());
+    // The person is blocked: there is nothing to show.
+    await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
+  });
+
+  it("plays a film that was pressed, and only waits with one that was paged to", async () => {
+    const { backend } = await show([withMedia(ana, "", fakeReference("a.mp4", "video/mp4"), photo())]);
+    await waitFor(() => expect(stateOf(1)).toBe("ready"));
+    fireEvent.click(tile(1));
+    const viewer = await screen.findByTestId("viewer");
+    const before = backend.calls("requestExplicitAttachment").length;
+    fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
+    await waitFor(() => expect(within(viewer).queryByTestId("viewer-video") ?? within(viewer).queryByTestId("viewer-play")).toBeTruthy());
+    expect(backend.calls("requestExplicitAttachment")).toHaveLength(before);
+  });
+});
+
+describe("files", () => {
+  it("show their name, type and size, and a contact's name", async () => {
+    await show([withMedia(ana, "", fakeReference("notes.txt", "text/plain"), fakeReference("ella.vcf", "text/vcard"))]);
+    const [text, card] = screen.getAllByTestId("media-file") as HTMLElement[];
+    await waitFor(() => expect(text?.textContent).toContain("TXT • 48 kB"));
+    await waitFor(() => expect(card?.textContent).toContain("Ella Stone"));
+    expect(text?.getAttribute("aria-label")).toBe("Open attachment, notes.txt, TXT • 48 kB");
+  });
+
+  it("are read in the app when they are text, and saved when not", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await show([withMedia(ana, "", fakeReference("notes.txt", "text/plain"), fakeReference("plan.pdf", "application/pdf"))]);
+    const [text, pdf] = screen.getAllByTestId("media-file") as HTMLElement[];
+    fireEvent.click(text as HTMLElement);
+    expect((await screen.findByTestId("document")).textContent).toContain("Bread");
+    fireEvent.click(screen.getByTestId("document-done"));
+    fireEvent.click(pdf as HTMLElement);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe("plan.pdf");
+  });
+});
+
+describe("a GIF at GIPHY", () => {
+  const text = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Ana";
+
+  it("is not loaded until it is asked for, and never shows its address", async () => {
+    const remoteGif = vi.fn(async () => new Uint8Array());
+    await show([withMedia(ana, text)], { remoteGif });
+    const gif = screen.getByTestId("remote-gif");
+    expect(gif.textContent).toContain("via GIPHY · Ana");
+    expect(document.body.textContent).not.toContain("giphy.gif");
+    expect(remoteGif).not.toHaveBeenCalled();
+  });
+
+  it("loads with a press, says when it cannot, and loads the same one again without one", async () => {
+    const { backend } = await show([withMedia(ana, text)]);
+    fireEvent.click(screen.getByTestId("load-gif"));
+    await waitFor(() => expect(screen.queryByTestId("remote-gif-loading")).toBeNull());
+    expect(screen.queryByTestId("load-gif")).toBeNull();
+    expect(requestedGifs.has("https://media.giphy.com/media/abc/giphy.gif")).toBe(true);
+    expect(backend.calls("attachmentLocalAssets")).toHaveLength(0);
+    cleanup();
+    await show([withMedia(ana, text)], { remoteGif: () => Promise.reject(new Error("offline")) });
+    await waitFor(() => expect(screen.getByTestId("load-gif").textContent).toBe("Retry"));
+  });
+
+  describe("in the app", () => {
+    const answering = (answer: () => unknown) => {
+      const calls: unknown[] = [];
+      mockIPC((command, args) => {
+        calls.push([command, args]);
+        return answer();
+      });
+      return { calls, remoteGif: createTauriBackend().remoteGif };
+    };
+    const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+    afterEach(() => clearMocks());
+
+    it("loads through the back end's command, which needs no key of GIPHY's", async () => {
+      const { calls, remoteGif } = answering(() => ({ type: "loaded", data: base64(fakeGif()) }));
+      await show([withMedia(ana, text)], { remoteGif });
+      fireEvent.click(screen.getByTestId("load-gif"));
+      await screen.findByTestId("remote-gif-playing");
+      expect(calls).toEqual([["remote_gif", { url: "https://media.giphy.com/media/abc/giphy.gif" }]]);
+    });
+
+    it("says it is not supported when the back end says so, and offers Retry when the network failed", async () => {
+      await show([withMedia(ana, text)], answering(() => ({ type: "unavailable" })));
+      fireEvent.click(screen.getByTestId("load-gif"));
+      expect((await screen.findByTestId("remote-gif-unavailable")).textContent).toBe("This GIF isn't supported.");
+      cleanup();
+      requestedGifs.clear();
+      await show([withMedia(ana, text)], answering(() => ({ type: "failed" })));
+      fireEvent.click(screen.getByTestId("load-gif"));
+      await waitFor(() => expect(screen.getByTestId("load-gif").textContent).toBe("Retry"));
+    });
+
+    it("stops waiting when it is no longer wanted", async () => {
+      const { remoteGif } = answering(() => new Promise(() => {}));
+      const controller = new AbortController();
+      const loading = remoteGif("https://media.giphy.com/media/abc/giphy.gif", controller.signal);
+      controller.abort();
+      await expect(loading).rejects.toThrow("Aborted");
+    });
+  });
+
+  it("is loaded by itself when it is one's own, or when the user chose that", async () => {
+    await show([withMedia(self, text)]);
+    expect(screen.queryByTestId("load-gif")).toBeNull();
+    cleanup();
+    localStorage.setItem(automaticKey, "true");
+    await show([withMedia(ana, text)]);
+    expect(screen.queryByTestId("load-gif")).toBeNull();
+  });
+
+  it("of an old kind is not supported", async () => {
+    await show([withMedia(ana, "https://media.giphy.com/media/abc/giphy.mp4\nvia GIPHY")]);
+    expect(screen.getByTestId("remote-gif-unavailable").textContent).toBe("This GIF isn't supported.");
+  });
+
+  it("is said as a GIF in a quote", () => {
+    const quoted = { ...withMedia(ana, text).timeline };
+    const row = {
+      replyToMessageIdHex: "a".repeat(64),
+      replyPreview: { ...quoted, messageIdHex: "a".repeat(64), deleted: false, deletionSource: "unknown", sticker: null, kind: 9 },
+    };
+    const t = (key: string) => (key === "media.gif-from-giphy" ? "GIF via GIPHY" : key);
+    const quote = quoteOf(row as never, new Map(), { mentionName: () => null } as never, t as never);
+    expect(quote?.text).toBe("GIF via GIPHY");
+  });
+});
+
+describe("text", () => {
+  it("goes through the translation layer", async () => {
+    translations.de = { "media.download": "Zum Laden tippen", "media.image": "Bild" };
+    setLanguage("de");
+    await show([withMedia(ana, "", photo())], { online: false });
+    await waitFor(() => expect(tile().getAttribute("aria-label")).toBe("Bild, Zum Laden tippen"));
+  });
+});

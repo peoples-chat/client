@@ -1,0 +1,36 @@
+# Adapted from the earlier peoples.chat client (origin/main): core/fuzz/Cargo.toml.
+# The fuzz target of the radio packet format (docs/radio-format-v0.md), for cargo fuzz, which needs a nightly toolchain:
+#
+#   cargo install cargo-fuzz
+#   cd src-tauri && cargo +nightly fuzz run radio_packet --sanitizer none fuzz/corpus/radio_packet fuzz/seeds/radio_packet
+#
+# Not part of the app's build. The app's code is safe Rust, so what the fuzzer looks for is panics; `--sanitizer none`
+# also keeps sanitizers away from MDK's C and Odin code. MDK's build needs Odin: run it through scripts/with-tools.ts.
+
+[package]
+name = "peoples-chat-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+peoples-chat = { path = ".." }
+
+[[bin]]
+name = "radio_packet"
+path = "fuzz_targets/radio_packet.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+
+# As in the app's manifest (../Cargo.toml): a patch applies only from the root manifest.
+[patch.crates-io]
+hax-lib-macros = { git = "https://github.com/cryspen/hax.git", rev = "8f9cb576e58f6cc7e9ed249a7d4439b0f7ed0da7" }
+libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }

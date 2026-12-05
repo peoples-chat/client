@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* "Share to": the chats under the search field. */
+/* In line with the rows. */
+.share-to-search {
+  display: flex;
+  padding-inline: 20px;
+}
+
+.share-to-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.share-to-note {
+  margin: 24px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-secondary);
+  text-align: center;
+}

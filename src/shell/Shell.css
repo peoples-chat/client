@@ -1,0 +1,279 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* layout.ts chooses the columns; here is how they look. */
+.shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.shell [hidden] {
+  display: none;
+}
+
+.list,
+.main,
+.details {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* They take the focus when they open; what is in them shows its own. */
+.list:focus,
+.main:focus,
+.details:focus {
+  outline: none;
+}
+
+.list-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(10px + var(--safe-top)) 8px 6px 10px;
+}
+
+.list-header h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-title-list);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* m-settings: on a phone the settings are a page opened from the list, with a page's header. */
+.shell[data-columns="1"][data-section="settings"] .list-header {
+  gap: 8px;
+  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+}
+
+.shell[data-columns="1"][data-section="settings"] .list-header h1 {
+  font-size: var(--text-title);
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.list-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.version {
+  padding: 8px 20px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.version .ui-button {
+  margin-top: 8px;
+}
+
+.avatar-button {
+  width: var(--size-touch);
+  height: var(--size-touch);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  position: relative;
+}
+
+/* The revised d-settings: the avatar is ringed while the profile and settings are open. */
+.avatar-button[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
+/* On the avatar's corner, with a ring of the surface so that it stands off a picture. */
+.avatar-button-unread {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+
+.pane-header,
+.details-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
+}
+
+.pane-header[data-divided] {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.pane-header-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.details-header h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+/* Read out, not drawn: it keeps its place, so that the buttons stay at the end. */
+.details-header h2.details-header-unseen {
+  opacity: 0;
+}
+
+.tabs {
+  display: flex;
+  padding: 0 8px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--color-border);
+}
+
+.tab-item {
+  flex: 1;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tab-icon {
+  width: 60px;
+  height: 30px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-item[aria-current] {
+  color: var(--color-on-primary-soft);
+}
+
+.tab-item[aria-current] .tab-icon {
+  background: var(--color-primary-soft);
+}
+
+/* Desktop */
+.shell[data-columns="2"] {
+  flex-direction: row;
+  padding-top: var(--safe-top);
+}
+
+.rail {
+  flex: 0 0 var(--size-rail);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 0;
+  background: var(--color-surface-muted);
+  border-right: 1px solid var(--color-border);
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+.rail-item {
+  width: var(--size-touch);
+  height: var(--size-touch);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+
+.rail-icon {
+  display: flex;
+}
+
+.rail-item[aria-current] {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.shell[data-columns="2"] > .list {
+  position: relative;
+  flex-grow: 0;
+  flex-shrink: 0;
+  border-right: 1px solid var(--color-border);
+}
+
+.shell[data-columns="2"] .list-header {
+  gap: 8px;
+  min-height: 64px;
+  padding: 14px 8px 6px 20px;
+}
+
+/* The avatars alone: the title is only for those who do not see it. */
+.list[data-collapsed] h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+/* Lies over the border and takes no room. */
+.list-resizer {
+  flex: 0 0 9px;
+  z-index: 1;
+  margin-inline: -5px -4px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.list-resizer:focus-visible {
+  outline-offset: -3px;
+}
+
+.shell[data-columns="2"] .pane-header {
+  gap: 12px;
+  padding: 10px 12px 10px 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.shell[data-columns="2"] .details-header {
+  padding: 10px 8px;
+}
+
+.details[data-beside] {
+  flex: 0 0 280px;
+  border-left: 1px solid var(--color-border);
+}
+
+.shell .details[data-beside] .details-header {
+  padding-left: 16px;
+}

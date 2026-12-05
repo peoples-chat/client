@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The rules of the window are those of MDK v0.19.0: crates/marmot-app/src/runtime/chat_list_window.rs.
+import type {
+  ChannelId,
+  ChatListAnchorOutcome,
+  ChatListPageDirection,
+  ChatListRow,
+  ChatListViewQuery,
+  ChatListWindowUpdate,
+  ChatNotificationSettings,
+  CommandError,
+  OpenCommandResult,
+  OpenError,
+  PresentedChatRow,
+} from "../../backend";
+import { type FakeChat, inListOrder, matches, presented, queryRefusal } from "../chats";
+import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { applyChange } from "../groups";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
+
+const FIRST_ROWS = 50;
+const MOST_ROWS = 200;
+
+interface Position {
+  limit: number;
+  anchor: string | null;
+  before: number;
+}
+
+interface Window {
+  accountIdHex: string;
+  query: ChatListViewQuery;
+  generation: string;
+  sequence: number;
+  /** The first sequence that shows what the latest command moved to. */
+  viewport: number;
+  position: Position;
+  shown: Shown;
+  /** What the front end was sent last: an update that waited goes out as the change from it. */
+  sent: PresentedChatRow[];
+}
+
+interface Shown {
+  rows: PresentedChatRow[];
+  hasMoreBefore: boolean;
+  hasMoreAfter: boolean;
+  anchor: ChatListAnchorOutcome;
+}
+
+const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
+
+/** What a chat's read state is in its row. */
+const readFields = [
+  "unreadCount",
+  "hasUnread",
+  "manuallyMarkedUnread",
+  "unreadMentionCount",
+  "unreadMention",
+  "firstUnreadMessageIdHex",
+  "lastReadMessageIdHex",
+  "lastReadTimelineAt",
+] as const satisfies readonly (keyof ChatListRow)[];
+
+export const chats = (({ subscriptions, runtime, groups, conversations, seedChats, safety }: FakeContext) => {
+  const accounts = new Map<string, FakeChat[]>();
+  const windows = new Map<string, Window>();
+  let generations = 0;
+
+  /** The account's chats, with the mutes that ended taken off. */
+  function chatsOf(accountIdHex: string): FakeChat[] {
+    const known = accounts.get(accountIdHex) ?? seedChats(accountIdHex);
+    accounts.set(accountIdHex, known);
+    for (const chat of known) {
+      if (chat.row.mutedUntilMs !== null && chat.row.mutedUntilMs <= Date.now()) {
+        chat.row = { ...chat.row, muted: false, mutedUntilMs: null };
+      }
+    }
+    return known;
+  }
+
+  /** MDK keeps a request from somebody the account blocked, hidden (marmot-app README, "Pending invitations from blocked inviters"). */
+  function hiddenRequests(accountIdHex: string): Set<string> {
+    const blocked = new Set(safety.blocked(accountIdHex).users.map(({ publicKey }) => publicKey.toLowerCase()));
+    if (blocked.size === 0) return new Set();
+    const welcomers = new Map(groups.of(accountIdHex).map((group) => [group.groupIdHex, group.welcomer]));
+    const hidden = chatsOf(accountIdHex).filter(({ row, presentation }) => {
+      const from = presentation.peerId ?? welcomers.get(row.groupIdHex) ?? null;
+      return row.pendingConfirmation && from !== null && blocked.has(from.toLowerCase());
+    });
+    return new Set(hidden.map(({ row }) => row.groupIdHex));
+  }
+
+  function found(accountIdHex: string, query: ChatListViewQuery) {
+    const hidden = hiddenRequests(accountIdHex);
+    return inListOrder(chatsOf(accountIdHex).filter((chat) => !hidden.has(chat.row.groupIdHex) && matches(chat, query)));
+  }
+
+  function read(accountIdHex: string, query: ChatListViewQuery, position: Position, prior: PresentedChatRow[]): Shown {
+    const all = found(accountIdHex, query).map((chat) => presented(chat, query.view));
+    const index = (id: string) => all.findIndex((row) => row.row.groupIdHex === id);
+    const ids = prior.map((row) => row.row.groupIdHex);
+    let anchor: ChatListAnchorOutcome = { type: "top" };
+    let start = 0;
+    if (position.anchor !== null) {
+      const place = ids.indexOf(position.anchor);
+      const nearest = place < 0 ? [] : [...ids.slice(place + 1), ...ids.slice(0, place).reverse()];
+      const kept = [position.anchor, ...nearest].find((id) => index(id) >= 0);
+      if (kept === undefined) {
+        anchor = { type: "reset" };
+      } else {
+        start = Math.max(0, index(kept) - position.before);
+        anchor = {
+          type: kept === position.anchor ? "retained" : "recovered",
+          groupIdHex: kept,
+          index: index(kept) - start,
+        };
+      }
+    }
+    return {
+      rows: all.slice(start, start + position.limit),
+      hasMoreBefore: start > 0,
+      hasMoreAfter: start + position.limit < all.length,
+      anchor,
+    };
+  }
+
+  /** What changed from `before`, as Rust's `ChatListDiff` says it. */
+  function difference(window: Window, before: PresentedChatRow[]): ChatListWindowUpdate {
+    const { rows, hasMoreBefore, hasMoreAfter, anchor } = window.shown;
+    const earlier = new Map(before.map((row) => [row.row.groupIdHex, JSON.stringify(row)]));
+    const order = rows.map((row) => row.row.groupIdHex);
+    return {
+      subscriptionGeneration: window.generation,
+      sequence: String(window.sequence),
+      view: window.query.view,
+      order,
+      upserts: rows.filter((row) => earlier.get(row.row.groupIdHex) !== JSON.stringify(row)),
+      removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),
+      hasMoreBefore,
+      hasMoreAfter,
+      anchor,
+    };
+  }
+
+  /** What changed since the front end was last sent the window, which it is sent now. */
+  function sent(window: Window): ChatListWindowUpdate {
+    const update = difference(window, window.sent);
+    window.sent = window.shown.rows;
+    return update;
+  }
+
+  /** Reads a window again and sends it when it changed, or when a command asked for it. */
+  function replace(subId: string, window: Window, position: Position, commanded: boolean) {
+    const before = window.shown;
+    const shown = read(window.accountIdHex, window.query, position, before.rows);
+    const moved = JSON.stringify(position) !== JSON.stringify(window.position);
+    window.position =
+      shown.anchor.type === "retained" || shown.anchor.type === "recovered"
+        ? { ...position, anchor: shown.anchor.groupIdHex, before: shown.anchor.index }
+        : { ...position, anchor: null, before: 0 };
+    if (!commanded && JSON.stringify(shown) === JSON.stringify(before)) return;
+    window.shown = shown;
+    window.sequence += 1;
+    if (moved) window.viewport = window.sequence;
+    subscriptions.sendUpdate(subId, { latest: () => sent(window) });
+  }
+
+  function refresh(accountIdHex: string) {
+    const open = new Set(subscriptions.openSubscriptions().map(({ subId }) => subId));
+    for (const [subId, window] of windows) {
+      if (!open.has(subId)) windows.delete(subId);
+      else if (window.accountIdHex === accountIdHex) replace(subId, window, window.position, false);
+    }
+  }
+
+  groups.onChange((accountIdHex, change) => {
+    const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === change.groupIdHex);
+    if (change.created) chatsOf(accountIdHex).push({ ...change.created });
+    if (known && change.removed) chatsOf(accountIdHex).splice(chatsOf(accountIdHex).indexOf(known), 1);
+    else if (known) {
+      applyChange(known, change);
+      const answered = known.preview.type === "invitation" && !known.row.pendingConfirmation;
+      if (answered) known.preview = { type: known.row.lastMessage ? "message" : "empty" };
+    }
+    refresh(accountIdHex);
+  });
+
+  safety.onBlockedChange(refresh);
+
+  // MDK keeps one read state for a chat: what its conversation marked as read shows in the list too.
+  conversations.onChange((accountIdHex, groupIdHex) => {
+    const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === groupIdHex);
+    const read = conversations.of(accountIdHex, groupIdHex)?.row;
+    if (!known || !read || readFields.every((field) => known.row[field] === read[field])) return;
+    known.row = { ...known.row, ...Object.fromEntries(readFields.map((field) => [field, read[field]])) };
+    refresh(accountIdHex);
+  });
+
+  function command(subId: string, sequence: string, move: (window: Window) => Position | CommandError) {
+    const window = windows.get(subId);
+    if (!window || !subscriptions.openSubscriptions().some((open) => open.subId === subId)) {
+      return fail({ code: "ChatWindowClosed" });
+    }
+    if (Number(sequence) < window.viewport || Number(sequence) > window.sequence) return fail({ code: "ChatWindowStale" });
+    const next = move(window);
+    if ("code" in next) return fail(next);
+    replace(subId, window, next, true);
+    return ok(String(window.sequence));
+  }
+
+  /** Runs `work` for the scope's account. `userAction`: it brings a suspended runtime back in Rust, so it works then. */
+  function inScope<Data>(
+    scopeId: string,
+    userAction: boolean,
+    work: (accountIdHex: string) => OpenCommandResult<Data>,
+  ): OpenCommandResult<Data> {
+    const { phase } = runtime.state();
+    if (phase !== "running" && !(userAction && phase === "suspended")) return refused({ code: "runtimeUnavailable" });
+    const accountIdHex = subscriptions.accountOf(scopeId);
+    return accountIdHex === undefined ? refused({ code: "scopeClosed" }) : work(accountIdHex);
+  }
+
+  /** Reads with a query that MDK accepts. */
+  function query<Data>(scopeId: string, asked: ChatListViewQuery, work: (accountIdHex: string) => OpenCommandResult<Data>) {
+    return inScope(scopeId, false, (accountIdHex) => {
+      const reason = queryRefusal(asked, false);
+      if (reason) return refused({ code: "InvalidChatListQuery", reason });
+      const ids = asked.filter.flatMap((node) => (node.type === "groupIds" ? node.groupIds : []));
+      const bad = ids.map(badHex).find((error) => error !== undefined);
+      return bad ? refused(bad) : work(accountIdHex);
+    });
+  }
+
+  /** Works on one of the account's chats, or on none when the account has no such chat. */
+  function maybeChat<Data>(
+    scopeId: string,
+    groupIdHex: string,
+    userAction: boolean,
+    work: (chat: FakeChat | undefined, accountIdHex: string, id: string) => OpenCommandResult<Data>,
+  ): OpenCommandResult<Data> {
+    const bad = badHex(groupIdHex);
+    if (bad) return refused(bad);
+    return inScope(scopeId, userAction, (accountIdHex) => {
+      const id = groupIdHex.trim().toLowerCase();
+      const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === id);
+      const answer = work(known, accountIdHex, id);
+      if (known && userAction) refresh(accountIdHex);
+      return answer;
+    });
+  }
+
+  /** The same for a command that refuses a chat the account does not have. */
+  function chat<Data>(
+    scopeId: string,
+    groupIdHex: string,
+    work: (chat: FakeChat, accountIdHex: string) => OpenCommandResult<Data>,
+    userAction = true,
+  ): OpenCommandResult<Data> {
+    return maybeChat(scopeId, groupIdHex, userAction, (known, accountIdHex, id) =>
+      known ? work(known, accountIdHex) : refused({ code: "UnknownGroup", groupIdHex: id }),
+    );
+  }
+
+  const set = (known: FakeChat, change: Partial<ChatListRow>) => {
+    known.row = { ...known.row, ...change };
+  };
+
+  const pinned = (accountIdHex: string) =>
+    inListOrder(chatsOf(accountIdHex).filter(({ row }) => row.pinned)).map(({ row }) => row.groupIdHex);
+
+  function pin(accountIdHex: string, orderedGroupIds: string[]) {
+    for (const known of chatsOf(accountIdHex)) {
+      const position = orderedGroupIds.indexOf(known.row.groupIdHex);
+      set(known, { pinned: position >= 0, pinnedPosition: position >= 0 ? position : null });
+    }
+    return { orderedGroupIds };
+  }
+
+  const settings = ({ row }: FakeChat, accountIdHex: string): ChatNotificationSettings => ({
+    accountRef: accountIdHex,
+    accountIdHex,
+    groupIdHex: row.groupIdHex,
+    muted: row.muted,
+    mutedUntilMs: row.mutedUntilMs,
+    updatedAtMs: Date.now(),
+  });
+
+  return {
+    async openChatListWindow(
+      scopeId: string,
+      asked: ChatListViewQuery,
+      initialRows: number | null,
+      channel: ChannelId,
+    ) {
+      return query(scopeId, asked, (accountIdHex) => {
+        const limit = initialRows ?? FIRST_ROWS;
+        if (limit < 1 || limit > 100) return refused({ code: "ChatWindowInvalidLimit" });
+        const reason = queryRefusal(asked, true);
+        if (reason) return refused({ code: "InvalidChatListQuery", reason });
+        const position: Position = { limit, anchor: null, before: 0 };
+        generations += 1;
+        const window: Window = {
+          accountIdHex,
+          query: asked,
+          generation: `fake-${generations}`,
+          sequence: 0,
+          viewport: 0,
+          position,
+          shown: read(accountIdHex, asked, position, []),
+          sent: [],
+        };
+        const opened = subscriptions.openSubscription(scopeId, channel, sent(window), WINDOW_IN_FLIGHT);
+        if (opened.status === "ok") windows.set(opened.data.subId, window);
+        return opened;
+      });
+    },
+
+    async pageChatListWindow(subId: string, sequence: string, direction: ChatListPageDirection, count: number) {
+      return command(subId, sequence, ({ position, shown }) => {
+        if (count < 1 || count > 100) return { code: "ChatWindowInvalidLimit" };
+        const limit = Math.min(position.limit + count, MOST_ROWS);
+        if (direction === "forward") {
+          return { ...position, limit, before: Math.max(0, position.before - (position.limit + count - limit)) };
+        }
+        const anchor = position.anchor ?? shown.rows[0]?.row.groupIdHex ?? null;
+        return { limit, anchor, before: Math.min(position.before + count, limit - 1) };
+      });
+    },
+
+    async setChatListWindowAnchor(subId: string, sequence: string, groupIdHex: string) {
+      const bad = badHex(groupIdHex);
+      if (bad) return fail(bad);
+      const id = groupIdHex.trim().toLowerCase();
+      return command(subId, sequence, (window) => {
+        const index = window.shown.rows.findIndex(({ row }) => row.groupIdHex === id);
+        if (index < 0) {
+          return { code: Number(sequence) === window.sequence ? "ChatWindowAnchorOutside" : "ChatWindowStale" };
+        }
+        const top = index === 0 && !window.shown.hasMoreBefore;
+        return { ...window.position, anchor: top ? null : id, before: index };
+      });
+    },
+
+    async returnChatListWindowToTop(subId: string, sequence: string) {
+      return command(subId, sequence, ({ position }) => ({ ...position, anchor: null, before: 0 }));
+    },
+
+    async chatListIds(scopeId: string, asked: ChatListViewQuery) {
+      return query(scopeId, asked, (accountIdHex) => ok(found(accountIdHex, asked).map(({ row }) => row.groupIdHex)));
+    },
+
+    async revalidateChatListIds(scopeId: string, asked: ChatListViewQuery, groupIds: string[]) {
+      return query(scopeId, asked, (accountIdHex) => {
+        const bad = groupIds.map(badHex).find((error) => error !== undefined);
+        if (bad) return refused(bad);
+        const current = new Set(found(accountIdHex, asked).map(({ row }) => row.groupIdHex));
+        const ids = new Set(groupIds.map((id) => id.trim().toLowerCase()));
+        return ok([...ids].filter((id) => current.has(id)));
+      });
+    },
+
+    async presentedChatListRow(scopeId: string, groupIdHex: string) {
+      const bad = badHex(groupIdHex);
+      if (bad) return refused(bad);
+      return inScope<PresentedChatRow | null>(scopeId, false, (accountIdHex) => {
+        const id = groupIdHex.trim().toLowerCase();
+        const known = chatsOf(accountIdHex).find(({ row }) => row.groupIdHex === id);
+        return ok(known ? presented(known) : null);
+      });
+    },
+
+    async setChatPinned(scopeId: string, groupIdHex: string, pinning: boolean) {
+      return chat(scopeId, groupIdHex, ({ row }, accountIdHex) => {
+        if (pinning && row.archived) return fail({ code: "InvalidChatPin", details: "archived chats cannot be pinned" });
+        const current = pinned(accountIdHex);
+        if (pinning && current.includes(row.groupIdHex)) return ok({ orderedGroupIds: current });
+        const rest = current.filter((id) => id !== row.groupIdHex);
+        return ok(pin(accountIdHex, pinning ? [row.groupIdHex, ...rest] : rest));
+      });
+    },
+
+    async setPinnedChatOrder(scopeId: string, orderedGroupIds: string[]) {
+      const bad = orderedGroupIds.map(badHex).find((error) => error !== undefined);
+      if (bad) return refused(bad);
+      return inScope(scopeId, true, (accountIdHex) => {
+        const order = orderedGroupIds.map((id) => id.trim().toLowerCase());
+        if (JSON.stringify([...order].sort()) !== JSON.stringify(pinned(accountIdHex).sort())) {
+          return fail({ code: "InvalidChatPin", details: "invalid pinned chat order" });
+        }
+        const state = pin(accountIdHex, order);
+        refresh(accountIdHex);
+        return ok(state);
+      });
+    },
+
+    async chatNotificationSettings(scopeId: string, groupIdHex: string) {
+      return chat(scopeId, groupIdHex, (known, accountIdHex) => ok(settings(known, accountIdHex)), false);
+    },
+
+    async setChatMuted(scopeId: string, groupIdHex: string, mutedUntilMs: number | null) {
+      return chat(scopeId, groupIdHex, (known, accountIdHex) => {
+        const ended = mutedUntilMs !== null && mutedUntilMs <= Date.now();
+        set(known, { muted: !ended, mutedUntilMs: ended ? null : mutedUntilMs });
+        // A window notices by itself that a mute ended. The longest a timer can wait is 24 days.
+        const wait = mutedUntilMs === null || ended ? undefined : mutedUntilMs - Date.now();
+        if (wait !== undefined && wait < 2 ** 31) setTimeout(() => refresh(accountIdHex), wait);
+        return ok(settings(known, accountIdHex));
+      });
+    },
+
+    async clearChatMuted(scopeId: string, groupIdHex: string) {
+      return chat(scopeId, groupIdHex, (known, accountIdHex) => {
+        set(known, { muted: false, mutedUntilMs: null });
+        return ok(settings(known, accountIdHex));
+      });
+    },
+
+    async setChatManuallyUnread(scopeId: string, groupIdHex: string, manuallyUnread: boolean) {
+      return maybeChat<ChatListRow | null>(scopeId, groupIdHex, true, (known, accountIdHex) => {
+        if (!known) return ok(null);
+        set(known, { manuallyMarkedUnread: manuallyUnread });
+        // The conversation keeps the same read state.
+        const conversation = conversations.of(accountIdHex, known.row.groupIdHex);
+        if (conversation) {
+          conversations.change(accountIdHex, known.row.groupIdHex, {
+            row: { ...conversation.row, manuallyMarkedUnread: manuallyUnread },
+          });
+        }
+        return ok(known.row);
+      });
+    },
+
+    async initializeChatReadState(scopeId: string, groupIdHex: string) {
+      return maybeChat<ChatListRow | null>(scopeId, groupIdHex, true, (known) => ok(known ? known.row : null));
+    },
+
+    async setGroupArchived(scopeId: string, groupIdHex: string, archived: boolean) {
+      return chat(scopeId, groupIdHex, (known, accountIdHex) => {
+        set(known, { archived });
+        if (archived) {
+          pin(
+            accountIdHex,
+            pinned(accountIdHex).filter((id) => id !== known.row.groupIdHex),
+          );
+        }
+        return ok(null);
+      });
+    },
+  };
+}) satisfies FakeArea;
+
+/** As `group_id_from_hex` in src-tauri/src/ids.rs. */
+function badHex(groupIdHex: string): CommandError | undefined {
+  const id = groupIdHex.trim();
+  if (id === "") return { code: "InvalidHex", details: "group id must not be empty" };
+  if (id.length > 2048) return { code: "InvalidHex", details: "group id exceeds 1024 bytes" };
+  return /^([0-9a-f]{2})+$/i.test(id) ? undefined : { code: "InvalidHex", details: "invalid hex" };
+}

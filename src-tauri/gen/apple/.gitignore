@@ -1,3 +1,5 @@
 xcuserdata/
 build/
 Externals/
+# bundle.resources of tauri.conf.json, copied here by the Tauri CLI; project.yml bundles the folder.
+assets/

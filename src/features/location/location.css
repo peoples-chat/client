@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A shared location. The design draws no card: it is m-chat's quote card (.message-quote), with the round pin of m-attach's
+   Location option, in the bubble's own colours. No map is drawn: nothing is fetched for it. */
+
+.location-card {
+  width: 16rem;
+  max-width: 100%;
+  min-height: var(--size-touch);
+  padding: 10px 12px 10px 10px;
+  border: 0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--message-inset);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.location-card:hover {
+  background: color-mix(in srgb, var(--message-inset), currentColor 6%);
+}
+
+.location-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.location-pin {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--message-shade);
+}
+
+.location-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.location-title {
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.location-coordinates {
+  color: var(--message-muted);
+  font-size: var(--text-chip);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.location-open {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-chip);
+  font-weight: 600;
+}
+
+.location-sheet {
+  padding: 4px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.location-sheet-pin {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+.location-sheet-status {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.location-sheet-coordinates {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.location-sheet-actions {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

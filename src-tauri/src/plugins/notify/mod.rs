@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/AppNotifications.swift (present, the tap, the read
+// cleanup, the failure toast) and Core/NotificationCoordinator.swift (the subscription, its retries from one second to
+// a minute, "Notifications unavailable" once until an update comes)
+//! The plugin `notify` while the app runs on a phone: MDK's notifications become the phone's, a read takes them away,
+//! and a tap opens its chat. See plugins/notify/README.md.
+
+pub mod actions;
+pub(crate) mod badge;
+pub mod presenter;
+
+use std::{
+    collections::HashSet,
+    future::Future,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, atomic::AtomicBool},
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_notify::{ActionContext, NativeEvent, NotifyExt};
+use tauri_specta::Event;
+
+use crate::{
+    ids::{group_id_from_hex, optional_message_id_hex},
+    notify::{NotificationFocus, NotificationRoute, preferences::PreferencesSnapshot},
+    runtime::{AppRuntime, MarmotHost, OpenRuntime, RuntimeHost, RuntimeLease, RuntimePhase},
+    subscriptions::{Received, SubscriptionSource},
+    wake::StorageReads,
+};
+use actions::{
+    ACTION_DEADLINE, ActionFailure, ActionRuntime, FailureSurface, Operation, Performed,
+    effective_deadline, finish, operation, perform, within_deadline,
+};
+use presenter::{Presenter, delivered_after_read, route_of};
+
+/// The first wait before the subscription is tried again, and the longest.
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_LAST: Duration = Duration::from_secs(60);
+
+/// The user opened a notification. `takeNotificationRoutes` has where it goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationOpened {}
+
+/// Something the user is told about, in a toast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NotificationProblemKind {
+    /// MDK's notifications could not be followed. Sent once until one comes again.
+    Unavailable,
+    /// The phone did not take a notification.
+    Failed,
+    /// A reply from a notification was not sent: "Reply not sent".
+    ReplyNotSent,
+    /// Mark as read from a notification did not happen: "Couldn't mark as read".
+    MarkReadFailed,
+    /// A reply from a notification was too long, and nothing was sent: "Message too long".
+    ReplyTooLong,
+}
+
+impl From<ActionFailure> for NotificationProblemKind {
+    fn from(failure: ActionFailure) -> Self {
+        match failure {
+            ActionFailure::ReplyNotSent => Self::ReplyNotSent,
+            ActionFailure::MarkReadFailed => Self::MarkReadFailed,
+            ActionFailure::ReplyTooLong => Self::ReplyTooLong,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationProblem {
+    pub kind: NotificationProblemKind,
+}
+
+/// What the notifications keep while the app runs. Until `launch` on a phone, the phone is told nothing: so on a desktop
+/// system, and in tests.
+#[derive(Clone, Default)]
+pub struct LocalNotifications {
+    presenter: Arc<Mutex<Presenter>>,
+    app: Arc<OnceLock<AppHandle>>,
+    /// One action at a time, as White Noise's queue: two would open and close runtimes over the same folder at once.
+    actions: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl LocalNotifications {
+    pub(crate) fn presenter(&self) -> MutexGuard<'_, Presenter> {
+        self.presenter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn take_routes(&self) -> Vec<NotificationRoute> {
+        self.presenter().take_routes()
+    }
+
+    /// MDK confirmed a read of `message_id_hex` in a chat of the account: its notifications that are read go.
+    pub(crate) fn after_read(
+        &self,
+        account_ref: String,
+        group_id_hex: String,
+        message_id_hex: String,
+        still_has_unread: Option<bool>,
+    ) {
+        let Some(app) = self.app.get().cloned() else {
+            return;
+        };
+        let read = HashSet::from([message_id_hex]);
+        let pending = self.presenter().pending_after_read(
+            &account_ref,
+            &group_id_hex,
+            &read,
+            still_has_unread,
+        );
+        tauri::async_runtime::spawn(async move {
+            let notify = app.notify();
+            if !pending.is_empty() {
+                let _ = notify.remove_pending(pending).await;
+            }
+            let Ok(delivered) = notify.delivered().await else {
+                return;
+            };
+            let ids = delivered_after_read(
+                &delivered,
+                &account_ref,
+                &group_id_hex,
+                &read,
+                still_has_unread == Some(false),
+            );
+            if !ids.is_empty() {
+                let _ = notify.remove_delivered(ids).await;
+            }
+        });
+    }
+
+    /// An account signs out or is removed.
+    pub(crate) fn account_left(&self, account_ref: &str) {
+        let pending = self.presenter().account_left(account_ref);
+        self.remove_pending(pending);
+    }
+
+    /// The device's preview mode changed.
+    pub(crate) fn preview_changed(&self) {
+        let pending = self.presenter().preview_changed();
+        self.remove_pending(pending);
+    }
+
+    /// The page says which chat is on screen, and whether the app is.
+    pub(crate) fn set_focus(&self, focus: NotificationFocus) {
+        let pending = self.presenter().set_focus(focus);
+        self.remove_pending(pending);
+    }
+
+    fn remove_pending(&self, ids: Vec<String>) {
+        let Some(app) = self.app.get().cloned() else {
+            return;
+        };
+        if ids.is_empty() {
+            return;
+        }
+        tauri::async_runtime::spawn(async move {
+            let _ = app.notify().remove_pending(ids).await;
+        });
+    }
+}
+
+/// Follows MDK's notifications and the taps, on a phone. A desktop system's are the desktop integration's.
+pub(crate) fn launch(app: &AppHandle) {
+    if cfg!(desktop) {
+        return;
+    }
+    let _ = app.state::<LocalNotifications>().app.set(app.clone());
+    // The app icon's badge, where the phone has one.
+    tauri::async_runtime::spawn(badge::follow(app.clone()));
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let runtime = tokio::runtime::Handle::current();
+        let taps = handle.clone();
+        // Taps come on the plugin's threads, which are not in the Tokio runtime.
+        let on_event = move |event: NativeEvent| {
+            let _inside = runtime.enter();
+            match event {
+                NativeEvent::Tapped { route } => {
+                    taps.state::<LocalNotifications>()
+                        .presenter()
+                        .tapped(route_of(route));
+                    // The only failure is a window that is closing, which needs no event.
+                    let _ = NotificationOpened {}.emit(&taps);
+                }
+                NativeEvent::Action {
+                    id,
+                    kind,
+                    route,
+                    text,
+                    context,
+                    background_time_remaining,
+                } => {
+                    let operation = operation(kind, text.as_deref(), route);
+                    tauri::async_runtime::spawn(act(
+                        taps.clone(),
+                        id,
+                        operation,
+                        context,
+                        background_time_remaining,
+                    ));
+                }
+            }
+        };
+        // Before the first notification, so that it offers them. Without them a notification has no actions.
+        let _ = handle
+            .notify()
+            .register_actions(actions::action_titles())
+            .await;
+        // Without it a tap opens the app but not the chat.
+        let _ = handle.notify().listen(on_event).await;
+        follow(handle).await;
+    });
+}
+
+/// Subscribes while the runtime runs, and again after a failure, waiting longer each time.
+async fn follow(app: AppHandle) {
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    let mut states = runtime.subscribe();
+    let mut retry = RETRY_FIRST;
+    let mut told = false;
+    loop {
+        while states.borrow_and_update().phase != RuntimePhase::Running {
+            if states.changed().await.is_err() {
+                return;
+            }
+        }
+        let opened = runtime
+            .lease()
+            .ok()
+            .map(|lease| lease.runtime.subscribe_notifications());
+        let failed = match opened {
+            // Not running any more: wait for it.
+            None => continue,
+            Some(Err(_)) => true,
+            Some(Ok(mut subscription)) => loop {
+                match SubscriptionSource::recv(&mut subscription).await {
+                    Received::Item(update) => {
+                        retry = RETRY_FIRST;
+                        told = false;
+                        present(&app, update).await;
+                    }
+                    Received::Failed(_) => {}
+                    // The runtime stops: the phase changes at once.
+                    Received::Ended(None) => break false,
+                    Received::Ended(Some(_)) => break true,
+                }
+            },
+        };
+        if failed && !told {
+            told = true;
+            let _ = NotificationProblem {
+                kind: NotificationProblemKind::Unavailable,
+            }
+            .emit(&app);
+        }
+        tokio::select! {
+            () = tokio::time::sleep(retry) => {}
+            changed = states.changed() => if changed.is_err() { return },
+        }
+        retry = (retry * 2).min(RETRY_LAST);
+    }
+}
+
+async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate) {
+    let Ok(lease) = app.state::<AppRuntime>().lease() else {
+        return;
+    };
+    let open = crate::runtime::OpenRuntime::clone(&lease);
+    drop(lease);
+    let preferences = crate::notify::state::store(app.state::<AppRuntime>().inner())
+        .map_or(PreferencesSnapshot(None), |store| store.snapshot());
+    let notifications = app.state::<LocalNotifications>().inner().clone();
+    // MDK's reads touch storage.
+    let decided = tokio::task::spawn_blocking(move || {
+        let reads = StorageReads::new(&open);
+        notifications
+            .presenter()
+            .present(&update, &preferences, &reads, now_ms())
+    })
+    .await;
+    let Ok(Some(notification)) = decided else {
+        return;
+    };
+    if app.notify().show(notification).await.is_err() {
+        let _ = NotificationProblem {
+            kind: NotificationProblemKind::Failed,
+        }
+        .emit(app);
+    }
+}
+
+/// Carries out one action of a notification, after those before it, and gives the system its time back.
+async fn act(
+    app: AppHandle,
+    id: String,
+    operation: Option<Operation>,
+    context: ActionContext,
+    background_time_remaining: Option<f64>,
+) {
+    let notifications = app.state::<LocalNotifications>().inner().clone();
+    let mut succeeded = false;
+    if let Some(operation) = operation {
+        let _turn = notifications.actions.lock().await;
+        let owner = app.state::<AppRuntime>().inner().clone();
+        // iOS closes the runtime in the background: an action then runs on a short frozen one, as White Noise's does.
+        #[cfg(target_os = "ios")]
+        let suspended = !owner.is_wanted();
+        #[cfg(not(target_os = "ios"))]
+        let suspended = false;
+        let deadline = effective_deadline(ACTION_DEADLINE, background_time_remaining, context);
+        let performed = match deadline {
+            Some(deadline) => run_action(&owner, suspended, &operation, deadline).await,
+            None => ActionRun::default(),
+        };
+        succeeded = performed.performed.succeeded;
+        finish_action(&app, &notifications, &operation, performed).await;
+    }
+    let _ = app.notify().action_done(id, succeeded).await;
+}
+
+/// What an action did, and the badge a frozen runtime counted after it.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ActionRun {
+    pub performed: Performed,
+    pub badge: Option<u64>,
+}
+
+/// The runtime an action works on.
+#[allow(clippy::large_enum_variant)] // one at a time, for one action
+pub enum ActionLease {
+    /// The app's, which stays open while the action holds it.
+    Live(RuntimeLease<OpenRuntime>),
+    /// A short one on the same folder with the cursor frozen, closed after the action.
+    Frozen(MarmotHost, OpenRuntime),
+}
+
+/// The app's runtime when it runs or is wanted; a frozen one beside it while it is `suspended` in the background.
+pub async fn lease_for_action(owner: &AppRuntime, suspended: bool) -> Option<ActionLease> {
+    if let Ok(lease) = owner.lease() {
+        return Some(ActionLease::Live(lease));
+    }
+    if suspended {
+        let host = owner.host().frozen();
+        let open = host.open().await.ok()?;
+        return Some(ActionLease::Frozen(host, open));
+    }
+    owner.lease_for_user().await.ok().map(ActionLease::Live)
+}
+
+/// Runs the operation within `deadline`, the leasing and a frozen runtime's start included. A frozen runtime is closed
+/// afterwards whatever happened; its closing has the time the budget kept for it.
+pub async fn run_action(
+    owner: &AppRuntime,
+    suspended: bool,
+    operation: &Operation,
+    deadline: Duration,
+) -> ActionRun {
+    if matches!(operation, Operation::RejectedReply { .. }) {
+        return ActionRun::default();
+    }
+    let started = Instant::now();
+    // Not cut short: a runtime half opened would keep the folder locked. A resume runs to its end anyway.
+    let Some(lease) = lease_for_action(owner, suspended).await else {
+        return ActionRun::default();
+    };
+    let left = deadline.saturating_sub(started.elapsed());
+    let succeeded = Arc::new(AtomicBool::new(false));
+    match lease {
+        ActionLease::Live(lease) => {
+            let mdk = Mdk(OpenRuntime::clone(&lease));
+            let performed = within_deadline(
+                left,
+                succeeded.clone(),
+                perform(operation, &mdk, &succeeded),
+            )
+            .await;
+            drop(lease);
+            ActionRun {
+                performed,
+                badge: None,
+            }
+        }
+        ActionLease::Frozen(host, open) => {
+            let mdk = Mdk(open.clone());
+            let work = async {
+                if host.start(&open).await.is_err() {
+                    return Performed::default();
+                }
+                perform(operation, &mdk, &succeeded).await
+            };
+            let performed = within_deadline(left, succeeded.clone(), work).await;
+            // Nothing follows MDK's totals while the app's runtime is closed.
+            let counted = open.clone();
+            let badge = tokio::task::spawn_blocking(move || StorageReads::new(&counted).badge())
+                .await
+                .ok()
+                .flatten();
+            host.close(open).await;
+            ActionRun { performed, badge }
+        }
+    }
+}
+
+/// Takes away what the action made read, or tells the user that it did not happen.
+async fn finish_action(
+    app: &AppHandle,
+    notifications: &LocalNotifications,
+    operation: &Operation,
+    run: ActionRun,
+) {
+    let route = operation.route();
+    let app_active = notifications.presenter().app_active();
+    let plan = finish(operation, run.performed, run.badge, app_active);
+    if let Some(read) = plan.read {
+        notifications.after_read(
+            route.account_ref.clone(),
+            route.group_id_hex.clone(),
+            read.message_id_hex,
+            read.still_has_unread,
+        );
+    }
+    let notify = app.notify();
+    if let Some(count) = plan.badge {
+        let _ = notify.set_badge_count(count).await;
+    }
+    if let Some(id) = plan.remove_delivered {
+        let _ = notify.remove_delivered(vec![id]).await;
+    }
+    let Some((failure, surface)) = plan.failure else {
+        return;
+    };
+    let problem = NotificationProblem {
+        kind: failure.into(),
+    };
+    let now = u64::try_from(now_ms()).unwrap_or(0);
+    let shown = match surface {
+        FailureSurface::Toast => false,
+        FailureSurface::Notification => notify.show(failure.notification(route, now)).await.is_ok(),
+    };
+    if !shown {
+        let _ = problem.emit(app);
+    }
+}
+
+/// MDK's calls an action makes.
+pub struct Mdk(pub OpenRuntime);
+
+impl ActionRuntime for Mdk {
+    fn send_text(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        text: String,
+    ) -> impl Future<Output = Result<(), ()>> + Send {
+        let open = self.0.clone();
+        let account = account_ref.to_owned();
+        let group = group_id_from_hex(group_id_hex);
+        async move {
+            let group = group.map_err(|_| ())?;
+            open.runtime
+                .send_tagged_text(&account, &group, text, Vec::new())
+                .await
+                .map(|_| ())
+                .map_err(|_| ())
+        }
+    }
+
+    fn initialize_read_state(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+    ) -> impl Future<Output = ()> + Send {
+        let open = self.0.clone();
+        let account = account_ref.to_owned();
+        let group = normalized_group(group_id_hex);
+        async move {
+            let Some(group) = group else { return };
+            let _ = tokio::task::spawn_blocking(move || {
+                open.runtime.initialize_chat_read_state(&account, &group)
+            })
+            .await;
+        }
+    }
+
+    fn mark_read(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        message_id_hex: &str,
+    ) -> impl Future<Output = Result<Option<bool>, ()>> + Send {
+        let open = self.0.clone();
+        let account = account_ref.to_owned();
+        let group = normalized_group(group_id_hex);
+        let message = optional_message_id_hex(Some(message_id_hex.to_owned()));
+        async move {
+            let group = group.ok_or(())?;
+            let message = message.ok().flatten().ok_or(())?;
+            let row = tokio::task::spawn_blocking(move || {
+                open.runtime
+                    .mark_timeline_message_read(&account, &group, &message)
+            })
+            .await
+            .map_err(|_| ())?
+            .map_err(|_| ())?;
+            Ok(row.map(|row| row.has_unread))
+        }
+    }
+}
+
+fn normalized_group(group_id_hex: &str) -> Option<String> {
+    group_id_from_hex(group_id_hex)
+        .ok()
+        .map(|group| hex::encode(group.as_slice()))
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A desktop system and the tests never launch it: the hooks then only keep their state.
+    #[test]
+    fn before_launch_the_hooks_tell_the_phone_nothing_and_keep_taps() {
+        let notifications = LocalNotifications::default();
+        notifications.after_read("me".into(), "g1".into(), "m1".into(), Some(false));
+        notifications.account_left("me");
+        notifications.set_focus(NotificationFocus {
+            app_active: true,
+            account_ref: Some("me".into()),
+            group_id_hex: Some("g1".into()),
+        });
+        assert!(notifications.take_routes().is_empty());
+        notifications.presenter().tapped(NotificationRoute {
+            account_ref: "me".into(),
+            group_id_hex: "g1".into(),
+            notification_key: "k".into(),
+            message_id_hex: None,
+        });
+        assert_eq!(notifications.take_routes().len(), 1);
+    }
+}

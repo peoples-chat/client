@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- A message notification's Reply and Mark as read. Only the app's own notifications reach it. -->
+        <receiver
+            android:name="chat.peoples.notify.NotifyActionReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

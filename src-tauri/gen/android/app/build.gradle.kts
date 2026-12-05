@@ -7,6 +7,11 @@ plugins {
     id("rust")
 }
 
+// Builds without Firebase credentials stay possible. They have no push: see plugins/push/README.md.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
     if (propFile.exists()) {
@@ -14,20 +19,33 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// A release build is signed with the upload key when the release workflow provides one (Google Play re-signs with the app
+// key); without it the build stays unsigned, as local builds are.
+val uploadKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotEmpty() && file(it).exists() }
+
 android {
     compileSdk = 37
-    namespace = "chat.peoples.client"
+    ndkVersion = "29.0.14206865"
+    namespace = "dk.alexandra.peoples.chat"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "chat.peoples.client"
-        minSdk = 24
-        targetSdk = 37
+        applicationId = "dk.alexandra.peoples.chat"
+        minSdk = 26
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
@@ -39,6 +57,9 @@ android {
             }
         }
         getByName("release") {
+            if (uploadKeystore != null) {
+                signingConfig = signingConfigs.getByName("upload")
+            }
             optimization {
                enable = true
             }

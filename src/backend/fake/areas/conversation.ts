@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The rules of the window are those of MDK v0.19.0: crates/marmot-app/src/runtime/conversation_window.rs and
+// crates/storage-sqlite/src/app/timeline/opening.rs.
+import type {
+  ChannelId,
+  ChatListRow,
+  CommandError,
+  ConversationAnchorKind,
+  ConversationAnchorOutcome,
+  ConversationMessage,
+  ConversationOpenTarget,
+  ConversationPageDirection,
+  ConversationWindowRevision,
+  ConversationWindowUpdate,
+  OpenError,
+  SelectedMessageDraft,
+} from "../../backend";
+import { type FakeArea, type FakeContext, fail, ok } from "../context";
+import { type FakeConversation, firstUnread, headerOf, identitiesOf } from "../conversations";
+import { managementOf } from "../groups";
+import { WINDOW_IN_FLIGHT } from "../subscriptions";
+
+const FIRST_ROWS = 50;
+const MOST_ROWS = 200;
+
+type Target = ConversationOpenTarget | { type: "anchor"; messageIdHex: string };
+
+interface Position {
+  target: Target;
+  limit: number;
+  /** How many rows before the anchor; null centres it. */
+  before: number | null;
+}
+
+interface Shown {
+  messages: ConversationMessage[];
+  hasMoreBefore: boolean;
+  hasMoreAfter: boolean;
+  anchor: ConversationAnchorOutcome;
+  live: boolean;
+  draft: SelectedMessageDraft;
+  row: ChatListRow;
+}
+
+interface Window {
+  accountIdHex: string;
+  groupIdHex: string;
+  generation: string;
+  sequence: number;
+  /** The first sequence that shows what the latest command moved to. */
+  viewport: number;
+  position: Position;
+  shown: Shown;
+  /** What the front end was sent last: an update that waited goes out as the change from it. */
+  sent: ConversationMessage[];
+  /** How many members the header counted when the window was read last. */
+  members?: number;
+}
+
+const refused = (error: OpenError): { status: "error"; error: OpenError } => ({ status: "error", error });
+const idOf = (message: ConversationMessage | undefined) => message?.timeline.messageIdHex ?? "";
+
+export const conversation = (({ subscriptions, runtime, conversations, groups }: FakeContext) => {
+  const windows = new Map<string, Window>();
+  let generations = 0;
+
+  const isOpen = (subId: string) => subscriptions.openSubscriptions().some((open) => open.subId === subId);
+
+  /** What changed from `before`, as Rust's `ConversationDiff` says it. */
+  function difference(window: Window, known: FakeConversation, before: ConversationMessage[]): ConversationWindowUpdate {
+    const { messages, hasMoreBefore, hasMoreAfter, anchor, live } = window.shown;
+    const order = messages.map(idOf);
+    const earlier = new Map(before.map((message) => [idOf(message), JSON.stringify(message)]));
+    const people = identitiesOf(messages);
+    const knownPeople = new Set(identitiesOf(before).map((person) => person.accountIdHex));
+    const { row, draft } = known;
+    const group = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex);
+    return {
+      revision: { generation: window.generation, sequence: String(window.sequence) },
+      header: headerOf(known, live, group ? managementOf(group, window.accountIdHex) : null, group?.memberIds.length),
+      order,
+      upserts: messages.filter((message) => earlier.get(idOf(message)) !== JSON.stringify(message)),
+      removed: [...earlier.keys()].filter((id) => !order.includes(id)).sort(),
+      identityUpserts: people.filter((person) => !knownPeople.has(person.accountIdHex)),
+      identitiesRemoved: [...knownPeople].filter((id) => !people.some((person) => person.accountIdHex === id)),
+      readState: {
+        initialized: true,
+        lastReadMessageIdHex: row.lastReadMessageIdHex,
+        lastReadTimelineAt: row.lastReadTimelineAt,
+        manuallyMarkedUnread: row.manuallyMarkedUnread,
+        unreadCount: row.unreadCount,
+        unreadMentionCount: row.unreadMentionCount,
+        firstUnreadMessageIdHex: firstUnread(known),
+      },
+      draft,
+      pendingConfirmation: row.pendingConfirmation,
+      anchor,
+      hasMoreBefore,
+      hasMoreAfter,
+    };
+  }
+
+  /** Reads a window again and sends it when it changed, or when a command asked for it. */
+  function replace(subId: string, window: Window, position: Position, commanded: boolean, live = window.shown.live) {
+    const known = conversations.of(window.accountIdHex, window.groupIdHex);
+    if (!known) return;
+    const before = window.shown;
+    const shown = read(known, position, before.messages, live);
+    if (shown === null) return;
+    const moved = JSON.stringify(position) !== JSON.stringify(window.position);
+    window.position = retained(position, shown);
+    // The header counts the members: a committed leave changes it, with no message.
+    const members = groups.of(window.accountIdHex).find(({ groupIdHex }) => groupIdHex === window.groupIdHex)?.memberIds.length;
+    const recounted = window.members !== undefined && members !== window.members;
+    window.members = members;
+    if (!commanded && !recounted && JSON.stringify(shown) === JSON.stringify(before)) return;
+    window.shown = shown;
+    window.sequence += 1;
+    if (moved) window.viewport = window.sequence;
+    const latest = () => sent(window, conversations.of(window.accountIdHex, window.groupIdHex) ?? known);
+    subscriptions.sendUpdate(subId, { latest });
+  }
+
+  /** What changed since the front end was last sent the window, which it is sent now. */
+  function sent(window: Window, known: FakeConversation): ConversationWindowUpdate {
+    const update = difference(window, known, window.sent);
+    window.sent = window.shown.messages;
+    return update;
+  }
+
+  conversations.onChange((accountIdHex, groupIdHex) => {
+    for (const [subId, window] of windows) {
+      if (!isOpen(subId)) windows.delete(subId);
+      else if (window.accountIdHex === accountIdHex && window.groupIdHex === groupIdHex) {
+        replace(subId, window, window.position, false);
+      }
+    }
+  });
+
+  function command(
+    subId: string,
+    revision: ConversationWindowRevision,
+    messageIdHex: string | null,
+    move: (window: Window, id: string) => Position | CommandError,
+  ) {
+    const window = windows.get(subId);
+    if (!window || !isOpen(subId)) return fail({ code: "ConversationWindowClosed" });
+    if (revision.generation !== window.generation) return fail({ code: "ConversationWindowWrongGeneration" });
+    const id = messageIdHex === null ? "" : parsed(messageIdHex);
+    if (typeof id !== "string") return fail(id);
+    const sequence = Number(revision.sequence);
+    if (sequence < window.viewport || sequence > window.sequence) return fail({ code: "ConversationWindowStale" });
+    const next = move(window, id);
+    if ("code" in next) return fail(next);
+    const known = conversations.of(window.accountIdHex, window.groupIdHex);
+    if (known && read(known, next, window.shown.messages, true) === null) {
+      return fail({ code: "ConversationWindowMessageNotRetained" });
+    }
+    replace(subId, window, next, true);
+    return ok({ generation: window.generation, sequence: String(window.sequence) });
+  }
+
+  return {
+    async openConversationWindow(
+      scopeId: string,
+      groupIdHex: string,
+      target: ConversationOpenTarget,
+      initialRows: number | null,
+      _timeoutMs: number,
+      channel: ChannelId,
+    ) {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      const group = groupIdHex.trim().toLowerCase();
+      if (!/^([0-9a-f]{2}){1,1024}$/.test(group)) return refused({ code: "InvalidHex", details: "invalid hex" });
+      const id = target.type === "message" ? parsed(target.messageIdHex) : "";
+      if (typeof id !== "string") return refused(id);
+      if (runtime.state().phase !== "running") return refused({ code: "runtimeUnavailable" });
+      const limit = initialRows ?? FIRST_ROWS;
+      if (limit < 1 || limit > MOST_ROWS) return refused({ code: "ConversationWindowInvalidLimit" });
+      const known = conversations.of(accountIdHex, group);
+      if (!known) return refused({ code: "Runtime", details: "not found" });
+      const position: Position = {
+        target: target.type === "message" ? { type: "message", messageIdHex: id } : target,
+        limit,
+        before: null,
+      };
+      const shown = read(known, position, [], false);
+      if (shown === null) return refused({ code: "ConversationWindowMessageNotRetained" });
+      generations += 1;
+      const window: Window = {
+        accountIdHex,
+        groupIdHex: group,
+        generation: `fake-conversation-${generations}`,
+        sequence: 0,
+        viewport: 0,
+        position: retained(position, shown),
+        shown,
+        sent: [],
+      };
+      const opened = subscriptions.openSubscription(scopeId, channel, sent(window, known), WINDOW_IN_FLIGHT);
+      if (opened.status === "ok") {
+        const { subId } = opened.data;
+        windows.set(subId, window);
+        // The group's live state comes soon after the local one.
+        setTimeout(() => isOpen(subId) && replace(subId, window, window.position, false, true), 0);
+      }
+      return opened;
+    },
+
+    async pageConversationWindow(
+      subId: string,
+      revision: ConversationWindowRevision,
+      direction: ConversationPageDirection,
+      count: number,
+      _timeoutMs: number,
+    ) {
+      return command(subId, revision, null, ({ position, shown }) => {
+        if (count < 1 || count > MOST_ROWS) return { code: "ConversationWindowInvalidLimit" };
+        let { target, before } = position;
+        if (direction === "older" && target.type === "latest" && shown.messages.length > 0) {
+          target = { type: "anchor", messageIdHex: idOf(shown.messages.at(-1)) };
+          before = shown.messages.length - 1;
+        }
+        const limit = Math.min(position.limit + count, MOST_ROWS);
+        return {
+          target,
+          limit,
+          before:
+            direction === "older"
+              ? Math.min((before ?? 0) + count, limit - 1)
+              : Math.max(0, (before ?? 0) - (position.limit + count - limit)),
+        };
+      });
+    },
+
+    async setConversationWindowAnchor(
+      subId: string,
+      revision: ConversationWindowRevision,
+      messageIdHex: string,
+      _timeoutMs: number,
+    ) {
+      return command(subId, revision, messageIdHex, (window, id) => {
+        const index = window.shown.messages.findIndex((message) => idOf(message) === id);
+        if (index < 0) {
+          const current = Number(revision.sequence) === window.sequence;
+          return { code: current ? "ConversationWindowAnchorOutside" : "ConversationWindowStale" };
+        }
+        return { ...window.position, target: { type: "anchor", messageIdHex: id }, before: index };
+      });
+    },
+
+    async returnConversationWindowToLatest(subId: string, revision: ConversationWindowRevision, _timeoutMs: number) {
+      return command(subId, revision, null, ({ position }) => ({ ...position, target: { type: "latest" }, before: null }));
+    },
+
+    async jumpConversationWindowToMessage(
+      subId: string,
+      revision: ConversationWindowRevision,
+      messageIdHex: string,
+      _timeoutMs: number,
+    ) {
+      return command(subId, revision, messageIdHex, ({ position }, id) => ({
+        ...position,
+        target: { type: "message", messageIdHex: id },
+        before: null,
+      }));
+    },
+  };
+}) satisfies FakeArea;
+
+/** The rows around a position, or null when the message it names is gone. */
+function read(known: FakeConversation, position: Position, prior: ConversationMessage[], live: boolean): Shown | null {
+  const { messages } = known;
+  const find = (id: string) => messages.findIndex((message) => idOf(message) === id);
+  const { target, limit } = position;
+  let kind: ConversationAnchorKind = "latest";
+  let key = -1;
+  if (target.type === "automatic") {
+    const unread = known.row.pendingConfirmation ? null : firstUnread(known);
+    if (unread !== null) [kind, key] = ["firstUnread", find(unread)];
+  } else if (target.type === "message") {
+    [kind, key] = ["message", find(target.messageIdHex)];
+    if (key < 0) return null;
+  } else if (target.type === "anchor") {
+    [kind, key] = ["retained", find(target.messageIdHex)];
+    if (key < 0) {
+      // The fake knows the neighbours of the row from what the window showed last.
+      const ids = prior.map(idOf);
+      const place = ids.indexOf(target.messageIdHex);
+      const next = ids.slice(place + 1).find((id) => find(id) >= 0);
+      const previous = ids.slice(0, Math.max(0, place)).reverse().find((id) => find(id) >= 0);
+      if (next !== undefined) [kind, key] = ["recoveredNext", find(next)];
+      else if (previous !== undefined) [kind, key] = ["recoveredPrevious", find(previous)];
+    }
+  }
+  let start = Math.max(0, messages.length - limit);
+  let end = messages.length;
+  if (key >= 0) {
+    start = Math.max(0, key - (position.before ?? Math.floor((limit - 1) / 2)));
+    end = Math.min(messages.length, start + limit);
+    start = Math.max(0, end - limit);
+  }
+  const rows = messages.slice(start, end);
+  return {
+    messages: rows,
+    hasMoreBefore: start > 0,
+    hasMoreAfter: end < messages.length,
+    anchor:
+      rows.length === 0
+        ? { kind: "empty", index: null }
+        : { kind, index: key >= 0 ? key - start : rows.length - 1 },
+    live,
+    draft: known.draft,
+    row: known.row,
+  };
+}
+
+/** Where the window stays: at the tail, or around its anchor. */
+function retained(position: Position, { messages, anchor }: Shown): Position {
+  const tail = position.target.type === "latest" || position.target.type === "automatic";
+  if (anchor.index === null || (anchor.kind === "latest" && tail)) {
+    return { ...position, target: { type: "latest" }, before: null };
+  }
+  return {
+    ...position,
+    target: { type: "anchor", messageIdHex: idOf(messages[anchor.index]) },
+    before: anchor.index,
+  };
+}
+
+/** As `target_message` in src-tauri/src/conversation/window.rs. */
+function parsed(messageIdHex: string): string | CommandError {
+  const id = messageIdHex.trim().toLowerCase();
+  if (id === "") return { code: "ConversationWindowInvalidTarget" };
+  if (!/^([0-9a-f]{2})+$/.test(id)) return { code: "InvalidHex", details: "invalid hex" };
+  if (id.length !== 64) return { code: "InvalidHex", details: `expected 32-byte message id, got ${id.length / 2} bytes` };
+  return id;
+}

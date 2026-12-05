@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The chat list: what its rows and queries are on the wire, and which rows of a window changed. The commands are in
+//! commands/chats.rs. See docs/chats.md.
+
+mod query;
+mod row;
+mod window;
+
+pub use query::{ChatListCondition, ChatListFilterNode, ChatListView, ChatListViewQuery};
+pub use row::{
+    AvatarAcquisitionState, AvatarAsset, AvatarAvailability, ChatConversationKind,
+    ChatListAttachmentKind, ChatListAvatar, ChatListDraftPreview, ChatListMessageDeliveryState,
+    ChatListMessagePreview, ChatListRow, ChatListRowActions, ChatNotificationSettings,
+    ChatPinState, ConversationPresentation, DeletionSource, DisbandFailureReason, DisbandRequest,
+    EpochMs, GroupLifecycleState, GroupSystemEvent, GroupSystemEventProvenance,
+    PresentationResolution, PresentationSource, PresentationText, PresentedChatRow, SelectedAvatar,
+    SelectedChatPreview, StickerRef,
+};
+pub use window::{
+    ChatListAnchorOutcome, ChatListDiff, ChatListPageDirection, ChatListWindowUpdate,
+};
+
+#[cfg(test)]
+pub(crate) use row::tests::presented_row;

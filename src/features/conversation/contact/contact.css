@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* A shared person in a bubble. The design draws no card; this is its quote block (m-chat) with the round button's words. */
+
+.contact-card {
+  width: 260px;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--message-inset, var(--color-primary-soft));
+}
+
+.contact-card button {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.contact-card-person {
+  min-width: 0;
+  min-height: var(--size-touch);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+
+.contact-card-figure {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--message-shade, var(--color-surface-muted));
+}
+
+.contact-card-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.contact-card-name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contact-card-kind {
+  color: var(--message-muted, var(--color-text-muted));
+  font-size: var(--text-chip);
+}
+
+.contact-card .contact-card-message {
+  min-height: var(--size-touch);
+  padding: 0 12px;
+  border-top: 1px solid var(--message-shade, var(--color-border));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--message-link, var(--color-link));
+  font-weight: 600;
+}
+
+.contact-card button:focus-visible {
+  outline-offset: -2px;
+}
+
+.contact-card button:hover {
+  background: var(--message-shade, var(--color-surface-muted));
+}

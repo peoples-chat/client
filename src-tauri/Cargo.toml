@@ -1,44 +1,201 @@
 [package]
 name = "peoples-chat"
-description = "peoples.chat app shell: hosts the web view and the Rust core"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
+version = "0.1.5"
+description = "A private messenger compatible with Marmot apps"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+default-run = "peoples-chat"
 
 [lib]
-# The `_lib` suffix keeps the lib name distinct from the bin name, which Windows needs:
-# https://github.com/rust-lang/cargo/issues/8519
 name = "peoples_chat_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Push: off until there is a push server and what docs/push.md names is fixed.
+push = ["dep:tauri-plugin-push"]
+# The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
+e2e = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+toml = "0.9"
 
 [dependencies]
-peoples-chat-core = { path = "../core" }
+# The radio transport's trait is held as `dyn Radio`, of one mesh or another (src/radio/). MDK and Tauri link the version.
+async-trait = "0.1"
+base64 = "0.22"
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# Device linking's handshake and sealed frames (src/linking/, docs/device-linking-protocol.md): ChaCha20-Poly1305, HKDF and
+# HMAC over SHA-256, X25519, base32 for the QR code and the system's randomness. The versions MDK, OpenMLS and nostr already
+# link: no new crate in the lockfile.
+chacha20poly1305 = "0.10"
+data-encoding = "2.11"
+getrandom = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+# A linking session sends events signed with a throwaway key on the app's relays, which MDK's relay plane cannot: its own
+# client, built as MDK's NIP-46 sessions build theirs, through MDK's proxy-aware constructor. The revision and tag MDK uses.
+nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
+transport-nostr-adapter = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+hex = "0.4"
+# Pictures made smaller and without metadata before they are sent, and their ThumbHash. The version and codecs MDK and
+# Tauri already link: no new crate.
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
+# What the radio adapter notes about a radio that misbehaves (src/radio/meshcore.rs), as meshcore-rs itself does. The
+# version Tauri and meshcore-rs link.
 log = "0.4"
-tauri = { version = "2", features = [] }
-tauri-plugin-log = "2"
-# generate_context! embeds the plugins' configuration (tauri.conf.json) as JSON values.
-serde_json = "1"
-# The device unlock before the account key is exported (#86). Android, iOS and macOS; elsewhere
-# the export says the device can't be unlocked.
-tauri-plugin-biometric = "2"
-# Opens links in the app: our web links on phones (Android App Links and iOS universal links, #72),
-# and the scheme peopleschat:// on phones and desktop (#187).
+marmot-account = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# Parses the Markdown of messages. marmot-app links it too, but does not export its types.
+marmot-markdown = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# Device linking compares MDK's seven emoji by their numbers (docs/device-linking-protocol.md 6.7): the table of 64 is
+# marmot-pairing's, which marmot-app links but drops the numbers of. No new crate in the lockfile.
+marmot-pairing = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+# The fork and revision MDK uses: marmot-account's secret store trait names its key type.
+nostr = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589" }
+percent-encoding = "2.3"
+# The client and TLS that MDK builds with, for fetches from addresses that were checked.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.154"
+# The ids MDK gives secrets that are not an account's own key. MDK links it too.
+sha2 = "0.10"
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+# Where a page of attachments goes on: marmot-app links it, but does not export the type its cursors are made from.
+storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+# "Open link": the system's browser, on every platform. Tauri's own plugin; its scope allows http and https only
+# (capabilities/main.json).
+tauri-plugin-opener = "2"
+# Local notifications on phones: see plugins/notify/README.md.
+tauri-plugin-notify = { path = "../plugins/notify" }
+# The app lock, screen privacy and camera access on phones: see plugins/phone/README.md.
+tauri-plugin-phone = { path = "../plugins/phone" }
+# The background connection on Android: see plugins/background/README.md.
+tauri-plugin-background = { path = "../plugins/background" }
+# Only with the feature `push`: see docs/push.md.
+tauri-plugin-push = { path = "../plugins/push", optional = true }
+# The share sheet and the photo picker on phones: see plugins/share/README.md.
+tauri-plugin-share = { path = "../plugins/share" }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+# A saved file's name is cut between characters as the user sees them. Tauri links the same version already.
+unicode-segmentation = "1.13"
+# A search folds message text as the front end folds a query (NFC). nostr and bip39 link the same version already.
+unicode-normalization = "0.1.26"
+url = "2.5"
+zeroize = "1"
+
+# The computer's own integration: see docs/desktop.md. The plugins of Tauri's own workspace, for what the shell cannot do.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+arboard = { version = "3", default-features = false }
+# Notifications the user can click: Tauri's notification plugin hears no click on a computer.
+notify-rust = "4"
+tauri-plugin-autostart = "2"
 tauri-plugin-deep-link = "2"
-# Tauri's async runtime, built here with larger worker stacks for MDK, and the core's slot.
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
-
-# Desktop end-to-end tests (pnpm e2e): an embedded WebDriver server and WebdriverIO's helper plugin.
-# Only in debug builds made with `--features e2e`; lib.rs refuses a release build with it.
-tauri-plugin-wdio = { version = "=1.5.1", optional = true }
-tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
-
-[features]
-e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# The radio fallback (src/radio/, docs/radio.md): MeshCore's companion protocol, MIT, pinned exactly as in the earlier
+# client. On computers it reaches radios over USB serial, which brings in `serialport` (MPL-2.0, per file), and over TCP,
+# which is how the radio lab reaches a Bluetooth radio through a bridge. Phones build it without a link of its own.
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["serial", "tcp"] }
+# Lists the USB serial ports a radio can be paired on. meshcore-rs uses the same crate.
+tokio-serial = { version = "5.5", default-features = false }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
-tauri-plugin-barcode-scanner = "2"
-# The system share sheet (#66), a plugin of this app.
-tauri-plugin-share-sheet = { path = "plugins/share-sheet" }
+meshcore-rs = { version = "=0.2.0", default-features = false }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSDate", "NSDictionary", "NSError", "NSFileManager", "NSString", "NSURL", "NSValue"] }
+
+# A pasted private key is taken off the clipboard (src/onboarding/clipboard.rs): AppKit's pasteboard. The crate and version
+# tao already links.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+
+# The lifecycle plugin: UIKit's notifications and background tasks; and UIKit's pasteboard, as on a Mac. The crates and
+# versions tao and wry already use.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIApplication", "UIPasteboard", "UIResponder", "block2"] }
+
+# The background connection starts the runtime without an activity, so it gives the keystore Android's context itself
+# (plugins/background/README.md), and opens the keystore's vault once while it holds the context. The versions tao and
+# MDK's marmot-account already link: no new crate.
+[target.'cfg(target_os = "android")'.dependencies]
+android-native-keyring-store = "1.0"
+jni = "0.21"
+ndk-context = "0.1"
+
+# MDK patches these two crates in its workspace; a patch applies only from the root manifest, so they are repeated here.
+# Keep them as they are in MDK's Cargo.toml at the tag above.
+[patch.crates-io]
+hax-lib-macros = { git = "https://github.com/cryspen/hax.git", rev = "8f9cb576e58f6cc7e9ed249a7d4439b0f7ed0da7" }
+libsqlite3-sys = { git = "https://github.com/rusqlite/rusqlite.git", rev = "5ae7fdf83085c595fd54f977b3a56ccacabaf16b" }
+
+[profile.dev.package."*"]
+debug = false
+
+# As in MDK: SQLCipher's C code is slow at -O0.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
+# The same for the key derivation behind an exported key, which the standard makes slow: at -O0 one test took a minute.
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.salsa20]
+opt-level = 3
+
+# And for pictures that are made ready to send: at -O0 a photo takes seconds.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[dev-dependencies]
+# MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full
+# fsync per commit, which made up most of the test time here. Nothing happens in the app: it never calls it.
+storage-sqlite = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk", tag = "v0.19.0", features = ["test-support"] }
+# A relay in the test's own process. MDK builds the same crate with the same feature.
+nostr-sdk = { git = "https://github.com/erskingardner/rust-nostr", rev = "e93cc06b5624f06c21ecd8111a124176eb0c7589", features = ["local-relay"] }
+# The relay of the two-client tests, as in MDK's own tests.
+nostr-relay-builder = "0.44"
+# The sticker packs' format, as MDK links it, to publish packs in tests.
+sonar-stickers = "0.1"
+specta-typescript = "=0.0.15"
+tauri = { version = "2", features = ["test"] }
+# The code behind the feature `push` is compiled and tested without it too. Nothing of this is in the app.
+tauri-plugin-push = { path = "../plugins/push" }
+tempfile = "3.27.0"
+# Fake MeshCore companion radios over TCP (../fake-radio, docs/radio.md), and meshcore-rs's TCP link to reach them on every
+# platform the tests build for. Nothing of this is in the app.
+peoples-chat-fake-radio = { path = "../fake-radio" }
+meshcore-rs = { version = "=0.2.0", default-features = false, features = ["tcp"] }
+# `signal`: the radio lab run (examples/verify_radio) lets go of the lab lock on Ctrl-C, SIGTERM and SIGHUP. It brings in
+# signal-hook-registry, which the lockfile has already.
+tokio = { version = "1", features = ["io-util", "net", "rt-multi-thread", "signal", "test-util"] }
+# The radio lab run reads ~/factory/radios.toml. The version the build script uses already.
+toml = "0.9"
+
+# `npm run verify:radio`: the lab run on real radios (docs/radio-lab.md). `test = true` has `npm run test:rust` run its
+# tests, against fake radios.
+[[example]]
+name = "verify_radio"
+test = true
+
+# One test with a real web view, which needs the main thread: see the file.
+[[test]]
+name = "dispatch_stack"
+harness = false

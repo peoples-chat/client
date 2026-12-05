@@ -1,0 +1,495 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* m-settings, d-settings, m-account, m-appearance and m-key-export. */
+.settings-home {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.settings-home > *,
+.settings-profile {
+  flex-shrink: 0;
+}
+
+.settings-profile {
+  padding: 10px var(--gutter-row) 14px;
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-summary-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-summary-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-title-name);
+  font-weight: 700;
+}
+
+.account-summary-key {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* d-settings: the list's profile block is smaller beside the pages. */
+.shell[data-columns="2"] .settings-home .settings-profile {
+  padding: 4px var(--gutter-row) 12px;
+}
+
+.shell[data-columns="2"] .settings-home .account-summary {
+  gap: 12px;
+}
+
+.shell[data-columns="2"] .settings-home .account-summary-name {
+  font-size: 1.03125rem; /* 16.5 */
+}
+
+.avatar-stack {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.avatar-stack > * + * {
+  margin-inline-start: -5px;
+}
+
+.avatar-stack > * {
+  outline: 2px solid var(--color-bg);
+}
+
+.avatar-stack-more {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  font-weight: 600;
+}
+
+.account-marks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.settings-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-pane-body {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.settings-pane-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.settings-pane-actions:empty {
+  display: none;
+}
+
+/* On a computer the buttons are at the end of the title's line. */
+.settings-pane-body {
+  position: relative;
+}
+
+.settings-pane-body > .settings-pane-actions {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+}
+
+.settings-pane-body:has(.subpage) > .settings-pane-actions {
+  display: none;
+}
+
+.settings-pane-body:has(> .settings-pane-actions:not(:empty)) > .settings-pane-title,
+.settings-pane-body:has(> .settings-pane-actions:not(:empty)) > .settings-pane-heading {
+  padding-right: 96px;
+}
+
+.settings-pane-title {
+  overflow: hidden;
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* m-settings-more: the line under "Advanced". */
+.settings-section-hint {
+  padding-bottom: 6px;
+}
+
+/* Beside the list, a page reached from another page: back, then its title. */
+.settings-pane-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 8px 0;
+}
+
+.settings-hint {
+  padding: 4px var(--gutter-row);
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.settings-error {
+  padding: 4px var(--gutter-row);
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+  white-space: pre-line;
+}
+
+.key-row {
+  min-height: var(--size-field);
+  margin: 4px var(--gutter-row);
+  padding-inline-start: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  background: var(--color-surface-muted);
+}
+
+.key-value {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  font-size: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.key-head,
+.key-dots {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.key-head {
+  text-overflow: ellipsis;
+}
+
+.key-row ~ .settings-hint + .ui-row {
+  margin-top: 8px;
+}
+
+.account-sheet {
+  padding: 4px var(--gutter-row) 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Rows go to the edges, as in lists. */
+.account-sheet-wide {
+  margin-inline: calc(-1 * var(--gutter-row));
+}
+
+.account-sheet .settings-error {
+  padding-inline: 0;
+}
+
+.account-sheet-intro {
+  color: var(--color-text-muted);
+  font-size: var(--text-title);
+}
+
+.account-sheet-actions {
+  padding: 12px var(--gutter-row) 4px;
+}
+
+.account-sheet-progress {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  text-align: center;
+}
+
+.account-sheet-progress .ui-icon {
+  display: inline;
+  vertical-align: text-bottom;
+}
+
+.account-detail h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.account-detail p,
+.card-more {
+  color: var(--color-text-muted);
+  font-size: var(--text-intro);
+}
+
+.card-more {
+  margin-top: 8px;
+}
+
+.confirm-name {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.confirm-spaces {
+  display: block;
+  margin-top: 4px;
+}
+
+.erase-phrase {
+  font-size: var(--text-title);
+  font-weight: 700;
+  user-select: text;
+}
+
+.exported-key {
+  padding: 12px 4px 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-surface-muted);
+}
+
+.exported-key .ui-mono {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-subtitle);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* m-key-export's footer: the file first, the code below it. */
+.key-export-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Black on white in both themes, so that every camera reads it. */
+.key-qr {
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  align-self: center;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.key-qr-hint {
+  padding-inline: 0;
+  text-align: center;
+}
+
+.mark {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-link);
+}
+
+.mark-warning {
+  color: var(--color-radio-text);
+}
+
+.report-line {
+  padding: 6px var(--gutter-row);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.report-explanation,
+.report-failures {
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+}
+
+.report-failures {
+  margin: 0;
+  padding: 0 var(--gutter-row) 0 52px;
+  list-style: none;
+}
+
+/* Its label is under the list. */
+.report-failures + .ui-button {
+  margin-inline-start: 32px;
+}
+
+.report-failures li {
+  padding: 2px 0;
+}
+
+.add-profile {
+  height: min(620px, 70vh);
+  display: flex;
+  flex-direction: column;
+  --safe-top: 0px;
+}
+
+.profile-selection {
+  flex: 1;
+  min-height: 0;
+  padding: calc(24px + var(--safe-top)) 0 max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-selection-panel {
+  width: min(440px, 100%);
+  margin: 0 auto;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-selection h1 {
+  padding: 8px var(--gutter-row);
+  font-size: var(--text-hero);
+  font-weight: 700;
+}
+
+.profile-selection-hint {
+  padding: 4px var(--gutter-row) 16px;
+  color: var(--color-text-muted);
+}
+
+.profile-selection-rows {
+  flex: 1;
+}
+
+@media (min-width: 900px) {
+  .settings-profile {
+    padding-bottom: 12px;
+  }
+
+  .settings-pages {
+    padding: 0 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .settings-pages .ui-row {
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: var(--radius-control);
+  }
+
+  .settings-pages .ui-row-label {
+    font-size: var(--text-intro);
+  }
+
+  .settings-pages .ui-row-selected .ui-row-label {
+    font-weight: 600;
+  }
+
+  .settings-pages .ui-row-selected .ui-row-icon {
+    color: var(--color-on-primary-soft);
+  }
+
+  .settings-pane-body {
+    padding-inline: 12px;
+  }
+
+  .settings-pane-body > .settings-pane-title,
+  .settings-pane-heading > .settings-pane-title {
+    padding: 22px 20px 6px;
+    font-size: var(--text-title-pane);
+    font-weight: 700;
+  }
+
+  .settings-pane-heading > .settings-pane-title {
+    padding: 0;
+  }
+
+  /* d-settings: the profile row is chosen as the pages are. */
+  .settings-profile-row[data-selected] {
+    margin-inline: 8px;
+    padding-inline: 12px;
+    border-radius: var(--radius-control);
+    background: var(--color-primary-soft);
+  }
+
+  .profile-selection {
+    justify-content: safe center;
+  }
+
+  .profile-selection-panel {
+    flex: 0 0 auto;
+  }
+}
+
+/* The remote signer, in place of the private key (RemoteSigner.tsx). */
+.signer-callout {
+  margin: 4px var(--gutter-row) 8px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--color-surface-raised);
+  font-size: var(--text-secondary);
+}
+
+.signer-callout > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.signer-callout > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.signer-callout h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.signer-callout p {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.signer-callout-failed h3,
+.signer-callout-failed > .ui-icon {
+  color: var(--color-danger-text);
+}
+
+.signer-status-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

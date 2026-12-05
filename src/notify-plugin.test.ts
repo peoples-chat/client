@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What the halves of the notify plugin (plugins/notify) promise about the app icon's badge. Checked as text, so it runs
+// without Xcode and Gradle. The rules of when a count is written are tested in src-tauri/src/plugins/notify/badge.rs.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (path: string) => readFileSync(path, "utf8");
+const swift = read("plugins/notify/ios/Sources/NotifyPlugin.swift");
+const kotlin = read("plugins/notify/android/src/main/java/chat/peoples/notify/NotifyPlugin.kt");
+const rust = read("plugins/notify/src/lib.rs");
+const backEnd = read("src-tauri/src/plugins/notify/mod.rs");
+
+/** The body of a Swift method, to the next one. */
+function method(name: string): string {
+  const start = swift.indexOf(`@objc func ${name}(`);
+  return start < 0 ? "" : swift.slice(start, swift.indexOf("\n  @objc func ", start + 1));
+}
+
+describe("the app icon's badge", () => {
+  const setBadge = method("setBadgeCount");
+
+  it("is set on iOS through the notification center, never below zero", () => {
+    expect(setBadge).toContain("max(try invoke.parseArgs(BadgeArgs.self).count, 0)");
+    expect(setBadge).toContain("UNUserNotificationCenter.current().setBadgeCount(count)");
+    expect(swift).toMatch(/struct BadgeArgs: Decodable \{\s+let count: Int\s+\}/);
+  });
+
+  it("is written one at a time, the next after the system took the one before", () => {
+    // On the plugin's serial queue, which waits for the system's answer.
+    expect(setBadge).toMatch(/queue\.async \{[\s\S]*taken\.wait\(\)[\s\S]*invoke\.resolve\(\)/);
+    expect(setBadge).toMatch(/setBadgeCount\(count\) \{ _ in taken\.signal\(\) \}/);
+    expect(swift).toMatch(/private let queue = DispatchQueue\(label: "chat\.peoples\.notify\.center", qos: \.userInitiated\)/);
+  });
+
+  it("is no error when the system refuses it", () => {
+    expect(setBadge).not.toContain("invoke.reject");
+  });
+
+  it("is asked of iOS only: Android's launcher marks the icon by the app's notifications", () => {
+    expect(rust).toMatch(/#\[cfg\(target_os = "ios"\)\]\s+\{[\s\S]*self\.call\("setBadgeCount", Badge \{ count \}\)\.await/);
+    expect(rust).toMatch(/#\[cfg\(not\(target_os = "ios"\)\)\]\s+\{\s+let _ = count;\s+Ok\(\(\)\)/);
+    expect(kotlin).not.toContain("setBadgeCount");
+  });
+
+  it("is followed from the launch on a phone", () => {
+    expect(backEnd).toMatch(/if cfg!\(desktop\) \{\s+return;\s+\}[\s\S]*spawn\(badge::follow\(app\.clone\(\)\)\)/);
+  });
+});
+
+// The rules of the actions are tested in src-tauri/src/plugins/notify/actions_tests.rs and src-tauri/tests/
+// notification_actions.rs; these check what the native halves promise.
+describe("a message notification's actions", () => {
+  const manifest = read("plugins/notify/android/src/main/AndroidManifest.xml");
+  const receiver = read("plugins/notify/android/src/main/java/chat/peoples/notify/NotifyActionReceiver.kt");
+  const didReceive = swift.slice(swift.indexOf("didReceive response"), swift.indexOf("// MARK: Actions"));
+
+  it("are White Noise's category and actions on iOS: Reply with a text field, then Mark as read, neither opening the app", () => {
+    expect(swift).toContain('static let messageCategory = "dm_message_actions"');
+    expect(swift).toContain('static let replyAction = "dm_action_reply"');
+    expect(swift).toContain('static let markReadAction = "dm_action_mark_read"');
+    const register = method("registerActions");
+    expect(register).toMatch(/UNTextInputNotificationAction\([\s\S]*identifier: NotificationKeys\.replyAction,[\s\S]*options: \[\]/);
+    expect(register).toMatch(/textInputButtonTitle: titles\.send,\s+textInputPlaceholder: titles\.placeholder/);
+    expect(register).toMatch(/identifier: NotificationKeys\.markReadAction, title: titles\.markRead, options: \[\]/);
+    expect(register).toContain("actions: [reply, markRead]");
+  });
+
+  it("are registered by the back end before it listens, so the first notification has them", () => {
+    expect(backEnd).toMatch(
+      /register_actions\(actions::action_titles\(\)\)\s*\.await;\s+(\/\/.*\s+)*let _ = handle\.notify\(\)\.listen\(on_event\)\.await;/,
+    );
+  });
+
+  it("hold the system's time on iOS until the back end is done, and complete then", () => {
+    expect(didReceive).toMatch(/case NotificationKeys\.replyAction, NotificationKeys\.markReadAction:/);
+    expect(didReceive).toContain('"reply" : "markRead"');
+    expect(didReceive).toContain("(response as? UNTextInputNotificationResponse)?.userText");
+    expect(swift).toMatch(/beginBackgroundTask\(withName: "Notification action"\) \{ \[weak self\] in\s+self\?\.finishAction\(id\)/);
+    expect(method("actionDone")).toContain("self.finishAction(id)");
+    expect(swift).toMatch(
+      /running\.done\(\)\s+if running\.task != \.invalid \{ UIApplication\.shared\.endBackgroundTask\(running\.task\) \}/,
+    );
+  });
+
+  it("tell the back end on iOS where the app is and how much time is left", () => {
+    expect(swift).toContain('context: active ? "foreground" : (wasActive ? "background" : "coldBackgroundLaunch")');
+    expect(swift).toContain(
+      "(task == .invalid ? 0 : (app.backgroundTimeRemaining.isFinite ? app.backgroundTimeRemaining : nil))",
+    );
+  });
+
+  it("are offered on Android only by a message's notification with its message, as White Noise's", () => {
+    expect(kotlin).toMatch(/if \(!args\.isMessage \|\| args\.route\.messageIdHex\.isNullOrEmpty\(\)\) return/);
+    expect(kotlin).toMatch(/RemoteInput\.Builder\(NotificationActions\.TEXT_REPLY\)\.setLabel\(words\.placeholder\)/);
+    expect(kotlin).toContain("SEMANTIC_ACTION_REPLY");
+    expect(kotlin).toContain("SEMANTIC_ACTION_MARK_AS_READ");
+    expect(kotlin.match(/setShowsUserInterface\(false\)/g)).toHaveLength(2);
+  });
+
+  it("reach only the app's receiver on Android, with a mutable intent for the reply's text alone", () => {
+    expect(manifest).toMatch(/android:name="chat\.peoples\.notify\.NotifyActionReceiver"\s+android:exported="false"/);
+    expect(receiver).toMatch(
+      /if \(action == REPLY && Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.S\) \{\s+PendingIntent\.FLAG_MUTABLE/,
+    );
+    expect(receiver).toMatch(/\} else \{\s+PendingIntent\.FLAG_IMMUTABLE/);
+    expect(receiver).toContain("plugin.action(kind, route, text, tag, goAsync())");
+  });
+
+  it("send the same event from both sides", () => {
+    for (const key of ['"type"', '"id"', '"kind"', '"route"', '"text"', '"context"']) {
+      expect(kotlin).toContain(`event.put(${key}`);
+    }
+    expect(swift).toMatch(
+      /struct ActionEvent: Encodable \{\s+let type = "action"\s+let id: String\s+let kind: String\s+let route: RouteArgs\s+let text: String\?\s+let context: String\s+let backgroundTimeRemaining: Double\?/,
+    );
+    expect(rust).toMatch(
+      /Action \{\s+id: String,\s+kind: ActionKind,\s+route: Route,[\s\S]*text: Option<String>,\s+context: ActionContext,[\s\S]*background_time_remaining: Option<f64>,/,
+    );
+  });
+
+  it("take the card away on Android when done, or show it again without the reply's progress", () => {
+    expect(kotlin).toMatch(
+      /if \(args\.succeeded\) \{\s+NotificationManagerCompat\.from\(context\)\.cancel\(running\.tag, NOTIFICATION_NUMBER\)\s+\} else \{\s+NotificationActions\.restore\(context, running\.tag\)/,
+    );
+    expect(receiver).toContain("Notification.FLAG_ONLY_ALERT_ONCE");
+  });
+
+  it("mark a failure notice on both sides so that no read takes it away", () => {
+    expect(swift).toContain(
+      "if args.isActionFailure == true { userInfo[NotificationKeys.disposition] = NotificationKeys.actionFailure }",
+    );
+    expect(kotlin).toContain("if (args.isActionFailure) putString(Keys.DISPOSITION, Keys.ACTION_FAILURE)");
+  });
+});

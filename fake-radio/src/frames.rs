@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Adapted from the earlier peoples.chat client (origin/main): fake-radio/src/frames.rs. White Noise has no radio.
 //! The companion protocol's frames, laid out as MeshCore firmware v1.18.0 sends them
 //! (`examples/companion_radio/MyMesh.cpp`), and the framing they travel in over a stream.
 
