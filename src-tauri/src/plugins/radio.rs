@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043). White Noise has no radio.
-//! MeshCore radios over Bluetooth on Android: the phone's Bluetooth (`plugins/radio`) as the [`BleCentral`] of the radio
-//! path's [`BluetoothPorts`]. Everything but moving bytes is in `radio/ble.rs`. On every other system nothing here runs:
-//! computers pair over USB, and an iPhone can't pair yet.
+// New for this app (#1043, #1044). White Noise has no radio.
+//! MeshCore radios over Bluetooth on phones: the phone's Bluetooth (`plugins/radio`: Android's, iOS's CoreBluetooth) as
+//! the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in `radio/ble.rs`. On
+//! computers nothing here runs: they pair over USB.
 
-// Only Android calls most of this; the tests run the error mapping on every system.
-#![cfg_attr(not(target_os = "android"), allow(dead_code))]
+// Only phones call most of this; the tests run the error mapping on every system.
+#![cfg_attr(not(mobile), allow(dead_code))]
 
 use tauri::AppHandle;
 
 use crate::radio::RadioError;
 use crate::radio::ble::BluetoothProblem;
 
-/// Where radios are paired on this device, managed in the setup before anything asks: Android's Bluetooth. (The setup
+/// Where radios are paired on this device, managed in the setup before anything asks: the phone's Bluetooth. (The setup
 /// runs on the main thread, where waiting for the plugin to say whether the phone has Bluetooth Low Energy could hang;
-/// a phone without it is told so when it scans.) Elsewhere the state was managed with the app
+/// a phone without it is told so when it scans.) On a computer the state was managed with the app
 /// (`RadioPortsState::system`).
 pub(crate) fn launch(app: &AppHandle) {
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     {
         use std::sync::Arc;
 
@@ -26,16 +26,17 @@ pub(crate) fn launch(app: &AppHandle) {
         use crate::radio::ble::BluetoothPorts;
         use crate::radio::scope::RadioPortsState;
 
-        let central = android::PluginCentral(app.clone());
+        let central = phone::PluginCentral(app.clone());
         app.manage(RadioPortsState(Some(Arc::new(BluetoothPorts::new(
             Arc::new(central),
         )))));
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     let _ = app;
 }
 
-/// The radio error for what the native side refused with: its code (plugins/radio/android/…/RadioPolicy.kt) and words.
+/// The radio error for what the native side refused with: its code (plugins/radio/android/…/RadioPolicy.kt,
+/// plugins/radio/ios/Sources/RadioPolicy.swift) and words.
 pub(crate) fn refusal(code: &str, message: &str) -> RadioError {
     match code {
         "bluetoothOff" => RadioError::Bluetooth(BluetoothProblem::Off),
@@ -48,8 +49,8 @@ pub(crate) fn refusal(code: &str, message: &str) -> RadioError {
     }
 }
 
-#[cfg(target_os = "android")]
-mod android {
+#[cfg(mobile)]
+mod phone {
     use std::time::Duration;
 
     use async_trait::async_trait;
@@ -124,7 +125,7 @@ mod android {
 
         async fn keep_links(&self, keep: bool) {
             if let Err(failure) = self.0.radio_link().keep_links(keep).await {
-                log::warn!("could not change the radio's foreground service: {failure}");
+                log::warn!("could not change how the radio's link is kept: {failure}");
             }
         }
     }

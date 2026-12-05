@@ -34,9 +34,11 @@ pub const SERVICE_UUID: &str = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 pub const RX_UUID: &str = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 /// The characteristic the radio notifies frames on.
 pub const TX_UUID: &str = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
-/// What a radio's port path starts with, before its Bluetooth address: `ble:AA:BB:CC:DD:EE:FF`.
+/// What a radio's port path starts with, before its Bluetooth address: `ble:AA:BB:CC:DD:EE:FF` on Android, and on iOS,
+/// which hides addresses, the identifier the system gives the radio for this app: `ble:6F1C2A40-…`.
 pub const PORT_PREFIX: &str = "ble:";
-/// The MTU the phone asks for: Android's largest. Radios answer with what they can, at least [`MIN_MTU`] here.
+/// The MTU the phone asks for: Android's largest (iOS settles it by itself, commonly at 185). Radios answer with
+/// what they can, at least [`MIN_MTU`] here.
 pub const WANTED_MTU: u16 = 512;
 /// The longest frame a companion radio sends (firmware v1.18.0), and so the longest a joined frame grows.
 pub const LONGEST_FRAME: usize = 176;
@@ -88,7 +90,8 @@ pub trait BleCentral: Send + Sync {
     /// The radios with MeshCore's service that a scan of `duration` hears, each once, asking for the permission first.
     async fn scan(&self, duration: Duration) -> Result<Vec<Nearby>, RadioError>;
 
-    /// The devices the phone is paired (bonded) with, without a scan.
+    /// The devices the phone is paired (bonded) with, without a scan. iOS keeps no such list for apps: there, the radios
+    /// this app was linked to before, and those connected now.
     async fn bonded(&self) -> Result<Vec<Nearby>, RadioError>;
 
     /// Bonds with the radio at `address` if the phone isn't yet (the system asks for its PIN), connects, asks for
@@ -107,7 +110,9 @@ pub trait BleCentral: Send + Sync {
     async fn disconnect(&self, address: &str);
 
     /// Keeps the process, and with it the link, running while the phone is locked: on Android a foreground service of
-    /// type `connectedDevice` with its notification. On while a radio is paired over Bluetooth, from the first link on.
+    /// type `connectedDevice` with its notification; on iOS the system connects the radios linked now again by itself,
+    /// wakes or relaunches the app for them (the `bluetooth-central` background mode and state restoration), and lets
+    /// go of any other. On while a radio is paired over Bluetooth, from the first link on.
     async fn keep_links(&self, keep: bool);
 }
 
@@ -511,6 +516,18 @@ mod tests {
             signal_dbm: None,
         });
         assert_eq!(unnamed.description, None);
+        // On an iPhone the address is iOS's identifier for the radio (#1044).
+        let iphone = super::port(Nearby {
+            address: "6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A01".to_owned(),
+            name: Some("MeshCore-R3".to_owned()),
+            signal_dbm: Some(-70),
+        });
+        assert_eq!(iphone.path, "ble:6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A01");
+        assert_eq!(PortLink::of(&iphone.path), PortLink::Bluetooth);
+        assert_eq!(
+            address_of(&iphone.path).unwrap(),
+            "6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A01"
+        );
     }
 
     #[test]

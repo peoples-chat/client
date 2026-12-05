@@ -627,8 +627,8 @@ again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bo
   −85 dBm, else weak), and that the PIN comes next; the radio card says "Connected by Bluetooth", and "Looking for it.
   Check that it’s on and close by." while the app looks for it. `radioState.pairsBy` says how the device pairs. The fake
   back end's Android phone (`?phone=android`) finds two radios.
-- **Left out:** iOS (CoreBluetooth), "Connect with a USB cable instead", Meshtastic radios in Nearby, and the eight
-  hours' battery measurement of old #25, which need the phone.
+- **Left out:** iOS (CoreBluetooth, [#1044](#radio-over-bluetooth-on-iphone-1044)), "Connect with a USB cable instead",
+  Meshtastic radios in Nearby, and the eight hours' battery measurement of old #25, which need the phone.
 
 **Tests** (no hardware): `radio::ble` (joining pieces, ports, the UUIDs); `radio::ble_tests`, two radio paths pairing
 fake companion radios (`fake-radio`) through `BluetoothPorts` over a fake phone Bluetooth stack that splits each frame into
@@ -639,6 +639,34 @@ answers let go of, and each refusal; `plugins::radio` (the native codes); `src/r
 permissions and service, and that Kotlin and Rust agree on commands, UUIDs and codes); the Kotlin rules
 (`RadioPolicyTest`); `src/backend/radio.test.ts` and `src/features/radio/radio.test.tsx` (the fake's Android phone, the
 screens, the refusals); `tests/browser/radio-bluetooth.spec.ts` (the screens at phone width, light and dark).
+
+## Radio over Bluetooth on iPhone (#1044)
+
+The iOS part of P21: the same as [on Android](#radio-over-bluetooth-on-android-1043), over CoreBluetooth. The Swift side
+(`plugins/radio/ios/`, [its README](../plugins/radio/README.md#ios-1044)) answers the same six commands with the same
+refusal codes, so `BluetoothPorts`, the radio path and every screen are unchanged; the app registers the plugin and
+`BluetoothPorts` on both phones (`cfg(mobile)`), and only computers pair over USB.
+
+| What differs from Android | On an iPhone |
+| --- | --- |
+| A radio's address | iOS shows none: the identifier iOS gives the radio for this app, so a port is `ble:6F1C2A40-…` |
+| The permission | Bluetooth (`NSBluetoothAlwaysUsageDescription`), asked for at the first scan |
+| Bonding | No call for it: iOS shows the PIN dialog when the app turns the radio's notifications on; a cancelled PIN is `notBonded` |
+| The MTU | iOS settles it (commonly 185); Rust joins and splits as on Android when it is less |
+| The paired radios (`bonded`) | iOS keeps no list for apps: the radios this app was linked to, and those connected now |
+| Keeping the link (`keepLinks`) | The `bluetooth-central` background mode; a dropped kept radio is connected again by the system, without a timeout, and wakes the app; state restoration relaunches an app iOS ended for the radio |
+
+- **The screens** are Android's: Nearby radios with the signal, the PIN to come, "Connected by Bluetooth", and the Radio row
+  and both radio switches in the settings. The fake back end's iPhone (`?phone`, `?phone=ios`) finds the same two radios.
+- **Not checked here:** anything on a real iPhone: the simulator has no Bluetooth, so the plugin answers `link` there and
+  Pair a radio says it couldn't look. The foreman's steps with R3 are in the task's report.
+
+**Tests** (no hardware): `radio::ble_tests` run with iOS's identifiers and MTU as well as Android's (a text each way at an
+MTU of 185 and of 23, and a dropped link and a radio out of range coming back by its identifier); `radio::ble` (an iOS
+port); `src/radio-plugin.test.ts` (Swift and Rust agree on commands, UUIDs, codes, events and answers; pairing through the
+notifications; the restore identifier and no permission at launch); `src/ios-project.test.ts` (the Bluetooth purpose and
+the `bluetooth-central` mode); `src/backend/radio.test.ts`, `src/features/radio/radio.test.tsx` and
+`tests/browser/radio-bluetooth.spec.ts` (the screens on the fake's iPhone).
 
 ## The switches in the settings (#1046)
 
@@ -670,8 +698,8 @@ internet is down", and shows it through `showDesktopNotification`, one per conta
 `radio-in-range:{account}:{contact}`. Not shown while the account's notifications are off. A click brings the window to
 the front.
 
-**Left out:** iPhones, which can't pair a radio until Bluetooth there (P21), and so never hear one (an Android phone
-pairs over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and shows both switches); opening the chat from a
+**Left out:** (phones pair over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and
+[#1044](#radio-over-bluetooth-on-iphone-1044), and show both switches); opening the chat from a
 click on the notice; a notice from a wake of a closed app (a radio is heard only while the app runs). The 12 hours are
 provisional: a contact's radio announces itself as often as its owner set it to, and the app sends nothing to find out.
 

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043). White Noise has no radio.
+// New for this app (#1043, #1044). White Noise has no radio.
 //! A MeshCore radio over Bluetooth, used as a radio over USB is: two accounts' radio paths pair fake companion radios
-//! (`fake-radio`) through [`BluetoothPorts`], over a fake phone Bluetooth stack. The fake central does what Android's does
-//! for the app: it scans, bonds (the PIN dialog), connects with an MTU, and moves values; behind it, each radio's frames
+//! (`fake-radio`) through [`BluetoothPorts`], over a fake phone Bluetooth stack. The fake central does what Android's and
+//! iOS's do for the app (plugins/radio): it scans, bonds (the PIN dialog), connects with an MTU, lists the radios it knows
+//! without a scan, and moves values. The tests run with Android's addresses and MTUs, and with iOS's identifiers and
+//! MTU, as the same Rust serves both phones. Behind the central, each radio's frames
 //! travel over TCP to the fake radio, and come back split into notifications of the MTU's size. Its switches drop a link,
 //! take a radio out of range, refuse the PIN, and put a device that never answers in the radio's place.
 
@@ -395,14 +397,30 @@ impl Side {
     }
 }
 
+/// The radios' addresses on an Android phone: their Bluetooth addresses.
+const ANDROID: [&str; 2] = ["C8:2B:96:0A:11:01", "C8:2B:96:0A:11:02"];
+/// The same radios on an iPhone (#1044): iOS shows no Bluetooth address, only an identifier it gives each radio for the
+/// app, which the plugin passes as the address.
+const IPHONE: [&str; 2] = [
+    "6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A01",
+    "6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A02",
+];
+/// The MTU iOS commonly settles on by itself: the longest write without response (182 bytes) and the ATT header.
+const IPHONE_MTU: u16 = 185;
+
 /// Ada and Bea in a direct chat, each with a fake radio paired over Bluetooth, with `mtu`, and the other's radio in its
 /// radio's contacts, put there by the app.
 async fn bench(mtu: u16) -> (Side, Side) {
+    bench_at(mtu, ANDROID).await
+}
+
+/// As [`bench`], with the radios at `addresses`.
+async fn bench_at(mtu: u16, addresses: [&'static str; 2]) -> (Side, Side) {
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
     let world: SharedWorld = Arc::new(Mutex::new(world));
-    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", mtu).await;
-    let bea = Side::new(BEA, &world, "MeshCore-Bea", "C8:2B:96:0A:11:02", mtu).await;
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", addresses[0], mtu).await;
+    let bea = Side::new(BEA, &world, "MeshCore-Bea", addresses[1], mtu).await;
     put_in_range(&ada.fake, &bea.fake);
     ada.pair().await;
     bea.pair().await;
@@ -440,9 +458,9 @@ fn now_ms() -> u64 {
     .unwrap()
 }
 
-/// A text each way and its confirmation, over Bluetooth with `mtu`.
-async fn a_text_each_way_is_received_and_confirmed(mtu: u16) {
-    let (ada, bea) = bench(mtu).await;
+/// A text each way and its confirmation, over Bluetooth with `mtu`, the radios at `addresses`.
+async fn a_text_each_way_is_received_and_confirmed(mtu: u16, addresses: [&'static str; 2]) {
+    let (ada, bea) = bench_at(mtu, addresses).await;
     ada.relays_gone();
     bea.relays_gone();
     for (from, to, text) in [
@@ -476,14 +494,27 @@ async fn a_text_each_way_is_received_and_confirmed(mtu: u16) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_radio_over_bluetooth_is_used_as_a_radio_over_usb() {
-    a_text_each_way_is_received_and_confirmed(WANTED_MTU).await;
+    a_text_each_way_is_received_and_confirmed(WANTED_MTU, ANDROID).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn frames_split_across_notifications_are_joined() {
     // Android's default MTU: 20 bytes a notification, so the radio's identity, its contacts and every message come in
     // pieces, and the app's longer commands go in pieces too.
-    a_text_each_way_is_received_and_confirmed(23).await;
+    a_text_each_way_is_received_and_confirmed(23, ANDROID).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_over_bluetooth_on_an_iphone_is_used_as_a_radio_over_usb() {
+    // iOS's MTU holds every frame the radio sends (176 bytes at most), so nothing is split; the ports carry iOS's
+    // identifiers.
+    a_text_each_way_is_received_and_confirmed(IPHONE_MTU, IPHONE).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn frames_split_across_notifications_are_joined_on_an_iphone() {
+    // The smallest MTU an iPhone may settle on with a radio that asks for nothing more.
+    a_text_each_way_is_received_and_confirmed(23, IPHONE).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -544,10 +575,23 @@ async fn pairing_scans_bonds_once_and_keeps_the_link_while_paired() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_dropped_link_comes_back_by_itself_without_a_scan() {
+    a_dropped_link_comes_back(ANDROID[0], WANTED_MTU).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_link_comes_back_by_itself_on_an_iphone() {
+    // On an iPhone the plugin's `bonded` lists the radios the app was linked to (iOS keeps no list of paired devices for
+    // apps): the path finds the paired one there by its identifier, as on Android by its address.
+    a_dropped_link_comes_back(IPHONE[0], IPHONE_MTU).await;
+}
+
+/// The radio at `address` restarts, then goes out of range and comes back: the path connects again each time, without
+/// scanning, bonding again or letting go of the background link.
+async fn a_dropped_link_comes_back(address: &'static str, mtu: u16) {
     let mut world = World::default();
     world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
     let world: SharedWorld = Arc::new(Mutex::new(world));
-    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", address, mtu).await;
     ada.pair().await;
     let greetings = ada.count(APP_START);
 

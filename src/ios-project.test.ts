@@ -206,6 +206,7 @@ describe("permissions", () => {
 
   it("asks for what the planned features use, and nothing else", () => {
     expect(purposes.sort()).toEqual([
+      "NSBluetoothAlwaysUsageDescription",
       "NSCameraUsageDescription",
       "NSFaceIDUsageDescription",
       "NSLocationWhenInUseUsageDescription",
@@ -219,6 +220,13 @@ describe("permissions", () => {
       "peoples.chat uses your location only when you choose to share it in an encrypted chat.",
     );
     expect(Object.keys(info)).not.toContain("NSLocationAlwaysAndWhenInUseUsageDescription");
+  });
+
+  it("asks for Bluetooth for the radio, and keeps its link in the background (#1044)", () => {
+    expect(info.NSBluetoothAlwaysUsageDescription).toContain("MeshCore radio");
+    // `bluetooth-central` alone: the radio's link and the relaunch for it (state restoration). No other background mode.
+    expect(info.UIBackgroundModes).toEqual(["bluetooth-central"]);
+    expect(read("plugins/radio/ios/Sources/RadioPlugin.swift")).toContain("CBCentralManagerOptionRestoreIdentifierKey");
   });
 
   it("names the profile photo among what the camera is for (#1012)", () => {
@@ -255,7 +263,7 @@ describe("project.yml", () => {
   it("has the permission texts, the display name, the App Group and the version", () => {
     const { properties } = target.info;
     const purposes = Object.keys(info).filter((key) => /^NS.*UsageDescription$/.test(key));
-    expect(purposes).toHaveLength(5);
+    expect(purposes).toHaveLength(6);
     for (const key of [...purposes, "CFBundleDisplayName", "AppGroupIdentifier"]) {
       expect([key, properties[key]]).toEqual([key, info[key]]);
     }

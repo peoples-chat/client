@@ -8,6 +8,7 @@
 //   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
 //   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
 //   ?radio=far    the USB radio is on another preset; ?radio=none: no radio is plugged in or nearby
+//   ?tap=a,b      taps the elements with these test ids in turn (below)
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
@@ -135,3 +136,20 @@ createRoot(document.getElementById("root") as HTMLElement).render(
     </SignUpProvider>
   </BackendProvider>,
 );
+
+// ?tap=open-settings,settings-radio  taps these test ids in turn, each once it is there: to reach a page in a browser
+// nothing can tap, such as Safari on the iOS simulator (#1044).
+const taps = params.get("tap")?.split(",").filter(Boolean) ?? [];
+void (async () => {
+  for (const id of taps) {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const element = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      if (element) {
+        element.click();
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+})();
