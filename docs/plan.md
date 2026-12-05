@@ -378,7 +378,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, S; needs #996; not now
 - [x] **#998** Two-person video
   <br>frontend, M; needs #996; not now
-- [ ] **#999** Call log
+- [x] **#999** Call log
   <br>frontend, M; needs #993 #997; not now
 - [ ] **#1000** Phone call plugin: system call UI and audio routing
   <br>mobile, M; needs #996; not now

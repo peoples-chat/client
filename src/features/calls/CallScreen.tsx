@@ -70,6 +70,7 @@ function useCallRequests(call: UseCall) {
       onCallRequest(async ({ groupIdHex, video }) => {
         const refused = await latest.current.start(groupIdHex, video);
         if (refused) toasts.error({ title: userFacingError(refused) });
+        return !refused;
       }),
     [latest],
   );

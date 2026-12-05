@@ -504,6 +504,64 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 - `src/features/calls/useCall.test.tsx`, `sounds.test.tsx`, and `tests/browser/call-media.spec.ts`: the screens follow
   `media`, Mute reaches the back end, the ringtone and the ringback play and stop.
 
+## The call log (#999)
+
+Boards 1.7.1 (m-calls) and 2.1.6 (d-calls). There is no store of calls of its own: the log is read from the call signals
+MDK keeps (kind 10, above), so it is the same on every device of the account that has the chats, and it needs no new
+event kind. White Noise has no calls; the rules follow the signals, Pika's.
+
+### Rows (`src-tauri/src/calls/history.rs`)
+
+The back end reads every kind-10 row of the account with MDK's `messages_with_query` (its `kinds` filter: the chats'
+messages are never read) and makes one row per call, keyed by chat and `call_id`, from its signals:
+
+| Field | From |
+|---|---|
+| `direction` | `outgoing` when the invite's sender is this account (any of its devices), else `incoming` |
+| `video` | the invite's `video` (a Pika invite has none: voice) |
+| `startedAtMs` | the invite's `ts_ms`; with two invites of one call, the earlier |
+| `outcome` | `answered`: an accept from the callee's side (this account for an incoming call, the other person for an outgoing one). Incoming not answered: `declined` when this account sent `call.reject {declined}`, otherwise `missed` (rang out, the caller stopped, this account was busy, or nothing more is known). Outgoing not answered: `notAnswered`. |
+| `durationSecs` | from the first accept to the first `call.end` after it, whole seconds; none when not answered or no end is known |
+| `peerAccountIdHex` | the caller of an incoming call; for an outgoing one the first other sender of its signals, if any |
+
+A call whose invite is not stored is left out; so are signals of other namespaces, versions and unknown types. The rows
+are sorted newest first, ties by `call_id`. An invite too old to ring (expiry, above) is still a row: a missed call.
+The Missed chip shows `missed` only.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `callLog(scopeId, {groupIdHex?, missedOnly?, after?, limit?})` | A page: `{entries, next}`. 50 rows unless asked for 1 to 200. `after` is the `next` of the page before (`{startedAtMs, callId}`), so pages follow each other without gaps or repeats. `groupIdHex` gives one chat's calls (the desktop's Recent calls). |
+| `openCallLogChanges(scopeId, channel)` | The `callLogChanged` subscription: `{revision}`, a count that goes up whenever a call signal of the account was stored, sent from here or received (also one that rings nothing, such as an old invite after the app was away). Then read the pages again. |
+
+Each page reads the account's signals again (a few per call): there is no index to keep in step with MDK's store.
+
+### Screens (`src/features/calls/log/`)
+
+- **List** (1.7.1): Calls, New call beside the title, chips All and Missed, a row per call: the chat's picture and name,
+  the arrow and "Outgoing", "Incoming", "Missed" (red, with the name), "Declined", or "… group call", the time as the chat
+  list says it, and a button that calls back in the same chat, voice or video as the call was. The next page is read as
+  the end of the list comes into view. **"Create a call link" is left out** (call links wait for Brian).
+- **New call**: the people picker of New chat; the chosen person's direct chat is found or started
+  (`startDirectConversation`), and a voice call is placed in it.
+- **Pane and page** (2.1.6): the person, their address when their profile declares one, Voice call, Video call and
+  Message, and the Recent calls in that chat ("Outgoing voice call", "Today 13:10", "12 min"). On a computer the pane
+  shows the newest call's person until a row is chosen; on a phone a row opens it as a page with Back.
+- **Placing a call** goes through `requestCall` (`src/features/calls/entry.tsx`, #997), as the chats' call buttons do:
+  the call overlay places it and a refusal is its toast. `requestCall` resolves to whether the call was placed, so New
+  call stays open after a refusal.
+- **Which rows offer a call** (`useCallBack`): the rules of the chats' own buttons (`offersCalls`): a chat of two one can
+  write in, with nobody blocked, in a build with a media engine. Without an engine (Android for now) there is no New call
+  either. Group chats' calls are rows ("Incoming group call"), without a call-back button and with Message only on their
+  page, since calls are between two people until the mesh (#1013). The row type's outcome is `CallLogOutcome`, beside the
+  chat line's `CallOutcome` (#997).
+
+Tests: `history_tests.rs` (the rules and paging), `tests/calls.rs`
+`the_call_log_reads_every_chats_calls_from_the_stored_signals` (two chats, three installations over a relay),
+`command_tests.rs` (the wire shapes), `src/backend/callLog.test.ts` (the fake), `src/features/calls/log/*.test.ts*`, and
+`tests/browser/call-log.spec.ts` (screenshots in `evidence/999/`).
+
 ## Video (#998)
 
 Two-person video over the same peer connection. The code is `src-tauri/src/calls/video.rs` (pictures),

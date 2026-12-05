@@ -147,6 +147,7 @@ export const ru: Translation = {
   "calls.you": "Вы",
   "calls.mute": "Отключить звук",
   "calls.connecting": "Подключение…",
+  "calls.log-all": "Все",
   "calls.voice": "Голосовые",
   "calls.video": "Видео",
   "chatDetails.more": "Подробнее",

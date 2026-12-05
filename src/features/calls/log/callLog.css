@@ -1,0 +1,250 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The call log, as boards 1.7.1 (m-calls) and 2.1.6 (d-calls) draw it. */
+
+.call-log {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.call-log-chips {
+  padding: 0 16px 2px;
+}
+
+.call-log-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* m-calls: 60 high, 20 in from the start, 8 from the end; the call-back button closes the row. */
+.call-log-row {
+  min-height: 60px;
+  padding: 0 8px 0 0;
+  display: flex;
+  align-items: center;
+}
+
+.call-log-open {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  padding: 4px 12px 4px var(--gutter-row);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 0 var(--radius-row) var(--radius-row) 0;
+  color: inherit;
+  text-align: start;
+  transition: background-color var(--motion-press) ease-out;
+}
+
+.call-log-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.call-log-open:active {
+  background: var(--color-surface-muted);
+}
+
+@media (hover: hover) {
+  .call-log-open:hover {
+    background: var(--color-surface-muted);
+  }
+}
+
+.call-log-row[data-selected] .call-log-open {
+  background: var(--color-primary-soft);
+}
+
+.call-log-avatar {
+  flex-shrink: 0;
+  display: flex;
+}
+
+.call-log-avatar-blank {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+}
+
+.call-log-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.call-log-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-log-kind {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+}
+
+.call-log-kind > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-log-kind > .ui-icon {
+  flex-shrink: 0;
+}
+
+/* A missed call is red, its name too (m-calls: Jonas Kjær). */
+.call-log-row-missed .call-log-name,
+.call-log-row-missed .call-log-kind {
+  color: var(--color-danger-text);
+}
+
+.call-log-time {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: 0.78125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.call-log-row > .ui-icon-button {
+  flex-shrink: 0;
+  color: var(--color-link);
+}
+
+.call-log-more {
+  min-height: var(--size-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* d-calls: the person, their buttons and the Recent calls, at most 520 wide in the middle. */
+.call-details {
+  width: min(520px, 100%);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 56px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.call-details-name {
+  margin: 6px 0 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.call-details-address {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.call-details-actions {
+  padding: 14px 0 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.call-details-actions .ui-button {
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+  font-size: var(--text-body);
+}
+
+.call-recent {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+.call-recent h3 {
+  margin: 0 0 6px;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.call-recent-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.call-recent-row {
+  min-height: 44px;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.call-recent-row > .ui-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.call-recent-kind {
+  flex: 1;
+  min-width: 0;
+}
+
+.call-recent-row[data-missed] .call-recent-kind {
+  color: var(--color-danger-text);
+}
+
+.call-recent-when {
+  color: var(--color-text-muted);
+  text-align: end;
+}
+
+.call-recent-length {
+  width: 64px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.call-recent-none {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+/* A phone's page: the buttons and the rows use the width. */
+@media (max-width: 520px) {
+  .call-details {
+    padding: 24px 20px;
+  }
+
+  .call-recent-row {
+    gap: 8px;
+    font-size: var(--text-chip);
+  }
+
+  .call-recent-length {
+    width: 52px;
+  }
+}

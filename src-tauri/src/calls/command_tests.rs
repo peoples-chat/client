@@ -36,6 +36,66 @@ fn a_media_signal_comes_from_the_front_end_tagged_by_type() {
 }
 
 #[test]
+fn the_call_logs_query_and_page_cross_in_camel_case() {
+    use crate::calls::history::{CallLogEntry, CallLogOutcome, CallLogPage, CallLogQuery};
+    use crate::calls::{CallDirection, CallLogRevision};
+
+    let query: CallLogQuery = serde_json::from_value(json!({
+        "missedOnly": true,
+        "after": { "startedAtMs": 5, "callId": "k1" },
+    }))
+    .unwrap();
+    assert!(query.missed_only);
+    assert_eq!(
+        query.after.as_ref().map(|after| after.started_at_ms),
+        Some(5)
+    );
+    assert_eq!(query.group_id_hex, None);
+    assert_eq!(query.limit, None);
+    let empty: CallLogQuery = serde_json::from_value(json!({})).unwrap();
+    assert!(!empty.missed_only);
+
+    let page = CallLogPage {
+        entries: vec![CallLogEntry {
+            call_id: "k1".into(),
+            group_id_hex: "c1".into(),
+            direction: CallDirection::Incoming,
+            video: true,
+            outcome: CallLogOutcome::NotAnswered,
+            started_at_ms: 5,
+            duration_secs: None,
+            peer_account_id_hex: None,
+        }],
+        next: None,
+    };
+    assert_eq!(
+        serde_json::to_value(&page).unwrap(),
+        json!({
+            "entries": [{
+                "callId": "k1",
+                "groupIdHex": "c1",
+                "direction": "incoming",
+                "video": true,
+                "outcome": "notAnswered",
+                "startedAtMs": 5,
+                "durationSecs": null,
+                "peerAccountIdHex": null,
+            }],
+            "next": null,
+        })
+    );
+    assert_eq!(
+        format!("{page:?}"),
+        "CallLogPage { .. }",
+        "who called is not logged"
+    );
+    assert_eq!(
+        serde_json::to_value(CallLogRevision::of(u64::from(u32::MAX) + 3)).unwrap(),
+        json!({ "revision": 2 })
+    );
+}
+
+#[test]
 fn a_refused_call_command_has_its_own_code_and_problem() {
     let error = CommandError::Call {
         problem: crate::calls::CallProblem::NotOneToOne,

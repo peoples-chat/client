@@ -147,6 +147,7 @@ export const es: Translation = {
   "calls.you": "Tú",
   "calls.mute": "Silenciar",
   "calls.connecting": "Conectando…",
+  "calls.log-all": "Todos",
   "calls.voice": "Voz",
   "calls.video": "Video",
   "chatDetails.more": "Más",
