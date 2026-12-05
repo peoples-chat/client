@@ -5,6 +5,7 @@ import type { FakeContext } from "../context";
 import { accounts } from "./accounts";
 import { app } from "./app";
 import { background } from "./background";
+import { calls } from "./calls";
 import { chats } from "./chats";
 import { conversation } from "./conversation";
 import { desktop } from "./desktop";
@@ -42,6 +43,7 @@ const areas = {
   accounts,
   app,
   background,
+  calls,
   chats,
   conversation,
   desktop,

@@ -116,6 +116,12 @@ export const errors = {
   "radio-port-busy": "Couldn’t open the port. Another app may be using it.",
   "radio-failed": "Couldn’t pair the radio. Try again.",
 
+  // Calls (Pika's call_control.rs: "Already in a call", "Chat peer not found"; White Noise has no calls)
+  "call-busy": "You’re already in a call.",
+  "call-not-found": "This call has ended.",
+  "call-wrong-state": "The call can’t do that right now.",
+  "call-not-one-to-one": "Calls are between two people for now.",
+
   // Stickers
   "sticker-invalid": "This sticker pack isn’t valid.",
   "sticker-not-found": "Couldn’t find this sticker pack.",

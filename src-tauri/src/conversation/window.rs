@@ -527,17 +527,23 @@ impl ConversationDiff {
         radio: &ChatOverlay,
     ) -> ConversationWindowUpdate {
         let page = snapshot.page.page();
-        let times: Vec<u64> = page.messages.iter().map(|row| row.timeline_at).collect();
+        // Call signals are no rows of the chat (docs/calls.md): MDK keeps them as custom events, which it shows.
+        let visible: Vec<usize> = (0..page.messages.len())
+            .filter(|&index| !crate::calls::is_call_signal(page.messages[index].kind))
+            .collect();
+        let times: Vec<u64> = visible
+            .iter()
+            .map(|&index| page.messages[index].timeline_at)
+            .collect();
         let slots = place(
             &times,
             page.has_more_before,
             page.has_more_after,
             &radio.rows,
         );
-        let ids: Vec<&str> = page
-            .messages
+        let ids: Vec<&str> = visible
             .iter()
-            .map(|row| row.message_id_hex.as_str())
+            .map(|&index| page.messages[index].message_id_hex.as_str())
             .collect();
         self.neighbors = neighbors(&slots, &ids, &radio.rows);
         let identities = snapshot.presentation.identities;
@@ -554,7 +560,8 @@ impl ConversationDiff {
         let mut native_index = HashMap::with_capacity(page.messages.len());
         for slot in &slots {
             let (row, trusted, references) = match *slot {
-                Slot::Native(index) => {
+                Slot::Native(position) => {
+                    let index = visible[position];
                     native_index.insert(index, order.len());
                     let Some(references) = native_references.get_mut(index).and_then(Option::take)
                     else {

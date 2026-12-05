@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Calls over the fake, and what the real commands send. The rules are those of src-tauri/src/calls/machine.rs (#993).
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { userFacingError } from "../i18n/userFacingError";
+import type { CallList, CallSignal, SubscriptionMessage } from "./backend";
+import { unwrap } from "./call";
+import { createFakeBackend, fakePeople } from "./fake";
+import { RING_TIMEOUT_MS } from "./fake/areas/calls";
+import { createTauriBackend } from "./tauri";
+
+const alice = fakePeople[0];
+if (!alice) throw new Error("the fake knows nobody");
+/** The fake's first chat is a group ("Weekend trip"), its second a direct chat ("Ana"). */
+const GROUP = (1).toString(16).padStart(32, "0");
+const DIRECT = (2).toString(16).padStart(32, "0");
+
+afterEach(() => {
+  clearMocks();
+  vi.useRealTimers();
+});
+
+async function active() {
+  const backend = createFakeBackend();
+  const { scopeId } = await unwrap(backend.commands.activateAccountScope(alice?.accountIdHex ?? ""));
+  return { commands: backend.commands, backend, scopeId };
+}
+
+describe("calls over the fake", () => {
+  it("ring the other person of a direct chat, and end when hung up", async () => {
+    const { commands, backend, scopeId } = await active();
+    const updates: CallList[] = [];
+    const channel = backend.channel((message: SubscriptionMessage<CallList>) => {
+      if (message.type === "update") updates.push(message.data);
+    });
+    const opened = await unwrap(commands.openCallChanges(scopeId, channel));
+    expect(opened.snapshot).toEqual({ calls: [] });
+
+    const call = await unwrap(commands.startCall(scopeId, DIRECT, false));
+    expect(call).toMatchObject({ groupIdHex: DIRECT, direction: "outgoing", video: false, state: { type: "offering" } });
+    expect(call.callId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(updates.at(-1)?.calls).toEqual([call]);
+
+    expect(await commands.startCall(scopeId, DIRECT, true)).toEqual({
+      status: "error",
+      error: { code: "Call", problem: "busy" },
+    });
+    expect(await commands.acceptCall(scopeId, call.callId)).toMatchObject({ error: { code: "Call", problem: "wrongState" } });
+    const offer: CallSignal = { type: "offer", sdp: "v=0", candidates: [] };
+    expect(await commands.sendCallSignal(scopeId, call.callId, offer)).toMatchObject({ error: { problem: "wrongState" } });
+
+    await unwrap(commands.endCall(scopeId, call.callId));
+    expect(updates.length).toBeGreaterThanOrEqual(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await commands.endCall(scopeId, call.callId)).toMatchObject({ error: { code: "Call", problem: "notFound" } });
+  });
+
+  it("refuse a chat that is not between two people", async () => {
+    const { commands, scopeId } = await active();
+    expect(await commands.startCall(scopeId, GROUP, false)).toEqual({
+      status: "error",
+      error: { code: "Call", problem: "notOneToOne" },
+    });
+  });
+
+  it("ring out after 30 seconds unanswered", async () => {
+    vi.useFakeTimers();
+    const { commands, backend, scopeId } = await active();
+    let latest: CallList | undefined;
+    const channel = backend.channel((message: SubscriptionMessage<CallList>) => {
+      if (message.type === "update") {
+        latest = message.data;
+        void backend.commands.ackSubscription(message.subId);
+      }
+    });
+    await unwrap(commands.openCallChanges(scopeId, channel));
+    const call = await unwrap(commands.startCall(scopeId, DIRECT, false));
+    expect(RING_TIMEOUT_MS).toBe(30_000);
+    vi.advanceTimersByTime(RING_TIMEOUT_MS);
+    expect(latest?.calls.find(({ callId }) => callId === call.callId)?.state).toEqual({ type: "ended", reason: "timeout" });
+  });
+
+  it("answer only the active account's scope", async () => {
+    const { commands, scopeId } = await active();
+    const bob = fakePeople[1];
+    await unwrap(commands.activateAccountScope(bob?.accountIdHex ?? ""));
+    const closed = { status: "error", error: { code: "scopeClosed" } };
+    expect(await commands.startCall(scopeId, DIRECT, false)).toMatchObject(closed);
+    expect(await commands.acceptCall(scopeId, "c")).toMatchObject(closed);
+    expect(await commands.declineCall(scopeId, "c")).toMatchObject(closed);
+    expect(await commands.endCall(scopeId, "c")).toMatchObject(closed);
+    expect(await commands.openCallChanges(scopeId, "channel-1")).toMatchObject(closed);
+  });
+});
+
+describe("the real call commands", () => {
+  it("send what Rust takes", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      return null;
+    });
+    const { commands } = createTauriBackend();
+    await commands.startCall("1", DIRECT, true);
+    await commands.acceptCall("1", "c");
+    await commands.declineCall("1", "c");
+    await commands.endCall("1", "c");
+    await commands.sendCallSignal("1", "c", { type: "candidates", candidates: [{ mid: "0", mline: 0, candidate: "x" }] });
+    expect(calls).toEqual([
+      ["start_call", { scopeId: "1", groupIdHex: DIRECT, video: true }],
+      ["accept_call", { scopeId: "1", callId: "c" }],
+      ["decline_call", { scopeId: "1", callId: "c" }],
+      ["end_call", { scopeId: "1", callId: "c" }],
+      [
+        "send_call_signal",
+        { scopeId: "1", callId: "c", signal: { type: "candidates", candidates: [{ mid: "0", mline: 0, candidate: "x" }] } },
+      ],
+    ]);
+  });
+});
+
+describe("a refused call", () => {
+  it.each([
+    ["busy", "You’re already in a call."],
+    ["notFound", "This call has ended."],
+    ["wrongState", "The call can’t do that right now."],
+    ["notOneToOne", "Calls are between two people for now."],
+  ] as const)("%s says so", (problem, text) => {
+    expect(userFacingError({ code: "Call", problem })).toBe(text);
+  });
+});

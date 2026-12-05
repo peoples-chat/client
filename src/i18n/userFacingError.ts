@@ -83,6 +83,7 @@ const specific = {
   EmojiSetInstallCancelled: "errors.emoji-set-cancelled",
   StorageFull: "errors.storage-full",
   RadioPairing: "errors.radio-failed",
+  Call: "errors.call-wrong-state",
 } as const satisfies Partial<Record<ErrorCode, ErrorKey>>;
 
 /**
@@ -195,7 +196,14 @@ const radioPairing: Record<Reason<"RadioPairing", "problem">, ErrorKey> = {
   failed: "errors.radio-failed",
 };
 
-const deviceGroupRefusals = new Map<string, ErrorKey>([
+const callProblems: Record<Reason<"Call", "problem">, ErrorKey> = {
+  busy: "errors.call-busy",
+  notFound: "errors.call-not-found",
+  wrongState: "errors.call-wrong-state",
+  notOneToOne: "errors.call-not-one-to-one",
+};
+
+const deviceGroupRefusals =new Map<string, ErrorKey>([
   ["pairing_unsupported", "errors.devices-unsupported"],
   ["roster_unsupported", "errors.devices-unsupported"],
   ["pairing_in_progress", "errors.devices-linking"],
@@ -240,6 +248,8 @@ function specificKey(error: CommandError): ErrorKey | undefined {
       return error.kind === "unsupportedFormat" ? "errors.media-unsupported" : specific.MediaAttachmentRejected;
     case "RadioPairing":
       return radioPairing[error.problem];
+    case "Call":
+      return callProblems[error.problem];
     case "Runtime": {
       const reason = deviceGroupRefusal(error);
       return reason === undefined ? undefined : (deviceGroupRefusals.get(reason) ?? "errors.devices-failed");

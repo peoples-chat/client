@@ -102,6 +102,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     why: "#1032: the conversation window's rows carry each message's radio fields (#1030), so no screen reads them apart",
     names: ["radioMessages"],
   },
+  {
+    why: "#995: the call screens use the call commands of #993 (docs/calls.md); #993 is the back end only",
+    names: ["startCall", "acceptCall", "declineCall", "endCall", "sendCallSignal", "openCallChanges"],
+  },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));
 
