@@ -9,12 +9,15 @@ import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
 import { createFakeBackend, fakePeople } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
+import { designCallLog } from "../../../src/features/calls/log/fixtures";
 import { designChats } from "../../../src/features/chats/fixtures";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
 const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({}, { seedChats: () => designChats() }));
 Object.assign(window, { fake: backend });
+// `?calllog`: the calls of boards 1.7.1 and 2.1.6 are in the log (#999).
+if (new URLSearchParams(window.location.search).has("calllog")) backend.calling.log(designCallLog());
 
 const [person] = fakePeople;
 if (!person) throw new Error("The fake has no people");

@@ -96,6 +96,16 @@ export const commands = {
 	 */
 	openCallChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallList_Serialize>, OpenError>(__TAURI_INVOKE("open_call_changes", { scopeId, channel }, options)),
 	/**
+	 *  A page of the call log: the account's calls of every chat, or of one (`groupIdHex`), the newest first, read from the
+	 *  call signals MDK keeps. `missedOnly` keeps the missed ones; `after` is the `next` of the page before.
+	 */
+	callLog: (scopeId: U64Text, query: CallLogQuery_Deserialize, options?: InvokeOptions) => typedError<CallLogPage_Serialize, OpenError>(__TAURI_INVOKE("call_log", { scopeId, query }, options)),
+	/**
+	 *  The call log's changes: an update whenever a call signal was stored, sent from here or received; then read the pages
+	 *  again with `callLog`.
+	 */
+	openCallLogChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallLogRevision>, OpenError>(__TAURI_INVOKE("open_call_log_changes", { scopeId, channel }, options)),
+	/**
 	 *  Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
 	 *  Message text in the filter is refused: ask `chatListIds` for it.
 	 */
@@ -1977,6 +1987,113 @@ export type CallList_Deserialize = {
 /**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
 export type CallList_Serialize = {
 	calls: Call_Serialize[],
+};
+
+/**  Where a page of the log goes on: the row it ends with. */
+export type CallLogCursor = {
+	startedAtMs: number,
+	callId: string,
+};
+
+/**  One call of the log. */
+export type CallLogEntry = CallLogEntry_Serialize | CallLogEntry_Deserialize;
+
+/**  One call of the log. */
+export type CallLogEntry_Deserialize = {
+	callId: string,
+	/**  The chat the call was in. */
+	groupIdHex: string,
+	direction: CallDirection,
+	video: boolean,
+	outcome: CallLogOutcome,
+	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
+	startedAtMs: number,
+	/**  From the accept to the end, in whole seconds; none for a call that was not taken or whose end is not known. */
+	durationSecs?: number | null,
+	/**
+	 *  The other person, when one of their signals is known: the caller of an incoming call, the one who answered an
+	 *  outgoing one.
+	 */
+	peerAccountIdHex?: string | null,
+};
+
+/**  One call of the log. */
+export type CallLogEntry_Serialize = {
+	callId: string,
+	/**  The chat the call was in. */
+	groupIdHex: string,
+	direction: CallDirection,
+	video: boolean,
+	outcome: CallLogOutcome,
+	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
+	startedAtMs: number,
+	/**  From the accept to the end, in whole seconds; none for a call that was not taken or whose end is not known. */
+	durationSecs: number | null,
+	/**
+	 *  The other person, when one of their signals is known: the caller of an incoming call, the one who answered an
+	 *  outgoing one.
+	 */
+	peerAccountIdHex: string | null,
+};
+
+/**  How a call went, for this account. */
+export type CallLogOutcome = 
+/**  Taken: by the other person (outgoing) or by one of this account's devices (incoming). */
+"answered" | 
+/**  Incoming and not taken: it rang out, the caller stopped first, or this account was busy. */
+"missed" | 
+/**  Incoming and declined on one of this account's devices. */
+"declined" | 
+/**  Outgoing and not taken: it rang out, the caller stopped, or the other person declined or was busy. */
+"notAnswered";
+
+/**  A page of the log, the newest call first. */
+export type CallLogPage = CallLogPage_Serialize | CallLogPage_Deserialize;
+
+/**  A page of the log, the newest call first. */
+export type CallLogPage_Deserialize = {
+	entries: CallLogEntry_Deserialize[],
+	/**  What to ask with for the next page; none at the end of the log. */
+	next?: CallLogCursor | null,
+};
+
+/**  A page of the log, the newest call first. */
+export type CallLogPage_Serialize = {
+	entries: CallLogEntry_Serialize[],
+	/**  What to ask with for the next page; none at the end of the log. */
+	next: CallLogCursor | null,
+};
+
+/**  Which rows a page has. */
+export type CallLogQuery = CallLogQuery_Serialize | CallLogQuery_Deserialize;
+
+/**  Which rows a page has. */
+export type CallLogQuery_Deserialize = {
+	/**  One chat's calls (the desktop's Recent calls); every chat's when absent. */
+	groupIdHex?: string | null,
+	/**  Only missed calls (the Missed chip). */
+	missedOnly?: boolean,
+	/**  The rows after this one; the newest when absent. */
+	after?: CallLogCursor | null,
+	/**  How many rows: 50 when absent, 200 at most. */
+	limit?: number | null,
+};
+
+/**  Which rows a page has. */
+export type CallLogQuery_Serialize = {
+	/**  One chat's calls (the desktop's Recent calls); every chat's when absent. */
+	groupIdHex: string | null,
+	/**  Only missed calls (the Missed chip). */
+	missedOnly: boolean,
+	/**  The rows after this one; the newest when absent. */
+	after: CallLogCursor | null,
+	/**  How many rows: 50 when absent, 200 at most. */
+	limit: number | null,
+};
+
+/**  That the call log changed: read its pages again. The number only goes up while the subscription is open. */
+export type CallLogRevision = {
+	revision: number,
 };
 
 /**  How a call that is over went. */

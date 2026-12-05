@@ -12,6 +12,7 @@ use peoples_chat_lib::{
     calls::line::{CallLine, CallOutcome},
     calls::{
         Call, CallDirection, CallProblem, CallService, CallSignal, CallState, Candidate,
+        history::{CallLogEntry, CallLogOutcome, CallLogQuery},
         signal::{Body, Signal, now_ms},
     },
     conversation::{ConversationDiff, ConversationWindowUpdate},
@@ -154,6 +155,9 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
         let hello = bob.receive(&alice, &group, "Hello Bob").await;
         let (alice_calls, bob_calls) = (calls_of(&alice), calls_of(&bob));
         let unread_before = bob.chat(&group).expect("Bob's chat").unread_count;
+        // Nostr times are whole seconds and MDK breaks a tie by event id: the call starts in a later second than the
+        // message, so that the message comes first in the window below whatever the ids.
+        tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
 
         let call = alice_calls
             .start_call(&hex(&group).to_uppercase(), true)
@@ -450,6 +454,141 @@ async fn an_expired_invite_never_rings_and_a_fresh_one_does() {
                 .iter()
                 .all(|call| call.call_id != "old")
         );
+    })
+    .await;
+}
+
+/// The call log of `service` once it has `count` rows.
+async fn log_of(service: &CallService, query: CallLogQuery, count: usize) -> Vec<CallLogEntry> {
+    let mut rows = Vec::new();
+    for _ in 0..200 {
+        rows = service
+            .log_page(query.clone())
+            .await
+            .expect("read the log")
+            .entries;
+        if rows.len() == count {
+            return rows;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the log never had {count} rows, but {}", rows.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_call_log_reads_every_chats_calls_from_the_stored_signals() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let carol = Client::with_account(&relay).await;
+        let with_bob = group_of_two(&alice, &bob).await;
+        let with_carol = group_of_two(&carol, &alice).await;
+        let (alice_calls, bob_calls, carol_calls) =
+            (calls_of(&alice), calls_of(&bob), calls_of(&carol));
+        let alice_log = alice_calls.log_changes();
+        let bob_log = bob_calls.log_changes();
+
+        // Alice calls Bob with video; he takes it, and she hangs up.
+        let answered = alice_calls
+            .start_call(&hex(&with_bob), true)
+            .await
+            .expect("call Bob");
+        ringing(&bob_calls).await;
+        bob_calls
+            .accept_call(&answered.call_id)
+            .await
+            .expect("accept");
+        wait_for(&alice_calls, &answered.call_id, CallState::Connecting).await;
+        alice_calls
+            .end_call(&answered.call_id)
+            .await
+            .expect("hang up");
+        wait_for(&bob_calls, &answered.call_id, ended("user_hangup")).await;
+        // Carol calls Alice in their chat and stops before Alice takes it.
+        let missed = carol_calls
+            .start_call(&hex(&with_carol), false)
+            .await
+            .expect("call Alice");
+        ringing(&alice_calls).await;
+        carol_calls.end_call(&missed.call_id).await.expect("stop");
+        wait_for(&alice_calls, &missed.call_id, ended("user_hangup")).await;
+
+        let rows = log_of(&alice_calls, CallLogQuery::default(), 2).await;
+        let ids: Vec<&str> = rows.iter().map(|row| row.call_id.as_str()).collect();
+        assert_eq!(ids, [missed.call_id.as_str(), answered.call_id.as_str()]);
+        let (newest, oldest) = (&rows[0], &rows[1]);
+        assert_eq!(newest.group_id_hex, hex(&with_carol));
+        assert_eq!(newest.direction, CallDirection::Incoming);
+        assert_eq!(newest.outcome, CallLogOutcome::Missed);
+        assert_eq!(newest.peer_account_id_hex.as_deref(), Some(carol.account()));
+        assert!(!newest.video);
+        assert_eq!(oldest.group_id_hex, hex(&with_bob));
+        assert_eq!(oldest.direction, CallDirection::Outgoing);
+        assert_eq!(oldest.outcome, CallLogOutcome::Answered);
+        assert_eq!(oldest.peer_account_id_hex.as_deref(), Some(bob.account()));
+        assert!(oldest.video);
+        assert!(oldest.duration_secs.is_some());
+        assert_eq!(oldest.started_at_ms, answered.invited_at_ms);
+
+        let missed_only = CallLogQuery {
+            missed_only: true,
+            ..CallLogQuery::default()
+        };
+        let only = log_of(&alice_calls, missed_only, 1).await;
+        assert_eq!(only[0].call_id, missed.call_id);
+        let one_chat = CallLogQuery {
+            group_id_hex: Some(hex(&with_bob).to_uppercase()),
+            ..CallLogQuery::default()
+        };
+        let one_chat = log_of(&alice_calls, one_chat, 1).await;
+        assert_eq!(one_chat[0].call_id, answered.call_id);
+        let first = CallLogQuery {
+            limit: Some(1),
+            ..CallLogQuery::default()
+        };
+        let page = alice_calls.log_page(first).await.expect("a page");
+        assert_eq!(page.entries[0].call_id, missed.call_id);
+        let rest = CallLogQuery {
+            after: page.next,
+            ..CallLogQuery::default()
+        };
+        assert_eq!(
+            log_of(&alice_calls, rest, 1).await[0].call_id,
+            answered.call_id
+        );
+
+        // Bob's side of the same call: incoming, taken.
+        let bobs = log_of(&bob_calls, CallLogQuery::default(), 1).await;
+        assert_eq!(bobs[0].direction, CallDirection::Incoming);
+        assert_eq!(bobs[0].outcome, CallLogOutcome::Answered);
+        assert_eq!(
+            bobs[0].peer_account_id_hex.as_deref(),
+            Some(alice.account())
+        );
+
+        // An invite too old to ring is still a missed call of the log, and the log says it changed.
+        let before = *bob_log.borrow();
+        let old = Signal {
+            call_id: "old".into(),
+            ts_ms: now_ms() - 120_000,
+            body: Body::Invite { video: false },
+        };
+        send_raw(&alice, &with_bob, &old).await;
+        wait_until("Bob's log changes", || *bob_log.borrow() > before).await;
+        let bobs = log_of(&bob_calls, CallLogQuery::default(), 2).await;
+        assert_eq!(bobs[1].call_id, "old");
+        assert_eq!(bobs[1].outcome, CallLogOutcome::Missed);
+        assert!(
+            bob_calls
+                .calls()
+                .calls
+                .iter()
+                .all(|call| call.call_id != "old")
+        );
+        // Signals sent from here and received both count on Alice's side: invite, end, and Bob's accept and Carol's
+        // invite and end.
+        assert!(*alice_log.borrow() >= 4);
     })
     .await;
 }

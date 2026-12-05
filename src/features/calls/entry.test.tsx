@@ -86,12 +86,19 @@ describe("whether the build can make calls", () => {
 });
 
 describe("a request", () => {
-  it("reaches every listener until it stops listening", () => {
+  it("reaches every listener until it stops listening, and says whether the call was placed", async () => {
     const heard: CallRequest[] = [];
-    const stop = onCallRequest((request) => heard.push(request));
-    requestCall({ groupIdHex: "ab", video: true });
+    const stop = onCallRequest(async (request) => {
+      heard.push(request);
+      return request.video;
+    });
+    expect(await requestCall({ groupIdHex: "ab", video: true })).toBe(true);
+    expect(await requestCall({ groupIdHex: "ab", video: false })).toBe(false);
     stop();
-    requestCall({ groupIdHex: "cd", video: false });
-    expect(heard).toEqual([{ groupIdHex: "ab", video: true }]);
+    expect(await requestCall({ groupIdHex: "cd", video: false })).toBe(false);
+    expect(heard).toEqual([
+      { groupIdHex: "ab", video: true },
+      { groupIdHex: "ab", video: false },
+    ]);
   });
 });

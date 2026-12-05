@@ -17,14 +17,21 @@ export interface CallRequest {
   video: boolean;
 }
 
-const listeners = new Set<(request: CallRequest) => void>();
+/** Places the call, and says whether it was placed (a refusal is the listener's to show). */
+type CallListener = (request: CallRequest) => Promise<boolean>;
 
-/** Rings the other person of the chat: the account's call overlay places the call. */
-export function requestCall(request: CallRequest) {
-  for (const listener of [...listeners]) listener(request);
+const listeners = new Set<CallListener>();
+
+/**
+ * Rings the other person of the chat: the account's call overlay places the call. Resolves to whether it was placed, so
+ * that New call (log/NewCallSheet.tsx) stays open after a refusal.
+ */
+export async function requestCall(request: CallRequest): Promise<boolean> {
+  const placed = await Promise.all([...listeners].map((listener) => listener(request)));
+  return placed.some(Boolean);
 }
 
-export function onCallRequest(listener: (request: CallRequest) => void): () => void {
+export function onCallRequest(listener: CallListener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

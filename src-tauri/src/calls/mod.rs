@@ -8,6 +8,7 @@
 
 #[doc(hidden)]
 pub mod fake_media;
+pub mod history;
 pub mod line;
 pub mod machine;
 pub mod media;
@@ -137,6 +138,8 @@ struct Inner {
     account_ref: String,
     machine: Mutex<Machine>,
     changes: watch::Sender<CallList>,
+    /// Counts the call signals stored since the service started, sent or received: the call log reads them again.
+    log: watch::Sender<u64>,
     jobs: mpsc::UnboundedSender<Job>,
     /// None: the media is the caller's (`send_call_signal`), as for the signalling's own tests.
     engine: Option<Arc<dyn MediaEngine>>,
@@ -331,6 +334,7 @@ impl Inner {
                 outgoing.signal.to_json(),
             )
             .await?;
+        bump(&self.log);
         Ok(())
     }
 
@@ -432,6 +436,7 @@ impl CallService {
             account_ref: account_ref.to_owned(),
             machine: Mutex::new(Machine::new(account_id_hex)),
             changes: watch::channel(CallList::default()).0,
+            log: watch::channel(0).0,
             jobs,
             engine,
             media: Mutex::new(None),
@@ -441,8 +446,11 @@ impl CallService {
         });
         let account = account_id_hex.to_ascii_lowercase();
         let (heard, mut hearing) = mpsc::unbounded_channel::<Heard>();
+        let log = inner.log.clone();
         let follow = tokio::spawn(follow_events(runtime, move |event| {
             if let Some(found) = call_signal(&event, &account) {
+                // Also one that rings nothing, such as an old invite MDK delivers after the app was away.
+                bump(&log);
                 let _ = heard.send(found);
             }
         }));
@@ -592,6 +600,35 @@ impl CallService {
         self.inner.changes.subscribe()
     }
 
+    /// A number that goes up whenever a call signal of the account was stored, sent from here or received: the call log
+    /// has changed.
+    pub fn log_changes(&self) -> watch::Receiver<u64> {
+        self.inner.log.subscribe()
+    }
+
+    /// The page `query` asks for of the call log, of every chat or of one, read from the signals MDK keeps.
+    pub async fn log_page(
+        &self,
+        query: history::CallLogQuery,
+    ) -> Result<history::CallLogPage, OpenError> {
+        let lease = self.inner.runtime.lease()?;
+        let runtime = lease.runtime.clone();
+        let account_ref = self.inner.account_ref.clone();
+        let me = self.inner.machine().me().to_owned();
+        let read = tokio::task::spawn_blocking(move || {
+            history::read_page(
+                |signals| runtime.messages_with_query(&account_ref, signals),
+                &me,
+                &query,
+            )
+        });
+        let page = read.await.map_err(|_| CommandError::Runtime {
+            details: "the call log's read stopped".to_owned(),
+        })??;
+        drop(lease);
+        Ok(page)
+    }
+
     /// Rings the other person of the direct chat `group_id_hex`. Answers once the invite was published; when it could
     /// not be, the call has ended with `publish_failed`.
     pub async fn start_call(&self, group_id_hex: &str, video: bool) -> Result<Call, OpenError> {
@@ -665,6 +702,10 @@ impl Drop for CallService {
     }
 }
 
+fn bump(log: &watch::Sender<u64>) {
+    log.send_modify(|count| *count = count.wrapping_add(1));
+}
+
 /// The call signal in `event`, if it is one received by `account`.
 fn call_signal(event: &MarmotAppEvent, account: &str) -> Option<Heard> {
     let MarmotAppEvent::MessageReceived(received) = event else {
@@ -710,6 +751,37 @@ pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallSer
         }
         // Another command started it first: this one stops as it is dropped.
         Err(_) => Arc::clone(slot.get().expect("set")),
+    }
+}
+
+/// That the call log changed: read its pages again. The number only goes up while the subscription is open.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CallLogRevision {
+    pub revision: u32,
+}
+redact!(CallLogRevision);
+
+impl CallLogRevision {
+    pub(crate) fn of(count: u64) -> Self {
+        Self {
+            revision: (count & u64::from(u32::MAX)) as u32,
+        }
+    }
+}
+
+/// The call log's changes as a subscription's source: one update whenever signals were stored, however many.
+pub(crate) struct CallLogChanges(pub(crate) watch::Receiver<u64>);
+
+impl SubscriptionSource for CallLogChanges {
+    type Item = CallLogRevision;
+    const IN_FLIGHT: usize = 1;
+
+    async fn recv(&mut self) -> Received<CallLogRevision> {
+        match self.0.changed().await {
+            Ok(()) => Received::Item(CallLogRevision::of(*self.0.borrow_and_update())),
+            Err(_) => Received::Ended(None),
+        }
     }
 }
 

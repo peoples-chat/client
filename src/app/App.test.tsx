@@ -236,10 +236,11 @@ describe("the shell on a desktop", () => {
     expect(screen.getByTestId("rail-profile").textContent).toBe("ED");
   });
 
-  it("moves between the sections and marks the current one", () => {
+  it("moves between the sections and marks the current one", async () => {
     fireEvent.click(screen.getByTestId("rail-calls"));
     expect(screen.getByRole("heading", { name: "Calls" })).toBeTruthy();
-    expect(screen.getAllByText("No calls yet")).toHaveLength(1);
+    // Emil is no account of the fake's: the list says so, and the pane does not say it again (CallLog.test.tsx has the log).
+    expect(await screen.findAllByText("This account isn’t signed in on this device.")).toHaveLength(1);
     expect(screen.getByTestId("rail-calls").getAttribute("aria-current")).toBe("page");
     expect(screen.getByTestId("rail-chats").getAttribute("aria-current")).toBeNull();
     fireEvent.click(screen.getByTestId("rail-profile"));
@@ -317,12 +318,12 @@ describe("the shell on a phone", () => {
     await screen.findByTestId("shell");
   });
 
-  it("has one column and the tab bar", () => {
+  it("has one column and the tab bar", async () => {
     expect(screen.queryByTestId("rail")).toBeNull();
     expect(screen.queryByTestId("main")).toBeNull();
     fireEvent.click(screen.getByTestId("tab-calls"));
     expect(screen.getByTestId("tab-calls").getAttribute("aria-current")).toBe("page");
-    expect(screen.getByText("No calls yet")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Calls" })).toBeTruthy();
   });
 
   it("goes into a chat and its details and back, and the focus goes along", () => {

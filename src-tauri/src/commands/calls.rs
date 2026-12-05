@@ -6,7 +6,11 @@
 use tauri::State;
 
 use crate::{
-    calls::{self, Call, CallChanges, CallList, CallPicture, CallPictures, CallSignal},
+    calls::{
+        self, Call, CallChanges, CallList, CallLogChanges, CallLogRevision, CallPicture,
+        CallPictures, CallSignal,
+        history::{CallLogPage, CallLogQuery},
+    },
     ipc::U64Text,
     runtime::AppRuntime,
     scope::SessionState,
@@ -211,6 +215,55 @@ pub async fn open_call_changes(
     )
 }
 
+/// A page of the call log: the account's calls of every chat, or of one (`groupIdHex`), the newest first, read from the
+/// call signals MDK keeps. `missedOnly` keeps the missed ones; `after` is the `next` of the page before.
+#[tauri::command]
+#[specta::specta]
+pub async fn call_log(
+    scope_id: U64Text,
+    query: CallLogQuery,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<CallLogPage, OpenError> {
+    if let Some(group) = query
+        .group_id_hex
+        .as_deref()
+        .filter(|group| !group.trim().is_empty())
+    {
+        crate::ids::group_id_from_hex(group)?;
+    }
+    let calls = service(scope_id, &runtime, &session)?;
+    calls.log_page(query).await
+}
+
+/// The call log's changes: an update whenever a call signal was stored, sent from here or received; then read the pages
+/// again with `callLog`.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_call_log_changes(
+    scope_id: U64Text,
+    channel: SubscriptionChannel<CallLogRevision>,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    registry: State<'_, SubscriptionRegistry>,
+) -> Result<OpenedSubscription<CallLogRevision>, OpenError> {
+    let scope = session.scope(scope_id.into())?;
+    let ticket = registry.ticket(scope.id())?;
+    let calls = calls::service(&scope, &runtime);
+    let mut changes = calls.log_changes();
+    let snapshot = CallLogRevision::of(*changes.borrow_and_update());
+    registry.open(
+        ticket,
+        Opening {
+            source: CallLogChanges(changes),
+            snapshot,
+            commands: (),
+            convert: |revision| revision,
+            sink: channel,
+        },
+    )
+}
+
 /// Whether this build can make calls: false where it has no media engine (Android for now, or a build without the
 /// feature `calls-media`), so that the app shows no call buttons there (#997).
 #[tauri::command]
@@ -230,7 +283,9 @@ area_commands!($ calls [
     set_call_camera,
     send_call_picture,
     open_call_pictures,
-    open_call_changes
+    open_call_changes,
+    call_log,
+    open_call_log_changes
 ]);
 
 #[cfg(test)]

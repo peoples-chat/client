@@ -9,6 +9,10 @@ import type {
   Call,
   CallLine,
   CallList,
+  CallLogEntry,
+  CallLogOutcome,
+  CallLogPage,
+  CallLogQuery,
   CallPicture,
   CallProblem,
   CallSignal,
@@ -67,6 +71,11 @@ export interface FakeCallControl {
   setAvailable(available: boolean): void;
   /** The active account's live call, as a test that pressed a call button finds it. */
   liveCallId(): string | null;
+  /**
+   * Calls the log has from before, as signals MDK kept would make them: of the active account, or of the first account
+   * that opens when none is open yet.
+   */
+  log(entries: CallLogEntry[]): void;
 }
 
 interface Entry {
@@ -75,7 +84,7 @@ interface Entry {
   candidateMessages: number;
   mediaFails: boolean;
   muted: boolean;
-  /** When it was taken: `call.accept`. */
+  /** When it was taken: `call.accept`. The call log's length runs from here. */
   answeredAtMs: number | null;
   /** This account's camera (`setCallCamera`), and how many of its pictures reached the other person. */
   camera: boolean;
@@ -123,6 +132,43 @@ export function fakePeerPicture(frame: number): string {
   return url.startsWith(prefix) ? url.slice(prefix.length) : PIXEL_JPEG;
 }
 
+/** The call log's row of a call that ended, as `history::entries` in src-tauri/src/calls/history.rs makes it. */
+function logEntryOf({ call, answeredAtMs: takenAtMs }: Entry, reason: string, endedAtMs: number): CallLogEntry {
+  const incoming = call.direction === "incoming";
+  const outcome: CallLogOutcome =
+    takenAtMs !== null ? "answered" : incoming ? (reason === "declined" ? "declined" : "missed") : "notAnswered";
+  return {
+    callId: call.callId,
+    groupIdHex: call.groupIdHex,
+    direction: call.direction,
+    video: call.video,
+    outcome,
+    startedAtMs: call.invitedAtMs,
+    durationSecs: takenAtMs === null ? null : Math.max(0, Math.floor((endedAtMs - takenAtMs) / 1000)),
+    // One's own call stopped before the other person said anything has no word from them.
+    peerAccountIdHex: !incoming && takenAtMs === null && reason === "user_hangup" ? null : call.peerAccountIdHex,
+  };
+}
+
+/** As `history::page`: the newest first, after the cursor, 50 rows unless asked for 1 to 200. */
+export function callLogPage(rows: readonly CallLogEntry[], query: CallLogQuery): CallLogPage {
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
+  const group = query.groupIdHex?.trim().toLowerCase() || null;
+  const after = query.after ?? null;
+  const older = (row: CallLogEntry) =>
+    after === null ||
+    row.startedAtMs < after.startedAtMs ||
+    (row.startedAtMs === after.startedAtMs && row.callId < after.callId);
+  const matching = [...rows]
+    .sort((a, b) => b.startedAtMs - a.startedAtMs || (a.callId < b.callId ? 1 : a.callId > b.callId ? -1 : 0))
+    .filter((row) => (group === null || row.groupIdHex === group) && (!query.missedOnly || row.outcome === "missed"))
+    .filter(older);
+  const entries = matching.slice(0, limit);
+  const last = entries.at(-1);
+  const next = matching.length > limit && last ? { startedAtMs: last.startedAtMs, callId: last.callId } : null;
+  return { entries, next };
+}
+
 const live = (call: Call) => call.state.type !== "ended";
 
 export type FakeCallState = ReturnType<typeof createFakeCalls>;
@@ -139,6 +185,26 @@ export function createFakeCalls(
   let frame = 0;
   let waiting: FakeCallScenario | null = null;
   let available = true;
+  /** The call log of each account, and who follows its changes. */
+  const logs = new Map<string, CallLogEntry[]>();
+  const logFollowers = new Map<string, string>();
+  let logRevision = 0;
+  let pendingLog: CallLogEntry[] = [];
+
+  const logOf = (accountIdHex: string) => {
+    let log = logs.get(accountIdHex);
+    if (!log) {
+      logs.set(accountIdHex, (log = pendingLog));
+      pendingLog = [];
+    }
+    return log;
+  };
+  const logChanged = (accountIdHex: string) => {
+    logRevision += 1;
+    for (const [subId, account] of logFollowers) {
+      if (account === accountIdHex) subscriptions.sendUpdate(subId, { latest: () => ({ revision: logRevision }) });
+    }
+  };
 
   const entriesOf = (accountIdHex: string) => {
     let entries = byAccount.get(accountIdHex);
@@ -157,6 +223,8 @@ export function createFakeCalls(
     clearInterval(entry.peerTimer);
     changed(accountIdHex);
     writeLine(accountIdHex, entry, reason);
+    logOf(accountIdHex).push(logEntryOf(entry, reason, Date.now()));
+    logChanged(accountIdHex);
   };
 
   /** As the back end's window (src-tauri/src/calls/line.rs): a call that is over leaves one line in its chat. */
@@ -335,6 +403,15 @@ export function createFakeCalls(
       if (accountIdHex === undefined) return null;
       return entriesOf(accountIdHex).find(({ call }) => live(call))?.call.callId ?? null;
     },
+    log(entries) {
+      const accountIdHex = subscriptions.active()?.accountIdHex;
+      if (accountIdHex === undefined) {
+        pendingLog.push(...entries);
+        return;
+      }
+      logOf(accountIdHex).push(...entries);
+      logChanged(accountIdHex);
+    },
   };
 
   return {
@@ -352,6 +429,11 @@ export function createFakeCalls(
       pictureFollowers.set(subId, callId);
     },
     available: () => available,
+    logOf,
+    revision: () => logRevision,
+    followLog(subId: string, accountIdHex: string) {
+      logFollowers.set(subId, accountIdHex);
+    },
     follow(subId: string, accountIdHex: string) {
       followers.set(subId, accountIdHex);
       if (waiting === null) return;
@@ -473,6 +555,22 @@ export const calls = ((context: FakeContext) => {
       // As `CallChanges::IN_FLIGHT`: one at a time, the latest list.
       const opened = subscriptions.openSubscription(scopeId, channel, snapshot, 1);
       if (opened.status === "ok" && accountIdHex !== undefined) fake.follow(opened.data.subId, accountIdHex);
+      return opened;
+    },
+
+    async callLog(scopeId: string, query: CallLogQuery) {
+      return inScope<CallLogPage>(scopeId, true, (accountIdHex) => {
+        const group = query.groupIdHex?.trim();
+        if (group && !/^([0-9a-fA-F]{2}){1,1024}$/.test(group)) return fail({ code: "InvalidHex", details: "invalid hex" });
+        return ok(callLogPage(fake.logOf(accountIdHex), query));
+      });
+    },
+
+    async openCallLogChanges(scopeId: string, channel: ChannelId) {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      // As `CallLogChanges::IN_FLIGHT`: one at a time, the latest count.
+      const opened = subscriptions.openSubscription(scopeId, channel, { revision: fake.revision() }, 1);
+      if (opened.status === "ok" && accountIdHex !== undefined) fake.followLog(opened.data.subId, accountIdHex);
       return opened;
     },
   };

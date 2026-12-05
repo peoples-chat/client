@@ -4,6 +4,8 @@ import { type ComponentType, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { CallOverlay } from "../features/calls/CallScreen";
+import { CallDetailsPane, CallsEmptyPane } from "../features/calls/log/CallDetails";
+import { CallLogList, NewCallButton } from "../features/calls/log/CallLog";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatDetailsSlot } from "../features/chats/details/ChatDetails";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
@@ -22,8 +24,7 @@ import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
 import { useT, userFacingError } from "../i18n";
-import { useLayout } from "../shell/layout";
-import { Button, EmptyState } from "../ui";
+import { Button } from "../ui";
 import { useApp } from "./context";
 import type { Section } from "./navigation";
 
@@ -55,17 +56,6 @@ export interface Screens {
 }
 
 export { ChatsEmptyPane };
-
-function NoCalls() {
-  const t = useT();
-  return <EmptyState icon="phone" title={t("calls.empty")} />;
-}
-
-/** On a desktop the pane says it, so that the window says it once. */
-const onlyOnPhone = (Empty: ComponentType) =>
-  function EmptyList() {
-    return useLayout().columns === 1 ? <Empty /> : null;
-  };
 
 /**
  * The chats with the first steps of a new account (m-chats-first): "Invite" shows the own code until there is an invite
@@ -141,7 +131,7 @@ export const appScreens: Screens = {
   ),
   sections: {
     chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: ChatDetailsSlot, EmptyPane: NoChatOpen, collapsible: true },
-    calls: { List: onlyOnPhone(NoCalls), EmptyPane: NoCalls },
+    calls: { List: CallLogList, ListActions: NewCallButton, Pane: CallDetailsPane, EmptyPane: CallsEmptyPane },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },
 };
