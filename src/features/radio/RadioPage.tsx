@@ -2,7 +2,8 @@
 // Adapted from the earlier peoples.chat client (origin/main): src/screens/RadioSettings.tsx. Brian allowed taking the radio
 // code from main (2026-12-03). White Noise has no radio. Layout: m-radio and d-radio.
 // The Radio settings: the paired radio with its connection and preset, the warning for another preset, pairing another
-// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately.
+// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately. On Windows and Linux
+// they say that radios pair over USB there (#1045).
 import { useCallback, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
 import type { RadioContactsView, RadioState, RadioView } from "../../backend/backend";
@@ -16,7 +17,7 @@ import { personLines, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
 import { radioPrivacyPageId } from "./RadioPrivacy";
-import { connectionKey, meshRows, presetText } from "./rules";
+import { connectionKey, meshRows, pairsByUsbOnly, presetText } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
 
@@ -39,6 +40,11 @@ export function RadioPage() {
         </p>
       )}
       {scopeId !== null && <Actions state={state} scopeId={scopeId} />}
+      {pairsByUsbOnly(state.pairsBy) && (
+        <p className="settings-hint" data-testid="radio-usb-only">
+          {t("radio.usb-only")}
+        </p>
+      )}
       <p className="settings-hint" data-testid="radio-changes">
         {t("radio.changes")}
       </p>

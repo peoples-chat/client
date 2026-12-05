@@ -25,5 +25,9 @@
 	<false/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>peoples.chat needs microphone access to record voice messages on this Mac.</string>
+	<!-- Not in White Noise: a MeshCore radio over Bluetooth (plugins/radio, #1045), as on the iPhone (gen/apple/project.yml).
+	     Asked for when the user first looks for radios nearby. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>peoples.chat uses Bluetooth to connect to your MeshCore radio, so that short texts can go by radio while the internet is down.</string>
 </dict>
 </plist>

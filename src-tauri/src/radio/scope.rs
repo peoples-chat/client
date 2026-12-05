@@ -65,14 +65,15 @@ impl RadioSlot {
     }
 }
 
-/// Where this device's radios are plugged in, for pairing: the computer's USB serial ports, the radios a phone finds over
-/// Bluetooth (`plugins::radio`), and mock ports in tests. The app manages one.
+/// Where this device's radios are plugged in, for pairing: the computer's USB serial ports, the radios a phone or a Mac
+/// finds over Bluetooth (`plugins::radio`), and mock ports in tests. The app manages one.
 #[derive(Clone, Default)]
 pub struct RadioPortsState(pub Option<Arc<dyn RadioPorts>>);
 
 impl RadioPortsState {
-    /// A computer's own: its USB serial ports. A phone's Bluetooth comes with the app's plugins (`plugins::radio::launch`).
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    /// Windows' and Linux's own: the USB serial ports. A phone's Bluetooth, and a Mac's USB ports with its Bluetooth, come
+    /// with the app's plugins (`plugins::radio::launch`).
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
     pub fn system() -> Self {
         Self(Some(Arc::new(super::SerialPorts)))
     }

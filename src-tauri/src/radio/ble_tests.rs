@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043, #1044). White Noise has no radio.
+// New for this app (#1043, #1044, #1045). White Noise has no radio.
 //! A MeshCore radio over Bluetooth, used as a radio over USB is: two accounts' radio paths pair fake companion radios
 //! (`fake-radio`) through [`BluetoothPorts`], over a fake phone Bluetooth stack. The fake central does what Android's and
 //! iOS's do for the app (plugins/radio): it scans, bonds (the PIN dialog), connects with an MTU, lists the radios it knows
@@ -27,8 +27,8 @@ use zeroize::Zeroizing;
 use super::ble::{BleCentral, BluetoothPorts, BluetoothProblem, LinkEvent, Nearby, WANTED_MTU};
 use super::fake_state::{FakeState, SharedWorld, World, direct};
 use super::{
-    Connection, DOWN_AFTER, PortLink, RadioError, RadioPairingProblem, RadioPath, RadioPorts,
-    RadioRecords, RadioStore, SendPath, format,
+    ComputerPorts, Connection, DOWN_AFTER, MockMesh, MockPorts, Port, PortLink, RadioError,
+    RadioPairingProblem, RadioPath, RadioPorts, RadioRecords, RadioStore, SendPath, format,
 };
 
 const ADA: &str = "aaaa000000000000000000000000000000000000000000000000000000000000";
@@ -75,6 +75,8 @@ struct FakeCentral {
     bluetooth_off: AtomicBool,
     scans: AtomicUsize,
     bonds: AtomicUsize,
+    /// How often the app asked for the radios the system is paired with.
+    bonded_asks: AtomicUsize,
     disconnects: Mutex<Vec<String>>,
     /// Each `keep_links` call, in order.
     kept: Mutex<Vec<bool>>,
@@ -90,6 +92,7 @@ impl FakeCentral {
             bluetooth_off: AtomicBool::new(false),
             scans: AtomicUsize::new(0),
             bonds: AtomicUsize::new(0),
+            bonded_asks: AtomicUsize::new(0),
             disconnects: Mutex::default(),
             kept: Mutex::default(),
         })
@@ -166,6 +169,7 @@ impl BleCentral for FakeCentral {
     }
 
     async fn bonded(&self) -> Result<Vec<Nearby>, RadioError> {
+        self.bonded_asks.fetch_add(1, Ordering::SeqCst);
         self.check_on()?;
         Ok(self
             .devices
@@ -353,7 +357,7 @@ impl Side {
     /// Scans and pairs its radio as the user does on the phone: Nearby radios, then Pair.
     async fn pair(&self) {
         self.path.use_ports(self.ports());
-        let nearby = self.path.radio_ports().await.unwrap();
+        let nearby = self.path.radio_ports(None).await.unwrap();
         let port = nearby
             .iter()
             .find(|port| port.serial_number.as_deref() == Some(self.address))
@@ -483,7 +487,7 @@ async fn a_text_each_way_is_received_and_confirmed(mtu: u16, addresses: [&'stati
     assert_eq!(ada.fake.on_air(), vec![OnAir::Text, OnAir::Ack]);
     for side in [&ada, &bea] {
         assert_eq!(side.connection(), Some(Connection::Connected));
-        assert_eq!(side.path.port_link(), Some(PortLink::Bluetooth));
+        assert_eq!(side.path.port_links(), vec![PortLink::Bluetooth]);
         let radio = side.path.status().radio.unwrap();
         assert_eq!(
             radio.port.as_deref(),
@@ -528,7 +532,7 @@ async fn pairing_scans_bonds_once_and_keeps_the_link_while_paired() {
     ada.path.use_ports(ada.ports());
 
     // Nearby radios, the strongest first, with their names and signal.
-    let nearby = ada.path.radio_ports().await.unwrap();
+    let nearby = ada.path.radio_ports(None).await.unwrap();
     let seen: Vec<(Option<&str>, Option<i16>)> = nearby
         .iter()
         .map(|port| (port.description.as_deref(), port.signal_dbm))
@@ -679,7 +683,7 @@ async fn a_radio_that_never_answers_is_let_go_of() {
     ada.central
         .add("C8:2B:96:0A:11:77", "Not a companion", -50, None);
     ada.path.use_ports(ada.ports());
-    ada.path.radio_ports().await.unwrap();
+    ada.path.radio_ports(None).await.unwrap();
     assert_eq!(
         ada.path.pair_radio("ble:C8:2B:96:0A:11:77").await,
         Err(RadioPairingProblem::NoAnswer)
@@ -695,7 +699,7 @@ async fn bluetooth_refusals_have_their_own_problems() {
 
     // The PIN dialog was cancelled.
     ada.central.refuse_pin.store(true, Ordering::SeqCst);
-    ada.path.radio_ports().await.unwrap();
+    ada.path.radio_ports(None).await.unwrap();
     assert_eq!(
         ada.path.pair_radio("ble:C8:2B:96:0A:11:01").await,
         Err(RadioPairingProblem::NotBonded)
@@ -705,7 +709,7 @@ async fn bluetooth_refusals_have_their_own_problems() {
     // Bluetooth is off.
     ada.central.bluetooth_off.store(true, Ordering::SeqCst);
     assert_eq!(
-        ada.path.radio_ports().await,
+        ada.path.radio_ports(None).await,
         Err(RadioPairingProblem::BluetoothOff)
     );
     // A radio nobody scanned for and the phone isn't paired with is gone.
@@ -715,7 +719,7 @@ async fn bluetooth_refusals_have_their_own_problems() {
         Err(RadioPairingProblem::PortGone)
     );
     let ports = ada.ports();
-    assert_eq!(ports.link(), PortLink::Bluetooth);
+    assert_eq!(ports.links(), vec![PortLink::Bluetooth]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -725,4 +729,89 @@ async fn the_contacts_sync_writes_contacts_over_bluetooth() {
         assert_eq!(side.count(ADD_UPDATE_CONTACT), 1);
         assert_eq!(side.fake.on_air(), Vec::new());
     }
+}
+
+/// A Mac (#1045): its USB ports and its Bluetooth, each listed on its own. A radio over Bluetooth pairs and is used as on a
+/// phone (the Mac's identifiers and MTU are an iPhone's: the same CoreBluetooth code); a radio on USB takes its place; and
+/// a radio paired over USB is looked for again after its link dropped without asking Bluetooth anything, so that a Mac
+/// that pairs over USB is never asked to allow Bluetooth.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mac_pairs_over_bluetooth_and_over_usb() {
+    const USB_PORT: &str = "/dev/cu.usbmodem1101";
+    let world: SharedWorld = Arc::new(Mutex::new(World::default()));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", IPHONE[0], IPHONE_MTU).await;
+    let mesh = MockMesh::new();
+    let cabled = mesh.radio("T1000-E");
+    let usb = MockPorts::new();
+    usb.plug(USB_PORT, &cabled);
+    let both = ComputerPorts::new(Arc::new(usb.clone()), ada.ports());
+    ada.path.use_ports(Arc::new(both));
+    assert_eq!(
+        ada.path.port_links(),
+        vec![PortLink::Usb, PortLink::Bluetooth]
+    );
+    let paths =
+        |ports: Vec<Port>| -> Vec<String> { ports.into_iter().map(|port| port.path).collect() };
+
+    // The USB ports come without a scan, and the scan finds the radios nearby alone.
+    let cables = ada.path.radio_ports(Some(PortLink::Usb)).await.unwrap();
+    assert_eq!(paths(cables), [USB_PORT]);
+    assert_eq!(ada.central.scans.load(Ordering::SeqCst), 0);
+    let nearby = ada
+        .path
+        .radio_ports(Some(PortLink::Bluetooth))
+        .await
+        .unwrap();
+    let radio_port = format!("ble:{}", IPHONE[0]);
+    assert_eq!(nearby[0].description.as_deref(), Some("MeshCore-Ada"));
+    assert_eq!(paths(nearby), std::slice::from_ref(&radio_port));
+    assert_eq!(ada.central.scans.load(Ordering::SeqCst), 1);
+    // Every link at once, as before: both.
+    assert_eq!(
+        paths(ada.path.radio_ports(None).await.unwrap()),
+        [USB_PORT.to_owned(), radio_port.clone()]
+    );
+
+    // Pairing over Bluetooth: the PIN dialog once, the link kept, "Connected by Bluetooth".
+    ada.path.pair_radio(&radio_port).await.unwrap();
+    assert_eq!(ada.connection(), Some(Connection::Connected));
+    assert_eq!(ada.path.radio().unwrap().0.name, "MeshCore-Ada");
+    assert_eq!(
+        ada.path.status().radio.unwrap().port.as_deref(),
+        Some(radio_port.as_str())
+    );
+    assert_eq!(ada.central.bonds.load(Ordering::SeqCst), 1);
+    assert_eq!(ada.central.kept(), vec![true]);
+
+    // The radio on USB takes its place, and the Bluetooth link goes.
+    ada.path.pair_radio(USB_PORT).await.unwrap();
+    assert_eq!(ada.path.radio().unwrap().0.name, "T1000-E");
+    assert_eq!(
+        ada.path.status().radio.unwrap().port.as_deref(),
+        Some(USB_PORT)
+    );
+    until("the Bluetooth link is let go of", || {
+        !ada.central.connected(ada.address)
+    })
+    .await;
+
+    // Its cable is pulled and plugged in again: found among the USB ports, with no word to Bluetooth.
+    let asked = ada.central.bonded_asks.load(Ordering::SeqCst);
+    let scans = ada.central.scans.load(Ordering::SeqCst);
+    usb.unplug(USB_PORT);
+    until("the cable is out", || {
+        ada.connection() != Some(Connection::Connected)
+    })
+    .await;
+    usb.plug(USB_PORT, &cabled);
+    until("the radio is back on USB", || {
+        ada.connection() == Some(Connection::Connected)
+    })
+    .await;
+    assert_eq!(ada.central.bonded_asks.load(Ordering::SeqCst), asked);
+    assert_eq!(ada.central.scans.load(Ordering::SeqCst), scans);
+
+    // Forgetting it lets go of what Bluetooth kept too.
+    ada.path.forget_radio().await.unwrap();
+    assert_eq!(ada.central.kept().last(), Some(&false));
 }

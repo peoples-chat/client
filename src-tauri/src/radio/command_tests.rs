@@ -135,7 +135,22 @@ impl Kit {
     }
 
     async fn ports_listed(&self, scope: U64Text) -> Result<Vec<RadioPortView>, OpenError> {
-        radio_ports(scope, self.app.state(), self.app.state(), self.app.state()).await
+        self.ports_by(scope, None).await
+    }
+
+    async fn ports_by(
+        &self,
+        scope: U64Text,
+        link: Option<RadioLinkView>,
+    ) -> Result<Vec<RadioPortView>, OpenError> {
+        radio_ports(
+            scope,
+            link,
+            self.app.state(),
+            self.app.state(),
+            self.app.state(),
+        )
+        .await
     }
 
     async fn pair(&self, scope: U64Text, port: &str) -> Result<(), OpenError> {
@@ -217,7 +232,7 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
         json!({
             "radio": null,
             "canPair": true,
-            "pairsBy": "usb",
+            "pairsBy": ["usb"],
             "sharing": true,
             "inRangeNotices": false,
             "airtime": {"usedMs": 0, "capMs": 36_000, "left": true, "freesAtMs": null},
@@ -398,6 +413,20 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
             {"path": RADIO_PORT, "description": "Mock radio", "link": "usb", "signalDbm": null},
             {"path": OTHER_PORT, "description": "CP2102 USB to UART", "link": "usb", "signalDbm": null},
         ])
+    );
+    // By link (#1045): the same USB ports, and no Bluetooth on a computer that pairs over USB alone (Windows, Linux).
+    assert_eq!(
+        kit.ports_by(scope, Some(RadioLinkView::Usb))
+            .await
+            .expect("the USB ports")
+            .len(),
+        2
+    );
+    assert!(
+        kit.ports_by(scope, Some(RadioLinkView::Bluetooth))
+            .await
+            .expect("no Bluetooth")
+            .is_empty()
     );
     // A device that isn't a radio doesn't answer, and a port that went can't be paired.
     assert_eq!(

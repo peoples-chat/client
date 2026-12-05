@@ -118,6 +118,9 @@ export const errors = {
   "radio-bluetooth-off": "Bluetooth is off. Turn it on, then look again.",
   "radio-no-permission": "The app may not use nearby devices. Allow it in the phone’s settings, then look again.",
   "radio-not-bonded": "The phone didn’t pair with the radio. Check the PIN and try again.",
+  // On a Mac (#1045)
+  "radio-no-permission-mac": "The app may not use Bluetooth. Allow it in System Settings, under Privacy & Security, then look again.",
+  "radio-not-bonded-mac": "The Mac didn’t pair with the radio. Check the PIN and try again.",
 
   // Calls (Pika's call_control.rs: "Already in a call", "Chat peer not found"; White Noise has no calls)
   "call-busy": "You’re already in a call.",

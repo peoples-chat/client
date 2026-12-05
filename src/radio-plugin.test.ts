@@ -125,10 +125,29 @@ describe("Swift and Rust", () => {
     expect(rust).toContain("tauri::ios_plugin_binding!(init_plugin_radio);");
     expect(rust).toContain("register_ios_plugin(init_plugin_radio)");
     expect(read("plugins/radio/build.rs")).toContain('.ios_path("ios")');
-    // Registered on both phones, and nowhere else: computers pair over USB.
+    // Registered on both phones and on a Mac (#1045), and nowhere else: Windows and Linux pair over USB.
     expect(read("src-tauri/src/lib.rs")).toMatch(
-      /#\[cfg\(mobile\)\]\n\s+let builder = builder\.plugin\(tauri_plugin_radio::init\(\)\);/,
+      /#\[cfg\(any\(mobile, target_os = "macos"\)\)\]\n\s+let builder = builder\.plugin\(tauri_plugin_radio::init\(\)\);/,
     );
+  });
+
+  it("run on a Mac as they are (#1045): the same sources, the same six commands through the bridge", () => {
+    const pkg = read("plugins/radio/Package.swift");
+    expect(pkg).toContain('sources: ["ios/Sources", "macos/Bridge"]');
+    expect(pkg).toContain('.linkedFramework("CoreBluetooth")');
+    expect(read("plugins/radio/build.rs")).toMatch(/with_package\("tauri-plugin-radio-macos", "\."\)/);
+    const bridge = read("plugins/radio/macos/Bridge/RadioBridge.swift");
+    const dispatched = [...bridge.matchAll(/case "(\w+)": try plugin\.(\w+)\(invoke\)/g)];
+    expect(dispatched.map(([, name, method]) => [name, method === name])).toEqual(
+      ["scan", "bonded", "connect", "write", "disconnect", "keepLinks"].map((name) => [name, true]),
+    );
+    expect(bridge).toContain('@_cdecl("peoples_chat_radio_invoke")');
+    expect(read("plugins/radio/src/macos.rs")).toContain("fn peoples_chat_radio_invoke(");
+    // The stand-in for Tauri's iOS API writes channels and refusals as Tauri does.
+    const tauri = read("plugins/radio/macos/Tauri/Tauri.swift");
+    expect(tauri).toContain('let channelPrefix = "__CHANNEL__:"');
+    expect(read("plugins/radio/src/macos.rs")).toContain('const CHANNEL: &str = "__CHANNEL__:1";');
+    expect(tauri).toContain('var payload = ["message": message]');
   });
 
   it("use MeshCore's service and characteristics", () => {
@@ -178,7 +197,10 @@ describe("Swift and Rust", () => {
   });
 
   it("keep the link in the background and restore it, without asking for Bluetooth at launch", () => {
-    expect(swift).toContain("CBCentralManagerOptionRestoreIdentifierKey: RadioPolicy.restoreIdentifier");
+    // On iOS only: a Mac neither ends nor relaunches the app for a radio (#1045).
+    expect(swift).toMatch(
+      /#if os\(iOS\)\n(\s*\/\/.*\n)*\s+options\[CBCentralManagerOptionRestoreIdentifierKey\] = RadioPolicy\.restoreIdentifier\n\s+#endif/,
+    );
     expect(swift).toContain("willRestoreState");
     expect(swift).toContain("CBManager.authorization == .allowedAlways");
     // A kept radio that drops is connected again by the system, with no timeout.

@@ -21,7 +21,7 @@ use crate::{
         scope::{RadioChanges, RadioPortsState},
         view::{
             AirtimeView, ChatReachView, MessageRadio, RadioChange, RadioContactsView,
-            RadioPortView, RadioState, RadioView, TransmissionView,
+            RadioLinkView, RadioPortView, RadioState, RadioView, TransmissionView,
         },
     },
     runtime::AppRuntime,
@@ -50,7 +50,7 @@ pub async fn radio_state(
     Ok(RadioState {
         radio: status.radio.as_ref().map(RadioView::new),
         can_pair: status.can_pair,
-        pairs_by: path.port_link().map(Into::into),
+        pairs_by: path.port_links().into_iter().map(Into::into).collect(),
         sharing: path.store().sharing(),
         in_range_notices: path.store().in_range_notices(),
         airtime: AirtimeView {
@@ -67,17 +67,23 @@ pub async fn radio_state(
     })
 }
 
-/// The USB ports a radio may be plugged into now, sorted by path. Fails with `cantPair` on a device without them.
+/// Where a radio may be now: the USB ports, sorted by path, and the radios a Bluetooth scan finds, the strongest first.
+/// Those of `link` alone, or of every link this device pairs by (`pairsBy`): a Mac lists each on its own (#1045). Fails
+/// with `cantPair` on a device without them.
 #[tauri::command]
 #[specta::specta]
 pub async fn radio_ports(
     scope_id: U64Text,
+    link: Option<RadioLinkView>,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
     ports: State<'_, RadioPortsState>,
 ) -> Result<Vec<RadioPortView>, OpenError> {
     let path = open(scope_id, &runtime, &session, &ports).await?;
-    let listed = path.radio_ports().await.map_err(pairing_error)?;
+    let listed = path
+        .radio_ports(link.map(Into::into))
+        .await
+        .map_err(pairing_error)?;
     Ok(listed.into_iter().map(RadioPortView::from).collect())
 }
 

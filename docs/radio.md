@@ -645,7 +645,8 @@ screens, the refusals); `tests/browser/radio-bluetooth.spec.ts` (the screens at 
 The iOS part of P21: the same as [on Android](#radio-over-bluetooth-on-android-1043), over CoreBluetooth. The Swift side
 (`plugins/radio/ios/`, [its README](../plugins/radio/README.md#ios-1044)) answers the same six commands with the same
 refusal codes, so `BluetoothPorts`, the radio path and every screen are unchanged; the app registers the plugin and
-`BluetoothPorts` on both phones (`cfg(mobile)`), and only computers pair over USB.
+`BluetoothPorts` on both phones (`cfg(mobile)`), and computers pair over USB (a Mac over Bluetooth too since
+[#1045](#radio-over-bluetooth-on-macos-1045)).
 
 | What differs from Android | On an iPhone |
 | --- | --- |
@@ -667,6 +668,47 @@ port); `src/radio-plugin.test.ts` (Swift and Rust agree on commands, UUIDs, code
 notifications; the restore identifier and no permission at launch); `src/ios-project.test.ts` (the Bluetooth purpose and
 the `bluetooth-central` mode); `src/backend/radio.test.ts`, `src/features/radio/radio.test.tsx` and
 `tests/browser/radio-bluetooth.spec.ts` (the screens on the fake's iPhone).
+
+## Radio over Bluetooth on macOS (#1045)
+
+The desktop part of P21. A Mac pairs a radio over Bluetooth as an iPhone does, and over USB as before; Windows and Linux
+stay on USB, and the Radio settings say so.
+
+**The native side** is the iPhone's, unchanged: `plugins/radio/Package.swift` builds `ios/Sources` for macOS, with a small
+stand-in for the bits of Tauri's iOS plugin API it uses (`macos/Tauri`: `Plugin`, `Invoke`, `Channel`, writing the same
+JSON) and a C function Rust calls (`macos/Bridge`). Tauri has no Swift plugins on a Mac, so the plugin's `build.rs` builds
+and links the package there with swift-rs, as Tauri does on iOS. The one difference in the Swift is that a Mac's central
+has no restore identifier (`#if os(iOS)`): macOS neither ends nor relaunches an app for a radio. See the plugin's
+[README](../plugins/radio/README.md#macos-1045).
+
+**How it fits.** A Mac's ports are `ComputerPorts` (`radio/ports.rs`): its USB serial ports and `BluetoothPorts` over the
+plugin. Each path goes to the ports of its link (`PortLink::of`): opening, finding, and looking for the paired radio again
+after a drop (`reachable` now takes the paired port). So a Mac that pairs over USB never asks Bluetooth anything, and
+never sees the system's Bluetooth question. Nothing at launch touches Bluetooth: the central is made at the first scan.
+
+| What | On a Mac | Windows, Linux | Phones |
+| --- | --- | --- | --- |
+| `radioState.pairsBy` | `["usb", "bluetooth"]` | `["usb"]` | `["bluetooth"]` |
+| `radioPorts(link)` | that link's alone: the USB ports at once, the radios nearby after a 5 s scan | `usb` | `bluetooth` |
+| Pair a radio | Nearby first, then USB ports, each loading and failing on its own; the PIN hint under Nearby | USB ports, and "On Windows and Linux, radios pair with a USB cable for now." | Nearby |
+| Radio settings | as before | the same sentence | as before |
+
+- **The permission.** `NSBluetoothAlwaysUsageDescription` in `Info.macos.plist` (the iPhone's words); the Mac App Store
+  build's sandbox needs `com.apple.security.device.bluetooth` (`entitlements.plist`, [release notes](release/README.md)).
+  Refusals read in the Mac's words: "Allow it in System Settings, under Privacy & Security", "The Mac didn’t pair".
+- **Addresses** are the identifiers CoreBluetooth gives each radio, as on an iPhone: `ble:6F1C2A40-…`.
+- **Keeping the link** (`keepLinks`): a kept radio that drops is connected again by the system when it is back, as on an
+  iPhone; there is no background mode or relaunch on a Mac.
+- **The fake back end's computer** is a Mac; `?computer=linux` or `?computer=windows` makes it pair over USB alone.
+
+**Tests** (no Bluetooth: macOS allows it only to an app bundle or a launchd job): `radio::ble_tests::a_mac_pairs_over_bluetooth_and_over_usb`
+(`ComputerPorts` with mock USB ports and the fake Bluetooth stack: each link listed alone, pairing over Bluetooth, a USB
+radio taking its place, its cable pulled and back without a word to Bluetooth, forgetting); `commands::radio::command_tests`
+(`radioPorts` by link); `plugins::radio::the_macs_bridge_answers_with_the_plugins_codes` (the real Swift bridge, with calls
+that need no central: a write refused `notConnected`, a channel let go of); the plugin crate's own `macos` tests (the JSON);
+`src/radio-plugin.test.ts` (the package builds the iOS sources; the bridge dispatches the six commands);
+`src/macos-bundle.test.ts` (the Bluetooth purpose and the entitlement); `src/backend/radio.test.ts`,
+`src/features/radio/radio.test.tsx` and `tests/browser/radio-mac.spec.ts` (the screens on the fake's Mac and Linux).
 
 ## The switches in the settings (#1046)
 

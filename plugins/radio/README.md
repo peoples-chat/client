@@ -1,10 +1,11 @@
 # Radio over Bluetooth
 
-Android (#1043) and iOS (#1044). A MeshCore companion radio over Bluetooth Low Energy: the phone finds it, bonds with it
-(the system shows its PIN dialog), connects, and moves frames both ways. Everything else is Rust's, as for a radio over
-USB: the radio path pairs it, reads it, writes its contacts, sends and receives with it, and opens it again after a drop
-([docs/radio.md](../../docs/radio.md#radio-over-bluetooth-on-android-1043)). White Noise has no radio. Computers have no
-such link here: they pair over USB. So the app registers the plugin on phones only (`src-tauri/src/lib.rs`, `cfg(mobile)`).
+Android (#1043), iOS (#1044) and macOS (#1045). A MeshCore companion radio over Bluetooth Low Energy: the phone or the Mac
+finds it, bonds with it (the system shows its PIN dialog), connects, and moves frames both ways. Everything else is
+Rust's, as for a radio over USB: the radio path pairs it, reads it, writes its contacts, sends and receives with it, and
+opens it again after a drop ([docs/radio.md](../../docs/radio.md#radio-over-bluetooth-on-android-1043)). White Noise has
+no radio. Windows and Linux have no such link here: they pair over USB. So the app registers the plugin on phones and
+Macs only (`src-tauri/src/lib.rs`, `cfg(any(mobile, target_os = "macos"))`).
 
 | Where | What it holds |
 | --- | --- |
@@ -79,9 +80,30 @@ reads it, while the phone is locked. It stays when the app is swiped away, as th
   radio path's next `connect` uses the link that is up. Forgetting the radio (`keepLinks(false)`) cancels all of it. iOS
   relaunches nothing after the user swipes the app away.
 
+## macOS (#1045)
+
+Tauri has a Swift plugin API on iOS only. On a Mac the plugin builds the iOS sources unchanged as its own Swift package,
+and Rust calls them through one C function.
+
+| Where | What it holds |
+| --- | --- |
+| `Package.swift` | The Mac's package: `ios/Sources` and `macos/Bridge`, with `macos/Tauri` as the module `Tauri`; CoreBluetooth |
+| `macos/Tauri/Tauri.swift` | What the iOS sources use of Tauri's iOS API (`Plugin`, `Invoke`, `Channel`), writing the same JSON |
+| `macos/Bridge/RadioBridge.swift` | `peoples_chat_radio_invoke`: a command and its JSON in, one answer out, a channel for a `connect` |
+| `src/macos.rs` | Rust's side of it: the call, its answer or refusal, the link's messages |
+| `build.rs` | Builds and links the package for macOS with swift-rs (Tauri does the same for iOS) |
+
+- **What differs from iOS:** the central has no restore identifier (`#if os(iOS)` in `RadioPlugin.swift`): macOS neither
+  ends nor relaunches an app for a radio, and there is no background mode. A kept radio that drops is still connected
+  again by the system when it is back. Nothing calls `load` on a Mac, so nothing touches Bluetooth before the first scan.
+- **Permission:** `NSBluetoothAlwaysUsageDescription` in `src-tauri/Info.macos.plist`, asked for at the first scan;
+  the App Store build's sandbox has `com.apple.security.device.bluetooth`. A Mac that pairs over USB is never asked.
+- **Addresses, pairing, MTU, `bonded`:** as on iOS. macOS shows its own pairing dialog for the PIN.
+- **A call that ends without an answer** (a link replaced before it was up) is refused `link` as the bridge lets go of it,
+  so Rust's side of every call is freed; a channel is released once nothing can send on it.
+
 ## What is not here
 
-- macOS over CoreBluetooth (the rest of P21): computers pair over USB.
 - "Connect with a USB cable instead" (Android USB host; not possible on iOS).
 - Meshtastic radios, which the app can't use yet.
 - Battery use over hours, the link after Doze, and iOS's relaunch for the radio, which need the phone: see the foreman's

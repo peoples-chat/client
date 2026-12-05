@@ -82,12 +82,12 @@ pub fn run() {
         // Before the setup too: a tap can start the app.
         .plugin(tauri_plugin_notify::init())
         .manage(plugins::notify::LocalNotifications::default());
-    // MeshCore radios over Bluetooth on phones (docs/radio.md): Android (#1043) and iOS (#1044).
-    #[cfg(mobile)]
+    // MeshCore radios over Bluetooth on phones and Macs (docs/radio.md): Android (#1043), iOS (#1044) and macOS (#1045).
+    #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_radio::init());
-    // Where radios are paired: the computer's USB serial ports. A phone's Bluetooth comes in the setup, with the plugin
-    // (`plugins::radio::launch`).
-    #[cfg(desktop)]
+    // Where radios are paired: the computer's USB serial ports on Windows and Linux. A phone's Bluetooth, and a Mac's USB
+    // ports and Bluetooth, come in the setup, with the plugin (`plugins::radio::launch`).
+    #[cfg(all(desktop, not(target_os = "macos")))]
     let builder = builder.manage(radio::scope::RadioPortsState::system());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the areas of the fake share.
-import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
+import type { CommandError, CommandResult, Commands, DesktopSystem, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
 import type { FakeCallState } from "./areas/calls";
 import type { FakeFileDialog } from "./areas/media_write";
@@ -41,6 +41,8 @@ export interface FakeContext {
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The phone it runs on; `null` is a computer. */
   phone: FakePhone | null;
+  /** Which computer, when it is one: a Mac at first. A Mac pairs radios over USB and Bluetooth, the others over USB (#1045). */
+  computer: DesktopSystem;
   /** The app's open panel on a computer; `null` is a plain browser, which has the web view's file field. */
   fileDialog: FakeFileDialog | null;
   /** The chats an account has at first. */

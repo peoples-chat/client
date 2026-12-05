@@ -26,5 +26,9 @@
 	<!-- Not in White Noise: the radio fallback reaches MeshCore radios over USB serial (/dev/cu.usbmodem*). -->
 	<key>com.apple.security.device.serial</key>
 	<true/>
+
+	<!-- Not in White Noise: MeshCore radios over Bluetooth (#1045). Info.macos.plist has NSBluetoothAlwaysUsageDescription. -->
+	<key>com.apple.security.device.bluetooth</key>
+	<true/>
 </dict>
 </plist>

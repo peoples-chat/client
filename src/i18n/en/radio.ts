@@ -107,6 +107,10 @@ export const radio = {
   "signal-strong": "strong signal",
   "signal-fair": "fair signal",
   "signal-weak": "weak signal",
+  // On a Mac (#1045): Nearby over Bluetooth beside the USB ports; Windows and Linux pair over USB alone.
+  "pair-intro-mac": "Turn your radio on and keep it close to the Mac, or plug it in with a USB cable.",
+  "pair-pin-mac": "Your Mac then asks for the radio’s PIN. A radio with a screen shows it.",
+  "usb-only": "On Windows and Linux, radios pair with a USB cable for now. Bluetooth works on phones and Macs.",
   "in-range-setting": "A contact comes within radio range",
   "in-range-hint": "Only while the internet is down",
   "share-address": "Share my radio address",

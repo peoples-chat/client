@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A Mac, as far as the page can tell: the computer's choices, launch at login, notifications and saving. On a phone the
+// A Mac, as far as the page can tell (or the Windows or Linux computer the fake is made as): the computer's choices, launch at login, notifications and saving. On a phone the
 // commands answer `unsupported`, as the Rust side does.
 import type { DesktopError, DesktopPreferences, LaunchAtLoginState, NotificationRoute } from "../../backend";
 import type { FakeArea, FakeContext } from "../context";
@@ -8,7 +8,7 @@ const unsupported = { status: "error" as const, error: { code: "unsupported" } a
 const ok = <Data>(data: Data) => ({ status: "ok" as const, data });
 const downloads = "/Users/you/Downloads";
 
-export const desktop = (({ phone }: FakeContext) => {
+export const desktop = (({ phone, computer: system }: FakeContext) => {
   const computer = phone === null;
   let preferences: DesktopPreferences = {
     closeToTray: false,
@@ -26,7 +26,7 @@ export const desktop = (({ phone }: FakeContext) => {
     return ok(preferences);
   };
   return {
-    desktopSystem: async () => (computer ? ("macos" as const) : null),
+    desktopSystem: async () => (computer ? system : null),
     setDesktopNotificationFocus: async () => {},
     showDesktopNotification: async () => (computer ? ok(null) : unsupported),
     takeOpenedNotification: async () => opened,

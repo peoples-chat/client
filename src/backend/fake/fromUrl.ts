@@ -8,6 +8,7 @@
 //   /?phone                                an iPhone; /?phone=android an Android phone
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
+//   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
 //   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
@@ -15,6 +16,7 @@
 import {
   type CommandError,
   type CommandName,
+  type DesktopSystem,
   errorCodes,
   type FallibleCommandName,
   type NotificationPermission,
@@ -22,6 +24,7 @@ import {
 import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone } from ".";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
+const computers: readonly string[] = ["macos", "windows", "linux"] satisfies DesktopSystem[];
 
 export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
   const params = new URLSearchParams(search);
@@ -34,7 +37,12 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
     ? fakePhone({ ...(params.get("phone") === "android" && android), notificationPermission })
     : null;
   const fileDialog = params.has("dialog") ? fakeFileDialog() : null;
-  const backend = given ?? createFakeBackend({}, { phone, fileDialog, ...(isNew && { seedChats: () => [] }) });
+  // A bare `?computer` (the browser tests' "a computer, not a phone") is the default Mac.
+  const computer = params.get("computer") || "macos";
+  if (!computers.includes(computer)) throw new Error(`There is no computer ${computer}`);
+  const backend =
+    given ??
+    createFakeBackend({}, { phone, fileDialog, computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");

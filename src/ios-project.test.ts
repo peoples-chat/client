@@ -226,7 +226,9 @@ describe("permissions", () => {
     expect(info.NSBluetoothAlwaysUsageDescription).toContain("MeshCore radio");
     // `bluetooth-central` alone: the radio's link and the relaunch for it (state restoration). No other background mode.
     expect(info.UIBackgroundModes).toEqual(["bluetooth-central"]);
-    expect(read("plugins/radio/ios/Sources/RadioPlugin.swift")).toContain("CBCentralManagerOptionRestoreIdentifierKey");
+    expect(read("plugins/radio/ios/Sources/RadioPlugin.swift")).toContain(
+      "options[CBCentralManagerOptionRestoreIdentifierKey] = RadioPolicy.restoreIdentifier",
+    );
   });
 
   it("names the profile photo among what the camera is for (#1012)", () => {

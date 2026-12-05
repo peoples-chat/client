@@ -1,7 +1,7 @@
 [package]
 name = "tauri-plugin-radio"
 version = "0.1.0"
-description = "MeshCore radios over Bluetooth Low Energy on Android and iOS for peoples.chat: scan, bond, connect, frames both ways, and what keeps the link in the background"
+description = "MeshCore radios over Bluetooth Low Energy on Android, iOS and macOS for peoples.chat: scan, bond, connect, frames both ways, and what keeps the link in the background"
 license = "AGPL-3.0-only"
 edition = "2024"
 publish = false
@@ -9,8 +9,13 @@ links = "tauri-plugin-radio"
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
+# Builds and links the Swift package on a Mac (Package.swift, #1045): Tauri does it for iOS only. The version Tauri links for
+# iOS already; `build` brings serde_json, which the lockfile has.
+swift-rs = { version = "1", features = ["build"] }
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# The Mac's calls carry their arguments and answers as JSON, as Tauri's mobile plugins do (src/macos.rs). In the lockfile.
+serde_json = "1"
 tauri = { version = "2", features = [] }
 thiserror = "2"

@@ -83,7 +83,7 @@ describe("the Radio row in Settings", () => {
         ok({
           radio: null,
           canPair: false,
-          pairsBy: null,
+          pairsBy: [],
           sharing: true,
           inRangeNotices: false,
           airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
@@ -180,7 +180,8 @@ describe("Pair a radio", () => {
     await openRadio();
     fireEvent.click(screen.getByTestId("radio-pair"));
     await screen.findByTestId("radio-pair-page");
-    const ports = await screen.findAllByTestId("radio-port");
+    const usb = await screen.findByTestId("radio-ports-usb");
+    const ports = await within(usb).findAllByTestId("radio-port");
     expect(ports.map((row) => row.textContent)).toEqual([
       `T1000-E${FAKE_RADIO_PORT}Pair`,
       `CP2102 USB to UART${FAKE_OTHER_PORT}Pair`,
@@ -199,7 +200,7 @@ describe("Pair a radio", () => {
   });
 
   it("says when nothing is plugged in", async () => {
-    const backend = createFakeBackend();
+    const backend = createFakeBackend({}, { computer: "linux" });
     backend.radio.unplug(FAKE_RADIO_PORT);
     backend.radio.unplug(FAKE_OTHER_PORT);
     await openRadio(backend);
@@ -219,6 +220,87 @@ describe("Pair a radio", () => {
         `The radio you choose takes the place of ${fakeRadio.name}.`,
       ),
     );
+  });
+});
+
+// A Mac (#1045): Nearby over Bluetooth beside the USB ports. Windows and Linux: USB alone, and the settings say so.
+describe("on a computer", () => {
+  const nearby = async () => within(await screen.findByTestId("radio-ports-bluetooth")).findAllByTestId("radio-port");
+
+  it("on a Mac lists Nearby radios first, then the USB ports, with the Mac's words", async () => {
+    await openRadio(createFakeBackend({}, { computer: "macos" }));
+    expect(screen.queryByTestId("radio-usb-only")).toBeNull();
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    const page = await screen.findByTestId("radio-pair-page");
+    expect((await nearby()).map((row) => row.textContent)).toEqual([
+      `${fakeRadio.name}MeshCore, Bluetooth, strong signalPair`,
+      `${fakeFarRadio.name}MeshCore, Bluetooth, fair signalPair`,
+    ]);
+    const usb = await within(screen.getByTestId("radio-ports-usb")).findAllByTestId("radio-port");
+    expect(usb.map((row) => row.textContent)).toEqual([`T1000-E${FAKE_RADIO_PORT}Pair`, `CP2102 USB to UART${FAKE_OTHER_PORT}Pair`]);
+    const sections = [...page.querySelectorAll("section")].map((section) => section.dataset.testid);
+    expect(sections).toEqual(["radio-ports-bluetooth", "radio-ports-usb"]);
+    expect(page.textContent).toContain("Turn your radio on and keep it close to the Mac, or plug it in with a USB cable.");
+    expect(text("radio-pair-pin")).toBe("Your Mac then asks for the radio’s PIN. A radio with a screen shows it.");
+    expect(screen.queryByTestId("radio-usb-only")).toBeNull();
+  });
+
+  it("on a Mac pairs over Bluetooth, and over USB still", async () => {
+    const backend = await openRadio(createFakeBackend({}, { computer: "macos" }));
+    await pair(fakeRadio.name);
+    await screen.findByTestId("radio-settings");
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by Bluetooth"));
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    await waitFor(() => expect(text("radio-connection")).toBe("Looking for it. Check that it’s on and close by."));
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by Bluetooth"));
+    await pair(FAKE_RADIO_PORT);
+    await screen.findByTestId("radio-settings");
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by USB"));
+  });
+
+  it("on a Mac lists the USB ports while Bluetooth is off, and says it in the Mac's words", async () => {
+    const backend = createFakeBackend({}, { computer: "macos" });
+    const listed = backend.commands.radioPorts;
+    backend.commands.radioPorts = async (scopeId, link) =>
+      link === "bluetooth" ? { status: "error", error: { code: "RadioPairing", problem: "bluetoothOff" } } : listed(scopeId, link);
+    await openRadio(backend);
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    const usb = await screen.findByTestId("radio-ports-usb");
+    expect(await within(usb).findAllByTestId("radio-port")).toHaveLength(2);
+    await waitFor(() => expect(text("radio-pair-error")).toBe("Bluetooth is off. Turn it on, then look again."));
+    expect(within(screen.getByTestId("radio-ports-bluetooth")).getByTestId("radio-no-ports").textContent).toContain(
+      "No radio nearby",
+    );
+    expect(screen.queryByTestId("radio-pair-pin")).toBeNull();
+    cleanup();
+
+    for (const [problem, said] of [
+      ["noPermission", "The app may not use Bluetooth. Allow it in System Settings, under Privacy & Security, then look again."],
+      ["notBonded", "The Mac didn’t pair with the radio. Check the PIN and try again."],
+    ] as const) {
+      const refusing = createFakeBackend(
+        { pairRadio: async () => ({ status: "error", error: { code: "RadioPairing", problem } }) },
+        { computer: "macos" },
+      );
+      await openRadio(refusing);
+      await pair(fakeRadio.name);
+      await waitFor(() => expect(text("radio-pair-error")).toBe(said));
+      cleanup();
+    }
+  });
+
+  it.each(["windows", "linux"] as const)("on %s pairs over USB alone, and the settings say so", async (computer) => {
+    await openRadio(createFakeBackend({}, { computer }));
+    const said = "On Windows and Linux, radios pair with a USB cable for now. Bluetooth works on phones and Macs.";
+    expect(text("radio-usb-only")).toBe(said);
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    const page = await screen.findByTestId("radio-pair-page");
+    expect(await screen.findAllByTestId("radio-port")).toHaveLength(2);
+    expect(screen.queryByTestId("radio-ports-bluetooth")).toBeNull();
+    expect(page.textContent).not.toContain("Nearby");
+    expect(page.textContent).toContain(t("radio.pair-intro"));
+    expect(text("radio-usb-only")).toBe(said);
   });
 });
 

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for this app (#1043). White Noise has no radio. The service and its two characteristics, and one frame per
 // characteristic value, are meshcore-rs 0.2.0's (`src/meshcore/ble.rs`), which follows MeshCore's companion firmware.
-//! MeshCore companion radios over Bluetooth Low Energy, on phones.
+//! MeshCore companion radios over Bluetooth Low Energy, on phones and Macs (#1045, beside USB: `ComputerPorts`).
 //!
-//! The phone's own Bluetooth stack (`plugins/radio`) only scans, bonds, connects and moves bytes: [`BleCentral`]. Everything
+//! The phone's own Bluetooth stack (`plugins/radio`; a Mac runs the iPhone's) only scans, bonds, connects and moves bytes: [`BleCentral`]. Everything
 //! else stays here, as for a radio over USB: [`BluetoothPorts`] lists the radios a scan finds as ports, and opens one as a
 //! [`MeshCoreRadio`] over the link (`MeshCoreRadio::over_link`), watched for a silent drop (`watch_link`). Pairing,
 //! opening the paired radio again and forgetting it are the radio path's, as over USB (pairing.rs).
@@ -212,8 +212,8 @@ impl RadioPorts for BluetoothPorts {
         Ok(Arc::new(radio))
     }
 
-    fn link(&self) -> PortLink {
-        PortLink::Bluetooth
+    fn links(&self) -> Vec<PortLink> {
+        vec![PortLink::Bluetooth]
     }
 
     /// One the last scan found, or one the phone is paired with: no second scan.
@@ -222,7 +222,7 @@ impl RadioPorts for BluetoothPorts {
             return Ok(Some(port));
         }
         Ok(self
-            .reachable()
+            .reachable(path)
             .await?
             .into_iter()
             .find(|port| port.path == path))
@@ -230,7 +230,7 @@ impl RadioPorts for BluetoothPorts {
 
     /// The radios the phone is paired with. A scan every few seconds would drain the battery, and Android refuses more
     /// than five scans in 30 seconds; connecting to a known address needs none.
-    async fn reachable(&self) -> Result<Vec<Port>, RadioError> {
+    async fn reachable(&self, _paired: &str) -> Result<Vec<Port>, RadioError> {
         Ok(self.central.bonded().await?.into_iter().map(port).collect())
     }
 

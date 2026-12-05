@@ -172,6 +172,7 @@ while there is no `src-tauri/entitlements.plist`.
 | `com.apple.security.device.audio-input` | Voice messages (`NSMicrophoneUsageDescription` is in `Info.macos.plist`) |
 | `com.apple.security.files.user-selected.read-write`, `files.downloads.read-write`, `files.bookmarks.app-scope` | Sending and saving attachments, importing the profile key from a file |
 | `com.apple.security.device.serial` | Not in White Noise: MeshCore radios over USB serial (`/dev/cu.usbmodem*`) |
+| `com.apple.security.device.bluetooth` | Not in White Noise: MeshCore radios over Bluetooth (#1045; `NSBluetoothAlwaysUsageDescription` is in `Info.macos.plist`) |
 
 Left out on purpose: the camera (a computer never scans; it shows the code and the phone scans it), location (sharing a
 location only opens a maps app), push (`aps-environment`; push is not built yet) and keychain access groups (the app uses

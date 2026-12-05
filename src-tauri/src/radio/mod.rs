@@ -65,7 +65,7 @@ pub use self::path::{
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
-pub use self::ports::{Port, PortLink, RadioPorts};
+pub use self::ports::{ComputerPorts, Port, PortLink, RadioPorts};
 pub use self::reach::{DOWN_AFTER, RadioIssue, Reach, Reachability, Route, radio_reach, route};
 pub use self::record::{
     MeshAddress, RADIO_COMPONENT_ID, RADIO_RECORD_VERSION, RadioRecord, RecordedRadio,

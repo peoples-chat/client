@@ -3,14 +3,15 @@
 // White Noise has no radio.
 // A computer with two USB devices: a MeshCore radio on the EU/UK (Narrow) preset, and a serial adapter that is not a
 // radio. Pairing the radio's port pairs it. A phone, Android (#1043) or iPhone (#1044), finds two MeshCore radios over
-// Bluetooth instead, the nearer one the fake's own ("Radio over Bluetooth"). Tests can unplug the radio (on a phone: it
-// goes out of range), plug in one on another
+// Bluetooth instead, the nearer one the fake's own ("Radio over Bluetooth"); a Mac (#1045) has both, Windows and Linux
+// the USB devices alone. Tests can unplug the radio (on a phone: it goes out of range), plug in one on another
 // preset, and have contacts heard. While the internet is up every chat goes by it; without it (`setInternet`, or a browser
 // gone offline) a direct chat whose contact has a radio is reachable by radio, a short text sent there travels by radio
 // and is confirmed, and every send waits for a relay (#1032).
 import type {
   ChannelId,
   ChatReachView,
+  DesktopSystem,
   MessageRadio,
   RadioChange,
   RadioContactsView,
@@ -115,21 +116,24 @@ export function createFakeRadio(
   phone: FakePhone | null,
   conversations: FakeConversationState,
   emit: FakeContext["emit"] = () => {},
+  computer: DesktopSystem = "macos",
 ) {
-  // A computer pairs over USB, a phone over Bluetooth: Android (#1043) and iPhone (#1044).
-  const link: RadioLinkView | null = phone === null ? "usb" : "bluetooth";
-  const pairs = link !== null;
-  const ports = new Map<string, Plugged>(
-    link === "bluetooth"
-      ? [
-          [FAKE_BLUETOOTH_PORT, { description: fakeRadio.name, radio: fakeRadio, signalDbm: -58 }],
-          [FAKE_FAR_BLUETOOTH_PORT, { description: fakeFarRadio.name, radio: fakeFarRadio, signalDbm: -84 }],
-        ]
-      : [
-          [FAKE_RADIO_PORT, { description: "T1000-E", radio: fakeRadio }],
-          [FAKE_OTHER_PORT, { description: "CP2102 USB to UART", radio: null }],
-        ],
-  );
+  // A phone pairs over Bluetooth: Android (#1043) and iPhone (#1044). A Mac over USB and Bluetooth (#1045); Windows and
+  // Linux over USB alone.
+  const links: RadioLinkView[] = phone !== null ? ["bluetooth"] : computer === "macos" ? ["usb", "bluetooth"] : ["usb"];
+  const pairs = links.length > 0;
+  const nearby: [string, Plugged][] = [
+    [FAKE_BLUETOOTH_PORT, { description: fakeRadio.name, radio: fakeRadio, signalDbm: -58 }],
+    [FAKE_FAR_BLUETOOTH_PORT, { description: fakeFarRadio.name, radio: fakeFarRadio, signalDbm: -84 }],
+  ];
+  const cabled: [string, Plugged][] = [
+    [FAKE_RADIO_PORT, { description: "T1000-E", radio: fakeRadio }],
+    [FAKE_OTHER_PORT, { description: "CP2102 USB to UART", radio: null }],
+  ];
+  const ports = new Map<string, Plugged>([
+    ...(links.includes("usb") ? cabled : []),
+    ...(links.includes("bluetooth") ? nearby : []),
+  ]);
   let paired: { port: string; radio: FakeRadio; connected: boolean } | null = null;
   const heard = new Map<string, number>([
     [onMeshCore[1] ?? "", Date.now() - 5 * 60_000],
@@ -241,7 +245,7 @@ export function createFakeRadio(
       // The fake doesn't look up the direct chat.
       emit("radioContactInRange", { accountIdHex: account, contactIdHex: contact, groupIdHex: null });
     },
-    pairNow(path = link === "bluetooth" ? FAKE_BLUETOOTH_PORT : FAKE_RADIO_PORT) {
+    pairNow(path = links.includes("usb") ? FAKE_RADIO_PORT : FAKE_BLUETOOTH_PORT) {
       const radio = ports.get(path)?.radio;
       if (!radio) throw new Error(`no radio at ${path}`);
       paired = { port: path, radio, connected: true };
@@ -305,15 +309,22 @@ export function createFakeRadio(
     state: (accountIdHex: string): RadioState => ({
       radio: view(),
       canPair: pairs,
-      pairsBy: link,
+      pairsBy: links,
       ...switchesOf(accountIdHex),
       airtime: { usedMs: 0, capMs: HOURLY_AIRTIME_MS, left: true, freesAtMs: null },
       transmissions: [],
     }),
-    // USB ports by path; Bluetooth radios the strongest first, as `BluetoothPorts::list`.
-    ports: (): RadioPortView[] =>
+    // USB ports by path, then Bluetooth radios the strongest first, as `ComputerPorts::list` and `BluetoothPorts::list`;
+    // those of `link` alone when it is given (a Mac lists each on its own, #1045).
+    ports: (only: RadioLinkView | null = null): RadioPortView[] =>
       [...ports.entries()]
-        .sort(([a, one], [b, other]) => (other.signalDbm ?? 0) - (one.signalDbm ?? 0) || a.localeCompare(b))
+        .filter(([path]) => links.includes(linkOf(path)) && (only === null || linkOf(path) === only))
+        .sort(
+          ([a, one], [b, other]) =>
+            Number(linkOf(a) === "bluetooth") - Number(linkOf(b) === "bluetooth") ||
+            (other.signalDbm ?? 0) - (one.signalDbm ?? 0) ||
+            a.localeCompare(b),
+        )
         .map(([path, { description, signalDbm }]) => ({
           path,
           description,
@@ -399,8 +410,8 @@ export const radio = ((context: FakeContext) => {
         return ok(null);
       });
     },
-    async radioPorts(scopeId: string) {
-      return inScope<RadioPortView[]>(scopeId, true, () => (fake.canPair() ? ok(fake.ports()) : cantPair()));
+    async radioPorts(scopeId: string, link: RadioLinkView | null) {
+      return inScope<RadioPortView[]>(scopeId, true, () => (fake.canPair() ? ok(fake.ports(link)) : cantPair()));
     },
     async pairRadio(scopeId: string, path: string) {
       return inScope<null>(scopeId, true, () => (fake.canPair() ? fake.pair(path) : cantPair()));
