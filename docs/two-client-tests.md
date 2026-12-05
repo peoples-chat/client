@@ -12,7 +12,7 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 | `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
 | `src-tauri/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
 | `src-tauri/tests/call_media.rs` | A voice call that connects by itself, on the fake media engine ([calls.md](calls.md#media-996)) |
-| `src-tauri/tests/call_media_webrtc.rs` | The same on Google's libwebrtc, feature `calls-media`, `npm run test:calls-media` ([calls.md](calls.md#media-996)) |
+| `src-tauri/tests/call_media_webrtc.rs` | The same on Google's libwebrtc (feature `calls-media`, on by default), audio both ways; `npm run test:calls-media` runs only the call tests ([calls.md](calls.md#media-996)) |
 
 `TestRelay::set_offline(true)` cuts every relay connection and refuses new ones, as when the internet is gone; the relay
 keeps what it stored. Its information document stays readable: refused, MDK held the group's input for over a minute

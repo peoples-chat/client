@@ -13,13 +13,12 @@ const scope = window as unknown as {
   __TAURI_EVENT_PLUGIN_INTERNALS__?: { unregisterListener(event: string, eventId: number): void };
 };
 const internals = scope.__TAURI_INTERNALS__;
+/** The hub itself: on iOS this page comes through Tauri's development proxy, which holds back the event stream. */
+const hub = (window as unknown as { __e2eHub?: string }).__e2eHub ?? "";
 
 function post(message: ToClient) {
-  void fetch("/__e2e/from-host", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(message),
-  });
+  // A plain text body: from another origin a JSON one would need a preflight, and the answer is not read.
+  void fetch(`${hub}/__e2e/from-host`, { method: "POST", mode: "no-cors", body: JSON.stringify(message) });
 }
 
 async function handle(message: ToHost) {
@@ -43,7 +42,7 @@ async function handle(message: ToHost) {
   }
 }
 
-const stream = new EventSource("/__e2e/to-host");
+const stream = new EventSource(`${hub}/__e2e/to-host`);
 stream.addEventListener("message", (event) => void handle(JSON.parse(event.data) as ToHost));
 // The hub went away or let another page in: start again, as a new page.
 stream.addEventListener("error", () => {

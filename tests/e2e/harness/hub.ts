@@ -19,7 +19,12 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json",
 };
-const HOST_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>e2e host</title>
+/**
+ * The host page names the hub: on iOS, Tauri's development proxy serves the page and would hold back the event stream
+ * until it ends, so the page talks to the hub itself.
+ */
+const hostPage = (hub: string) => `<!doctype html><html><head><meta charset="utf-8"><title>e2e host</title>
+<script>window.__e2eHub = ${JSON.stringify(hub.replace(/\/$/, ""))};</script>
 <script type="module" src="/__e2e/host.ts"></script></head><body></body></html>`;
 /** Before the front end's own module, which therefore runs after it. */
 const CLIENT_SCRIPT = `<script type="module" src="/__e2e/client.ts"></script>`;
@@ -86,12 +91,14 @@ export class Hub {
       this.toClients(JSON.parse(await body(request)) as ToClient);
       response.writeHead(204).end();
     } else if (path === "/__e2e/to-host") {
+      // The host page on iOS is not of the hub's origin (see hostPage).
+      response.setHeader("access-control-allow-origin", "*");
       this.openHost(response);
     } else if (path === "/__e2e/to-client") {
       this.clients.add(stream(response));
       response.on("close", () => this.clients.delete(response));
     } else if (path === "/__e2e/host.html") {
-      response.writeHead(200, { "content-type": TYPES[".html"] }).end(HOST_PAGE);
+      response.writeHead(200, { "content-type": TYPES[".html"] }).end(hostPage(this.url));
     } else if (path.startsWith("/__e2e/") && path.endsWith(".ts")) {
       const source = await readFile(join(BRIDGE, path.slice("/__e2e/".length).replace(/[^\w.-]/g, "")), "utf8");
       response.writeHead(200, { "content-type": TYPES[".js"] }).end(stripTypeScriptTypes(source));

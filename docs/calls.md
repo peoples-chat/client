@@ -3,7 +3,8 @@
 Status: **spike done on macOS and the iOS simulator; Android built, not run; Windows and Linux not built.** The spike
 is the crate in `calls-spike/`. **Signalling (#993) is in the app**: `src-tauri/src/calls/`, specified under
 [Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
-behind the cargo feature `calls-media`, off by default: see [Media](#media-996).
+with the cargo feature `calls-media`, **on in every build since #1048**: see [Media](#media-996), and
+[How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048).
 
 ## Decision (Brian, 2026-12-03)
 
@@ -79,17 +80,77 @@ Mac). `src/calls-spike.test.ts`, which is in verify, checks the build script.
 
 ### How a build gets the engine
 
-webrtc-sys's build script (`webrtc-sys` 0.3.55 `build.rs`) links LiveKit's prebuilt libwebrtc for the target:
-- If `LK_CUSTOM_WEBRTC` is set, it uses that folder.
-- Otherwise it downloads
-  `https://github.com/livekit/rust-sdks/releases/download/webrtc-a545de4/webrtc-<triple>.zip` during the build. That
-  is what CI does.
-- `scripts/calls-spike.ts` sets `LK_CUSTOM_WEBRTC` from `PC_WEBRTC_PREBUILT` when that is set: the folder that holds
-  `webrtc-a545de4/<triple>-release/` (the factory's Mac has them unpacked). The path is read from the environment and
-  is in no committed file.
+webrtc-sys's build script (`webrtc-sys` 0.3.55 `build.rs`) links LiveKit's prebuilt libwebrtc for the target from the
+folder `LK_CUSTOM_WEBRTC` names; without it, it would download the engine itself. Since #1048 every build sets it, to
+a copy of the engine with BoringSSL's symbols renamed (next section):
+- `scripts/webrtc-engine.ts` finds the engine for the target: a hand-set `LK_CUSTOM_WEBRTC`; or
+  `<root>/webrtc-a545de4/<triple>/`, with `<root>` the folder `PC_WEBRTC_PREBUILT` names, or else a cache of the user's
+  (`~/Library/Caches/peoples-chat/webrtc` on a Mac, `$XDG_CACHE_HOME/peoples-chat/webrtc` or
+  `~/.cache/peoples-chat/webrtc` on Linux, `%LOCALAPPDATA%\peoples-chat\webrtc` on Windows). If the engine is not
+  there, it downloads it from where webrtc-sys would:
+  `https://github.com/livekit/rust-sdks/releases/download/webrtc-a545de4/webrtc-<triple>.zip`. That is what CI does.
+- It writes the renamed copy next to the engine, as `<triple>.pc-bssl-<version>/`, once; later builds use it as it is.
+- `scripts/with-tools.ts`, which every npm script and Tauri's `build.runner` (`scripts/cargo.sh`) go through, does this
+  for the target cargo is given (`--target`, else `CARGO_BUILD_TARGET`, else this machine) and sets `LK_CUSTOM_WEBRTC`
+  to the copy and `PC_WEBRTC_TARGET` to the target. Tauri's iOS and Android builds call the runner again with their
+  `--target`, which then prepares that target's engine.
+- `src-tauri/build.rs` stops a build whose `LK_CUSTOM_WEBRTC` is not a renamed copy for its target (a plain `cargo
+  build` outside the npm scripts), with the command that prepares one: `node scripts/webrtc-engine.ts <target>`.
 
-`<triple>` is webrtc-sys-build's `{mac|ios-device|ios-simulator|android|win|linux}-{arm64|x64}-release`; the script's
-`webrtcTriple` maps Rust targets to it.
+`<triple>` is webrtc-sys-build's `{mac|ios-device|ios-simulator|android|win|linux}-{arm64|x64}-release`;
+`webrtcTriple` in `scripts/webrtc-engine.ts` maps Rust targets to it. Paths are read from the environment and are in no
+committed file.
+
+### How the build separates BoringSSL from OpenSSL (#1048)
+
+The prebuilt `libwebrtc.a` contains BoringSSL, Google's OpenSSL fork, which libwebrtc uses for DTLS and SRTP. MDK's
+database brings OpenSSL itself: `storage-sqlite` → `rusqlite` feature `bundled-sqlcipher-vendored-openssl` →
+`openssl-sys`/`openssl-src`. Both define the same C names (2237 of them: `BIO_new`, `EVP_MD_CTX_get0_md`,
+`EC_KEY_new_by_curve_name`, …). Linked as they come, the linker keeps one of each, SQLCipher calls BoringSSL's
+functions with OpenSSL's structures, and the app aborts (SIGABRT) as an account's database opens. That is what #996
+found.
+
+The build renames BoringSSL's symbols inside a copy of the engine (option b of open question 4, the foreman's decision
+of 2026-12-05):
+
+1. **Which objects are BoringSSL's.** The archive keeps only file names, but the engine's `webrtc.ninja` has GN's link
+   line with every object's path. An object whose file name that line gives only under `third_party/boringssl/` is
+   BoringSSL's (431 on macOS). Nine file names are BoringSSL's and another library's too (`convert.o` is also libyuv's,
+   whose functions webrtc-sys's bridge calls; `mem.o` also ffmpeg's and dav1d's); such an object is BoringSSL's when it
+   defines a name of BoringSSL's headers (`include/third_party/boringssl/src/include/openssl/*.h`, shipped with the
+   engine) or shares a symbol with the objects above.
+2. **Which symbols.** Every external C symbol those objects define, from `llvm-nm --extern-only` over the archive:
+   the API, the assembly routines (`sha256_block_data_order`, `OPENSSL_armcap_P`) and the internal ones; 3138 on
+   macOS. C++ symbols (`bssl::`) are left alone: OpenSSL has none.
+3. **The rename.** `llvm-objcopy --redefine-syms` over the whole archive, so definitions and every use inside libwebrtc
+   change together: `SSL_new` becomes `PC_BSSL_SSL_new` (`_SSL_new` → `_PC_BSSL_SSL_new` on Apple platforms). The
+   list is kept in the copy as `redefine-syms.txt`, and `pc-bssl-renamed.json` records the source and target.
+   `llvm-nm` and `llvm-objcopy` are those of the pinned toolchain (`llvm-tools-preview` in `rust-toolchain.toml`), so
+   no build needs another LLVM. On the Mac it takes about a second.
+
+4. **iOS: the Objective-C categories.** libwebrtc's Objective-C categories (`NSString+StdString`,
+   `RTCAudioSession+Configuration`, 12 objects) define no symbol anything refers to, so a linker loads them only with
+   `-ObjC`; without them the factory stops at `+[NSString stringForStdString:]: unrecognized selector` (seen in the
+   simulator). On macOS the app's `build.rs` passes `-ObjC`. On iOS that cannot work: Xcode does the last link, of the
+   Rust library, and `-ObjC` there (as in rustc's own links for iOS) also loads every Tauri plugin's copy of Tauri's
+   Swift code, which fails on 246 duplicate symbols. So for iOS targets the step moves the category objects out of the
+   archive and joins them (`ld -r`) with a small object that defines `PC_WEBRTC_OBJC_CATEGORIES`, and
+   `src-tauri/src/calls/webrtc.rs` refers to that symbol: the linker loads the categories with it, in rustc's links and
+   in Xcode's alike. The category objects are found by their local `_OBJC_$_CATEGORY_` symbols.
+
+Nothing outside libwebrtc may call BoringSSL by name: webrtc-sys's bridge calls libwebrtc's C++ API and libyuv, not
+BoringSSL. A call of a renamed name from outside would no longer link. The copy's folder name carries the recipe's
+version (`RENAME_VERSION`), so a change to it makes a new copy; a new engine (another `WEBRTC_TAG`) is a new folder too.
+
+Tests:
+- `src-tauri/tests/ssl_symbols.rs` (in `npm run verify`): the renamed `libwebrtc.a` the build linked and the
+  `libcrypto.a`/`libssl.a` openssl-src built define no external symbol in common; and in the app binary every name of
+  OpenSSL's API (`SSL_`, `EVP_`, `BIO_`, `ERR_`, `CRYPTO_`, …) comes from one library only, never from BoringSSL
+  unrenamed, with both libraries present. On the unrenamed engine both fail (#1048's report).
+- `src/webrtc-engine.test.ts`: which engine and folder a build gets per target, how objects and symbols are chosen
+  (libyuv's `convert.o` kept), and a real rename of a small archive built from three C files.
+- `src-tauri/tests/call_media_webrtc.rs`, `a_voice_call_between_two_installations_carries_audio`: two installations,
+  each with its database, call each other over a relay with the engine linked: audio both ways.
 
 ## Chosen crate: LiveKit's `libwebrtc` over `webrtc-sys`
 
@@ -349,6 +410,11 @@ call list. Translated from the spike (`calls-spike/src/engine.rs`); Pika and Whi
   configuration" and its command are not built. Tests use no STUN: host candidates are enough on one machine.
 - **Audio:** the platform's audio device module, microphone and loudspeaker, with libwebrtc's echo cancellation, noise
   suppression and gain control (Apple's voice-processing unit on iOS). Audio only: video is #998.
+- **One factory per call.** The process has one engine (`media::default_engine`), and each call gets a libwebrtc peer
+  connection factory of its own, which goes with the call. A factory that had carried a call did not play out the next
+  one: the second call's receive streams got RTP but were never pulled from, and it heard nothing (#1048, found by
+  `a_second_call_on_the_same_engine_carries_audio_as_the_first`). The exact cause inside WebRTC's audio state was not
+  found; LiveKit's synthetic audio device restarts its playout as it should.
 - **Mute** (`setCallMuted(scopeId, callId, muted)`): the microphone track is disabled, so the other side hears silence;
   the connection stays. A call muted while it still rings starts muted. `Call` `notFound` for a call that is over.
 
@@ -372,10 +438,13 @@ Noise nor the design has call sounds.
 
 ### The feature `calls-media`
 
-The engine is linked only with the cargo feature `calls-media` (`src-tauri/Cargo.toml`), off by default until Brian
-answers open questions 2 and 4. A build without it uses `NoEngine`: a call can ring and be taken, and then fails at once
-("Call failed"). With it, `src-tauri/build.rs` adds `-ObjC` on Apple platforms (see above); and today the app aborts as
-it opens an account (below).
+The engine is linked with the cargo feature `calls-media` (`src-tauri/Cargo.toml`), on by default since #1048, so every
+build of the app has real call media. With it, `src-tauri/build.rs` adds `-ObjC` on Apple platforms (see above) and
+checks that the engine is the renamed copy. **Android** links the engine but does not start it yet: libwebrtc needs
+`initialize_android_context` and `libwebrtc.jar` in the Android project before its first factory (above), which nothing
+does yet, and no worker can run Android; so `media::default_engine` is `NoEngine` there, and a call fails as it
+connects rather than the app as an account opens. A build with `--no-default-features` uses `NoEngine`: a call can ring and
+be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves preparing an engine.
 
 ### Tests
 
@@ -386,25 +455,24 @@ it opens an account (below).
   connects by itself with one offer and one answer, Mute reaches the other side as silence and back, hang-up closes both
   connections; a call muted while ringing starts muted; a forged certificate fails the call; no microphone, or a lost
   connection, fails it.
-- `src-tauri/tests/call_media_webrtc.rs`, on Google's libwebrtc with a tone instead of the microphone. Run with
-  `npm run test:calls-media`, which builds the back end with the feature and finds the engine as the spike's script
-  does (`PC_WEBRTC_PREBUILT` or the download). Not in `npm run verify`, for the engine's download (open question 2).
+- `src-tauri/tests/call_media_webrtc.rs`, on Google's libwebrtc with a tone instead of the microphone, in
+  `npm run verify` since #1048; `npm run test:calls-media` runs only the call tests.
   - Two of the app's peer connections set up by `media::connect`, the signals passed between two call lists: one offer
     and one answer, the certificate checked on both sides, audio both ways at about -13 dBFS (the tone is -10), Mute
     makes it silence and back, a closed connection is seen as lost on the other side. **Passes.**
   - An offer whose fingerprint was changed on its way does not connect. **Passes.**
-  - The same call between two installations over a relay, through MDK. **Aborts** as the first account opens its
-    database: see open question 4.
-
-### Blocked: the engine and the app's database cannot be linked together yet
-
-With `calls-media`, every binary of the back end links two copies of the same C library: libwebrtc's BoringSSL (inside
-the prebuilt `libwebrtc.a`, through `webrtc-sys`) and OpenSSL's libcrypto, which MDK's database brings
-(`storage-sqlite` → `rusqlite` feature `bundled-sqlcipher-vendored-openssl` → `openssl-sys`/`openssl-src`). The linker
-reports 2237 duplicate symbols (`BIO_new`, `EVP_MD_CTX_get0_md`, `EC_KEY_new_by_curve_name`, …), keeps one copy of each,
-and SQLCipher then calls BoringSSL's functions with OpenSSL's structures: the process aborts (SIGABRT) as soon as an
-account's database is opened. The engine alone works (the two tests above). So **the feature must stay off** until this
-is solved, and the app has no real media in any build yet. See open question 4.
+  - Two such calls in a row on one engine, each heard both ways: the second was silent while the engine kept one
+    factory for all calls (above). **Passes**, on macOS and in the iOS simulator.
+  - The same call between two installations over a relay, through MDK, each with its own database: audio both ways
+    above -30 dBFS. Aborted as the first database opened until #1048 separated BoringSSL from OpenSSL (above).
+    **Passes.**
+  - In the iOS simulator (`cargo test --no-run --target aarch64-apple-ios-sim`, then `xcrun simctl spawn` of the test
+    binary) all four pass, one by one and in one process. A debug test binary there needs more stack than the default:
+    on macOS the npm scripts set `RUST_MIN_STACK` (`with-tools.ts`), which `simctl spawn` does not pass on, so run
+    `xcrun simctl spawn <device> launchctl setenv RUST_MIN_STACK 16777216` first (the app's own debug size,
+    `executor.rs`). With the default 2 MiB, any test with two installations ends in a bus error (a stack overflow), the
+    call tests without libwebrtc (`tests/calls.rs`) too.
+- `src-tauri/tests/ssl_symbols.rs`: no symbol in common between the engine and OpenSSL (above).
 - `src/features/calls/useCall.test.tsx`, `sounds.test.tsx`, and `tests/browser/call-media.spec.ts`: the screens follow
   `media`, Mute reaches the back end, the ringtone and the ringback play and stop.
 
@@ -429,19 +497,20 @@ is solved, and the app has no real media in any build yet. See open question 4.
    for hardware encoding on phones? ffmpeg is LGPL; linked statically into an AGPL app whose source is public, that is
    allowed, but it adds a licence to the app's notices.
 2. **When the engine goes into the app.** Linking it adds about 12–14 MiB per architecture and a download of 50–700 MiB
-   per target to every CI build. Behind a cargo feature until calls ship, or straight in? (#996 put it behind
-   `calls-media`, off, so nothing changes for builds until this is answered.)
+   per target to every CI build. **Answered (#1048, 2026-12-05): in every build**, `calls-media` on by default.
 3. **Which public STUN server.** A STUN server learns the public address of everyone who calls. #996 uses Google's
    (`stun:stun.l.google.com:19302`), the one most WebRTC apps use; another operator, or our own later, is one line in
    `media::STUN_SERVERS`.
-4. **BoringSSL in libwebrtc against OpenSSL in SQLCipher** (above). Which way out?
+4. **BoringSSL in libwebrtc against OpenSSL in SQLCipher** (above). **Answered (#1048, 2026-12-05): b first**, built
+   as [How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048); a if b
+   does not hold on every platform. The options as they were put:
    - **a. The engine in its own dynamic library** (a small crate of ours that links libwebrtc and exports only a narrow C
      interface, its BoringSSL hidden inside). Works on every platform without changing MDK; costs a C interface
      between the app and the engine, and packaging per platform (a framework embedded in the iOS app, a `.dylib`,
      `.so` or `.dll` beside the app elsewhere), which touches the native projects.
    - **b. Rename BoringSSL's symbols in the prebuilt engine** (`llvm-objcopy --redefine-syms` over `libwebrtc.a`, as a
-     build step per target). No change to the app's shape; needs llvm-objcopy in every build (not on the factory's
-     Mac) and a step that must follow every new engine release.
+     build step per target). No change to the app's shape; needs llvm-objcopy in every build (the pinned Rust
+     toolchain's `llvm-tools-preview` has it, it turned out) and a step that must follow every new engine release.
    - **c. Ask MDK** for SQLCipher on the system's crypto (CommonCrypto on Apple platforms) instead of vendored OpenSSL.
      Solves Apple platforms only; Android, Windows and Linux would still need a or b.
    - **d. Build libwebrtc ourselves** with `BORINGSSL_PREFIX` or against OpenSSL. The spike chose the prebuilt engine to

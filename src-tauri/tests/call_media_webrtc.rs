@@ -2,13 +2,14 @@
 // This app's own (docs/calls.md, "Media"), from the calls spike's calls (calls-spike/tests/spike.rs). Pika carries call
 // media over MoQ, and White Noise has no calls.
 //! The app's media engine on Google's libwebrtc. Each side sends a tone instead of its microphone (factory machines have
-//! none) and measures what arrives. Only with the feature `calls-media`: `npm run test:calls-media`, which needs the
-//! prebuilt engine (docs/calls.md, "How a build gets the engine").
+//! none) and measures what arrives. With the feature `calls-media`, on by default: `npm run verify` runs them, and
+//! `npm run test:calls-media` runs only the call tests (docs/calls.md, "How a build gets the engine").
 //!
 //! - Two peer connections set up by `media::connect`, their signals passed between two call lists as the chat would
 //!   pass them: one offer, one answer, the certificate checked, audio both ways, Mute.
-//! - The same call between two installations over a relay, through MDK. This one aborts today: libwebrtc's BoringSSL
-//!   and SQLCipher's OpenSSL define the same symbols (docs/calls.md, open question 4).
+//! - Two such calls in a row on one engine, as the app's one engine per process makes them: each carries audio.
+//! - The same call between two installations over a relay, through MDK, audio both ways. It needs libwebrtc's BoringSSL
+//!   renamed apart from SQLCipher's OpenSSL (docs/calls.md; tests/ssl_symbols.rs).
 #![cfg(feature = "calls-media")]
 
 mod support;
@@ -27,7 +28,7 @@ use support::{Client, TestRelay, group_of_two, scenario, wait_until};
 use tokio::sync::watch;
 
 /// The engine of this process, as the app has one: no STUN, as one machine needs none. Both sides of a call in one
-/// process share it, as the spike's loopback did.
+/// process share it; each side's peer connection gets a factory of its own.
 fn engine() -> Arc<dyn MediaEngine> {
     static ENGINE: std::sync::OnceLock<Arc<dyn MediaEngine>> = std::sync::OnceLock::new();
     Arc::clone(ENGINE.get_or_init(|| {
@@ -170,6 +171,30 @@ async fn two_peer_connections_connect_check_their_certificates_carry_audio_and_m
     callee.close();
 }
 
+/// The app keeps one engine per process (`media::default_engine`), so a user's second call runs on the engine of the
+/// first: it hears as the first did. Each round ends as a call ends, the caller hanging up.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_call_on_the_same_engine_carries_audio_as_the_first() {
+    for round in ["first", "second"] {
+        let (caller, callee, a, b) = call_between(false).await;
+        assert_eq!(a, Ok(()), "the {round} call: the caller's connection");
+        assert_eq!(b, Ok(()), "the {round} call: the callee's connection");
+        for (who, session) in [("the caller", &caller), ("the callee", &callee)] {
+            let level = level_over_a_second(session.as_ref()).await;
+            let frames = session.stats().await.audio_frames_received;
+            assert!(
+                level > -30.0,
+                "the {round} call: {who} hears the other side at {level} dBFS, in {frames} frames"
+            );
+        }
+        caller.close();
+        tokio::time::timeout(Duration::from_secs(30), callee.lost())
+            .await
+            .expect("the callee sees the call end");
+        callee.close();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_offer_that_names_another_certificate_does_not_connect() {
     let (caller, callee, _, b) = call_between(true).await;
@@ -178,7 +203,8 @@ async fn an_offer_that_names_another_certificate_does_not_connect() {
     callee.close();
 }
 
-/// Aborts today (SIGABRT as the first account opens its database): see the file's comment.
+/// Two installations, each with its own database (SQLCipher on OpenSSL) and the engine (BoringSSL, renamed) in one process:
+/// it aborted as the first database opened until #1048.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_voice_call_between_two_installations_carries_audio() {
     scenario(async {
@@ -226,11 +252,18 @@ async fn a_voice_call_between_two_installations_carries_audio() {
             .await;
             assert_eq!(media_of(service), Some(MediaState::Connected));
         }
-        let heard = bob_calls
-            .media_stats(&started.call_id)
-            .await
-            .expect("Bob's media");
-        assert!(heard.audio_frames_received > 0);
+        // Audio both ways: each side hears the other's tone (-10 dBFS) over a second.
+        for (who, service) in [("Alice", &alice_calls), ("Bob", &bob_calls)] {
+            service.media_stats(&started.call_id).await.expect("media");
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let heard = service.media_stats(&started.call_id).await.expect("media");
+            assert!(heard.audio_frames_received > 50, "{who} hears frames");
+            assert!(
+                heard.audio_level_dbfs > -30.0,
+                "{who} hears the other side at {} dBFS",
+                heard.audio_level_dbfs
+            );
+        }
     })
     .await;
 }

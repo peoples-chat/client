@@ -48,7 +48,9 @@ pub(crate) fn configure<R: Runtime>(context: &mut Context<R>) {
 /// A window whose web view runs the hub's host page: not seen, and awake all the same.
 fn drive(window: &mut WindowConfig) {
     window.url = WebviewUrl::App(HOST_PAGE.into());
-    window.visible = false;
+    // On iOS an app without a window on the screen stays in the background, where the lifecycle suspends the runtime
+    // (plugins/lifecycle): there the host page is shown, as nothing else of the app's is.
+    window.visible = cfg!(target_os = "ios");
     window.focus = false;
     // A web view that is not seen is suspended by the system after a few seconds, and the calls of the test with it:
     // an app waits for the others for longer than that.
@@ -147,7 +149,8 @@ mod tests {
     fn a_driven_window_is_hidden_and_never_suspended() {
         let mut window = WindowConfig::default();
         drive(&mut window);
-        assert!(!window.visible);
+        // Hidden on computers; on iOS hidden would leave the app in the background, its runtime suspended.
+        assert_eq!(window.visible, cfg!(target_os = "ios"));
         assert!(!window.focus);
         assert_eq!(window.url, WebviewUrl::App(HOST_PAGE.into()));
         // Hidden web views are suspended otherwise: the first of two apps then answers no call while the second starts.

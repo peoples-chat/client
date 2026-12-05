@@ -283,6 +283,8 @@ describe.skipIf(process.platform === "win32")("what Tauri started", () => {
     root = mkdtempSync(join(tmpdir(), "peoples-chat-dev-"));
     cpSync("scripts/dev.ts", join(root, "scripts/dev.ts"));
     cpSync("scripts/with-tools.ts", join(root, "scripts/with-tools.ts"));
+    // with-tools.ts prepares the call engine (#1048); PC_WEBRTC_SKIP (below) keeps it from doing that here.
+    cpSync("scripts/webrtc-engine.ts", join(root, "scripts/webrtc-engine.ts"));
     mkdirSync(join(root, "node_modules/@tauri-apps/cli"), { recursive: true });
     const file = (name: string, text: string) => writeFileSync(join(root, name), text);
     file("package.json", '{ "type": "module" }');
@@ -330,7 +332,11 @@ describe.skipIf(process.platform === "win32")("what Tauri started", () => {
 
   const begin = (args: string[], env: Record<string, string> = {}) => {
     const { npm_lifecycle_event: _, ...rest } = process.env;
-    const child = spawn(process.execPath, args, { cwd: root, stdio: "ignore", env: { ...rest, ...env } as NodeJS.ProcessEnv });
+    const child = spawn(process.execPath, args, {
+      cwd: root,
+      stdio: "ignore",
+      env: { ...rest, PC_WEBRTC_SKIP: "1", ...env } as NodeJS.ProcessEnv,
+    });
     processes.push(child);
     const ended = new Promise<[number | null, string | null]>((resolve) => child.on("exit", (code, signal) => resolve([code, signal])));
     return { child, ended };

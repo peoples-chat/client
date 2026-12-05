@@ -16,9 +16,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 push = ["dep:tauri-plugin-push"]
 # The end-to-end tests' bridge, in debug builds only: see docs/e2e.md. A release build with it does not compile.
 e2e = []
-# The call media engine, Google's libwebrtc (src/calls/webrtc.rs, docs/calls.md): off until Brian decides when the engine
-# goes into every build (docs/calls.md, open question 2). Without it a call that is taken fails as it connects. Do not
-# turn it on for the app yet: libwebrtc's BoringSSL and SQLCipher's OpenSSL collide (docs/calls.md, open question 4).
+default = ["calls-media"]
+# The call media engine, Google's libwebrtc (src/calls/webrtc.rs, docs/calls.md): on in every build (#1048). Without it a
+# call that is taken fails as it connects. The engine linked is a copy with BoringSSL's symbols renamed, so that it does
+# not collide with SQLCipher's OpenSSL: scripts/webrtc-engine.ts prepares it, build.rs checks it (docs/calls.md).
 calls-media = ["dep:libwebrtc", "dep:tokio-stream"]
 
 [build-dependencies]

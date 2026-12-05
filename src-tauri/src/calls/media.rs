@@ -82,9 +82,11 @@ impl MediaEngine for NoEngine {
 }
 
 /// The engine of this build, one per process: Google's libwebrtc with the microphone and the loudspeaker and public STUN
-/// with the feature `calls-media`, none without.
+/// with the feature `calls-media`, none without. On Android the engine is linked but not started yet: libwebrtc needs
+/// the JVM and the app's context (`initialize_android_context`) and `libwebrtc.jar` in the Android project before its
+/// first factory (docs/calls.md), which nothing does yet, so a call there fails as it connects instead of the app.
 pub fn default_engine() -> Arc<dyn MediaEngine> {
-    #[cfg(feature = "calls-media")]
+    #[cfg(all(feature = "calls-media", not(target_os = "android")))]
     {
         static ENGINE: std::sync::OnceLock<Arc<dyn MediaEngine>> = std::sync::OnceLock::new();
         Arc::clone(ENGINE.get_or_init(|| {
@@ -94,7 +96,7 @@ pub fn default_engine() -> Arc<dyn MediaEngine> {
             }))
         }))
     }
-    #[cfg(not(feature = "calls-media"))]
+    #[cfg(any(not(feature = "calls-media"), target_os = "android"))]
     {
         Arc::new(NoEngine)
     }

@@ -28,7 +28,8 @@ Chromium page (Playwright)          hub (Node, per app)              the app (de
 - **The bridge** (`src-tauri/src/e2e.rs`) is a cargo feature, `e2e`, compiled into debug builds only: a release build
   with it is a `compile_error!`, and `packaging/smoke.ts` fails any package whose program has it. With
   `PEOPLES_CHAT_E2E=<hub>` it hides the app's window and points its web view at the hub's host page instead of the front
-  end. It needs `PEOPLES_CHAT_RELAY` (a relay on this machine, [development.md](development.md#without-public-relays)),
+  end. On iOS the window stays on the screen, showing the host page: an iOS app without one stays in the background,
+  where the lifecycle suspends the runtime. It needs `PEOPLES_CHAT_RELAY` (a relay on this machine, [development.md](development.md#without-public-relays)),
   and `PEOPLES_CHAT_E2E_DATA` is the folder the runtime opens, keys included. It ends the app when the test that started it
   is gone. Nothing else changes: the commands, their permissions (the capability of the `main` window) and the runtime are
   the app's.
