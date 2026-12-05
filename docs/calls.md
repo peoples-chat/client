@@ -269,6 +269,39 @@ All name the scope, as every scoped command does. Refusals are `CommandError` `C
 The account's calls start on the first of these and stop with the account's scope; nothing starts at launch. Waking a
 sleeping phone for an invite needs the push server (later).
 
+## The front end's call machine (#994)
+
+`src/features/calls/machine.ts` is what the call screens (#995, boards 1.7.2 and 1.7.3) show, as a pure function
+`reduce(machine, event)`: no clock, no I/O; every event carries its time. `useCall(scopeId)` (`useCall.ts`) feeds it
+the `callChanged` lists, the answer to `startCall` and the media engine's word, and sends the user's actions.
+
+| Phase | Comes from |
+|---|---|
+| `idle` | no live call, or the screen of one that is over was closed |
+| `ringingOut` | `offering` |
+| `ringingIn` | `ringing` |
+| `connecting` | `connecting` |
+| `connected` | the media engine says the connection is up. The back end has no such state (Pika's `Active` is the engine's), and a later `connecting` does not take it back. The timer runs from here. |
+| `ended` | `user_hangup` once taken, or one's own call stopped while ringing out; `answered_elsewhere` |
+| `missed` | `timeout` either way; an incoming call whose caller stopped (`user_hangup`) before it was taken |
+| `declined` | `declined`, `busy`, `declined_elsewhere` |
+| `failed` | `publish_failed`, `unsupported_group`, a reason this app does not know, or `media_failed`: the engine could not connect. Then the app ends the call with `endCall`, so the other side is told, and the screen keeps "failed". |
+
+A machine shows one call. A live call that the list shows takes the place of none or of one that is over; a second live
+call does not replace the one shown. In glare the machine follows the other person's call that took the place of its
+own. A list without the call shown is older than the answer to `startCall` and changes nothing. Once over, a call stays
+as it ended until it is dismissed. `actionsOf` gives each board's buttons: Decline, Message, Accept while it rings here;
+Minimise, Speaker, Turn camera on, Mute, End call from the moment it is placed or taken.
+
+**The fake** (`src/backend/fake/areas/calls.ts`, `fake.calling`) plays the other person: `ring`, `answer`, `reject`,
+`hangUp`, `failMedia`, and three scenarios, also from the browser build's address:
+- `/?call=incoming`: Ana calls; it rings until taken, declined or 30 s are up.
+- `/?call=answered`: a voice call to Ana, answered after 2 s; it connects 1 s later.
+- `/?call=failed`: the same call, whose connection fails 1 s after the answer.
+
+There is no media yet, so the fake also plays the engine (`listenMedia`): a call that is connecting connects after 1 s,
+unless it was told to fail. The app hears it through `CallMediaProvider` (`media.tsx`); without one, nothing connects.
+
 ## Not done here
 
 - Android run on the emulator (needs `adb`), Windows and Linux builds (no engine for them on this Mac).

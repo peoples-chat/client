@@ -10,6 +10,8 @@
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
+//   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
+//                                          a call to Ana that is answered, or whose connection fails; areas/calls.ts)
 import {
   type CommandError,
   type CommandName,
@@ -17,7 +19,7 @@ import {
   type FallibleCommandName,
   type NotificationPermission,
 } from "../backend";
-import { createFakeBackend, type FakeBackend, fakeFileDialog, fakePhone } from ".";
+import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone } from ".";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 
@@ -38,6 +40,12 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const diagnostics = params.get("diagnostics");
   if (diagnostics !== null && diagnostics !== "ask") throw new Error(`There is no diagnostics=${diagnostics}`);
   if (diagnostics === "ask") backend.setDiagnosticsConsent("acceptanceRequired");
+  const call = params.get("call");
+  if (call !== null) {
+    const scenario = fakeCallScenarios.find((known) => known === call);
+    if (!scenario) throw new Error(`There is no call=${call}`);
+    backend.calling.play(scenario);
+  }
   const command = (name: string): CommandName => {
     if (!Object.hasOwn(backend.commands, name)) throw new Error(`There is no command ${name}`);
     return name as CommandName;

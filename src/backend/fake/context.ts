@@ -2,6 +2,7 @@
 // What the areas of the fake share.
 import type { CommandError, CommandResult, Commands, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
+import type { FakeCallState } from "./areas/calls";
 import type { FakeFileDialog } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
@@ -34,6 +35,8 @@ export interface FakeContext {
   network: FakeNetworkState;
   storage: FakeStorageState;
   radio: FakeRadioState;
+  /** The account's calls, and the other person of each (areas/calls.ts). */
+  calling: FakeCallState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** The phone it runs on; `null` is a computer. */
