@@ -15,8 +15,14 @@ export interface ClusterPosition {
 const longestGap = 5 * 60;
 const agentOperationKind = 1202;
 
+/** The line of a call that is over (#997). */
+const callKind = 10;
+
 const isGroupable = ({ timeline }: ConversationMessage) =>
-  timeline.groupSystem === null && timeline.kind !== groupSystemKind && timeline.kind !== agentOperationKind;
+  timeline.groupSystem === null &&
+  timeline.kind !== groupSystemKind &&
+  timeline.kind !== agentOperationKind &&
+  timeline.kind !== callKind;
 
 /** All own messages are from one author, also those of a linked device. */
 const authorOf = ({ timeline }: ConversationMessage) =>

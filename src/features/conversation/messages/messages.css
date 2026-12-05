@@ -248,6 +248,11 @@ button.message-chip::before {
   color: var(--color-on-primary-soft);
 }
 
+/* A call the user missed, red as in the call log (m-calls). */
+.message-system[data-missed] {
+  color: var(--color-danger-text);
+}
+
 .message-system {
   align-self: center;
   max-width: 100%;

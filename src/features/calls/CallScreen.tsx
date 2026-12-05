@@ -6,11 +6,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useActiveScopeId, useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
 import { type MessageKey, type Translate, useT, userFacingError } from "../../i18n";
-import { Icon, type IconName } from "../../ui";
+import { Icon, type IconName, toasts, useLatest } from "../../ui";
 import { ChatAvatar } from "../chats/ChatRow";
 import { titleOf } from "../chats/preview";
 import { useChatRow } from "../chats/useChats";
 import "./calls.css";
+import { onCallRequest } from "./entry";
 import {
   type CallAction,
   type CallMachine,
@@ -42,7 +43,24 @@ const allOff: CallToggles = { speaker: false, camera: false, mute: false };
 export function CallOverlay() {
   const scopeId = useActiveScopeId();
   const call = useCall(scopeId);
+  useCallRequests(call);
   return scopeId === null ? null : <CallView call={call} scopeId={scopeId} />;
+}
+
+/**
+ * The call buttons of a chat (entry.tsx) place the call here. Nothing is on screen while a call is refused before it
+ * rang (another call is live, say), so that says so as a toast.
+ */
+function useCallRequests(call: UseCall) {
+  const latest = useLatest(call);
+  useEffect(
+    () =>
+      onCallRequest(async ({ groupIdHex, video }) => {
+        const refused = await latest.current.start(groupIdHex, video);
+        if (refused) toasts.error({ title: userFacingError(refused) });
+      }),
+    [latest],
+  );
 }
 
 /** What `call` shows, for the active account whose scope is `scopeId`. */

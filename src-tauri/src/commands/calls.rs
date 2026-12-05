@@ -137,7 +137,16 @@ pub async fn open_call_changes(
     )
 }
 
+/// Whether this build can make calls: false where it has no media engine (Android for now, or a build without the
+/// feature `calls-media`), so that the app shows no call buttons there (#997).
+#[tauri::command]
+#[specta::specta]
+pub fn calls_available() -> bool {
+    calls::media::HAS_ENGINE
+}
+
 area_commands!($ calls [
+    calls_available,
     start_call,
     accept_call,
     decline_call,

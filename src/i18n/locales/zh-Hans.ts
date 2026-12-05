@@ -146,6 +146,8 @@ export const zhHans: Translation = {
   "calls.accept": "接受",
   "calls.mute": "静音",
   "calls.connecting": "正在连接…",
+  "calls.voice": "语音",
+  "calls.video": "视频",
   "chatDetails.more": "更多",
   "chatDetails.mute": "静音",
   "chatDetails.unmute": "取消静音",

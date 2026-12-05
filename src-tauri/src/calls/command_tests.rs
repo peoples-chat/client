@@ -46,3 +46,12 @@ fn a_refused_call_command_has_its_own_code_and_problem() {
         json!({ "code": "Call", "problem": "notOneToOne" })
     );
 }
+
+/// The app offers calls where the build has a media engine (#997): every build with `calls-media` but Android's.
+#[test]
+fn calls_are_offered_where_the_build_has_an_engine() {
+    let expected = cfg!(feature = "calls-media") && !cfg!(target_os = "android");
+    assert_eq!(super::calls_available(), expected);
+    #[cfg(all(feature = "calls-media", target_os = "macos"))]
+    assert!(super::calls_available(), "a Mac build makes calls");
+}

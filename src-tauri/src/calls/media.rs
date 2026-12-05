@@ -81,6 +81,10 @@ impl MediaEngine for NoEngine {
     }
 }
 
+/// Whether this build can carry a call's media: with the feature `calls-media`, and not on Android, where the engine is
+/// linked but not started yet (`default_engine`). Without it every call fails as it connects, so the app offers none.
+pub const HAS_ENGINE: bool = cfg!(all(feature = "calls-media", not(target_os = "android")));
+
 /// The engine of this build, one per process: Google's libwebrtc with the microphone and the loudspeaker and public STUN
 /// with the feature `calls-media`, none without. On Android the engine is linked but not started yet: libwebrtc needs
 /// the JVM and the app's context (`initialize_android_context`) and `libwebrtc.jar` in the Android project before its

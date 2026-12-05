@@ -5,6 +5,7 @@
 // A row of the timeline: a bubble, or a line about the group.
 import { type ReactNode, useMemo, useState } from "react";
 import type { MessageRadio, TimelineMessageRecord } from "../../../backend/backend";
+import { callLineView } from "../../calls/line";
 import { waitingKey } from "../../radio/rules";
 import { useT } from "../../../i18n";
 import { classes, Icon, paletteIndex, Sheet } from "../../../ui";
@@ -70,6 +71,7 @@ export function Message(props: MessageProps) {
   const kind = messageKind(timeline);
   if (kind === "control") return null;
   if (kind === "groupSystem") return <SystemRow {...props} />;
+  if (kind === "call") return <CallLineRow {...props} />;
   return (
     <MessageActionsContext value={props.actions}>
       {kind === "agentOperation" ? <AgentOperation {...props} /> : <Bubble {...props} kind={kind} />}
@@ -85,6 +87,19 @@ function SystemRow({ message, identities, ownAccountIdHex }: MessageProps) {
   return (
     <div className="message-system" data-testid="system-row">
       <Icon name={systemIcon(message.timeline.groupSystem?.systemType ?? "")} size={14} stroke={2.2} />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+/** A call that is over, as a line between the messages (#997). Other call signals never reach the window. */
+function CallLineRow({ message, ownAccountIdHex }: MessageProps) {
+  const t = useT();
+  if (!message.call) return null;
+  const { text, missed } = callLineView(message.call, ownAccountIdHex, t);
+  return (
+    <div className="message-system" data-testid="call-line" data-missed={missed || undefined}>
+      <Icon name={message.call.video ? "video" : "phone"} size={14} stroke={2.2} />
       <span>{text}</span>
     </div>
   );

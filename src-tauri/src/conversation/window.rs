@@ -16,6 +16,7 @@ use super::{
     timeline::{TimelineMessageRecord, count},
 };
 use crate::{
+    calls::line::{CallLine, SignalRow},
     chats::{AvatarAsset, ConversationPresentation, EpochMs, GroupLifecycleState, SelectedAvatar},
     error::CommandError,
     ids::optional_message_id_hex,
@@ -456,6 +457,8 @@ pub struct ConversationMessage {
     /// It travelled by radio. A received one MDK doesn't have yet is a row of the radio's own, with `kind` 9 and no
     /// `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
     pub radio: Option<MessageRadio>,
+    /// The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out.
+    pub call: Option<CallLine>,
 }
 redact!(ConversationMessage);
 
@@ -494,6 +497,7 @@ pub struct ConversationDiff {
         (
             presentation::ConversationMessageReferences,
             Option<MessageRadio>,
+            Option<CallLine>,
         ),
     >,
     identities: BTreeMap<String, presentation::ConversationIdentity>,
@@ -527,9 +531,24 @@ impl ConversationDiff {
         radio: &ChatOverlay,
     ) -> ConversationWindowUpdate {
         let page = snapshot.page.page();
-        // Call signals are no rows of the chat (docs/calls.md): MDK keeps them as custom events, which it shows.
+        // Call signals are no rows of the chat (docs/calls.md): MDK keeps them as custom events, which it shows. A call
+        // that is over is one line, at its first `call.end` or `call.reject` (#997).
+        let mut call_lines = crate::calls::line::call_lines(
+            page.messages
+                .iter()
+                .enumerate()
+                .filter(|(_, message)| crate::calls::is_call_signal(message.kind))
+                .map(|(index, message)| SignalRow {
+                    index,
+                    sender: &message.sender,
+                    content: &message.plaintext,
+                }),
+        );
         let visible: Vec<usize> = (0..page.messages.len())
-            .filter(|&index| !crate::calls::is_call_signal(page.messages[index].kind))
+            .filter(|&index| {
+                !crate::calls::is_call_signal(page.messages[index].kind)
+                    || call_lines.contains_key(&index)
+            })
             .collect();
         let times: Vec<u64> = visible
             .iter()
@@ -559,7 +578,7 @@ impl ConversationDiff {
         let mut upserts = Vec::new();
         let mut native_index = HashMap::with_capacity(page.messages.len());
         for slot in &slots {
-            let (row, trusted, references) = match *slot {
+            let (row, trusted, references, call) = match *slot {
                 Slot::Native(position) => {
                     let index = visible[position];
                     native_index.insert(index, order.len());
@@ -568,7 +587,13 @@ impl ConversationDiff {
                         continue;
                     };
                     let trusted = snapshot.page.authenticated_system_content(index).is_some();
-                    (Cow::Borrowed(&page.messages[index]), trusted, references)
+                    let call = call_lines.remove(&index);
+                    (
+                        Cow::Borrowed(&page.messages[index]),
+                        trusted,
+                        references,
+                        call,
+                    )
                 }
                 Slot::Radio(index) => {
                     let radio_row = &radio.rows[index];
@@ -576,19 +601,20 @@ impl ConversationDiff {
                         continue;
                     };
                     let references = radio_references(radio_row, &identities);
-                    (Cow::Owned(row), false, references)
+                    (Cow::Owned(row), false, references, None)
                 }
             };
             let (timeline, changed) = self.cache.row(&row, trusted);
             let id = row.message_id_hex.clone();
             let mark = radio.mark(&id);
-            let shown = (references, mark);
+            let shown = (references, mark, call);
             let known = before.remove(&id);
             if changed || known.as_ref() != Some(&shown) {
                 upserts.push(ConversationMessage {
                     timeline: timeline.clone(),
                     references: shown.0.clone().into(),
                     radio: shown.1.clone(),
+                    call: shown.2.clone(),
                 });
             }
             order.push(id.clone());

@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Where a call starts (#997, design audit P6): the voice and video buttons of a chat of two's header (m-chat 1.5.1,
+// d-chats 2.1.1) and the Voice and Video round buttons of its details (m-contact 1.6.1, d-details 2.1.2). White Noise has
+// no calls; the rules are those of the back end's `startCall` (src-tauri/src/calls/machine.rs, Pika's call_control.rs at
+// dd226e2): two people only, one live call at a time. The call itself is the overlay's (CallScreen.tsx).
+import { useEffect, useState } from "react";
+import type { PresentedChatRow } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
+import type { Backend } from "../../backend/backend";
+import { useT } from "../../i18n";
+import { IconButton } from "../../ui";
+import { isDirect } from "../chats/preview";
+import { RoundButton } from "../chats/details/RoundButton";
+
+export interface CallRequest {
+  groupIdHex: string;
+  video: boolean;
+}
+
+const listeners = new Set<(request: CallRequest) => void>();
+
+/** Rings the other person of the chat: the account's call overlay places the call. */
+export function requestCall(request: CallRequest) {
+  for (const listener of [...listeners]) listener(request);
+}
+
+export function onCallRequest(listener: (request: CallRequest) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Asked once per back end: whether the build has a media engine. Android has none yet (docs/calls.md). */
+const availability = new WeakMap<Backend, Promise<boolean>>();
+
+function callsAvailable(backend: Backend): Promise<boolean> {
+  let known = availability.get(backend);
+  if (!known) {
+    known = backend.commands.callsAvailable().catch(() => false);
+    availability.set(backend, known);
+  }
+  return known;
+}
+
+/** Whether this build can make calls; no until the back end said so. */
+export function useCallsAvailable(): boolean {
+  const backend = useBackend();
+  const [available, setAvailable] = useState<{ backend: Backend; available: boolean } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void callsAvailable(backend).then((answer) => {
+      if (current) setAvailable({ backend, available: answer });
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend]);
+  return available?.backend === backend && available.available;
+}
+
+/**
+ * Whether the chat offers calls: a chat of two with someone else, that the user can write in, in a build that can make
+ * calls. Not in a note to self, an invitation not yet accepted, a chat with someone blocked, or one the user left.
+ */
+export function offersCalls({
+  chat,
+  ownAccountIdHex,
+  available,
+  blocked,
+  canWrite,
+}: {
+  chat: PresentedChatRow | undefined;
+  ownAccountIdHex: string;
+  available: boolean;
+  blocked: boolean;
+  canWrite: boolean;
+}): boolean {
+  if (!available || !chat || !isDirect(chat) || blocked || !canWrite) return false;
+  const peer = chat.presentation.peerId;
+  return peer !== null && peer !== undefined && peer.toLowerCase() !== ownAccountIdHex.toLowerCase();
+}
+
+/** From the chat's row alone, as its details know it: a member, not leaving, not ending, and the invitation taken. */
+export function writableRow({ row }: PresentedChatRow): boolean {
+  return row.selfMembership === "member" && !row.pendingConfirmation && !row.disbanding && !row.leaveRequestPending;
+}
+
+/** The header's buttons, video before voice (m-chat, d-chats). */
+export function HeaderCallButtons({ groupIdHex }: { groupIdHex: string }) {
+  const t = useT();
+  return (
+    <>
+      <IconButton
+        icon="video"
+        label={t("calls.start-video")}
+        data-testid="chat-call-video"
+        onClick={() => requestCall({ groupIdHex, video: true })}
+      />
+      <IconButton
+        icon="phone"
+        label={t("calls.start-voice")}
+        data-testid="chat-call-voice"
+        onClick={() => requestCall({ groupIdHex, video: false })}
+      />
+    </>
+  );
+}
+
+/** The details' round buttons, Voice before Video (m-contact). */
+export function RoundCallButtons({ groupIdHex }: { groupIdHex: string }) {
+  const t = useT();
+  return (
+    <>
+      <RoundButton
+        icon="phone"
+        label={t("calls.voice")}
+        data-testid="chat-details-voice"
+        onClick={() => requestCall({ groupIdHex, video: false })}
+      />
+      <RoundButton
+        icon="video"
+        label={t("calls.video")}
+        data-testid="chat-details-video"
+        onClick={() => requestCall({ groupIdHex, video: true })}
+      />
+    </>
+  );
+}

@@ -49,6 +49,11 @@ export const commands = {
 	 */
 	setBackgroundConnectionEnabled: (accountRef: string | null, enabled: boolean, options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("set_background_connection_enabled", { accountRef, enabled }, options)),
 	/**
+	 *  Whether this build can make calls: false where it has no media engine (Android for now, or a build without the
+	 *  feature `calls-media`), so that the app shows no call buttons there (#997).
+	 */
+	callsAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("calls_available", undefined, options),
+	/**
 	 *  Rings the other person of a direct chat: `Call` with `problem` `busy` while another call is live, `notOneToOne` in a
 	 *  chat of more or fewer than two people. Answers with the call, `offering`, once the invite was published.
 	 */
@@ -1920,6 +1925,31 @@ export type Call = Call_Serialize | Call_Deserialize;
 
 export type CallDirection = "outgoing" | "incoming";
 
+/**  The line of a call that is over. */
+export type CallLine = CallLine_Serialize | CallLine_Deserialize;
+
+/**  The line of a call that is over. */
+export type CallLine_Deserialize = {
+	callId: string,
+	/**  Who rang: the account that sent `call.invite`. */
+	caller: string,
+	video: boolean,
+	outcome: CallOutcome,
+	/**  From `call.accept` to the end, by the senders' clocks, in whole seconds. Only of an answered call. */
+	durationSecs?: number | null,
+};
+
+/**  The line of a call that is over. */
+export type CallLine_Serialize = {
+	callId: string,
+	/**  Who rang: the account that sent `call.invite`. */
+	caller: string,
+	video: boolean,
+	outcome: CallOutcome,
+	/**  From `call.accept` to the end, by the senders' clocks, in whole seconds. Only of an answered call. */
+	durationSecs: number | null,
+};
+
 /**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
 export type CallList = CallList_Serialize | CallList_Deserialize;
 
@@ -1932,6 +1962,15 @@ export type CallList_Deserialize = {
 export type CallList_Serialize = {
 	calls: Call_Serialize[],
 };
+
+/**  How a call that is over went. */
+export type CallOutcome = 
+/**  It was taken (on any of the callee's devices), and then ended. */
+"answered" | 
+/**  The callee declined it. */
+"declined" | 
+/**  Nobody took it: it rang out, the caller stopped, or the callee was in another call. */
+"missed";
 
 /**  Why a command was refused. Nothing changed. */
 export type CallProblem = 
@@ -2923,6 +2962,8 @@ export type ConversationMessage_Deserialize = {
 	 *  `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
 	 */
 	radio?: MessageRadio_Deserialize | null,
+	/**  The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out. */
+	call?: CallLine_Deserialize | null,
 };
 
 /**  The message with what it refers to. */
@@ -2934,6 +2975,8 @@ export type ConversationMessage_Serialize = {
 	 *  `sourceMessageIdHex`; its relay copy replaces it under the same id, and keeps this.
 	 */
 	radio: MessageRadio_Serialize | null,
+	/**  The row stands for a call that is over, drawn as this line (#997). Every other call signal is left out. */
+	call: CallLine_Serialize | null,
 };
 
 export type ConversationOpenReadState = ConversationOpenReadState_Serialize | ConversationOpenReadState_Deserialize;

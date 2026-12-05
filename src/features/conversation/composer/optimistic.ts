@@ -117,6 +117,7 @@ function rowOf(send: PendingSend, sender: string, groupIdHex: string, target: Co
     },
     // A send this device has not stored yet: nothing went by radio.
     radio: null,
+    call: null,
   };
 }
 

@@ -80,6 +80,35 @@ describe("calls over the fake", () => {
     expect(latest?.calls.find(({ callId }) => callId === call.callId)?.state).toEqual({ type: "ended", reason: "timeout" });
   });
 
+  it("leave the line of a call that is over in its chat, as the back end's window (#997)", async () => {
+    vi.useFakeTimers();
+    const { commands, backend, scopeId } = await active();
+    const lines = async () => {
+      const opened = await unwrap(
+        commands.openConversationWindow(scopeId, DIRECT, { type: "latest" }, null, 0, backend.channel(() => {})),
+      );
+      return opened.snapshot.upserts.flatMap((message) => (message.call ? [{ kind: message.timeline.kind, ...message.call }] : []));
+    };
+    await unwrap(commands.openCallChanges(scopeId, backend.channel(() => {})));
+
+    const rangOut = await unwrap(commands.startCall(scopeId, DIRECT, false));
+    vi.advanceTimersByTime(RING_TIMEOUT_MS);
+    const answered = await unwrap(commands.startCall(scopeId, DIRECT, true));
+    backend.calling.answer(answered.callId);
+    vi.advanceTimersByTime(65_000);
+    await unwrap(commands.endCall(scopeId, answered.callId));
+    const incoming = backend.calling.ring() ?? "";
+    await unwrap(commands.declineCall(scopeId, incoming));
+
+    const own = alice?.accountIdHex;
+    const ana = fakePeople[1]?.accountIdHex;
+    expect(await lines()).toEqual([
+      { kind: 10, callId: rangOut.callId, caller: own, video: false, outcome: "missed", durationSecs: null },
+      { kind: 10, callId: answered.callId, caller: own, video: true, outcome: "answered", durationSecs: 65 },
+      { kind: 10, callId: incoming, caller: ana, video: false, outcome: "declined", durationSecs: null },
+    ]);
+  });
+
   it("answer only the active account's scope", async () => {
     const { commands, scopeId } = await active();
     const bob = fakePeople[1];
@@ -101,12 +130,14 @@ describe("the real call commands", () => {
       return null;
     });
     const { commands } = createTauriBackend();
+    await commands.callsAvailable();
     await commands.startCall("1", DIRECT, true);
     await commands.acceptCall("1", "c");
     await commands.declineCall("1", "c");
     await commands.endCall("1", "c");
     await commands.sendCallSignal("1", "c", { type: "candidates", candidates: [{ mid: "0", mline: 0, candidate: "x" }] });
     expect(calls).toEqual([
+      ["calls_available", {}],
       ["start_call", { scopeId: "1", groupIdHex: DIRECT, video: true }],
       ["accept_call", { scopeId: "1", callId: "c" }],
       ["decline_call", { scopeId: "1", callId: "c" }],
