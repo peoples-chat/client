@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { unwrap } from "./call";
 import { createFakeBackend, FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakePeople, fakePhone, fakeRadio } from "./fake";
 import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, fakeFarRadio, HOURLY_AIRTIME_MS } from "./fake/areas/radio";
+import { fakeBackendFromUrl } from "./fake/fromUrl";
 import { createTauriBackend } from "./tauri";
 
 function person(place: number) {
@@ -27,7 +28,8 @@ describe("the radio path over the fake", () => {
     expect(await unwrap(commands.radioState(scopeId))).toEqual({
       radio: null,
       canPair: true,
-      pairsBy: "usb",
+      // The fake's computer is a Mac: USB and Bluetooth (#1045).
+      pairsBy: ["usb", "bluetooth"],
       sharing: true,
       inRangeNotices: false,
       airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
@@ -53,7 +55,7 @@ describe("the radio path over the fake", () => {
     await unwrap(commands.activateAccountScope(bob.accountIdHex));
     const closed = { status: "error", error: { code: "scopeClosed" } };
     expect(await commands.radioState(scopeId)).toMatchObject(closed);
-    expect(await commands.radioPorts(scopeId)).toMatchObject(closed);
+    expect(await commands.radioPorts(scopeId, null)).toMatchObject(closed);
     expect(await commands.pairRadio(scopeId, FAKE_RADIO_PORT)).toMatchObject(closed);
     expect(await commands.forgetRadio(scopeId)).toMatchObject(closed);
     expect(await commands.radioContacts(scopeId)).toMatchObject(closed);
@@ -70,7 +72,7 @@ describe("pairing over USB in the fake", () => {
     const channel = backend.channel<unknown>((message) => updates.push(message));
     await unwrap(commands.openRadioChanges(scopeId, channel));
 
-    expect(await unwrap(commands.radioPorts(scopeId))).toEqual([
+    expect(await unwrap(commands.radioPorts(scopeId, "usb"))).toEqual([
       { path: FAKE_RADIO_PORT, description: "T1000-E", link: "usb", signalDbm: null },
       { path: FAKE_OTHER_PORT, description: "CP2102 USB to UART", link: "usb", signalDbm: null },
     ]);
@@ -122,8 +124,8 @@ describe("pairing over USB in the fake", () => {
     const { commands } = backend;
     const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
     const state = await unwrap(commands.radioState(scopeId));
-    expect([state.canPair, state.pairsBy]).toEqual([true, "bluetooth"]);
-    expect(await unwrap(commands.radioPorts(scopeId))).toEqual([
+    expect([state.canPair, state.pairsBy]).toEqual([true, ["bluetooth"]]);
+    expect(await unwrap(commands.radioPorts(scopeId, null))).toEqual([
       { path: FAKE_BLUETOOTH_PORT, description: fakeRadio.name, link: "bluetooth", signalDbm: -58 },
       { path: FAKE_FAR_BLUETOOTH_PORT, description: fakeFarRadio.name, link: "bluetooth", signalDbm: -84 },
     ]);
@@ -147,8 +149,8 @@ describe("pairing over USB in the fake", () => {
     const { commands } = backend;
     const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
     const state = await unwrap(commands.radioState(scopeId));
-    expect([state.canPair, state.pairsBy]).toEqual([true, "bluetooth"]);
-    const ports = await unwrap(commands.radioPorts(scopeId));
+    expect([state.canPair, state.pairsBy]).toEqual([true, ["bluetooth"]]);
+    const ports = await unwrap(commands.radioPorts(scopeId, null));
     expect(ports.map(({ description, link, signalDbm }) => [description, link, signalDbm])).toEqual([
       [fakeRadio.name, "bluetooth", -58],
       [fakeFarRadio.name, "bluetooth", -84],
@@ -166,6 +168,44 @@ describe("pairing over USB in the fake", () => {
     expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connecting" });
     backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
     expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected" });
+  });
+
+  it("pairs over Bluetooth and over USB on a Mac (#1045), each link listed on its own", async () => {
+    const backend = createFakeBackend({}, { computer: "macos" });
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    expect((await unwrap(commands.radioState(scopeId))).pairsBy).toEqual(["usb", "bluetooth"]);
+    const paths = async (link: "usb" | "bluetooth" | null) =>
+      (await unwrap(commands.radioPorts(scopeId, link))).map(({ path }) => path);
+    expect(await paths("usb")).toEqual([FAKE_RADIO_PORT, FAKE_OTHER_PORT]);
+    expect(await paths("bluetooth")).toEqual([FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT]);
+    // Both, USB first, as `ComputerPorts::list`.
+    expect(await paths(null)).toEqual([FAKE_RADIO_PORT, FAKE_OTHER_PORT, FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT]);
+
+    await unwrap(commands.pairRadio(scopeId, FAKE_BLUETOOTH_PORT));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected", link: "bluetooth" });
+    // A radio on USB takes its place.
+    await unwrap(commands.pairRadio(scopeId, FAKE_RADIO_PORT));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected", link: "usb" });
+  });
+
+  it("pairs over USB alone on Windows and Linux (#1045)", async () => {
+    for (const computer of ["windows", "linux"] as const) {
+      const { commands } = createFakeBackend({}, { computer });
+      const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+      expect((await unwrap(commands.radioState(scopeId))).pairsBy).toEqual(["usb"]);
+      expect(await unwrap(commands.radioPorts(scopeId, "bluetooth"))).toEqual([]);
+      expect((await unwrap(commands.radioPorts(scopeId, null))).map(({ link }) => link)).toEqual(["usb", "usb"]);
+      expect(await commands.pairRadio(scopeId, FAKE_BLUETOOTH_PORT)).toEqual(pairingProblem("portGone"));
+      expect(await commands.desktopSystem()).toBe(computer);
+    }
+  });
+
+  it("takes the computer from the page's address, a bare ?computer being a Mac (#1045)", async () => {
+    for (const [search, computer] of [["", "macos"], ["?computer", "macos"], ["?computer=linux", "linux"], ["?computer=windows", "windows"]]) {
+      expect(await fakeBackendFromUrl(search ?? "").commands.desktopSystem()).toBe(computer);
+    }
+    expect(() => fakeBackendFromUrl("?computer=amiga")).toThrow("There is no computer amiga");
   });
 
   it("counts the contacts by mesh, and those heard once a radio is paired", async () => {
@@ -309,12 +349,12 @@ describe("the real commands", () => {
     const { commands } = createTauriBackend();
     expect(await unwrap(commands.chatReach("7", "c1c1"))).toEqual({ reach: "radio", radioIssue: null });
     await unwrap(commands.radioMessages("7", "c1c1"));
-    await unwrap(commands.radioPorts("7"));
+    await unwrap(commands.radioPorts("7", "bluetooth"));
     await unwrap(commands.pairRadio("7", FAKE_RADIO_PORT));
     expect(calls).toEqual([
       ["chat_reach", { scopeId: "7", groupIdHex: "c1c1" }],
       ["radio_messages", { scopeId: "7", groupIdHex: "c1c1" }],
-      ["radio_ports", { scopeId: "7" }],
+      ["radio_ports", { scopeId: "7", link: "bluetooth" }],
       ["pair_radio", { scopeId: "7", path: FAKE_RADIO_PORT }],
     ]);
   });

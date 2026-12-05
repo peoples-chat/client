@@ -149,18 +149,30 @@ impl RadioPath {
         self.tell(RadioUpdate::Radio);
     }
 
-    /// The ports a radio may be plugged into now.
-    pub async fn radio_ports(&self) -> Result<Vec<Port>, RadioPairingProblem> {
+    /// The ports a radio may be plugged into now: those of `link`, or of every link this device pairs by. On a Mac each link
+    /// is listed on its own (#1045), so that a Bluetooth scan neither holds up the USB ports nor fails them.
+    pub async fn radio_ports(
+        &self,
+        link: Option<PortLink>,
+    ) -> Result<Vec<Port>, RadioPairingProblem> {
         let ports = self.ports()?;
-        ports.list().await.map_err(|error| {
+        let listed = match link {
+            Some(link) => ports.list_by(link).await,
+            None => ports.list().await,
+        };
+        listed.map_err(|error| {
             log::warn!("could not list the ports: {error}");
             listing_problem(&error)
         })
     }
 
-    /// How this device reaches radios, if it can pair one.
-    pub fn port_link(&self) -> Option<PortLink> {
-        self.ports_slot().as_ref().map(|ports| ports.link())
+    /// How this device reaches radios: none where it can't pair one, USB on Windows and Linux, Bluetooth on a phone, both
+    /// on a Mac.
+    pub fn port_links(&self) -> Vec<PortLink> {
+        self.ports_slot()
+            .as_ref()
+            .map(|ports| ports.links())
+            .unwrap_or_default()
     }
 
     /// Pairs the radio on the port at `path`: opens it, reads its key, name and settings, remembers it, and uses it in
@@ -389,7 +401,10 @@ impl RadioPath {
             return Ok(());
         }
         let ports = self.ports().map_err(|problem| problem.to_string())?;
-        let listed = ports.reachable().await.map_err(|error| error.to_string())?;
+        let listed = ports
+            .reachable(&pairing.port)
+            .await
+            .map_err(|error| error.to_string())?;
         let port = find_paired(&listed, &pairing)
             .cloned()
             .ok_or_else(|| "it isn't plugged in".to_owned())?;

@@ -54,7 +54,8 @@ test("pairing over USB, then the radio card, Pair another radio and Heard recent
   await openRadio(page, testInfo);
   await page.getByTestId("radio-pair").click();
   await expect(page.getByTestId("radio-pair-page")).toBeVisible();
-  await expect(page.getByTestId("radio-port")).toHaveCount(2);
+  // The fake computer is a Mac, which lists the radios nearby too (#1045).
+  await expect(page.getByTestId("radio-ports-usb").getByTestId("radio-port")).toHaveCount(2);
   await expect(page.getByTestId("radio-contacts-use")).toContainText("MeshCore 2, Meshtastic 1.");
   await fits(page);
   await shot(page, "pair", testInfo);

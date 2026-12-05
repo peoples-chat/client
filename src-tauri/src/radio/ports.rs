@@ -5,7 +5,7 @@
 //! Pairing over a cable lists the ports, opens the radio on the one the user picks, and opens it
 //! again after the radio restarts or is plugged in again. [`SerialPorts`] does that with the
 //! computer's own ports; [`super::MockPorts`] with mock radios, for tests and interface work
-//! without hardware. Phones reach radios over Bluetooth instead.
+//! without hardware. Phones reach radios over Bluetooth instead, and a Mac both ways ([`ComputerPorts`], #1045).
 
 // Phones have no serial ports: only the tests use the listing there.
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
@@ -36,7 +36,7 @@ pub enum PortLink {
     /// A USB serial port on a computer.
     #[default]
     Usb,
-    /// Bluetooth Low Energy, on a phone.
+    /// Bluetooth Low Energy, on a phone or a Mac.
     Bluetooth,
 }
 
@@ -61,9 +61,18 @@ pub trait RadioPorts: Send + Sync {
     /// there doesn't answer as a radio.
     async fn open(&self, path: &str) -> Result<Arc<dyn Radio>, RadioError>;
 
-    /// How these ports reach a radio.
-    fn link(&self) -> PortLink {
-        PortLink::Usb
+    /// How these ports reach a radio: USB, Bluetooth, or on a Mac both ([`ComputerPorts`]).
+    fn links(&self) -> Vec<PortLink> {
+        vec![PortLink::Usb]
+    }
+
+    /// The ports of `link` a radio may be on now: [`RadioPorts::list`] when these ports reach radios by it, else none.
+    async fn list_by(&self, link: PortLink) -> Result<Vec<Port>, RadioError> {
+        if self.links().contains(&link) {
+            self.list().await
+        } else {
+            Ok(Vec::new())
+        }
     }
 
     /// The port at `path`, if a radio may be on it now: the user chose it from [`RadioPorts::list`].
@@ -75,14 +84,73 @@ pub trait RadioPorts: Send + Sync {
             .find(|port| port.path == path))
     }
 
-    /// Where the paired radio may be, when the app looks for it again after its link dropped. The listed ports, unless
-    /// listing costs more: Bluetooth gives the radios the system is paired with, without a scan.
-    async fn reachable(&self) -> Result<Vec<Port>, RadioError> {
+    /// Where the radio paired at `paired` may be, when the app looks for it again after its link dropped. The listed
+    /// ports, unless listing costs more: Bluetooth gives the radios the system is paired with, without a scan.
+    async fn reachable(&self, paired: &str) -> Result<Vec<Port>, RadioError> {
+        let _ = paired;
         self.list().await
     }
 
     /// The paired radio was forgotten: nothing looks for it any more.
     async fn forgotten(&self) {}
+}
+
+/// A Mac's ports (#1045): its USB serial ports and the radios its Bluetooth finds. Each path goes to the ports of its own
+/// link ([`PortLink::of`]), so that a radio paired over USB never makes the app ask for Bluetooth.
+pub struct ComputerPorts {
+    usb: Arc<dyn RadioPorts>,
+    bluetooth: Arc<dyn RadioPorts>,
+}
+
+impl ComputerPorts {
+    pub fn new(usb: Arc<dyn RadioPorts>, bluetooth: Arc<dyn RadioPorts>) -> Self {
+        Self { usb, bluetooth }
+    }
+
+    fn of(&self, path: &str) -> &Arc<dyn RadioPorts> {
+        match PortLink::of(path) {
+            PortLink::Usb => &self.usb,
+            PortLink::Bluetooth => &self.bluetooth,
+        }
+    }
+}
+
+#[async_trait]
+impl RadioPorts for ComputerPorts {
+    /// The USB ports, then the radios a Bluetooth scan finds.
+    async fn list(&self) -> Result<Vec<Port>, RadioError> {
+        let mut ports = self.usb.list().await?;
+        ports.extend(self.bluetooth.list().await?);
+        Ok(ports)
+    }
+
+    async fn open(&self, path: &str) -> Result<Arc<dyn Radio>, RadioError> {
+        self.of(path).open(path).await
+    }
+
+    fn links(&self) -> Vec<PortLink> {
+        vec![PortLink::Usb, PortLink::Bluetooth]
+    }
+
+    async fn list_by(&self, link: PortLink) -> Result<Vec<Port>, RadioError> {
+        match link {
+            PortLink::Usb => self.usb.list().await,
+            PortLink::Bluetooth => self.bluetooth.list().await,
+        }
+    }
+
+    async fn find(&self, path: &str) -> Result<Option<Port>, RadioError> {
+        self.of(path).find(path).await
+    }
+
+    async fn reachable(&self, paired: &str) -> Result<Vec<Port>, RadioError> {
+        self.of(paired).reachable(paired).await
+    }
+
+    async fn forgotten(&self) {
+        self.usb.forgotten().await;
+        self.bluetooth.forgotten().await;
+    }
 }
 
 /// The computer's USB serial ports, with MeshCore companion radios on them.

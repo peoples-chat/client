@@ -933,8 +933,12 @@ export const commands = {
 	 *  air in the last two days.
 	 */
 	radioState: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioState_Serialize, OpenError>(__TAURI_INVOKE("radio_state", { scopeId }, options)),
-	/**  The USB ports a radio may be plugged into now, sorted by path. Fails with `cantPair` on a device without them. */
-	radioPorts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioPortView_Serialize[], OpenError>(__TAURI_INVOKE("radio_ports", { scopeId }, options)),
+	/**
+	 *  Where a radio may be now: the USB ports, sorted by path, and the radios a Bluetooth scan finds, the strongest first.
+	 *  Those of `link` alone, or of every link this device pairs by (`pairsBy`): a Mac lists each on its own (#1045). Fails
+	 *  with `cantPair` on a device without them.
+	 */
+	radioPorts: (scopeId: U64Text, link: RadioLinkView | null, options?: InvokeOptions) => typedError<RadioPortView_Serialize[], OpenError>(__TAURI_INVOKE("radio_ports", { scopeId, link }, options)),
 	/**
 	 *  Pairs the radio on the port at `path`: opens it, reads its key, name and settings, remembers it, and uses it in place
 	 *  of any radio before. Nothing on the radio changes but its contacts. A `radio` change follows.
@@ -6243,7 +6247,7 @@ export type RadioIssue =
 /**  The user's radio has used the airtime the app allows it for this hour. */
 "airtimeUsed";
 
-/**  How a radio is reached. */
+/**  How a radio is reached; also which ports `radioPorts` lists. */
 export type RadioLinkView = "usb" | "bluetooth";
 
 /**  Why a radio could not be listed, paired or forgotten. The front end has a sentence for each. */
@@ -6308,10 +6312,13 @@ export type RadioState = RadioState_Serialize | RadioState_Deserialize;
 export type RadioState_Deserialize = {
 	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
 	radio?: RadioView_Deserialize | null,
-	/**  This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone. */
+	/**  This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac. */
 	canPair: boolean,
-	/**  How this device pairs a radio, where it can. */
-	pairsBy?: RadioLinkView | null,
+	/**
+	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
+	 *  (#1045). Empty where it can't.
+	 */
+	pairsBy: RadioLinkView[],
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
 	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
@@ -6325,10 +6332,13 @@ export type RadioState_Deserialize = {
 export type RadioState_Serialize = {
 	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
 	radio: RadioView_Serialize | null,
-	/**  This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone. */
+	/**  This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac. */
 	canPair: boolean,
-	/**  How this device pairs a radio, where it can. */
-	pairsBy: RadioLinkView | null,
+	/**
+	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
+	 *  (#1045). Empty where it can't.
+	 */
+	pairsBy: RadioLinkView[],
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
 	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */

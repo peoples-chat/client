@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043, #1044). White Noise has no radio.
-//! MeshCore radios over Bluetooth Low Energy on phones: scanning for MeshCore's service, pairing (the system's PIN
-//! dialog), connecting, frames both ways, and keeping the link while the phone is locked: on Android a foreground
-//! service, on iOS CoreBluetooth's background mode and state restoration. See README.md.
+// New for this app (#1043, #1044, #1045). White Noise has no radio.
+//! MeshCore radios over Bluetooth Low Energy on phones and Macs: scanning for MeshCore's service, pairing (the system's
+//! PIN dialog), connecting, frames both ways, and keeping the link while the phone is locked: on Android a foreground
+//! service, on iOS CoreBluetooth's background mode and state restoration. A Mac runs the iOS plugin's Swift through its
+//! own bridge (`macos`). See README.md.
 //!
 //! The page has no command here: the back end calls `RadioLink` (src-tauri/src/plugins/radio.rs), and everything but
-//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). Computers have no link here, and never call it.
+//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). Windows and Linux have no link here, and never call it.
 
 use serde::Deserialize;
 use tauri::{
@@ -15,6 +16,9 @@ use tauri::{
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_radio);
+
+#[cfg(target_os = "macos")]
+mod macos;
 
 /// A radio a scan found, or a device the phone is paired with.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -62,7 +66,7 @@ impl<R: Runtime> Clone for RadioLink<R> {
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_os = "macos"))]
 impl<R: Runtime> RadioLink<R> {
     /// The radios with MeshCore's service that a scan of `duration_ms` hears. Asks for the permission first.
     pub async fn scan(&self, duration_ms: u64) -> Result<Vec<Found>, Error> {
@@ -98,33 +102,49 @@ impl<R: Runtime> RadioLink<R> {
         mtu: u16,
         on_message: impl Fn(LinkMessage) + Send + Sync + 'static,
     ) -> Result<u16, Error> {
-        #[derive(serde::Serialize)]
-        struct Args<'a> {
-            address: &'a str,
-            mtu: u16,
-            events: tauri::ipc::Channel<serde::de::IgnoredAny>,
-        }
         #[derive(Deserialize)]
         struct Answer {
             mtu: u16,
         }
-        let events = tauri::ipc::Channel::new(move |body| {
-            if let Ok(message) = body.deserialize::<LinkMessage>() {
-                on_message(message);
+        // On a Mac the channel is the bridge's: its argument only says where it goes, as Tauri's does.
+        #[cfg(target_os = "macos")]
+        {
+            #[derive(serde::Serialize)]
+            struct Args<'a> {
+                address: &'a str,
+                mtu: u16,
+                events: &'static str,
             }
-            Ok(())
-        });
-        let answer: Answer = self
-            .call(
-                "connect",
-                Args {
-                    address,
-                    mtu,
-                    events,
-                },
-            )
-            .await?;
-        Ok(answer.mtu)
+            let args = Args {
+                address,
+                mtu,
+                events: macos::CHANNEL,
+            };
+            let answer: Answer = macos::call("connect", args, Some(Box::new(on_message))).await?;
+            Ok(answer.mtu)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            #[derive(serde::Serialize)]
+            struct Args<'a> {
+                address: &'a str,
+                mtu: u16,
+                events: tauri::ipc::Channel<serde::de::IgnoredAny>,
+            }
+            let events = tauri::ipc::Channel::new(move |body| {
+                if let Ok(message) = body.deserialize::<LinkMessage>() {
+                    on_message(message);
+                }
+                Ok(())
+            });
+            let args = Args {
+                address,
+                mtu,
+                events,
+            };
+            let answer: Answer = self.call("connect", args).await?;
+            Ok(answer.mtu)
+        }
     }
 
     /// Writes `value` to the radio's RX characteristic, and returns once it is written.
@@ -150,7 +170,7 @@ impl<R: Runtime> RadioLink<R> {
     }
 
     /// Keeps the links while the phone is locked, or stops: on Android the foreground service; on iOS the radio the
-    /// system connects again by itself, and relaunches the app for.
+    /// system connects again by itself, and relaunches the app for; on a Mac the radio connected again when it is back.
     pub async fn keep_links(&self, keep: bool) -> Result<(), Error> {
         #[derive(serde::Serialize)]
         struct Args {
@@ -161,6 +181,7 @@ impl<R: Runtime> RadioLink<R> {
             .map(|_| ())
     }
 
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     async fn call<T: serde::de::DeserializeOwned>(
         &self,
         command: &str,
@@ -170,6 +191,15 @@ impl<R: Runtime> RadioLink<R> {
             .run_mobile_plugin_async(command, args)
             .await
             .map_err(refused)
+    }
+
+    #[cfg(target_os = "macos")]
+    async fn call<T: serde::de::DeserializeOwned>(
+        &self,
+        command: &str,
+        args: impl serde::Serialize,
+    ) -> Result<T, Error> {
+        macos::call(command, args, None).await
     }
 }
 

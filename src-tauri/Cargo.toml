@@ -127,6 +127,9 @@ objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSDate", "NSDict
 # tao already links.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+# MeshCore radios over Bluetooth on a Mac too (#1045), besides USB: the iOS plugin's CoreBluetooth code, built for macOS.
+# See plugins/radio/README.md.
+tauri-plugin-radio = { path = "../plugins/radio" }
 
 # The lifecycle plugin: UIKit's notifications and background tasks; and UIKit's pasteboard, as on a Mac. The crates and
 # versions tao and wry already use.

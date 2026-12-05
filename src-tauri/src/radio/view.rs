@@ -27,10 +27,11 @@ pub const EXPECTED_PRESET: (u32, u32, u8, u8) = (869_618, 62_500, 8, 8);
 pub struct RadioState {
     /// The radio in use, or the paired one while the app looks for it. None before a radio is paired.
     pub radio: Option<RadioView>,
-    /// This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone.
+    /// This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac.
     pub can_pair: bool,
-    /// How this device pairs a radio, where it can.
-    pub pairs_by: Option<RadioLinkView>,
+    /// How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
+    /// (#1045). Empty where it can't.
+    pub pairs_by: Vec<RadioLinkView>,
     /// "Share my radio address" is on: the radio's address is in every direct chat's state.
     pub sharing: bool,
     /// "A contact comes within radio range" is on: a notification when one does while the internet is down.
@@ -118,8 +119,8 @@ impl From<Port> for RadioPortView {
     }
 }
 
-/// How a radio is reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+/// How a radio is reached; also which ports `radioPorts` lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum RadioLinkView {
     Usb,
@@ -131,6 +132,15 @@ impl From<PortLink> for RadioLinkView {
         match value {
             PortLink::Usb => Self::Usb,
             PortLink::Bluetooth => Self::Bluetooth,
+        }
+    }
+}
+
+impl From<RadioLinkView> for PortLink {
+    fn from(value: RadioLinkView) -> Self {
+        match value {
+            RadioLinkView::Usb => Self::Usb,
+            RadioLinkView::Bluetooth => Self::Bluetooth,
         }
     }
 }

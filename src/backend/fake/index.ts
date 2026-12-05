@@ -100,7 +100,8 @@ export function createFakeBackend(
     seedChats = usualChats,
     phone = null,
     fileDialog = null,
-  }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog">> = {},
+    computer = "macos",
+  }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const calls = new Map<CommandName, unknown[][]>();
@@ -126,7 +127,7 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
-  const radio = createFakeRadio(subscriptions, phone, conversations, emit);
+  const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer);
   const calling = createFakeCalls(subscriptions, conversations, seedChats);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
@@ -166,6 +167,7 @@ export function createFakeBackend(
     calling,
     installs,
     phone,
+    computer,
     fileDialog: phone === null ? fileDialog : null,
     seedChats,
   };

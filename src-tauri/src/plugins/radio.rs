@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043, #1044). White Noise has no radio.
-//! MeshCore radios over Bluetooth on phones: the phone's Bluetooth (`plugins/radio`: Android's, iOS's CoreBluetooth) as
-//! the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in `radio/ble.rs`. On
-//! computers nothing here runs: they pair over USB.
+// New for this app (#1043, #1044, #1045). White Noise has no radio.
+//! MeshCore radios over Bluetooth on phones and Macs: the system's Bluetooth (`plugins/radio`: Android's, CoreBluetooth on
+//! iOS and macOS) as the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in
+//! `radio/ble.rs`. On Windows and Linux nothing here runs: they pair over USB.
 
-// Only phones call most of this; the tests run the error mapping on every system.
-#![cfg_attr(not(mobile), allow(dead_code))]
+// Only phones and Macs call most of this; the tests run the error mapping on every system.
+#![cfg_attr(not(any(mobile, target_os = "macos")), allow(dead_code))]
 
 use tauri::AppHandle;
 
 use crate::radio::RadioError;
 use crate::radio::ble::BluetoothProblem;
 
-/// Where radios are paired on this device, managed in the setup before anything asks: the phone's Bluetooth. (The setup
-/// runs on the main thread, where waiting for the plugin to say whether the phone has Bluetooth Low Energy could hang;
-/// a phone without it is told so when it scans.) On a computer the state was managed with the app
-/// (`RadioPortsState::system`).
+/// Where radios are paired on this device, managed in the setup before anything asks: the phone's Bluetooth; on a Mac
+/// its USB serial ports and its Bluetooth (#1045). (The setup runs on the main thread, where waiting for the plugin to
+/// say whether the phone has Bluetooth Low Energy could hang; a phone without it is told so when it scans.) Nothing
+/// here touches Bluetooth: the system asks for it when the user first looks for radios. On Windows and Linux the state
+/// was managed with the app (`RadioPortsState::system`).
 pub(crate) fn launch(app: &AppHandle) {
-    #[cfg(mobile)]
+    #[cfg(any(mobile, target_os = "macos"))]
     {
         use std::sync::Arc;
 
@@ -26,12 +27,17 @@ pub(crate) fn launch(app: &AppHandle) {
         use crate::radio::ble::BluetoothPorts;
         use crate::radio::scope::RadioPortsState;
 
-        let central = phone::PluginCentral(app.clone());
-        app.manage(RadioPortsState(Some(Arc::new(BluetoothPorts::new(
-            Arc::new(central),
-        )))));
+        let bluetooth = Arc::new(BluetoothPorts::new(Arc::new(plugin::PluginCentral(
+            app.clone(),
+        ))));
+        #[cfg(mobile)]
+        app.manage(RadioPortsState(Some(bluetooth)));
+        #[cfg(target_os = "macos")]
+        app.manage(RadioPortsState(Some(Arc::new(
+            crate::radio::ComputerPorts::new(Arc::new(crate::radio::SerialPorts), bluetooth),
+        ))));
     }
-    #[cfg(desktop)]
+    #[cfg(not(any(mobile, target_os = "macos")))]
     let _ = app;
 }
 
@@ -49,8 +55,8 @@ pub(crate) fn refusal(code: &str, message: &str) -> RadioError {
     }
 }
 
-#[cfg(mobile)]
-mod phone {
+#[cfg(any(mobile, target_os = "macos"))]
+mod plugin {
     use std::time::Duration;
 
     use async_trait::async_trait;
@@ -61,7 +67,7 @@ mod phone {
     use crate::radio::RadioError;
     use crate::radio::ble::{BleCentral, LinkEvent, Nearby, WANTED_MTU};
 
-    /// The phone's Bluetooth, through the plugin.
+    /// The phone's or the Mac's Bluetooth, through the plugin.
     pub(super) struct PluginCentral(pub(super) AppHandle);
 
     fn error(error: Error) -> RadioError {
@@ -158,5 +164,42 @@ mod tests {
         assert!(
             matches!(refusal("link", "the link ended (status 8)"), RadioError::Link(text) if text.contains("status 8"))
         );
+    }
+
+    /// The Mac's way to the Swift plugin (#1045), with what needs no Bluetooth: the plugin's central is made only when a
+    /// command needs it, and a test binary may not use Bluetooth. A call goes in, Swift's own answer comes back with its
+    /// code, and the channel of a `connect` that went nowhere is let go of.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn the_macs_bridge_answers_with_the_plugins_codes() {
+        use std::sync::Arc;
+
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        use tauri_plugin_radio::{Error, RadioLinkExt};
+
+        let app = mock_builder()
+            .plugin(tauri_plugin_radio::init())
+            .build(mock_context(noop_assets()))
+            .expect("build");
+        let link = app.handle().radio_link();
+        let radio = "6F1C2A40-8D3B-4E51-9A0C-2B7D5E8F1A01";
+
+        let unwritten = link.write(radio, &[1, 2, 3]).await.unwrap_err();
+        let Error::Refused { code, message } = unwritten else {
+            panic!("refused")
+        };
+        assert!(matches!(refusal(&code, &message), RadioError::NotConnected));
+        link.disconnect(radio).await.expect("nothing to let go of");
+
+        let held = Arc::new(());
+        let in_channel = Arc::clone(&held);
+        let unconnected = link
+            .connect("not an identifier", 512, move |_| {
+                let _ = &in_channel;
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(unconnected, Error::Refused { code, .. } if code == "link"));
+        assert_eq!(Arc::strong_count(&held), 1, "the channel was let go of");
     }
 }

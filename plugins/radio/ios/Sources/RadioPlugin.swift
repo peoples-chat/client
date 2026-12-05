@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New for this app (#1044). White Noise has no radio. The iOS twin of plugins/radio/android/…/RadioPlugin.kt, over
-// CoreBluetooth.
+// CoreBluetooth. The Mac builds the same file (#1045): plugins/radio/Package.swift, with macos/Tauri in Tauri's place.
 
 import CoreBluetooth
 import Foundation
@@ -287,12 +287,12 @@ class RadioPlugin: Plugin, CBCentralManagerDelegate {
   /// The central, made on first use with the restore identifier. Making it asks for the permission the first time.
   private func ensureCentral() -> CBCentralManager {
     if let central { return central }
-    let made = CBCentralManager(
-      delegate: self, queue: queue,
-      options: [
-        CBCentralManagerOptionRestoreIdentifierKey: RadioPolicy.restoreIdentifier,
-        CBCentralManagerOptionShowPowerAlertKey: false,
-      ])
+    var options: [String: Any] = [CBCentralManagerOptionShowPowerAlertKey: false]
+    #if os(iOS)
+      // A Mac (#1045, the same file) neither ends nor relaunches the app for a radio: it has no state to restore.
+      options[CBCentralManagerOptionRestoreIdentifierKey] = RadioPolicy.restoreIdentifier
+    #endif
+    let made = CBCentralManager(delegate: self, queue: queue, options: options)
     central = made
     return made
   }

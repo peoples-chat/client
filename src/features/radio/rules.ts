@@ -3,7 +3,7 @@
 // src/screens/RadioSettings.tsx (connectionText, MeshRow). Brian allowed taking the radio code from main (2026-12-03).
 // White Noise has no radio.
 // What the Radio settings say about the radio and the contacts, without React.
-import type { RadioContactsView, RadioView, TimelineMessageRecord } from "../../backend/backend";
+import type { RadioContactsView, RadioLinkView, RadioView, TimelineMessageRecord } from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
 import { kindOf } from "../media/rules";
 
@@ -62,6 +62,18 @@ export function signalKey(signalDbm: number): MessageKey {
   if (signalDbm >= -85) return "radio.signal-fair";
   return "radio.signal-weak";
 }
+
+/**
+ * The lists Pair a radio shows, in their order: the radios nearby first (m-radio-pair), then the USB ports. `mac` when
+ * both (#1045): only a Mac pairs by both.
+ */
+export function pairingLinks(pairsBy: readonly RadioLinkView[]): { links: RadioLinkView[]; mac: boolean } {
+  const links = (["bluetooth", "usb"] as const).filter((link) => pairsBy.includes(link));
+  return { links, mac: links.length === 2 };
+}
+
+/** Windows and Linux pair over USB alone: the Radio settings say so (#1045). */
+export const pairsByUsbOnly = (pairsBy: readonly RadioLinkView[]): boolean => pairsBy.length === 1 && pairsBy[0] === "usb";
 
 /** What a radio a Bluetooth scan found says under its name: "MeshCore, Bluetooth, strong signal". */
 export function nearbySubtitle(signalDbm: number | null | undefined, t: Translate): string {

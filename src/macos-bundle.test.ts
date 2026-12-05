@@ -61,10 +61,17 @@ describe("the macOS Info.plist", () => {
     expect(info.CFBundleLocalizations).toEqual(Object.keys(languageNames));
   });
 
-  it("adds only those three keys, and asks for nothing the Mac app does not use", () => {
+  it("asks for Bluetooth for the radio, in the iPhone's words (#1045)", () => {
+    const iphone = /NSBluetoothAlwaysUsageDescription: (.+)/.exec(read("src-tauri/gen/apple/project.yml"))?.[1];
+    expect(info.NSBluetoothAlwaysUsageDescription).toContain("MeshCore radio");
+    expect(info.NSBluetoothAlwaysUsageDescription).toBe(iphone);
+  });
+
+  it("adds only those keys, and asks for nothing the Mac app does not use", () => {
     expect(Object.keys(info).sort()).toEqual([
       "CFBundleLocalizations",
       "ITSAppUsesNonExemptEncryption",
+      "NSBluetoothAlwaysUsageDescription",
       "NSMicrophoneUsageDescription",
     ]);
     expect(JSON.stringify(info)).not.toMatch(/white ?noise|dev\.ipf/i);
@@ -83,6 +90,21 @@ describe("npm run build:macos", () => {
   it("checks the built app's Contents/Info.plist with that", () => {
     const script = read("scripts/build.ts");
     expect(script).toMatch(/missingBundleKeys\(plistJson\(system\.root, join\(app, "Contents\/Info\.plist"\)\), plistJson\(system\.root, MACOS_INFO_PLIST\)\)/);
+  });
+});
+
+describe("the Mac App Store build's entitlements", () => {
+  const store = new DOMParser().parseFromString(read("src-tauri/entitlements.plist"), "application/xml");
+  const granted = plistValue(store.documentElement.firstElementChild!) as { [key: string]: Plist };
+
+  it("let the sandboxed app reach a radio over USB and over Bluetooth (#1045), each with its line in the release notes", () => {
+    expect(store.getElementsByTagName("parsererror")).toHaveLength(0);
+    expect(granted["com.apple.security.device.serial"]).toBe(true);
+    expect(granted["com.apple.security.device.bluetooth"]).toBe(true);
+    const notes = read("docs/release/README.md");
+    for (const key of Object.keys(granted).filter((key) => key.startsWith("com.apple.security.device."))) {
+      expect(notes).toContain(`| \`${key}\` |`);
+    }
   });
 });
 
