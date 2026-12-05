@@ -7,7 +7,7 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 | --- | --- |
 | `src-tauri/tests/support/relay.rs` | `TestRelay`: an in-memory Nostr relay on a free port |
 | `src-tauri/tests/support/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
-| `src-tauri/tests/support/mod.rs` | `scenario`, `wait_until`, `group_of_two` |
+| `src-tauri/tests/support/mod.rs` | `scenario`, `Wake`, `until`, `until_true`, `wait_until`, `group_of_two` |
 | `src-tauri/tests/two_clients.rs` | The tests |
 | `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
 | `src-tauri/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
@@ -49,7 +49,12 @@ async fn a_message_arrives() {
 - Put the whole test in `scenario`: it ends one that hangs after three minutes, and runs one at a time in a process. In one
   process together they take several times longer and come close to the deadlines. With nextest each test is a process,
   and four run at once ([development.md](development.md#running-the-rust-tests)).
-- A call that returned, or a pause, does not prove that something arrived. Wait for the state with `wait_until`.
+- A call that returned, or a pause, does not prove that something arrived. Wait for the state, looking again on what
+  the app announces: `until(stage, &wake, ready)` (or `until_true` for a plain closure), with a `Wake` of the clients'
+  MDK events (`Wake::default().app(&client)`, or `client.wake()`) and any broadcast channel (`.channel(radio.events())`,
+  `.channel(path.updates())`). It also looks every second, for what changes unannounced. The 60-second stage deadline is
+  only a safety net: on a busy Mac a test waits for the event, not for the clock, and one that never comes fails with
+  `never came: <stage>` (#1049). `wait_until` polls every 20 ms, for tests that have no events to wake on.
 - Start accounts with `with_account`: it waits until the account's key package is on the relay, and nobody can be invited
   before that.
 - The relay takes 1,000 events a minute and answers with at most 500 events for a filter; it says so in its information

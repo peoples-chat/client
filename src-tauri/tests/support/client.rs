@@ -19,7 +19,7 @@ use peoples_chat_lib::{
 use tempfile::TempDir;
 use tokio::{runtime::Handle, task::block_in_place, time::timeout};
 
-use super::{STAGE_DEADLINE, TestRelay, wait_until};
+use super::{STAGE_DEADLINE, TestRelay, Wake, until_true};
 
 const CHAT_KIND: u64 = 9;
 
@@ -69,7 +69,7 @@ impl Client {
             .expect("create an account");
         let account = created.account.account_id_hex;
         self.account = Some(account.clone());
-        wait_until("the account is published", || {
+        until_true("the account is published", &self.wake(), || {
             let readiness = self.lease().runtime.account_setup_readiness(&account);
             match readiness.expect("read the readiness") {
                 AccountSetupReadiness::NetworkReady => true,
@@ -102,6 +102,11 @@ impl Client {
     /// The app's data directory, deleted with the client.
     pub fn app_data(&self) -> &Path {
         self.app_data.path()
+    }
+
+    /// Wakes a wait on each of this client's MDK events.
+    pub fn wake(&self) -> Wake {
+        Wake::default().app(self)
     }
 
     pub fn owner(&self) -> &AppRuntime {
@@ -144,7 +149,10 @@ impl Client {
 
     /// Waits for the invitation and accepts it.
     pub async fn accept_invite(&self, group: &GroupId) {
-        wait_until("the invitation arrives", || self.chat(group).is_some()).await;
+        until_true("the invitation arrives", &self.wake(), || {
+            self.chat(group).is_some()
+        })
+        .await;
         let accepted = timeout(STAGE_DEADLINE, async {
             loop {
                 let lease = self.lease();
@@ -218,7 +226,7 @@ impl Client {
 
     /// Waits for `sender`'s message, which must have arrived once. Gives its id.
     pub async fn receive(&self, sender: &Client, group: &GroupId, text: &str) -> String {
-        wait_until("the message arrives", || {
+        until_true("the message arrives", &self.wake(), || {
             !self.messages_from(sender, group, text).is_empty()
         })
         .await;

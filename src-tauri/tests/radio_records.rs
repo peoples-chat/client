@@ -18,7 +18,8 @@ use peoples_chat_lib::radio::{
     MdkChatState, Mesh, MeshCoreRadio, Radio, RadioEvent, RadioInbox, RadioRecords, RadioStore,
     decode_component, encode_component, follow, format, radio_component_id, receive_text_message,
 };
-use support::{Client, STAGE_DEADLINE, TestRelay, scenario};
+use support::{Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until};
+use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -107,16 +108,12 @@ fn chat_id(group: &GroupId) -> String {
     hex::encode(group.as_slice())
 }
 
-/// Polls until `ready` gives something; only the app's own followers and refreshes move things on.
-async fn until<T>(stage: &str, mut ready: impl AsyncFnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + STAGE_DEADLINE;
-    loop {
-        if let Some(found) = ready().await {
-            return found;
-        }
-        assert!(Instant::now() < deadline, "timed out: {stage}");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+/// What wakes a wait on `sides`: their MDK events, which bring each epoch and so each record, and their radios' events.
+/// Only the app's own followers and refreshes move things on.
+fn wake(sides: &[&Side]) -> Wake {
+    sides.iter().fold(Wake::default(), |wake, side| {
+        wake.app(&side.client).channel(side.radio.events())
+    })
 }
 
 /// Alice's direct chat with Bob, accepted, as the app starts one.
@@ -138,11 +135,15 @@ async fn direct_chat(alice: &Side, bob: &Side) -> GroupId {
 
 /// Waits until `to` has taken the record that `from` has now in the chat, and `from`'s key is published.
 async fn has_record_of(to: &Side, from: &Side, chat: &str) {
-    until("the contact's radio record", async || {
-        let own = from.records.own_record(chat, Mesh::MeshCore)?;
-        (own.published && to.records.contact_record(chat, Mesh::MeshCore)? == own.record)
-            .then_some(())
-    })
+    until(
+        "the contact's radio record",
+        &wake(&[to, from]),
+        async || {
+            let own = from.records.own_record(chat, Mesh::MeshCore)?;
+            (own.published && to.records.contact_record(chat, Mesh::MeshCore)? == own.record)
+                .then_some(())
+        },
+    )
     .await;
 }
 
@@ -190,11 +191,12 @@ async fn records_travel_through_the_chat_state_and_open_the_contacts_packets() {
         );
 
         // Each radio holds the other's, under the name its record gives, without having heard it.
-        until("Bob's radio holds Alice's", async || {
+        let both = wake(&[&alice, &bob]);
+        until("Bob's radio holds Alice's", &both, async || {
             (bob.held() == vec![(alice.radio_key(), "Alice's radio".to_owned())]).then_some(())
         })
         .await;
-        until("Alice's radio holds Bob's", async || {
+        until("Alice's radio holds Bob's", &both, async || {
             (alice.held() == vec![(bob.radio_key(), "Bob's radio".to_owned())]).then_some(())
         })
         .await;
@@ -292,6 +294,7 @@ async fn a_new_radio_rewrites_the_record() {
         has_record_of(&bob, &alice, &chat).await;
         until(
             "Bob's radio swaps Alice's old radio for the new one",
+            &wake(&[&alice, &bob]),
             async || {
                 (bob.held()
                     == vec![(
@@ -338,12 +341,16 @@ async fn someone_added_to_the_direct_chat_empties_the_record_and_retires_the_key
             .expect("Bob's other app adds Carol");
 
         // Alice's follower sees the epoch: her component is emptied, as MDK can't remove one.
-        until("Alice's component is emptied", async || {
-            let data = alice
-                .component(&group, alice.account(), bob.account())
-                .await?;
-            data.is_empty().then_some(())
-        })
+        until(
+            "Alice's component is emptied",
+            &wake(&[&alice]),
+            async || {
+                let data = alice
+                    .component(&group, alice.account(), bob.account())
+                    .await?;
+                data.is_empty().then_some(())
+            },
+        )
         .await;
         assert!(
             decode_component(&[]).is_empty(),
@@ -392,20 +399,26 @@ async fn share_my_radio_address_off_and_on() {
             .record;
 
         alice.records.set_sharing(false).await.unwrap();
-        until("Bob reads that Alice's record is gone", async || {
-            bob.records
-                .contact_radios(alice.account())
-                .is_empty()
-                .then_some(())
-        })
+        until(
+            "Bob reads that Alice's record is gone",
+            &wake(&[&alice, &bob]),
+            async || {
+                bob.records
+                    .contact_radios(alice.account())
+                    .is_empty()
+                    .then_some(())
+            },
+        )
         .await;
         assert_eq!(
             bob.component(&group, alice.account(), bob.account()).await,
             Some(Vec::new())
         );
-        until("Bob's radio lets go of Alice's", async || {
-            bob.held().is_empty().then_some(())
-        })
+        until(
+            "Bob's radio lets go of Alice's",
+            &wake(&[&bob]),
+            async || bob.held().is_empty().then_some(()),
+        )
         .await;
 
         alice.records.set_sharing(true).await.unwrap();
@@ -419,4 +432,50 @@ async fn share_my_radio_address_off_and_on() {
         assert_eq!(again.rkn, first.rkn + 1);
     })
     .await;
+}
+
+/// The waits above (tests/support): a wait for something that never comes ends at the safety net and names what it
+/// waited for, also while the app announces other things all along. The clock is Tokio's, paused: no minute passes.
+#[tokio::test(start_paused = true)]
+#[should_panic(expected = "never came: the contact's radio record")]
+async fn a_wait_for_what_never_comes_fails_and_names_it() {
+    let (announce, _) = broadcast::channel(8);
+    let wake = Wake::default().channel(announce.subscribe());
+    tokio::spawn(async move {
+        loop {
+            let _ = announce.send(());
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    });
+    let started = Instant::now();
+    until("the contact's radio record", &wake, async || {
+        assert!(started.elapsed() <= STAGE_DEADLINE + LOOK_AGAIN);
+        None::<()>
+    })
+    .await;
+}
+
+/// What the app announces wakes a wait at once, before its next look.
+#[tokio::test(start_paused = true)]
+async fn a_wait_wakes_on_what_the_app_announces() {
+    let (announce, _) = broadcast::channel(8);
+    let wake = Wake::default().channel(announce.subscribe());
+    let stored = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let store = Arc::clone(&stored);
+    let started = Instant::now();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        store.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = announce.send(());
+    });
+    until("a record stored", &wake, async || {
+        stored
+            .load(std::sync::atomic::Ordering::SeqCst)
+            .then_some(())
+    })
+    .await;
+    assert!(
+        started.elapsed() < Duration::from_millis(100),
+        "woken by the announcement, not by the look every {LOOK_AGAIN:?}"
+    );
 }

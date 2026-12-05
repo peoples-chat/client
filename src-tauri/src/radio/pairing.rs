@@ -509,8 +509,16 @@ async fn reconnect(path: Weak<RadioPath>, first: Duration) {
         let Some(path) = path.upgrade() else { return };
         match path.open_paired().await {
             Ok(()) => {
-                path.tell(RadioUpdate::Radio);
-                return;
+                // A link that dropped while this look was ending found it still running, and left the next look to it
+                // (#1049). It ends only with the link up, and leaves its place so that a drop after this starts one.
+                let mut looking = path.reconnect_task();
+                if path.paired_radio_connected() || path.store().pairing().is_none() {
+                    looking.take();
+                    drop(looking);
+                    path.tell(RadioUpdate::Radio);
+                    return;
+                }
+                log::info!("the paired radio's link dropped again as it came back");
             }
             Err(why) => log::info!("the paired radio isn't back yet: {why}"),
         }

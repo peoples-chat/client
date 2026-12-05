@@ -28,7 +28,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use cgka_traits::GroupId;
-use cgka_traits::engine::GroupEvent;
+use cgka_traits::engine::{GroupEvent, SupersededIntentKind, SupersededIntentOutcome};
 use marmot_app::{
     AppGroupLifecycleState, ChatConversationKind, MarmotAppEvent, MarmotAppRuntime,
     RuntimeEventsSubscription, SelfMembership,
@@ -101,6 +101,12 @@ pub struct RadioRecords {
     records: tokio::sync::Mutex<()>,
     /// The paired radio's contacts are changed by one task at a time.
     loading: tokio::sync::Mutex<()>,
+    /// What this device gave MDK to write into a chat's component and the chat's state doesn't show yet, by chat and
+    /// component. MDK mostly queues such a change and applies it on a later epoch (`AcceptedPending`), and announces the
+    /// chat several times meanwhile: the same bytes are not given again, as each would be a commit of its own, racing
+    /// the contact's (#1049). Forgotten once the state shows them, when MDK tells that it dropped the change
+    /// ([`write_dropped`]), and on each [`RECORD_REFRESH`].
+    on_the_way: Mutex<BTreeMap<(String, u16), Vec<u8>>>,
 }
 
 impl RadioRecords {
@@ -111,7 +117,68 @@ impl RadioRecords {
             attached: Mutex::new(None),
             records: tokio::sync::Mutex::new(()),
             loading: tokio::sync::Mutex::new(()),
+            on_the_way: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    fn on_the_way(&self) -> MutexGuard<'_, BTreeMap<(String, u16), Vec<u8>>> {
+        self.on_the_way
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Writes `data` into the component `id` of the chat `chat_id`, unless the same bytes are on their way already.
+    async fn write_component(
+        &self,
+        chat_id: &str,
+        id: u16,
+        data: Vec<u8>,
+    ) -> Result<(), ChatStateError> {
+        let key = (chat_id.to_owned(), id);
+        if self.on_the_way().get(&key) == Some(&data) {
+            return Ok(());
+        }
+        let written = self.state.set_component(chat_id, id, data.clone()).await;
+        // MDK may have applied it already (`Published`): then nothing is on its way.
+        let shown = match written {
+            Ok(()) => self.state.component(chat_id, id).await.ok().flatten(),
+            Err(_) => None,
+        };
+        let mut on_the_way = self.on_the_way();
+        if written.is_ok() && shown.as_deref().unwrap_or_default() != data.as_slice() {
+            on_the_way.insert(key, data);
+        } else {
+            on_the_way.remove(&key);
+        }
+        written
+    }
+
+    /// Forgets what was on its way to the chat `chat_id` that its state shows now.
+    async fn settle_writes(&self, chat_id: &str) {
+        let waiting: Vec<(u16, Vec<u8>)> = self
+            .on_the_way()
+            .iter()
+            .filter(|((chat, _), _)| chat == chat_id)
+            .map(|((_, id), data)| (*id, data.clone()))
+            .collect();
+        for (id, data) in waiting {
+            let in_state = self.state.component(chat_id, id).await.ok().flatten();
+            // Not sharing: an empty component, or none at all.
+            if in_state.as_deref().unwrap_or_default() == data.as_slice() {
+                let mut on_the_way = self.on_the_way();
+                let key = (chat_id.to_owned(), id);
+                if on_the_way.get(&key) == Some(&data) {
+                    on_the_way.remove(&key);
+                }
+            }
+        }
+    }
+
+    /// MDK dropped a change to the chat `chat_id` (`None`: to any chat), or may have: what was on its way there is
+    /// written again on the next try.
+    pub fn forget_writes(&self, chat_id: Option<&str>) {
+        self.on_the_way()
+            .retain(|(chat, _), _| chat_id.is_some_and(|chat_id| chat != chat_id));
     }
 
     pub fn store(&self) -> &Arc<RadioStore> {
@@ -187,6 +254,7 @@ impl RadioRecords {
         if known.is_none() && !listed {
             return;
         }
+        self.settle_writes(chat_id).await;
         let members = match self.state.members(chat_id).await {
             Ok(members) => Some(members),
             Err(error) => {
@@ -242,11 +310,7 @@ impl RadioRecords {
             let component = radio_component_id(&account, contact);
             match self.state.component(chat_id, component).await {
                 Ok(Some(data)) if !data.is_empty() => {
-                    if let Err(error) = self
-                        .state
-                        .set_component(chat_id, component, Vec::new())
-                        .await
-                    {
+                    if let Err(error) = self.write_component(chat_id, component, Vec::new()).await {
                         log::info!(
                             "the record of a device that is gone waits to be removed: {error}"
                         );
@@ -333,8 +397,7 @@ impl RadioRecords {
                 });
             if own_is_there
                 && let Err(error) = self
-                    .state
-                    .set_component(chat_id, own_component, Vec::new())
+                    .write_component(chat_id, own_component, Vec::new())
                     .await
             {
                 log::info!("an exposed radio record waits to be removed: {error}");
@@ -417,8 +480,7 @@ impl RadioRecords {
         if !written
             && in_state.as_deref() != Some(&wanted)
             && let Err(error) = self
-                .state
-                .set_component(chat_id, component, wanted.clone())
+                .write_component(chat_id, component, wanted.clone())
                 .await
         {
             log::info!("a radio record waits for the next try: {error}");
@@ -719,6 +781,38 @@ pub fn chat_to_sync(event: &MarmotAppEvent, account: &str) -> Option<String> {
         .then(|| hex::encode(group_id.as_slice()))
 }
 
+/// The chat of `account` where MDK dropped a change it was given, after `event`: a queued change refused, one not
+/// delivered, or a change to the components that lost to another member's and is not sent again. What was on its way
+/// there ([`RadioRecords::forget_writes`]) is written again if still wanted.
+pub fn write_dropped(event: &MarmotAppEvent, account: &str) -> Option<String> {
+    let (event_account, group_id) = match event {
+        MarmotAppEvent::GroupChangeSuperseded {
+            account_id_hex,
+            group_id,
+            kind: SupersededIntentKind::AppComponents,
+            outcome,
+            ..
+        } if !matches!(
+            outcome,
+            SupersededIntentOutcome::Reissued | SupersededIntentOutcome::AlreadySatisfied
+        ) =>
+        {
+            (account_id_hex, group_id)
+        }
+        MarmotAppEvent::GroupEvent(raised) => match &raised.event {
+            GroupEvent::QueuedIntentRefused { group_id, .. }
+            | GroupEvent::GroupChangeNotDelivered { group_id, .. } => {
+                (&raised.account_id_hex, group_id)
+            }
+            _ => return None,
+        },
+        _ => return None,
+    };
+    event_account
+        .eq_ignore_ascii_case(account)
+        .then(|| hex::encode(group_id.as_slice()))
+}
+
 /// Reads a chat's records again on each of MDK's `events` that may have changed them ([`chat_to_sync`]), and every
 /// [`RECORD_REFRESH`] all of them. Ends when the events end or `records` is dropped.
 pub async fn follow(records: Weak<RadioRecords>, mut events: RuntimeEventsSubscription) {
@@ -729,12 +823,19 @@ pub async fn follow(records: Weak<RadioRecords>, mut events: RuntimeEventsSubscr
             event = events.recv() => {
                 let Some(event) = event else { return };
                 let Some(records) = records.upgrade() else { return };
-                if let Some(chat_id) = chat_to_sync(&event, records.state.account()) {
+                let account = records.state.account();
+                let dropped = write_dropped(&event, account);
+                if let Some(chat_id) = &dropped {
+                    records.forget_writes(Some(chat_id));
+                }
+                if let Some(chat_id) = dropped.or_else(|| chat_to_sync(&event, account)) {
                     records.chat_changed(&chat_id).await;
                 }
             }
             _ = refresh.tick() => {
                 let Some(records) = records.upgrade() else { return };
+                // Also what MDK lost without a word, such as a queued change that a restart of its worker dropped.
+                records.forget_writes(None);
                 records.refresh().await;
             }
         }

@@ -78,6 +78,8 @@ struct FakeCentral {
     /// How often the app asked for the radios the system is paired with.
     bonded_asks: AtomicUsize,
     disconnects: Mutex<Vec<String>>,
+    /// How many connections were refused because the radio was out of range.
+    out_of_range: AtomicUsize,
     /// Each `keep_links` call, in order.
     kept: Mutex<Vec<bool>>,
 }
@@ -94,6 +96,7 @@ impl FakeCentral {
             bonds: AtomicUsize::new(0),
             bonded_asks: AtomicUsize::new(0),
             disconnects: Mutex::default(),
+            out_of_range: AtomicUsize::new(0),
             kept: Mutex::default(),
         })
     }
@@ -197,6 +200,7 @@ impl BleCentral for FakeCentral {
                 .get_mut(address)
                 .ok_or_else(|| RadioError::Link("no such device".to_owned()))?;
             if !device.in_range {
+                self.out_of_range.fetch_add(1, Ordering::SeqCst);
                 return Err(RadioError::Link("out of range".to_owned()));
             }
             if !device.bonded {
@@ -612,12 +616,17 @@ async fn a_dropped_link_comes_back(address: &'static str, mtu: u16) {
     assert!(ada.count(APP_START) > greetings, "greeted again");
 
     // Out of range: connecting fails until the radio is back in range.
+    let refused = ada.central.out_of_range.load(Ordering::SeqCst);
     ada.central.set_in_range(ada.address, false);
     until("out of range", || {
         ada.connection() == Some(Connection::Connecting)
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // The path keeps looking: two more looks, each refused, and it looks still.
+    until("two looks refused out of range", || {
+        ada.central.out_of_range.load(Ordering::SeqCst) >= refused + 2
+    })
+    .await;
     assert_eq!(ada.connection(), Some(Connection::Connecting));
     ada.central.set_in_range(ada.address, true);
     until("back in range", || {

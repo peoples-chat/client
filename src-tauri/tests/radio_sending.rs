@@ -22,11 +22,11 @@ use peoples_chat_lib::chats::{
 };
 use peoples_chat_lib::conversation::{ConversationDiff, ConversationWindowUpdate};
 use peoples_chat_lib::radio::{
-    ChatReach, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, RadioIssue, RadioPath,
+    ChatReach, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, Radio, RadioIssue, RadioPath,
     RadioRecords, RadioStore, Reach, SendPath, TransmissionReason, follow, follow_relays,
     overlay::RadioOverlay,
 };
-use support::{Client, STAGE_DEADLINE, TestRelay, scenario};
+use support::{Client, TestRelay, Wake, scenario, until};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
@@ -222,16 +222,14 @@ fn chat_id(group: &GroupId) -> String {
     hex::encode(group.as_slice())
 }
 
-/// Polls until `ready` gives something; only the app's own followers move things on.
-async fn until<T>(stage: &str, mut ready: impl AsyncFnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + STAGE_DEADLINE;
-    loop {
-        if let Some(found) = ready().await {
-            return found;
-        }
-        assert!(Instant::now() < deadline, "timed out: {stage}");
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+/// What wakes a wait on `sides`: their MDK events, their radio paths' updates (a chat's reach, a radio message sent,
+/// confirmed or received) and their radios' events. Only the app's own followers move things on.
+fn wake(sides: &[&Side]) -> Wake {
+    sides.iter().fold(Wake::default(), |wake, side| {
+        wake.app(&side.client)
+            .channel(side.path.updates())
+            .channel(side.radio.events())
+    })
 }
 
 async fn direct_chat(alice: &Side, bob: &Side) -> GroupId {
@@ -252,11 +250,15 @@ async fn direct_chat(alice: &Side, bob: &Side) -> GroupId {
 
 /// Waits until `to` has taken the record `from` has now in the chat, and `from`'s key is published.
 async fn has_record_of(to: &Side, from: &Side, chat: &str) {
-    until("the contact's radio record", async || {
-        let own = from.path.records().own_record(chat, Mesh::MeshCore)?;
-        (own.published && to.path.records().contact_record(chat, Mesh::MeshCore)? == own.record)
-            .then_some(())
-    })
+    until(
+        "the contact's radio record",
+        &wake(&[to, from]),
+        async || {
+            let own = from.path.records().own_record(chat, Mesh::MeshCore)?;
+            (own.published && to.path.records().contact_record(chat, Mesh::MeshCore)? == own.record)
+                .then_some(())
+        },
+    )
     .await;
 }
 
@@ -278,6 +280,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         let bob = Side::new(&relay, "Bob's radio").await;
         let group = direct_chat(&alice, &bob).await;
         let chat = chat_id(&group);
+        let both = wake(&[&alice, &bob]);
         put_in_range(&alice.fake, &bob.fake);
         alice.path.attach_radio(alice.radio.clone()).await.unwrap();
         bob.path.attach_radio(bob.radio.clone()).await.unwrap();
@@ -285,7 +288,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         has_record_of(&alice, &bob, &chat).await;
 
         // 1. The relay is up: the internet.
-        until("the internet", async || {
+        until("the internet", &both, async || {
             (alice.reach(&chat).await.reach == Reach::Internet).then_some(())
         })
         .await;
@@ -309,7 +312,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
 
         // 2. The relay goes away. MDK's liveness reports it; after DOWN_AFTER the chat is reachable by radio.
         relay.set_offline(true);
-        until("reachable by radio", async || {
+        until("reachable by radio", &both, async || {
             (alice.reach(&chat).await
                 == ChatReach {
                     reach: Reach::Radio,
@@ -331,7 +334,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
             .after_submit(&chat, &id, text, before..=now_seconds())
             .await;
         assert_eq!(went, SendPath::Radio);
-        let received = until("Bob's app keeps it", async || {
+        let received = until("Bob's app keeps it", &both, async || {
             bob.path
                 .store()
                 .message(&id)
@@ -379,7 +382,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
             .expect("Alice's row");
         assert_eq!(sent.timeline.direction, "sent");
         assert!(sent.radio.as_ref().is_some_and(|mark| mark.outgoing));
-        until("Bob's radio confirms it", async || {
+        until("Bob's radio confirms it", &both, async || {
             alice
                 .path
                 .store()
@@ -416,7 +419,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         // First MDK finishes its offline attempts, as in mdk's tests/offline_queued_sends.rs: an edge that comes while a
         // send is still queued is spent on the dead connection, and that send then waits for a backed-off retry.
         for token in ["t-2", "t-3"] {
-            until("MDK has tried to publish offline", async || {
+            until("MDK has tried to publish offline", &both, async || {
                 matches!(
                     lease
                         .runtime
@@ -434,7 +437,7 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         // one, and the retained text would wait for a backed-off retry.
         relay.set_offline(false);
         for side in [&alice, &bob] {
-            until("the internet again", async || {
+            until("the internet again", &both, async || {
                 (side.reach(&chat).await.reach == Reach::Internet).then_some(())
             })
             .await;
@@ -487,6 +490,7 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
         let bob = Side::new(&relay, "Bob's radio").await;
         let group = direct_chat(&alice, &bob).await;
         let chat = chat_id(&group);
+        let both = wake(&[&alice, &bob]);
         put_in_range(&alice.fake, &bob.fake);
         alice.path.attach_radio(alice.radio.clone()).await.unwrap();
         bob.path.attach_radio(bob.radio.clone()).await.unwrap();
@@ -523,7 +527,7 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
             (accepted.message_id_hex, went)
         };
         let tried = async |side: &Side, token: &str| {
-            until("MDK has tried to publish it", async || {
+            until("MDK has tried to publish it", &both, async || {
                 matches!(
                     side.client
                         .lease()
@@ -547,7 +551,7 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
         // Then its connections drop.
         relay.set_offline(true);
         for side in [&alice, &bob] {
-            until("reachable by radio", async || {
+            until("reachable by radio", &both, async || {
                 (side.reach(&chat).await.reach == Reach::Radio).then_some(())
             })
             .await;
@@ -560,7 +564,7 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
         let npub = marmot_app::npub_for_account_id(bob.account()).unwrap();
         let (mention, went) = send(&alice, &format!("Later, nostr:{npub}"), "a-2").await;
         assert_eq!(went, SendPath::Waits);
-        until("both radio texts received", async || {
+        until("both radio texts received", &both, async || {
             (bob.path.store().message(&from_alice).is_some()
                 && alice.path.store().message(&from_bob).is_some())
             .then_some(())
@@ -588,8 +592,9 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
             (&bob, &mention, "the mention that waited"),
             (&bob, &unanswered, "the text the quiet relay never answered"),
         ];
+        // Each arrival is seen on the MDK event that brings it, and counted from then: never earlier than it came.
         let mut came = [None; 4];
-        while came.iter().any(Option::is_none) {
+        let came = until("the copies and the texts that waited", &both, async || {
             for (index, (side, id, _)) in expected.iter().enumerate() {
                 if came[index].is_none() && has(side, id) {
                     came[index] = Some(back.elapsed());
@@ -601,16 +606,24 @@ async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_secon
                 .filter(|(_, came)| came.is_none())
                 .map(|((_, _, what), _)| *what)
                 .collect();
+            if missing.is_empty() {
+                return Some(came.map(Option::unwrap_or_default));
+            }
             assert!(
                 back.elapsed() < RELAY_BACK_BOUND,
                 "not within {RELAY_BACK_BOUND:?} of the relay's return: {missing:?}"
             );
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+            None
+        })
+        .await;
         for ((_, _, what), came) in expected.iter().zip(came) {
             eprintln!(
                 "{what} arrived {:.1} s after the relay came back",
-                came.unwrap_or_default().as_secs_f32()
+                came.as_secs_f32()
+            );
+            assert!(
+                came < RELAY_BACK_BOUND,
+                "{what}: not within {RELAY_BACK_BOUND:?} of the relay's return"
             );
         }
         // The app's own recovery ran on both sides, once each.
@@ -639,8 +652,9 @@ async fn without_a_radio_a_text_waits_for_the_relay() {
         let bob = Side::new(&relay, "Bob's radio").await;
         let group = direct_chat(&alice, &bob).await;
         let chat = chat_id(&group);
+        let both = wake(&[&alice, &bob]);
         relay.set_offline(true);
-        until("unreachable", async || {
+        until("unreachable", &both, async || {
             (alice.reach(&chat).await
                 == ChatReach {
                     reach: Reach::Unreachable,
