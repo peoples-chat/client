@@ -103,8 +103,8 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["radioMessages"],
   },
   {
-    why: "#995: the call screens use the call commands of #993 (docs/calls.md); #993 is the back end only",
-    names: ["startCall", "acceptCall", "declineCall", "endCall", "sendCallSignal", "openCallChanges"],
+    why: "#996: the media engine sends the offer, answer and candidates (docs/calls.md); #994 has no media",
+    names: ["sendCallSignal"],
   },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));

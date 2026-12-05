@@ -27,6 +27,7 @@ import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
+import { createFakeCalls, type FakeCallControl } from "./areas/calls";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
@@ -34,6 +35,13 @@ import { createFakeStorage, type FakeStorage } from "./storage";
 import { createFakeSubscriptions, type FakeSubscriptions } from "./subscriptions";
 
 export { fakeAccount } from "./accounts";
+export {
+  FAKE_ANSWER_MS,
+  FAKE_CONNECT_MS,
+  type FakeCallScenario,
+  type FakeMediaEvent,
+  fakeCallScenarios,
+} from "./areas/calls";
 export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";
 export { fakeFileDialog } from "./areas/media_write";
 export { fakePhone } from "./areas/phone";
@@ -81,6 +89,8 @@ export interface FakeBackend
   holdInstalls(held: boolean): void;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;
+  /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
+  calling: FakeCallControl;
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -118,6 +128,7 @@ export function createFakeBackend(
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
   const radio = createFakeRadio(subscriptions, phone, conversations, emit);
+  const calling = createFakeCalls(subscriptions, conversations, seedChats);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
@@ -153,6 +164,7 @@ export function createFakeBackend(
     network,
     storage,
     radio,
+    calling,
     installs,
     phone,
     fileDialog: phone === null ? fileDialog : null,
@@ -226,6 +238,7 @@ export function createFakeBackend(
     setRecoveryStatus: safety.setRecoveryStatus,
     setDiagnosticsConsent: safety.setDiagnosticsConsent,
     radio: radio.control,
+    calling: calling.control,
     setRelayStatus: network.setRelayStatus,
     unpublishRelayList: network.unpublishRelayList,
     setRemoteSignerUser: remoteSigners.setRemoteSignerUser,

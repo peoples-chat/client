@@ -149,7 +149,26 @@ describe("the fake from an address", () => {
     expect(await fakeBackendFromUrl("").commands.normalizeMemberRef(alice.npub)).toEqual(ok(alice));
   });
 
-  it.each(["?hold=nothing", "?refuse=toString", "?fail=appInfo:Nonsense", "?fail=normalizeMemberRef"])(
+  it.each([
+    ["incoming", { direction: "incoming", state: { type: "ringing" } }],
+    ["answered", { direction: "outgoing", state: { type: "offering" } }],
+    ["failed", { direction: "outgoing", state: { type: "offering" } }],
+  ])("plays ?call=%s once the account follows its calls", async (scenario, expected) => {
+    const backend = fakeBackendFromUrl(`?call=${scenario}`);
+    const opened = await backend.commands.activateAccountScope(alice.accountIdHex);
+    if (opened.status !== "ok") throw new Error("no scope");
+    const lists: unknown[] = [];
+    const channel = backend.channel((message) => {
+      if (message.type === "update") lists.push(message.data);
+    });
+    const following = await backend.commands.openCallChanges(opened.data.scopeId, channel);
+    // It starts after the first list, as a call that comes while the app is open.
+    expect(following).toMatchObject(ok({ snapshot: { calls: [] } }));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(lists).toEqual([{ calls: [expect.objectContaining(expected)] }]);
+  });
+
+  it.each(["?hold=nothing", "?refuse=toString", "?fail=appInfo:Nonsense", "?fail=normalizeMemberRef", "?call=video"])(
     "refuses %s",
     (search) => {
       expect(() => fakeBackendFromUrl(search)).toThrow(/^There is no/);

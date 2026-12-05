@@ -368,7 +368,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>mobile, M; needs nothing; priority 20
 - [x] **#993** Call signalling protocol and back-end commands
   <br>rust-core, M; needs nothing; not now
-- [ ] **#994** Call state machine and the fake back end
+- [x] **#994** Call state machine and the fake back end
   <br>frontend, M; needs #993; not now
 - [ ] **#995** Incoming call and voice call screens
   <br>frontend, M; needs #994; not now
