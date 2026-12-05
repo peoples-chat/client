@@ -7,7 +7,8 @@
 //! - **This device's records.** With a radio, each direct chat gets a record of this device's with a random key, written
 //!   to this account's component with `update_app_component`. A new key comes with a new radio, new settings, or a
 //!   change to the chat's members (a device added or gone). The key seals packets only once the chat's state has the
-//!   record. While a change to the chat waits for the relays, nothing is written.
+//!   record. While a change to the chat waits for the relays, nothing is written. A device without a record empties
+//!   this account's component when a device of the account leaves the chat, as the record may be that device's (#167).
 //! - **The contacts' records** are read with `group_app_component` on every epoch of the chat ([`follow`]), when a radio
 //!   is attached, and every [`RECORD_REFRESH`]. Their keys open the contact's packets.
 //! - **Someone added to a direct chat** (by another app: this one never adds anyone to one) could read the keys in its
@@ -204,9 +205,67 @@ impl RadioRecords {
                 .await;
             return;
         }
+        if let Some(members) = members.as_deref() {
+            self.clear_after_device_gone(chat_id, &contact, members)
+                .await;
+        }
         self.read_contact_records(chat_id, &contact).await;
         self.keep_own_records(chat_id, &contact, members.as_deref())
             .await;
+    }
+
+    /// A device of this account left the direct chat `chat_id` since this device last read its `members` (#167). The
+    /// records in the account's component may be that device's: a device with records of its own writes them again with
+    /// new keys ([`Self::keep_own_records`]), and one without empties the component, so that no record of a device that
+    /// is gone stays in the chat's state. A device of the account that still has a radio writes its record again on the
+    /// same change. A device added needs nothing here: every device with a record writes a new one for the new members.
+    /// Tried again on the next epoch or refresh while the component can't be read or written.
+    async fn clear_after_device_gone(
+        &self,
+        chat_id: &str,
+        contact: &str,
+        members: &[(String, u32)],
+    ) {
+        let account = self.state.account().to_owned();
+        let devices = |members: &[(String, u32)]| {
+            members
+                .iter()
+                .find(|(member, _)| member.eq_ignore_ascii_case(&account))
+                .map_or(0, |(_, devices)| *devices)
+        };
+        let gone = self
+            .store
+            .seen_members(chat_id)
+            .is_some_and(|seen| devices(&seen) > devices(members));
+        if gone && !self.store.has_own_records(chat_id) {
+            let _one_at_a_time = self.records.lock().await;
+            let component = radio_component_id(&account, contact);
+            match self.state.component(chat_id, component).await {
+                Ok(Some(data)) if !data.is_empty() => {
+                    if let Err(error) = self
+                        .state
+                        .set_component(chat_id, component, Vec::new())
+                        .await
+                    {
+                        log::info!(
+                            "the record of a device that is gone waits to be removed: {error}"
+                        );
+                        return;
+                    }
+                    log::info!(
+                        "the radio records of a device that left a direct chat were removed"
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    log::info!("could not read a chat's radio records: {error}");
+                    return;
+                }
+            }
+        }
+        if let Err(error) = self.store.note_members(chat_id, members) {
+            log::warn!("could not note a chat's members: {error}");
+        }
     }
 
     /// The contact of a direct chat the store doesn't know yet, with `members`: the member who isn't the account in a chat

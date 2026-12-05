@@ -653,6 +653,20 @@ fn contact_record(number: u64) -> Value {
 }
 
 #[test]
+fn the_members_a_device_last_read_survive_restarts() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    assert_eq!(store.seen_members("a"), None);
+    store.note_members("a", &members(2)).unwrap();
+    // Noted without any record of this device's: a device without a radio notes them too (#167).
+    assert!(!store.has_own_records("a"));
+    let reopened = open(folder.path());
+    assert_eq!(reopened.seen_members("a"), Some(members(2)));
+    reopened.note_members("a", &members(1)).unwrap();
+    assert_eq!(open(folder.path()).seen_members("a"), Some(members(1)));
+}
+
+#[test]
 fn own_records_survive_restarts_and_change_with_the_members_and_the_radio() {
     let folder = tempfile::tempdir().unwrap();
     let store = open(folder.path());
