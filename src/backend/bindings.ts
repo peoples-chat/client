@@ -917,6 +917,16 @@ export const commands = {
 	/**  Stops using the paired radio, closes its link and forgets it. Nothing on the radio changes. A `radio` change follows. */
 	forgetRadio: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("forget_radio", { scopeId }, options)),
 	/**
+	 *  Turns "Share my radio address" on or off (Privacy, board 1.8.9). Off empties this device's record in every direct
+	 *  chat's state; on writes new ones with new keys. Kept until changed. A `radio` change follows.
+	 */
+	setRadioSharing: (scopeId: U64Text, sharing: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_radio_sharing", { scopeId, sharing }, options)),
+	/**
+	 *  Turns "A contact comes within radio range" on or off (Notifications, board 1.8.8): a notification when a contact's
+	 *  radio is heard again after a while, only while no relay is reachable. Kept until changed. A `radio` change follows.
+	 */
+	setRadioInRangeNotices: (scopeId: U64Text, enabled: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_radio_in_range_notices", { scopeId, enabled }, options)),
+	/**
 	 *  What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
 	 *  on the expected preset, and whose radio the paired radio heard in the last day.
 	 */
@@ -1105,6 +1115,7 @@ export const events = {
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
+	radioContactInRange: makeEvent<RadioContactInRange_Serialize, RadioContactInRange_Deserialize>("radio-contact-in-range"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
@@ -6053,6 +6064,29 @@ export type RadioConfirmation =
 /**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
 "timedOut";
 
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange = RadioContactInRange_Serialize | RadioContactInRange_Deserialize;
+
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange_Deserialize = {
+	/**  The account whose contact it is. */
+	accountIdHex: string,
+	/**  The contact's account key. */
+	contactIdHex: string,
+	/**  The direct chat with them, when there is exactly one. */
+	groupIdHex?: string | null,
+};
+
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange_Serialize = {
+	/**  The account whose contact it is. */
+	accountIdHex: string,
+	/**  The contact's account key. */
+	contactIdHex: string,
+	/**  The direct chat with them, when there is exactly one. */
+	groupIdHex: string | null,
+};
+
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
 export type RadioContactsView = {
 	/**  The people the account has a direct chat with: what the counts are of. */
@@ -6123,6 +6157,8 @@ export type RadioState_Deserialize = {
 	canPair: boolean,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
+	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
+	inRangeNotices: boolean,
 	airtime: AirtimeView_Deserialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],
@@ -6136,6 +6172,8 @@ export type RadioState_Serialize = {
 	canPair: boolean,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
+	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
+	inRangeNotices: boolean,
 	airtime: AirtimeView_Serialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],

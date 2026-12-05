@@ -298,6 +298,7 @@ export type {
   RadioConfirmation,
   Connection as RadioConnection,
   RadioContactsView,
+  RadioContactInRange_Serialize as RadioContactInRange,
   HeardView as RadioHeardView,
   MeshContactsView,
   RadioIssue,

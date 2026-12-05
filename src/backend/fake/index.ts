@@ -117,7 +117,7 @@ export function createFakeBackend(
   const network = createFakeNetwork(subscriptions);
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
-  const radio = createFakeRadio(subscriptions, phone, conversations);
+  const radio = createFakeRadio(subscriptions, phone, conversations, emit);
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);

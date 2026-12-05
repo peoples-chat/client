@@ -28,6 +28,7 @@ describe("the radio path over the fake", () => {
       radio: null,
       canPair: true,
       sharing: true,
+      inRangeNotices: false,
       airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
       transmissions: [],
     });

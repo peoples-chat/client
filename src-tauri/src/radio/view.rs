@@ -31,6 +31,8 @@ pub struct RadioState {
     pub can_pair: bool,
     /// "Share my radio address" is on: the radio's address is in every direct chat's state.
     pub sharing: bool,
+    /// "A contact comes within radio range" is on: a notification when one does while the internet is down.
+    pub in_range_notices: bool,
     pub airtime: AirtimeView,
     /// What the app sent on air in the last two days, oldest first.
     pub transmissions: Vec<TransmissionView>,

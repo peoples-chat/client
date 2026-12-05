@@ -5,7 +5,7 @@ use tauri_specta::{Builder, ErrorHandlingMode, collect_events};
 
 use crate::{
     accounts, commands, desktop, devices, error::CommandError, events, groups, ipc, media,
-    mutations, push, runtime, subscriptions,
+    mutations, push, radio, runtime, subscriptions,
 };
 
 /// How the bindings turn a rejected call into a result. A command's own error is an object with a code. Anything else
@@ -51,6 +51,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             crate::plugins::notify::NotificationProblem,
             push::PushRegistrationFailed,
             push::PushStatusChanged,
+            radio::notice::RadioContactInRange,
             runtime::RuntimeStateChanged,
         ])
         // What the next areas need on both sides, before a command uses it.

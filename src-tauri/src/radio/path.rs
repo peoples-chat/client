@@ -41,7 +41,8 @@ use super::{
 #[path = "pairing.rs"]
 mod pairing;
 pub use self::pairing::{
-    Connection, HEARD_RECENTLY_MS, HeardContact, RadioPairingProblem, RadioStatus, StatusRadio,
+    Connection, HEARD_RECENTLY_MS, HeardContact, OUT_OF_RANGE_AFTER_MS, RadioPairingProblem,
+    RadioStatus, StatusRadio, came_within_range,
 };
 
 /// What the app adds to the radio's own estimate of how long a confirmation may take: the confirmation still has to come
@@ -135,6 +136,19 @@ pub type KnownMessage = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
 /// the network's return starts (src/connectivity/), so that what waited goes now (#1042).
 pub type RelaysBack = Arc<dyn Fn() + Send + Sync>;
 
+/// A contact came within radio range while no relay was reachable, and the user asked to be told (#1046).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InRange {
+    /// The contact's account key, in hex.
+    pub contact: String,
+    /// The direct chat with them, when there is exactly one.
+    pub chat_id: Option<String>,
+}
+
+/// What the app does when a contact comes within radio range: in the app, a local notification (src/radio/notice.rs).
+/// Nothing goes on the air for it.
+pub type ContactInRange = Arc<dyn Fn(InRange) + Send + Sync>;
+
 /// The radio path of one account. See the module's documentation.
 pub struct RadioPath {
     me: Weak<RadioPath>,
@@ -143,6 +157,7 @@ pub struct RadioPath {
     link: Mutex<Option<Link>>,
     relays: Mutex<Reachability>,
     relays_back: Mutex<Option<RelaysBack>>,
+    in_range: Mutex<Option<ContactInRange>>,
     inbox: Mutex<RadioInbox>,
     tuning: Mutex<Tuning>,
     /// Confirmations of no message the store holds yet. Held while keeping a sent message or a confirmation, so that each
@@ -178,6 +193,7 @@ impl RadioPath {
             link: Mutex::new(None),
             relays: Mutex::default(),
             relays_back: Mutex::default(),
+            in_range: Mutex::default(),
             inbox: Mutex::default(),
             tuning: Mutex::default(),
             early: Mutex::default(),
@@ -292,6 +308,41 @@ impl RadioPath {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .replace(hook);
+    }
+
+    /// Calls `hook` when a contact comes within radio range ([`came_within_range`]) while no relay is reachable and the
+    /// user turned "A contact comes within radio range" on: once per arrival, not again while they stay in range.
+    pub fn on_contact_in_range(&self, hook: ContactInRange) {
+        self.in_range
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .replace(hook);
+    }
+
+    fn contact_in_range(&self, arrival: InRange) {
+        let hook = self
+            .in_range
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook(arrival);
+        }
+    }
+
+    /// Turns "Share my radio address" on or off, and brings every direct chat's state in line with it.
+    pub async fn set_sharing(&self, sharing: bool) -> std::io::Result<()> {
+        let done = self.records.set_sharing(sharing).await;
+        self.tell(RadioUpdate::Radio);
+        done
+    }
+
+    /// Turns "A contact comes within radio range" on or off.
+    pub fn set_in_range_notices(&self, on: bool) -> std::io::Result<()> {
+        if self.store().set_in_range_notices(on)? {
+            self.tell(RadioUpdate::Radio);
+        }
+        Ok(())
     }
 
     /// When a chat's reach may change next by itself: a relay counts as gone, or airtime comes free.

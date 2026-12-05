@@ -31,6 +31,8 @@ export const HOURLY_AIRTIME_MS = 36_000;
 const CHANGES_IN_FLIGHT = 16;
 /** As `HEARD_RECENTLY_MS` in src-tauri/src/radio/pairing.rs. */
 const HEARD_RECENTLY_MS = 24 * 60 * 60 * 1000;
+/** As `OUT_OF_RANGE_AFTER_MS` in src-tauri/src/radio/pairing.rs. */
+export const OUT_OF_RANGE_AFTER_MS = 12 * 60 * 60 * 1000;
 
 export const FAKE_RADIO_PORT = "/dev/cu.usbmodem1101";
 export const FAKE_OTHER_PORT = "/dev/cu.usbserial-0001";
@@ -97,6 +99,7 @@ export function createFakeRadio(
   subscriptions: FakeSubscriptionState,
   phone: FakePhone | null,
   conversations: FakeConversationState,
+  emit: FakeContext["emit"] = () => {},
 ) {
   const computer = phone === null;
   const ports = new Map<string, Plugged>([
@@ -119,6 +122,9 @@ export function createFakeRadio(
   /** What travelled by radio, by account and chat. */
   const travelled = new Map<string, MessageRadio[]>();
   let outcome: "confirmed" | "timedOut" | "awaiting" = "confirmed";
+  /** The two switches of the settings, by account: "Share my radio address" and "A contact comes within radio range". */
+  const switches = new Map<string, { sharing: boolean; inRangeNotices: boolean }>();
+  const switchesOf = (accountIdHex: string) => switches.get(accountIdHex) ?? { sharing: true, inRangeNotices: false };
 
   const send = (accountIdHex: string, change: RadioChange) => {
     const live = new Set(subscriptions.openSubscriptions().map(({ subId }) => subId));
@@ -198,8 +204,18 @@ export function createFakeRadio(
       changed();
     },
     hear(accountIdHex, agoMs) {
-      heard.set(accountIdHex.toLowerCase(), Date.now() - agoMs);
+      const contact = accountIdHex.toLowerCase();
+      const at = Date.now() - agoMs;
+      const before = heard.get(contact);
+      // Tests may set an earlier time, to make a contact not heard lately.
+      heard.set(contact, at);
       changed();
+      // As `RadioPath::hear` in src-tauri/src/radio/pairing.rs: once per arrival, only while no relay is reachable.
+      const account = subscriptions.active()?.accountIdHex;
+      const arrived = before === undefined || at - before >= OUT_OF_RANGE_AFTER_MS;
+      if (!account || !paired || !arrived || internet || !switchesOf(account).inRangeNotices) return;
+      // The fake doesn't look up the direct chat.
+      emit("radioContactInRange", { accountIdHex: account, contactIdHex: contact, groupIdHex: null });
     },
     pairNow(path = FAKE_RADIO_PORT) {
       const radio = ports.get(path)?.radio;
@@ -261,10 +277,10 @@ export function createFakeRadio(
   return {
     control,
     canPair: () => computer,
-    state: (): RadioState => ({
+    state: (accountIdHex: string): RadioState => ({
       radio: view(),
       canPair: computer,
-      sharing: true,
+      ...switchesOf(accountIdHex),
       airtime: { usedMs: 0, capMs: HOURLY_AIRTIME_MS, left: true, freesAtMs: null },
       transmissions: [],
     }),
@@ -307,6 +323,12 @@ export function createFakeRadio(
           : [],
       };
     },
+    setSwitch(accountIdHex: string, name: "sharing" | "inRangeNotices", on: boolean) {
+      const now = switchesOf(accountIdHex);
+      if (now[name] === on) return;
+      switches.set(accountIdHex, { ...now, [name]: on });
+      send(accountIdHex, { kind: "radio" });
+    },
     follow: (subId: string, accountIdHex: string) => open.set(subId, accountIdHex),
     internet: () => internet,
     sentOffline,
@@ -331,7 +353,19 @@ export const radio = ((context: FakeContext) => {
 
   return {
     async radioState(scopeId: string) {
-      return inScope<RadioState>(scopeId, false, () => ok(fake.state()));
+      return inScope<RadioState>(scopeId, false, (accountIdHex) => ok(fake.state(accountIdHex)));
+    },
+    async setRadioSharing(scopeId: string, sharing: boolean) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        fake.setSwitch(accountIdHex, "sharing", sharing);
+        return ok(null);
+      });
+    },
+    async setRadioInRangeNotices(scopeId: string, enabled: boolean) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        fake.setSwitch(accountIdHex, "inRangeNotices", enabled);
+        return ok(null);
+      });
     },
     async radioPorts(scopeId: string) {
       return inScope<RadioPortView[]>(scopeId, true, () => (fake.canPair() ? ok(fake.ports()) : cantPair()));
