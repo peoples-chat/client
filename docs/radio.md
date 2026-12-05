@@ -260,7 +260,8 @@ from `group_roster`.
 | --- | --- |
 | A radio is attached (`attach_radio`) | Every direct chat gets a record of this device's, with a random key, in the account's component (`0xf910` for the account whose key sorts first, `0xf911` for the other) |
 | Another radio, or the same with another name or settings | A new record with a new key (the next `rkn`), written again |
-| The chat's members change (a device linked or gone) | A new key on every mesh, written again |
+| The chat's members change (a device linked or gone) | A new key on every mesh, written again. From the commit that changes them, the key of the record in the state seals nothing, also before the new one is written (#167) |
+| A device of the account left the chat, and this device has no record there (#167) | This account's component is emptied, as its record may be the gone device's; a device of the account that still has a radio writes its record again on the same change |
 | An epoch, a joined chat, or a changed state (`follow`, on MDK's `EpochChanged`, `GroupJoined`, `GroupStateUpdated`), and every 60 seconds | The contact's records are read again; this device's are written where the state hasn't them |
 | A change to the chat waits for the relays (`group_roster` not `Stable`) | Nothing is written: MDK sends the change by itself. A key seals packets only once the settled state holds its record |
 | A write fails | Tried again on the next epoch or refresh; the key seals nothing until then |
@@ -280,14 +281,28 @@ from `group_roster`.
   no more this time and is tried again later. Nothing goes on the air.
 - **What the screens get**: `contact_radios(contact)` (a contact's Radio row, 1.6.1) and `contacts_by_mesh()` (the Radio
   settings' "Your contacts by mesh", 1.8.5). The records themselves hold keys and stay in Rust.
+- **A member added to a direct chat** (#167), a device or a person: the records in the state belong to the members
+  before. Nobody seals with their keys once the commit that adds the member is in: each device with a record makes a
+  new key for the new members and seals nothing until the state holds its new record; a person who isn't the account or
+  its contact retires every key of the chat (the row above). Those who share their radio address write new records on
+  the next commit, and the new device takes them; one who doesn't writes none. A device without a record notes the
+  members too, so that it empties the account's component when a device of the account leaves.
+  The records are not cleared in the commit that adds the member itself, as the earlier client planned: MDK v0.19.0
+  takes no component change with an add. `SendIntent::Invite` has only `group_id`, `key_packages` and `initial_admins`
+  (`crates/traits/src/engine.rs` lines 200–210), and the commits that add a linked device to the chats
+  (`AddOwnAccountDevices`, `crates/cgka-engine/src/own_account_devices.rs`) carry their own proposals and nothing else.
+  So they go in the next commit, by each member's app. The new member can read the old records in the Welcome; their
+  keys seal nothing again.
 - **The switch is per account** and defaults to on, as the earlier client decided (`docs/spec.md` there: "all direct
   contacts by default ... The user can exclude a contact or turn sharing off"). Excluding one contact is not built.
 
 **Tests** (no hardware): `radio::record` (the canonical JSON, a component's records, the component ids);
 `radio::store` (records across restarts and with new members, radios and settings, the contact's records and radios, a
-retired key refused wherever it comes back, the switch and the radio's contacts across restarts); `radio::records` over a
-chat state in memory shared by two or three accounts and radios with a contact list (every row of the table, a group, an
-entry the radio held already, a full radio, the events that read the records again); and `src-tauri/tests/radio_records.rs`
+retired key refused wherever it comes back, the switch, the radio's contacts and the members last read across restarts);
+`radio::records` over a chat state in memory shared by two or three accounts, or two or three devices of one, and radios
+with a contact list (every row of the table, a group, an entry the radio held already, a full radio, the events that
+read the records again; #167: `adding_a_device_retires_the_records_at_that_commit_and_those_who_share_write_new_ones`,
+`a_removed_device_s_record_goes`); and `src-tauri/tests/radio_records.rs`
 over MDK and a relay with fake MeshCore radios over TCP: the records travel both ways by the epoch alone, each radio holds
 the other's, and a packet sealed with one record's key opens with the key the other took; a new radio; Carol added to the
 direct chat by Bob's other app; and the switch off and on.

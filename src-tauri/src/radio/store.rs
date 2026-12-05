@@ -427,6 +427,10 @@ struct Data {
     /// Direct chat → its contact, for every chat this device has a record in or has read one from.
     #[serde(default)]
     chats: BTreeMap<String, String>,
+    /// Direct chat → its members (sorted) when this device last read them, whether it has a record there or not: a
+    /// device added or gone shows as a change to them (#167).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    seen_members: BTreeMap<String, Members>,
     /// The SHA-256, in hex, of every radio key that someone outside its chat could read. Such a key seals and opens
     /// nothing any more.
     #[serde(default)]
@@ -745,6 +749,22 @@ impl RadioStore {
     /// Every chat this device has a record in or has read a contact's record from, and its contact.
     pub fn known_chats(&self) -> BTreeMap<String, String> {
         self.lock().chats.clone()
+    }
+
+    /// The members of the direct chat `chat_id` when this device last noted them ([`Self::note_members`]), if it has.
+    pub fn seen_members(&self, chat_id: &str) -> Option<Members> {
+        self.lock().seen_members.get(chat_id).cloned()
+    }
+
+    /// Notes `members` as those of the direct chat `chat_id`, once what their change calls for is done.
+    pub fn note_members(&self, chat_id: &str, members: &[(String, u32)]) -> std::io::Result<()> {
+        let mut data = self.lock();
+        if data.seen_members.get(chat_id).map(Vec::as_slice) == Some(members) {
+            return Ok(());
+        }
+        data.seen_members
+            .insert(chat_id.to_owned(), members.to_vec());
+        self.save(&data)
     }
 
     /// Someone who is neither the account nor its contact is in the chat `chat_id`, so they could read the radio keys in

@@ -545,6 +545,172 @@ async fn someone_added_to_a_direct_chat_gets_no_key_that_is_used_again() {
     assert_eq!(ada.own(OTHER_CHAT).record.rkn, rotated.record.rkn);
 }
 
+/// Sets the members of `chat`: a commit that adds or removes a device, as every member's MDK has it.
+fn set_members(world: &SharedWorld, chat: &str, members: &[(&str, u32)]) {
+    world.lock().unwrap().chats.get_mut(chat).unwrap().members = members
+        .iter()
+        .map(|(member, devices)| ((*member).to_owned(), *devices))
+        .collect();
+}
+
+/// #167: Bea links a second device and MDK adds it to the direct chat (two devices, then three). From the commit that
+/// adds it, no key of a record that was in the state seals anything, even before a new record is written; the members
+/// who share write new records for the new members, and the new device takes them.
+#[tokio::test]
+async fn adding_a_device_retires_the_records_at_that_commit_and_those_who_share_write_new_ones() {
+    let (world, ada, bea, ada_radio, _bea_radio) = ada_and_bea().await;
+    let (ada_first, bea_first) = (ada.own(CHAT).record, bea.own(CHAT).record);
+    assert!(ada.can_seal(CHAT) && bea.can_seal(CHAT));
+
+    // The commit that adds Bea's phone, while neither can write: each sees the new members and seals nothing more with
+    // the key of its record in the state.
+    set_members(&world, CHAT, &[(ADA, 1), (BEA, 2)]);
+    for side in [&ada, &bea] {
+        side.state.refuse_writes.store(true, Ordering::SeqCst);
+        side.records.chat_changed(CHAT).await;
+        assert!(!side.can_seal(CHAT), "{}", side.state.account);
+        let own = side.own(CHAT);
+        assert_eq!((own.record.rkn, own.published), (2, false));
+    }
+    assert_eq!(
+        ada.component(CHAT, BEA),
+        Some(encode_component([&ada_first]))
+    );
+
+    // Once they can, each writes a record with a new key; each takes the other's, and opens with the old one only what
+    // was on the way.
+    for side in [&ada, &bea] {
+        side.state.refuse_writes.store(false, Ordering::SeqCst);
+        side.records.chat_changed(CHAT).await;
+    }
+    ada.records.chat_changed(CHAT).await;
+    let (ada_second, bea_second) = (ada.own(CHAT), bea.own(CHAT));
+    assert!(ada_second.published && bea_second.published);
+    assert_ne!(ada_second.record.rk, ada_first.rk);
+    assert_ne!(bea_second.record.rk, bea_first.rk);
+    assert_eq!(
+        ada.component(CHAT, BEA),
+        Some(encode_component([&ada_second.record]))
+    );
+    assert_eq!(
+        bea.component(CHAT, ADA),
+        Some(encode_component([&bea_second.record]))
+    );
+    assert_eq!(
+        ada.records.contact_record(CHAT, Mesh::MeshCore),
+        Some(bea_second.record.clone())
+    );
+    assert_eq!(ada.opens_with(CHAT), vec![1, 2]);
+    assert!(ada.can_seal(CHAT) && bea.can_seal(CHAT));
+    assert_eq!(ada_radio.held().len(), 1, "the same radio, one entry");
+
+    // Bea's phone, without a radio, takes Ada's record and writes nothing.
+    let phone = Side::new(BEA, &world);
+    phone.records.refresh().await;
+    assert_eq!(
+        phone.records.contact_record(CHAT, Mesh::MeshCore),
+        Some(ada_second.record.clone())
+    );
+    assert_eq!(
+        phone.component(CHAT, ADA),
+        Some(encode_component([&bea_second.record]))
+    );
+
+    // A third device: the same again. Ada doesn't share her radio address now, so only Bea's record comes back.
+    ada.records.set_sharing(false).await.unwrap();
+    set_members(&world, CHAT, &[(ADA, 1), (BEA, 3)]);
+    for side in [&ada, &bea, &phone] {
+        side.records.chat_changed(CHAT).await;
+    }
+    ada.records.chat_changed(CHAT).await;
+    let bea_third = bea.own(CHAT);
+    assert_eq!((bea_third.record.rkn, bea_third.published), (3, true));
+    assert_eq!(
+        ada.records.contact_record(CHAT, Mesh::MeshCore),
+        Some(bea_third.record.clone())
+    );
+    assert_eq!(ada.component(CHAT, BEA), Some(Vec::new()));
+    assert!(!ada.can_seal(CHAT));
+    phone.records.chat_changed(CHAT).await;
+    assert!(phone.records.contact_record(CHAT, Mesh::MeshCore).is_none());
+    // The phone, which has no record, left Bea's to the device that has: a device added asks nothing of it.
+    assert_eq!(
+        phone.component(CHAT, ADA),
+        Some(encode_component([&bea_third.record]))
+    );
+}
+
+/// #167: Bea's laptop, the device with her radio, leaves the direct chat. Her phone, which has no record of its own,
+/// empties her component on that change, so that no record of the laptop's stays: Ada's app forgets its radio and its
+/// radio's entry for it goes. A write that fails is tried again.
+#[tokio::test]
+async fn a_removed_device_s_record_goes() {
+    let world = world_with(&[(CHAT, &[(ADA, 1), (BEA, 2)])]);
+    let (ada, laptop, phone) = (
+        Side::new(ADA, &world),
+        Side::new(BEA, &world),
+        Side::new(BEA, &world),
+    );
+    let ada_radio = ListRadio::new(&"a1".repeat(32), "Ada's radio");
+    ada.records.attach_radio(ada_radio.clone()).await.unwrap();
+    laptop
+        .records
+        .attach_radio(ListRadio::new(&"b1".repeat(32), "Bea's radio"))
+        .await
+        .unwrap();
+    for side in [&ada, &laptop, &phone] {
+        side.records.refresh().await;
+    }
+    let laptop_record = laptop.own(CHAT).record;
+    assert_eq!(
+        ada.records.contact_record(CHAT, Mesh::MeshCore),
+        Some(laptop_record.clone())
+    );
+    assert_eq!(
+        ada_radio.held(),
+        vec![("b1".repeat(32), "Bea's radio".to_owned())]
+    );
+
+    // The laptop is unlinked: the commit takes it out of the chat. The phone can't write at first.
+    set_members(&world, CHAT, &[(ADA, 1), (BEA, 1)]);
+    phone.state.refuse_writes.store(true, Ordering::SeqCst);
+    phone.records.chat_changed(CHAT).await;
+    assert_eq!(
+        phone.component(CHAT, ADA),
+        Some(encode_component([&laptop_record]))
+    );
+    phone.state.refuse_writes.store(false, Ordering::SeqCst);
+    phone.records.refresh().await;
+    assert_eq!(phone.component(CHAT, ADA), Some(Vec::new()));
+
+    // Ada's app reads the empty component: no record of Bea's, no radio of hers, and her radio's entry, which the app
+    // made, goes. Ada's own record has a new key for the new members.
+    ada.records.chat_changed(CHAT).await;
+    assert!(ada.records.contact_record(CHAT, Mesh::MeshCore).is_none());
+    assert!(ada.records.contact_radios(BEA).is_empty());
+    assert!(ada_radio.held().is_empty());
+    let ada_own = ada.own(CHAT);
+    assert_eq!((ada_own.record.rkn, ada_own.published), (2, true));
+
+    // Done once: the phone empties nothing again, and leaves a record Bea writes later from another device.
+    world
+        .lock()
+        .unwrap()
+        .chats
+        .get_mut(CHAT)
+        .unwrap()
+        .components
+        .insert(
+            radio_component_id(BEA, ADA),
+            encode_component([&laptop_record]),
+        );
+    phone.records.refresh().await;
+    assert_eq!(
+        phone.component(CHAT, ADA),
+        Some(encode_component([&laptop_record]))
+    );
+}
+
 #[tokio::test]
 async fn share_my_radio_address_off_empties_the_records_and_on_writes_new_keys() {
     let (_world, ada, bea, _ada_radio, bea_radio) = ada_and_bea().await;
