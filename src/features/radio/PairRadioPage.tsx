@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): src/screens/PairRadio.tsx. Brian allowed taking the radio
-// code from main (2026-12-03). White Noise has no radio. Layout: m-radio-pair, with USB ports in place of its Bluetooth
-// scan, which comes later (P21).
-// Pair a radio, reached from Radio: the USB ports a radio may be plugged into. Choosing one pairs the radio there, and
-// Radio then shows it.
+// code from main (2026-12-03). White Noise has no radio. Layout: m-radio-pair: its Bluetooth scan (Nearby) on an Android
+// phone (#1043), USB ports in its place on a computer.
+// Pair a radio, reached from Radio: the radios nearby, or the USB ports a radio may be plugged into. Choosing one pairs
+// the radio there (over Bluetooth, the phone asks for its PIN), and Radio then shows it.
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../app/context";
 import type { RadioPortView } from "../../backend/backend";
@@ -11,7 +11,7 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, Icon, ListRow, LoadingState, SectionHeading } from "../../ui";
-import { contactsUse } from "./rules";
+import { contactsUse, nearbySubtitle } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
 
@@ -53,22 +53,34 @@ export function PairRadioPage() {
   };
 
   const used = contacts && contactsUse(contacts);
+  // An Android phone finds radios over Bluetooth (m-radio-pair's Nearby); a computer lists its USB ports.
+  const bluetooth = state?.pairsBy === "bluetooth" || ports?.some((port) => port.link === "bluetooth") === true;
+  const subtitle = (port: RadioPortView) => {
+    if (pairing === port.path) return t("radio.pairing");
+    if (port.link === "bluetooth") return nearbySubtitle(port.signalDbm, t);
+    return port.description ? port.path : undefined;
+  };
   return (
     <div className="radio-pair" data-testid="radio-pair-page">
-      <p className="radio-intro">{t("radio.pair-intro")}</p>
+      <p className="radio-intro">{t(bluetooth ? "radio.pair-intro-bluetooth" : "radio.pair-intro")}</p>
       {state?.radio && <p className="radio-intro">{t("radio.replaces", { name: state.radio.name })}</p>}
-      <SectionHeading>{t("radio.ports")}</SectionHeading>
+      <SectionHeading>{t(bluetooth ? "radio.nearby" : "radio.ports")}</SectionHeading>
       {ports === null ? (
-        <LoadingState label={t("radio.looking-for-ports")} />
+        <LoadingState label={t(bluetooth ? "radio.looking-for-radios" : "radio.looking-for-ports")} />
       ) : ports.length === 0 ? (
-        <ListRow icon="info" label={t("radio.no-ports")} subtitle={t("radio.no-ports-hint")} data-testid="radio-no-ports" />
+        <ListRow
+          icon="info"
+          label={t(bluetooth ? "radio.no-radios" : "radio.no-ports")}
+          subtitle={t(bluetooth ? "radio.no-radios-hint" : "radio.no-ports-hint")}
+          data-testid="radio-no-ports"
+        />
       ) : (
         ports.map((port) => (
           <ListRow
             key={port.path}
             avatar={<Avatar name={port.path} tone="honey" icon="radio" />}
             label={port.description ?? port.path}
-            subtitle={pairing === port.path ? t("radio.pairing") : port.description ? port.path : undefined}
+            subtitle={subtitle(port)}
             trailing={
               <Button
                 size="compact"
@@ -84,6 +96,11 @@ export function PairRadioPage() {
             data-testid="radio-port"
           />
         ))
+      )}
+      {bluetooth && ports !== null && ports.length > 0 && (
+        <p className="settings-hint" data-testid="radio-pair-pin">
+          {t("radio.pair-pin")}
+        </p>
       )}
       <ListRow
         icon="search"

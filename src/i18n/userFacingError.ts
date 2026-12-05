@@ -194,6 +194,9 @@ const radioPairing: Record<Reason<"RadioPairing", "problem">, ErrorKey> = {
   noAnswer: "errors.radio-no-answer",
   portBusy: "errors.radio-port-busy",
   failed: "errors.radio-failed",
+  bluetoothOff: "errors.radio-bluetooth-off",
+  noPermission: "errors.radio-no-permission",
+  notBonded: "errors.radio-not-bonded",
 };
 
 const callProblems: Record<Reason<"Call", "problem">, ErrorKey> = {

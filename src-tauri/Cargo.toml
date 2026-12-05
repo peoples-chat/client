@@ -131,6 +131,8 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std",
 android-native-keyring-store = "1.0"
 jni = "0.21"
 ndk-context = "0.1"
+# MeshCore radios over Bluetooth: see plugins/radio/README.md. Android only.
+tauri-plugin-radio = { path = "../plugins/radio" }
 
 # MDK patches these two crates in its workspace; a patch applies only from the root manifest, so they are repeated here.
 # Keep them as they are in MDK's Cargo.toml at the tag above.

@@ -99,6 +99,7 @@ describe("A contact comes within radio range (Notifications)", () => {
         ok({
           radio: null,
           canPair: false,
+          pairsBy: null,
           sharing: true,
           inRangeNotices: false,
           airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },

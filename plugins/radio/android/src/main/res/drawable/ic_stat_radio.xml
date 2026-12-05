@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The status bar icon of the radio link: the design's radio mark (a dot and two pairs of waves), white, as Android wants
+     it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,10.4a1.6,1.6 0,1 1,0 3.2a1.6,1.6 0,1 1,0 -3.2z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M8.2,8.2a5.4,5.4 0,0 0,0 7.6M15.8,8.2a5.4,5.4 0,0 1,0 7.6M5,5a9.9,9.9 0,0 0,0 14M19,5a9.9,9.9 0,0 1,0 14" />
+</vector>

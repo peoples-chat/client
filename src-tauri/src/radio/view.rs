@@ -11,8 +11,8 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, RadioIssue, RadioMessage,
-    RadioUpdate, Reach, RecordedRadio, StatusRadio, Transmission, TransmissionReason,
+    ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, PortLink, RadioIssue,
+    RadioMessage, RadioUpdate, Reach, RecordedRadio, StatusRadio, Transmission, TransmissionReason,
 };
 use crate::chats::EpochMs;
 use crate::ipc::{redact, saturating_u32};
@@ -27,8 +27,10 @@ pub const EXPECTED_PRESET: (u32, u32, u8, u8) = (869_618, 62_500, 8, 8);
 pub struct RadioState {
     /// The radio in use, or the paired one while the app looks for it. None before a radio is paired.
     pub radio: Option<RadioView>,
-    /// This device can pair a radio: over USB on a computer. Phones can't yet.
+    /// This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone.
     pub can_pair: bool,
+    /// How this device pairs a radio, where it can.
+    pub pairs_by: Option<RadioLinkView>,
     /// "Share my radio address" is on: the radio's address is in every direct chat's state.
     pub sharing: bool,
     /// "A contact comes within radio range" is on: a notification when one does while the internet is down.
@@ -52,8 +54,10 @@ pub struct RadioView {
     pub connected: bool,
     /// The same, and whether the app is opening it again.
     pub connection: Connection,
-    /// Where it is plugged in, for one paired over USB.
+    /// Where it is plugged in, for one paired over USB; `ble:` and its address over Bluetooth.
     pub port: Option<String>,
+    /// How it is reached, for a paired one: "Connected by USB", "Connected by Bluetooth".
+    pub link: Option<RadioLinkView>,
     pub frequency_khz: u32,
     pub bandwidth_hz: u32,
     pub spreading_factor: u8,
@@ -74,6 +78,10 @@ impl RadioView {
             connected: status.connection == Connection::Connected,
             connection: status.connection,
             port: status.port.clone(),
+            link: status
+                .port
+                .as_deref()
+                .map(|port| RadioLinkView::from(PortLink::of(port))),
             frequency_khz: radio.freq,
             bandwidth_hz: radio.bw,
             spreading_factor: radio.sf,
@@ -87,18 +95,42 @@ impl RadioView {
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RadioPortView {
-    /// `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows.
+    /// `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows; `ble:` and the radio's address for
+    /// one a Bluetooth scan found.
     pub path: String,
-    /// What the device on it says it is, such as its USB product name.
+    /// What the device on it says it is, such as its USB product name, or the name a Bluetooth radio announces.
     pub description: Option<String>,
+    /// USB, or a radio a Bluetooth scan found.
+    pub link: RadioLinkView,
+    /// How strongly a Bluetooth radio was heard, in dBm.
+    pub signal_dbm: Option<i16>,
 }
 redact!(RadioPortView);
 
 impl From<Port> for RadioPortView {
     fn from(value: Port) -> Self {
         Self {
+            link: PortLink::of(&value.path).into(),
             path: value.path,
             description: value.description,
+            signal_dbm: value.signal_dbm,
+        }
+    }
+}
+
+/// How a radio is reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RadioLinkView {
+    Usb,
+    Bluetooth,
+}
+
+impl From<PortLink> for RadioLinkView {
+    fn from(value: PortLink) -> Self {
+        match value {
+            PortLink::Usb => Self::Usb,
+            PortLink::Bluetooth => Self::Bluetooth,
         }
     }
 }

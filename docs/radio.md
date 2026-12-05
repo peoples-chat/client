@@ -122,7 +122,8 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
   - `connect_tcp(host, port)` (computers) over TCP, for the radio lab's Bluetooth bridge and the fake radios; it
     watches the link from the start.
   - `over(commands, dispatcher)` over meshcore-rs's command handler and event dispatcher: for a link the app runs
-    itself, such as Bluetooth on phones (P21), and for tests.
+    itself, and for tests. `over_link` also holds that link, and closes it on `disconnect`: Bluetooth on Android
+    ([below](#radio-over-bluetooth-on-android-1043)).
   - `watch_link(every)`: a link that ends silently (Bluetooth) is checked by asking for the battery level (command
     20), which changes nothing and sends nothing on the air. Two checks in a row without an answer count as a lost
     link, and `Disconnected` follows. `connect_tcp` checks every 10 seconds.
@@ -133,7 +134,7 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
   it times out, and unplugging drops the link.
 - **`RadioPorts`** (`radio/ports.rs`): `SerialPorts` lists the computer's USB serial ports (a Mac's `cu.` twin of each
   `tty.` port only; Linux ports without udev by their names; Bluetooth ports and consoles left out) and opens a
-  `MeshCoreRadio` on one. Phones have none.
+  `MeshCoreRadio` on one. `BluetoothPorts` (`radio/ble.rs`) lists the radios an Android phone's scan finds as ports.
 
 ### meshcore-rs
 
@@ -481,7 +482,7 @@ with a bar against all direct contacts, and "Heard recently" while a radio is pa
 ports, "Look again", what went wrong, and "What your contacts use". The fake back end has a computer's two USB devices, a
 MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one also on Meshtastic, and two heard.
 
-**Left out:** Bluetooth pairing and the Nearby list (P21); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
+**Left out:** Bluetooth pairing and the Nearby list (P21; on Android since #1043, below); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
 on m-radio): the radio's contacts tell whether a route is known, not its length; the chevron on the radio card, which
 leads nowhere yet. The "Share my radio address" switch came with [the switches](#the-switches-in-the-settings-1046).
 
@@ -592,6 +593,53 @@ both radio texts, the mention and the unanswered text arrive within 15 s (`RELAY
 passed twice on R1 and R2 (2026-12-05): the apps noticed the relay 0.3 and 4.9 s after its return, and every relay copy
 came within 9.8 s.
 
+## Radio over Bluetooth on Android (#1043)
+
+The Android part of P21. An Android phone finds MeshCore companion radios over Bluetooth Low Energy, pairs with the one
+the user picks, and uses it as a computer uses a radio over USB: the same radio path, records, contacts, sending,
+receiving and confirmations. The native side only scans, bonds, connects and moves bytes
+([plugins/radio](../plugins/radio/README.md)); the rest is Rust.
+
+**How it fits.** A radio a scan finds is a port (`radio/ble.rs`): its path is `ble:` and its Bluetooth address, its
+description the name it announces, its serial number the address, and it has a signal. `BluetoothPorts` implements
+`RadioPorts` over a `BleCentral` (the plugin on a phone, a fake in tests), so pairing, forgetting and opening the radio
+again are those of [pairing over USB](#pairing-over-usb-1031). Opening a port bonds and connects, then runs
+`MeshCoreRadio::over_link` on a link that moves meshcore-rs's frames as characteristic values, and watches it every 10 s
+(`watch_link`): a Bluetooth link can end without a word.
+
+| What happens | What the app does |
+| --- | --- |
+| Pair a radio, on a phone | Scans 5 s (`list`), the strongest first; Pair bonds (the system's PIN dialog), connects, reads the radio as over USB, without a second scan (`find` keeps what the scan found) |
+| The radio restarts, or goes out of range | `connecting`; the path looks for it as over USB (1 s, then twice as long, up to 10 s), among the bonded devices by address (`reachable`), without scanning |
+| The link goes silent | The link checks find it lost after two unanswered checks; the link is closed and opened again |
+| A device that doesn't answer as a companion radio | `noAnswer`; its link is closed |
+| Bluetooth off; nearby devices not allowed; the PIN cancelled or wrong | `bluetoothOff`, `noPermission`, `notBonded`, each with its sentence |
+| The first link to a radio paired over Bluetooth | The `connectedDevice` foreground service starts, and keeps the link while the phone is locked; it stays through reconnects |
+| Forget this radio | The link closes and the foreground service stops (`RadioPorts::forgotten`) |
+
+- **Framing.** Over USB a frame is `<` or `>`, its length and the payload; over Bluetooth each frame is one
+  characteristic value. The phone asks for an MTU of 512; with a smaller one a notification of the full size is the first
+  piece of a longer frame and is joined with what follows (`Joiner`), and the app's longer frames are written in pieces.
+- **Nothing more on the air.** The commands are those of [what the app sends](#what-the-app-sends-and-when-52); the link
+  checks are the battery level, as on TCP.
+- **The screens** (boards 1.8.5, 1.8.6): on an Android phone Pair a radio says "Turn your radio on and keep it close to
+  the phone.", lists Nearby radios with "MeshCore, Bluetooth" and the signal in words (strong from −70 dBm, fair from
+  −85 dBm, else weak), and that the PIN comes next; the radio card says "Connected by Bluetooth", and "Looking for it.
+  Check that it’s on and close by." while the app looks for it. `radioState.pairsBy` says how the device pairs. The fake
+  back end's Android phone (`?phone=android`) finds two radios.
+- **Left out:** iOS (CoreBluetooth), "Connect with a USB cable instead", Meshtastic radios in Nearby, and the eight
+  hours' battery measurement of old #25, which need the phone.
+
+**Tests** (no hardware): `radio::ble` (joining pieces, ports, the UUIDs); `radio::ble_tests`, two radio paths pairing
+fake companion radios (`fake-radio`) through `BluetoothPorts` over a fake phone Bluetooth stack that splits each frame into
+notifications of the MTU's size: a text each way received and confirmed at an MTU of 512 and of 23 (every frame in
+pieces), the contacts sync, one scan and one bond for pairing and the foreground service kept until forgetting, a dropped
+link and a radio out of range coming back without a scan, a silent link found and opened again, a device that never
+answers let go of, and each refusal; `plugins::radio` (the native codes); `src/radio-plugin.test.ts` (the manifest's
+permissions and service, and that Kotlin and Rust agree on commands, UUIDs and codes); the Kotlin rules
+(`RadioPolicyTest`); `src/backend/radio.test.ts` and `src/features/radio/radio.test.tsx` (the fake's Android phone, the
+screens, the refusals); `tests/browser/radio-bluetooth.spec.ts` (the screens at phone width, light and dark).
+
 ## The switches in the settings (#1046)
 
 Design audit P22, boards 1.8.8 and 1.8.9. Both switches belong to the account, are kept in its radio store, and are shown
@@ -622,7 +670,8 @@ internet is down", and shows it through `showDesktopNotification`, one per conta
 `radio-in-range:{account}:{contact}`. Not shown while the account's notifications are off. A click brings the window to
 the front.
 
-**Left out:** phones, which can't pair a radio until Bluetooth (P21), and so never hear one; opening the chat from a
+**Left out:** iPhones, which can't pair a radio until Bluetooth there (P21), and so never hear one (an Android phone
+pairs over Bluetooth since [#1043](#radio-over-bluetooth-on-android-1043) and shows both switches); opening the chat from a
 click on the notice; a notice from a wake of a closed app (a radio is heard only while the app runs). The 12 hours are
 provisional: a contact's radio announces itself as often as its owner set it to, and the app sends nothing to find out.
 

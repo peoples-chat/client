@@ -2,7 +2,8 @@
 // Adapted from the earlier peoples.chat client (origin/main): core/src/app/pairing.rs, and from core/src/app/radio.rs
 // (radio_status, hear, contact_last_heard). Brian allowed taking the radio code from main (2026-12-03). White Noise has no
 // radio.
-//! Pairing a radio over a cable. The user picks the port their radio is plugged into, and the radio's key becomes their
+//! Pairing a radio over a cable, or over Bluetooth on Android phones (ble.rs, where a radio a scan finds is a port). The
+//! user picks the port their radio is plugged into, and the radio's key becomes their
 //! address on the mesh: the records share it with every direct contact (#1028).
 //!
 //! The path remembers the radio in the account's radio store, and opens it again by itself: when the account's path
@@ -17,7 +18,7 @@ use specta::Type;
 
 use super::*;
 use crate::radio::store::Pairing;
-use crate::radio::{Port, RadioPorts};
+use crate::radio::{Port, PortLink, RadioPorts, ble};
 
 /// How long the path waits before it looks for the paired radio again after its link dropped. The wait doubles after
 /// each look, up to [`LONGEST_RECONNECT_WAIT`].
@@ -41,7 +42,8 @@ pub fn came_within_range(before: Option<u64>, now_ms: u64) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum RadioPairingProblem {
-    /// This device has no ports to pair a radio on: a phone, until Bluetooth comes.
+    /// This device has no ports to pair a radio on: an iPhone (Bluetooth there is a task of its own), or a phone without
+    /// Bluetooth Low Energy.
     CantPair,
     /// The port is not listed any more.
     PortGone,
@@ -51,6 +53,12 @@ pub enum RadioPairingProblem {
     PortBusy,
     /// Anything else, such as the store not being written.
     Failed,
+    /// Bluetooth is off on this phone.
+    BluetoothOff,
+    /// The user didn't allow the app to find and connect to nearby devices.
+    NoPermission,
+    /// The phone didn't pair with the radio: the PIN dialog was cancelled, or the PIN was wrong.
+    NotBonded,
 }
 
 impl std::fmt::Display for RadioPairingProblem {
@@ -61,6 +69,9 @@ impl std::fmt::Display for RadioPairingProblem {
             Self::NoAnswer => "the device on the port didn't answer",
             Self::PortBusy => "the port could not be opened",
             Self::Failed => "the radio could not be paired",
+            Self::BluetoothOff => "Bluetooth is off",
+            Self::NoPermission => "the app may not use Bluetooth",
+            Self::NotBonded => "the phone didn't pair with the radio",
         })
     }
 }
@@ -88,7 +99,7 @@ pub struct StatusRadio {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RadioStatus {
     pub radio: Option<StatusRadio>,
-    /// This device can pair a radio: over USB on computers. Phones pair over Bluetooth later (P21).
+    /// This device can pair a radio: over USB on computers, over Bluetooth on Android phones.
     pub can_pair: bool,
 }
 
@@ -142,9 +153,14 @@ impl RadioPath {
     pub async fn radio_ports(&self) -> Result<Vec<Port>, RadioPairingProblem> {
         let ports = self.ports()?;
         ports.list().await.map_err(|error| {
-            log::warn!("could not list the USB ports: {error}");
-            RadioPairingProblem::Failed
+            log::warn!("could not list the ports: {error}");
+            listing_problem(&error)
         })
+    }
+
+    /// How this device reaches radios, if it can pair one.
+    pub fn port_link(&self) -> Option<PortLink> {
+        self.ports_slot().as_ref().map(|ports| ports.link())
     }
 
     /// Pairs the radio on the port at `path`: opens it, reads its key, name and settings, remembers it, and uses it in
@@ -160,11 +176,11 @@ impl RadioPath {
         if same_port && self.paired_radio_connected() {
             return Ok(());
         }
-        let listed = ports.list().await.map_err(|error| {
-            log::warn!("could not list the USB ports: {error}");
-            RadioPairingProblem::Failed
+        let found = ports.find(path).await.map_err(|error| {
+            log::warn!("could not list the ports: {error}");
+            listing_problem(&error)
         })?;
-        let Some(port) = listed.into_iter().find(|port| port.path == path) else {
+        let Some(port) = found else {
             self.reconnect_if_paired();
             return Err(RadioPairingProblem::PortGone);
         };
@@ -203,6 +219,10 @@ impl RadioPath {
         self.stop_reconnect();
         let _one_at_a_time = self.pairing.one_at_a_time.lock().await;
         self.let_go_of_radio().await;
+        let ports = self.ports_slot().clone();
+        if let Some(ports) = ports {
+            ports.forgotten().await;
+        }
         self.store().set_pairing(None).map_err(|error| {
             log::warn!("could not forget the radio: {error}");
             RadioPairingProblem::Failed
@@ -369,7 +389,7 @@ impl RadioPath {
             return Ok(());
         }
         let ports = self.ports().map_err(|problem| problem.to_string())?;
-        let listed = ports.list().await.map_err(|error| error.to_string())?;
+        let listed = ports.reachable().await.map_err(|error| error.to_string())?;
         let port = find_paired(&listed, &pairing)
             .cloned()
             .ok_or_else(|| "it isn't plugged in".to_owned())?;
@@ -523,7 +543,24 @@ fn pairing_problem(error: &RadioError) -> RadioPairingProblem {
     match error {
         RadioError::Timeout => RadioPairingProblem::NoAnswer,
         RadioError::Link(_) | RadioError::NotConnected => RadioPairingProblem::PortBusy,
+        RadioError::Bluetooth(problem) => bluetooth_problem(*problem),
         _ => RadioPairingProblem::Failed,
+    }
+}
+
+/// What to tell the user when the ports couldn't be listed.
+fn listing_problem(error: &RadioError) -> RadioPairingProblem {
+    match error {
+        RadioError::Bluetooth(problem) => bluetooth_problem(*problem),
+        _ => RadioPairingProblem::Failed,
+    }
+}
+
+fn bluetooth_problem(problem: ble::BluetoothProblem) -> RadioPairingProblem {
+    match problem {
+        ble::BluetoothProblem::Off => RadioPairingProblem::BluetoothOff,
+        ble::BluetoothProblem::NoPermission => RadioPairingProblem::NoPermission,
+        ble::BluetoothProblem::NotBonded => RadioPairingProblem::NotBonded,
     }
 }
 
@@ -548,6 +585,7 @@ mod tests {
             path: path.to_owned(),
             description: None,
             serial_number: serial.map(str::to_owned),
+            signal_dbm: None,
         };
         let info = RadioInfo {
             mesh: Mesh::MeshCore,
@@ -591,6 +629,9 @@ mod tests {
             (RadioPairingProblem::NoAnswer, "noAnswer"),
             (RadioPairingProblem::PortBusy, "portBusy"),
             (RadioPairingProblem::Failed, "failed"),
+            (RadioPairingProblem::BluetoothOff, "bluetoothOff"),
+            (RadioPairingProblem::NoPermission, "noPermission"),
+            (RadioPairingProblem::NotBonded, "notBonded"),
         ] {
             assert_eq!(serde_json::to_value(problem).unwrap(), name);
         }
@@ -604,6 +645,27 @@ mod tests {
         );
         assert_eq!(
             pairing_problem(&RadioError::InvalidText),
+            RadioPairingProblem::Failed
+        );
+        for (problem, told) in [
+            (
+                ble::BluetoothProblem::Off,
+                RadioPairingProblem::BluetoothOff,
+            ),
+            (
+                ble::BluetoothProblem::NoPermission,
+                RadioPairingProblem::NoPermission,
+            ),
+            (
+                ble::BluetoothProblem::NotBonded,
+                RadioPairingProblem::NotBonded,
+            ),
+        ] {
+            assert_eq!(pairing_problem(&RadioError::Bluetooth(problem)), told);
+            assert_eq!(listing_problem(&RadioError::Bluetooth(problem)), told);
+        }
+        assert_eq!(
+            listing_problem(&RadioError::Timeout),
             RadioPairingProblem::Failed
         );
     }

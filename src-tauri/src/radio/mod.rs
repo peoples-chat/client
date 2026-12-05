@@ -22,6 +22,9 @@
 //! direct chat's state, which [`RadioRecords`] writes and reads.
 
 pub mod airtime;
+pub mod ble;
+#[cfg(test)]
+mod ble_tests;
 #[cfg(test)]
 mod fake_state;
 pub mod format;
@@ -52,7 +55,7 @@ pub use self::inbox::{
     receive_text_message,
 };
 pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_hex};
-pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio};
+pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio, OwnedLink};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 pub use self::path::{
     CONFIRM_MARGIN, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS, HeardContact,
@@ -62,7 +65,7 @@ pub use self::path::{
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;
-pub use self::ports::{Port, RadioPorts};
+pub use self::ports::{Port, PortLink, RadioPorts};
 pub use self::reach::{DOWN_AFTER, RadioIssue, Reach, Reachability, Route, radio_reach, route};
 pub use self::record::{
     MeshAddress, RADIO_COMPONENT_ID, RADIO_RECORD_VERSION, RadioRecord, RecordedRadio,
@@ -220,6 +223,9 @@ pub enum RadioError {
     InvalidText,
     #[error("{0}")]
     Link(String),
+    /// Bluetooth refused before the radio could answer.
+    #[error("{0}")]
+    Bluetooth(ble::BluetoothProblem),
 }
 
 /// A connected radio of one mesh.

@@ -5,7 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { unwrap } from "./call";
 import { createFakeBackend, FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakePeople, fakePhone, fakeRadio } from "./fake";
-import { HOURLY_AIRTIME_MS } from "./fake/areas/radio";
+import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, fakeFarRadio, HOURLY_AIRTIME_MS } from "./fake/areas/radio";
 import { createTauriBackend } from "./tauri";
 
 function person(place: number) {
@@ -27,6 +27,7 @@ describe("the radio path over the fake", () => {
     expect(await unwrap(commands.radioState(scopeId))).toEqual({
       radio: null,
       canPair: true,
+      pairsBy: "usb",
       sharing: true,
       inRangeNotices: false,
       airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
@@ -70,8 +71,8 @@ describe("pairing over USB in the fake", () => {
     await unwrap(commands.openRadioChanges(scopeId, channel));
 
     expect(await unwrap(commands.radioPorts(scopeId))).toEqual([
-      { path: FAKE_RADIO_PORT, description: "T1000-E" },
-      { path: FAKE_OTHER_PORT, description: "CP2102 USB to UART" },
+      { path: FAKE_RADIO_PORT, description: "T1000-E", link: "usb", signalDbm: null },
+      { path: FAKE_OTHER_PORT, description: "CP2102 USB to UART", link: "usb", signalDbm: null },
     ]);
     expect(await commands.pairRadio(scopeId, FAKE_OTHER_PORT)).toEqual(pairingProblem("noAnswer"));
     expect(await commands.pairRadio(scopeId, "/dev/cu.gone")).toEqual(pairingProblem("portGone"));
@@ -85,6 +86,7 @@ describe("pairing over USB in the fake", () => {
       connected: true,
       connection: "connected",
       port: FAKE_RADIO_PORT,
+      link: "usb",
       frequencyKhz: 869_618,
       bandwidthHz: 62_500,
       spreadingFactor: 8,
@@ -115,7 +117,32 @@ describe("pairing over USB in the fake", () => {
     expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ expectedPreset: false, frequencyKhz: 869_525 });
   });
 
-  it("can't pair on a phone", async () => {
+  it("pairs over Bluetooth on an Android phone: the radios nearby, the strongest first", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    const state = await unwrap(commands.radioState(scopeId));
+    expect([state.canPair, state.pairsBy]).toEqual([true, "bluetooth"]);
+    expect(await unwrap(commands.radioPorts(scopeId))).toEqual([
+      { path: FAKE_BLUETOOTH_PORT, description: fakeRadio.name, link: "bluetooth", signalDbm: -58 },
+      { path: FAKE_FAR_BLUETOOTH_PORT, description: fakeFarRadio.name, link: "bluetooth", signalDbm: -84 },
+    ]);
+    await unwrap(commands.pairRadio(scopeId, FAKE_BLUETOOTH_PORT));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({
+      connection: "connected",
+      port: FAKE_BLUETOOTH_PORT,
+      link: "bluetooth",
+    });
+    // Out of range, the app looks for it; back, it is connected again.
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connecting", link: "bluetooth" });
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected" });
+    await unwrap(commands.forgetRadio(scopeId));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toBeNull();
+  });
+
+  it("can't pair on an iPhone", async () => {
     const { commands } = createFakeBackend({}, { phone: fakePhone() });
     const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
     expect((await unwrap(commands.radioState(scopeId))).canPair).toBe(false);

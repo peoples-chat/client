@@ -81,9 +81,15 @@ pub fn run() {
         .manage(plugins::phone::OpenedLink::default())
         // Before the setup too: a tap can start the app.
         .plugin(tauri_plugin_notify::init())
-        .manage(plugins::notify::LocalNotifications::default())
-        // Where radios are paired: the computer's USB serial ports; none on a phone yet (docs/radio.md).
-        .manage(radio::scope::RadioPortsState::system());
+        .manage(plugins::notify::LocalNotifications::default());
+    // MeshCore radios over Bluetooth (docs/radio.md): Android only. Registered on iOS, the plugin left the page white on
+    // the simulator (#1043), and it has nothing to do there.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_radio::init());
+    // Where radios are paired: the computer's USB serial ports; none on an iPhone. Android's Bluetooth comes in the setup,
+    // with the plugin (`plugins::radio::launch`).
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.manage(radio::scope::RadioPortsState::system());
     // Off until what docs/push.md names is fixed.
     #[cfg(feature = "push")]
     let builder = builder.plugin(tauri_plugin_push::init());
@@ -97,6 +103,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("attachment", media::read::serve::serve)
         .setup(move |app| {
             bindings.mount_events(app);
+            // Before anything opens an account's radio path.
+            plugins::radio::launch(app.handle());
             let host = runtime::launch::host(app.handle());
             #[cfg(desktop)]
             let host = smoke::start(app.handle()).unwrap_or(host);

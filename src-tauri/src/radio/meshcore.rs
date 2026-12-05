@@ -59,6 +59,8 @@ pub struct MeshCoreRadio {
     state: Arc<Shared>,
     /// The link, when this radio opened it. Its tasks read and write the serial port.
     link: Option<meshcore_rs::MeshCore>,
+    /// A link the app runs itself and gave this radio to hold ([`MeshCoreRadio::over_link`]), such as Bluetooth.
+    owned: Option<Box<dyn OwnedLink>>,
     /// Turns meshcore-rs's events into [`RadioEvent`]s.
     pump: JoinHandle<()>,
     /// Checks the link, when someone asked for that ([`MeshCoreRadio::watch_link`]).
@@ -97,7 +99,7 @@ impl MeshCoreRadio {
             .map_err(|error| RadioError::Link(error.to_string()))?;
         let commands = link.commands().clone();
         let dispatcher = link.dispatcher().clone();
-        Self::start(commands, &dispatcher, Some(link)).await
+        Self::start(commands, &dispatcher, Some(link), None).await
     }
 
     /// Connects to a companion radio over TCP, such as the Bluetooth bridge of the radio lab on
@@ -110,7 +112,7 @@ impl MeshCoreRadio {
             .map_err(|error| RadioError::Link(error.to_string()))?;
         let commands = link.commands().clone();
         let dispatcher = link.dispatcher().clone();
-        let radio = Self::start(commands, &dispatcher, Some(link)).await?;
+        let radio = Self::start(commands, &dispatcher, Some(link), None).await?;
         radio.watch_link(TCP_WATCH_EVERY);
         Ok(radio)
     }
@@ -122,7 +124,17 @@ impl MeshCoreRadio {
         commands: Arc<tokio::sync::Mutex<CommandHandler>>,
         dispatcher: &Arc<EventDispatcher>,
     ) -> Result<Self, RadioError> {
-        Self::start(commands, dispatcher, None).await
+        Self::start(commands, dispatcher, None, None).await
+    }
+
+    /// As [`MeshCoreRadio::over`], for a link the radio holds from now on: [`Radio::disconnect`] closes it, and so does a
+    /// greeting the radio doesn't answer.
+    pub async fn over_link(
+        commands: Arc<tokio::sync::Mutex<CommandHandler>>,
+        dispatcher: &Arc<EventDispatcher>,
+        link: Box<dyn OwnedLink>,
+    ) -> Result<Self, RadioError> {
+        Self::start(commands, dispatcher, None, Some(link)).await
     }
 
     /// Starts following the radio's events, then greets it the way companion apps do. Messages
@@ -131,6 +143,7 @@ impl MeshCoreRadio {
         commands: Arc<tokio::sync::Mutex<CommandHandler>>,
         dispatcher: &Arc<EventDispatcher>,
         link: Option<meshcore_rs::MeshCore>,
+        owned: Option<Box<dyn OwnedLink>>,
     ) -> Result<Self, RadioError> {
         let (events, _) = broadcast::channel(EVENT_BUFFER);
         let state = Arc::new(Shared {
@@ -144,6 +157,7 @@ impl MeshCoreRadio {
             commands,
             state,
             link,
+            owned,
             pump,
             watch: Mutex::new(None),
         };
@@ -374,9 +388,20 @@ impl Radio for MeshCoreRadio {
                 .await
                 .map_err(|error| RadioError::Link(error.to_string()))?;
         }
+        if let Some(owned) = &self.owned {
+            owned.close().await;
+        }
         self.state.disconnected();
         Ok(())
     }
+}
+
+/// A link the app runs itself, held by the radio over it ([`MeshCoreRadio::over_link`]). Dropping it lets go of the link
+/// too, without waiting.
+#[async_trait]
+pub trait OwnedLink: Send + Sync {
+    /// Ends the link, and returns once it has ended.
+    async fn close(&self);
 }
 
 /// Passes meshcore-rs's events on as [`RadioEvent`]s, and collects messages when the radio says

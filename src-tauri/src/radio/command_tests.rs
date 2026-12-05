@@ -217,6 +217,7 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
         json!({
             "radio": null,
             "canPair": true,
+            "pairsBy": "usb",
             "sharing": true,
             "inRangeNotices": false,
             "airtime": {"usedMs": 0, "capMs": 36_000, "left": true, "freesAtMs": null},
@@ -394,8 +395,8 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
     assert_eq!(
         wire(kit.ports_listed(scope).await.expect("the ports")),
         json!([
-            {"path": RADIO_PORT, "description": "Mock radio"},
-            {"path": OTHER_PORT, "description": "CP2102 USB to UART"},
+            {"path": RADIO_PORT, "description": "Mock radio", "link": "usb", "signalDbm": null},
+            {"path": OTHER_PORT, "description": "CP2102 USB to UART", "link": "usb", "signalDbm": null},
         ])
     );
     // A device that isn't a radio doesn't answer, and a port that went can't be paired.
@@ -423,6 +424,7 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
             "connected": true,
             "connection": "connected",
             "port": RADIO_PORT,
+            "link": "usb",
             "frequencyKhz": 869_618,
             "bandwidthHz": 62_500,
             "spreadingFactor": 8,
