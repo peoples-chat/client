@@ -8,6 +8,7 @@
 mod support;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cgka_traits::GroupId;
@@ -38,6 +39,8 @@ struct Side {
     fake: FakeRadio,
     radio: Arc<MeshCoreRadio>,
     followers: Vec<JoinHandle<()>>,
+    /// How often the path told that a relay came back, and the app's recovery ran for it.
+    relays_back: Arc<AtomicUsize>,
 }
 
 impl Drop for Side {
@@ -77,6 +80,19 @@ impl Side {
                 .await
                 .expect("follow the relays"),
         );
+        // As the app's connectivity recovery does when the path tells that a relay came back (src/radio/scope.rs, #1042):
+        // MDK is told, as on the network's return, then the account catches up.
+        let relays_back = Arc::new(AtomicUsize::new(0));
+        let (runtime, count) = (lease.runtime.clone(), Arc::clone(&relays_back));
+        path.on_relays_back(Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            let runtime = runtime.clone();
+            // The two run side by side, as in the app; a failure only leaves it to MDK, as there (it ends a test too).
+            tokio::spawn(async move {
+                let woken = runtime.notify_connectivity_restored();
+                let _ = tokio::join!(woken, runtime.catch_up_accounts());
+            });
+        }));
         path.relays_changed(&links(&liveness.snapshot), Instant::now());
         let followers = vec![
             tokio::spawn(follow(
@@ -106,6 +122,7 @@ impl Side {
             fake,
             radio,
             followers,
+            relays_back,
         }
     }
 
@@ -412,20 +429,15 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
             .await;
         }
         drop(lease);
-        // Each side's reach turns to the internet once MDK's liveness sees the relay again. Only then is MDK told, as the
-        // app's connectivity recovery does on the network's return: an edge before MDK has its connection back is spent
-        // on the dead one, and the retained text would wait for a backed-off retry.
+        // Each side's reach turns to the internet once MDK's liveness sees the relay again, and the path tells the app,
+        // whose recovery tells MDK then (#1042): an edge before MDK has its connection back would be spent on the dead
+        // one, and the retained text would wait for a backed-off retry.
         relay.set_offline(false);
         for side in [&alice, &bob] {
             until("the internet again", async || {
                 (side.reach(&chat).await.reach == Reach::Internet).then_some(())
             })
             .await;
-        }
-        for side in [&alice, &bob] {
-            let lease = side.client.lease();
-            lease.runtime.notify_connectivity_restored().await.unwrap();
-            lease.runtime.catch_up_accounts().await.unwrap();
         }
         let copy = bob.client.receive(&alice.client, &group, text).await;
         assert_eq!(copy, id);
@@ -453,6 +465,167 @@ async fn offline_a_text_goes_by_radio_is_confirmed_and_its_relay_copy_follows() 
         if preview.message_id_hex == id {
             assert!(preview.radio.is_some(), "the preview keeps the mark");
         }
+    })
+    .await;
+}
+
+/// How soon after a relay outage ends, with the network up all along, the relay copies of the radio texts and the texts
+/// that waited arrive (#1042). MDK tries an unconnected relay again every 5 seconds (transport-nostr-adapter's
+/// `SDK_RELAY_RETRY_INTERVAL`), its liveness then says it is connected, the path tells the app, and the recovery wakes
+/// what waited and catches up. Here they come about 5 s after the relay.
+const RELAY_BACK_BOUND: Duration = Duration::from_secs(15);
+
+/// A relay outage while the network stays up: nobody tells MDK that the network came back, as the system sees no change.
+/// The app notices the relay's return in MDK's relay liveness and runs its recovery once on each side: within
+/// [`RELAY_BACK_BOUND`] the relay copies of the texts that went by radio, both ways, a text that waited (a mention), and
+/// one the relay went quiet on arrive.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_back_while_the_network_stayed_up_sends_what_waited_within_seconds() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Side::new(&relay, "Alice's radio").await;
+        let bob = Side::new(&relay, "Bob's radio").await;
+        let group = direct_chat(&alice, &bob).await;
+        let chat = chat_id(&group);
+        put_in_range(&alice.fake, &bob.fake);
+        alice.path.attach_radio(alice.radio.clone()).await.unwrap();
+        bob.path.attach_radio(bob.radio.clone()).await.unwrap();
+        has_record_of(&bob, &alice, &chat).await;
+        has_record_of(&alice, &bob, &chat).await;
+        // A chat in use: a text each way by the relay first.
+        alice.client.send(&group, "Online from Alice").await;
+        bob.client
+            .receive(&alice.client, &group, "Online from Alice")
+            .await;
+        bob.client.send(&group, "Online from Bob").await;
+        alice
+            .client
+            .receive(&bob.client, &group, "Online from Bob")
+            .await;
+        let send = async |from: &Side, text: &str, token: &str| {
+            let before = now_seconds();
+            let accepted = from
+                .client
+                .lease()
+                .runtime
+                .submit_text(from.account(), &group, text.to_owned(), token.to_owned())
+                .await
+                .expect("MDK takes the text offline");
+            let went = from
+                .path
+                .after_submit(
+                    &chat,
+                    &accepted.message_id_hex,
+                    text,
+                    before..=now_seconds(),
+                )
+                .await;
+            (accepted.message_id_hex, went)
+        };
+        let tried = async |side: &Side, token: &str| {
+            until("MDK has tried to publish it", async || {
+                matches!(
+                    side.client
+                        .lease()
+                        .runtime
+                        .local_send_status(side.account(), &group, token)
+                        .expect("read a send's status"),
+                    Some(LocalSendStatus::Completed(_))
+                )
+                .then_some(())
+            })
+            .await;
+        };
+
+        // The outage begins as real ones often do: the relay goes quiet without closing. A text sent now still goes by
+        // the relay, which never answers: MDK doesn't know whether it got it, and tries again only after 30 s, then 60 s
+        // and longer (marmot-session's `FROZEN_FANOUT_AMBIGUOUS_RETRY_BASE_MS`), unless told that the network is back.
+        relay.set_stalled(true);
+        let (unanswered, went) = send(&alice, "Into the silence", "a-0").await;
+        assert_eq!(went, SendPath::Internet);
+        tried(&alice, "a-0").await;
+        // Then its connections drop.
+        relay.set_offline(true);
+        for side in [&alice, &bob] {
+            until("reachable by radio", async || {
+                (side.reach(&chat).await.reach == Reach::Radio).then_some(())
+            })
+            .await;
+        }
+        // A text each way by radio, and a mention that waits.
+        let (from_alice, went) = send(&alice, "Radio from Alice", "a-1").await;
+        assert_eq!(went, SendPath::Radio);
+        let (from_bob, went) = send(&bob, "Radio from Bob", "b-1").await;
+        assert_eq!(went, SendPath::Radio);
+        let npub = marmot_app::npub_for_account_id(bob.account()).unwrap();
+        let (mention, went) = send(&alice, &format!("Later, nostr:{npub}"), "a-2").await;
+        assert_eq!(went, SendPath::Waits);
+        until("both radio texts received", async || {
+            (bob.path.store().message(&from_alice).is_some()
+                && alice.path.store().message(&from_bob).is_some())
+            .then_some(())
+        })
+        .await;
+        // MDK has tried each once offline.
+        for (side, token) in [(&alice, "a-1"), (&bob, "b-1"), (&alice, "a-2")] {
+            tried(side, token).await;
+        }
+        assert_eq!(alice.relays_back.load(Ordering::SeqCst), 0);
+        assert_eq!(bob.relays_back.load(Ordering::SeqCst), 0);
+
+        // The relay comes back; the test tells MDK nothing.
+        relay.set_offline(false);
+        let back = Instant::now();
+        let has = |side: &Side, id: &str| {
+            side.client
+                .messages(&group)
+                .iter()
+                .any(|message| message.message_id_hex == id)
+        };
+        let expected = [
+            (&bob, &from_alice, "Alice's radio text"),
+            (&alice, &from_bob, "Bob's radio text"),
+            (&bob, &mention, "the mention that waited"),
+            (&bob, &unanswered, "the text the quiet relay never answered"),
+        ];
+        let mut came = [None; 4];
+        while came.iter().any(Option::is_none) {
+            for (index, (side, id, _)) in expected.iter().enumerate() {
+                if came[index].is_none() && has(side, id) {
+                    came[index] = Some(back.elapsed());
+                }
+            }
+            let missing: Vec<_> = expected
+                .iter()
+                .zip(&came)
+                .filter(|(_, came)| came.is_none())
+                .map(|((_, _, what), _)| *what)
+                .collect();
+            assert!(
+                back.elapsed() < RELAY_BACK_BOUND,
+                "not within {RELAY_BACK_BOUND:?} of the relay's return: {missing:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        for ((_, _, what), came) in expected.iter().zip(came) {
+            eprintln!(
+                "{what} arrived {:.1} s after the relay came back",
+                came.unwrap_or_default().as_secs_f32()
+            );
+        }
+        // The app's own recovery ran on both sides, once each.
+        assert_eq!(alice.relays_back.load(Ordering::SeqCst), 1);
+        assert_eq!(bob.relays_back.load(Ordering::SeqCst), 1);
+        // The relay copy takes the radio row's place once the window is drawn (#1030).
+        bob.shown(&group, &mut Seen::default()).await;
+        assert!(
+            bob.path
+                .store()
+                .message(&from_alice)
+                .unwrap()
+                .text
+                .is_none()
+        );
     })
     .await;
 }

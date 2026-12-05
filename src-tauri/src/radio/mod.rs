@@ -29,6 +29,8 @@ mod inbox;
 mod keys;
 mod meshcore;
 mod mock;
+#[cfg(test)]
+mod on_air_tests;
 pub mod overlay;
 mod path;
 mod ports;
@@ -54,7 +56,7 @@ pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 pub use self::path::{
     CONFIRM_MARGIN, ChatReach, Connection, HEARD_RECENTLY_MS, HeardContact, KnownMessage,
     RADIO_RETRIES, REACH_REFRESH, RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate,
-    SendPath, StatusRadio, follow_relays,
+    RelaysBack, SendPath, StatusRadio, follow_relays,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use self::ports::SerialPorts;

@@ -13,12 +13,12 @@ use peoples_chat_fake_radio::{Config as Fake, Contact, FakeRadio, pair};
 use peoples_chat_lib::radio::Port;
 use tempfile::TempDir;
 
-use crate::checks_and_tests;
 use crate::config::{self, Config};
 use crate::lab::{Lab, Timing, Usb};
 use crate::link::{FrameLog, Io};
 use crate::messages::{NoPower, Waits};
 use crate::support;
+use crate::{Mode, checks_and_tests};
 
 /// The fake radios' preset and firmware: MeshCore's EU/UK (Narrow) at full power, as the fake reports it.
 const LAB: &str = r#"
@@ -87,6 +87,7 @@ fn waits() -> Waits {
         app: Duration::from_secs(60),
         closed: Duration::from_secs(2),
         reconnect: Duration::from_secs(30),
+        idle: Duration::from_secs(3),
     }
 }
 
@@ -94,6 +95,14 @@ fn waits() -> Waits {
 /// log with its folder.
 async fn run(
     radios: &(FakeRadio, FakeRadio),
+) -> (Result<(), String>, String, TempDir, Arc<FrameLog>) {
+    run_as(radios, Mode::Messages).await
+}
+
+/// One whole run in `mode`.
+async fn run_as(
+    radios: &(FakeRadio, FakeRadio),
+    mode: Mode,
 ) -> (Result<(), String>, String, TempDir, Arc<FrameLog>) {
     let folder = TempDir::new().unwrap();
     let log = FrameLog::create(folder.path()).unwrap();
@@ -109,7 +118,7 @@ async fn run(
         timing: Timing::default(),
     };
     let mut out = Vec::new();
-    let result = checks_and_tests(&lab, waits(), false, &mut out).await;
+    let result = checks_and_tests(&lab, waits(), mode, &mut out).await;
     (result, String::from_utf8(out).unwrap(), folder, log)
 }
 
@@ -165,9 +174,17 @@ async fn two_apps_pass_every_check_over_two_radios() {
             // The apps add each other's radio from them, before any advert.
             "ok R1: its app added R2's radio to its contacts",
             "ok R2: its app added R1's radio to its contacts",
+            // Idle with the relay: nothing on the air (#52).
+            "ok R1: idle with the relay for 3 s",
+            "none that transmits",
+            "ok R2: idle with the relay for 3 s",
+            "none that transmits",
             // Reachable by radio before anything was heard.
             "ok R1: contact reachable by radio, their radio not heard yet",
             "ok R2: contact reachable by radio, their radio not heard yet",
+            // Idle without it, reachable by radio: still nothing.
+            "ok R1: idle without the relay for 3 s",
+            "ok R2: idle without the relay for 3 s",
             "ok R1: heard R2's advert",
             "ok R2: heard R1's advert",
             // Sent, arrived and confirmed, with the one retry.
@@ -197,6 +214,111 @@ async fn two_apps_pass_every_check_over_two_radios() {
                 assert!(sent.contains(&(radio.to_owned(), code)), "{radio}: {code}");
             }
         }
+    })
+    .await;
+}
+
+/// The outage run (#49), as `npm run verify:radio -- --outage` makes it, over two fake radios: online by the relay only,
+/// two texts and a reply by radio while the relay is away, a mention that waits, and the relay copies once it is back,
+/// each shown once. The checks of each step are in outage.rs; this test sees them pass in order, and reads the frame log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_chat_survives_a_relay_outage_over_two_radios() {
+    support::scenario(async {
+        let radios = radios().await;
+        let (result, out, _folder, log) = run_as(&radios, Mode::Outage).await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        let mut rest = out.as_str();
+        for expected in [
+            "ok R1: paired on /dev/cu.fake1",
+            "ok R2: its app added R1's radio to its contacts",
+            // 1.
+            "ok step 1, online: \"Outage 1: by the relay\" from R1 to R2: by the relay only",
+            "no text to either radio in the frame log",
+            // 2.
+            "ok step 2, relay offline: both chats reachable by radio",
+            "ok \"Outage 2: by radio, first\" from R1 to R2: arrived after",
+            "ok \"Outage 3: by radio, second\" from R1 to R2: arrived after",
+            "ok R2: both texts in the timeline once each, in order, marked as by radio",
+            // 3.
+            "ok \"Outage 4: the reply, by radio\" from R2 to R1: arrived after",
+            "ok R1: the reply in the timeline once, marked as by radio",
+            // 5, while offline.
+            "ok step 5, offline: a text with a mention from R1 waits for the relay",
+            // 4.
+            "ok step 4, relay back",
+            "ok R2: the relay copy of \"Outage 2: by radio, first\" arrived",
+            "ok R2: the relay copy of \"Outage 3: by radio, second\" arrived",
+            "ok R1: the relay copy of \"Outage 4: the reply, by radio\" arrived",
+            "ok R2: the relay copy of \"Outage 5: nostr:npub",
+            "ok step 4: each message once in both timelines, at its sender's time; the radio marks kept",
+            "ok step 5: the text with a mention went by the relay",
+        ] {
+            let at = rest
+                .find(expected)
+                .unwrap_or_else(|| panic!("missing {expected:?} in:\n{out}"));
+            rest = &rest[at + expected.len()..];
+        }
+        // The message tests' own steps don't run.
+        assert!(!out.contains("advert"), "{out}");
+        assert!(!out.contains("serial port closed"), "{out}");
+        // Three texts on the air, one from R2; never the online one nor the mention. No setting touched.
+        assert_eq!(log.sent("R1", 2).unwrap(), 2, "{out}");
+        assert_eq!(log.sent("R2", 2).unwrap(), 1, "{out}");
+        let frames = std::fs::read_to_string(log.path()).unwrap();
+        assert!(!frames.contains("\"blocked\""));
+        for (radio, code) in sent_commands(&log) {
+            assert!(![11, 12, 19, 23, 24, 51].contains(&code), "{radio}: {code}");
+        }
+    })
+    .await;
+}
+
+/// The outage run with `--outage-noticed` (#1042), over two fake radios: the run tells MDK nothing when the relay is
+/// back; each app notices it in MDK's relay liveness, runs its recovery, and the relay copies and the mention arrive
+/// within 15 s of the relay's return.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_apps_notice_the_relays_return_without_being_told() {
+    support::scenario(async {
+        let radios = radios().await;
+        let (result, out, _folder, _) = run_as(&radios, Mode::OutageNoticed).await;
+        result.unwrap_or_else(|error| panic!("{error}\n{out}"));
+        let mut rest = out.as_str();
+        for expected in [
+            "ok step 5, offline: a text with a mention from R1 waits for the relay",
+            "ok R1: noticed the relay's return",
+            "with nothing told",
+            "ok R2: noticed the relay's return",
+            "ok step 4, relay back",
+            "ok R2: the relay copy of \"Outage 2: by radio, first\" arrived",
+            "ok R2: the relay copy of \"Outage 3: by radio, second\" arrived",
+            "ok R1: the relay copy of \"Outage 4: the reply, by radio\" arrived",
+            "ok R2: the relay copy of \"Outage 5: nostr:npub",
+            "ok step 4: each message once in both timelines, at its sender's time; the radio marks kept",
+        ] {
+            let at = rest
+                .find(expected)
+                .unwrap_or_else(|| panic!("missing {expected:?} in:\n{out}"));
+            rest = &rest[at + expected.len()..];
+        }
+    })
+    .await;
+}
+
+/// The outage run fails when a text by radio is never confirmed: R1 loses the first one and its retry, so the run stops
+/// there, before the relay comes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_outage_run_fails_when_a_radio_text_is_never_confirmed() {
+    support::scenario(async {
+        let radios = radios().await;
+        radios.0.lose_next_messages(2);
+        let (result, out, _folder, _) = run_as(&radios, Mode::Outage).await;
+        let error = result.unwrap_err();
+        assert!(
+            error.contains("\"Outage 2: by radio, first\" from R1 to R2")
+                && error.contains("timed out after 1 retries"),
+            "{error}\n{out}"
+        );
+        assert!(!out.contains("relay back"), "{out}");
     })
     .await;
 }

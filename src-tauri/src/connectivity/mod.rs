@@ -154,6 +154,20 @@ pub(crate) fn network_returned() {
     }
 }
 
+/// A relay that had gone is connected again while the network stayed up (the radio path sees it in MDK's relay liveness,
+/// #1042): the same recovery as for the network's return, as the system reports no change. Nothing before `follow`.
+pub(crate) fn relays_returned() {
+    network_returned();
+}
+
+/// How many recoveries the process's coordinator was asked for: for tests of what asks.
+#[cfg(test)]
+pub(crate) fn requested() -> u64 {
+    RECOVERY
+        .get()
+        .map_or(0, |recovery| recovery.generations.requested())
+}
+
 /// Whether the state is a start of the runtime not seen yet. Each generation that reaches `running` is one.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 fn started(state: &RuntimeState, seen: &mut Option<u32>) -> bool {

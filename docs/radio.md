@@ -41,8 +41,8 @@ stored; its information document stays readable (below).
 - **Later is when the app says so.** After the outage MDK published nothing by itself within a minute, and messages sent
   meanwhile did not arrive either. Once each app called `notify_connectivity_restored` and `catch_up_accounts`, as
   `src-tauri/src/connectivity/` does on the network's return (after White Noise), the queued text arrived about 4
-  seconds later. Radio needs no extra step for it, but a relay that comes back without the system seeing a network
-  change (a relay outage, not the phone's) is left to MDK's own reconnect.
+  seconds later. Radio needs no extra step for it. A relay that comes back without the system seeing a network change
+  (a relay outage, not the phone's) is noticed by the radio path since #1042 ([below](#the-relays-return-1042)).
 - **The relay's information document matters.** In a first version of the test the outage also refused the relay's
   information document (NIP-11). Then, in about half the runs, neither side received anything for over a minute after
   the recovery, also with recoveries repeated every two seconds, although both published: MDK holds a group's live input
@@ -479,6 +479,50 @@ without ports, the contacts); `src/backend/radio.test.ts` (the fake's radio); `s
 the page, pairing, the warning, the link, forgetting); and `tests/browser/radio.spec.ts` (the screens at both widths, in
 light and dark).
 
+## What the app sends, and when (#52)
+
+Mesh etiquette: a MeshCore mesh is shared airtime, so the app puts nothing on the air by itself. A packet goes out only
+as the direct result of something the user did. The radio firmware's own adverts and its confirmations of texts it
+receives are not the app's, and are not counted.
+
+**Every place the app writes to a radio** (`src-tauri/src/radio/`), with the MeshCore companion command
+(meshcore-rs 0.2.0, `commands/base.rs`, from the firmware) and whether the radio transmits for it:
+
+| Where | Triggered by | Command | On the air |
+| --- | --- | --- | --- |
+| `path.rs` `send_by_radio` | The user sends a plain text in a direct chat while no relay can be reached and the chat is reachable by radio | `SEND_TXT_MSG` (2), once | Yes: one text message to the contact's radio |
+| `path.rs` `retry_by_radio` | That message isn't confirmed in time, while the chat is still direct and reachable by radio, no relay is, and the hour's airtime allows | `SEND_TXT_MSG` (2), the same message, at most once (`RADIO_RETRIES`) | Yes: one more. Not after a restart |
+| `meshcore.rs` `greet`, `info` | Pairing (`pairRadio`), opening the paired radio as the account becomes active, and the reconnect after a lost link (1 s, then twice as long, up to 10 s) | `APP_START` (1), `DEVICE_QUERY` (22), `GET_CONTACTS` (4) | No: reads |
+| `records.rs` (`set_contact`, `remove_contact`) | A contact's radio record arrives, changes or goes: on attach, MDK's epochs and every 60 s | `GET_CONTACTS` (4), `ADD_UPDATE_CONTACT` (9), `REMOVE_CONTACT` (15) | No: the radio's contact table |
+| `meshcore.rs` `collect_waiting` | The radio says messages wait | `SYNC_NEXT_MESSAGE` (10) | No: reads the radio's queue |
+| `meshcore.rs` `watch_link` | Every 10 s on a link that can end silently (TCP, and Bluetooth with P21); not on USB serial | `GET_BATT_AND_STORAGE` (20) | No: the battery level |
+| `meshcore.rs` `advertise` | Nothing in the app: only the lab run (`examples/verify_radio`) calls it | `SEND_SELF_ADVERT` (7) | Yes: one zero-hop advert |
+
+- **Nothing else transmits.** A message that waited for the internet never goes by radio later; a text with mentions, a
+  reply or one over 96 bytes waits; a group never goes by radio; reach is never probed ("nothing is sent to find out");
+  a received packet, accepted or refused, is answered with nothing; no typing, read receipt, presence or key exchange
+  goes by radio, and the radio records travel only in the chat's state, over the relays.
+- **The limits** are those of [the design carried over](#the-design-carried-over): one retry, and at most 36 seconds of
+  airtime an hour (`HOURLY_AIRTIME`), retries included. Every transmission is logged with its reason (`message` or
+  `retry`) in the radio store and shown by `radioState`.
+
+**Tests** (no hardware), `radio::on_air_tests`: two radio paths pair fake MeshCore radios (`fake-radio`, which logs every
+command the app writes and every packet it puts on the air) through ports, as the app does.
+
+| Test | Shows |
+| --- | --- |
+| `pairing_and_the_contacts_sync_stay_on_the_link` | Pairing and the contacts sync write 1, 22, 4 and one 9, and nothing goes on the air |
+| `an_idle_paired_app_puts_nothing_on_the_air_with_or_without_the_internet` | Paired, contacts known, idle with the internet and then without it (reachable by radio), with the records and the reach refreshed and the link checked many times: only commands of the table that stay on the link, nothing on the air, nothing logged |
+| `a_lost_link_is_opened_again_without_anything_on_the_air` | A link that goes quiet is found lost by the link checks and opened again; nothing on the air |
+| `a_text_sent_with_the_internet_puts_nothing_on_the_air` | With a relay, a text goes by the internet only |
+| `a_text_sent_without_the_internet_goes_on_the_air_once` | Exactly one `SEND_TXT_MSG`, to the contact's radio, holding a packet; one `message` logged; the receiving app only collects it |
+| `an_unconfirmed_text_goes_once_more_and_then_nothing` | Two `SEND_TXT_MSG` of the same message to the same radio, `message` and `retry`, then it times out and nothing follows |
+| `advertise_sends_one_advert_and_nothing_else` | `advertise` writes one `SEND_SELF_ADVERT` and puts one advert on the air |
+
+**On the lab radios,** `npm run verify:radio` leaves both apps idle for 90 s with the relay and 90 s without it, once
+each chat is reachable by radio, with the link checked every 10 s, and fails if either app sends its radio a command
+outside 1, 4, 9, 10, 15, 20, 22 or logs a transmission ([radio-lab.md](radio-lab.md)).
+
 ## The lab run on real radios (#1033)
 
 `npm run verify:radio`, apart from `npm run verify`: see [radio-lab.md](radio-lab.md). It reads `~/factory/radios.toml`,
@@ -486,3 +530,49 @@ takes the lab lock, checks every radio's firmware, preset and power before anyth
 between the lab's two USB radios: pairing, records, contacts, reach, a message each way and a reconnect. It changes no
 radio setting. Its tests run the same against fake radios. The first run (2026-12-04) passed; confirmations came within a
 second, well inside the radio's estimate and `CONFIRM_MARGIN`.
+
+## The relay's return (#1042)
+
+A relay can go away while the device keeps its internet: the relay's own outage, or a path to it that dies. The system
+then reports no change of network, so the app's connectivity recovery (`src-tauri/src/connectivity/`, after White
+Noise's), which tells MDK `notify_connectivity_restored` and then `catch_up_accounts` when the network comes back, used to
+have nothing to start it. Radio messages' relay copies and the messages that waited (mentions, replies, texts sent while
+the relay was gone) were left to MDK alone.
+
+**How the app notices.** By the signal that took the chat to radio: MDK's relay liveness (`subscribe_relay_liveness`),
+which the radio path follows ([reach](#reach-path-and-confirmation-1029)). A relay counts as gone after `DOWN_AFTER`
+(10 s) unconnected; when one that had counted as gone is `connected` again, the path (`RadioPath::on_relays_back`) tells
+the app, which runs the same recovery as for the network's return (`connectivity::relays_returned`): one at a time, a
+newer request starting afresh, retried up to four times. A short drop, a relay that keeps failing, or a relay added to the
+account asks nothing.
+
+**No polling of its own.** MDK's transport tries an unconnected relay again every 5 seconds by itself
+(`SDK_RELAY_RETRY_INTERVAL` in transport-nostr-adapter's `sdk_client.rs`, which pins nostr-sdk's growing interval), and
+reports each attempt in the liveness. So the app learns of the return within about 5 s of it, without sending anything of
+its own, and adds no wake-ups on a phone. MDK's `reconnect_relay` would dial once more, but it waits for no answer and
+flushes nothing; it isn't needed.
+
+**Why the recovery, when MDK reconnects anyway.** By MDK's source, a send whose connection was refused is tried again
+every 5 s; one that reached the relay without an answer (the relay went quiet in the middle) is tried again after 30 s,
+then 60 s, doubling up to an hour (marmot-session's `FROZEN_FANOUT_AMBIGUOUS_RETRY_BASE_MS`), unless MDK is told that
+connectivity is back; and the catch-up fetches what the relay kept for the account meanwhile. The spike (#1025) saw
+nothing go for a minute without the recovery. In this task's tests, though, MDK sent everything that waited about 5 s
+after the relay's return also with the recovery left out, the unanswered text included (probably MDK's wake of retained sends
+when a transport opens again, `wake_retained_sends_after_transport_start`). So on this machine the recovery doesn't change the time; it makes sure a relay's return does all
+that the network's return does, whichever of MDK's retries a send is in.
+
+**Only with the radio path.** The path follows the liveness only for an account whose radio path is open (a radio command
+was used, or a radio is paired on this computer). Elsewhere a relay's return is still left to MDK, as in White Noise,
+which has no such watch.
+
+**Tests.** `radio::path` (`a_relay_that_comes_back_after_counting_as_gone_is_told_once`: told once, not for a short
+drop, a relay that keeps failing, or a new relay); `commands::radio`
+(`a_relay_back_after_an_outage_asks_the_connectivity_recovery`: the account's path over a runtime and a relay asks the
+app's recovery once, after the relay is back, and not during the outage); and `src-tauri/tests/radio_sending.rs`
+(`a_relay_back_while_the_network_stayed_up_sends_what_waited_within_seconds`): two apps and a relay on this machine
+(`TestRelay`), the relay first goes quiet (`set_stalled`) on a text sent by the internet, then offline; a text each way
+goes by radio and a mention waits; the relay comes back, nobody calls the network-return path, and the relay copies of
+both radio texts, the mention and the unanswered text arrive within 15 s (`RELAY_BACK_BOUND`). They came after about
+5 s. On the lab radios: `npm run verify:radio -- --outage-noticed` ([radio-lab.md](radio-lab.md#the-outage-run)), which
+passed twice on R1 and R2 (2026-12-05): the apps noticed the relay 0.3 and 4.9 s after its return, and every relay copy
+came within 9.8 s.

@@ -162,6 +162,21 @@ struct State {
     clock_offset: i64,
     /// The time on the last advert this radio sent.
     last_advert_sent: u32,
+    /// Every command the app wrote that the radio read, in order.
+    commands: Vec<Vec<u8>>,
+    /// Every packet this radio put on the air, in order, also those then lost.
+    on_air: Vec<OnAir>,
+}
+
+/// A packet a fake radio put on the air.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnAir {
+    /// A text message, sent by the app's `SEND_TXT_MSG`.
+    Text,
+    /// The radio's own confirmation of a text it received. The app doesn't ask for it.
+    Ack,
+    /// An advert, sent by the app's `SEND_SELF_ADVERT`.
+    Advert,
 }
 
 struct Waiting {
@@ -267,6 +282,8 @@ impl FakeRadio {
             lose_texts: 0,
             clock_offset: 0,
             last_advert_sent: 0,
+            commands: Vec::new(),
+            on_air: Vec::new(),
         };
         let shared = Arc::new(Shared {
             config,
@@ -337,6 +354,16 @@ impl FakeRadio {
     /// The radio's clock, in seconds since 1970. It starts at the computer's time.
     pub fn clock(&self) -> u32 {
         self.shared.state().clock()
+    }
+
+    /// Every command the app wrote that the radio read, in order: each frame's payload, its command code first.
+    pub fn commands(&self) -> Vec<Vec<u8>> {
+        self.shared.state().commands.clone()
+    }
+
+    /// Every packet the radio put on the air, in order, also those then lost.
+    pub fn on_air(&self) -> Vec<OnAir> {
+        self.shared.state().on_air.clone()
     }
 
     /// The app's commands that didn't follow the fixture being replayed.
@@ -452,6 +479,7 @@ async fn converse(stream: TcpStream, shared: Arc<Shared>) {
             if !shared.hears(link) {
                 continue;
             }
+            shared.state().commands.push(command.clone());
             let (answer, packet) = shared.answer(&command);
             // The answer goes first, so a confirmation can't overtake its SENT.
             shared.to_app(answer);
@@ -689,6 +717,11 @@ impl Shared {
     fn transmit(&self, packet: Packet) {
         let (copies, peers) = {
             let mut state = self.state();
+            state.on_air.push(match packet {
+                Packet::Text { .. } => OnAir::Text,
+                Packet::Ack { .. } => OnAir::Ack,
+                Packet::Advert { .. } => OnAir::Advert,
+            });
             let mut lost = state.rng.gen_bool(self.config.loss);
             if matches!(packet, Packet::Text { .. }) && state.lose_texts > 0 {
                 state.lose_texts -= 1;

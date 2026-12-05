@@ -7,6 +7,8 @@
 //! ```sh
 //! npm run verify:radio               # checks every radio, then tests the first two USB radios on the air
 //! npm run verify:radio -- --dry-run  # lists the radios found and their firmware; sends nothing
+//! npm run verify:radio -- --outage   # the same checks, then one chat through a relay outage (outage.rs)
+//! npm run verify:radio -- --outage-noticed  # the same outage; the apps notice the relay's return themselves
 //! ```
 //!
 //! It holds the lab lock for the whole run, finds radios by their USB serial numbers, refuses to go on when a radio's
@@ -26,6 +28,8 @@ mod link;
 mod lock;
 #[cfg(unix)]
 mod messages;
+#[cfg(unix)]
+mod outage;
 #[cfg(unix)]
 mod power;
 /// The two-client tests' MDK runtimes and relay.
@@ -50,9 +54,11 @@ use crate::{
     power::Uhubctl,
 };
 
-const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run]
+const USAGE: &str = "Usage: npm run verify:radio [-- --dry-run | --outage | --outage-noticed]
 
-  --dry-run    lists the radios and checks them against the lab; sends nothing
+  --dry-run         lists the radios and checks them against the lab; sends nothing
+  --outage          after the checks, one chat through a relay outage instead of the message tests
+  --outage-noticed  the same outage, but the run doesn't tell the apps that the relay is back: they notice it
 
 Environment:
   RADIOS_TOML     the lab file (default: ~/factory/radios.toml)
@@ -144,17 +150,32 @@ where
     end
 }
 
-/// Whether the command line asks for a dry run.
-fn dry_run(args: &[String]) -> Result<bool, String> {
+/// What a run does after the checks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    /// Nothing: a dry run sends nothing at all.
+    DryRun,
+    /// The over-the-air tests of `messages.rs`.
+    Messages,
+    /// One chat through a relay outage, `outage.rs`, the relay's return told to MDK by the run.
+    Outage,
+    /// The same, the relay's return noticed by the apps (#1042).
+    OutageNoticed,
+}
+
+/// What the command line asks for.
+fn mode(args: &[String]) -> Result<Mode, String> {
     match args {
-        [] => Ok(false),
-        [only] if only == "--dry-run" => Ok(true),
+        [] => Ok(Mode::Messages),
+        [only] if only == "--dry-run" => Ok(Mode::DryRun),
+        [only] if only == "--outage" => Ok(Mode::Outage),
+        [only] if only == "--outage-noticed" => Ok(Mode::OutageNoticed),
         [other, ..] => Err(format!("Unknown argument {other:?}")),
     }
 }
 
 #[cfg(unix)]
-fn verify(paths: &Paths, dry_run: bool, out: &mut (dyn Write + Send)) -> End {
+fn verify(paths: &Paths, mode: Mode, out: &mut (dyn Write + Send)) -> End {
     // Before the lock: a missing lab file needs no radios.
     let config = match config::load(&paths.config) {
         Ok(config) => config,
@@ -174,7 +195,7 @@ fn verify(paths: &Paths, dry_run: bool, out: &mut (dyn Write + Send)) -> End {
             log: log.clone(),
             timing: Timing::default(),
         };
-        checks_and_tests(&lab, Waits::default(), dry_run, out).await?;
+        checks_and_tests(&lab, Waits::default(), mode, out).await?;
         if log.failed() {
             return Err(format!(
                 "Some frames could not be written to {}.",
@@ -190,11 +211,11 @@ fn verify(paths: &Paths, dry_run: bool, out: &mut (dyn Write + Send)) -> End {
 async fn checks_and_tests(
     lab: &Lab<'_>,
     waits: Waits,
-    dry_run: bool,
+    mode: Mode,
     out: &mut (dyn Write + Send),
 ) -> Result<(), String> {
-    lab.run(dry_run, out).await?;
-    if dry_run {
+    lab.run(mode == Mode::DryRun, out).await?;
+    if mode == Mode::DryRun {
         return Ok(());
     }
     let bench = Bench {
@@ -204,7 +225,12 @@ async fn checks_and_tests(
         timing: lab.timing,
         waits,
     };
-    messages::run(&bench, out).await
+    let outage = match mode {
+        Mode::Outage => Some(outage::Return::Told),
+        Mode::OutageNoticed => Some(outage::Return::Noticed),
+        Mode::DryRun | Mode::Messages => None,
+    };
+    messages::run(&bench, outage, out).await
 }
 
 fn main() {
@@ -214,8 +240,8 @@ fn main() {
         println!("{USAGE}");
         return;
     }
-    let dry_run = match dry_run(&args) {
-        Ok(dry_run) => dry_run,
+    let mode = match mode(&args) {
+        Ok(mode) => mode,
         Err(error) => {
             eprintln!("{error}\n\n{USAGE}");
             std::process::exit(2);
@@ -223,14 +249,14 @@ fn main() {
     };
     #[cfg(not(unix))]
     {
-        let _ = dry_run;
+        let _ = mode;
         eprintln!("verify:radio runs on macOS and Linux only.");
         std::process::exit(1);
     }
     #[cfg(unix)]
     {
         let end = match Paths::from_env(|name| std::env::var_os(name).map(PathBuf::from)) {
-            Ok(paths) => verify(&paths, dry_run, &mut std::io::stdout()),
+            Ok(paths) => verify(&paths, mode, &mut std::io::stdout()),
             Err(error) => End::Failed(error),
         };
         match end {

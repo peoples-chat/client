@@ -12,7 +12,8 @@
 //! The adverts that follow are only for "heard recently".
 //!
 //! These tests put on the air: adverts from each radio (zero hop, so no repeater passes them on) and three short
-//! messages, plus any retry and the radios' own confirmations.
+//! messages, plus any retry and the radios' own confirmations. Twice, with the relay and without it, both apps stay idle
+//! and must send their radios no command that transmits (#52).
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +29,7 @@ use marmot_app::{
 use peoples_chat_lib::radio::{
     Connection, KnownMessage, MdkChatState, Mesh, MeshCoreRadio, Port, Radio, RadioContact,
     RadioError, RadioEvent, RadioInfo, RadioPath, RadioPorts, RadioRecords, RadioStore, Reach,
-    SendPath, Sent, TransmissionReason, follow, follow_relays,
+    SendPath, Sent, TransmissionReason, follow, follow_relays, overlay::RadioOverlay,
 };
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -53,6 +54,8 @@ pub struct Waits {
     pub closed: Duration,
     /// The app to find its radio again once the port is back.
     pub reconnect: Duration,
+    /// How long the paired apps stay idle, once with the relay and once without it (#52).
+    pub idle: Duration,
 }
 
 impl Default for Waits {
@@ -63,9 +66,19 @@ impl Default for Waits {
             app: Duration::from_secs(60),
             closed: Duration::from_secs(5),
             reconnect: Duration::from_secs(60),
+            idle: Duration::from_secs(90),
         }
     }
 }
+
+/// How often the link is checked during the run, as `connect_tcp` checks a link that can end silently (Bluetooth): the
+/// checks are part of what an idle app sends its radio.
+const LINK_CHECK: Duration = Duration::from_secs(10);
+
+/// The MeshCore companion commands (meshcore-rs 0.2.0, `commands/base.rs`) that stay between an app and its radio: the
+/// greeting (1), the contacts (4), adding or updating one (9), the next message (10), removing one (15), the battery
+/// (20) and the description (22). An idle app sends only these.
+const ON_THE_LINK: [u8; 7] = [1, 4, 9, 10, 15, 20, 22];
 
 /// How often an advert is sent before giving up: a single packet on the air can be lost.
 const ADVERT_TRIES: usize = 3;
@@ -267,6 +280,7 @@ impl RadioPorts for LabPorts {
             .connect(&self.entry)
             .await
             .map_err(|trouble| RadioError::Link(trouble.message().to_owned()))?;
+        station.radio.watch_link(LINK_CHECK);
         let radio = Arc::new(LabRadio {
             radio: station.radio,
             link: tokio::sync::Mutex::new(Some(station.link)),
@@ -278,12 +292,16 @@ impl RadioPorts for LabPorts {
 }
 
 /// One side of the test: an app's MDK runtime and account, its radio path, and its radio.
-struct Side {
-    label: String,
-    client: Client,
-    path: Arc<RadioPath>,
+pub struct Side {
+    pub label: String,
+    pub client: Client,
+    pub path: Arc<RadioPath>,
+    /// Its radio messages, as the timeline lays them over MDK's rows (#1030).
+    pub overlay: RadioOverlay,
     ports: Arc<LabPorts>,
     followers: Vec<JoinHandle<()>>,
+    /// When the path told that a relay came back, and the app's recovery ran for it (#1042).
+    pub relays_back: Arc<Mutex<Vec<Instant>>>,
 }
 
 impl Drop for Side {
@@ -316,8 +334,23 @@ impl Side {
                 .messages_with_query(&known_account, query)
                 .is_ok_and(|messages| messages.iter().any(|m| m.message_id_hex == id))
         });
-        let path = RadioPath::new(Arc::clone(&records), known);
+        let path = RadioPath::new(Arc::clone(&records), Arc::clone(&known));
+        let overlay = RadioOverlay::over(Arc::clone(path.store()), known);
         path.set_reconnect_wait(Duration::from_secs(1));
+        // A relay back after it had counted as gone: MDK is told, as on the network's return, and the account catches up,
+        // as the app's connectivity recovery does when the path tells it (src/radio/scope.rs, #1042).
+        let relays_back = Arc::new(Mutex::new(Vec::new()));
+        let (runtime, seen) = (lease.runtime.clone(), Arc::clone(&relays_back));
+        path.on_relays_back(Arc::new(move || {
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Instant::now());
+            let runtime = runtime.clone();
+            tokio::spawn(async move {
+                let woken = runtime.notify_connectivity_restored();
+                let _ = tokio::join!(woken, runtime.catch_up_accounts());
+            });
+        }));
         let liveness = Arc::new(
             lease
                 .runtime
@@ -340,12 +373,14 @@ impl Side {
             label: entry.label.clone(),
             client,
             path,
+            overlay,
             ports: LabPorts::new(bench, entry),
             followers,
+            relays_back,
         }
     }
 
-    fn account(&self) -> &str {
+    pub fn account(&self) -> &str {
         self.client.account()
     }
 
@@ -393,14 +428,14 @@ async fn next_links(
         .map(|rows| links(&rows))
 }
 
-fn now_seconds() -> u64 {
+pub fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
 }
 
 /// Waits up to `wait` until `done` gives something.
-async fn within<T>(
+pub async fn within<T>(
     wait: Duration,
     what: &str,
     mut done: impl AsyncFnMut() -> Option<T>,
@@ -417,8 +452,13 @@ async fn within<T>(
     }
 }
 
-/// Runs the over-the-air tests on the lab's first two USB radios.
-pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), String> {
+/// Runs the over-the-air tests on the lab's first two USB radios, or with `outage` the outage scenario (`outage.rs`), the
+/// relay's return told to MDK by the run or noticed by the apps.
+pub async fn run(
+    bench: &Bench,
+    outage: Option<crate::outage::Return>,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
     let usb: Vec<&RadioEntry> = bench
         .config
         .radios
@@ -436,7 +476,15 @@ pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), Stri
     let relay = TestRelay::start().await;
     let ada = Side::start(bench, first, &relay).await;
     let bea = Side::start(bench, second, &relay).await;
-    let result = scenario(bench, &relay, &ada, &bea, out).await;
+    let result = match set_up(bench, &ada, &bea, out).await {
+        Ok(group) => match outage {
+            Some(back) => {
+                crate::outage::scenario(bench, &relay, &ada, &bea, &group, back, out).await
+            }
+            None => scenario(bench, &relay, &ada, &bea, &group, out).await,
+        },
+        Err(error) => Err(error),
+    };
     for side in [&ada, &bea] {
         // Lets go of the port before the lab lock is released.
         let _ = side.path.forget_radio().await;
@@ -444,13 +492,14 @@ pub async fn run(bench: &Bench, out: &mut (dyn Write + Send)) -> Result<(), Stri
     result
 }
 
-async fn scenario(
+/// What both scenarios start with: a direct chat between the two apps, each with its radio paired over USB, each holding
+/// the other's radio record, and each radio holding the other's, put there by its app. The relay is up.
+async fn set_up(
     bench: &Bench,
-    relay: &TestRelay,
     ada: &Side,
     bea: &Side,
     out: &mut (dyn Write + Send),
-) -> Result<(), String> {
+) -> Result<GroupId, String> {
     let waits = bench.waits;
     let group = direct_chat(ada, bea).await?;
     let chat = hex::encode(group.as_slice());
@@ -518,6 +567,23 @@ async fn scenario(
             side.label, other.label
         );
     }
+    Ok(group)
+}
+
+/// The over-the-air tests, once [`set_up`] is done.
+async fn scenario(
+    bench: &Bench,
+    relay: &TestRelay,
+    ada: &Side,
+    bea: &Side,
+    group: &GroupId,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
+    let waits = bench.waits;
+    let chat = hex::encode(group.as_slice());
+
+    // Paired, the contact's radio known, nothing to send: the apps put nothing on the air (#52).
+    idle(bench, [ada, bea], &chat, "with the relay", out).await?;
 
     // Only the radios from here on.
     relay.set_offline(true);
@@ -531,13 +597,15 @@ async fn scenario(
             side.label
         );
     }
+    // Reachable by radio, and still nothing to send.
+    idle(bench, [ada, bea], &chat, "without the relay", out).await?;
     // Each app records when it hears the other radio.
     heard_after_advert(bench, bea, ada, out).await?;
     heard_after_advert(bench, ada, bea, out).await?;
 
     // A message each way.
-    exchange(waits.delivery, ada, bea, &group, "Lab message 1", out).await?;
-    exchange(waits.delivery, bea, ada, &group, "Lab reply", out).await?;
+    exchange(waits.delivery, ada, bea, group, "Lab message 1", out).await?;
+    exchange(waits.delivery, bea, ada, group, "Lab reply", out).await?;
 
     // The second radio goes away and comes back.
     bea.ports.unplug().await?;
@@ -565,7 +633,63 @@ async fn scenario(
         bea.label,
         back.elapsed().as_secs_f32()
     );
-    exchange(waits.delivery, ada, bea, &group, "Lab message 2", out).await?;
+    exchange(waits.delivery, ada, bea, group, "Lab message 2", out).await?;
+    Ok(())
+}
+
+/// Leaves both apps idle for `bench.waits.idle`, their paths following MDK and the relays as the app's do, while the front
+/// end asks for the chat's reach and the radio's state every few seconds. Fails when either app sent its radio a command
+/// that isn't one of [`ON_THE_LINK`], or logged a transmission.
+async fn idle(
+    bench: &Bench,
+    sides: [&Side; 2],
+    chat: &str,
+    when: &str,
+    out: &mut (dyn Write + Send),
+) -> Result<(), String> {
+    let mark = bench.log.mark();
+    let logged: Vec<usize> = sides
+        .iter()
+        .map(|side| side.path.transmissions().len())
+        .collect();
+    let until = Instant::now() + bench.waits.idle;
+    while Instant::now() < until {
+        for side in sides {
+            side.path.chat_reach(chat).await;
+            side.path.status();
+        }
+        tokio::time::sleep(Duration::from_secs(2).min(bench.waits.idle)).await;
+    }
+    let commands = bench.log.commands_since(mark);
+    for (side, logged) in sides.into_iter().zip(logged) {
+        let own: Vec<u8> = commands
+            .iter()
+            .filter(|(radio, _)| *radio == side.label)
+            .map(|(_, code)| *code)
+            .collect();
+        let transmitting: Vec<u8> = own
+            .iter()
+            .copied()
+            .filter(|code| !ON_THE_LINK.contains(code))
+            .collect();
+        let transmissions = side.path.transmissions().len() - logged;
+        if !transmitting.is_empty() || transmissions > 0 {
+            return Err(format!(
+                "{}: idle {when}, the app sent its radio the commands {transmitting:?} and logged {transmissions} \
+                 transmissions",
+                side.label
+            ));
+        }
+        let count = |code: u8| own.iter().filter(|own| **own == code).count();
+        let _ = writeln!(
+            out,
+            "ok {}: idle {when} for {} s, {} commands to its radio ({} link checks), none that transmits",
+            side.label,
+            bench.waits.idle.as_secs(),
+            own.len(),
+            count(20)
+        );
+    }
     Ok(())
 }
 
@@ -727,15 +851,15 @@ async fn heard_after_advert(
 }
 
 /// `from` sends `text`, as the app does: MDK takes it, and the radio path sends it by radio. It must arrive on `to` and be
-/// confirmed within `wait`, with at most one retry.
-async fn exchange(
+/// confirmed within `wait`, with at most one retry. Gives MDK's id for it. `text` is also the send's client token.
+pub async fn exchange(
     wait: Duration,
     from: &Side,
     to: &Side,
     group: &GroupId,
     text: &str,
     out: &mut (dyn Write + Send),
-) -> Result<(), String> {
+) -> Result<String, String> {
     let what = format!("{text:?} from {} to {}", from.label, to.label);
     let chat = hex::encode(group.as_slice());
     let retries_before = from.retries();
@@ -799,7 +923,7 @@ async fn exchange(
                 confirmed.as_secs_f32(),
                 estimate.as_secs_f32()
             );
-            Ok(())
+            Ok(id)
         }
         (Ok(true), ..) => Err(format!("{what}: {retries} retries, more than one")),
         (Ok(false), ..) => Err(format!(

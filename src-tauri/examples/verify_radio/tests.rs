@@ -22,7 +22,7 @@ use crate::lab::{Lab, Timing, Usb};
 use crate::link::{FrameLog, Io, Link};
 use crate::lock::LabLock;
 use crate::power::{Power, Uhubctl};
-use crate::{End, Paths, dry_run, locked, verify};
+use crate::{End, Mode, Paths, locked, mode, verify};
 
 const FIRMWARE: &str = "v1.18.0-81dbae5";
 
@@ -309,11 +309,17 @@ fn package_json_has_the_verify_radio_script_apart_from_verify() {
 }
 
 #[test]
-fn the_command_line_takes_a_dry_run_and_nothing_else() {
-    assert_eq!(dry_run(&[]), Ok(false));
-    assert_eq!(dry_run(&["--dry-run".to_owned()]), Ok(true));
-    assert!(dry_run(&["--usb-only".to_owned()]).is_err());
-    assert!(dry_run(&["--dry-run".to_owned(), "x".to_owned()]).is_err());
+fn the_command_line_takes_a_dry_run_or_the_outage_and_nothing_else() {
+    assert_eq!(mode(&[]), Ok(Mode::Messages));
+    assert_eq!(mode(&["--dry-run".to_owned()]), Ok(Mode::DryRun));
+    assert_eq!(mode(&["--outage".to_owned()]), Ok(Mode::Outage));
+    assert_eq!(
+        mode(&["--outage-noticed".to_owned()]),
+        Ok(Mode::OutageNoticed)
+    );
+    assert!(mode(&["--usb-only".to_owned()]).is_err());
+    assert!(mode(&["--dry-run".to_owned(), "x".to_owned()]).is_err());
+    assert!(mode(&["--dry-run".to_owned(), "--outage".to_owned()]).is_err());
 }
 
 #[test]
@@ -341,7 +347,7 @@ fn a_missing_lab_file_fails_cleanly_and_takes_no_lock() {
         uhubctl: "uhubctl".into(),
     };
     let mut out = Vec::new();
-    let End::Failed(error) = verify(&paths, false, &mut out) else {
+    let End::Failed(error) = verify(&paths, Mode::Messages, &mut out) else {
         panic!("a run without a lab file passed");
     };
     assert!(error.contains("No radio lab file at"), "{error}");

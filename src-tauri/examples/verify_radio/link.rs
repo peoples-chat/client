@@ -56,6 +56,8 @@ pub struct FrameLog {
     path: PathBuf,
     file: Mutex<File>,
     failed: AtomicBool,
+    /// Every command sent to a radio, in order: the radio's label and the command's code.
+    commands: Mutex<Vec<(String, u8)>>,
 }
 
 impl FrameLog {
@@ -73,11 +75,44 @@ impl FrameLog {
             path,
             file: Mutex::new(file),
             failed: AtomicBool::new(false),
+            commands: Mutex::default(),
         }))
+    }
+
+    /// How many commands have been sent to the radios so far: a mark for [`FrameLog::commands_since`].
+    pub fn mark(&self) -> usize {
+        self.commands
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
+    }
+
+    /// The commands sent to the radios since `mark`, in order: to which radio, and their codes.
+    pub fn commands_since(&self, mark: usize) -> Vec<(String, u8)> {
+        let commands = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        commands.get(mark..).unwrap_or_default().to_vec()
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// How many frames with the command `code` went to `radio` so far, read back from the log.
+    pub fn sent(&self, radio: &str, code: u8) -> Result<usize, String> {
+        let first = hex::encode([code]);
+        let log = std::fs::read_to_string(&self.path)
+            .map_err(|error| format!("{}: {error}", self.path.display()))?;
+        Ok(log
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|frame| {
+                frame["dir"] == "to_radio"
+                    && frame["radio"] == radio
+                    && frame["frame"]
+                        .as_str()
+                        .is_some_and(|frame| frame.starts_with(&first))
+            })
+            .count())
     }
 
     /// Whether any frame could not be written.
@@ -86,6 +121,14 @@ impl FrameLog {
     }
 
     fn record(&self, radio: &str, direction: &str, frame: &[u8]) {
+        if direction == "to_radio"
+            && let Some(code) = frame.first()
+        {
+            self.commands
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((radio.to_owned(), *code));
+        }
         let line = serde_json::json!({
             "at_ms": now_ms(),
             "radio": radio,

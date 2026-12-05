@@ -270,6 +270,49 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
     );
 }
 
+/// A relay outage while the network stays up (#1042): once MDK's liveness says the relay is connected again after it had
+/// counted as gone, the account's radio path asks the app's connectivity recovery, as the network's return does. Nothing
+/// tells the app that the network came back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_back_after_an_outage_asks_the_connectivity_recovery() {
+    let kit = Kit::new().await;
+    let account = kit.account().await;
+    let scope = kit.activate(&account).await;
+    crate::connectivity::follow(kit.owner.clone());
+    let group = "ab".repeat(32);
+    let reach_until = async |expected: &str| {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let reach = wire(kit.reach(scope, &group).await.expect("reach"));
+            if reach["reach"] == expected {
+                return;
+            }
+            assert!(Instant::now() < deadline, "not {expected}: {reach}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    reach_until("internet").await;
+
+    kit.relay.set_offline(true);
+    reach_until("unreachable").await;
+    // The start of the runtime may have asked already; the outage asks nothing.
+    let before = crate::connectivity::requested();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(crate::connectivity::requested(), before);
+
+    kit.relay.set_offline(false);
+    let back = Instant::now();
+    reach_until("internet").await;
+    while crate::connectivity::requested() == before {
+        assert!(
+            back.elapsed() < Duration::from_secs(15),
+            "the recovery was not asked for"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(crate::connectivity::requested(), before + 1);
+}
+
 /// A phone suspends the app: MDK's runtime stops, the scope lets go of the radio path and all it held of that runtime, and
 /// opens a new one over the next runtime when next asked.
 #[tokio::test(flavor = "multi_thread")]

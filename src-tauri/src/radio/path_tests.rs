@@ -544,6 +544,50 @@ async fn the_relays_reports_move_the_reach_and_their_end_stops_the_following() {
     assert!(!ada.path.following());
 }
 
+/// A relay that had counted as gone and connects again is told to the app once (#1042); a short drop, a relay that
+/// keeps failing, or a relay added to the list is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_that_comes_back_after_counting_as_gone_is_told_once() {
+    let Bench { ada, .. } = bench().await;
+    let told = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&told);
+    ada.path.on_relays_back(Arc::new(move || {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }));
+    let times = || told.load(std::sync::atomic::Ordering::SeqCst);
+    let relay = "wss://relay.example".to_owned();
+    // A minute ago, so that the reach, looked at now, sees the relay gone.
+    let start = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+
+    // Up, a short drop, up again: nothing to tell.
+    ada.path.relays_changed(&[(relay.clone(), true)], start);
+    ada.path.relays_changed(&[(relay.clone(), false)], start);
+    ada.path
+        .relays_changed(&[(relay.clone(), true)], start + Duration::from_secs(2));
+    assert_eq!(times(), 0);
+
+    // Gone for longer than DOWN_AFTER, failing again meanwhile: still nothing.
+    let dropped = start + Duration::from_secs(3);
+    ada.path.relays_changed(&[(relay.clone(), false)], dropped);
+    ada.path
+        .relays_changed(&[(relay.clone(), false)], dropped + DOWN_AFTER);
+    assert_eq!(times(), 0);
+    assert_eq!(ada.reach(CHAT).await.0, Reach::Radio);
+
+    // Connected again: told once, and the chat is on the internet.
+    let back = dropped + DOWN_AFTER + Duration::from_secs(5);
+    ada.path.relays_changed(&[(relay.clone(), true)], back);
+    assert_eq!(times(), 1);
+    assert_eq!(ada.reach(CHAT).await.0, Reach::Internet);
+    ada.path.relays_changed(&[(relay.clone(), true)], back);
+    // A new relay of the account is not a return.
+    ada.path.relays_changed(
+        &[(relay, true), ("wss://other.example".to_owned(), true)],
+        back + Duration::from_secs(1),
+    );
+    assert_eq!(times(), 1);
+}
+
 // Pairing over USB (pairing.rs), adapted from the earlier client's core/tests/radio_pairing.rs.
 
 const RADIO_PORT: &str = "/dev/cu.usbmodem1101";
