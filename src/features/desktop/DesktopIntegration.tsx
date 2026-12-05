@@ -13,6 +13,7 @@ import { t as translate, useT } from "../../i18n";
 import { toasts } from "../../ui";
 import { appLockOf } from "../lock/appLock";
 import { desktopLabels, menuState, newChatSheet, runMenuCommand } from "./menu";
+import { showInRange } from "../radio/inRangeNotice";
 import { wordNotification } from "./words";
 
 /** Which computer this is; `null` on a phone, `undefined` until it is known. */
@@ -117,6 +118,12 @@ function Integration({ system }: { system: DesktopSystem }) {
       },
       () => {},
     );
+  });
+
+  // A contact came within radio range while the internet is down (#1046): the back end decided, the page words it.
+  useBackendEvent("radioContactInRange", (notice) => {
+    const account = accounts.find(({ accountIdHex }) => accountIdHex.toLowerCase() === notice.accountIdHex.toLowerCase());
+    showInRange(backend, notice, account && !account.signedOut ? account.accountRef : null, translate).catch(() => {});
   });
 
   // A click opens the chat on its account once the chats can be shown. A newer click replaces it.

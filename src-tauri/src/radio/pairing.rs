@@ -26,6 +26,16 @@ const FIRST_RECONNECT_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_RECONNECT_WAIT: Duration = Duration::from_secs(10);
 /// How long a contact's radio counts as heard recently: the Radio settings' "Heard recently".
 pub const HEARD_RECENTLY_MS: u64 = 24 * 60 * 60 * 1000;
+/// How long a contact's radios must have gone unheard for the next time one is heard to count as coming within radio
+/// range (#1046): while they are heard more often, they stay in range and nobody is told again. Provisional: a contact's
+/// radio announces itself as often as its owner set it to, and the app sends nothing to find out (#52).
+pub const OUT_OF_RANGE_AFTER_MS: u64 = 12 * 60 * 60 * 1000;
+
+/// Whether a contact heard at `now_ms`, last heard at `before` (any of their radios), comes within radio range: never heard
+/// before, or not for [`OUT_OF_RANGE_AFTER_MS`].
+pub fn came_within_range(before: Option<u64>, now_ms: u64) -> bool {
+    before.is_none_or(|at| now_ms.saturating_sub(at) >= OUT_OF_RANGE_AFTER_MS)
+}
 
 /// Why a radio could not be listed, paired or forgotten. The front end has a sentence for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -277,13 +287,31 @@ impl RadioPath {
     /// more.
     pub(super) fn hear(&self, radio: &str) {
         let radio = radio.to_ascii_lowercase();
-        if self.store().contact_with_radio(&radio).is_none() {
+        let store = self.store();
+        let Some(contact) = store.contact_with_radio(&radio) else {
             return;
-        }
-        if let Err(error) = self.store().set_last_heard(&radio, now_ms()) {
+        };
+        let now = now_ms();
+        // When any of the contact's radios was heard before this.
+        let before = store
+            .contact_radios(&contact)
+            .iter()
+            .filter_map(|known| store.last_heard(known.key()))
+            .chain(store.last_heard(&radio))
+            .max();
+        if let Err(error) = store.set_last_heard(&radio, now) {
             log::warn!("could not keep when a radio was heard: {error}");
         }
         self.tell(RadioUpdate::Radio);
+        if came_within_range(before, now)
+            && store.in_range_notices()
+            && !self.relays().internet(Instant::now())
+        {
+            self.contact_in_range(InRange {
+                chat_id: self.chat_of_radio(&radio),
+                contact,
+            });
+        }
     }
 
     /// The link of the radio with the public key `radio` dropped: if it is the paired one, the path looks for it.

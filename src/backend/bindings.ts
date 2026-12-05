@@ -49,6 +49,27 @@ export const commands = {
 	 */
 	setBackgroundConnectionEnabled: (accountRef: string | null, enabled: boolean, options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("set_background_connection_enabled", { accountRef, enabled }, options)),
 	/**
+	 *  Rings the other person of a direct chat: `Call` with `problem` `busy` while another call is live, `notOneToOne` in a
+	 *  chat of more or fewer than two people. Answers with the call, `offering`, once the invite was published.
+	 */
+	startCall: (scopeId: U64Text, groupIdHex: string, video: boolean, options?: InvokeOptions) => typedError<Call_Serialize, OpenError>(__TAURI_INVOKE("start_call", { scopeId, groupIdHex, video }, options)),
+	/**  Takes a call that rings here (`wrongState` otherwise). It is `connecting` once the accept was published. */
+	acceptCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("accept_call", { scopeId, callId }, options)),
+	/**  Declines a call that rings here: it ends at once, and the caller hears `declined`. */
+	declineCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("decline_call", { scopeId, callId }, options)),
+	/**  Hangs up a live call, ringing or not: it ends at once, and the other side hears `user_hangup`. */
+	endCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("end_call", { scopeId, callId }, options)),
+	/**
+	 *  Sends this side's offer (the caller) or answer (the callee) of an accepted call, each with every candidate gathered,
+	 *  and then at most once the candidates found late.
+	 */
+	sendCallSignal: (scopeId: U64Text, callId: string, signal: CallSignal, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_signal", { scopeId, callId, signal }, options)),
+	/**
+	 *  The account's calls, followed: the live one and those that ended in the last minute, with what the other side sent
+	 *  for the media. Each update is the whole list.
+	 */
+	openCallChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallList_Serialize>, OpenError>(__TAURI_INVOKE("open_call_changes", { scopeId, channel }, options)),
+	/**
 	 *  Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
 	 *  Message text in the filter is refused: ask `chatListIds` for it.
 	 */
@@ -917,6 +938,16 @@ export const commands = {
 	/**  Stops using the paired radio, closes its link and forgets it. Nothing on the radio changes. A `radio` change follows. */
 	forgetRadio: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("forget_radio", { scopeId }, options)),
 	/**
+	 *  Turns "Share my radio address" on or off (Privacy, board 1.8.9). Off empties this device's record in every direct
+	 *  chat's state; on writes new ones with new keys. Kept until changed. A `radio` change follows.
+	 */
+	setRadioSharing: (scopeId: U64Text, sharing: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_radio_sharing", { scopeId, sharing }, options)),
+	/**
+	 *  Turns "A contact comes within radio range" on or off (Notifications, board 1.8.8): a notification when a contact's
+	 *  radio is heard again after a while, only while no relay is reachable. Kept until changed. A `radio` change follows.
+	 */
+	setRadioInRangeNotices: (scopeId: U64Text, enabled: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_radio_in_range_notices", { scopeId, enabled }, options)),
+	/**
 	 *  What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
 	 *  on the expected preset, and whose radio the paired radio heard in the last day.
 	 */
@@ -1105,13 +1136,14 @@ export const events = {
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
+	radioContactInRange: makeEvent<RadioContactInRange_Serialize, RadioContactInRange_Deserialize>("radio-contact-in-range"),
 	runtimeStateChanged: makeEvent<RuntimeStateChanged_Serialize, RuntimeStateChanged_Deserialize>("runtime-state-changed"),
 	scenePhaseChanged: makeEvent<ScenePhaseChanged, ScenePhaseChanged>("scene-phase-changed"),
 	shareReceived: makeEvent<ShareReceived, ShareReceived>("share-received"),
 };
 
 /* Constants */
-export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
+export const errorCodes = ["UserBlocked","BlockListUnavailable","BlockPublicationUncertain","ModerationReportingNotConfigured","InvalidModerationReportConfig","InvalidReportedPublicKey","CannotReportSelf","ModerationReportRateLimited","InvalidEditTarget","ConsentRequired","InvalidProductAnalyticsConfiguration","InvalidProductObservation","DuplicateIdentity","UnknownAccount","UnknownGroup","GroupInviteNotPending","CreatedGroupProjectionUnavailable","CreatedGroupMemberReportUnavailable","InvalidGroupMembershipPage","InvalidCachedIdentityPage","InvalidPublicEventReferences","GroupHydrationPending","DirectConversationIndexNotReady","ChatPresentationNotReady","InvalidChatPin","InvalidMessageDraft","InvalidMediaReference","MediaReferenceStaleEpoch","MediaReferenceEpochUnsettled","MediaAttachmentRejected","MediaUnfetchable","MediaDownloadFailed","InvalidHex","InvalidIdentity","InvalidKeyPackageEvent","MissingKeyPackage","MissingMemberInboxRoute","DirectoryLookupIncomplete","Publish","EventTooLarge","NoUsableRelay","FollowListUnavailable","FollowListTooLarge","TransportClosed","RuntimeBusy","AccountSessionBusy","AccountSetupRecoveryRequired","AccountSetupRetryRequired","OnboardingActionUnavailable","OnboardingRequired","AccountSetupResetNotApplicable","AccountSetupKeyPackageRecoveryAvailable","RuntimeStopping","AttachmentModeRequired","AttachmentAccountSignedOut","AccountCatchUp","NotGroupAdmin","AdminCannotSelfRemove","LeaveAlreadyRequested","LeaveNotBlocked","WouldRemoveLastAdmin","DisbandingUnsupportedMembers","DisbandingNotEnabled","AccountDevicesActivationRefused","GroupDisbanding","GroupRemoved","GroupCatchingUp","GroupCommitUndelivered","GroupCommitPending","MemberNotInGroup","AlreadyAdmin","NotAdmin","StorageBusy","StorageClosed","StorageFull","SecretNotFound","KeystoreUnavailable","EmptyPassphrase","EncryptionFailed","Io","ExternalSignerUnavailable","ExternalSignerMismatch","Nip46","ExternalSignerRejected","GroupSendQueueFull","GroupUnrecoverableRepairRequired","InvalidSticker","StickerNotFound","StickerNetwork","StickerImport","StickerImportUnsupported","InvalidEmojiSet","EmojiSetNotFound","EmojiSetNetwork","EmojiImageTooLarge","EmojiImageUnsupported","EmojiSetLimit","EmojiSetChanged","EmojiSetInstallCancelled","AccountUnlinked","GroupRecoveryUnsettled","GroupRecoverySourceMismatch","RadioPairing","Call","Runtime","AccountWorkerBusy","AccountWorkerResponseTimedOut","ChatWindowInvalidLimit","ChatWindowStale","ChatWindowAnchorOutside","ChatWindowClosed","ChatWindowQuery","InvalidChatListQuery","ConversationWindowInvalidLimit","MessageDraftRevisionConflict","ConversationWindowStale","ConversationWindowWrongGeneration","ConversationWindowAnchorOutside","ConversationWindowClosed","ConversationWindowNotReady","ConversationWindowTimedOut","ConversationWindowInvalidTarget","ConversationWindowQuery","ConversationWindowPresentation","ConversationWindowMessageNotRetained","InvalidAppComponent","ReactionNotFound"] as const;
 
 /* Types */
 /**  The signed-in accounts. Each one replaces the one before. */
@@ -1874,6 +1906,87 @@ export type CachedIdentity_Serialize = {
 	pictureUrl: string | null,
 };
 
+/**  One call, as the front end sees it. */
+export type Call = Call_Serialize | Call_Deserialize;
+
+export type CallDirection = "outgoing" | "incoming";
+
+/**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
+export type CallList = CallList_Serialize | CallList_Deserialize;
+
+/**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
+export type CallList_Deserialize = {
+	calls: Call_Deserialize[],
+};
+
+/**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
+export type CallList_Serialize = {
+	calls: Call_Serialize[],
+};
+
+/**  Why a command was refused. Nothing changed. */
+export type CallProblem = 
+/**  The account is in another call already. */
+"busy" | 
+/**  No call with that id, or it has ended. */
+"notFound" | 
+/**
+ *  The call is not in a state for that: accepting a call that is not ringing here, an answer from the caller, a
+ *  second `call.candidates`, and the like.
+ */
+"wrongState" | 
+/**  Calls are between two people for now; groups come with the mesh (#1013). */
+"notOneToOne";
+
+/**
+ *  What this side sends for the media: its offer or answer once gathering is complete, with every candidate found, and
+ *  then at most once more the candidates found late. No trickle per candidate.
+ */
+export type CallSignal = 
+/**  The caller's, after the callee accepted. */
+{ type: "offer"; sdp: string; candidates: Candidate[] } | 
+/**  The callee's, after the offer. */
+{ type: "answer"; sdp: string; candidates: Candidate[] } | { type: "candidates"; candidates: Candidate[] };
+
+/**  Pika's `CallStatus`, without `Active`: that is the media engine's to say (#995). */
+export type CallState = 
+/**  Outgoing: the invite went out, and the callee has not answered. */
+{ type: "offering" } | 
+/**  Incoming: it rings here. */
+{ type: "ringing" } | 
+/**  Accepted: offer, answer and candidates go between the two. */
+{ type: "connecting" } | 
+/**  Over. `reason` as `call.end` and `call.reject` carry it, or one of the reasons this device notes. */
+{ type: "ended"; reason: string };
+
+/**  One call, as the front end sees it. */
+export type Call_Deserialize = {
+	callId: string,
+	groupIdHex: string,
+	/**  The other person. */
+	peerAccountIdHex: string,
+	direction: CallDirection,
+	video: boolean,
+	state: CallState,
+	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
+	invitedAtMs: number,
+	remote: RemoteMedia_Deserialize,
+};
+
+/**  One call, as the front end sees it. */
+export type Call_Serialize = {
+	callId: string,
+	groupIdHex: string,
+	/**  The other person. */
+	peerAccountIdHex: string,
+	direction: CallDirection,
+	video: boolean,
+	state: CallState,
+	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
+	invitedAtMs: number,
+	remote: RemoteMedia_Serialize,
+};
+
 /**  Whether the app may use the camera. */
 export type CameraAccess = "granted" | "notDetermined" | "denied" | 
 /**  By the phone's administrator or parental controls: the user cannot change it. */
@@ -1882,6 +1995,13 @@ export type CameraAccess = "granted" | "notDetermined" | "denied" |
 /**  A sign-in that was cancelled. */
 export type CancelledOnboarding = {
 	next: AccountNext,
+};
+
+/**  One gathered ICE candidate, as `RTCIceCandidate` names its parts. */
+export type Candidate = {
+	mid: string,
+	mline: number,
+	candidate: string,
 };
 
 /**  Names a channel of the front end: what its `Channel` is on the wire. */
@@ -2554,6 +2674,8 @@ export type CommandError = { code: "UserBlocked" } | { code: "BlockListUnavailab
 { code: "GroupRecoverySourceMismatch"; groupIdHex: string } | 
 /**  A radio could not be paired, listed or forgotten (radio/pairing.rs). Nothing on the radio changed. */
 { code: "RadioPairing"; problem: RadioPairingProblem } | 
+/**  A call command was refused (calls/machine.rs). Nothing changed. */
+{ code: "Call"; problem: CallProblem } | 
 /**  Everything without a code of its own. */
 { code: "Runtime"; details: string } | 
 /**  The operation was not started; safe to retry later. */
@@ -6053,6 +6175,29 @@ export type RadioConfirmation =
 /**  No confirmation came, after one retry. Its relay copy still goes once a relay is back. */
 "timedOut";
 
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange = RadioContactInRange_Serialize | RadioContactInRange_Deserialize;
+
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange_Deserialize = {
+	/**  The account whose contact it is. */
+	accountIdHex: string,
+	/**  The contact's account key. */
+	contactIdHex: string,
+	/**  The direct chat with them, when there is exactly one. */
+	groupIdHex?: string | null,
+};
+
+/**  A contact came within radio range while the internet was down. The page names them and shows the notification. */
+export type RadioContactInRange_Serialize = {
+	/**  The account whose contact it is. */
+	accountIdHex: string,
+	/**  The contact's account key. */
+	contactIdHex: string,
+	/**  The direct chat with them, when there is exactly one. */
+	groupIdHex: string | null,
+};
+
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
 export type RadioContactsView = {
 	/**  The people the account has a direct chat with: what the counts are of. */
@@ -6123,6 +6268,8 @@ export type RadioState_Deserialize = {
 	canPair: boolean,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
+	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
+	inRangeNotices: boolean,
 	airtime: AirtimeView_Deserialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],
@@ -6136,6 +6283,8 @@ export type RadioState_Serialize = {
 	canPair: boolean,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
+	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
+	inRangeNotices: boolean,
 	airtime: AirtimeView_Serialize,
 	/**  What the app sent on air in the last two days, oldest first. */
 	transmissions: TransmissionView[],
@@ -6322,6 +6471,25 @@ export type RemoteGifLoad =
 { type: "unavailable" } | 
 /**  The network failed: asking again may work. */
 { type: "failed" };
+
+/**  What the other side sent for the media, once there is something. */
+export type RemoteMedia = RemoteMedia_Serialize | RemoteMedia_Deserialize;
+
+/**  What the other side sent for the media, once there is something. */
+export type RemoteMedia_Deserialize = {
+	/**  The other side's offer (on the callee) or answer (on the caller). */
+	sdp?: string | null,
+	/**  Every candidate the other side sent, with its SDP or after. */
+	candidates: Candidate[],
+};
+
+/**  What the other side sent for the media, once there is something. */
+export type RemoteMedia_Serialize = {
+	/**  The other side's offer (on the callee) or answer (on the caller). */
+	sdp: string | null,
+	/**  Every candidate the other side sent, with its SDP or after. */
+	candidates: Candidate[],
+};
 
 /**  One account's signer status. */
 export type RemoteSignerAccountStatus = RemoteSignerAccountStatus_Serialize | RemoteSignerAccountStatus_Deserialize;

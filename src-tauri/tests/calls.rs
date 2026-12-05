@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The behaviours of Pika's rust/src/core/call_control.rs (MIT, dd226e2) between installations of this app, and those
+// docs/calls.md adds: glare, expiry, media signals, and call signals kept out of the chat.
+//! Calls between two (and three) installations of the back end over a relay on this machine. See
+//! docs/two-client-tests.md and docs/calls.md.
+
+mod support;
+
+use cgka_traits::GroupId;
+use marmot_app::{AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget};
+use peoples_chat_lib::{
+    calls::{
+        Call, CallDirection, CallProblem, CallService, CallSignal, CallState, Candidate,
+        signal::{Body, Signal, now_ms},
+    },
+    conversation::ConversationDiff,
+    error::CommandError,
+    subscriptions::OpenError,
+};
+use support::{Client, TestRelay, group_of_two, scenario, wait_until};
+
+fn calls_of(client: &Client) -> CallService {
+    CallService::start(client.owner().clone(), client.account(), client.account())
+}
+
+fn hex(group: &GroupId) -> String {
+    hex::encode(group.as_slice())
+}
+
+/// The one call `service` has with this id, once it is in `state`.
+async fn wait_for(service: &CallService, call_id: &str, state: CallState) -> Call {
+    let find = || {
+        service
+            .calls()
+            .calls
+            .into_iter()
+            .find(|call| call.call_id == call_id)
+    };
+    wait_until("the call reaches the state", || {
+        find().is_some_and(|call| call.state == state)
+    })
+    .await;
+    find().expect("the call")
+}
+
+/// The call that rings at `service`, once one does.
+async fn ringing(service: &CallService) -> Call {
+    wait_until("a call rings", || {
+        service
+            .calls()
+            .calls
+            .iter()
+            .any(|call| call.state == CallState::Ringing)
+    })
+    .await;
+    service
+        .calls()
+        .calls
+        .into_iter()
+        .find(|call| call.state == CallState::Ringing)
+        .expect("a ringing call")
+}
+
+fn ended(reason: &str) -> CallState {
+    CallState::Ended {
+        reason: reason.to_owned(),
+    }
+}
+
+fn refusal(result: Result<impl Sized, OpenError>) -> CallProblem {
+    match result {
+        Err(OpenError::Command(CommandError::Call { problem })) => problem,
+        Err(other) => panic!("another error: {other:?}"),
+        Ok(_) => panic!("not refused"),
+    }
+}
+
+/// The call signals of the chat stored at `client`, as MDK keeps them.
+fn signals(client: &Client, group: &GroupId) -> Vec<Signal> {
+    let query = AppMessageQuery {
+        group_id_hex: Some(hex(group)),
+        kinds: Some(vec![10]),
+        limit: None,
+    };
+    client
+        .lease()
+        .runtime
+        .messages_with_query(client.account(), query)
+        .expect("read the messages")
+        .iter()
+        .filter_map(|message| Signal::parse(&message.plaintext))
+        .collect()
+}
+
+/// Sends a call signal by hand, as another app would.
+async fn send_raw(client: &Client, group: &GroupId, signal: &Signal) {
+    client
+        .lease()
+        .runtime
+        .send_custom_event(client.account(), group, 10, Vec::new(), signal.to_json())
+        .await
+        .expect("send the signal");
+}
+
+/// The ids of the rows the app's conversation window shows.
+async fn window_rows(client: &Client, group: &GroupId) -> Vec<String> {
+    let window = client
+        .lease()
+        .runtime
+        .open_conversation_window(
+            client.account(),
+            group,
+            ConversationOpenQuery {
+                target: ConversationOpenTarget::Latest,
+                limit: 50,
+            },
+        )
+        .await
+        .expect("open the window");
+    let update = ConversationDiff::default().update(window.snapshot.clone());
+    update.order
+}
+
+fn candidate(text: &str) -> Candidate {
+    Candidate {
+        mid: "0".into(),
+        mline: 0,
+        candidate: text.into(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_the_chat() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        alice.send(&group, "Hello Bob").await;
+        let hello = bob.receive(&alice, &group, "Hello Bob").await;
+        let (alice_calls, bob_calls) = (calls_of(&alice), calls_of(&bob));
+        let unread_before = bob.chat(&group).expect("Bob's chat").unread_count;
+
+        let call = alice_calls
+            .start_call(&hex(&group).to_uppercase(), true)
+            .await
+            .expect("start the call");
+        assert_eq!(call.state, CallState::Offering);
+        assert_eq!(call.peer_account_id_hex, bob.account());
+        let incoming = ringing(&bob_calls).await;
+        assert_eq!(incoming.call_id, call.call_id);
+        assert_eq!(incoming.direction, CallDirection::Incoming);
+        assert_eq!(incoming.peer_account_id_hex, alice.account());
+        assert!(incoming.video);
+        assert_eq!(
+            refusal(alice_calls.start_call(&hex(&group), false).await),
+            CallProblem::Busy
+        );
+
+        bob_calls.accept_call(&call.call_id).await.expect("accept");
+        wait_for(&alice_calls, &call.call_id, CallState::Connecting).await;
+        let offer = CallSignal::Offer {
+            sdp: "v=0 offer".into(),
+            candidates: vec![candidate("candidate:1")],
+        };
+        alice_calls
+            .send_call_signal(&call.call_id, offer)
+            .await
+            .expect("offer");
+        wait_until("the offer arrives", || {
+            bob_calls.calls().calls[0].remote.sdp.as_deref() == Some("v=0 offer")
+        })
+        .await;
+        assert_eq!(
+            bob_calls.calls().calls[0].remote.candidates,
+            [candidate("candidate:1")]
+        );
+        let answer = CallSignal::Answer {
+            sdp: "v=0 answer".into(),
+            candidates: vec![candidate("candidate:2")],
+        };
+        bob_calls
+            .send_call_signal(&call.call_id, answer)
+            .await
+            .expect("answer");
+        let late = CallSignal::Candidates {
+            candidates: vec![candidate("candidate:3")],
+        };
+        bob_calls
+            .send_call_signal(&call.call_id, late.clone())
+            .await
+            .expect("late candidates");
+        assert_eq!(
+            refusal(bob_calls.send_call_signal(&call.call_id, late).await),
+            CallProblem::WrongState
+        );
+        wait_until("the answer and the late candidates arrive", || {
+            alice_calls.calls().calls[0].remote.candidates.len() == 2
+        })
+        .await;
+        assert_eq!(
+            alice_calls.calls().calls[0].remote.sdp.as_deref(),
+            Some("v=0 answer")
+        );
+
+        alice_calls.end_call(&call.call_id).await.expect("hang up");
+        assert_eq!(alice_calls.calls().calls[0].state, ended("user_hangup"));
+        wait_for(&bob_calls, &call.call_id, ended("user_hangup")).await;
+
+        // Six signals went: invite, accept, offer, answer, candidates, end. None is a row of the chat, its preview or
+        // unread.
+        wait_until("every signal is stored", || {
+            signals(&bob, &group).len() == 6
+        })
+        .await;
+        let types: Vec<&str> = signals(&bob, &group)
+            .iter()
+            .map(|signal| signal.body.message_type())
+            .collect();
+        for wanted in [
+            "call.invite",
+            "call.accept",
+            "call.offer",
+            "call.answer",
+            "call.candidates",
+            "call.end",
+        ] {
+            assert!(types.contains(&wanted), "{wanted} in {types:?}");
+        }
+        for client in [&alice, &bob] {
+            assert_eq!(
+                window_rows(client, &group).await,
+                std::slice::from_ref(&hello)
+            );
+            let row = client.chat(&group).expect("the chat");
+            let preview = row.last_message.expect("a preview");
+            assert_eq!((preview.kind, preview.plaintext.as_str()), (9, "Hello Bob"));
+        }
+        assert_eq!(
+            bob.chat(&group).expect("Bob's chat").unread_count,
+            unread_before
+        );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declined_call_ends_on_both_sides() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let (alice_calls, bob_calls) = (calls_of(&alice), calls_of(&bob));
+        let call = alice_calls
+            .start_call(&hex(&group), false)
+            .await
+            .expect("start");
+        ringing(&bob_calls).await;
+        bob_calls
+            .decline_call(&call.call_id)
+            .await
+            .expect("decline");
+        assert_eq!(bob_calls.calls().calls[0].state, ended("declined"));
+        wait_for(&alice_calls, &call.call_id, ended("declined")).await;
+        assert_eq!(
+            refusal(bob_calls.accept_call(&call.call_id).await),
+            CallProblem::NotFound
+        );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caller_hears_busy_from_someone_in_another_call() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let carol = Client::with_account(&relay).await;
+        let alice_bob = group_of_two(&alice, &bob).await;
+        let carol_bob = group_of_two(&carol, &bob).await;
+        let (alice_calls, bob_calls, carol_calls) =
+            (calls_of(&alice), calls_of(&bob), calls_of(&carol));
+        let first = alice_calls
+            .start_call(&hex(&alice_bob), false)
+            .await
+            .expect("start");
+        ringing(&bob_calls).await;
+        bob_calls.accept_call(&first.call_id).await.expect("accept");
+
+        let second = carol_calls
+            .start_call(&hex(&carol_bob), false)
+            .await
+            .expect("start");
+        wait_for(&carol_calls, &second.call_id, ended("busy")).await;
+        // Nothing rang at Bob, and his call goes on.
+        assert_eq!(bob_calls.calls().calls.len(), 1);
+        assert_eq!(bob_calls.calls().calls[0].state, CallState::Connecting);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn when_both_call_each_other_at_once_one_call_connects() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let (alice_calls, bob_calls) = (calls_of(&alice), calls_of(&bob));
+        let chat = hex(&group);
+        let (from_alice, from_bob) = tokio::join!(
+            alice_calls.start_call(&chat, false),
+            bob_calls.start_call(&chat, false)
+        );
+        let (from_alice, from_bob) = (
+            from_alice.expect("Alice calls"),
+            from_bob.expect("Bob calls"),
+        );
+        let (kept, gave_way) = if from_alice.call_id < from_bob.call_id {
+            (from_alice.call_id, from_bob.call_id)
+        } else {
+            (from_bob.call_id, from_alice.call_id)
+        };
+        for service in [&alice_calls, &bob_calls] {
+            wait_for(service, &kept, CallState::Connecting).await;
+            let live: Vec<_> = service
+                .calls()
+                .calls
+                .into_iter()
+                .filter(|call| !matches!(call.state, CallState::Ended { .. }))
+                .collect();
+            assert_eq!(live.len(), 1, "one call goes on");
+        }
+        let at_its_caller = [&alice_calls, &bob_calls]
+            .into_iter()
+            .find_map(|service| {
+                service.calls().calls.into_iter().find(|call| {
+                    call.call_id == gave_way && call.direction == CallDirection::Outgoing
+                })
+            })
+            .expect("the call that gave way");
+        assert_eq!(at_its_caller.state, ended("glare"));
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_of_three_has_no_calls_yet() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let carol = Client::with_account(&relay).await;
+        let group = alice.create_group("Three", &[&bob, &carol]).await;
+        bob.accept_invite(&group).await;
+        carol.accept_invite(&group).await;
+        let bob_calls = calls_of(&bob);
+        assert_eq!(
+            refusal(bob_calls.start_call(&hex(&group), false).await),
+            CallProblem::NotOneToOne
+        );
+        // An invite from another app in the group is refused as Pika refuses it, and rings nowhere.
+        let invite = Signal {
+            call_id: "group-call".into(),
+            ts_ms: now_ms(),
+            body: Body::Invite { video: false },
+        };
+        send_raw(&alice, &group, &invite).await;
+        wait_until("Bob refuses the invite", || {
+            signals(&alice, &group).iter().any(|signal| {
+                signal.call_id == "group-call"
+                    && signal.body
+                        == Body::Reject {
+                            reason: "unsupported_group".into(),
+                        }
+            })
+        })
+        .await;
+        assert!(bob_calls.calls().calls.is_empty());
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expired_invite_never_rings_and_a_fresh_one_does() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let bob_calls = calls_of(&bob);
+        let old = Signal {
+            call_id: "old".into(),
+            ts_ms: now_ms() - 120_000,
+            body: Body::Invite { video: false },
+        };
+        send_raw(&alice, &group, &old).await;
+        let fresh = Signal {
+            call_id: "fresh".into(),
+            ts_ms: now_ms(),
+            body: Body::Invite { video: false },
+        };
+        send_raw(&alice, &group, &fresh).await;
+        let rings = ringing(&bob_calls).await;
+        assert_eq!(rings.call_id, "fresh");
+        wait_until("both invites are stored", || {
+            signals(&bob, &group).len() == 2
+        })
+        .await;
+        assert!(
+            bob_calls
+                .calls()
+                .calls
+                .iter()
+                .all(|call| call.call_id != "old")
+        );
+    })
+    .await;
+}

@@ -218,6 +218,7 @@ async fn without_a_radio_the_state_is_empty_and_a_chat_goes_by_the_relays() {
             "radio": null,
             "canPair": true,
             "sharing": true,
+            "inRangeNotices": false,
             "airtime": {"usedMs": 0, "capMs": 36_000, "left": true, "freesAtMs": null},
             "transmissions": [],
         })
@@ -572,5 +573,70 @@ async fn the_contacts_without_radios() {
     assert_eq!(
         kit.contacts(scope).await.err(),
         Some(OpenError::SCOPE_CLOSED)
+    );
+}
+
+/// The two radio switches of the settings (#1046): "Share my radio address" (on unless turned off) and "A contact comes
+/// within radio range" (off unless turned on). Each change is in `radioState` and told as a `radio` change, and both are
+/// kept in the account's radio store, so a path opened again after the runtime stopped has them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_radio_switches_change_the_state_and_are_kept() {
+    let kit = Kit::new().await;
+    let account = kit.account().await;
+    let scope = kit.activate(&account).await;
+    let (opened, mut changes) = kit.changes(scope).await;
+    let opened = opened.expect("open the radio's changes");
+    let state = wire(kit.state(scope).await.expect("state"));
+    assert_eq!(
+        (&state["sharing"], &state["inRangeNotices"]),
+        (&json!(true), &json!(false))
+    );
+
+    set_radio_in_range_notices(
+        scope,
+        true,
+        kit.app.state(),
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("turn the notices on");
+    let message = tokio::time::timeout(Duration::from_secs(10), changes.recv())
+        .await
+        .expect("a change in time")
+        .expect("a message");
+    assert_eq!(message["data"], json!({"kind": "radio"}), "{message}");
+    kit.app
+        .state::<SubscriptionRegistry>()
+        .acknowledge(opened.sub_id.into());
+    set_radio_sharing(
+        scope,
+        false,
+        kit.app.state(),
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("stop sharing");
+    let state = wire(kit.state(scope).await.expect("state"));
+    assert_eq!(
+        (&state["sharing"], &state["inRangeNotices"]),
+        (&json!(false), &json!(true))
+    );
+
+    // The runtime stops and starts again: a new path. (That the store's file keeps them is in store_tests.rs.)
+    let session = kit.app.state::<SessionState>();
+    let held = session.scope(scope.into()).expect("the scope");
+    kit.owner.suspend().await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while held.radio().holds() {
+        assert!(Instant::now() < deadline, "the path is let go");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    kit.owner.resume().await.expect("resume");
+    let state = wire(kit.state(scope).await.expect("state"));
+    assert_eq!(
+        (&state["sharing"], &state["inRangeNotices"]),
+        (&json!(false), &json!(true))
     );
 }

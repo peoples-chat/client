@@ -82,6 +82,7 @@ describe("the Radio row in Settings", () => {
           radio: null,
           canPair: false,
           sharing: true,
+          inRangeNotices: false,
           airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
           transmissions: [],
         }),

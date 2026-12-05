@@ -864,3 +864,16 @@ fn the_share_switch_and_the_radios_contacts_survive_restarts() {
     assert_ne!(again.record.rk, first.record.rk);
     assert!(again.published);
 }
+
+#[test]
+fn the_in_range_switch_is_off_until_turned_on_and_survives_restarts() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = open(folder.path());
+    assert!(!store.in_range_notices(), "off unless turned on");
+    assert!(store.set_in_range_notices(true).unwrap());
+    assert!(!store.set_in_range_notices(true).unwrap());
+    let reopened = open(folder.path());
+    assert!(reopened.in_range_notices());
+    assert!(reopened.set_in_range_notices(false).unwrap());
+    assert!(!open(folder.path()).in_range_notices());
+}

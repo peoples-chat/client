@@ -46,6 +46,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/notify/`, `src-tauri/src/wake/`, `src/features/notifications/` | What a notification says and whether it is shown; the device's choices; the wake collector and its C functions, see [notifications.md](notifications.md) |
 | `src-tauri/src/desktop/`, `src/features/desktop/` | The computer: notifications and where a click goes, the badge, the tray, the menu bar, links and one running app, launch at login, the download folder, see [desktop.md](desktop.md) |
 | `src-tauri/src/conversation/` | The messages of an open conversation and their Markdown, see [conversation.md](conversation.md) |
+| `src-tauri/src/calls/` | Call signalling in the chat, no server: the envelope, the state machine, the commands, see [calls.md](calls.md) |
 | `src-tauri/src/groups/`, `src/features/groups/` | Groups: creating, members, admins, invitations, see [groups.md](groups.md) and [new-group.md](new-group.md); leaving, ending, recovering, see [group-lifecycle.md](group-lifecycle.md) |
 | `src-tauri/src/media/read/`, `src/backend/attachments.ts` | Attachments: reading, downloads, history, copies, see [attachments.md](attachments.md) |
 | `src-tauri/src/media/write/`, `src/backend/uploads.ts` | Attachments: into drafts, uploads, sending them, see [uploads.md](uploads.md) |

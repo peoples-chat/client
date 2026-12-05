@@ -721,6 +721,128 @@ async fn the_paired_radio_is_remembered_and_opened_again_after_a_restart() {
     assert_eq!(ports.opened().len(), opened, "nothing looks for it");
 }
 
+/// What a side's path told of contacts coming within radio range.
+fn arrivals(side: &Side) -> Arc<Mutex<Vec<InRange>>> {
+    let told: Arc<Mutex<Vec<InRange>>> = Arc::default();
+    let keep = Arc::clone(&told);
+    side.path
+        .on_contact_in_range(Arc::new(move |arrival| keep.lock().unwrap().push(arrival)));
+    told
+}
+
+/// Bea's radio announces itself, and Ada's path has taken it.
+async fn bea_heard(bench: &Bench) {
+    let store = bench.ada.path.store();
+    let before = store.last_heard(bench.bea_radio.public_key());
+    // A later millisecond than the last time it was heard.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    bench.bea_radio.advertise();
+    until("Bea heard", || {
+        store.last_heard(bench.bea_radio.public_key()) > before
+    })
+    .await;
+    // The notice comes right after the time is kept.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+}
+
+#[test]
+fn a_contact_comes_within_range_when_first_heard_or_after_a_while_unheard() {
+    let now = 100 * OUT_OF_RANGE_AFTER_MS;
+    assert!(came_within_range(None, now), "never heard before");
+    assert!(!came_within_range(Some(now - 1), now));
+    assert!(!came_within_range(
+        Some(now - OUT_OF_RANGE_AFTER_MS + 1),
+        now
+    ));
+    assert!(came_within_range(Some(now - OUT_OF_RANGE_AFTER_MS), now));
+    // A clock that went back is not a new arrival.
+    assert!(!came_within_range(Some(now + 1_000), now));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contact_coming_within_range_is_told_once_while_the_internet_is_down() {
+    let bench = bench().await;
+    let told = arrivals(&bench.ada);
+    bench.ada.path.set_in_range_notices(true).unwrap();
+    bench.ada.relays_gone();
+    let sent_before = bench.ada.path.transmissions().len();
+
+    // Bea's radio is heard for the first time: Ada is told, with their direct chat.
+    bench.bea_radio.advertise();
+    until("told", || !told.lock().unwrap().is_empty()).await;
+    assert_eq!(
+        *told.lock().unwrap(),
+        vec![InRange {
+            contact: BEA.to_owned(),
+            chat_id: Some(CHAT.to_owned()),
+        }]
+    );
+
+    // Nothing went on the air for it.
+    assert_eq!(bench.ada.path.transmissions().len(), sent_before);
+
+    // Heard again while in range, by an announcement and by a confirmation: not told again.
+    bea_heard(&bench).await;
+    let at = bench
+        .ada
+        .path
+        .store()
+        .last_heard(bench.bea_radio.public_key());
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    bench.bea.relays_gone();
+    let (id, went) = bench.ada.send(CHAT, "hi").await;
+    assert_eq!(went, SendPath::Radio);
+    until("confirmed", || confirmed(&bench.ada, &id)).await;
+    until("heard again", || {
+        bench
+            .ada
+            .path
+            .store()
+            .last_heard(bench.bea_radio.public_key())
+            > at
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(told.lock().unwrap().len(), 1, "once per arrival");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contact_coming_within_range_while_the_internet_is_up_is_not_told() {
+    let bench = bench().await;
+    let told = arrivals(&bench.ada);
+    bench.ada.path.set_in_range_notices(true).unwrap();
+    bench.ada.relays_up();
+
+    bea_heard(&bench).await;
+    assert!(told.lock().unwrap().is_empty(), "the internet is up");
+
+    // The internet goes while Bea stays in range: that is no arrival either.
+    bench.ada.relays_gone();
+    bea_heard(&bench).await;
+    assert!(told.lock().unwrap().is_empty(), "Bea was in range already");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contact_coming_within_range_is_not_told_with_the_switch_off() {
+    let bench = bench().await;
+    let told = arrivals(&bench.ada);
+    assert!(!bench.ada.path.store().in_range_notices(), "off by default");
+    bench.ada.relays_gone();
+
+    bea_heard(&bench).await;
+    assert!(told.lock().unwrap().is_empty());
+
+    let mut updates = bench.ada.path.updates();
+    // Turned on: kept, and told to the screens.
+    bench.ada.path.set_in_range_notices(true).unwrap();
+    assert!(bench.ada.path.store().in_range_notices());
+    let mut radio = false;
+    while let Ok(update) = updates.try_recv() {
+        radio |= update == RadioUpdate::Radio;
+    }
+    assert!(radio, "a `radio` update");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_contacts_radio_heard_is_heard_recently() {
     let Bench {

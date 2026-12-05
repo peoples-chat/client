@@ -10,6 +10,7 @@ use std::{
 use tokio::task::JoinHandle;
 
 use crate::{
+    calls::CallSlot,
     emoji::installs::EmojiInstalls,
     ipc::redact,
     media::read::ScopeAttachments,
@@ -55,6 +56,8 @@ pub struct AccountScope {
     attachments: ScopeAttachments,
     /// The account's radio path, once something asked for it. See commands/radio.rs.
     radio: RadioSlot,
+    /// The account's calls, once something asked for them. See commands/calls.rs.
+    calls: CallSlot,
     owned: Mutex<Owned>,
 }
 redact!(AccountScope);
@@ -71,8 +74,14 @@ impl AccountScope {
             emoji_installs: EmojiInstalls::default(),
             attachments: ScopeAttachments::default(),
             radio: RadioSlot::default(),
+            calls: CallSlot::default(),
             owned: Mutex::default(),
         }
+    }
+
+    /// The account's calls: started by commands/calls.rs, and ended with the scope.
+    pub(crate) fn calls(&self) -> &CallSlot {
+        &self.calls
     }
 
     /// The account's radio path: opened by commands/radio.rs, and ended with the scope.

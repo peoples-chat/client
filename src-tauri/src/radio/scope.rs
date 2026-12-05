@@ -170,6 +170,11 @@ async fn open_path(
     );
     // A relay that comes back while the network stayed up wakes what waited and catches up, as the network's return does.
     path.on_relays_back(Arc::new(crate::connectivity::relays_returned));
+    // A contact that comes within radio range while the internet is down, for those who asked (#1046).
+    let owner = account.clone();
+    path.on_contact_in_range(Arc::new(move |arrival| {
+        super::notice::contact_in_range(&owner, arrival);
+    }));
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
     let liveness = Arc::new(liveness);
     scope.own(tokio::spawn(follow(

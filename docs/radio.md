@@ -483,7 +483,7 @@ MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one a
 
 **Left out:** Bluetooth pairing and the Nearby list (P21); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
 on m-radio): the radio's contacts tell whether a route is known, not its length; the chevron on the radio card, which
-leads nowhere yet; the "Share my radio address" switch (P22).
+leads nowhere yet. The "Share my radio address" switch came with [the switches](#the-switches-in-the-settings-1046).
 
 **Tests** (no hardware): `radio::path::pairing` (the waits, finding the port by serial number, the problems' names);
 `radio::path` over mock radios on mock ports (another radio on the paired port, the pairing remembered across a restart and
@@ -591,3 +591,47 @@ both radio texts, the mention and the unanswered text arrive within 15 s (`RELAY
 5 s. On the lab radios: `npm run verify:radio -- --outage-noticed` ([radio-lab.md](radio-lab.md#the-outage-run)), which
 passed twice on R1 and R2 (2026-12-05): the apps noticed the relay 0.3 and 4.9 s after its return, and every relay copy
 came within 9.8 s.
+
+## The switches in the settings (#1046)
+
+Design audit P22, boards 1.8.8 and 1.8.9. Both switches belong to the account, are kept in its radio store, and are shown
+under a "Radio" heading only where the device can pair a radio (as the Radio row of the settings).
+
+| Switch | Page | At first | Command | What it does |
+| --- | --- | --- | --- | --- |
+| "Share my radio address / With direct contacts only" | Privacy, after App security | On | `setRadioSharing(scopeId, sharing)` | Off empties this device's record in every direct chat's state; on writes new records with new keys ([the records](#the-records-in-the-chats-state-1028)). Groups never get one |
+| "A contact comes within radio range / Only while the internet is down" | Notifications, last | Off | `setRadioInRangeNotices(scopeId, enabled)` | A notification when a contact comes within radio range |
+
+`radioState` has both (`sharing`, `inRangeNotices`); each change is a `radio` change of `openRadioChanges`. A store that
+can't be written answers `Runtime`, and the page says "Couldn't change this" and shows the switch as it was.
+
+**Coming within radio range** (`RadioPath::hear`, `came_within_range`). The paired radio hears a contact's radio when it
+announces itself, sends a text or confirms one; the path already keeps when (#1032). A contact comes within range when
+it is heard and none of their radios was heard for `OUT_OF_RANGE_AFTER_MS` (12 hours) before, or ever. While they keep
+being heard more often than that, they stay in range and nothing more is told: at most one notice per arrival. The time
+is kept in the store, so a restart doesn't make an arrival. The notice is given only when, at that moment, the switch is
+on and no relay is reachable (the internet as reach counts it, [above](#reach-path-and-confirmation-1029)); an arrival
+while the internet is up is used up, and the internet going later while the contact stays in range tells nothing.
+**Nothing goes on the air for it:** the path only listens ([what the app sends](#what-the-app-sends-and-when-52)).
+
+**The notice.** The path calls its `on_contact_in_range` hook, which the account's scope points at `radio::notice`: it
+sends the page `radioContactInRange { accountIdHex, contactIdHex, groupIdHex }`. On a computer the page
+(`DesktopIntegration`, `src/features/radio/inRangeNotice.ts`) names the contact (the account's nickname, else the name this
+device knows, else "A contact"), says "{name} is within radio range / You can send them short texts by radio while the
+internet is down", and shows it through `showDesktopNotification`, one per contact under the id
+`radio-in-range:{account}:{contact}`. Not shown while the account's notifications are off. A click brings the window to
+the front.
+
+**Left out:** phones, which can't pair a radio until Bluetooth (P21), and so never hear one; opening the chat from a
+click on the notice; a notice from a wake of a closed app (a radio is heard only while the app runs). The 12 hours are
+provisional: a contact's radio announces itself as often as its owner set it to, and the app sends nothing to find out.
+
+**Tests.** `radio::path` (`a_contact_comes_within_range_when_first_heard_or_after_a_while_unheard`;
+`a_contact_coming_within_range_is_told_once_while_the_internet_is_down`: once, with the direct chat, not again on another
+announcement or a confirmation, nothing on the air; `a_contact_coming_within_range_while_the_internet_is_up_is_not_told`,
+also after the internet goes while they stay; `a_contact_coming_within_range_is_not_told_with_the_switch_off`);
+`radio::store` (`the_in_range_switch_is_off_until_turned_on_and_survives_restarts`, and
+`the_share_switch_and_the_radios_contacts_survive_restarts`); `radio::records`
+(`share_my_radio_address_off_empties_the_records_and_on_writes_new_keys`); `commands::radio`
+(`the_radio_switches_change_the_state_and_are_kept`); `src/features/radio/switches.test.tsx` (both rows, their defaults,
+a failed change, a phone, and the notice over the fake); and `tests/browser/radio.spec.ts` (the screenshots).

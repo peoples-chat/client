@@ -39,6 +39,7 @@ pub(crate) use collect_areas;
 pub mod accounts;
 pub mod app;
 pub mod background;
+pub mod calls;
 pub mod chats;
 pub mod conversation;
 pub mod desktop;
@@ -95,6 +96,7 @@ areas! {
     accounts,
     app,
     background,
+    calls,
     chats,
     conversation,
     desktop,

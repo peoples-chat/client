@@ -8,6 +8,7 @@ import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
 import { LinkPreviewSetting } from "../conversation/previews/LinkPreviewSetting";
+import { RadioSharingSetting } from "../radio/RadioSwitches";
 import { BlockedRow } from "../safety/BlockedRow";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
 import { type GracePeriod, gracePeriods } from "./appLock";
@@ -33,6 +34,8 @@ export function PrivacyPage() {
       <LinkPreviewSetting />
       {/* A computer has no app lock yet (P27), and no app switcher to hide the screen from. */}
       {system && <AppSecurity system={system} />}
+      {/* m-privacy (1.8.9): after App security (#1046). */}
+      <RadioSharingSetting />
     </div>
   );
 }

@@ -443,6 +443,11 @@ command_error! {
     RadioPairing {
         problem: crate::radio::RadioPairingProblem,
     },
+    /// A call command was refused (calls/machine.rs). Nothing changed.
+    #[error("call refused: {problem:?}")]
+    Call {
+        problem: crate::calls::CallProblem,
+    },
     /// Everything without a code of its own.
     #[error("marmot runtime error: {details}")]
     Runtime { details: String },

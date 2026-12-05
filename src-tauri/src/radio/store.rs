@@ -438,6 +438,9 @@ struct Data {
     /// The user turned "Share my radio address" off: this device's records are in no chat's state.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     not_sharing: bool,
+    /// The user turned "A contact comes within radio range" on (#1046): off unless they did.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    in_range_notices: bool,
     /// A paired radio's public key → contact's account key → the entry in that radio's contacts.
     #[serde(default)]
     loaded: BTreeMap<String, BTreeMap<String, LoadedContact>>,
@@ -742,6 +745,23 @@ impl RadioStore {
                 own.published = false;
             }
         }
+        self.save(&data)?;
+        Ok(true)
+    }
+
+    /// Whether the user wants a notification when a contact comes within radio range while the internet is down: "A
+    /// contact comes within radio range", off unless they turned it on.
+    pub fn in_range_notices(&self) -> bool {
+        self.lock().in_range_notices
+    }
+
+    /// Turns "A contact comes within radio range" on or off. Returns whether that changed anything.
+    pub fn set_in_range_notices(&self, on: bool) -> std::io::Result<bool> {
+        let mut data = self.lock();
+        if data.in_range_notices == on {
+            return Ok(false);
+        }
+        data.in_range_notices = on;
         self.save(&data)?;
         Ok(true)
     }

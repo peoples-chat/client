@@ -10,6 +10,7 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 | `src-tauri/tests/support/mod.rs` | `scenario`, `wait_until`, `group_of_two` |
 | `src-tauri/tests/two_clients.rs` | The tests |
 | `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
+| `src-tauri/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
 
 `TestRelay::set_offline(true)` cuts every relay connection and refuses new ones, as when the internet is gone; the relay
 keeps what it stored. Its information document stays readable: refused, MDK held the group's input for over a minute

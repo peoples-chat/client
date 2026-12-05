@@ -51,6 +51,7 @@ pub async fn radio_state(
         radio: status.radio.as_ref().map(RadioView::new),
         can_pair: status.can_pair,
         sharing: path.store().sharing(),
+        in_range_notices: path.store().in_range_notices(),
         airtime: AirtimeView {
             used_ms: u32::try_from(used).unwrap_or(u32::MAX),
             cap_ms: u32::try_from(path.hourly_airtime().as_millis()).unwrap_or(u32::MAX),
@@ -107,6 +108,36 @@ pub async fn forget_radio(
     let path = open(scope_id, &runtime, &session, &ports).await?;
     path.forget_radio().await.map_err(pairing_error)?;
     Ok(())
+}
+
+/// Turns "Share my radio address" on or off (Privacy, board 1.8.9). Off empties this device's record in every direct
+/// chat's state; on writes new ones with new keys. Kept until changed. A `radio` change follows.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_radio_sharing(
+    scope_id: U64Text,
+    sharing: bool,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<(), OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    path.set_sharing(sharing).await.map_err(unwritable)
+}
+
+/// Turns "A contact comes within radio range" on or off (Notifications, board 1.8.8): a notification when a contact's
+/// radio is heard again after a while, only while no relay is reachable. Kept until changed. A `radio` change follows.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_radio_in_range_notices(
+    scope_id: U64Text,
+    enabled: bool,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+    ports: State<'_, RadioPortsState>,
+) -> Result<(), OpenError> {
+    let path = open(scope_id, &runtime, &session, &ports).await?;
+    path.set_in_range_notices(enabled).map_err(unwritable)
 }
 
 /// What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
@@ -215,6 +246,8 @@ area_commands!($ radio [
     radio_ports,
     pair_radio,
     forget_radio,
+    set_radio_sharing,
+    set_radio_in_range_notices,
     radio_contacts,
     chat_reach,
     radio_messages,
@@ -237,6 +270,13 @@ async fn open(
 
 fn pairing_error(problem: RadioPairingProblem) -> OpenError {
     OpenError::Command(CommandError::RadioPairing { problem })
+}
+
+/// The radio store could not be written, or a chat's state not changed.
+fn unwritable(error: std::io::Error) -> OpenError {
+    OpenError::Command(CommandError::Runtime {
+        details: error.to_string(),
+    })
 }
 
 fn now_ms() -> u64 {

@@ -366,7 +366,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 
 - [x] **#992** Spike: Google's libwebrtc from the Rust core on every platform
   <br>mobile, M; needs nothing; priority 20
-- [ ] **#993** Call signalling protocol and back-end commands
+- [x] **#993** Call signalling protocol and back-end commands
   <br>rust-core, M; needs nothing; not now
 - [ ] **#994** Call state machine and the fake back end
   <br>frontend, M; needs #993; not now

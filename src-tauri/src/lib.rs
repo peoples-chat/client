@@ -3,6 +3,8 @@
 
 pub mod accounts;
 mod bindings;
+// Calls: signals in the chat, no server (docs/calls.md).
+pub mod calls;
 #[cfg(test)]
 mod capability_tests;
 pub mod chats;

@@ -1,8 +1,9 @@
 # Calls: the media engine (spike #992)
 
 Status: **spike done on macOS and the iOS simulator; Android built, not run; Windows and Linux not built.** The spike
-is the crate in `calls-spike/`, outside the app: nothing of it is linked into peoples.chat yet. #993 (signalling) and
-#995 (call screens) build on it.
+is the crate in `calls-spike/`, outside the app: nothing of the engine is linked into peoples.chat yet. **Signalling
+(#993) is in the app**: `src-tauri/src/calls/`, specified under [Signalling](#signalling-the-protocol-993) below. #995
+(call screens) builds on both.
 
 ## Decision (Brian, 2026-12-03)
 
@@ -140,37 +141,133 @@ Why this one:
 - **Linux builds** need clang 21 or newer and the glib/gio headers; GCC breaks the C++ ABI silently
   (webrtc-sys `build.rs`, `configure_hermetic_libcxx`).
 
-## Signalling: Pika's envelope, extended
+## Signalling: the protocol (#993)
 
-Pika (`~/factory/repos/pika` at `dd226e2`, MIT) sends call signals as Marmot application messages of kind 10
-(`CALL_SIGNAL_KIND_NUM`, `crates/pika-marmot-runtime/src/message.rs`). The envelope is `CallEnvelope` in
-`crates/pika-marmot-runtime/src/call.rs`:
+No server. Every signal is a Marmot application message in the call's own chat, sent with MDK's `send_custom_event`, so
+the chat's MLS group encrypts it and authenticates its sender. The code is `src-tauri/src/calls/`: `signal.rs` (the
+envelope), `machine.rs` (the state machine, without I/O or clocks), `mod.rs` (MDK in and out) and
+`commands/calls.rs`. Translated from Pika (`~/factory/repos/pika` at `dd226e2`, MIT): `rust/src/core/call_control.rs`,
+`crates/pika-marmot-runtime/src/call.rs`, `call_runtime.rs` and `message.rs`. White Noise has no calls.
+
+### Kind and envelope
+
+- **Kind 10**, Pika's `CALL_SIGNAL_KIND_NUM` (`crates/pika-marmot-runtime/src/message.rs`). MDK reserves no kind 10;
+  Brian allowed new event kinds for calls (2026-12-02). No tags.
+- **Content**: Pika's `CallEnvelope` (`crates/pika-marmot-runtime/src/call.rs`), as JSON:
 
 ```json
-{"v":1,"ns":"pika.call","type":"call.invite","call_id":"…","ts_ms":1764800000000,"from":"…","body":{…}}
+{"v":1,"ns":"pika.call","type":"call.offer","call_id":"0b7c…","ts_ms":1764800000000,"body":{…}}
 ```
 
-The message type travels as `type` (the Rust field is `message_type`, renamed for the wire); `ts_ms` is the sending
-time and `from` is optional. A signal with another `v` or `ns`, or of an unknown type, is not a call signal and is
-ignored (`parse_call_signal`).
+| Field | Meaning |
+|---|---|
+| `v` | 1. Another version is not a call signal. |
+| `ns` | `"pika.call"`. Another namespace is not a call signal. |
+| `type` | One of the types below (the Rust field is `message_type`, renamed for the wire). An unknown type is ignored, so a newer app's types do no harm. |
+| `call_id` | Chosen by the caller: a random UUID (version 4), as Pika makes them. Every signal of a call carries it. Not empty. |
+| `ts_ms` | When the signal was sent, in milliseconds since the Unix epoch, by the sender's clock. |
+| `from` | Optional in Pika. This app never sends it, and ignores it: the MLS group says who sent a message. |
+| `body` | Per type, below. |
 
-Pika has `call.invite`, `call.accept`, `call.reject` and `call.end`; reject and end carry `{"reason": …}` with reasons
-such as `user_hangup`, `timeout`, `declined`, `runtime_error` and `auth_failed`. Pika carries media over MoQ relays, so
-invite and accept carry MoQ session parameters and there is no SDP. The spike adds three types in the same envelope
-(`calls-spike/src/signal.rs`), for #993 to take over:
+| type | body | Sent by | When |
+|---|---|---|---|
+| `call.invite` | `{"video": false}` | caller | to ring. Pika's body holds MoQ session parameters instead; ours has no `video` there, so a Pika invite reads as an audio call. |
+| `call.accept` | `{}` | callee | the user took the call |
+| `call.reject` | `{"reason": "…"}` | callee | the call is refused: `declined`, `busy`, `unsupported_group` |
+| `call.end` | `{"reason": "…"}` | either | the call is over: `user_hangup`, `timeout` |
+| `call.offer` | `{"sdp": "…", "candidates": [{"mid", "mline", "candidate"}]}` | caller | after the accept, once ICE gathering is complete |
+| `call.answer` | the same | callee | after the offer, once gathering is complete |
+| `call.candidates` | `{"candidates": […]}` | either | at most once per side, after its offer or answer, for candidates found late |
 
-| type | body | When |
-|---|---|---|
-| `call.offer` | `{"sdp": "…", "candidates": [{"mid", "mline", "candidate"}]}` | Caller, once gathering is complete |
-| `call.answer` | the same | Callee, once gathering is complete |
-| `call.candidates` | `{"candidates": […]}` | At most once more per side, for late candidates. No trickle per candidate. |
+`call.invite` to `call.end` and their reasons are Pika's. **`call.offer`, `call.answer` and `call.candidates` are ours**:
+Pika carries media over MoQ relays and has no SDP. Candidates are gathered first and travel with the SDP, then at most
+once more, so a call needs one or two messages per side for the media, never one per candidate. In every spike run one
+offer and one answer were enough.
 
-In every run above one offer and one answer were enough: all candidates were gathered before they went out.
+### States
 
-The MLS group authenticates the sender, so the fingerprint in the offer is trusted. Each side checks that the DTLS
-certificate on the connection has it (`check_connection` in `calls-spike/src/engine.rs`); libwebrtc itself refuses the
-handshake when they differ, which the forged-fingerprint test shows. Signals older than 60 seconds, or of another call,
-are ignored; #993 settles the age and keeps signals out of the timeline and the chat list.
+Pika's `CallStatus` without `Active`, which the media engine will say (#995):
+
+| State | Means |
+|---|---|
+| `offering` | outgoing: the invite went out, nobody answered |
+| `ringing` | incoming: it rings here |
+| `connecting` | accepted: offer, answer and candidates go between the two |
+| `ended` with a `reason` | over. The reason is one of the wire's, or one this device notes: `answered_elsewhere`, `declined_elsewhere`, `glare`, `publish_failed` |
+
+```
+caller                                        callee
+start  ── call.invite ─────────────────────▶  ringing
+offering                                      accept
+connecting ◀─────────────────── call.accept ─ connecting
+call.offer (SDP + all candidates) ─────────▶  remote SDP
+remote SDP ◀── call.answer (SDP + candidates)
+(call.candidates, at most once each way)
+end ── call.end {user_hangup} ─────────────▶  ended
+```
+
+### Rules
+
+- **One live call per account.** Starting one while another is live is refused (`Call`, problem `busy`), as Pika's
+  "Already in a call".
+- **Two people only.** A call is in a chat of exactly two members; `startCall` elsewhere is refused (`notOneToOne`), and
+  an invite in a larger group is answered `call.reject {unsupported_group}` and rings nowhere, as Pika does. Groups up to
+  four come as a mesh (#1013).
+- **Ring timeout: 30 seconds**, Pika's offer timeout (`rust/src/core/mod.rs`, `CallOfferTimeout`), counted from the
+  invite's `ts_ms` (or its arrival, if earlier). A call still `offering` or `ringing` then ends with `timeout` on each
+  side, and each side sends `call.end {timeout}`, as Pika's `handle_call_offer_timeout`. An invite that arrives late
+  rings for what is left; one whose time is up never rings.
+- **Expiry: 60 seconds.** A signal whose `ts_ms` is more than 60 s away from this device's clock, before or after, is
+  ignored: it belongs to a call that has rung out or ended, or it comes from a wrong clock. MDK also delivers older
+  signals when an app catches up after being away; they ring nothing.
+- **Busy.** An invite while another call is live is answered `call.reject {busy}`, and nothing rings, as Pika's inbound
+  policy. The caller's call ends with `busy`.
+- **Glare** (Pika has no rule; theirs end both calls `busy`). When an invite arrives from the person this device is
+  calling in the same chat, while its own call is still `offering`, both sides keep the call whose `call_id` sorts
+  first (bytewise). The side whose call sorts later ends its own call with `glare` and accepts the other at once, so the
+  two connect without anyone pressing anything; the other side ignores the later invite. Both sides apply the same
+  rule, so they agree without another message.
+- **Answered on another device** (Pika drops its own account's signals). The account's devices all receive the invite
+  and all ring. A `call.accept` from the account itself, for a call that rings here, ends it here with
+  `answered_elsewhere`; a `call.reject` ends it with `declined_elsewhere`. This device's own signals coming back change
+  nothing, because its call is no longer `ringing`. If two devices accept at the same moment, before either hears the
+  other, both answer the caller's offer; the caller keeps the first answer it gets, and the other device's media never
+  connects (it ends when the caller hangs up).
+- **Who speaks for a call.** Only the other person, in the call's chat. Signals of unknown calls, from anyone else, in
+  another chat, or out of turn (an answer before the accept, an offer to the caller, a second SDP) are ignored.
+- **Duplicates.** A second invite with a known `call_id`, or one of a call that ended here, is ignored.
+- **Publishing.** A call whose invite could not be published ends with `publish_failed`, as Pika's; an accept that could
+  not be published leaves the call ringing. Signals go out one after another, in order.
+- **The fingerprint.** The MLS group authenticates the sender, so the DTLS fingerprint in the offer is trusted. Each
+  side checks that the DTLS certificate on the connection has it (`check_connection` in `calls-spike/src/engine.rs`);
+  libwebrtc itself refuses the handshake when they differ, which the forged-fingerprint test shows. That check comes
+  with the engine (#995).
+
+### Out of the chat
+
+Call signals never show in the chat, its preview or its unread count, as Pika's `classify_message` keeps kind 10 out
+(`is_chat_visible`, `increments_unread`). MDK stores them as custom events. It does not let them change the chat list's
+preview, activity or unread count, or notify; it does show them as rows of the conversation window, so the app leaves
+every kind 10 out of the window (`calls::is_call_signal`, in `conversation/window.rs`). Search reads chat messages
+only. MDK keeps the stored signals: there is no way to send a message that expires by itself without the chat's
+disappearing-messages setting.
+
+### Commands and the subscription
+
+All name the scope, as every scoped command does. Refusals are `CommandError` `Call` with a `problem`: `busy`,
+`notFound`, `wrongState`, `notOneToOne`.
+
+| Command | What it does |
+|---|---|
+| `startCall(scopeId, groupIdHex, video)` | Rings the other person of the chat. Answers with the call, `offering`, once the invite was published. |
+| `acceptCall(scopeId, callId)` | Takes a call that rings here; `connecting` once the accept was published |
+| `declineCall(scopeId, callId)` | Declines a call that rings here: `ended` `declined` at once, then the caller is told |
+| `endCall(scopeId, callId)` | Hangs up a live call in any state: `ended` `user_hangup` at once, then the other side is told |
+| `sendCallSignal(scopeId, callId, signal)` | `{type: "offer" \| "answer", sdp, candidates}` or `{type: "candidates", candidates}`, in turn |
+| `openCallChanges(scopeId, channel)` | The `callChanged` subscription: `{ calls }`, the live call and those that ended in the last minute, each with `remote` (the other side's SDP and candidates). Every update is the whole list. |
+
+The account's calls start on the first of these and stop with the account's scope; nothing starts at launch. Waking a
+sleeping phone for an invite needs the push server (later).
 
 ## Not done here
 

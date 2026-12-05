@@ -93,4 +93,12 @@ export const radio = {
     "Anyone nearby with a radio can see that yours sends, and when, and can find roughly where it is.",
   "privacy-delivery-title": "Delivery is not guaranteed",
   "privacy-delivery-text": "A radio message can get lost. A check mark means the other radio confirmed it.",
+  "in-range-setting": "A contact comes within radio range",
+  "in-range-hint": "Only while the internet is down",
+  "share-address": "Share my radio address",
+  "share-address-hint": "With direct contacts only",
+  "switch-failed": "Couldn’t change this. Try again.",
+  "in-range-title": "{name} is within radio range",
+  "in-range-someone": "A contact",
+  "in-range-body": "You can send them short texts by radio while the internet is down.",
 };
