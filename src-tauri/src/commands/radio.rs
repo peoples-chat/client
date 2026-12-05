@@ -50,6 +50,7 @@ pub async fn radio_state(
     Ok(RadioState {
         radio: status.radio.as_ref().map(RadioView::new),
         can_pair: status.can_pair,
+        pairs_by: path.port_link().map(Into::into),
         sharing: path.store().sharing(),
         in_range_notices: path.store().in_range_notices(),
         airtime: AirtimeView {

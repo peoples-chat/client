@@ -7,12 +7,15 @@
 //   ?unread       what is unread in the others
 //   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
 //   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
+//   ?radio=far    the USB radio is on another preset; ?radio=none: no radio is plugged in or nearby
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
 import type { AccountAttentionState, Commands, RemoteSignerHealth } from "../../../src/backend/backend";
 import { BackendProvider } from "../../../src/backend/context";
+import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT } from "../../../src/backend/fake/areas/radio";
 import {
+  FAKE_OTHER_PORT,
   FAKE_RADIO_PORT,
   fakeAccount,
   fakePeople,
@@ -77,6 +80,12 @@ if (params.get("radio") === "far") {
     spreadingFactor: 11,
     codingRate: 5,
   });
+}
+// ?radio=none: no radio is plugged in, or near the phone (#1043).
+if (params.get("radio") === "none") {
+  for (const port of [FAKE_RADIO_PORT, FAKE_OTHER_PORT, FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT]) {
+    backend.radio.unplug(port);
+  }
 }
 
 const wipe = params.get("wipe");

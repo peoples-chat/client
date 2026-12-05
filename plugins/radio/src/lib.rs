@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// New for this app (#1043). White Noise has no radio.
+//! MeshCore radios over Bluetooth Low Energy on Android: scanning for MeshCore's service, bonding (the system's PIN
+//! dialog), connecting, frames both ways, and the foreground service that keeps the link while the phone is locked. See
+//! README.md.
+//!
+//! The page has no command here: the back end calls `RadioLink` (src-tauri/src/plugins/radio.rs), and everything but
+//! moving bytes is in Rust (src-tauri/src/radio/ble.rs). On every other system it answers `Unsupported`.
+
+use serde::Deserialize;
+use tauri::{
+    AppHandle, Manager, Runtime,
+    plugin::{Builder, TauriPlugin},
+};
+
+/// A radio a scan found, or a device the phone is paired with.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub address: String,
+    pub name: Option<String>,
+    /// How strongly the scan heard it, in dBm; none for a paired device.
+    pub rssi: Option<i16>,
+}
+
+/// What a link brings, as the native side sends it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum LinkMessage {
+    /// A notification of the radio's TX characteristic.
+    Notified { value: Vec<u8> },
+    /// The link ended.
+    Closed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    #[error("this system has no Bluetooth radio link")]
+    Unsupported,
+    /// The native side refused, with its code: `bluetoothOff`, `noPermission`, `notBonded`, `timeout`, `notMeshCore`,
+    /// `notConnected` or `link`.
+    #[error("{code}: {message}")]
+    Refused { code: String, message: String },
+}
+
+pub struct RadioLink<R: Runtime> {
+    #[cfg(target_os = "android")]
+    handle: tauri::plugin::PluginHandle<R>,
+    #[cfg(not(target_os = "android"))]
+    handle: std::marker::PhantomData<fn() -> R>,
+}
+
+impl<R: Runtime> Clone for RadioLink<R> {
+    fn clone(&self) -> Self {
+        Self {
+            handle: self.handle.clone(),
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl<R: Runtime> RadioLink<R> {
+    /// The radios with MeshCore's service that a scan of `duration_ms` hears. Asks for the permission first.
+    pub async fn scan(&self, duration_ms: u64) -> Result<Vec<Found>, Error> {
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Args {
+            duration_ms: u64,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            radios: Vec<Found>,
+        }
+        let answer: Answer = self.call("scan", Args { duration_ms }).await?;
+        Ok(answer.radios)
+    }
+
+    /// The devices the phone is paired with.
+    pub async fn bonded(&self) -> Result<Vec<Found>, Error> {
+        #[derive(Deserialize)]
+        struct Answer {
+            devices: Vec<Found>,
+        }
+        let answer: Answer = self.call("bonded", ()).await?;
+        Ok(answer.devices)
+    }
+
+    /// Bonds if needed, connects, asks for `mtu`, and turns notifications on. What the link brings goes to `on_message`
+    /// from then on. Returns the MTU the radio agreed to.
+    pub async fn connect(
+        &self,
+        address: &str,
+        mtu: u16,
+        on_message: impl Fn(LinkMessage) + Send + Sync + 'static,
+    ) -> Result<u16, Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            address: &'a str,
+            mtu: u16,
+            events: tauri::ipc::Channel<serde::de::IgnoredAny>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            mtu: u16,
+        }
+        let events = tauri::ipc::Channel::new(move |body| {
+            if let Ok(message) = body.deserialize::<LinkMessage>() {
+                on_message(message);
+            }
+            Ok(())
+        });
+        let answer: Answer = self
+            .call(
+                "connect",
+                Args {
+                    address,
+                    mtu,
+                    events,
+                },
+            )
+            .await?;
+        Ok(answer.mtu)
+    }
+
+    /// Writes `value` to the radio's RX characteristic, and returns once it is written.
+    pub async fn write(&self, address: &str, value: &[u8]) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            address: &'a str,
+            value: &'a [u8],
+        }
+        self.call::<serde::de::IgnoredAny>("write", Args { address, value })
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn disconnect(&self, address: &str) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            address: &'a str,
+        }
+        self.call::<serde::de::IgnoredAny>("disconnect", Args { address })
+            .await
+            .map(|_| ())
+    }
+
+    /// Starts or stops the foreground service that keeps the links while the phone is locked.
+    pub async fn keep_links(&self, keep: bool) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args {
+            keep: bool,
+        }
+        self.call::<serde::de::IgnoredAny>("keepLinks", Args { keep })
+            .await
+            .map(|_| ())
+    }
+
+    async fn call<T: serde::de::DeserializeOwned>(
+        &self,
+        command: &str,
+        args: impl serde::Serialize,
+    ) -> Result<T, Error> {
+        self.handle
+            .run_mobile_plugin_async(command, args)
+            .await
+            .map_err(refused)
+    }
+}
+
+#[cfg(target_os = "android")]
+fn refused(error: tauri::plugin::mobile::PluginInvokeError) -> Error {
+    match error {
+        tauri::plugin::mobile::PluginInvokeError::InvokeRejected(rejected) => Error::Refused {
+            code: rejected.code.unwrap_or_else(|| "link".to_owned()),
+            message: rejected.message.unwrap_or_default(),
+        },
+        other => Error::Refused {
+            code: "link".to_owned(),
+            message: other.to_string(),
+        },
+    }
+}
+
+pub trait RadioLinkExt<R: Runtime> {
+    fn radio_link(&self) -> RadioLink<R>;
+}
+
+impl<R: Runtime> RadioLinkExt<R> for AppHandle<R> {
+    fn radio_link(&self) -> RadioLink<R> {
+        self.state::<RadioLink<R>>().inner().clone()
+    }
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("radio")
+        .setup(|app, _api| {
+            #[cfg(target_os = "android")]
+            let handle = _api.register_android_plugin("chat.peoples.radio", "RadioPlugin")?;
+            #[cfg(not(target_os = "android"))]
+            let handle = std::marker::PhantomData;
+            app.manage(RadioLink::<R> { handle });
+            Ok(())
+        })
+        .build()
+}

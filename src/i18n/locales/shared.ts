@@ -92,6 +92,8 @@ export const shared: Shared = {
   "radio.meshtastic": ["da"],
   "radio.contacts-use-meshes": ["da"],
   "radio.meta": ["da"],
+  "radio.nearby-kind": ["da"],
+  "radio.nearby-subtitle": ["da"],
   "relaySetup.relay": ["da","de","es","it","pt"],
   "relaySetup.npub": ["da","de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "remoteSigner.link-placeholder": ["da"],

@@ -115,6 +115,9 @@ export const errors = {
   "radio-no-answer": "The device didn’t answer. Is it a MeshCore radio with companion firmware for USB?",
   "radio-port-busy": "Couldn’t open the port. Another app may be using it.",
   "radio-failed": "Couldn’t pair the radio. Try again.",
+  "radio-bluetooth-off": "Bluetooth is off. Turn it on, then look again.",
+  "radio-no-permission": "The app may not use nearby devices. Allow it in the phone’s settings, then look again.",
+  "radio-not-bonded": "The phone didn’t pair with the radio. Check the PIN and try again.",
 
   // Calls (Pika's call_control.rs: "Already in a call", "Chat peer not found"; White Noise has no calls)
   "call-busy": "You’re already in a call.",

@@ -361,6 +361,7 @@ impl RadioPorts for MockPorts {
                 path: path.clone(),
                 description: Some(port.description.clone()),
                 serial_number: Some(port.serial_number.clone()),
+                signal_dbm: None,
             })
             .collect())
     }

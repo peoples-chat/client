@@ -73,6 +73,7 @@ impl RadioPorts for FakePorts {
                 path: path.clone(),
                 description: Some("Fake radio".to_owned()),
                 serial_number: Some(path.clone()),
+                signal_dbm: None,
             })
             .collect())
     }

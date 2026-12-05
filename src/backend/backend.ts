@@ -310,6 +310,7 @@ export type {
   HeardView as RadioHeardView,
   MeshContactsView,
   RadioIssue,
+  RadioLinkView,
   RadioPairingProblem,
   RadioPortView_Serialize as RadioPortView,
   RadioState_Serialize as RadioState,

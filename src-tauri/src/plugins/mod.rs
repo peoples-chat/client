@@ -5,4 +5,5 @@ pub(crate) mod background;
 pub(crate) mod lifecycle;
 pub mod notify;
 pub(crate) mod phone;
+pub(crate) mod radio;
 pub(crate) mod share;

@@ -14,16 +14,18 @@ import {
   type FakeBackend,
   fakeAccount,
   fakePeople,
+  fakePhone,
   fakeRadio,
   ok,
 } from "../../backend/fake";
+import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, fakeFarRadio } from "../../backend/fake/areas/radio";
 import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
 import { backendAccounts } from "../settings/account/rules";
-import { connectionKey, contactsUse, meshRows, presetText } from "./rules";
+import { connectionKey, contactsUse, meshRows, nearbySubtitle, presetText, signalKey } from "./rules";
 
 const account = (): AccountItem =>
   fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Emil Dahl");
@@ -75,12 +77,13 @@ describe("the Radio row in Settings", () => {
     expect(rows.indexOf("settings-radio")).toBe(rows.indexOf("settings-devices") + 1);
   });
 
-  it("is not there where it can't, as on a phone", async () => {
+  it("is not there where it can't, as on an iPhone", async () => {
     const backend = createFakeBackend({
       radioState: async () =>
         ok({
           radio: null,
           canPair: false,
+          pairsBy: null,
           sharing: true,
           inRangeNotices: false,
           airtime: { usedMs: 0, capMs: 36_000, left: true, freesAtMs: null },
@@ -219,6 +222,69 @@ describe("Pair a radio", () => {
   });
 });
 
+describe("over Bluetooth on an Android phone (#1043)", () => {
+  const android = () => createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+
+  it("shows the Radio row, and Nearby radios with their names and signal, and the PIN to come", async () => {
+    await openRadio(android());
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    const page = await screen.findByTestId("radio-pair-page");
+    const radios = await screen.findAllByTestId("radio-port");
+    expect(radios.map((row) => row.textContent)).toEqual([
+      `${fakeRadio.name}MeshCore, Bluetooth, strong signalPair`,
+      `${fakeFarRadio.name}MeshCore, Bluetooth, fair signalPair`,
+    ]);
+    expect(page.textContent).toContain("Turn your radio on and keep it close to the phone.");
+    expect(page.textContent).toContain("Nearby");
+    expect(page.textContent).not.toContain("USB ports");
+    expect(text("radio-pair-pin")).toBe(t("radio.pair-pin"));
+  });
+
+  it("pairs the radio it finds: Connected by Bluetooth, looking for it out of range, back again", async () => {
+    const backend = await openRadio(android());
+    await pair(fakeRadio.name);
+    await screen.findByTestId("radio-settings");
+    await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
+    expect(text("radio-connection")).toBe("Connected by Bluetooth");
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    await waitFor(() => expect(text("radio-connection")).toBe("Looking for it. Check that it’s on and close by."));
+    backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by Bluetooth"));
+    // Unpairing: forgotten after asking.
+    fireEvent.click(screen.getByTestId("radio-forget"));
+    fireEvent.click(within(await screen.findByTestId("radio-forget-dialog")).getByTestId("confirm"));
+    await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
+  });
+
+  it("says when no radio is nearby", async () => {
+    const backend = android();
+    backend.radio.unplug(FAKE_BLUETOOTH_PORT);
+    backend.radio.unplug(FAKE_FAR_BLUETOOTH_PORT);
+    await openRadio(backend);
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    await screen.findByTestId("radio-no-ports");
+    expect(text("radio-no-ports")).toBe("No radio nearbyTurn the radio on and keep it close, then look again.");
+    expect(screen.queryByTestId("radio-pair-pin")).toBeNull();
+  });
+
+  it("says what Bluetooth refused", async () => {
+    for (const [problem, said] of [
+      ["bluetoothOff", "Bluetooth is off. Turn it on, then look again."],
+      ["noPermission", "The app may not use nearby devices. Allow it in the phone’s settings, then look again."],
+      ["notBonded", "The phone didn’t pair with the radio. Check the PIN and try again."],
+    ] as const) {
+      const backend = createFakeBackend(
+        { pairRadio: async () => ({ status: "error", error: { code: "RadioPairing", problem } }) },
+        { phone: fakePhone({ system: "android" }) },
+      );
+      await openRadio(backend);
+      await pair(fakeRadio.name);
+      await waitFor(() => expect(text("radio-pair-error")).toBe(said));
+      cleanup();
+    }
+  });
+});
+
 describe("the rules", () => {
   const radio: RadioView = {
     mesh: "meshcore",
@@ -227,6 +293,7 @@ describe("the rules", () => {
     connected: true,
     connection: "connected",
     port: null,
+    link: null,
     frequencyKhz: 869_618,
     bandwidthHz: 62_500,
     spreadingFactor: 8,
@@ -243,6 +310,23 @@ describe("the rules", () => {
     expect(connectionKey({ ...radio, port: "/dev/x" })).toBe("radio.connected-usb");
     expect(connectionKey({ ...radio, connection: "connecting" })).toBe("radio.connecting");
     expect(connectionKey({ ...radio, connection: "disconnected" })).toBe("radio.disconnected");
+    const bluetooth = { ...radio, port: "ble:C8:2B:96:0A:4F:2A", link: "bluetooth" as const };
+    expect(connectionKey(bluetooth)).toBe("radio.connected-bluetooth");
+    expect(connectionKey({ ...bluetooth, connection: "connecting" })).toBe("radio.connecting-bluetooth");
+    expect(connectionKey({ ...bluetooth, connection: "disconnected" })).toBe("radio.disconnected");
+  });
+
+  it("put a Bluetooth radio's signal in words", () => {
+    expect([-40, -70, -71, -85, -86, -100].map(signalKey)).toEqual([
+      "radio.signal-strong",
+      "radio.signal-strong",
+      "radio.signal-fair",
+      "radio.signal-fair",
+      "radio.signal-weak",
+      "radio.signal-weak",
+    ]);
+    expect(nearbySubtitle(-60, t)).toBe("MeshCore, Bluetooth, strong signal");
+    expect(nearbySubtitle(null, t)).toBe("MeshCore, Bluetooth");
   });
 
   it("count the contacts by mesh", () => {

@@ -146,13 +146,21 @@ describe("permissions", () => {
         "FOREGROUND_SERVICE_SPECIAL_USE",
         "RECEIVE_BOOT_COMPLETED",
         "WAKE_LOCK",
+        // A MeshCore radio over Bluetooth (#1043): BLUETOOTH and BLUETOOTH_ADMIN only up to Android 11, the scan never
+        // for the location (src/radio-plugin.test.ts checks those attributes).
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_SCAN",
+        "BLUETOOTH_CONNECT",
+        "FOREGROUND_SERVICE_CONNECTED_DEVICE",
       ].map((permission) => `android.permission.${permission}`),
     );
   });
 
-  it("do not keep the app from devices without a camera or a microphone", () => {
+  it("do not keep the app from devices without Bluetooth Low Energy, a camera or a microphone", () => {
     const features = all(manifest, "uses-feature").map((feature) => [attribute(feature, "name"), attribute(feature, "required")]);
     expect(features).toEqual([
+      ["android.hardware.bluetooth_le", "false"],
       ["android.hardware.camera", "false"],
       ["android.hardware.microphone", "false"],
     ]);

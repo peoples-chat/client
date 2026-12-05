@@ -1,0 +1,684 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// New for this app (#1043). White Noise has no radio.
+//! A MeshCore radio over Bluetooth, used as a radio over USB is: two accounts' radio paths pair fake companion radios
+//! (`fake-radio`) through [`BluetoothPorts`], over a fake phone Bluetooth stack. The fake central does what Android's does
+//! for the app: it scans, bonds (the PIN dialog), connects with an MTU, and moves values; behind it, each radio's frames
+//! travel over TCP to the fake radio, and come back split into notifications of the MTU's size. Its switches drop a link,
+//! take a radio out of range, refuse the PIN, and put a device that never answers in the radio's place.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use async_trait::async_trait;
+use marmot_account::AccountSummary;
+use peoples_chat_fake_radio::{Config, FakeRadio, OnAir, put_in_range};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::net::tcp::OwnedWriteHalf;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+use zeroize::Zeroizing;
+
+use super::ble::{BleCentral, BluetoothPorts, BluetoothProblem, LinkEvent, Nearby, WANTED_MTU};
+use super::fake_state::{FakeState, SharedWorld, World, direct};
+use super::{
+    Connection, DOWN_AFTER, PortLink, RadioError, RadioPairingProblem, RadioPath, RadioPorts,
+    RadioRecords, RadioStore, SendPath, format,
+};
+
+const ADA: &str = "aaaa000000000000000000000000000000000000000000000000000000000000";
+const BEA: &str = "bbbb000000000000000000000000000000000000000000000000000000000000";
+const CHAT: &str = "c1c1";
+const DEADLINE: Duration = Duration::from_secs(15);
+/// Short waits, so that a lost link and a radio that never answers are found within a test.
+const REPLY: Duration = Duration::from_millis(400);
+const WATCH: Duration = Duration::from_millis(150);
+const CONNECT: Duration = Duration::from_secs(3);
+
+/// MeshCore companion commands (meshcore-rs 0.2.0, `commands/base.rs`).
+const APP_START: u8 = 1;
+const SEND_TXT_MSG: u8 = 2;
+const ADD_UPDATE_CONTACT: u8 = 9;
+const SYNC_NEXT_MESSAGE: u8 = 10;
+const GET_BATT_AND_STORAGE: u8 = 20;
+
+/// What a fake radio is to the fake central.
+struct Device {
+    name: String,
+    signal_dbm: i16,
+    /// The fake companion radio behind it; none for a device that never answers.
+    radio: Option<std::net::SocketAddr>,
+    bonded: bool,
+    in_range: bool,
+}
+
+/// An open link: the TCP stream to the fake radio, and the task that turns its frames into notifications.
+struct OpenLink {
+    write: Option<tokio::sync::Mutex<OwnedWriteHalf>>,
+    events: mpsc::UnboundedSender<LinkEvent>,
+    reader: Option<JoinHandle<()>>,
+    /// Pieces of a written frame, joined as the app's joiner joins notifications.
+    written: Mutex<Vec<u8>>,
+}
+
+/// The phone's Bluetooth, in memory.
+struct FakeCentral {
+    devices: Mutex<BTreeMap<String, Device>>,
+    links: Mutex<BTreeMap<String, Arc<OpenLink>>>,
+    mtu: u16,
+    refuse_pin: AtomicBool,
+    bluetooth_off: AtomicBool,
+    scans: AtomicUsize,
+    bonds: AtomicUsize,
+    disconnects: Mutex<Vec<String>>,
+    /// Each `keep_links` call, in order.
+    kept: Mutex<Vec<bool>>,
+}
+
+impl FakeCentral {
+    fn new(mtu: u16) -> Arc<Self> {
+        Arc::new(Self {
+            devices: Mutex::default(),
+            links: Mutex::default(),
+            mtu,
+            refuse_pin: AtomicBool::new(false),
+            bluetooth_off: AtomicBool::new(false),
+            scans: AtomicUsize::new(0),
+            bonds: AtomicUsize::new(0),
+            disconnects: Mutex::default(),
+            kept: Mutex::default(),
+        })
+    }
+
+    fn add(&self, address: &str, name: &str, signal_dbm: i16, radio: Option<&FakeRadio>) {
+        self.devices.lock().unwrap().insert(
+            address.to_owned(),
+            Device {
+                name: name.to_owned(),
+                signal_dbm,
+                radio: radio.map(FakeRadio::addr),
+                bonded: false,
+                in_range: true,
+            },
+        );
+    }
+
+    /// The radio goes out of range, or comes back. Going drops its link, as Android reports a lost connection.
+    fn set_in_range(&self, address: &str, in_range: bool) {
+        if let Some(device) = self.devices.lock().unwrap().get_mut(address) {
+            device.in_range = in_range;
+        }
+        if !in_range {
+            self.drop_link(address);
+        }
+    }
+
+    /// The link ends, as when the radio restarts.
+    fn drop_link(&self, address: &str) {
+        let link = self.links.lock().unwrap().remove(address);
+        if let Some(link) = link {
+            if let Some(reader) = &link.reader {
+                reader.abort();
+            }
+            let _ = link.events.send(LinkEvent::Closed);
+        }
+    }
+
+    fn connected(&self, address: &str) -> bool {
+        self.links.lock().unwrap().contains_key(address)
+    }
+
+    fn kept(&self) -> Vec<bool> {
+        self.kept.lock().unwrap().clone()
+    }
+
+    fn check_on(&self) -> Result<(), RadioError> {
+        if self.bluetooth_off.load(Ordering::SeqCst) {
+            Err(RadioError::Bluetooth(BluetoothProblem::Off))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[async_trait]
+impl BleCentral for FakeCentral {
+    async fn scan(&self, _duration: Duration) -> Result<Vec<Nearby>, RadioError> {
+        self.check_on()?;
+        self.scans.fetch_add(1, Ordering::SeqCst);
+        Ok(self
+            .devices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, device)| device.in_range)
+            .map(|(address, device)| Nearby {
+                address: address.clone(),
+                name: Some(device.name.clone()),
+                signal_dbm: Some(device.signal_dbm),
+            })
+            .collect())
+    }
+
+    async fn bonded(&self) -> Result<Vec<Nearby>, RadioError> {
+        self.check_on()?;
+        Ok(self
+            .devices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, device)| device.bonded)
+            .map(|(address, device)| Nearby {
+                address: address.clone(),
+                name: Some(device.name.clone()),
+                signal_dbm: None,
+            })
+            .collect())
+    }
+
+    async fn connect(
+        &self,
+        address: &str,
+        events: mpsc::UnboundedSender<LinkEvent>,
+    ) -> Result<u16, RadioError> {
+        self.check_on()?;
+        let radio = {
+            let mut devices = self.devices.lock().unwrap();
+            let device = devices
+                .get_mut(address)
+                .ok_or_else(|| RadioError::Link("no such device".to_owned()))?;
+            if !device.in_range {
+                return Err(RadioError::Link("out of range".to_owned()));
+            }
+            if !device.bonded {
+                if self.refuse_pin.load(Ordering::SeqCst) {
+                    return Err(RadioError::Bluetooth(BluetoothProblem::NotBonded));
+                }
+                device.bonded = true;
+                self.bonds.fetch_add(1, Ordering::SeqCst);
+            }
+            device.radio
+        };
+        let payload = usize::from(self.mtu - 3);
+        let link = match radio {
+            Some(addr) => {
+                let stream = TcpStream::connect(addr)
+                    .await
+                    .map_err(|error| RadioError::Link(error.to_string()))?;
+                let (mut read, write) = stream.into_split();
+                let notify = events.clone();
+                let reader = tokio::spawn(async move {
+                    // The radio's frames over TCP (`>`, length, payload), notified in pieces of the MTU's size.
+                    while let Ok(frame) = read_from_radio(&mut read).await {
+                        for piece in frame.chunks(payload) {
+                            let _ = notify.send(LinkEvent::Notified(piece.to_vec()));
+                        }
+                    }
+                    let _ = notify.send(LinkEvent::Closed);
+                });
+                OpenLink {
+                    write: Some(tokio::sync::Mutex::new(write)),
+                    events,
+                    reader: Some(reader),
+                    written: Mutex::default(),
+                }
+            }
+            // Connected, but nothing behind it ever answers.
+            None => OpenLink {
+                write: None,
+                events,
+                reader: None,
+                written: Mutex::default(),
+            },
+        };
+        self.links
+            .lock()
+            .unwrap()
+            .insert(address.to_owned(), Arc::new(link));
+        Ok(self.mtu)
+    }
+
+    async fn write(&self, address: &str, value: Vec<u8>) -> Result<(), RadioError> {
+        let link = self.links.lock().unwrap().get(address).cloned();
+        let link = link.ok_or(RadioError::NotConnected)?;
+        let payload = usize::from(self.mtu - 3);
+        let frame = {
+            let mut written = link.written.lock().unwrap();
+            written.extend_from_slice(&value);
+            if value.len() == payload && written.len() < super::ble::LONGEST_FRAME {
+                return Ok(());
+            }
+            std::mem::take(&mut *written)
+        };
+        let Some(write) = &link.write else {
+            return Ok(());
+        };
+        let mut framed = vec![b'<'];
+        framed.extend_from_slice(&u16::try_from(frame.len()).unwrap().to_le_bytes());
+        framed.extend_from_slice(&frame);
+        write
+            .lock()
+            .await
+            .write_all(&framed)
+            .await
+            .map_err(|error| RadioError::Link(error.to_string()))
+    }
+
+    async fn disconnect(&self, address: &str) {
+        self.disconnects.lock().unwrap().push(address.to_owned());
+        let link = self.links.lock().unwrap().remove(address);
+        if let Some(link) = link
+            && let Some(reader) = &link.reader
+        {
+            reader.abort();
+        }
+    }
+
+    async fn keep_links(&self, keep: bool) {
+        self.kept.lock().unwrap().push(keep);
+    }
+}
+
+/// Reads one frame the radio sent over TCP: `>`, the length as a little-endian u16, the payload.
+async fn read_from_radio(stream: &mut (impl AsyncReadExt + Unpin)) -> std::io::Result<Vec<u8>> {
+    while stream.read_u8().await? != b'>' {}
+    let len = usize::from(stream.read_u16_le().await?);
+    let mut frame = vec![0; len];
+    stream.read_exact(&mut frame).await?;
+    Ok(frame)
+}
+
+/// An account with its radio path, its phone's Bluetooth, and the fake radio near it.
+struct Side {
+    _folder: tempfile::TempDir,
+    account: &'static str,
+    path: Arc<RadioPath>,
+    fake: FakeRadio,
+    central: Arc<FakeCentral>,
+    address: &'static str,
+}
+
+impl Side {
+    async fn new(
+        account: &'static str,
+        world: &SharedWorld,
+        name: &str,
+        address: &'static str,
+        mtu: u16,
+    ) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let summary = AccountSummary {
+            label: account.to_owned(),
+            account_id_hex: account.to_owned(),
+            local_signing: true,
+            external_signing: false,
+            signed_out: false,
+            unlinked: false,
+        };
+        let store = RadioStore::open(folder.path(), &summary, &Zeroizing::new([9; 32]));
+        let state = Arc::new(FakeState::new(account, world));
+        let records = Arc::new(RadioRecords::new(state, Arc::new(store)));
+        let path = RadioPath::new(records, Arc::new(|_, _| false));
+        path.set_reconnect_wait(Duration::from_millis(100));
+        let fake = FakeRadio::start(Config {
+            name: name.to_owned(),
+            ..Config::default()
+        })
+        .await
+        .unwrap();
+        let central = FakeCentral::new(mtu);
+        central.add(address, name, -60, Some(&fake));
+        Self {
+            _folder: folder,
+            account,
+            path,
+            fake,
+            central,
+            address,
+        }
+    }
+
+    fn ports(&self) -> Arc<BluetoothPorts> {
+        Arc::new(
+            BluetoothPorts::new(self.central.clone() as Arc<dyn BleCentral>)
+                .with_timing(REPLY, WATCH, CONNECT),
+        )
+    }
+
+    /// Scans and pairs its radio as the user does on the phone: Nearby radios, then Pair.
+    async fn pair(&self) {
+        self.path.use_ports(self.ports());
+        let nearby = self.path.radio_ports().await.unwrap();
+        let port = nearby
+            .iter()
+            .find(|port| port.serial_number.as_deref() == Some(self.address))
+            .expect("the radio is nearby");
+        self.path.pair_radio(&port.path).await.unwrap();
+    }
+
+    fn connection(&self) -> Option<Connection> {
+        self.path.status().radio.map(|radio| radio.connection)
+    }
+
+    fn relays_gone(&self) {
+        let then = Instant::now()
+            .checked_sub(DOWN_AFTER + Duration::from_secs(1))
+            .unwrap();
+        let relay = "wss://relay.example".to_owned();
+        self.path.relays_changed(&[(relay.clone(), true)], then);
+        self.path.relays_changed(&[(relay, false)], then);
+    }
+
+    async fn send(&self, text: &str) -> (String, SendPath) {
+        let at = u32::try_from(now_ms() / 1000).unwrap();
+        let id = format::message_id(self.account, at, text);
+        let went = self
+            .path
+            .after_submit(CHAT, &id, text, u64::from(at)..=u64::from(at))
+            .await;
+        (id, went)
+    }
+
+    fn codes(&self) -> Vec<u8> {
+        self.fake
+            .commands()
+            .iter()
+            .map(|command| command[0])
+            .collect()
+    }
+
+    fn count(&self, code: u8) -> usize {
+        self.codes().iter().filter(|each| **each == code).count()
+    }
+}
+
+/// Ada and Bea in a direct chat, each with a fake radio paired over Bluetooth, with `mtu`, and the other's radio in its
+/// radio's contacts, put there by the app.
+async fn bench(mtu: u16) -> (Side, Side) {
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", mtu).await;
+    let bea = Side::new(BEA, &world, "MeshCore-Bea", "C8:2B:96:0A:11:02", mtu).await;
+    put_in_range(&ada.fake, &bea.fake);
+    ada.pair().await;
+    bea.pair().await;
+    for _ in 0..2 {
+        ada.path.records().refresh().await;
+        bea.path.records().refresh().await;
+    }
+    for (side, other) in [(&ada, &bea), (&bea, &ada)] {
+        assert!(
+            side.fake
+                .contacts()
+                .iter()
+                .any(|contact| contact.public_key == other.fake.public_key()),
+            "the app put the contact's radio into its radio's contacts over Bluetooth"
+        );
+    }
+    (ada, bea)
+}
+
+async fn until(stage: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + DEADLINE;
+    while !ready() {
+        assert!(Instant::now() < deadline, "timed out: {stage}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn now_ms() -> u64 {
+    u64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap()
+}
+
+/// A text each way and its confirmation, over Bluetooth with `mtu`.
+async fn a_text_each_way_is_received_and_confirmed(mtu: u16) {
+    let (ada, bea) = bench(mtu).await;
+    ada.relays_gone();
+    bea.relays_gone();
+    for (from, to, text) in [
+        (&ada, &bea, "Over Bluetooth"),
+        (&bea, &ada, "And back again"),
+    ] {
+        let (id, went) = from.send(text).await;
+        assert_eq!(went, SendPath::Radio);
+        until("confirmed", || {
+            from.path
+                .store()
+                .message(&id)
+                .is_some_and(|message| message.confirmed)
+        })
+        .await;
+        until("received", || to.path.store().message(&id).is_some()).await;
+        assert_eq!(from.count(SEND_TXT_MSG), 1, "one text from each");
+        assert!(to.codes().contains(&SYNC_NEXT_MESSAGE), "collected");
+    }
+    assert_eq!(ada.fake.on_air(), vec![OnAir::Text, OnAir::Ack]);
+    for side in [&ada, &bea] {
+        assert_eq!(side.connection(), Some(Connection::Connected));
+        assert_eq!(side.path.port_link(), Some(PortLink::Bluetooth));
+        let radio = side.path.status().radio.unwrap();
+        assert_eq!(
+            radio.port.as_deref(),
+            Some(format!("ble:{}", side.address).as_str())
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_over_bluetooth_is_used_as_a_radio_over_usb() {
+    a_text_each_way_is_received_and_confirmed(WANTED_MTU).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn frames_split_across_notifications_are_joined() {
+    // Android's default MTU: 20 bytes a notification, so the radio's identity, its contacts and every message come in
+    // pieces, and the app's longer commands go in pieces too.
+    a_text_each_way_is_received_and_confirmed(23).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pairing_scans_bonds_once_and_keeps_the_link_while_paired() {
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    ada.central
+        .add("C8:2B:96:0A:11:99", "MeshCore-Far", -90, None);
+    ada.path.use_ports(ada.ports());
+
+    // Nearby radios, the strongest first, with their names and signal.
+    let nearby = ada.path.radio_ports().await.unwrap();
+    let seen: Vec<(Option<&str>, Option<i16>)> = nearby
+        .iter()
+        .map(|port| (port.description.as_deref(), port.signal_dbm))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            (Some("MeshCore-Ada"), Some(-60)),
+            (Some("MeshCore-Far"), Some(-90))
+        ]
+    );
+    assert_eq!(
+        ada.central.kept(),
+        Vec::<bool>::new(),
+        "nothing kept before a radio is paired"
+    );
+
+    // Pairing bonds (the PIN dialog), connects, greets the radio and reads it, without a second scan.
+    ada.path.pair_radio(&nearby[0].path).await.unwrap();
+    assert_eq!(ada.central.scans.load(Ordering::SeqCst), 1);
+    assert_eq!(ada.central.bonds.load(Ordering::SeqCst), 1);
+    assert_eq!(ada.connection(), Some(Connection::Connected));
+    assert_eq!(ada.path.radio().unwrap().0.name, "MeshCore-Ada");
+    assert!(ada.codes().contains(&APP_START));
+    assert_eq!(
+        ada.central.kept(),
+        vec![true],
+        "the foreground service starts with the link"
+    );
+
+    // The link is watched: the battery level, which puts nothing on the air.
+    until("the link is checked", || {
+        ada.count(GET_BATT_AND_STORAGE) >= 2
+    })
+    .await;
+    assert_eq!(ada.fake.on_air(), Vec::new());
+
+    // Unpairing (Forget this radio) ends the link and the foreground service.
+    ada.path.forget_radio().await.unwrap();
+    assert!(!ada.central.connected(ada.address));
+    assert_eq!(ada.central.kept(), vec![true, false]);
+    assert_eq!(ada.path.status().radio, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dropped_link_comes_back_by_itself_without_a_scan() {
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    ada.pair().await;
+    let greetings = ada.count(APP_START);
+
+    // The radio restarts: Android reports the link closed, and the path connects again by address.
+    ada.central.drop_link(ada.address);
+    until("the link is lost", || {
+        ada.connection() != Some(Connection::Connected)
+    })
+    .await;
+    until("the radio is back", || {
+        ada.connection() == Some(Connection::Connected)
+    })
+    .await;
+    assert!(ada.count(APP_START) > greetings, "greeted again");
+
+    // Out of range: connecting fails until the radio is back in range.
+    ada.central.set_in_range(ada.address, false);
+    until("out of range", || {
+        ada.connection() == Some(Connection::Connecting)
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(ada.connection(), Some(Connection::Connecting));
+    ada.central.set_in_range(ada.address, true);
+    until("back in range", || {
+        ada.connection() == Some(Connection::Connected)
+    })
+    .await;
+
+    // One scan for pairing, none to find it again; one bond; the service kept all along.
+    assert_eq!(ada.central.scans.load(Ordering::SeqCst), 1);
+    assert_eq!(ada.central.bonds.load(Ordering::SeqCst), 1);
+    assert!(ada.central.kept().iter().all(|kept| *kept));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_that_goes_silent_is_found_lost_and_opened_again() {
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    ada.pair().await;
+    let greetings = ada.count(APP_START);
+    // Nothing says the link ended: it stops answering.
+    ada.fake.go_quiet();
+    until("the link is lost", || {
+        ada.connection() != Some(Connection::Connected)
+    })
+    .await;
+    until("the radio is back", || {
+        ada.connection() == Some(Connection::Connected)
+    })
+    .await;
+    assert!(ada.count(APP_START) > greetings);
+    // The silent link was closed before the new one opened.
+    assert!(
+        ada.central
+            .disconnects
+            .lock()
+            .unwrap()
+            .contains(&ada.address.to_owned()),
+        "the silent link was closed"
+    );
+    assert!(ada.central.connected(ada.address));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_radio_that_never_answers_is_let_go_of() {
+    let central = FakeCentral::new(WANTED_MTU);
+    central.add("C8:2B:96:0A:11:77", "Not a companion", -50, None);
+    let ports = BluetoothPorts::new(central.clone() as Arc<dyn BleCentral>)
+        .with_timing(REPLY, WATCH, CONNECT);
+    let listed = ports.list().await.unwrap();
+    let opened = ports.open(&listed[0].path).await;
+    assert!(matches!(opened, Err(RadioError::Timeout)), "no answer");
+    assert!(
+        !central.connected("C8:2B:96:0A:11:77"),
+        "the link is closed"
+    );
+    assert_eq!(central.kept(), Vec::<bool>::new());
+
+    // Through the path: the user is told, and nothing is remembered.
+    let world: SharedWorld = Arc::new(Mutex::new(World::default()));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    ada.central
+        .add("C8:2B:96:0A:11:77", "Not a companion", -50, None);
+    ada.path.use_ports(ada.ports());
+    ada.path.radio_ports().await.unwrap();
+    assert_eq!(
+        ada.path.pair_radio("ble:C8:2B:96:0A:11:77").await,
+        Err(RadioPairingProblem::NoAnswer)
+    );
+    assert_eq!(ada.path.status().radio, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn bluetooth_refusals_have_their_own_problems() {
+    let world: SharedWorld = Arc::new(Mutex::new(World::default()));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    ada.path.use_ports(ada.ports());
+
+    // The PIN dialog was cancelled.
+    ada.central.refuse_pin.store(true, Ordering::SeqCst);
+    ada.path.radio_ports().await.unwrap();
+    assert_eq!(
+        ada.path.pair_radio("ble:C8:2B:96:0A:11:01").await,
+        Err(RadioPairingProblem::NotBonded)
+    );
+    assert!(!ada.central.connected(ada.address));
+
+    // Bluetooth is off.
+    ada.central.bluetooth_off.store(true, Ordering::SeqCst);
+    assert_eq!(
+        ada.path.radio_ports().await,
+        Err(RadioPairingProblem::BluetoothOff)
+    );
+    // A radio nobody scanned for and the phone isn't paired with is gone.
+    ada.central.bluetooth_off.store(false, Ordering::SeqCst);
+    assert_eq!(
+        ada.path.pair_radio("ble:00:00:00:00:00:00").await,
+        Err(RadioPairingProblem::PortGone)
+    );
+    let ports = ada.ports();
+    assert_eq!(ports.link(), PortLink::Bluetooth);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_contacts_sync_writes_contacts_over_bluetooth() {
+    let (ada, bea) = bench(WANTED_MTU).await;
+    for side in [&ada, &bea] {
+        assert_eq!(side.count(ADD_UPDATE_CONTACT), 1);
+        assert_eq!(side.fake.on_air(), Vec::new());
+    }
+}

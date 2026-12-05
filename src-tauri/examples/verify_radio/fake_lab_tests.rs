@@ -57,6 +57,7 @@ impl Usb for Plugged {
                 path: (*path).to_owned(),
                 description: None,
                 serial_number: Some((*serial).to_owned()),
+                signal_dbm: None,
             })
             .collect())
     }

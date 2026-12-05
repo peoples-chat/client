@@ -17,25 +17,72 @@ use async_trait::async_trait;
 use super::{Radio, RadioError};
 
 /// A port a radio may be plugged into.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Port {
-    /// Where it is: `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows.
+    /// Where it is: `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows; `ble:` and the
+    /// radio's Bluetooth address for a radio over Bluetooth ([`super::ble::PORT_PREFIX`]).
     pub path: String,
-    /// What the device on it says it is: its USB product name, or its maker.
+    /// What the device on it says it is: its USB product name, or its maker; the name a Bluetooth radio announces.
     pub description: Option<String>,
     /// The USB device's serial number. It goes with the radio when it is plugged in elsewhere.
     pub serial_number: Option<String>,
+    /// How strongly a Bluetooth radio was heard when it was found, in dBm. None over USB.
+    pub signal_dbm: Option<i16>,
+}
+
+/// How a radio is reached.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PortLink {
+    /// A USB serial port on a computer.
+    #[default]
+    Usb,
+    /// Bluetooth Low Energy, on a phone.
+    Bluetooth,
+}
+
+impl PortLink {
+    /// The link of the port at `path`: Bluetooth for a path of [`super::ble::PORT_PREFIX`], else USB.
+    pub fn of(path: &str) -> Self {
+        if path.starts_with(super::ble::PORT_PREFIX) {
+            Self::Bluetooth
+        } else {
+            Self::Usb
+        }
+    }
 }
 
 /// The ports radios can be plugged into, and a way to open the radio on one.
 #[async_trait]
 pub trait RadioPorts: Send + Sync {
-    /// The ports a radio may be on now.
+    /// The ports a radio may be on now. Over Bluetooth, the radios a scan finds.
     async fn list(&self) -> Result<Vec<Port>, RadioError>;
 
     /// Opens the radio on the port at `path`. Fails with [`RadioError::Timeout`] when the device
     /// there doesn't answer as a radio.
     async fn open(&self, path: &str) -> Result<Arc<dyn Radio>, RadioError>;
+
+    /// How these ports reach a radio.
+    fn link(&self) -> PortLink {
+        PortLink::Usb
+    }
+
+    /// The port at `path`, if a radio may be on it now: the user chose it from [`RadioPorts::list`].
+    async fn find(&self, path: &str) -> Result<Option<Port>, RadioError> {
+        Ok(self
+            .list()
+            .await?
+            .into_iter()
+            .find(|port| port.path == path))
+    }
+
+    /// Where the paired radio may be, when the app looks for it again after its link dropped. The listed ports, unless
+    /// listing costs more: Bluetooth gives the radios the system is paired with, without a scan.
+    async fn reachable(&self) -> Result<Vec<Port>, RadioError> {
+        self.list().await
+    }
+
+    /// The paired radio was forgotten: nothing looks for it any more.
+    async fn forgotten(&self) {}
 }
 
 /// The computer's USB serial ports, with MeshCore companion radios on them.
@@ -112,11 +159,11 @@ fn usb_ports(found: Vec<Found>) -> Vec<Port> {
                 description: named(usb.product).or_else(|| named(usb.manufacturer)),
                 serial_number: named(usb.serial_number),
                 path: port.path,
+                signal_dbm: None,
             }),
             None if usb_name(&port.path) => Some(Port {
                 path: port.path,
-                description: None,
-                serial_number: None,
+                ..Port::default()
             }),
             None => None,
         })
@@ -176,18 +223,18 @@ mod tests {
                     path: "/dev/cu.usbmodem1101".to_owned(),
                     description: Some("T1000-E".to_owned()),
                     serial_number: Some("A1B2".to_owned()),
+                    signal_dbm: None,
                 },
                 // No product name: the maker's.
                 Port {
                     path: "/dev/cu.usbserial-0001".to_owned(),
                     description: Some("Seeed".to_owned()),
-                    serial_number: None,
+                    ..Port::default()
                 },
                 // Linux without udev: known by its name.
                 Port {
                     path: "/dev/ttyACM0".to_owned(),
-                    description: None,
-                    serial_number: None,
+                    ..Port::default()
                 },
             ]
         );

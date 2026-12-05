@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- New for this app (#1043). Android shows these without the page, so they cannot come from src/i18n. -->
+<resources>
+    <string name="radio_link_notification_title">Radio connected</string>
+    <string name="radio_link_notification_text">Keeps your radio connected while the phone is locked</string>
+    <string name="notification_channel_radio_link">Radio connection</string>
+    <string name="notification_channel_radio_link_description">Keeps a radio paired over Bluetooth connected</string>
+</resources>

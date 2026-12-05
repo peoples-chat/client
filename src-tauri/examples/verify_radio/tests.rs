@@ -127,6 +127,7 @@ impl Usb for Bench {
                 path: radio.path.to_owned(),
                 description: None,
                 serial_number: Some(radio.serial.to_owned()),
+                signal_dbm: None,
             })
             .collect())
     }

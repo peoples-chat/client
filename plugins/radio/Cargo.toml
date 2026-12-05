@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-radio"
+version = "0.1.0"
+description = "MeshCore radios over Bluetooth Low Energy on Android for peoples.chat: scan, bond, connect, frames both ways, and the foreground service that keeps the link"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+links = "tauri-plugin-radio"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+thiserror = "2"

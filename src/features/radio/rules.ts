@@ -42,16 +42,31 @@ export function presetText(radio: RadioView, t: Translate): string {
   });
 }
 
-/** How the radio is connected, as the design says it: "Connected by USB". */
+/** How the radio is connected, as the design says it: "Connected by USB", "Connected by Bluetooth" (m-radio). */
 export function connectionKey(radio: RadioView): MessageKey {
+  const bluetooth = radio.link === "bluetooth";
   switch (radio.connection) {
     case "connected":
+      if (bluetooth) return "radio.connected-bluetooth";
       return radio.port ? "radio.connected-usb" : "radio.connected";
     case "connecting":
-      return "radio.connecting";
+      return bluetooth ? "radio.connecting-bluetooth" : "radio.connecting";
     case "disconnected":
       return "radio.disconnected";
   }
+}
+
+/** How strongly a Bluetooth scan heard a radio, in words: strong from −70 dBm, fair from −85 dBm, else weak. */
+export function signalKey(signalDbm: number): MessageKey {
+  if (signalDbm >= -70) return "radio.signal-strong";
+  if (signalDbm >= -85) return "radio.signal-fair";
+  return "radio.signal-weak";
+}
+
+/** What a radio a Bluetooth scan found says under its name: "MeshCore, Bluetooth, strong signal". */
+export function nearbySubtitle(signalDbm: number | null | undefined, t: Translate): string {
+  if (signalDbm === null || signalDbm === undefined) return t("radio.nearby-kind");
+  return t("radio.nearby-subtitle", { signal: t(signalKey(signalDbm)) });
 }
 
 export interface MeshRow {

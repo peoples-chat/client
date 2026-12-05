@@ -6225,9 +6225,15 @@ export type RadioIssue =
 /**  The user's radio has used the airtime the app allows it for this hour. */
 "airtimeUsed";
 
+/**  How a radio is reached. */
+export type RadioLinkView = "usb" | "bluetooth";
+
 /**  Why a radio could not be listed, paired or forgotten. The front end has a sentence for each. */
 export type RadioPairingProblem = 
-/**  This device has no ports to pair a radio on: a phone, until Bluetooth comes. */
+/**
+ *  This device has no ports to pair a radio on: an iPhone (Bluetooth there is a task of its own), or a phone without
+ *  Bluetooth Low Energy.
+ */
 "cantPair" | 
 /**  The port is not listed any more. */
 "portGone" | 
@@ -6236,25 +6242,45 @@ export type RadioPairingProblem =
 /**  The port couldn't be opened: another app may hold it. */
 "portBusy" | 
 /**  Anything else, such as the store not being written. */
-"failed";
+"failed" | 
+/**  Bluetooth is off on this phone. */
+"bluetoothOff" | 
+/**  The user didn't allow the app to find and connect to nearby devices. */
+"noPermission" | 
+/**  The phone didn't pair with the radio: the PIN dialog was cancelled, or the PIN was wrong. */
+"notBonded";
 
 /**  A port a radio may be plugged into, for pairing. */
 export type RadioPortView = RadioPortView_Serialize | RadioPortView_Deserialize;
 
 /**  A port a radio may be plugged into, for pairing. */
 export type RadioPortView_Deserialize = {
-	/**  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows. */
+	/**
+	 *  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows; `ble:` and the radio's address for
+	 *  one a Bluetooth scan found.
+	 */
 	path: string,
-	/**  What the device on it says it is, such as its USB product name. */
+	/**  What the device on it says it is, such as its USB product name, or the name a Bluetooth radio announces. */
 	description?: string | null,
+	/**  USB, or a radio a Bluetooth scan found. */
+	link: RadioLinkView,
+	/**  How strongly a Bluetooth radio was heard, in dBm. */
+	signalDbm?: number | null,
 };
 
 /**  A port a radio may be plugged into, for pairing. */
 export type RadioPortView_Serialize = {
-	/**  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows. */
+	/**
+	 *  `/dev/cu.usbmodem1101` on a Mac, `/dev/ttyACM0` on Linux, `COM3` on Windows; `ble:` and the radio's address for
+	 *  one a Bluetooth scan found.
+	 */
 	path: string,
-	/**  What the device on it says it is, such as its USB product name. */
+	/**  What the device on it says it is, such as its USB product name, or the name a Bluetooth radio announces. */
 	description: string | null,
+	/**  USB, or a radio a Bluetooth scan found. */
+	link: RadioLinkView,
+	/**  How strongly a Bluetooth radio was heard, in dBm. */
+	signalDbm: number | null,
 };
 
 /**  The radio this device sends with, and the hour's airtime. */
@@ -6264,8 +6290,10 @@ export type RadioState = RadioState_Serialize | RadioState_Deserialize;
 export type RadioState_Deserialize = {
 	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
 	radio?: RadioView_Deserialize | null,
-	/**  This device can pair a radio: over USB on a computer. Phones can't yet. */
+	/**  This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone. */
 	canPair: boolean,
+	/**  How this device pairs a radio, where it can. */
+	pairsBy?: RadioLinkView | null,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
 	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
@@ -6279,8 +6307,10 @@ export type RadioState_Deserialize = {
 export type RadioState_Serialize = {
 	/**  The radio in use, or the paired one while the app looks for it. None before a radio is paired. */
 	radio: RadioView_Serialize | null,
-	/**  This device can pair a radio: over USB on a computer. Phones can't yet. */
+	/**  This device can pair a radio: over USB on a computer, over Bluetooth on an Android phone. */
 	canPair: boolean,
+	/**  How this device pairs a radio, where it can. */
+	pairsBy: RadioLinkView | null,
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
 	sharing: boolean,
 	/**  "A contact comes within radio range" is on: a notification when one does while the internet is down. */
@@ -6304,8 +6334,10 @@ export type RadioView_Deserialize = {
 	connected: boolean,
 	/**  The same, and whether the app is opening it again. */
 	connection: Connection,
-	/**  Where it is plugged in, for one paired over USB. */
+	/**  Where it is plugged in, for one paired over USB; `ble:` and its address over Bluetooth. */
 	port?: string | null,
+	/**  How it is reached, for a paired one: "Connected by USB", "Connected by Bluetooth". */
+	link?: RadioLinkView | null,
 	frequencyKhz: number,
 	bandwidthHz: number,
 	spreadingFactor: number,
@@ -6326,8 +6358,10 @@ export type RadioView_Serialize = {
 	connected: boolean,
 	/**  The same, and whether the app is opening it again. */
 	connection: Connection,
-	/**  Where it is plugged in, for one paired over USB. */
+	/**  Where it is plugged in, for one paired over USB; `ble:` and its address over Bluetooth. */
 	port: string | null,
+	/**  How it is reached, for a paired one: "Connected by USB", "Connected by Bluetooth". */
+	link: RadioLinkView | null,
 	frequencyKhz: number,
 	bandwidthHz: number,
 	spreadingFactor: number,
