@@ -9,11 +9,12 @@ mod support;
 use cgka_traits::GroupId;
 use marmot_app::{AppMessageQuery, ConversationOpenQuery, ConversationOpenTarget};
 use peoples_chat_lib::{
+    calls::line::{CallLine, CallOutcome},
     calls::{
         Call, CallDirection, CallProblem, CallService, CallSignal, CallState, Candidate,
         signal::{Body, Signal, now_ms},
     },
-    conversation::ConversationDiff,
+    conversation::{ConversationDiff, ConversationWindowUpdate},
     error::CommandError,
     subscriptions::OpenError,
 };
@@ -104,6 +105,20 @@ async fn send_raw(client: &Client, group: &GroupId, signal: &Signal) {
 
 /// The ids of the rows the app's conversation window shows.
 async fn window_rows(client: &Client, group: &GroupId) -> Vec<String> {
+    window(client, group).await.order
+}
+
+/// The lines of calls that are over, in the app's conversation window (#997).
+async fn window_call_lines(client: &Client, group: &GroupId) -> Vec<CallLine> {
+    window(client, group)
+        .await
+        .upserts
+        .into_iter()
+        .filter_map(|message| message.call)
+        .collect()
+}
+
+async fn window(client: &Client, group: &GroupId) -> ConversationWindowUpdate {
     let window = client
         .lease()
         .runtime
@@ -117,8 +132,7 @@ async fn window_rows(client: &Client, group: &GroupId) -> Vec<String> {
         )
         .await
         .expect("open the window");
-    let update = ConversationDiff::default().update(window.snapshot.clone());
-    update.order
+    ConversationDiff::default().update(window.snapshot.clone())
 }
 
 fn candidate(text: &str) -> Candidate {
@@ -208,7 +222,7 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
         wait_for(&bob_calls, &call.call_id, ended("user_hangup")).await;
 
         // Six signals went: invite, accept, offer, answer, candidates, end. None is a row of the chat, its preview or
-        // unread.
+        // unread; the call that is over is one line, at its end (#997).
         wait_until("every signal is stored", || {
             signals(&bob, &group).len() == 6
         })
@@ -228,10 +242,17 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
             assert!(types.contains(&wanted), "{wanted} in {types:?}");
         }
         for client in [&alice, &bob] {
-            assert_eq!(
-                window_rows(client, &group).await,
-                std::slice::from_ref(&hello)
-            );
+            let rows = window_rows(client, &group).await;
+            assert_eq!(rows.len(), 2, "the message and the call's line: {rows:?}");
+            assert_eq!(rows[0], hello);
+            let lines = window_call_lines(client, &group).await;
+            assert_eq!(lines.len(), 1);
+            let line = &lines[0];
+            assert_eq!(line.call_id, call.call_id);
+            assert_eq!(line.caller, alice.account().to_ascii_lowercase());
+            assert!(line.video);
+            assert_eq!(line.outcome, CallOutcome::Answered);
+            assert!(line.duration_secs.is_some());
             let row = client.chat(&group).expect("the chat");
             let preview = row.last_message.expect("a preview");
             assert_eq!((preview.kind, preview.plaintext.as_str()), (9, "Hello Bob"));
@@ -267,6 +288,19 @@ async fn a_declined_call_ends_on_both_sides() {
             refusal(bob_calls.accept_call(&call.call_id).await),
             CallProblem::NotFound
         );
+        // Each side's chat has the line of the declined call (#997).
+        for client in [&alice, &bob] {
+            wait_until("both signals are stored", || {
+                signals(client, &group).len() == 2
+            })
+            .await;
+            let lines = window_call_lines(client, &group).await;
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].outcome, CallOutcome::Declined);
+            assert_eq!(lines[0].caller, alice.account().to_ascii_lowercase());
+            assert!(!lines[0].video);
+            assert_eq!(lines[0].duration_secs, None);
+        }
     })
     .await;
 }

@@ -30,11 +30,22 @@ export type MessageKind =
   | "agentActivity"
   | "agentOperation"
   | "groupSystem"
+  /** A call signal: the line of a call that is over, or nothing (#997). */
+  | "call"
   | "unsupported"
   /** A reaction, deletion or edit: it is in another message. */
   | "control";
 
-export const kinds = { chat: 9, comment: 1111, poll: 1068, agentActivity: 1201, agentOperation: 1202, groupSystem: 1210 };
+export const kinds = {
+  chat: 9,
+  comment: 1111,
+  poll: 1068,
+  agentActivity: 1201,
+  agentOperation: 1202,
+  groupSystem: 1210,
+  /** Pika's call signal (docs/calls.md). */
+  call: 10,
+};
 
 /**
  * A comment of another app is not a message of a thread. A window has no tags of one, but MDK parses the text of a thread
@@ -58,6 +69,8 @@ export function messageKind({
       return "agentOperation";
     case kinds.groupSystem:
       return "groupSystem";
+    case kinds.call:
+      return "call";
     case 5:
     case 7:
     case 1009:

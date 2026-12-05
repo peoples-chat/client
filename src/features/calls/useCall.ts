@@ -14,7 +14,8 @@ export interface UseCall {
   machine: CallMachine;
   /** Why the last action was refused (show it with `userFacingError`); cleared by the next one. */
   error: unknown;
-  start(groupIdHex: string, video: boolean): Promise<void>;
+  /** Rings the other person of the chat. Answers why it was refused, or null. */
+  start(groupIdHex: string, video: boolean): Promise<unknown>;
   accept(): Promise<void>;
   decline(): Promise<void>;
   /** Hangs up, or stops ringing out. */
@@ -41,9 +42,16 @@ export function useCall(scopeId: string | null): UseCall {
     },
     { scopeId, machine: idle },
   );
-  const [error, setError] = useState<unknown>(null);
   const machine = scoped.scopeId === scopeId ? scoped.machine : idle;
   const current = useLatest(machine);
+  // A refusal belongs to the call shown when it came (none for `start`): another call does not show it.
+  const shownId = (shown: CallMachine) => (shown.phase === "idle" ? null : shown.call.callId);
+  const [failure, setFailure] = useState<{ reason: unknown; callId: string | null }>({ reason: null, callId: null });
+  const setError = useCallback(
+    (reason: unknown) => setFailure({ reason, callId: shownId(current.current) }),
+    [current],
+  );
+  const error = failure.callId === shownId(machine) ? failure.reason : null;
 
   const dispatch = useCallback(
     (...events: CallEvent[]) => dispatchScoped({ scopeId, events }),
@@ -90,13 +98,15 @@ export function useCall(scopeId: string | null): UseCall {
     machine,
     error,
     async start(groupIdHex, video) {
-      if (scopeId === null) return;
+      if (scopeId === null) return null;
       setError(null);
       try {
         const call = await unwrap(backend.commands.startCall(scopeId, groupIdHex, video));
         dispatch({ type: "started", call, atMs: Date.now() });
+        return null;
       } catch (reason) {
         setError(reason);
+        return reason;
       }
     },
     accept: () => act((scope, callId) => unwrap(backend.commands.acceptCall(scope, callId))),

@@ -52,6 +52,11 @@
   gap: 22px;
 }
 
+/* m-contact's four (Voice, Video, Mute, Search, #997): less than 22 px apart in a details column too narrow for them. */
+.profile-buttons:has(> :nth-child(4)) {
+  gap: clamp(8px, calc((100% - 4 * 52px) / 5), 22px);
+}
+
 .profile-round {
   display: flex;
   flex-direction: column;

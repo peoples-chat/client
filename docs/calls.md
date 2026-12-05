@@ -309,7 +309,8 @@ end ── call.end {user_hangup} ─────────────▶  en
 Call signals never show in the chat, its preview or its unread count, as Pika's `classify_message` keeps kind 10 out
 (`is_chat_visible`, `increments_unread`). MDK stores them as custom events. It does not let them change the chat list's
 preview, activity or unread count, or notify; it does show them as rows of the conversation window, so the app leaves
-every kind 10 out of the window (`calls::is_call_signal`, in `conversation/window.rs`). Search reads chat messages
+every kind 10 out of the window (`calls::is_call_signal`, in `conversation/window.rs`), except one row per call that is
+over, which stands for the call as a line (#997, [below](#the-entry-points-and-the-line-of-a-call-997)). Search reads chat messages
 only. MDK keeps the stored signals: there is no way to send a message that expires by itself without the chat's
 disappearing-messages setting.
 
@@ -379,6 +380,31 @@ dark, at every width:
   waits for the phone call plugin's audio routing (#1000), the camera for video (#998).
 
 `tests/browser/calls/` is the app with the design's chats, where Astrid Holm calls; `calls.spec.ts` plays each case.
+
+## The entry points and the line of a call (#997)
+
+Boards 1.5.1 (m-chat), 2.1.1 (d-chats), 1.6.1 (m-contact) and 2.1.2 (d-details). White Noise has no calls.
+
+- **Where a call starts.** A chat of two has "Start a video call" and "Start a voice call" in its header, before Search
+  (`src/features/calls/entry.tsx`); on a computer the details button follows them, as d-chats. On a phone the calls
+  take the details button's place, as m-chat draws it, and the title opens the details. Its details have the round
+  buttons Voice and Video before Mute and Search (m-contact; the board's Message is the conversation itself). A press
+  asks the account's call overlay to `startCall`; a refusal (another call is live) is a toast.
+- **Where it does not.** Groups (calls are between two people for now), a note to self, a chat with someone blocked, an
+  invitation not yet taken, a chat the user left or that is ending, and a build without a media engine.
+  `callsAvailable()` says whether the build has one (`media::HAS_ENGINE`): every build with `calls-media` but Android's,
+  where the engine is not started yet. This replaces the design audit's "where P1 found no WebRTC": since the decision of
+  2026-12-03 the engine is the Rust core's, not the web view's.
+- **The line.** The conversation window keeps, of each call that is over, its first `call.end` or `call.reject`, with
+  a `call` (`calls/line.rs`): who rang (the sender of `call.invite`), voice or video, `answered` (with the seconds from
+  `call.accept` to the end, by the senders' clocks), `declined` (`call.reject {declined}` before an accept) or
+  `missed` (rang out, stopped by the caller, or `busy`). The other signals stay out. A call still live, an invite in a
+  group (`unsupported_group`), or a call whose invite is not in the window, has no line. The front end draws it as a
+  system line: "Voice call, 04:12"; for the callee "Missed voice call" (red, as the call log's missed calls) and
+  "Declined voice call"; for the caller "Voice call, not answered" and "Voice call declined". Lines are rows of their
+  own and have no actions; they do not count as unread, and the chat list's preview does not show them (MDK's).
+- **Not done:** the lines of a call that spans the window's edge (its invite above the oldest row loaded) appear once
+  the window pages up to the invite. The call log (P8) reads the same signals.
 
 ## Media (#996)
 

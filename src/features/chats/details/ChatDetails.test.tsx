@@ -183,10 +183,45 @@ describe("the top", () => {
 });
 
 describe("the round buttons", () => {
-  it("are Mute and Search only", async () => {
+  const roundButtons = () =>
+    [...screen.getByTestId("chat-details").querySelectorAll(".profile-round")].map((button) => button.textContent);
+
+  it("are Voice, Video, Mute and Search in a build that can make calls (m-contact, #997)", async () => {
     await openDetails();
-    const buttons = screen.getByTestId("chat-details").querySelectorAll(".profile-round");
-    expect([...buttons].map((button) => button.textContent)).toEqual(["Mute", "Search"]);
+    await waitFor(() => expect(roundButtons()).toEqual(["Voice", "Video", "Mute", "Search"]));
+  });
+
+  it("are Mute and Search only where the build has no call engine", async () => {
+    await openDetails(ana, { callsAvailable: async () => false });
+    await shown("chat-details-mute");
+    expect(roundButtons()).toEqual(["Mute", "Search"]);
+    expect(screen.queryByTestId("chat-details-voice")).toBeNull();
+  });
+
+  it("Voice and Video ring the other person, as a voice and as a video call", async () => {
+    await openDetails();
+    await press("chat-details-voice");
+    await waitFor(() => expect(backend.calls("startCall")).toEqual([[expect.any(String), ana, false]]));
+    expect(await shown("call-voice")).toBeTruthy();
+    // A second call while one rings is refused, and says so (Pika's "Already in a call").
+    await press("chat-details-video");
+    await waitFor(() => expect(toasts.active()?.title).toBe("You’re already in a call."));
+    expect(backend.calls("startCall")).toHaveLength(2);
+    await press("call-end");
+    await absent("call-voice");
+    await press("chat-details-video");
+    await waitFor(() => expect(backend.calls("startCall")).toHaveLength(3));
+    expect(backend.calls("startCall").at(-1)).toEqual([expect.any(String), ana, true]);
+    expect(await shown("call-voice")).toBeTruthy();
+  });
+
+  it("are not offered for someone blocked", async () => {
+    await openDetails();
+    await shown("chat-details-voice");
+    await press("block-toggle");
+    await press("block-confirm");
+    await absent("chat-details-voice");
+    expect(roundButtons()).toEqual(["Mute", "Search"]);
   });
 
   it("mutes for a time from the list's choices, then unmutes", async () => {

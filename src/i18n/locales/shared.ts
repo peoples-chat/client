@@ -11,6 +11,7 @@ export const shared: Shared = {
   "attach.option-gifs": ["de","es","pt"],
   "attach.option-stickers": ["es"],
   "calls.message": ["fr"],
+  "calls.video": ["da","de","es","fi","it","tr"],
   "chats.photo": ["fr"],
   "chats.sticker": ["de","es","it"],
   "chats.title": ["da","de","es"],

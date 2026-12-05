@@ -58,6 +58,8 @@ export interface FakeEvent {
   references?: Partial<ConversationMessage["references"]>;
   /** It travelled by radio. */
   radio?: ConversationMessage["radio"];
+  /** The row stands for a call that is over (#997). */
+  call?: ConversationMessage["call"];
 }
 
 export type FakeSendFailure = "refused" | "rejected";
@@ -180,6 +182,7 @@ export function createFakeConversations(
               timeline: { ...message.timeline, ...timeline },
               references: reactions ? { ...message.references, reactions } : message.references,
               radio: radio === undefined ? message.radio : radio,
+              call: message.call ?? null,
             }
           : message,
       ),
@@ -341,7 +344,7 @@ export function createFakeConversations(
       changed();
       return id;
     },
-    receiveEvent(groupIdHex, { timeline, references, radio = null }) {
+    receiveEvent(groupIdHex, { timeline, references, radio = null, call = null }) {
       const { accountIdHex, conversation, changed } = active(groupIdHex);
       const last = conversation.messages.at(-1);
       const id = newId(groupIdHex);
@@ -354,6 +357,7 @@ export function createFakeConversations(
           timeline: { ...event.timeline, ...timeline },
           references: { ...event.references, ...references },
           radio,
+          call,
         },
       ];
       changed();
@@ -545,6 +549,7 @@ function message(
     },
     // The fake back end has no radio.
     radio: null,
+    call: null,
   };
 }
 

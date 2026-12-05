@@ -13,6 +13,7 @@
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
 //   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
 //                                          a call to Ana that is answered, or whose connection fails; areas/calls.ts)
+//   /?calls=none                           a build without a call engine (Android for now): no call buttons (#997)
 import {
   type CommandError,
   type CommandName,
@@ -48,6 +49,9 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const diagnostics = params.get("diagnostics");
   if (diagnostics !== null && diagnostics !== "ask") throw new Error(`There is no diagnostics=${diagnostics}`);
   if (diagnostics === "ask") backend.setDiagnosticsConsent("acceptanceRequired");
+  const calls = params.get("calls");
+  if (calls !== null && calls !== "none") throw new Error(`There is no calls=${calls}`);
+  if (calls === "none") backend.calling.setAvailable(false);
   const call = params.get("call");
   if (call !== null) {
     const scenario = fakeCallScenarios.find((known) => known === call);

@@ -145,6 +145,8 @@ export const fi: Translation = {
   "calls.accept": "Hyväksy",
   "calls.mute": "Mykistä",
   "calls.connecting": "Yhdistetään…",
+  "calls.voice": "Ääni",
+  "calls.video": "Video",
   "chatDetails.more": "Lisää",
   "chatDetails.mute": "Mykistä",
   "chatDetails.unmute": "Poista mykistys",

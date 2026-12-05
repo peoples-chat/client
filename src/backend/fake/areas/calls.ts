@@ -5,7 +5,7 @@
 // call, an outgoing one that is answered, and one whose connection fails. The media engine is the back end's
 // (src-tauri/src/calls/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
 // connected or failed.
-import type { Call, CallList, CallProblem, CallSignal, ChannelId, MediaState } from "../../backend";
+import type { Call, CallLine, CallList, CallProblem, CallSignal, ChannelId, MediaState } from "../../backend";
 import type { FakeChat } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversationState } from "../conversations";
@@ -46,6 +46,10 @@ export interface FakeCallControl {
   play(scenario: FakeCallScenario): string | null;
   /** Whether the microphone of the call is off (`setCallMuted`). */
   isMuted(callId: string): boolean;
+  /** Whether the build has a media engine (`callsAvailable`); yes at first. Without one the app offers no calls (#997). */
+  setAvailable(available: boolean): void;
+  /** The active account's live call, as a test that pressed a call button finds it. */
+  liveCallId(): string | null;
 }
 
 interface Entry {
@@ -54,6 +58,8 @@ interface Entry {
   candidateMessages: number;
   mediaFails: boolean;
   muted: boolean;
+  /** When it was taken: `call.accept`. */
+  answeredAtMs: number | null;
 }
 
 const live = (call: Call) => call.state.type !== "ended";
@@ -68,6 +74,7 @@ export function createFakeCalls(
   const byAccount = new Map<string, Entry[]>();
   const followers = new Map<string, string>();
   let waiting: FakeCallScenario | null = null;
+  let available = true;
 
   const entriesOf = (accountIdHex: string) => {
     let entries = byAccount.get(accountIdHex);
@@ -84,6 +91,23 @@ export function createFakeCalls(
   const end = (accountIdHex: string, entry: Entry, reason: string) => {
     entry.call = { ...entry.call, state: { type: "ended", reason } };
     changed(accountIdHex);
+    writeLine(accountIdHex, entry, reason);
+  };
+
+  /** As the back end's window (src-tauri/src/calls/line.rs): a call that is over leaves one line in its chat. */
+  const writeLine = (accountIdHex: string, { call, answeredAtMs }: Entry, reason: string) => {
+    const { groupIdHex, peerAccountIdHex, direction, video, callId } = call;
+    if (subscriptions.active()?.accountIdHex !== accountIdHex || !conversations.of(accountIdHex, groupIdHex)) return;
+    const line: CallLine = {
+      callId,
+      caller: direction === "outgoing" ? accountIdHex : peerAccountIdHex,
+      video,
+      outcome: answeredAtMs !== null ? "answered" : reason === "declined" ? "declined" : "missed",
+      durationSecs: answeredAtMs === null ? null : Math.round((Date.now() - answeredAtMs) / 1000),
+    };
+    const type = reason === "declined" || reason === "busy" ? "call.reject" : "call.end";
+    const plaintext = JSON.stringify({ v: 1, ns: "pika.call", type, call_id: callId, ts_ms: Date.now(), body: { reason } });
+    conversations.receiveEvent(groupIdHex, { timeline: { kind: 10, plaintext }, call: line });
   };
   /** The call of the active account, while it is live. */
   const liveEntry = (callId: string) => {
@@ -110,12 +134,20 @@ export function createFakeCalls(
   /** The fake's engine connects a call that was taken after a moment, or finds that it cannot. */
   const connect = (accountIdHex: string, entry: Entry) => {
     entry.call = { ...entry.call, state: { type: "connecting" } };
+    entry.answeredAtMs = Date.now();
     changed(accountIdHex);
     setTimeout(() => setMedia(accountIdHex, entry, entry.mediaFails ? "failed" : "connected"), FAKE_CONNECT_MS);
   };
 
   const add = (accountIdHex: string, call: Call) => {
-    const entry: Entry = { call, sentDescription: false, candidateMessages: 0, mediaFails: false, muted: false };
+    const entry: Entry = {
+      call,
+      sentDescription: false,
+      candidateMessages: 0,
+      mediaFails: false,
+      muted: false,
+      answeredAtMs: null,
+    };
     entriesOf(accountIdHex).push(entry);
     changed(accountIdHex);
     ringOut(accountIdHex, entry);
@@ -188,6 +220,14 @@ export function createFakeCalls(
     isMuted(callId) {
       return [...byAccount.values()].some((entries) => entries.some((entry) => entry.call.callId === callId && entry.muted));
     },
+    setAvailable(on) {
+      available = on;
+    },
+    liveCallId() {
+      const accountIdHex = subscriptions.active()?.accountIdHex;
+      if (accountIdHex === undefined) return null;
+      return entriesOf(accountIdHex).find(({ call }) => live(call))?.call.callId ?? null;
+    },
   };
 
   return {
@@ -200,6 +240,7 @@ export function createFakeCalls(
     add,
     connect,
     newCall,
+    available: () => available,
     follow(subId: string, accountIdHex: string) {
       followers.set(subId, accountIdHex);
       if (waiting === null) return;
@@ -222,6 +263,10 @@ export const calls = ((context: FakeContext) => {
     fake.entriesOf(accountIdHex).find(({ call }) => call.callId === callId && live(call));
 
   return {
+    async callsAvailable() {
+      return fake.available();
+    },
+
     async startCall(scopeId: string, groupIdHex: string, video: boolean) {
       return inChat<Call>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
         if (!known) return fail({ code: "UnknownGroup", groupIdHex: group });

@@ -146,6 +146,8 @@ export const de: Translation = {
   "calls.accept": "Annehmen",
   "calls.mute": "Stummschalten",
   "calls.connecting": "Verbinden…",
+  "calls.voice": "Sprache",
+  "calls.video": "Video",
   "chatDetails.more": "Mehr",
   "chatDetails.mute": "Stummschalten",
   "chatDetails.unmute": "Stummschaltung aufheben",

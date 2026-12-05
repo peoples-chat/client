@@ -13,6 +13,7 @@ import { useBackendEvent } from "../../backend/hooks";
 import { useT } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { useLayout } from "../../shell/layout";
+import { HeaderCallButtons, offersCalls, useCallsAvailable } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
 import type { ChatScope } from "../chats/useChats";
@@ -250,6 +251,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   );
 
   const warmingUp = useRuntimeWarmingUp();
+  const callsAvailable = useCallsAvailable();
   const header = open.state.window?.header;
   // The timer, in the header of a group and of a chat of two alike, and as the line above the first message (m-chat).
   const retentionSeconds = status.group?.disappearingMessageSecs ?? 0;
@@ -261,6 +263,14 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
 
   // In the composer's place, the first that applies (composerArea).
   const { peerId } = chat.presentation;
+  // Voice and video before Search and Details, in a chat of two that can be written in (m-chat, d-chats; #997).
+  const calls = offersCalls({
+    chat,
+    ownAccountIdHex: accountIdHex,
+    available: callsAvailable,
+    blocked: !group && !!peerId && blockList.list.isBlocked(peerId),
+    canWrite: !invitation.pending && !status.inPlaceOfComposer,
+  });
   let footer: ReactNode;
   if (invitation.pending) footer = invitation.answer;
   else if (!group && peerId && blockList.list.isBlocked(peerId)) {
@@ -316,8 +326,10 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       <PaneHeader
         actions={
           <>
+            {calls && <HeaderCallButtons groupIdHex={groupIdHex} />}
             <ConversationSearchButton search={search} />
-            <GroupDetailsButton chat={chat} />
+            {/* m-chat: on a phone the calls take the details button's place; the title opens the details. */}
+            {!(calls && columns === 1) && <GroupDetailsButton chat={chat} />}
           </>
         }
       >

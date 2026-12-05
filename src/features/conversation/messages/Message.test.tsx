@@ -8,7 +8,9 @@ import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, fakePeople } from "../../../backend/fake";
 import type { FakeEvent } from "../../../backend/fake/conversations";
 import { seedChats } from "../../../backend/fake/chats";
-import { setLanguage } from "../../../i18n";
+import type { TimelineMessageRecord } from "../../../backend/backend";
+import { setLanguage, t } from "../../../i18n";
+import { isBubble } from "../actions/rules";
 import { translations } from "../../../i18n/language";
 import { toasts } from "../../../ui";
 import { Timeline } from "../timeline/Timeline";
@@ -451,6 +453,36 @@ describe("lines and cards", () => {
     expect(screen.getByText("This poll can’t be displayed.")).toBeTruthy();
     expect(screen.getAllByTestId("attachment").map((row) => row.textContent)).toEqual(["shopping.pdf", "Unsupported attachment."]);
     expect(screen.getByTestId("standalone-emoji").textContent).toContain("🎉");
+  });
+
+  it("draw a call that is over as a line, red when the user missed it, and nothing for another call signal (#997)", async () => {
+    const signal = (call: FakeEvent["call"], sender = ana.accountIdHex): FakeEvent => ({
+      timeline: { kind: 10, plaintext: '{"v":1,"ns":"pika.call","type":"call.end"}', sender },
+      call,
+    });
+    const line = { callId: "c", caller: ana.accountIdHex, video: false, durationSecs: null };
+    await show([
+      signal({ ...line, outcome: "answered", durationSecs: 252 }),
+      signal({ ...line, outcome: "missed", video: true }),
+      signal({ ...line, outcome: "missed", caller: self.accountIdHex }, self.accountIdHex),
+      signal({ ...line, outcome: "declined" }),
+      signal({ ...line, outcome: "declined", caller: self.accountIdHex, video: true }, self.accountIdHex),
+      signal(null),
+    ]);
+    const lines = screen.getAllByTestId("call-line");
+    expect(lines.map((row) => row.textContent)).toEqual([
+      "Voice call, 04:12",
+      "Missed video call",
+      "Voice call, not answered",
+      "Declined voice call",
+      "Video call declined",
+    ]);
+    expect(lines.map((row) => row.dataset.missed === "true")).toEqual([false, true, false, false, false]);
+    // No bubble, so no actions.
+    for (const row of lines) {
+      expect(row.closest("[data-testid=timeline-row]")?.querySelector("[data-testid=message]")).toBeNull();
+    }
+    expect(isBubble({ kind: 10 } as TimelineMessageRecord, t)).toBe(false);
   });
 
   it("show what is left of a message as other features draw it", async () => {

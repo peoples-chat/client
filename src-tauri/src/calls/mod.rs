@@ -8,6 +8,7 @@
 
 #[doc(hidden)]
 pub mod fake_media;
+pub mod line;
 pub mod machine;
 pub mod media;
 pub mod sdp;

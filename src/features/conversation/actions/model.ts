@@ -288,6 +288,7 @@ export function withActions(window: ConversationState, state: ActionState, own: 
         },
         references: change ? { ...references, reactions: withChange(references.reactions, change, own) } : references,
         radio: message.radio,
+        call: message.call ?? null,
       },
     ];
   });
