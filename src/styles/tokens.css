@@ -43,11 +43,22 @@
   --color-chat-graphite: #4a4f54;
 
   /*
+   * The own bubble: the chat colour chosen in Appearance (src/app/theme/appearance.ts). Moss, the default, is the primary
+   * of each theme; the other four sets are below and the same in both themes. tokens.test.ts checks that each reads.
+   */
+  --color-own: var(--color-primary);
+  --color-on-own: var(--color-on-primary);
+  --color-on-own-muted: var(--color-on-primary-muted);
+  --color-own-quote: var(--color-primary-quote);
+
+  /*
    * In --rem, so that text follows the system's text size: the browser's setting, and on iOS Dynamic Type. --rem is 16px
    * at the default size. On iOS the root is the system's body text (base.css), 17px at the default size, and --rem is
-   * 16/17 of it there, so the design's sizes stay as drawn and grow and shrink with the setting.
+   * 16/17 of it there, so the design's sizes stay as drawn and grow and shrink with the setting. --text-scale is the text
+   * size chosen in Appearance (src/app/theme/appearance.ts), set on the root; it multiplies the system's size.
    */
-  --rem: 1rem;
+  --text-scale: 1;
+  --rem: calc(1rem * var(--text-scale));
   --font-family: "Albert Sans Variable", "Albert Sans", "Helvetica Neue", Arial, sans-serif;
   --text-welcome: calc(2.125 * var(--rem)); /* 34 */
   --text-display: calc(1.875 * var(--rem)); /* 30 */
@@ -170,4 +181,34 @@
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-call-bg: #0b110e;
   --color-call-surface: #18221c;
+}
+
+/* The chat colours other than Moss (m-appearance), the same in both themes. The swatch is the design's; the rest of each
+   set is ours: the text on it, its muted text, and the darker shade of a quote or a placeholder in the bubble. */
+:root[data-chat-colour="petrol"] {
+  --color-own: #1f5f6e;
+  --color-on-own: #ffffff;
+  --color-on-own-muted: #dcebef;
+  --color-own-quote: #184c58;
+}
+
+:root[data-chat-colour="plum"] {
+  --color-own: #7a4470;
+  --color-on-own: #ffffff;
+  --color-on-own-muted: #f2e3ef;
+  --color-own-quote: #62365a;
+}
+
+:root[data-chat-colour="honey"] {
+  --color-own: #d4a53a;
+  --color-on-own: #2a1f05;
+  --color-on-own-muted: #3d2e0a;
+  --color-own-quote: #e2bd66;
+}
+
+:root[data-chat-colour="graphite"] {
+  --color-own: #4a4f54;
+  --color-on-own: #ffffff;
+  --color-on-own-muted: #e4e6e8;
+  --color-own-quote: #3b3f43;
 }

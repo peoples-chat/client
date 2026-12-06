@@ -104,9 +104,9 @@
 }
 
 .message-own .poll-mark-on {
-  border-color: var(--color-on-primary);
-  background: var(--color-on-primary);
-  color: var(--color-primary);
+  border-color: var(--color-on-own);
+  background: var(--color-on-own);
+  color: var(--color-own);
 }
 
 .poll-bar {

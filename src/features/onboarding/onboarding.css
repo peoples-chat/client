@@ -57,7 +57,7 @@
 .welcome-tagline {
   max-width: 300px;
   color: var(--color-text-muted);
-  font-size: 1.125rem;
+  font-size: calc(1.125 * var(--rem));
   text-wrap: balance;
 }
 

@@ -358,7 +358,7 @@ test("appearance", async ({ page }, testInfo) => {
   const dark = testInfo.project.name.endsWith("dark");
   await page.getByRole("radio", { name: dark ? "Light" : "Dark" }).click();
   await expect(page.locator("body")).toHaveCSS("background-color", dark ? "rgb(253, 253, 251)" : "rgb(18, 26, 21)");
-  await page.getByRole("radio", { name: "System" }).click();
+  await page.getByRole("radio", { name: "Same as the computer" }).click();
   await page.getByTestId("language").click();
   await expect(page.getByTestId("languages").getByRole("radio")).toHaveText([
     "System", "English", "Dansk", "Deutsch", "Español", "Suomi", "Français", "Italiano", "Português", "Русский", "Türkçe",
@@ -368,10 +368,10 @@ test("appearance", async ({ page }, testInfo) => {
   await page.keyboard.press("Escape");
 
   // The arrow keys choose.
-  await page.getByRole("radio", { name: "Standard" }).focus();
+  await page.getByRole("radio", { name: "Light" }).click();
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByRole("radio", { name: "Compact" })).toBeFocused();
-  await expect(page.getByRole("radio", { name: "Compact" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Same as the computer" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Same as the computer" })).toBeChecked();
 });
 
 test("the account list loading and failed", async ({ page }, testInfo) => {

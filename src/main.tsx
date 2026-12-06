@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConnectedApp } from "./app/ConnectedApp";
 import "./app/theme/theme";
+import "./app/theme/appearance";
 import { createBackend } from "./backend/create";
 import "./styles/tokens.css";
 import "./styles/base.css";

@@ -52,8 +52,8 @@
 }
 
 .media-placeholder-own {
-  background: var(--color-primary-quote);
-  color: var(--color-on-primary-muted);
+  background: var(--color-own-quote);
+  color: var(--color-on-own-muted);
 }
 
 /* On any picture. */

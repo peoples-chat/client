@@ -328,8 +328,8 @@ button.sticker-placeholder {
 }
 
 .sticker-placeholder-own {
-  background: var(--color-primary-quote);
-  color: var(--color-on-primary-muted);
+  background: var(--color-own-quote);
+  color: var(--color-on-own-muted);
 }
 
 /* A sticker with nothing else in its message stands without a bubble. */

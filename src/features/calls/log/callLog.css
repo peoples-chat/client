@@ -114,7 +114,7 @@
 .call-log-time {
   flex-shrink: 0;
   color: var(--color-text-muted);
-  font-size: 0.78125rem;
+  font-size: calc(0.78125 * var(--rem));
   font-variant-numeric: tabular-nums;
 }
 
@@ -146,7 +146,7 @@
   margin: 6px 0 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: 1.5rem;
+  font-size: calc(1.5 * var(--rem));
   font-weight: 700;
   text-align: center;
 }
@@ -181,7 +181,7 @@
 .call-recent h3 {
   margin: 0 0 6px;
   color: var(--color-text-muted);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125 * var(--rem));
   font-weight: 700;
 }
 

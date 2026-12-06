@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountAttentionState, WipeOutcome } from "../../../backend/backend";
 import { fakeAccount } from "../../../backend/fake";
-import { densityMetrics, resolveDensity } from "./density";
 import {
   canExit,
   erasePhrase,
@@ -172,7 +171,3 @@ describe("the report of a wipe", () => {
   });
 });
 
-it("has the density's standard for anything unknown", () => {
-  expect([null, "x", "compact", "comfortable"].map(resolveDensity)).toEqual(["standard", "standard", "compact", "comfortable"]);
-  expect(densityMetrics.compact.chatRowAvatar).toBeLessThan(densityMetrics.comfortable.chatRowAvatar);
-});

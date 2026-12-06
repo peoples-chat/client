@@ -58,7 +58,7 @@ test("a chosen theme wins over the system's, and is remembered", async ({ page }
     await page.reload();
     await expect(body).toHaveCSS("background-color", background[theme]);
   }
-  await page.getByRole("radio", { name: "System" }).click();
+  await page.getByRole("radio", { name: "Same as the computer" }).click();
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(body).toHaveCSS("background-color", background[colorScheme]);

@@ -107,6 +107,40 @@ describe("tokens", () => {
     });
   }
 
+  // #1053: each chat colour's set reads, in both themes: Moss is the theme's primary, the others the same in both.
+  const ownPairs = [
+    ["on-own", "own"],
+    ["on-own", "own-quote"],
+    ["on-own-muted", "own"],
+  ] as const;
+  const resolved = (theme: Record<string, string>, value: string): string => {
+    const reference = value.match(/^var\(--(color-[\w-]+)\)$/)?.[1];
+    return reference ? resolved(theme, theme[reference] ?? "") : value;
+  };
+  for (const colour of ["moss", "petrol", "plum", "honey", "graphite"]) {
+    const set = colour === "moss" ? {} : block(`:root[data-chat-colour="${colour}"]`);
+    if (colour !== "moss") {
+      it(`has every own-bubble token for ${colour}`, () => {
+        expect(Object.keys(set).sort()).toEqual(["color-on-own", "color-on-own-muted", "color-own", "color-own-quote"]);
+      });
+    }
+    for (const [name, theme] of Object.entries(themes)) {
+      it.each(ownPairs)(`${name}, ${colour}: %s reads on %s`, (text, surface) => {
+        const chosen = { ...theme, ...set };
+        const [first, second] = [resolved(chosen, chosen[`color-${text}`] ?? ""), resolved(chosen, chosen[`color-${surface}`] ?? "")];
+        expect(first).toMatch(/^#[0-9a-f]{6}$/);
+        expect(second).toMatch(/^#[0-9a-f]{6}$/);
+        expect(contrast(first, second)).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  it("the swatch of each chat colour is its own bubble", () => {
+    for (const colour of ["petrol", "plum", "honey", "graphite"]) {
+      expect(block(`:root[data-chat-colour="${colour}"]`)["color-own"]).toBe(light[`color-chat-${colour}`]);
+    }
+  });
+
   it("defines every token the style sheets use", () => {
     const defined = new Set([...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
     const sheets = ["src/styles/base.css", "src/features/search/search.css", ...readdirSync("src/ui").filter((f) => f.endsWith(".css")).map((f) => `src/ui/${f}`)];

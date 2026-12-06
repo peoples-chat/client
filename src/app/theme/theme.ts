@@ -9,8 +9,9 @@ export type Theme = (typeof themes)[number];
 
 export const themeStorageKey = "appearance.theme";
 
+/** "system" is named after the device: "Same as the phone" or "Same as the computer" (m-appearance). */
 export const themeNames: Record<Theme, MessageKey> = {
-  system: "theme.system",
+  system: "theme.same-as-computer",
   light: "theme.light",
   dark: "theme.dark",
 };

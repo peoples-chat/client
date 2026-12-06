@@ -50,7 +50,7 @@
 }
 
 .shell[data-columns="2"] .settings-home .account-summary-name {
-  font-size: 1.03125rem; /* 16.5 */
+  font-size: calc(1.03125 * var(--rem)); /* 16.5 */
 }
 
 .avatar-stack {
@@ -492,4 +492,81 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* m-appearance: the chat colours as swatches, a ring around the chosen one. */
+.appearance-swatches {
+  padding: 4px var(--gutter-row);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.appearance-swatch {
+  width: 48px;
+  height: 48px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.appearance-swatch[aria-pressed="true"] {
+  border-color: var(--color-text);
+}
+
+.appearance-swatch-dot {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.appearance-swatch-moss {
+  background: var(--color-primary);
+}
+
+.appearance-swatch-petrol {
+  background: var(--color-chat-petrol);
+}
+
+.appearance-swatch-plum {
+  background: var(--color-chat-plum);
+}
+
+.appearance-swatch-honey {
+  background: var(--color-chat-honey);
+}
+
+.appearance-swatch-graphite {
+  background: var(--color-chat-graphite);
+}
+
+/* m-appearance: the slider between a small and a large A. */
+.appearance-text-size {
+  min-height: var(--size-touch);
+  padding: 0 var(--gutter-row);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.appearance-text-size input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--color-primary);
+}
+
+.appearance-text-size-small,
+.appearance-text-size-large {
+  font-weight: 600;
+}
+
+/* The two A's keep the design's sizes: they show the range, not the chosen size. */
+.appearance-text-size-small {
+  font-size: 14px;
+}
+
+.appearance-text-size-large {
+  font-size: 22px;
 }

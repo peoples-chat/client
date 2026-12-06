@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { type AppContextValue, useApp } from "../../../app/context";
 import { deviceStorage, type SessionStorage } from "../../../app/session";
+import { chatColourStore, textSizeStore } from "../../../app/theme/appearance";
 import { themeStore } from "../../../app/theme/theme";
 import type { AccountItem, Backend } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
@@ -13,7 +14,6 @@ import { useBackend } from "../../../backend/context";
 import { presentError, setLanguage, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { appLockOf } from "../../lock/appLock";
-import { setDensity } from "./density";
 import { nameOf } from "./rules";
 import { isClean, signOutReport, type WipeFailure, type WipeReport, wipeReport } from "./wipeReport";
 
@@ -203,7 +203,8 @@ export function createAccountExit({
         await unwrap(commands.eraseAppData());
         themeStore.resetToDefaults();
         setLanguage("system");
-        setDensity("standard");
+        chatColourStore.reset();
+        textSizeStore.reset();
         appLockOf(backend).reset();
         clearPreferences([erasurePendingKey]);
         returnsToSettings = false;

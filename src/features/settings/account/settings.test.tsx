@@ -7,7 +7,7 @@ import { App } from "../../../app/App";
 import { profileSelectionKey } from "../../../app/session";
 import type { AccountItem } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
-import { createFakeBackend, fakeAccount, fakePeople } from "../../../backend/fake";
+import { createFakeBackend, fakeAccount, fakePeople, fakePhone } from "../../../backend/fake";
 import { setLanguage } from "../../../i18n";
 import { toasts } from "../../../ui";
 import { unwrap } from "../../../backend/call";
@@ -17,7 +17,7 @@ import { developerMode, setDeveloperMode } from "../system/rules";
 import { SignUpProvider } from "../../onboarding/context";
 import { createFakeIdentityService } from "../../onboarding/fakeService";
 import { createSignUp } from "../../onboarding/signUp";
-import { densityKey, setDensity } from "./density";
+import { chatColourKey, chatColourStore, textSizeKey, textSizeStore } from "../../../app/theme/appearance";
 import { erasurePendingKey } from "./exit";
 import { settingsPages } from "./pages";
 import { backendAccounts } from "./rules";
@@ -98,7 +98,8 @@ afterEach(() => {
   cleanup();
   act(() => toasts.dismiss());
   act(() => setLanguage("system"));
-  act(() => setDensity("standard"));
+  act(() => chatColourStore.reset());
+  act(() => textSizeStore.reset());
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(navigator, "share");
 });
@@ -929,7 +930,8 @@ describe("erasing everything", () => {
     await openMore(2, { backend });
     backend.setAccounts([account(0), account(1, { signedOut: true, running: false })]);
     localStorage.setItem("onboarding.acceptedTerms", "true");
-    localStorage.setItem(densityKey, "compact");
+    act(() => chatColourStore.set("plum"));
+    act(() => textSizeStore.set(5));
     press("erase-app-data");
     expect(screen.getByTestId("erase")).toHaveProperty("disabled", true);
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
@@ -941,6 +943,11 @@ describe("erasing everything", () => {
     expect(backend.calls("signOut")).toEqual([]);
     expect(backend.calls("removeAccount")).toEqual([]);
     expect(Object.keys(localStorage)).toEqual([]);
+    // The chat colour and the text size are back to the design's, on the page too.
+    expect(chatColourStore.get()).toBe("moss");
+    expect(textSizeStore.get()).toBe(3);
+    expect(document.documentElement.hasAttribute("data-chat-colour")).toBe(false);
+    expect(document.documentElement.style.getPropertyValue("--text-scale")).toBe("");
   });
 
   it("is tried again until it is finished, also after a restart", async () => {
@@ -991,13 +998,13 @@ describe("erasing everything", () => {
       },
     };
     await openMore(2, { backend, accounts });
-    localStorage.setItem(densityKey, "compact");
+    localStorage.setItem(chatColourKey, "plum");
     press("erase-app-data");
     type("erase-input", screen.getByTestId("erase-phrase").textContent ?? "");
     broken = true;
     press("erase");
     expect(await screen.findByTestId("erase-failed")).toBeTruthy();
-    expect(localStorage.getItem(densityKey)).toBeNull();
+    expect(localStorage.getItem(chatColourKey)).toBeNull();
     expect(localStorage.getItem(erasurePendingKey)).toBe("true");
 
     cleanup();
@@ -1021,15 +1028,34 @@ describe("erasing everything", () => {
 });
 
 describe("the appearance", () => {
-  it("has the theme and the density, remembered", async () => {
+  it("has the theme, the chat colour and the text size, remembered, and no density", async () => {
     await openSettings(1);
     press("settings-appearance");
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(localStorage.getItem("appearance.theme")).toBe("dark");
-    fireEvent.click(screen.getByRole("radio", { name: "System" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Compact" }));
-    expect(localStorage.getItem(densityKey)).toBe("compact");
+    fireEvent.click(screen.getByRole("radio", { name: "Same as the computer" }));
+    expect(screen.queryByText("Density")).toBeNull();
+
+    press("chat-colour-graphite");
+    expect(screen.getByTestId("chat-colour-graphite").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("chat-colour-moss").getAttribute("aria-pressed")).toBe("false");
+    expect(document.documentElement.getAttribute("data-chat-colour")).toBe("graphite");
+    expect(localStorage.getItem(chatColourKey)).toBe("graphite");
+    press("chat-colour-moss");
+    expect(document.documentElement.hasAttribute("data-chat-colour")).toBe(false);
+
+    fireEvent.change(screen.getByTestId("text-size"), { target: { value: "4" } });
+    expect(screen.getByTestId("text-size").getAttribute("aria-valuetext")).toBe("Large");
+    expect(document.documentElement.style.getPropertyValue("--text-scale")).toBe("1.15");
+    expect(localStorage.getItem(textSizeKey)).toBe("4");
+  });
+
+  it("names the system theme after the phone on a phone", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone() });
+    await openSettings(1, { backend });
+    press("settings-appearance");
+    expect(await screen.findByRole("radio", { name: "Same as the phone" })).toBeTruthy();
   });
 
   it("has the language, and changes the screen at once", async () => {
