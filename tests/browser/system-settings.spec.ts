@@ -352,12 +352,15 @@ test.describe("notifications", () => {
 test.describe("chats and storage", () => {
   test("auto-download, its levels, and resetting them", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "storage");
-    await expect(page.getByTestId("auto-download-image")).toContainText("Wi-Fi and cellular");
-    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi only");
-    await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
+    // The levels are behind "Download media automatically" (m-storage, #1055).
+    await expect(page.getByTestId("download-media-row")).toContainText("Automatic");
     await expect(page.getByTestId("remote-gifs")).toHaveAttribute("aria-checked", "false");
     await fits(page);
     await shot(page, "storage", testInfo);
+    await page.getByTestId("download-media-row").click();
+    await expect(page.getByTestId("auto-download-image")).toContainText("Wi-Fi and cellular");
+    await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi only");
+    await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
 
     await page.getByTestId("auto-download-video").click();
     const levels = page.getByTestId("auto-download-levels");
@@ -376,6 +379,7 @@ test.describe("chats and storage", () => {
     await expect(page.getByTestId("auto-download-video")).toContainText("Wi-Fi only");
     await expect(page.getByTestId("reset-auto-download")).toHaveCount(0);
 
+    await page.getByTestId("subpage-back").click();
     await page.getByTestId("remote-gifs").click();
     expect(await page.evaluate(() => localStorage.getItem("media.automaticallyLoadRemoteGIFs"))).toBe("true");
   });

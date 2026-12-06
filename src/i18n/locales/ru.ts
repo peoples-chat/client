@@ -1681,6 +1681,8 @@ export const ru: Translation = {
   "systemSettings.example-generic": "Новое зашифрованное сообщение",
   "systemSettings.mentions-in-muted": "Упоминания в чатах без звука",
   "systemSettings.mentions-in-muted-hint": "Уведомлять меня об упоминаниях в чатах с отключёнными уведомлениями.",
+  "systemSettings.download-always": "Всегда",
+  "systemSettings.download-never": "Никогда",
   "systemSettings.auto-download": "Автозагрузка",
   "systemSettings.auto-download-footer": "Нажмите на медиафайл, который не загрузился автоматически, чтобы скачать его.",
   "systemSettings.type-image": "Фото",

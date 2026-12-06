@@ -133,23 +133,27 @@ describe("the settings", () => {
   const lockSwitch = () => screen.getByTestId<HTMLButtonElement>("app-lock");
   const isOn = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
 
-  it("are not there on a computer, where the page has Blocked and link previews", async () => {
+  it("are not there on a computer, where the page has Blocked and the default timer", async () => {
     open(null);
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
-    expect(await screen.findByTestId("link-previews")).toBeTruthy();
+    expect(await screen.findByTestId("default-timer")).toBeTruthy();
     expect(screen.getByTestId("settings-blocked")).toBeTruthy();
+    // Link previews moved to Chats and storage (m-storage).
+    expect(screen.queryByTestId("link-previews")).toBeNull();
     expect(screen.queryByTestId("app-lock")).toBeNull();
     expect(screen.queryByTestId("hide-content")).toBeNull();
   });
 
-  it("come after Blocked and link previews on a phone, under App security (m-privacy)", async () => {
+  it("come after Blocked and Messaging on a phone, under App security (m-privacy)", async () => {
     await openPrivacy(fakePhone());
     const rows = [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("[data-testid]")]
       .map((row) => row.dataset.testid)
-      .filter((testId) => ["settings-blocked", "link-previews", "app-lock", "hide-content"].includes(testId ?? ""));
-    expect(rows).toEqual(["settings-blocked", "link-previews", "app-lock", "hide-content"]);
+      .filter((testId) => ["settings-blocked", "default-timer", "app-lock", "hide-content"].includes(testId ?? ""));
+    expect(rows).toEqual(["settings-blocked", "default-timer", "app-lock", "hide-content"]);
+    expect(screen.getByRole("heading", { name: "Messaging" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "App security" })).toBeTruthy();
+    expect(screen.queryByTestId("link-previews")).toBeNull();
   });
 
   // m-privacy names the row "App lock" whatever the phone has, and says under it what opening asks for.

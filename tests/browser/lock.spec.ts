@@ -142,7 +142,7 @@ test("the privacy page as the board", async ({ page }, testInfo) => {
   const privacy = page.getByTestId("privacy");
   const blocked = privacy.getByTestId("settings-blocked");
   await expect(blocked).toHaveText("Blocked2");
-  const rows = privacy.locator("[data-testid='settings-blocked'], [data-testid='link-previews'], [data-testid='app-lock'], [data-testid='hide-content']");
+  const rows = privacy.locator("[data-testid='settings-blocked'], [data-testid='default-timer'], [data-testid='app-lock'], [data-testid='hide-content']");
   if (desktop) {
     // A computer has no app lock and no app switcher (P27 brings the lock).
     await expect(rows).toHaveCount(2);

@@ -115,6 +115,23 @@ export const systemSettings = {
   "mentions-in-muted": "Mentions in muted chats",
   "mentions-in-muted-hint": "Notify me when I’m mentioned in a muted chat.",
 
+  // Chats and storage: the board's sections (m-storage), and Privacy's Messaging (m-privacy)
+  "storage-heading": "Storage",
+  "keep-muted-archived": "Keep muted chats archived",
+  messaging: "Messaging",
+  "default-timer": "Default timer for new chats",
+  "default-timer-footer": "Chats and groups you start get this timer. You can change it in each chat.",
+
+  // Chats and storage: one chooser for downloads (s-m-download-media), then each type
+  "download-media": "Download media automatically",
+  "download-automatic": "Automatic",
+  "download-automatic-hint": "Photos and audio on any connection, videos and files on Wi-Fi",
+  "download-wifi": "On Wi-Fi",
+  "download-always": "Always",
+  "download-never": "Never",
+  "download-by-type": "Choose by type",
+  "download-custom": "By type",
+
   // Chats and storage: auto-download and remote media
   "auto-download": "Auto-Download",
   "auto-download-footer": "Media that doesn’t download automatically can be downloaded by tapping it.",

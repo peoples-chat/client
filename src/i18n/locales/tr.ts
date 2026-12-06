@@ -1654,6 +1654,8 @@ export const tr: Translation = {
   "systemSettings.example-generic": "Yeni şifreli mesaj",
   "systemSettings.mentions-in-muted": "Sessize alınmış sohbetlerde bahsetmeler",
   "systemSettings.mentions-in-muted-hint": "Sessize alınmış bir sohbette benden bahsedildiğinde bildir.",
+  "systemSettings.download-always": "Her Zaman",
+  "systemSettings.download-never": "Hiçbir zaman",
   "systemSettings.auto-download": "Otomatik indirme",
   "systemSettings.auto-download-footer": "Otomatik indirilmeyen medyayı üzerine dokunarak indirebilirsiniz.",
   "systemSettings.type-image": "Fotoğraflar",

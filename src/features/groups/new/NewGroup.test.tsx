@@ -11,6 +11,7 @@ import type { Commands, KnownPerson, MemberRef } from "../../../backend/backend"
 import { BackendProvider } from "../../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../../backend/fake";
 import { toasts } from "../../../ui";
+import { setDefaultTimerSeconds } from "../../chats/preferences";
 import { browserPhotos } from "../../onboarding/photo";
 import { NewChatActionsButton } from "./NewGroupSheet";
 
@@ -387,6 +388,22 @@ describe("creating", () => {
     ]);
     await waitFor(() => expect(screen.getByTestId("chat-title").textContent).toBe("Mesh Aarhus"));
     expect(toasts.active()).toBeNull();
+  });
+
+  // m-privacy (1.8.9, #1055): the timer starts at the device's "Default timer for new chats", and can still be changed.
+  it("starts the timer at the device's default", async () => {
+    setDefaultTimerSeconds(7 * 86_400);
+    try {
+      show();
+      await setUp();
+      expect(screen.getByTestId("group-timer").textContent).toContain("7 days");
+      type("group-name", "Project North");
+      await press("create-group");
+      await gone();
+      expect(asked()[0]?.[3].disappearingMessageSecs).toBe(7 * 86_400);
+    } finally {
+      setDefaultTimerSeconds(0);
+    }
   });
 
   it("makes an empty group that has a name", async () => {

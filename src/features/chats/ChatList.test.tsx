@@ -15,6 +15,7 @@ import { resetForgetOldFolders } from "./ChatFilter";
 import { ChatList } from "./ChatList";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, designChats, fakeChat, manyChats } from "./fixtures";
+import { setKeepMutedArchived } from "./preferences";
 
 // Searches wait for a pause in the typing; a busy machine makes the wait longer.
 configure({ asyncUtilTimeout: 4000 });
@@ -1070,5 +1071,55 @@ describe("an open chat", () => {
     expect(pane.getByText("Chat unavailable")).toBeTruthy();
     fireEvent.click(pane.getByTestId("chat-retry"));
     expect(pane.getByRole("status")).toBeTruthy();
+  });
+});
+
+// m-storage (1.8.10, #1055): "Keep muted chats archived", a device choice the chat list applies with the archive command.
+describe("keeping muted chats archived", () => {
+  it("leaves muted chats where they are while it is off", async () => {
+    show(designChats());
+    await waitFor(() => expect(titles()).toContain(chatId(4)));
+    expect(backend.calls("setGroupArchived")).toEqual([]);
+  });
+
+  it("archives a muted chat, and one muted later, while it is on", async () => {
+    setKeepMutedArchived(true);
+    show(designChats());
+    await waitFor(() => expect(titles()).not.toContain(chatId(4)));
+    expect(backend.calls("setGroupArchived")).toEqual([[expect.any(String), chatId(4), true]]);
+    expect(titles()).toContain(chatId(2));
+
+    await openMenu(2);
+    press("action-mute");
+    press("mute-oneHour");
+    await waitFor(() => expect(titles()).not.toContain(chatId(2)));
+    press("list-filter-archived");
+    expect(await row(2)).toBeTruthy();
+    expect(await row(4)).toBeTruthy();
+  });
+
+  it("archives it again when it is brought back while still muted", async () => {
+    setKeepMutedArchived(true);
+    show(designChats());
+    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(1));
+    press("list-filter-archived");
+    fireEvent.contextMenu(await row(4));
+    press("action-unarchive");
+    await waitFor(() => expect(backend.calls("setGroupArchived")).toHaveLength(3));
+    expect(backend.calls("setGroupArchived")[2]).toEqual([expect.any(String), chatId(4), true]);
+    expect(await row(4)).toBeTruthy();
+  });
+
+  it("stops when it is turned off: a chat muted then stays among the chats", async () => {
+    setKeepMutedArchived(true);
+    show(designChats());
+    await waitFor(() => expect(titles()).not.toContain(chatId(4)));
+    act(() => setKeepMutedArchived(false));
+    await openMenu(2);
+    press("action-mute");
+    press("mute-oneHour");
+    await waitFor(async () => expect(within(await row(2)).getByRole("img", { name: "Muted" })).toBeTruthy());
+    expect(titles()).toContain(chatId(2));
+    expect(backend.calls("setGroupArchived")).toHaveLength(1);
   });
 });

@@ -239,6 +239,33 @@ export const defaultLevels: MediaAutoDownloadLevels = {
 export const isDefaultLevels = (levels: MediaAutoDownloadLevels) =>
   mediaTypes.every((type) => levels[type] === defaultLevels[type]);
 
+/**
+ * The one chooser of s-m-download-media (5.4.q) over White Noise's per-type levels: Automatic is the defaults, the others
+ * set every type alike. A computer has no mobile data to tell from Wi-Fi, so it is not offered On Wi-Fi.
+ */
+export type DownloadPreset = "automatic" | "wifi" | "always" | "never";
+export const downloadPresets: DownloadPreset[] = ["automatic", "wifi", "always", "never"];
+export const computerPresets: DownloadPreset[] = ["automatic", "always", "never"];
+
+const everyType = (level: MediaAutoDownloadLevel): MediaAutoDownloadLevels => ({
+  image: level,
+  audio: level,
+  video: level,
+  document: level,
+});
+
+export const presetLevels: Record<DownloadPreset, MediaAutoDownloadLevels> = {
+  automatic: defaultLevels,
+  wifi: everyType("wifiOnly"),
+  always: everyType("wifiAndCellular"),
+  never: everyType("never"),
+};
+
+/** The choice the levels are, or `null` when they were chosen by type. */
+export function presetOf(levels: MediaAutoDownloadLevels): DownloadPreset | null {
+  return downloadPresets.find((preset) => mediaTypes.every((type) => levels[type] === presetLevels[preset][type])) ?? null;
+}
+
 // Storage
 
 /** MDK accepts 1 to 256 a page. */

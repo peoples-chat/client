@@ -26,7 +26,10 @@ const titleCased = (text: string) =>
     .split(/\s+/)
     .slice(1)
     .filter((word) => !word.startsWith("“"))
-    .flatMap((word) => word.replace(/[?…:,”]/g, "").split("-"))
+    .map((word) => word.replace(/[?…:,”]/g, ""))
+    // A name with a hyphen ("Wi-Fi") is a name as a whole.
+    .filter((word) => !names.has(word))
+    .flatMap((word) => word.split("-"))
     .filter((word) => /^[A-Z][a-z’']/.test(word) && !names.has(word) && !names.has(word.replace(/s$/, "")));
 
 describe("the settings' labels", () => {
