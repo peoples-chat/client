@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use super::Mesh;
 use super::format::{self, Header, PacketError};
 use super::keys::{RADIO_KEY_BYTES, RadioKey};
-use super::store::{RadioMessage, RadioStore};
+use super::store::{Arrival, RadioMessage, RadioStore};
 
 /// How far below the highest counter a packet may still arrive (the format's replay window).
 pub const REPLAY_WINDOW: u64 = 64;
@@ -243,23 +243,32 @@ pub enum ReceiveError {
 }
 
 /// Takes a MeshCore text message that arrived on a radio of `mesh` through the inbox, and keeps what passes in the radio
-/// store, with its text, until the relay copy comes. `known` tells whether MDK has a message with the id in the chat
-/// already; the store's own messages count too, so a packet replayed after a restart is refused by its id.
+/// store, with its text until the relay copy comes, and with its `arrival`: kept at `now_ms`, when this device received it.
+/// `known` tells whether MDK has a message with the id in the chat already: then it is kept without its text, for when
+/// and how it came by radio. One the store has already is refused, so a packet replayed after a restart is refused by
+/// its id.
+#[allow(clippy::too_many_arguments)] // each is something the packet is taken with
 pub fn receive_text_message(
     inbox: &mut RadioInbox,
     store: &RadioStore,
     mesh: Mesh,
     text_message: &str,
     from_chat: Option<&str>,
+    arrival: Arrival,
     known: impl Fn(&str, &str) -> bool,
     now_ms: u64,
 ) -> Result<ReceivedText, ReceiveError> {
     let packet = format::from_text_message(text_message).map_err(Refusal::Malformed)?;
     let chats = store.chat_keys(mesh, now_ms);
-    let received = inbox.receive(&packet, &chats, from_chat, |chat, id| {
-        store.message(id).is_some() || known(chat, id)
+    let received = inbox.receive(&packet, &chats, from_chat, |_, id| {
+        store.message(id).is_some()
     })?;
-    if !store.add_message(RadioMessage::received(&received, now_ms))? {
+    let mut message = RadioMessage::received(&received, arrival, now_ms);
+    // Its relay copy came first: MDK has the text, and this copy is kept for when and how it came by radio (#1081).
+    if known(&received.chat_id, &received.message_id) {
+        message.text = None;
+    }
+    if !store.add_message(message)? {
         return Err(Refusal::Duplicate.into());
     }
     Ok(received)
@@ -502,7 +511,7 @@ mod tests {
         receive(&mut before, &chats, &from_ada(7, 65530, "near")).unwrap();
         let received = receive(&mut before, &chats, &from_ada(7, 70000, "far")).unwrap();
         assert_eq!(received.counter, 70000);
-        let kept = RadioMessage::received(&received, 1);
+        let kept = RadioMessage::received(&received, Arrival::default(), 1);
 
         // After a restart, without the windows: the low bits alone rebuild a counter near 0, and the next packet of a
         // key this far into its life doesn't open.

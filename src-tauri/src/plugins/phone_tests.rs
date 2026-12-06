@@ -30,7 +30,7 @@ fn setup(url: &str) -> AccountSetupRequest {
 }
 
 #[test]
-fn a_desktop_system_has_no_lock_and_a_silent_phone_is_not_taken_for_one() {
+fn a_computer_is_no_phone_and_a_silent_phone_is_not_taken_for_one() {
     assert_eq!(phone_system(), None);
     let none = capability(Err(Error::Unsupported)).expect("an answer");
     assert!(!none.available);

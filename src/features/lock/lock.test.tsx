@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
-import type { Commands, ScenePhase } from "../../backend/backend";
+import type { Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
@@ -19,8 +19,8 @@ const person = fakePeople[1];
 const id = (index: number) => fakePeople[index]?.accountIdHex ?? "";
 const chatOf = (accountIdHex: string) => seedChats(accountIdHex)[0]?.row.groupIdHex ?? "";
 
-function open(phone: ReturnType<typeof fakePhone> | null, overrides: Partial<Commands> = {}) {
-  const backend = createFakeBackend(overrides, { phone });
+function open(phone: ReturnType<typeof fakePhone> | null, overrides: Partial<Commands> = {}, computer: DesktopSystem = "macos") {
+  const backend = createFakeBackend(overrides, { phone, computer });
   render(
     <BackendProvider backend={backend}>
       <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
@@ -133,16 +133,21 @@ describe("the settings", () => {
   const lockSwitch = () => screen.getByTestId<HTMLButtonElement>("app-lock");
   const isOn = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
 
-  it("are not there on a computer, where the page has Blocked and the default timer", async () => {
+  it("come after Blocked and Messaging on a computer too, with the message hidden instead of the screen (d-settings)", async () => {
     open(null);
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("settings-privacy"));
-    expect(await screen.findByTestId("default-timer")).toBeTruthy();
-    expect(screen.getByTestId("settings-blocked")).toBeTruthy();
+    await screen.findByTestId("app-lock");
+    const rows = [...screen.getByTestId("privacy").querySelectorAll<HTMLElement>("[data-testid]")]
+      .map((row) => row.dataset.testid)
+      .filter((testId) =>
+        ["settings-blocked", "default-timer", "link-previews", "app-lock", "hide-content", "hide-message-text"].includes(
+          testId ?? "",
+        ),
+      );
     // Link previews moved to Chats and storage (m-storage).
-    expect(screen.queryByTestId("link-previews")).toBeNull();
-    expect(screen.queryByTestId("app-lock")).toBeNull();
-    expect(screen.queryByTestId("hide-content")).toBeNull();
+    expect(rows).toEqual(["settings-blocked", "default-timer", "app-lock", "hide-message-text"]);
+    expect(screen.getByRole("heading", { name: "App security" })).toBeTruthy();
   });
 
   it("come after Blocked and Messaging on a phone, under App security (m-privacy)", async () => {
@@ -241,6 +246,117 @@ describe("the settings", () => {
     fireEvent.click(screen.getByTestId("hide-content"));
     expect(localStorage.getItem(hideContentKey)).toBe("true");
     await waitFor(() => expect(phone.privacy).toEqual({ hideContent: true, lock: false, locked: false }));
+  });
+});
+
+// Design audit P12, d-settings (2.1.8): App security on a computer.
+describe("on a computer", () => {
+  async function openPrivacy(computer: DesktopSystem, overrides: Partial<Commands> = {}) {
+    const kit = open(null, overrides, computer);
+    fireEvent.click(await screen.findByTestId("rail-profile"));
+    fireEvent.click(await screen.findByTestId("settings-privacy"));
+    await screen.findByTestId("hide-message-text");
+    return kit;
+  }
+  const lockSwitch = () => screen.getByTestId<HTMLButtonElement>("app-lock");
+  const hideText = () => screen.getByTestId<HTMLButtonElement>("hide-message-text");
+  const isOn = (element: HTMLElement) => element.getAttribute("aria-checked") === "true";
+
+  it.each(["macos", "windows"] as const)(
+    "%s offers the app lock, which asks for the computer password to open",
+    async (computer) => {
+      await openPrivacy(computer);
+      const lock = await screen.findByRole("switch", {
+        name: "App lock",
+        description: "Ask for the computer password to open",
+      });
+      expect(lock).toBe(lockSwitch());
+      await waitFor(() => expect(lockSwitch().disabled).toBe(false));
+      // No app switcher to hide the screen from.
+      expect(screen.queryByTestId("hide-content")).toBeNull();
+    },
+  );
+
+  it("turns the lock on with the owner proven, without an Auto-Lock row, and locks the next launch", async () => {
+    const { backend } = await openPrivacy("macos");
+    await waitFor(() => expect(lockSwitch().disabled).toBe(false));
+    fireEvent.click(lockSwitch());
+    await waitFor(() => expect(isOn(lockSwitch())).toBe(true));
+    expect(backend.calls("authenticateOwner")).toHaveLength(1);
+    expect(localStorage.getItem(enabledKey)).toBe("true");
+    expect(screen.queryByTestId("auto-lock")).toBeNull();
+    cleanup();
+
+    const next = open(null, { authenticateOwner: async () => false });
+    expect(screen.getByTestId("lock-screen")).toBeTruthy();
+    await waitFor(() => expect(next.backend.calls("authenticateOwner")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
+    expect(shield()).toBe("locked");
+  });
+
+  it("stays off when the owner cancels the computer's prompt", async () => {
+    const { backend } = await openPrivacy("windows", { authenticateOwner: async () => false });
+    await waitFor(() => expect(lockSwitch().disabled).toBe(false));
+    fireEvent.click(lockSwitch());
+    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(1));
+    await waitFor(() => expect(lockSwitch().disabled).toBe(false));
+    expect(isOn(lockSwitch())).toBe(false);
+  });
+
+  it.each([
+    ["windows", "Set up Windows Hello to lock peoples.chat."],
+    ["macos", "Set a login password on your Mac to lock peoples.chat."],
+  ] as const)("%s says what to set up when it cannot prove the owner", async (computer, line) => {
+    await openPrivacy(computer, { lockCapability: async () => ({ available: false, biometry: "none" }) });
+    expect(await screen.findByRole("switch", { name: "App lock", description: line })).toBe(lockSwitch());
+    expect(lockSwitch().disabled).toBe(true);
+  });
+
+  it("Linux has no lock to offer, only the message text", async () => {
+    await openPrivacy("linux");
+    expect(screen.getByRole("heading", { name: "App security" })).toBeTruthy();
+    expect(screen.queryByTestId("app-lock")).toBeNull();
+    expect(hideText()).toBeTruthy();
+  });
+
+  it("locks again when the window comes back from the tray", async () => {
+    localStorage.setItem(enabledKey, "true");
+    const { backend, scene } = open(null);
+    await waitFor(() => expect(shield()).toBeUndefined());
+    // What src-tauri/src/desktop/shell.rs says when the window is closed to the tray, and shown again.
+    scene("background");
+    scene("active");
+    expect(shield()).toBe("locked");
+    await waitFor(() => expect(backend.calls("authenticateOwner")).toHaveLength(2));
+    await waitFor(() => expect(shield()).toBeUndefined());
+  });
+
+  it("hides the message text in notifications with the preview mode", async () => {
+    const { backend } = await openPrivacy("macos");
+    const mode = async () => {
+      const answer = await backend.commands.notificationPreferences();
+      return answer.status === "ok" ? answer.data.previewMode : null;
+    };
+    // A device that never chose shows no text: the switch is on, as d-settings draws it.
+    await waitFor(() => expect(hideText().disabled).toBe(false));
+    expect(isOn(hideText())).toBe(true);
+    fireEvent.click(hideText());
+    await waitFor(() => expect(isOn(hideText())).toBe(false));
+    expect(await mode()).toBe("senderAndMessage");
+    fireEvent.click(hideText());
+    await waitFor(() => expect(isOn(hideText())).toBe(true));
+    expect(await mode()).toBe("senderOnly");
+    expect(backend.calls("setNotificationPreviewMode")).toEqual([["senderAndMessage"], ["senderOnly"]]);
+  });
+
+  it("keeps showing what is stored when the change could not be saved, and says so", async () => {
+    await openPrivacy("windows", {
+      setNotificationPreviewMode: async () => ({ status: "error", error: { code: "preferencesUnwritable" } }),
+    });
+    await waitFor(() => expect(hideText().disabled).toBe(false));
+    fireEvent.click(hideText());
+    expect(await screen.findByTestId("hide-message-text-error")).toBeTruthy();
+    expect(isOn(hideText())).toBe(true);
   });
 });
 

@@ -236,10 +236,17 @@ storage root, where MDK keeps the account's record):
    seen yet. Only an authentic packet counts, so a forgery uses up nothing. The windows live in memory, and
    `RadioInbox::restore` fills them again at start from the counters of the messages the store keeps, so the counter of
    a key far into its life is still rebuilt and a replay still refused.
-3. **Not a duplicate by id:** neither the store nor MDK (the relay copy came first) has the message's id.
+3. **Not a duplicate by id:** the store doesn't have the message's id.
 
 `receive_text_message` takes a MeshCore text message through the three and keeps what passes in the store. A refusal
-returns nothing to show and sends nothing.
+returns nothing to show and sends nothing. When MDK has the id already (the relay copy came first), the message is kept
+without its text: nothing new is shown or notified, but the message details (#1081) know when and how it came by radio.
+
+**On arrival** (#1081) the store keeps, with a received message: `kept_at`, when this device got it by radio; `hops`, the
+repeaters that passed it on, from the path length the radio gives with it (the low six bits; 0xFF, a packet that came
+along a known route, tells none, so it is left out); and `snr_quarter_db`, the last hop's signal-to-noise ratio. The
+companion radio gives no signal strength (RSSI) with a message. With a sent one it keeps `confirmed_at`, when the other
+radio's confirmation came. All of them reach the front end in `MessageRadio`.
 
 **Tests** (no hardware): `radio::format` against the vectors, refusals, the counter table, 20,000 random inputs and the
 fuzz seeds; `radio::inbox` for each rule and the restored windows; `radio::store` for keys and counters across restarts,

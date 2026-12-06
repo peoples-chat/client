@@ -51,6 +51,9 @@ fn received(id: &str, text: Option<&str>) -> RadioMessage {
         confirm_by: None,
         timed_out: false,
         read: false,
+        hops: None,
+        snr_quarter_db: None,
+        confirmed_at: None,
     }
 }
 
@@ -79,13 +82,16 @@ fn a_retry_or_a_late_confirmation_still_confirms() {
     let retried = store.message("m1").unwrap();
     assert_eq!(retried.retry_acks, vec!["0002".to_owned()]);
     assert_eq!(retried.confirm_by, Some(2_000));
-    // The retry's code confirms it.
-    assert!(store.confirm("0002").unwrap().unwrap().confirmed);
+    // The retry's code confirms it, and when it came is kept (#1081).
+    assert_eq!(store.message("m1").unwrap().confirmed_at, None);
+    assert!(store.confirm("0002", 1_500).unwrap().unwrap().confirmed);
     assert_eq!(store.message("m1").unwrap().confirm_by, None);
+    assert_eq!(store.message("m1").unwrap().confirmed_at, Some(1_500));
     // Nothing more happens to a confirmed message.
     assert!(!store.retried("m1", "0003".to_owned(), 3_000).unwrap());
     assert_eq!(store.time_out("m1").unwrap(), None);
-    assert_eq!(store.confirm("0002").unwrap(), None);
+    assert_eq!(store.confirm("0002", 1_600).unwrap(), None);
+    assert_eq!(store.message("m1").unwrap().confirmed_at, Some(1_500));
 
     // A message that timed out stays so across a restart, and its confirmation still counts when it comes late.
     store.add_message(sent("m2", "0004", 1_000)).unwrap();
@@ -95,15 +101,19 @@ fn a_retry_or_a_late_confirmation_still_confirms() {
     assert!(!store.retried("m2", "0005".to_owned(), 3_000).unwrap());
     let reopened = open(folder.path());
     assert!(reopened.message("m2").unwrap().timed_out);
-    let late = reopened.confirm("0004").unwrap().unwrap();
+    let late = reopened.confirm("0004", 9_000).unwrap().unwrap();
     assert!(late.confirmed && late.timed_out);
+    assert_eq!(
+        open(folder.path()).message("m2").unwrap().confirmed_at,
+        Some(9_000)
+    );
 
     // A received message has no code, and unknown messages change nothing.
     reopened.add_message(received("m3", Some("hi"))).unwrap();
     assert_eq!(reopened.time_out("m3").unwrap(), None);
     assert!(!reopened.retried("m9", "0006".to_owned(), 3_000).unwrap());
     assert_eq!(reopened.time_out("m9").unwrap(), None);
-    assert_eq!(reopened.confirm("ffff").unwrap(), None);
+    assert_eq!(reopened.confirm("ffff", 9_000).unwrap(), None);
 }
 
 #[test]
@@ -113,7 +123,7 @@ fn after_a_restart_overdue_confirmations_time_out() {
     store.add_message(sent("overdue", "0001", 1_000)).unwrap();
     store.add_message(sent("awaited", "0002", 5_000)).unwrap();
     store.add_message(sent("confirmed", "0004", 1_000)).unwrap();
-    store.confirm("0004").unwrap();
+    store.confirm("0004", 1_500).unwrap();
     store.add_message(received("received", Some("hi"))).unwrap();
 
     let awaited = store.after_restart(2_000).unwrap();

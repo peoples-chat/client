@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/PrivacySecuritySettingsView.swift (App Security,
-// and Blocked Users inside privacy settings), and whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift
-// (RetentionPresetPickerView, for the default timer). Layout: m-privacy and d-settings (2.1.8): Blocked with its count
-// first, then Messaging, then what applies to the device.
-import { useCallback, useState } from "react";
-import type { Biometry, LockCapability, PhoneSystem } from "../../backend/backend";
+// and Blocked Users inside privacy settings), whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift
+// (RetentionPresetPickerView, for the default timer), and whitenoise-ios/Shared/NotificationPreviewStore.swift (the
+// preview mode behind "Hide message text in notifications"). Layout: m-privacy and d-settings (2.1.8): Blocked with its
+// count first, then Messaging, then what applies to the device.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Biometry,
+  DesktopSystem,
+  LockCapability,
+  NotificationPreviewMode,
+  PhoneSystem,
+} from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
 import { setDefaultTimerSeconds, useDefaultTimerSeconds } from "../chats/preferences";
+import { useDesktopSystem } from "../desktop/DesktopIntegration";
 import { retentionLabel, retentionPresets } from "../groups/new/rules";
+import { notifyErrorMessage } from "../notifications/text";
 import { RadioSharingSetting } from "../radio/RadioSwitches";
 import { Footer } from "../settings/system/Subpage";
 import { BlockedRow } from "../safety/BlockedRow";
-import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
+import { hidesMessageText, previewModeFor } from "../settings/system/rules";
+import { Icon, ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
 import { type GracePeriod, gracePeriods } from "./appLock";
 import { useAppLock } from "./LockScreen";
 import { usePhoneSystem } from "./phoneSystem";
@@ -31,13 +41,15 @@ const graceName = (t: Translate, grace: GracePeriod) =>
 
 export function PrivacyPage() {
   const system = usePhoneSystem();
+  const computer = useDesktopSystem();
   return (
     <div data-testid="privacy">
       <BlockedRow />
       {/* m-privacy (1.8.9): Messaging. Read receipts and typing wait for P23; link previews are in Chats and storage. */}
       <DefaultTimer />
-      {/* A computer has no app lock yet (P27), and no app switcher to hide the screen from. */}
       {system && <AppSecurity system={system} />}
+      {/* d-settings (2.1.8): a computer has no app switcher to hide the screen from, and hides the message instead. */}
+      {computer && <ComputerSecurity computer={computer} />}
       {/* m-privacy (1.8.9): after App security (#1046). */}
       <RadioSharingSetting />
     </div>
@@ -81,15 +93,21 @@ function DefaultTimer() {
   );
 }
 
-function AppSecurity({ system }: { system: PhoneSystem }) {
-  const t = useT();
+/** What the system can prove the owner with. It can have changed in the system's settings: what is known stays until the
+ * answer to the question asked on each return. */
+function useLockCapability(): LockCapability | null {
   const { commands } = useBackend();
-  const { lock, state } = useAppLock();
   const { state: loaded, reload } = useLoad(useCallback(() => commands.lockCapability(), [commands]));
-  // It can have changed in the system's settings. What is known stays until the answer.
   const [known, setKnown] = useState<LockCapability | null>(null);
   if (loaded.status === "ready" && loaded.data !== known) setKnown(loaded.data);
   useBackendEvent("scenePhaseChanged", ({ change }) => change.phase === "active" && reload());
+  return known;
+}
+
+function AppSecurity({ system }: { system: PhoneSystem }) {
+  const t = useT();
+  const { lock, state } = useAppLock();
+  const known = useLockCapability();
 
   const [choosing, setChoosing] = useState(false);
   const available = known?.available ?? false;
@@ -138,6 +156,103 @@ function AppSecurity({ system }: { system: PhoneSystem }) {
             }}
           />
         </Sheet>
+      )}
+    </>
+  );
+}
+
+/** Under "App lock" on a computer (d-settings): what has to be set up first. */
+const noPassword: Record<Exclude<DesktopSystem, "linux">, MessageKey> = {
+  macos: "lock.no-password-macos",
+  windows: "lock.no-password-windows",
+};
+
+/**
+ * d-settings (2.1.8): the app lock asks for the computer's own prompt, Touch ID or the password on a Mac and Windows Hello
+ * on Windows, when the app opens. Linux has no prompt for whoever sits at the computer, so the lock is not offered there
+ * (docs/desktop.md, "App lock"). There is no Auto-Lock row: a computer's app is away only while its window is closed.
+ */
+function ComputerSecurity({ computer }: { computer: DesktopSystem }) {
+  const t = useT();
+  return (
+    <>
+      <SectionHeading>{t("lock.app-security")}</SectionHeading>
+      {computer !== "linux" && <ComputerLock computer={computer} />}
+      <HideMessageText />
+    </>
+  );
+}
+
+function ComputerLock({ computer }: { computer: Exclude<DesktopSystem, "linux"> }) {
+  const t = useT();
+  const { lock, state } = useAppLock();
+  const known = useLockCapability();
+  const available = known?.available ?? false;
+  return (
+    <SwitchRow
+      icon="lock"
+      label={t("lock.app-lock")}
+      subtitle={t(available || known === null ? "lock.ask-computer-password" : noPassword[computer])}
+      checked={state.enabled}
+      disabled={state.authenticating || (!available && !state.enabled)}
+      data-testid="app-lock"
+      onChange={(enabled) => void lock.setEnabled(enabled)}
+    />
+  );
+}
+
+/** d-settings: the device's preview mode, seen as one switch (see `hidesMessageText`). */
+function HideMessageText() {
+  const t = useT();
+  const { commands } = useBackend();
+  const [mode, setMode] = useState<NotificationPreviewMode | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    commands.notificationPreferences().then(
+      (answer) => {
+        if (current.current && answer.status === "ok") setMode(answer.data.previewMode);
+      },
+      () => {},
+    );
+    return () => {
+      current.current = false;
+    };
+  }, [commands]);
+
+  // What is shown is what was stored: a write that fails keeps the choice still in force, and says why.
+  async function choose(hide: boolean) {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const answer = await commands.setNotificationPreviewMode(previewModeFor(hide));
+      if (answer.status === "error") throw answer.error;
+      if (current.current) setMode(answer.data.previewMode);
+    } catch (failure) {
+      if (current.current) setError(failure);
+    } finally {
+      if (current.current) setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <SwitchRow
+        icon="eye"
+        label={t("lock.hide-message-text")}
+        checked={mode !== null && hidesMessageText(mode)}
+        disabled={mode === null || saving}
+        data-testid="hide-message-text"
+        onChange={(hide) => void choose(hide)}
+      />
+      {error !== null && (
+        <p className="ui-field-error" role="alert" data-testid="hide-message-text-error">
+          <Icon name="info" size={16} />
+          {notifyErrorMessage(error)}
+        </p>
       )}
     </>
   );

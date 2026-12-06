@@ -492,8 +492,18 @@ async fn after_a_restart_an_awaited_confirmation_times_out_without_a_retry() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_packet_whose_relay_copy_came_first_is_refused_by_its_id() {
-    let Bench { ada, bea, .. } = bench().await;
+async fn a_packet_whose_relay_copy_came_first_keeps_only_how_it_came() {
+    let Bench {
+        mesh,
+        ada,
+        bea,
+        ada_radio,
+        bea_radio,
+        ..
+    } = bench().await;
+    let told = texts_told(&bea);
+    // Ada's radio knows a route of two hops to Bea's: the mock's packets take it.
+    mesh.set_route(ada_radio.public_key(), bea_radio.public_key(), Some(2));
     ada.relays_gone();
     // MDK has every id already, as when the relay copy came while the packet was on its way.
     let at = u32::try_from(now_ms() / 1000).unwrap();
@@ -505,8 +515,17 @@ async fn a_packet_whose_relay_copy_came_first_is_refused_by_its_id() {
         .await;
     assert_eq!(path, SendPath::Radio);
     until("confirmed", || confirmed(&ada, &id)).await;
+    // Kept for the message details (#1081): when and how it came, without the text MDK has; nothing is notified.
+    until("Bea keeps it", || bea.message(&id).is_some()).await;
+    let kept = bea.message(&id).unwrap();
+    assert_eq!(kept.text, None, "MDK has the text");
+    assert!(!kept.outgoing);
+    assert!(kept.kept_at >= u64::from(at) * 1000);
+    assert_eq!((kept.hops, kept.snr_quarter_db), (Some(2), Some(38)));
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(bea.message(&id), None, "a duplicate is refused by its id");
+    assert!(told.lock().unwrap().is_empty(), "nothing new to notify");
+    // Ada's side kept when it was confirmed.
+    assert!(ada.message(&id).unwrap().confirmed_at.is_some());
 }
 
 /// The texts the side's path hands on to be notified (#1047).

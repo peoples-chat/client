@@ -991,11 +991,14 @@ export const commands = {
 	requestAvatarAssets: (scopeId: U64Text, targets: string[], options?: InvokeOptions) => typedError<AvatarAsset_Serialize[], OpenError>(__TAURI_INVOKE("request_avatar_assets", { scopeId, targets }, options)),
 	/**  Forgets the pictures MDK keeps for the account, and the profile pictures in memory. */
 	clearAvatarCache: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("clear_avatar_cache", { scopeId }, options)),
-	/**  The phone's system; none on a desktop system, which has no lock and no scanner. */
+	/**  The phone's system; none on a computer, which has no scanner and locks with its own prompt. */
 	phoneSystem: (options?: InvokeOptions) => __TAURI_INVOKE<PhoneSystem | null>("phone_system", undefined, options),
-	/**  Whether the phone can authenticate its owner; none when it did not say. A desktop system cannot. */
+	/**
+	 *  Whether the device can authenticate its owner; none when the phone did not say. A computer asks its own system:
+	 *  Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
+	 */
 	lockCapability: (options?: InvokeOptions) => __TAURI_INVOKE<LockCapability | null>("lock_capability", undefined, options),
-	/**  Asks the owner to prove who they are, with the phone's own prompt. False when they did not. */
+	/**  Asks the owner to prove who they are, with the system's own prompt. False when they did not. */
 	authenticateOwner: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("authenticate_owner", { reason }, options),
 	/**  What is to be kept from sight from now on. False when the system was not told. */
 	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
@@ -5514,6 +5517,23 @@ export type MessageRadio_Deserialize = {
 	sentAtMs: EpochMs,
 	/**  Sent: what came of it. None for one received. */
 	confirmation?: RadioConfirmation | null,
+	/**  Sent: when the other radio confirmed it, by this device's clock. None until it did. */
+	confirmedAtMs?: EpochMs | null,
+	/**
+	 *  Received: when this device received it by radio, by its own clock. Its relay copy has a time of its own, MDK's
+	 *  `receivedAt`.
+	 */
+	receivedAtMs?: EpochMs | null,
+	/**
+	 *  Received: how many repeaters passed it on, 0 from a radio in direct range. None when the radio didn't tell, as
+	 *  for one that came along a known route.
+	 */
+	hops?: number | null,
+	/**
+	 *  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. The radio
+	 *  reports no signal strength (RSSI) with a message.
+	 */
+	snrQuarterDb?: number | null,
 };
 
 /**  The radio fields of a message: it travelled by radio. A message without them didn't. */
@@ -5525,6 +5545,23 @@ export type MessageRadio_Serialize = {
 	sentAtMs: EpochMs,
 	/**  Sent: what came of it. None for one received. */
 	confirmation: RadioConfirmation | null,
+	/**  Sent: when the other radio confirmed it, by this device's clock. None until it did. */
+	confirmedAtMs: EpochMs | null,
+	/**
+	 *  Received: when this device received it by radio, by its own clock. Its relay copy has a time of its own, MDK's
+	 *  `receivedAt`.
+	 */
+	receivedAtMs: EpochMs | null,
+	/**
+	 *  Received: how many repeaters passed it on, 0 from a radio in direct range. None when the radio didn't tell, as
+	 *  for one that came along a known route.
+	 */
+	hops: number | null,
+	/**
+	 *  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. The radio
+	 *  reports no signal strength (RSSI) with a message.
+	 */
+	snrQuarterDb: number | null,
 };
 
 /**  A match of a search of all messages. The front end names the sender and the chat and cuts the snippet. */

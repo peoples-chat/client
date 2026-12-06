@@ -179,11 +179,44 @@ pub struct RadioMessage {
     /// too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub read: bool,
+    /// Received: how many repeaters passed it on, 0 from a radio in direct range, as the radio told on arrival (#1081).
+    /// None when it didn't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hops: Option<u8>,
+    /// Received: the signal-to-noise ratio of its last hop, in quarters of a dB, as the radio told on arrival.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snr_quarter_db: Option<i16>,
+    /// Sent: when the other radio's confirmation came, in milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_at: Option<u64>,
+}
+
+/// How a packet arrived, as the radio told with it: kept with the message it carried (#1081).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Arrival {
+    /// [`RadioMessage::hops`].
+    pub hops: Option<u8>,
+    /// [`RadioMessage::snr_quarter_db`].
+    pub snr_quarter_db: Option<i16>,
+}
+
+impl Arrival {
+    /// From what the radio reports: the SNR in dB, which MeshCore carries in quarters.
+    pub fn new(hops: Option<u8>, snr: Option<f32>) -> Self {
+        Self {
+            hops,
+            snr_quarter_db: snr.filter(|snr| snr.is_finite()).map(|snr| {
+                (snr * 4.0)
+                    .round()
+                    .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16
+            }),
+        }
+    }
 }
 
 impl RadioMessage {
-    /// A text the inbox accepted, kept at `now_ms`.
-    pub fn received(text: &ReceivedText, now_ms: u64) -> Self {
+    /// A text the inbox accepted, kept at `now_ms`: when this device received it.
+    pub fn received(text: &ReceivedText, arrival: Arrival, now_ms: u64) -> Self {
         Self {
             chat_id: text.chat_id.clone(),
             id: text.message_id.clone(),
@@ -203,6 +236,9 @@ impl RadioMessage {
             confirm_by: None,
             timed_out: false,
             read: false,
+            hops: arrival.hops,
+            snr_quarter_db: arrival.snr_quarter_db,
+            confirmed_at: None,
         }
     }
 
@@ -239,6 +275,9 @@ impl RadioMessage {
             confirm_by: Some(confirm_by),
             timed_out: false,
             read: false,
+            hops: None,
+            snr_quarter_db: None,
+            confirmed_at: None,
         }
     }
 
@@ -1212,8 +1251,9 @@ impl RadioStore {
     }
 
     /// Marks the sent message whose confirmation carries `ack` as confirmed, and returns it: the code of its first try or
-    /// of a retry, also after it timed out. Nothing for a code that isn't known, or a message confirmed already.
-    pub fn confirm(&self, ack: &str) -> std::io::Result<Option<RadioMessage>> {
+    /// of a retry, also after it timed out. Nothing for a code that isn't known, or a message confirmed already. `now_ms`
+    /// is kept as when it was confirmed.
+    pub fn confirm(&self, ack: &str, now_ms: u64) -> std::io::Result<Option<RadioMessage>> {
         let mut data = self.lock();
         let Some(message) = data.messages.iter_mut().rev().find(|message| {
             message.outgoing
@@ -1224,6 +1264,7 @@ impl RadioStore {
             return Ok(None);
         };
         message.confirmed = true;
+        message.confirmed_at = Some(now_ms);
         message.confirm_by = None;
         let confirmed = message.clone();
         self.save(&data)?;

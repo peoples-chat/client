@@ -5294,6 +5294,7 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
  "url",
+ "windows",
  "x25519-dalek",
  "zeroize",
 ]

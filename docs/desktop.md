@@ -66,6 +66,24 @@ Events: `desktopNotificationDue { presentation }`, `desktopNotificationOpened {}
   As instead. Names from the wire are cut to their last part, lose `:` and what Windows refuses, leading dots and trailing dots
   and spaces, and are at most 200 bytes with their extension.
 
+## App lock
+
+d-settings (2.1.8, design audit P12), on Privacy under App security. White Noise's Mac app has no lock (its
+`PrivacySecuritySettingsView.swift` leaves App Security out); this is the phone's lock (`plugins/phone/README.md`) with the
+computer's own prompt, in `src-tauri/src/desktop/owner.rs` behind `lockCapability` and `authenticateOwner`.
+
+- **A Mac:** LocalAuthentication's `deviceOwnerAuthentication`: Touch ID or a paired watch where there is one, else the login
+  password. No entitlement or Info.plist entry is needed.
+- **Windows:** Windows Hello (`UserConsentVerifier`): face, fingerprint or PIN. Without Hello set up the row says so and stays off.
+- **Linux: not offered.** polkit is the only system prompt, and it needs an action file installed into `/usr/share/polkit-1`
+  (an AppImage cannot) and asks for an administrator, not for whoever is at the computer. The page shows only "Hide message
+  text in notifications" there.
+- **When it asks:** at launch, and when the window comes back after it was closed to the tray (the shell sends the page
+  `scenePhaseChanged`: background on close, active on show). There is no Auto-Lock row: a computer's window is not "left" the
+  way a phone's app is.
+- **"Hide message text in notifications"** is the device's preview mode as a switch: on unless it is "Name and message";
+  turning it on chooses "Name only". The three choices stay on the Notifications page.
+
 ## Not here
 
 - iOS and Android: tasks 53 to 57 show notifications there.

@@ -7,6 +7,7 @@ that open the app.
 | Where | What it holds |
 | --- | --- |
 | `plugins/phone/src/lib.rs` | `Phone`: what the back end calls. On a desktop system everything answers `Unsupported` |
+| `src-tauri/src/desktop/owner.rs` | A computer's prompt for the lock instead: Touch ID or the password, Windows Hello; none on Linux (see [desktop](../../docs/desktop.md)) |
 | `plugins/phone/ios`, `plugins/phone/android` | The native sides. The page cannot call them |
 | `src-tauri/src/plugins/phone.rs` | What starts it, and the opened link that waits for the page |
 | `src-tauri/src/commands/phone.rs` | The commands |
@@ -78,8 +79,8 @@ sensitive and clears it then, unless something else was copied since. The page h
 | Command | What it does |
 | --- | --- |
 | `phoneSystem()` | `ios`, `android`, or none on a computer |
-| `lockCapability()` | `{ available, biometry }`; none when the phone did not answer |
-| `authenticateOwner(reason)` | The phone's own prompt. False when the owner was not proven |
+| `lockCapability()` | `{ available, biometry }`; none when the phone did not answer. A computer answers for its own prompt |
+| `authenticateOwner(reason)` | The phone's own prompt, or the computer's. False when the owner was not proven |
 | `setScreenPrivacy({ hideContent, lock, locked })` | What is to be kept from sight |
 | `releaseCover(cover)` | Takes away the cover of that change |
 | `setAppearance({ theme, dark })` | The app's theme for what the system draws: iOS sets the windows' style (status bar, cover), Android the bars' icons by `dark`; a computer sets the window's theme (title bar) |

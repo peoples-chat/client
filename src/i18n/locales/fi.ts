@@ -929,6 +929,7 @@ export const fi: Translation = {
   "messageActions.reactions-failed": "Reaktioita ei voitu ladata",
   "messageActions.reactions-refresh-failed": "Reaktioita ei voitu päivittää.",
   "messageActions.received": "Vastaanotettu",
+  "messageActions.relays": "Releet",
   "messageActions.remove-own-reactions": "Poista kaikki reaktioni",
   "messageActions.reply": "Vastaa",
   "messageActions.retry": "Yritä lähettää uudelleen",

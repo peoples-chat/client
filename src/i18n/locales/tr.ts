@@ -920,6 +920,7 @@ export const tr: Translation = {
   "messageActions.reactions-failed": "Tepkiler yüklenemedi",
   "messageActions.reactions-refresh-failed": "Tepkiler yenilenemedi.",
   "messageActions.received": "Alındı",
+  "messageActions.relays": "Röleler",
   "messageActions.remove-own-reactions": "Tüm tepkilerimi kaldır",
   "messageActions.reply": "Yanıtla",
   "messageActions.retry": "Yeniden gönder",

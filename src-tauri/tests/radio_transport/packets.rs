@@ -12,8 +12,8 @@ use marmot_account::AccountHome;
 use peoples_chat_fake_radio::{Config, pair};
 use peoples_chat_lib::radio::format::{self, MAX_RADIO_TEXT_BYTES};
 use peoples_chat_lib::radio::{
-    ContactKey, MAX_TEXT_BYTES, Mesh, MeshCoreRadio, MockMesh, Radio, RadioError, RadioEvent,
-    RadioInbox, RadioStore, ReceiveError, Refusal, receive_text_message,
+    Arrival, ContactKey, MAX_TEXT_BYTES, Mesh, MeshCoreRadio, MockMesh, Radio, RadioError,
+    RadioEvent, RadioInbox, RadioStore, ReceiveError, Refusal, receive_text_message,
 };
 use tempfile::TempDir;
 
@@ -77,14 +77,25 @@ impl Side {
         text_message: &str,
         known_by_mdk: &[String],
     ) -> Result<String, ReceiveError> {
+        self.receive_as(text_message, known_by_mdk, Arrival::default(), now_ms())
+    }
+
+    fn receive_as(
+        &mut self,
+        text_message: &str,
+        known_by_mdk: &[String],
+        arrival: Arrival,
+        now_ms: u64,
+    ) -> Result<String, ReceiveError> {
         receive_text_message(
             &mut self.inbox,
             &self.store,
             Mesh::MeshCore,
             text_message,
             Some(CHAT),
+            arrival,
             |_, id| known_by_mdk.iter().any(|known| known == id),
-            now_ms(),
+            now_ms,
         )
         .map(|received| received.message_id)
     }
@@ -249,12 +260,47 @@ async fn forgeries_reflections_strangers_and_relay_copies_are_refused() {
         Refusal::NotAuthentic | Refusal::UnknownKey
     ));
 
-    // The relay copy came first: MDK has the id, so the radio copy is a duplicate.
+    // The relay copy came first: MDK has the id and the text. The radio copy is kept without its text, for when and how
+    // it came by radio (#1081), and nothing of it is a row of its own.
     let sent_at = now_s();
     let later = ada.seal("By relay first", sent_at);
     let id = format::message_id(&ada.account, sent_at, "By relay first");
+    let arrival = Arrival {
+        hops: Some(1),
+        snr_quarter_db: Some(12),
+    };
+    let at = now_ms();
+    assert_eq!(
+        bea.receive_as(&later, std::slice::from_ref(&id), arrival, at)
+            .unwrap(),
+        id
+    );
+    let kept = bea.store.message(&id).unwrap();
+    assert_eq!(kept.text, None);
+    assert_eq!(
+        (kept.kept_at, kept.hops, kept.snr_quarter_db),
+        (at, Some(1), Some(12))
+    );
+    assert_eq!(bea.store.messages().len(), 2);
+    // Once kept, its id refuses it again.
+    bea.inbox = RadioInbox::default();
     assert_eq!(refusal(bea.receive(&later, &[id])), Refusal::Duplicate);
-    assert_eq!(bea.store.messages().len(), 1);
+}
+
+#[tokio::test]
+async fn a_received_packet_keeps_when_and_how_it_arrived() {
+    let ada = Side::new("ada");
+    let mut bea = Side::new("bea");
+    introduce(&ada, &bea);
+    let packet = ada.seal("Two repeaters away", now_s());
+    let arrival = Arrival::new(Some(2), Some(9.5));
+    let id = bea
+        .receive_as(&packet, &[], arrival, 1_795_300_000_123)
+        .unwrap();
+    let kept = bea.store.message(&id).unwrap();
+    assert_eq!(kept.text.as_deref(), Some("Two repeaters away"));
+    assert_eq!(kept.kept_at, 1_795_300_000_123);
+    assert_eq!((kept.hops, kept.snr_quarter_db), (Some(2), Some(38)));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -934,6 +934,7 @@ export const zhHans: Translation = {
   "messageActions.reactions-failed": "无法加载表情回应",
   "messageActions.reactions-refresh-failed": "无法刷新表情回应。",
   "messageActions.received": "已收到",
+  "messageActions.relays": "中继",
   "messageActions.remove-own-reactions": "移除我的所有回应",
   "messageActions.reply": "回复",
   "messageActions.retry": "重新发送",

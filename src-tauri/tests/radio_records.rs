@@ -15,8 +15,9 @@ use cgka_traits::GroupId;
 use marmot_app::{DirectConversationOptions, MemberResolutionPolicy};
 use peoples_chat_fake_radio::{Config, FakeRadio, put_in_range};
 use peoples_chat_lib::radio::{
-    MdkChatState, Mesh, MeshCoreRadio, Radio, RadioEvent, RadioInbox, RadioRecords, RadioStore,
-    decode_component, encode_component, follow, format, radio_component_id, receive_text_message,
+    Arrival, MdkChatState, Mesh, MeshCoreRadio, Radio, RadioEvent, RadioInbox, RadioRecords,
+    RadioStore, decode_component, encode_component, follow, format, radio_component_id,
+    receive_text_message,
 };
 use support::{Client, LOOK_AGAIN, STAGE_DEADLINE, TestRelay, Wake, scenario, until};
 use tokio::sync::broadcast;
@@ -239,6 +240,7 @@ async fn records_travel_through_the_chat_state_and_open_the_contacts_packets() {
             Mesh::MeshCore,
             &carried,
             Some(&chat),
+            Arrival::default(),
             |_, _| false,
             now_ms(),
         )

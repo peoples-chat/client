@@ -934,6 +934,7 @@ export const ru: Translation = {
   "messageActions.reactions-failed": "Не удалось загрузить реакции",
   "messageActions.reactions-refresh-failed": "Не удалось обновить реакции.",
   "messageActions.received": "Получено",
+  "messageActions.relays": "Реле",
   "messageActions.remove-own-reactions": "Удалить все мои реакции",
   "messageActions.reply": "Ответить",
   "messageActions.retry": "Отправить снова",

@@ -8,6 +8,7 @@ pub mod launch_at_login;
 pub mod links;
 pub mod menu;
 pub mod notifications;
+pub mod owner;
 pub mod preferences;
 pub mod save;
 #[cfg(desktop)]
