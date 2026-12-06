@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! The app's life on iOS: the runtime is closed when the app goes to the background and opened again when it is active,
-//! and its files live in the App Group container. Elsewhere `launch` does nothing and the files are in the app's data
+//! The app's life on iOS: the runtime is closed when the app goes to the background, unless a radio carries the
+//! messages (then for as long as iOS gives time), and opened again when it is active, and its files live in the App
+//! Group container. Elsewhere `launch` does nothing and the files are in the app's data
 //! directory. See docs/runtime.md.
 
 #[cfg(any(target_os = "ios", test))]

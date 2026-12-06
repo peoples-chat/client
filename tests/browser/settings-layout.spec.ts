@@ -71,7 +71,9 @@ test("a settings page has a hairline under its header, the profile none (m-notif
   const icons = page.getByTestId("notifications").locator(".ui-row .ui-row-icon");
   // And the radio switch (#1046), since an Android phone pairs a radio over Bluetooth (#1043).
   await expect(page.getByTestId("radio-in-range")).toBeVisible();
-  await expect(icons).toHaveCount(5);
+  // And "Notify me about calls" (#1066), in a build that can make calls.
+  await expect(page.getByTestId("call-notifications")).toBeVisible();
+  await expect(icons).toHaveCount(6);
   await expect(page.getByText("Local notifications", { exact: true })).toBeVisible();
   await shot(page, "settings-notifications", testInfo);
 

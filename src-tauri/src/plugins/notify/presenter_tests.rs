@@ -833,3 +833,97 @@ fn a_radio_text_follows_the_preview_mode_and_the_chat_on_screen() {
         None
     );
 }
+
+/// Alice's missed voice call in the direct chat "dm" (design audit P3).
+fn missed_call() -> crate::calls::missed::MissedCall {
+    crate::calls::missed::MissedCall {
+        call_id: "c1".into(),
+        group_id_hex: "dm".into(),
+        peer_account_id_hex: crate::notify::fixtures::ALICE.into(),
+        video: false,
+        invited_at_ms: 1_700_000_000_000,
+    }
+}
+
+fn receiver() -> crate::notify::radio::Receiver {
+    crate::notify::radio::Receiver {
+        account_ref: "me".into(),
+        account_id_hex: crate::notify::fixtures::ME.into(),
+    }
+}
+
+#[test]
+fn a_missed_call_is_shown_at_once_in_its_channel_and_a_tap_opens_its_chat() {
+    let mut presenter = Presenter::default();
+    let shown = presenter
+        .present_missed_call(
+            &receiver(),
+            &missed_call(),
+            Some("Alice"),
+            &shown(),
+            &Reads::default(),
+            0,
+        )
+        .expect("shown");
+    assert_eq!(shown.title, "Missed call from Alice");
+    assert_eq!(shown.body, "Voice call");
+    assert_eq!(shown.delay_ms, 0);
+    assert_eq!(shown.channel_id, "missed_calls_v1");
+    assert_eq!(shown.channel_name, "Missed calls");
+    assert!(!shown.is_message, "no reply or mark as read");
+    assert_eq!(shown.route.group_id_hex, "dm");
+    assert_eq!(shown.route.message_id_hex, None);
+    assert_eq!(shown.public_title, "peoples.chat");
+    let generic = presenter
+        .present_missed_call(
+            &receiver(),
+            &missed_call(),
+            Some("Alice"),
+            &preferences(NotificationPreviewMode::Generic),
+            &Reads::default(),
+            0,
+        )
+        .expect("shown");
+    assert_eq!(
+        (generic.title.as_str(), generic.body.as_str()),
+        ("peoples.chat", "Missed call")
+    );
+}
+
+#[test]
+fn a_missed_call_waits_on_notify_me_about_calls_an_archived_chat_and_a_mute() {
+    let present = |preferences: &PreferencesSnapshot, reads: &Reads| {
+        Presenter::default().present_missed_call(
+            &receiver(),
+            &missed_call(),
+            None,
+            preferences,
+            reads,
+            0,
+        )
+    };
+    let calls_off = PreferencesSnapshot(Some(StoredPreferences {
+        calls_off: [crate::notify::fixtures::ME.to_owned()].into(),
+        ..StoredPreferences::default()
+    }));
+    assert!(present(&calls_off, &Reads::default()).is_none());
+    let archived = Reads {
+        chats: Some(vec![("dm".to_owned(), true)]),
+        ..Reads::default()
+    };
+    assert!(present(&shown(), &archived).is_none());
+    let muted = Reads {
+        mute: Some(MdkMute {
+            muted: true,
+            muted_until_ms: None,
+        }),
+        ..Reads::default()
+    };
+    assert!(present(&shown(), &muted).is_none());
+    // The switch for messages is not the one for calls.
+    let messages_off = Reads {
+        enabled: Some(false),
+        ..Reads::default()
+    };
+    assert!(present(&shown(), &messages_off).is_some());
+}

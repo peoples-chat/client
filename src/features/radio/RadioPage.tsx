@@ -2,7 +2,8 @@
 // Adapted from the earlier peoples.chat client (origin/main): src/screens/RadioSettings.tsx. Brian allowed taking the radio
 // code from main (2026-12-03). White Noise has no radio. Layout: m-radio and d-radio.
 // The Radio settings: the paired radio with its connection and preset, the warning for another preset, pairing another
-// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately. On Windows and Linux
+// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately, with the hops of the
+// route to it (#1070). On Windows and Linux
 // they say that radios pair over USB there (#1045).
 import { useCallback, useState } from "react";
 import { useApp, useNavigation } from "../../app/context";
@@ -17,7 +18,7 @@ import { personLines, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
 import { radioPrivacyPageId } from "./RadioPrivacy";
-import { connectionKey, meshRows, pairsByUsbOnly, presetText } from "./rules";
+import { connectionKey, heardText, meshRows, pairsByUsbOnly, presetText } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
 
@@ -218,14 +219,14 @@ function Heard({ contacts }: { contacts: RadioContactsView }) {
       {contacts.heard.length === 0 ? (
         <p className="settings-hint">{t("radio.heard-none")}</p>
       ) : (
-        contacts.heard.map(({ accountIdHex, atMs }) => {
+        contacts.heard.map(({ accountIdHex, atMs, hops }) => {
           const name = personLines(nameOf(accountIdHex), npubOf(accountIdHex)).title;
           return (
             <ListRow
               key={accountIdHex}
               avatar={<Avatar name={name} publicKey={accountIdHex} />}
               label={name}
-              subtitle={relativeText(new Date(Number(atMs)), now, locale)}
+              subtitle={heardText(relativeText(new Date(Number(atMs)), now, locale), hops, t)}
               trailing={
                 <span className="radio-heard-mark">
                   <Icon name="radio" size={16} label={t("radio.reachable")} />

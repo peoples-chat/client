@@ -185,6 +185,8 @@ async fn open_path(
         super::notice::text_received(&receiver, received, sender_name);
     }));
     path.relays_changed(&links(&liveness.snapshot), Instant::now());
+    // While the radio carries the messages, an iPhone keeps the runtime and this path open in the background (#1069).
+    path.on_carrying(super::background::carriers().hook());
     let liveness = Arc::new(liveness);
     scope.own(tokio::spawn(follow(
         Arc::downgrade(&records),

@@ -353,3 +353,53 @@ async fn a_bad_group_id_or_closed_scope_is_refused_and_no_folder_is_unavailable(
         serde_json::json!({ "code": "preferencesUnavailable" })
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn notify_me_about_calls_is_on_until_turned_off_and_holds_back_a_missed_call() {
+    let kit = Kit::new().await;
+    let read = || call_notifications(kit.scope(), kit.app.state(), kit.app.state());
+    assert!(read().await.expect("read"), "on by default");
+    let missed = crate::calls::missed::MissedCall {
+        call_id: "c1".into(),
+        group_id_hex: kit.group.clone(),
+        peer_account_id_hex: crate::notify::fixtures::ALICE.into(),
+        video: true,
+        invited_at_ms: now_ms(),
+    };
+    let receiver = crate::notify::radio::Receiver {
+        account_ref: kit.scope.account().account_ref.clone(),
+        account_id_hex: kit.scope.account().account_id_hex.clone(),
+    };
+    // What the running app's notifications show for it: the same reads as `plugins::notify::missed_call`.
+    let present = || {
+        let lease = kit.owner.lease().expect("lease");
+        let open = crate::runtime::OpenRuntime::clone(&lease);
+        let preferences = notify::state::store(&kit.owner).expect("store").snapshot();
+        let notifications = kit.app.state::<LocalNotifications>();
+        tokio::task::block_in_place(|| {
+            let reads = crate::wake::StorageReads::new(&open);
+            notifications
+                .presenter()
+                .present_missed_call(
+                    &receiver,
+                    &missed,
+                    Some("Alice"),
+                    &preferences,
+                    &reads,
+                    now_ms(),
+                )
+                .map(|shown| shown.body)
+        })
+    };
+    // A device that never chose shows generic previews.
+    assert_eq!(present().as_deref(), Some("Missed call"));
+
+    let off = set_call_notifications(kit.scope(), false, kit.app.state(), kit.app.state());
+    assert!(!off.await.expect("write"));
+    assert!(!read().await.expect("read"));
+    assert_eq!(present(), None, "no missed-call notification");
+
+    let on = set_call_notifications(kit.scope(), true, kit.app.state(), kit.app.state());
+    assert!(on.await.expect("write"));
+    assert!(present().is_some());
+}

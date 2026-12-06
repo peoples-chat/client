@@ -22,6 +22,7 @@
 //! direct chat's state, which [`RadioRecords`] writes and reads.
 
 pub mod airtime;
+pub(crate) mod background;
 pub mod ble;
 #[cfg(test)]
 mod ble_tests;
@@ -58,8 +59,8 @@ pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_he
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio, OwnedLink};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 pub use self::path::{
-    CONFIRM_MARGIN, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS, HeardContact,
-    InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS, RADIO_RETRIES, REACH_REFRESH,
+    CONFIRM_MARGIN, Carrying, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS,
+    HeardContact, InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS, RADIO_RETRIES, REACH_REFRESH,
     RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate, RelaysBack, SendPath, StatusRadio,
     TextReceived, came_within_range, follow_relays,
 };
@@ -170,8 +171,9 @@ pub struct RadioContact {
     pub kind: ContactKind,
     /// When the contact last announced itself, by its own clock, in seconds since the Unix epoch.
     pub last_heard: Option<u64>,
-    /// The radio knows a route to it. Without one, messages flood the mesh.
-    pub has_path: bool,
+    /// The route the radio knows to it: how many repeaters a message passes on the way, 0 for a contact in direct
+    /// range. None without a route: messages flood the mesh.
+    pub hops: Option<u8>,
 }
 
 /// A text message that the radio has sent.
@@ -202,6 +204,8 @@ pub enum RadioEvent {
     Delivered { ack: String },
     /// The radio heard a contact announce itself.
     ContactHeard { public_key: String },
+    /// The radio learned a new route to a contact it holds, or lost one: [`Radio::hops`] tells the new one.
+    RouteChanged { public_key: String },
     /// The link to the radio ended.
     Disconnected,
 }
@@ -238,6 +242,10 @@ pub trait Radio: Send + Sync {
 
     /// The contacts the radio holds.
     async fn contacts(&self) -> Result<Vec<RadioContact>, RadioError>;
+
+    /// The [`RadioContact::hops`] of the contact with the public key `public_key` (hex), as the radio last told it,
+    /// without asking it again. None also for a contact the radio doesn't hold.
+    fn hops(&self, public_key: &str) -> Option<u8>;
 
     /// Puts the person's radio with the public key `public_key` (hex) into the radio's contacts
     /// under `name` ([`contact_name`] of it), so that the radio can send to it and read what it

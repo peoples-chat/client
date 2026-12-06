@@ -786,6 +786,13 @@ export const commands = {
 	notificationPreferences: (options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("notification_preferences", undefined, options)),
 	setNotificationPreviewMode: (mode: NotificationPreviewMode, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_notification_preview_mode", { mode }, options)),
 	setMentionsBreakThroughMute: (enabled: boolean, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_mentions_break_through_mute", { enabled }, options)),
+	/**
+	 *  "Notify me about calls" of the scope's account (board 1.8.8): whether the system rings its calls and tells of the
+	 *  missed ones. On until turned off. White Noise has no calls.
+	 */
+	callNotifications: (scopeId: U64Text, options?: InvokeOptions) => typedError<boolean, NotifyError>(__TAURI_INVOKE("call_notifications", { scopeId }, options)),
+	/**  Turns "Notify me about calls" on or off for the scope's account. Answers what is now stored. The app still rings. */
+	setCallNotifications: (scopeId: U64Text, enabled: boolean, options?: InvokeOptions) => typedError<boolean, NotifyError>(__TAURI_INVOKE("set_call_notifications", { scopeId, enabled }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -1001,7 +1008,7 @@ export const commands = {
 	 *  What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
 	 *  on the expected preset, and whose radio the paired radio heard in the last day.
 	 */
-	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
+	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView_Serialize, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
 	/**
 	 *  How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
 	 *  the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
@@ -4661,9 +4668,26 @@ export type GroupsWithPerson_Serialize = {
 	directChatGroupIdHex: string | null,
 };
 
-export type HeardView = {
+export type HeardView = HeardView_Serialize | HeardView_Deserialize;
+
+export type HeardView_Deserialize = {
 	accountIdHex: string,
 	atMs: EpochMs,
+	/**
+	 *  The hops of the route the paired radio knows to their radio: 0 in direct range ("direct"), more through
+	 *  repeaters ("2 hops"). Null without a route, or while the paired radio isn't connected.
+	 */
+	hops?: number | null,
+};
+
+export type HeardView_Serialize = {
+	accountIdHex: string,
+	atMs: EpochMs,
+	/**
+	 *  The hops of the route the paired radio knows to their radio: 0 in direct range ("direct"), more through
+	 *  repeaters ("2 hops"). Null without a route, or while the paired radio isn't connected.
+	 */
+	hops: number | null,
 };
 
 /**  Where an imported message came from. A backup has no device. */
@@ -5819,7 +5843,15 @@ export type NotificationText =
 /**  "{count} new messages": what came into one chat while the app was open. */
 { key: "newMessages"; count: number } | 
 /**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
-{ key: "byRadio"; text: NotificationText };
+{ key: "byRadio"; text: NotificationText } | 
+/**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
+{ key: "missedCallFrom"; name: NotificationName } | 
+/**  "Missed call": the generic preview mode does not say from whom. */
+{ key: "missedCall" } | 
+/**  "Voice call". */
+{ key: "voiceCall" } | 
+/**  "Video call". */
+{ key: "videoCall" };
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;
@@ -6446,7 +6478,10 @@ export type RadioContactInRange_Serialize = {
 };
 
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
-export type RadioContactsView = {
+export type RadioContactsView = RadioContactsView_Serialize | RadioContactsView_Deserialize;
+
+/**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
+export type RadioContactsView_Deserialize = {
 	/**  The people the account has a direct chat with: what the counts are of. */
 	directContacts: number,
 	/**  How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one. */
@@ -6456,7 +6491,21 @@ export type RadioContactsView = {
 	/**  How many have a MeshCore radio on [`EXPECTED_PRESET`]. */
 	onExpectedPreset: number,
 	/**  The contacts whose radio the paired radio heard in the last day, newest first. */
-	heard: HeardView[],
+	heard: HeardView_Deserialize[],
+};
+
+/**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
+export type RadioContactsView_Serialize = {
+	/**  The people the account has a direct chat with: what the counts are of. */
+	directContacts: number,
+	/**  How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one. */
+	byMesh: MeshContactsView[],
+	/**  How many have a radio on more than one mesh. */
+	onSeveralMeshes: number,
+	/**  How many have a MeshCore radio on [`EXPECTED_PRESET`]. */
+	onExpectedPreset: number,
+	/**  The contacts whose radio the paired radio heard in the last day, newest first. */
+	heard: HeardView_Serialize[],
 };
 
 /**  Why a chat can't be reached by radio. */

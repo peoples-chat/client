@@ -167,6 +167,10 @@ impl Radio for LabRadio {
         self.radio.contacts().await
     }
 
+    fn hops(&self, public_key: &str) -> Option<u8> {
+        self.radio.hops(public_key)
+    }
+
     async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
         self.radio.set_contact(public_key, name).await
     }

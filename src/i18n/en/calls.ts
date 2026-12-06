@@ -29,6 +29,11 @@ export const calls = {
   declined: "Call declined",
   failed: "Call failed",
 
+  // Notifications (board 1.8.8, design audit P3)
+  "notify-setting": "Notify me about calls",
+  "notify-failed": "Couldn’t change this. Try again.",
+  "incoming-call": "Incoming call",
+
   // The call log (boards 1.7.1 and 2.1.6)
   "log-filters": "Show calls",
   "log-all": "All",

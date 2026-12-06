@@ -110,6 +110,14 @@ pub enum NotificationText {
     NewMessages { count: u32 },
     /// "{text} · by radio": the title of a message that came over the radio, without the internet (#1047).
     ByRadio { text: Box<NotificationText> },
+    /// "Missed call from {name}" (design audit P3; White Noise has no calls).
+    MissedCallFrom { name: NotificationName },
+    /// "Missed call": the generic preview mode does not say from whom.
+    MissedCall,
+    /// "Voice call".
+    VoiceCall,
+    /// "Video call".
+    VideoCall,
 }
 
 /// The app's name, as `src/i18n/en/app.ts` has it.
@@ -177,6 +185,10 @@ impl NotificationText {
             Self::MoreMessages { count } => messages(*count, "more"),
             Self::NewMessages { count } => messages(*count, "new"),
             Self::ByRadio { text } => format!("{} · by radio", text.english()),
+            Self::MissedCallFrom { name: person } => format!("Missed call from {}", name(person)),
+            Self::MissedCall => "Missed call".to_owned(),
+            Self::VoiceCall => "Voice call".to_owned(),
+            Self::VideoCall => "Video call".to_owned(),
         }
     }
 }

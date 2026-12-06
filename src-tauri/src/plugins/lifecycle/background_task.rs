@@ -50,6 +50,16 @@ impl<B: BackgroundTasks> Clone for BackgroundTask<B> {
 
 impl<B: BackgroundTasks> BackgroundTask<B> {
     pub(super) fn begin(system: Arc<B>, name: &'static str) -> Self {
+        Self::begin_then(system, name, || {})
+    }
+
+    /// As [`begin`](Self::begin), and when iOS says the time is over, `expired` runs on the main thread before the task
+    /// ends: what it begins holds the app before this lets go.
+    pub(super) fn begin_then(
+        system: Arc<B>,
+        name: &'static str,
+        expired: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let task = Self {
             inner: Arc::new(Inner {
                 system: system.clone(),
@@ -57,7 +67,15 @@ impl<B: BackgroundTasks> BackgroundTask<B> {
             }),
         };
         let expiring = task.clone();
-        let id = system.begin(name, Box::new(move || expiring.end_if_needed()));
+        let id = system.begin(
+            name,
+            Box::new(move || {
+                if expiring.is_active() {
+                    expired();
+                }
+                expiring.end_if_needed();
+            }),
+        );
         let late = {
             let mut hold = task.inner.hold();
             match (*hold, id) {
@@ -78,7 +96,7 @@ impl<B: BackgroundTasks> BackgroundTask<B> {
         task
     }
 
-    #[cfg(test)]
+    /// Begun with an id, and not ended yet.
     pub(super) fn is_active(&self) -> bool {
         matches!(*self.inner.hold(), Hold::Held(_))
     }

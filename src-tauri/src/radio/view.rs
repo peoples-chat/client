@@ -176,6 +176,9 @@ redact!(MeshContactsView);
 pub struct HeardView {
     pub account_id_hex: String,
     pub at_ms: EpochMs,
+    /// The hops of the route the paired radio knows to their radio: 0 in direct range ("direct"), more through
+    /// repeaters ("2 hops"). Null without a route, or while the paired radio isn't connected.
+    pub hops: Option<u8>,
 }
 redact!(HeardView);
 
@@ -225,6 +228,7 @@ impl RadioContactsView {
                 .map(|heard| HeardView {
                     account_id_hex: heard.contact.clone(),
                     at_ms: epoch(heard.at_ms),
+                    hops: heard.hops,
                 })
                 .collect(),
         }
@@ -567,10 +571,18 @@ mod tests {
                 contacts: vec!["b".to_owned(), "c".to_owned()],
             },
         ];
-        let heard = [HeardContact {
-            contact: "b".to_owned(),
-            at_ms: 1_795_300_000_000,
-        }];
+        let heard = [
+            HeardContact {
+                contact: "b".to_owned(),
+                at_ms: 1_795_300_000_000,
+                hops: Some(2),
+            },
+            HeardContact {
+                contact: "a".to_owned(),
+                at_ms: 1_795_200_000_000,
+                hops: None,
+            },
+        ];
         let some = RadioContactsView::new(
             4,
             &by_mesh,
@@ -584,7 +596,10 @@ mod tests {
                 "byMesh": [{"mesh": "meshcore", "contacts": 2}, {"mesh": "meshtastic", "contacts": 2}],
                 "onSeveralMeshes": 1,
                 "onExpectedPreset": 1,
-                "heard": [{"accountIdHex": "b", "atMs": 1_795_300_000_000_i64}],
+                "heard": [
+                    {"accountIdHex": "b", "atMs": 1_795_300_000_000_i64, "hops": 2},
+                    {"accountIdHex": "a", "atMs": 1_795_200_000_000_i64, "hops": null},
+                ],
             })
         );
     }

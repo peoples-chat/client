@@ -23,6 +23,11 @@ export const notificationText = {
   "new-messages": { one: "{count} new message", other: "{count} new messages" },
   // Not White Noise's, which has no radio: the title of a message that came over the radio (#1047).
   "by-radio": "{text} · by radio",
+  // Not White Noise's, which has no calls: a missed call (design audit P3).
+  "missed-call-from": "Missed call from {name}",
+  "missed-call": "Missed call",
+  "voice-call": "Voice call",
+  "video-call": "Video call",
   someone: "Someone",
   sticker: "Sticker",
   gif: "GIF via GIPHY",

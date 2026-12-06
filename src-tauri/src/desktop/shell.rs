@@ -36,8 +36,9 @@ use super::{
 };
 use crate::{
     accounts::Accounts,
+    calls::missed::MissedCall,
     media::read::serve,
-    notify::{NotificationRoute, state as notify_state},
+    notify::{NotificationRoute, radio::Receiver, state as notify_state},
     runtime::AppRuntime,
     scope::SessionState,
     subscriptions::{Received, SubscriptionSource},
@@ -468,9 +469,71 @@ async fn consider(app: &AppHandle, update: NotificationUpdate, by_radio: bool) {
     } else {
         lock(&desktop.deliveries).admit(&update, &reads, &preferences, app_active, now_ms())
     };
-    let Some(scheduled) = scheduled else {
+    if let Some(scheduled) = scheduled {
+        schedule(app, scheduled);
+    }
+}
+
+/// A missed call (design audit P3): the account's "Notify me about calls", the chat's state and mode, and the preview
+/// mode are read as for a message, and the page words it.
+pub(crate) async fn missed_call(
+    app: AppHandle,
+    receiver: Receiver,
+    missed: MissedCall,
+    sender_name: Option<String>,
+) {
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    let (Ok(lease), Ok(store)) = (runtime.lease(), notify_state::store(&runtime)) else {
         return;
     };
+    let read = tauri::async_runtime::spawn_blocking(move || {
+        let open = &lease.runtime;
+        let chat = open
+            .chat_list(&receiver.account_ref, true)
+            .ok()
+            .and_then(|rows| {
+                rows.into_iter()
+                    .find(|row| row.group_id_hex.eq_ignore_ascii_case(&missed.group_id_hex))
+            })
+            .map(|row| ChatState {
+                archived: row.archived,
+                pending_confirmation: row.pending_confirmation,
+            });
+        let notify_mode = notify_state::read_state(
+            &store,
+            open,
+            &receiver.account_ref,
+            &receiver.account_id_hex,
+            &missed.group_id_hex,
+        )
+        .ok()
+        .map(|state| state.mode);
+        let verdict = chat_verdict(marmot_app::NotificationTrigger::NewMessage, chat);
+        (receiver, missed, verdict, notify_mode, store.snapshot())
+    })
+    .await;
+    let Ok((receiver, missed, verdict, notify_mode, preferences)) = read else {
+        return;
+    };
+    let desktop = app.state::<Desktop>();
+    let app_active = desktop.app_active.load(Ordering::SeqCst);
+    let scheduled = lock(&desktop.deliveries).admit_missed_call(
+        &receiver,
+        &missed,
+        sender_name.as_deref(),
+        preferences.call_notifications(&receiver.account_id_hex),
+        verdict,
+        notify_mode,
+        &preferences,
+        app_active,
+    );
+    if let Some(scheduled) = scheduled {
+        schedule(&app, scheduled);
+    }
+}
+
+/// Gives the page the notification when its batch window ends, unless a newer one of its chat came meanwhile.
+fn schedule(app: &AppHandle, scheduled: super::notifications::Scheduled) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(scheduled.delay_ms)).await;

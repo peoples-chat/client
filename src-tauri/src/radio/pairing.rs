@@ -110,6 +110,9 @@ pub struct HeardContact {
     pub contact: String,
     /// When, in milliseconds since the Unix epoch.
     pub at_ms: u64,
+    /// The hops of the route the paired radio knows to the radio heard ([`crate::radio::RadioContact::hops`]): 0 for
+    /// one in direct range. None without a route, or while the paired radio isn't connected.
+    pub hops: Option<u8>,
 }
 
 /// What pairing needs on the path.
@@ -286,20 +289,30 @@ impl RadioPath {
         }
     }
 
-    /// The contacts whose radio the paired radio heard in the last [`HEARD_RECENTLY_MS`] before `now_ms`, newest first.
+    /// The contacts whose radio the paired radio heard in the last [`HEARD_RECENTLY_MS`] before `now_ms`, newest first,
+    /// each with the hops of the route to the radio of theirs heard last.
     pub fn heard_recently(&self, now_ms: u64) -> Vec<HeardContact> {
+        let radio = self
+            .link()
+            .as_ref()
+            .filter(|link| link.connected)
+            .map(|link| Arc::clone(&link.radio));
         let store = self.store();
         let mut heard: Vec<HeardContact> = store
             .contacts_with_records()
             .into_iter()
             .filter_map(|contact| {
-                let at_ms = store
-                    .contact_radios(&contact)
+                let radios = store.contact_radios(&contact);
+                let (at_ms, key) = radios
                     .iter()
-                    .filter_map(|radio| store.last_heard(radio.key()))
+                    .filter_map(|radio| Some((store.last_heard(radio.key())?, radio.key())))
                     .max()?;
-                (at_ms.saturating_add(HEARD_RECENTLY_MS) > now_ms)
-                    .then_some(HeardContact { contact, at_ms })
+                let hops = radio.as_ref().and_then(|radio| radio.hops(key));
+                (at_ms.saturating_add(HEARD_RECENTLY_MS) > now_ms).then_some(HeardContact {
+                    contact,
+                    at_ms,
+                    hops,
+                })
             })
             .collect();
         heard.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then(a.contact.cmp(&b.contact)));
@@ -455,7 +468,7 @@ impl RadioPath {
     }
 
     /// Whether the radio in use is the paired one, with its link open.
-    fn paired_radio_connected(&self) -> bool {
+    pub(super) fn paired_radio_connected(&self) -> bool {
         let Some(paired) = self.store().pairing() else {
             return false;
         };

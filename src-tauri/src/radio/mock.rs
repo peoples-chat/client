@@ -46,6 +46,9 @@ struct MeshState {
     radios: BTreeMap<String, Node>,
     /// Radios whose messages are lost, both ways.
     out_of_range: BTreeSet<String>,
+    /// The hops of the routes radios know, by the radio that knows it and the contact it leads to. Other routes are
+    /// unknown.
+    routes: BTreeMap<(String, String), u8>,
     next_ack: u32,
 }
 
@@ -119,6 +122,24 @@ impl MockMesh {
         }
     }
 
+    /// Gives the radio `holder` a route of `hops` to the radio `contact`, or takes it away with None, as when the radio
+    /// learns a route or loses one: `holder` reports [`RadioEvent::RouteChanged`].
+    pub fn set_route(&self, holder: &str, contact: &str, hops: Option<u8>) {
+        let mut state = self.state();
+        let key = (holder.to_owned(), contact.to_owned());
+        match hops {
+            Some(hops) => state.routes.insert(key, hops),
+            None => state.routes.remove(&key),
+        };
+        if let Some(node) = state.radios.get(holder)
+            && node.connected
+        {
+            let _ = node.events.send(RadioEvent::RouteChanged {
+                public_key: contact.to_owned(),
+            });
+        }
+    }
+
     /// Opens the link to the radio with `public_key`, or drops it, as when its port is opened or
     /// its cable pulled.
     fn set_connected(&self, public_key: &str, connected: bool) {
@@ -163,6 +184,13 @@ impl MockRadio {
                 });
             }
         }
+    }
+
+    fn hops_in(&self, state: &MeshState, contact: &str) -> Option<u8> {
+        state
+            .routes
+            .get(&(self.public_key.clone(), contact.to_owned()))
+            .copied()
     }
 
     fn connected(&self, state: &MeshState) -> Result<(), RadioError> {
@@ -212,9 +240,13 @@ impl Radio for MockRadio {
                 name: node.name.clone(),
                 kind: ContactKind::Chat,
                 last_heard: None,
-                has_path: false,
+                hops: self.hops_in(&state, key),
             })
             .collect())
+    }
+
+    fn hops(&self, public_key: &str) -> Option<u8> {
+        self.hops_in(&self.mesh.state(), &public_key.to_ascii_lowercase())
     }
 
     /// A mock radio holds every other radio on its mesh already, so there is nothing to add or

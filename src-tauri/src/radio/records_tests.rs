@@ -80,6 +80,10 @@ impl Radio for ListRadio {
         Ok(self.contacts.lock().unwrap().clone())
     }
 
+    fn hops(&self, _public_key: &str) -> Option<u8> {
+        None
+    }
+
     async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
         let mut contacts = self.contacts.lock().unwrap();
         if let Some(held) = contacts
@@ -97,7 +101,7 @@ impl Radio for ListRadio {
             name: name.to_owned(),
             kind: ContactKind::Chat,
             last_heard: None,
-            has_path: false,
+            hops: None,
         });
         Ok(())
     }

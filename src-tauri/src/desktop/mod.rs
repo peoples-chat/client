@@ -183,7 +183,7 @@ pub(crate) fn reopen(app: &AppHandle) {
 #[cfg(desktop)]
 pub(crate) use shell::{
     apply_labels, apply_menu_state, apply_preferences, choose_attachments, choose_file,
-    choose_folder, downloads, launch_at_login_service, radio_text, save_attachment,
+    choose_folder, downloads, launch_at_login_service, missed_call, radio_text, save_attachment,
     show_notification,
 };
 

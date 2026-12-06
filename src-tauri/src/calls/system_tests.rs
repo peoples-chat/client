@@ -104,6 +104,47 @@ fn an_incoming_call_rings_on_the_system_screen_once_and_is_answered_there_when_t
 }
 
 #[test]
+fn with_notify_me_about_calls_off_a_call_rings_in_the_app_only_and_one_taken_there_goes_in_as_placed()
+ {
+    let mut system = SystemCalls::default();
+    system.set_quiet(true);
+    assert_eq!(reports(&mut system, vec![ringing("c")]), vec![]);
+    assert!(!system.holds("c"));
+    // Missed: the system never heard of it.
+    assert_eq!(
+        reports(
+            &mut system,
+            vec![ended("c", CallDirection::Incoming, reason::TIMEOUT)]
+        ),
+        vec![]
+    );
+    // Taken in the app: the system holds it from then on, for its sound, without ringing.
+    assert_eq!(reports(&mut system, vec![ringing("d")]), vec![]);
+    let taken = connecting("d", CallDirection::Incoming, MediaState::Waiting);
+    assert_eq!(
+        reports(&mut system, vec![taken]),
+        vec![
+            Report::Outgoing {
+                call_id: "d".into(),
+                callee: PEER.into(),
+                video: false
+            },
+            Report::Connecting {
+                call_id: "d".into()
+            }
+        ]
+    );
+    // Turned on again: the next call rings on the system's screen.
+    system.set_quiet(false);
+    let taken = connecting("d", CallDirection::Incoming, MediaState::Waiting);
+    assert!(
+        reports(&mut system, vec![taken, ringing("e")])
+            .iter()
+            .any(|report| matches!(report, Report::Incoming { call_id, .. } if call_id == "e"))
+    );
+}
+
+#[test]
 fn an_outgoing_call_is_placed_then_connecting_then_connected() {
     let mut system = SystemCalls::default();
     assert_eq!(

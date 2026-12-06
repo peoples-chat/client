@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     calls::{
-        self, CallService,
+        self, CallService, CallState,
         system::{Action, SystemCalls, named},
     },
     events::CallAudioChanged,
@@ -29,6 +29,7 @@ struct Followed {
 
 /// The system's side of the calls of every account that has started them.
 pub(crate) struct SystemCallBridge {
+    app: AppHandle,
     reports: mpsc::UnboundedSender<Report>,
     followed: Mutex<Vec<Followed>>,
 }
@@ -38,6 +39,13 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl SystemCallBridge {
+    /// The account's "Notify me about calls". A file that cannot be read says yes, as the notifications read it.
+    fn calls_on(&self, account_id_hex: &str) -> bool {
+        crate::notify::state::store(self.app.state::<AppRuntime>().inner()).map_or(true, |store| {
+            store.snapshot().call_notifications(account_id_hex)
+        })
+    }
+
     /// The account whose calls the system holds `call_id` of.
     fn holder(&self, call_id: &str) -> Option<(Arc<CallService>, Arc<Mutex<SystemCalls>>)> {
         lock(&self.followed).iter().find_map(|followed| {
@@ -102,6 +110,15 @@ impl SystemCallBridge {
                 };
                 let list = calls.borrow_and_update().clone();
                 let off = muted.borrow_and_update().clone();
+                // "Notify me about calls" (design audit P3), read as a call starts ringing: off, only the app rings.
+                if list
+                    .calls
+                    .iter()
+                    .any(|call| call.state == CallState::Ringing)
+                {
+                    let quiet = !bridge.calls_on(&service.account().1);
+                    lock(&following).set_quiet(quiet);
+                }
                 let out = lock(&following).follow(&list, off.as_deref());
                 bridge.tell(out.reports);
                 act(&service, out.actions);
@@ -170,6 +187,7 @@ pub(crate) fn launch(app: &AppHandle) {
     }
     let (reports, mut queue) = mpsc::unbounded_channel::<Report>();
     let bridge = Arc::new(SystemCallBridge {
+        app: app.clone(),
         reports,
         followed: Mutex::new(Vec::new()),
     });

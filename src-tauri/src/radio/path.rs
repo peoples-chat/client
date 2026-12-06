@@ -153,6 +153,10 @@ pub type ContactInRange = Arc<dyn Fn(InRange) + Send + Sync>;
 /// (src/radio/notice.rs, #1047).
 pub type TextReceived = Arc<dyn Fn(&ReceivedText) + Send + Sync>;
 
+/// What the app does when the radio starts or stops carrying the messages ([`RadioPath::carries_messages`]): in the app,
+/// on an iPhone, the runtime stays open in the background while it does (src/radio/background.rs, #1069).
+pub type Carrying = Arc<dyn Fn(bool) + Send + Sync>;
+
 /// The radio path of one account. See the module's documentation.
 pub struct RadioPath {
     me: Weak<RadioPath>,
@@ -163,6 +167,8 @@ pub struct RadioPath {
     relays_back: Mutex<Option<RelaysBack>>,
     in_range: Mutex<Option<ContactInRange>>,
     text_received: Mutex<Option<TextReceived>>,
+    /// The hook for [`RadioPath::carries_messages`], and what it was last told.
+    carrying: Mutex<(Option<Carrying>, bool)>,
     inbox: Mutex<RadioInbox>,
     tuning: Mutex<Tuning>,
     /// Confirmations of no message the store holds yet. Held while keeping a sent message or a confirmation, so that each
@@ -200,6 +206,7 @@ impl RadioPath {
             relays_back: Mutex::default(),
             in_range: Mutex::default(),
             text_received: Mutex::default(),
+            carrying: Mutex::default(),
             inbox: Mutex::default(),
             tuning: Mutex::default(),
             early: Mutex::default(),
@@ -334,6 +341,44 @@ impl RadioPath {
             .replace(hook);
     }
 
+    /// Calls `hook` with [`carries_messages`](Self::carries_messages) now and whenever it changes, and with `false` when
+    /// the path ends while it carried them.
+    pub fn on_carrying(&self, hook: Carrying) {
+        let now = self.carries_messages(Instant::now());
+        let (before, was) =
+            std::mem::replace(&mut *self.carrying(), (Some(Arc::clone(&hook)), now));
+        // A hook told `true` hears the end of it.
+        if was && let Some(before) = before {
+            before(false);
+        }
+        if now {
+            hook(true);
+        }
+    }
+
+    /// Whether the radio carries the messages at `now`: the path follows MDK's runtime, the paired radio's link is up
+    /// and no relay is reachable. On an iPhone the runtime and this path then stay open in the background (#1069).
+    pub fn carries_messages(&self, now: Instant) -> bool {
+        self.following() && self.paired_radio_connected() && !self.relays().internet(now)
+    }
+
+    /// Tells the hook of [`on_carrying`](Self::on_carrying) when [`carries_messages`](Self::carries_messages) changed.
+    fn carrying_changed(&self, now: Instant) {
+        let carries = self.carries_messages(now);
+        let hook = {
+            let mut carrying = self.carrying();
+            if carrying.1 == carries {
+                return;
+            }
+            carrying.1 = carries;
+            carrying.0.clone()
+        };
+        log::info!("the radio carries the messages: {carries}");
+        if let Some(hook) = hook {
+            hook(carries);
+        }
+    }
+
     fn contact_in_range(&self, arrival: InRange) {
         let hook = self
             .in_range
@@ -385,6 +430,7 @@ impl RadioPath {
     }
 
     fn reach_changed_at(&self, now: Instant) {
+        self.carrying_changed(now);
         let chats: Vec<(String, bool)> = self
             .followed()
             .iter()
@@ -759,6 +805,15 @@ impl RadioPath {
             }
             RadioEvent::Delivered { ack } => self.confirmed(&ack),
             RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
+            // The hops in the Radio settings' "Heard recently".
+            RadioEvent::RouteChanged { public_key } => {
+                let contacts = self
+                    .store()
+                    .contact_with_radio(&public_key.to_ascii_lowercase());
+                if contacts.is_some() {
+                    self.tell(RadioUpdate::Radio);
+                }
+            }
             RadioEvent::Disconnected => {
                 let radio = self.link().as_mut().map(|link| {
                     link.connected = false;
@@ -853,6 +908,10 @@ impl RadioPath {
     }
 
     fn tell(&self, update: RadioUpdate) {
+        // The radio was paired, forgotten, or its link changed.
+        if update == RadioUpdate::Radio {
+            self.carrying_changed(Instant::now());
+        }
         // Nobody may be listening.
         let _ = self.updates.send(update);
     }
@@ -880,10 +939,23 @@ impl RadioPath {
     fn followed(&self) -> MutexGuard<'_, HashMap<String, (bool, ChatReach)>> {
         self.followed.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn carrying(&self) -> MutexGuard<'_, (Option<Carrying>, bool)> {
+        self.carrying.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Drop for RadioPath {
     fn drop(&mut self) {
+        // Nothing carries the messages any more.
+        let carrying = std::mem::take(
+            self.carrying
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        if let (Some(hook), true) = carrying {
+            hook(false);
+        }
         // The watcher holds only a weak reference; this ends it at once.
         drop(self.link.get_mut().ok().and_then(Option::take));
     }
@@ -956,6 +1028,7 @@ where
                 let Some(links) = links else {
                     log::info!("the relays' reports ended: the radio path is opened again when next asked for");
                     path.following.store(false, Ordering::SeqCst);
+                    path.carrying_changed(Instant::now());
                     return;
                 };
                 path.relays_changed(&links, Instant::now());

@@ -91,6 +91,7 @@ export const shared: Shared = {
   "radio.preset-other": ["da"],
   "radio.meshcore": ["da"],
   "radio.meshtastic": ["da"],
+  "radio.heard-hops": ["da"],
   "radio.contacts-use-meshes": ["da"],
   "radio.meta": ["da"],
   "radio.nearby-kind": ["da"],

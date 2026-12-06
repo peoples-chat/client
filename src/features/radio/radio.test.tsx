@@ -25,7 +25,7 @@ import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
 import { backendAccounts } from "../settings/account/rules";
-import { connectionKey, contactsUse, meshRows, nearbySubtitle, presetText, signalKey } from "./rules";
+import { connectionKey, contactsUse, heardText, meshRows, nearbySubtitle, presetText, signalKey } from "./rules";
 
 const account = (): AccountItem =>
   fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Emil Dahl");
@@ -131,9 +131,27 @@ describe("the Radio settings", () => {
     expect(screen.getByTestId("radio-forget")).toBeTruthy();
     const heard = await screen.findAllByTestId("radio-heard-row");
     expect(heard).toHaveLength(2);
-    expect(heard[0]?.textContent).toContain("5 minutes ago");
-    expect(heard[1]?.textContent).toContain("12 minutes ago");
+    // With the hops of the route the radio knows (#1070), as m-radio shows them.
+    expect(heard[0]?.textContent).toContain("5 minutes ago, 2 hops");
+    expect(heard[1]?.textContent).toContain("12 minutes ago, direct");
     expect(within(heard[0] as HTMLElement).getByRole("img", { name: "Reachable by radio" })).toBeTruthy();
+  });
+
+  it("follows the hops of the route to a contact heard recently, and leaves them out while the radio is away", async () => {
+    const backend = await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    const first = async () => (await screen.findAllByTestId("radio-heard-row"))[0]?.textContent ?? "";
+    expect(await first()).toContain("5 minutes ago, 2 hops");
+    const contact = fakePeople[1]?.accountIdHex ?? "";
+    backend.radio.setRoute(contact, 1);
+    await waitFor(async () => expect(await first()).toContain("5 minutes ago, 1 hop"));
+    // No route: messages flood, and the row tells only when.
+    backend.radio.setRoute(contact, null);
+    await waitFor(async () => expect(await first()).toMatch(/5 minutes ago$/));
+    backend.radio.setRoute(contact, 3);
+    await waitFor(async () => expect(await first()).toContain("5 minutes ago, 3 hops"));
+    backend.radio.unplug(FAKE_RADIO_PORT);
+    await waitFor(async () => expect(await first()).toMatch(/5 minutes ago$/));
   });
 
   it("warns about another preset", async () => {
@@ -386,6 +404,17 @@ describe("the rules", () => {
     codingRate: 8,
     expectedPreset: true,
   };
+
+  it("tell when a contact was heard with the hops of the route (#1070), in English and Danish", () => {
+    expect(heardText("5 minutes ago", 2, t)).toBe("5 minutes ago, 2 hops");
+    expect(heardText("5 minutes ago", 1, t)).toBe("5 minutes ago, 1 hop");
+    expect(heardText("12 minutes ago", 0, t)).toBe("12 minutes ago, direct");
+    expect(heardText("12 minutes ago", null, t)).toBe("12 minutes ago");
+    setLanguage("da");
+    expect(heardText("for 5 minutter siden", 2, t)).toBe("for 5 minutter siden, 2 hop");
+    expect(heardText("for 5 minutter siden", 1, t)).toBe("for 5 minutter siden, 1 hop");
+    expect(heardText("for 12 minutter siden", 0, t)).toBe("for 12 minutter siden, direkte");
+  });
 
   it("name the preset and the connection", () => {
     expect(presetText(radio, t)).toBe("EU/UK (Narrow)");

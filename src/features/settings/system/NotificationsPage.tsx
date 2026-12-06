@@ -22,6 +22,7 @@ import { notifyErrorMessage } from "../../notifications/text";
 import { pushErrorCode, pushErrorMessage } from "../../push/push";
 import { Button, Icon, ListRow, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
 import { KeepConnectedRow } from "../../background/KeepConnectedRow";
+import { CallNotificationsSetting } from "../../calls/CallNotificationsSetting";
 import { RadioInRangeSetting } from "../../radio/RadioSwitches";
 import { type PreviewMode, previewExample, previewModes } from "./rules";
 import { RetryRow } from "./Subpage";
@@ -266,6 +267,9 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
           {notifyErrorMessage(deviceError)}
         </p>
       )}
+
+      {/* m-notifications (1.8.8): "Notify me about calls", the account's choice (design audit P3). */}
+      <CallNotificationsSetting />
 
       {/* m-notifications (1.8.8): the radio's own notice, the account's choice (#1046). */}
       <RadioInRangeSetting />

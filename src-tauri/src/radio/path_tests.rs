@@ -794,6 +794,108 @@ async fn the_paired_radio_is_remembered_and_opened_again_after_a_restart() {
     assert_eq!(ports.opened().len(), opened, "nothing looks for it");
 }
 
+/// The radio carries the messages while the paired radio's link is up and no relay is reachable: an iPhone keeps the
+/// runtime open in the background for it (#1069). Told when it changes, and `false` when the path ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_radio_carries_the_messages_while_its_link_is_up_and_no_relay_is() {
+    let world = world_of(vec![(CHAT, direct(ADA, BEA))]);
+    let ada = Side::new(ADA, &world);
+    ada.path.set_reconnect_wait(Duration::from_millis(50));
+    let told: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let keep = Arc::clone(&told);
+    ada.path
+        .on_carrying(Arc::new(move |carries| keep.lock().unwrap().push(carries)));
+    let told = move || told.lock().unwrap().clone();
+    let carries = |side: &Side| side.path.carries_messages(Instant::now());
+
+    // No radio paired: the internet going changes nothing.
+    ada.relays_gone();
+    assert!(!carries(&ada));
+    ada.relays_up();
+
+    let mesh = MockMesh::new();
+    let radio = mesh.radio("Ada's radio");
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &radio);
+    ada.path.use_ports(Arc::new(ports.clone()));
+    ada.path.pair_radio(RADIO_PORT).await.unwrap();
+    // Paired, but a relay is reachable.
+    assert!(!carries(&ada));
+    assert_eq!(told(), Vec::<bool>::new());
+
+    ada.relays_gone();
+    assert!(carries(&ada));
+    assert_eq!(told(), [true]);
+    // Said once while it stays so.
+    ada.path.reach_changed();
+    assert_eq!(told(), [true]);
+
+    // A relay back.
+    ada.relays_up();
+    assert_eq!(told(), [true, false]);
+    ada.relays_gone();
+    assert_eq!(told(), [true, false, true]);
+
+    // The radio's link drops, and comes back.
+    ports.unplug(RADIO_PORT);
+    until("the link dropped", || told().len() == 4).await;
+    assert_eq!(told(), [true, false, true, false]);
+    ports.plug(RADIO_PORT, &radio);
+    until("the link back", || told().len() == 5).await;
+    assert_eq!(told(), [true, false, true, false, true]);
+
+    // Forgotten.
+    ada.path.forget_radio().await.unwrap();
+    assert!(!carries(&ada));
+    assert_eq!(told(), [true, false, true, false, true, false]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_that_ends_while_the_radio_carries_the_messages_says_so() {
+    let world = world_of(vec![(CHAT, direct(ADA, BEA))]);
+    let ada = Side::new(ADA, &world);
+    let mesh = MockMesh::new();
+    let radio = mesh.radio("Ada's radio");
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &radio);
+    ada.path.use_ports(Arc::new(ports.clone()));
+    ada.path.pair_radio(RADIO_PORT).await.unwrap();
+    ada.relays_gone();
+
+    // A hook set while it carries them hears so at once; one it replaces hears the end.
+    let carriers = crate::radio::background::Carriers::default();
+    let any = carriers.any();
+    let first: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let keep = Arc::clone(&first);
+    ada.path
+        .on_carrying(Arc::new(move |carries| keep.lock().unwrap().push(carries)));
+    ada.path.on_carrying(carriers.hook());
+    assert_eq!(*first.lock().unwrap(), [true, false]);
+    assert!(*any.borrow());
+
+    // MDK's runtime stops: the relays' reports end.
+    let follower = tokio::spawn(follow_relays(Arc::downgrade(&ada.path), || async {
+        None::<Vec<(String, bool)>>
+    }));
+    follower.await.unwrap();
+    assert!(!ada.path.following());
+    assert!(!*any.borrow());
+
+    // A path dropped while it carries them.
+    let other = Side::new(BEA, &world);
+    let radio = mesh.radio("Bea's radio");
+    let ports = MockPorts::new();
+    ports.plug(RADIO_PORT, &radio);
+    other.path.use_ports(Arc::new(ports));
+    other.path.pair_radio(RADIO_PORT).await.unwrap();
+    other.relays_gone();
+    other.path.on_carrying(carriers.hook());
+    assert!(*any.borrow());
+    let Side { path, .. } = other;
+    drop(path);
+    assert!(!*any.borrow());
+}
+
 /// What a side's path told of contacts coming within radio range.
 fn arrivals(side: &Side) -> Arc<Mutex<Vec<InRange>>> {
     let told: Arc<Mutex<Vec<InRange>>> = Arc::default();
@@ -914,6 +1016,66 @@ async fn a_contact_coming_within_range_is_not_told_with_the_switch_off() {
         radio |= update == RadioUpdate::Radio;
     }
     assert!(radio, "a `radio` update");
+}
+
+/// #1070: "Heard recently" tells the hops of the route the paired radio knows to the contact's radio, kept up to date as
+/// the radio learns routes, and none while the radio is away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contact_heard_recently_comes_with_the_hops_of_the_route() {
+    let Bench {
+        ada,
+        ada_radio,
+        bea_radio,
+        mesh,
+        ..
+    } = bench().await;
+    let hops = || {
+        ada.path
+            .heard_recently(now_ms())
+            .first()
+            .and_then(|heard| heard.hops)
+    };
+    async fn told(updates: &mut broadcast::Receiver<RadioUpdate>) {
+        let told = tokio::time::timeout(DEADLINE, async {
+            while updates.recv().await.unwrap() != RadioUpdate::Radio {}
+        })
+        .await;
+        assert!(told.is_ok(), "a `radio` update");
+    }
+    // The radio reports its events in order: each change below is told once, after the one before it.
+    let mut updates = ada.path.updates();
+    bea_radio.advertise();
+    told(&mut updates).await;
+    assert_eq!(ada.path.heard_recently(now_ms()).len(), 1);
+    // No route yet: messages flood.
+    assert_eq!(hops(), None);
+
+    // The radio learns a route of two hops: the front end is told, and reads it.
+    mesh.set_route(ada_radio.public_key(), bea_radio.public_key(), Some(2));
+    told(&mut updates).await;
+    assert_eq!(hops(), Some(2));
+    mesh.set_route(ada_radio.public_key(), bea_radio.public_key(), Some(0));
+    assert_eq!(hops(), Some(0));
+    told(&mut updates).await;
+
+    // A route to a radio that isn't a contact's tells nobody.
+    let stranger = mesh.radio("Someone else's radio");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while updates.try_recv().is_ok() {}
+    mesh.set_route(ada_radio.public_key(), stranger.public_key(), Some(1));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while let Ok(update) = updates.try_recv() {
+        assert_ne!(
+            update,
+            RadioUpdate::Radio,
+            "a `radio` update for a stranger's route"
+        );
+    }
+
+    // While the paired radio is away, the hops are unknown; when it was heard stays.
+    ada_radio.disconnect().await.unwrap();
+    until("hops gone", || hops().is_none()).await;
+    assert_eq!(ada.path.heard_recently(now_ms()).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

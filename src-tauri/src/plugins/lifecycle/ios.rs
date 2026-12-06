@@ -74,7 +74,9 @@ impl BackgroundTasks for UiKit {
 pub(super) fn launch(app: &AppHandle) {
     let owner = app.state::<AppRuntime>().inner().clone();
     let executor = tauri::async_runtime::handle().inner().clone();
-    let lifecycle = Lifecycle::new(owner, UiKit, executor);
+    // While a radio carries the messages, the runtime stays open in the background (#1069).
+    let radio = crate::radio::background::carriers().any();
+    let lifecycle = Lifecycle::new(owner, UiKit, radio, executor);
 
     // SAFETY: constants of UIKit.
     let notifications = unsafe {

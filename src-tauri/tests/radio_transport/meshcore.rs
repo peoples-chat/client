@@ -40,6 +40,8 @@ struct InMemoryRadio {
     reader: Arc<MessageReader>,
     /// Message frames waiting for the app to collect them.
     waiting: Mutex<VecDeque<Vec<u8>>>,
+    /// The route to Bea's radio: its length byte and its hashes.
+    route: Mutex<(u8, Vec<u8>)>,
 }
 
 impl InMemoryRadio {
@@ -60,6 +62,8 @@ impl InMemoryRadio {
         let radio = Arc::new(Self {
             reader,
             waiting: Mutex::new(VecDeque::new()),
+            // One hop.
+            route: Mutex::new((1, vec![0x42])),
         });
         let answering = radio.clone();
         tokio::spawn(async move {
@@ -86,7 +90,7 @@ impl InMemoryRadio {
             22 => vec![device_info()],
             4 => vec![
                 [&[2u8][..], &1u32.to_le_bytes()].concat(),
-                contact(),
+                contact(&self.route.lock().unwrap()),
                 [&[4u8][..], &1_795_300_000u32.to_le_bytes()].concat(),
             ],
             2 => {
@@ -135,12 +139,12 @@ fn device_info() -> Vec<u8> {
     frame
 }
 
-/// CONTACT: Bea's radio, a chat node with a one-hop route.
-fn contact() -> Vec<u8> {
+/// CONTACT: Bea's radio, a chat node with the route `(out_path_len, out_path)`.
+fn contact((path_len, path): &(u8, Vec<u8>)) -> Vec<u8> {
     let mut frame = vec![3];
     frame.extend_from_slice(&BEA_KEY);
-    frame.extend_from_slice(&[1, 0, 1]); // type chat, flags, out_path_len
-    frame.extend_from_slice(&padded(&[0x42], 64));
+    frame.extend_from_slice(&[1, 0, *path_len]); // type chat, flags, out_path_len
+    frame.extend_from_slice(&padded(path, 64));
     frame.extend_from_slice(&padded(b"Bea", 32));
     frame.extend_from_slice(&1_795_299_000u32.to_le_bytes()); // last advert
     frame.extend_from_slice(&0i32.to_le_bytes());
@@ -163,6 +167,34 @@ fn padded(bytes: &[u8], len: usize) -> Vec<u8> {
     let mut padded = bytes.to_vec();
     padded.resize(len, 0);
     padded
+}
+
+/// #1070: the hops of a contact's route come from its route length byte (`out_path_len`), whose top two bits hold the
+/// size of each hop's hash. A PATH_UPDATED push carries only the contact's key, so the adapter reads the route again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn meshcore_radio_tells_the_hops_of_a_contacts_route() {
+    let (fake, commands, dispatcher) = InMemoryRadio::start();
+    let bea = hex::encode(BEA_KEY);
+    // Two hops, with hashes of two bytes each.
+    *fake.route.lock().unwrap() = (0x42, vec![0xa1, 0xa2, 0xb1, 0xb2]);
+    let radio = MeshCoreRadio::over(commands, &dispatcher).await.unwrap();
+    let mut events = radio.events();
+    assert_eq!(radio.hops(&bea), Some(2));
+    assert_eq!(radio.hops(&bea.to_uppercase()), Some(2));
+    assert_eq!(radio.contacts().await.unwrap()[0].hops, Some(2));
+    assert_eq!(radio.hops(&hex::encode([0x51; 32])), None);
+
+    for (route, hops) in [((0, vec![]), Some(0)), ((0xff, vec![]), None)] {
+        *fake.route.lock().unwrap() = route;
+        fake.push([&[0x81u8][..], &BEA_KEY].concat()).await; // PATH_UPDATED
+        assert_eq!(
+            next_event(&mut events).await,
+            RadioEvent::RouteChanged {
+                public_key: bea.clone()
+            }
+        );
+        assert_eq!(radio.hops(&bea), hops);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -193,7 +225,8 @@ async fn meshcore_radio_reads_the_companion_protocol() {
     assert_eq!(contacts[0].name, "Bea");
     assert_eq!(contacts[0].kind, ContactKind::Chat);
     assert_eq!(contacts[0].last_heard, Some(1_795_299_000));
-    assert!(contacts[0].has_path);
+    assert_eq!(contacts[0].hops, Some(1));
+    assert_eq!(radio.hops(&hex::encode(BEA_KEY)), Some(1));
 
     // Sending: the radio tells which code its confirmation will carry.
     let sent = radio
@@ -427,7 +460,8 @@ async fn the_adapter_adds_renames_and_removes_contacts() {
     let held = radio.contacts().await.unwrap();
     // A person's radio, never heard, so that any advert of theirs counts as new; no route yet: the first message floods.
     assert_eq!(held[0].kind, ContactKind::Chat);
-    assert!(!held[0].has_path);
+    assert_eq!(held[0].hops, None);
+    assert_eq!(radio.hops(&bea_key), None);
     assert_eq!(held[0].last_heard, None);
     assert_eq!(ada.route(&bea.public_key()).unwrap().path_len, 0xff);
 

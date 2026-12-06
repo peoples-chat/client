@@ -127,8 +127,8 @@ iOS kills an app it suspends while it holds a file lock in the App Group contain
 
 | File | What it holds |
 | --- | --- |
-| `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing |
-| `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over |
+| `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing; while a radio carries the messages the background keeps the runtime, for as long as iOS gives time ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)) |
+| `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over; a task can do something first when the time is over |
 | `app_group.rs` | Where the files are: `peoples.chat/Marmot` in the container of the App Group the Info.plist names |
 | `ios.rs` | UIKit and Foundation. The only file that needs iOS; the others are tested on every system |
 

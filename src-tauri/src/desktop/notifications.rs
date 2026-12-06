@@ -10,13 +10,17 @@ use marmot_app::{NotificationTrigger, NotificationUpdate};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::notify::{
-    ChatNotifyMode, ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
-    NotificationPreviewMode, NotificationRoute,
-    policy::{Gate, should_present},
-    preferences::PreferencesSnapshot,
-    projection::{make_presentation, notification_identifier},
-    radio::{RadioNotified, mark_by_radio},
+use crate::{
+    calls::missed::MissedCall,
+    notify::{
+        ChatNotifyMode, ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
+        NotificationPreviewMode, NotificationRoute,
+        calls::{CallGate, missed_call_identifier, missed_call_notification},
+        policy::{Gate, should_present},
+        preferences::PreferencesSnapshot,
+        projection::{make_presentation, notification_identifier},
+        radio::{RadioNotified, Receiver, mark_by_radio},
+    },
 };
 
 /// How many notifications are remembered as shown, so that one MDK sends again is not shown twice. As White Noise for Mac.
@@ -161,11 +165,7 @@ impl Deliveries {
             is_mention: update.is_mention,
             mentions_break_through_mute: preferences.mentions_break_through_mute(),
         };
-        let focus = NotificationFocus {
-            app_active,
-            account_ref: self.visible.as_ref().map(|chat| chat.account_ref.clone()),
-            group_id_hex: self.visible.as_ref().map(|chat| chat.group_id_hex.clone()),
-        };
+        let focus = self.focus(app_active);
         if !should_present(gate, &focus, &update.account_ref, &update.group_id_hex) {
             return None;
         }
@@ -189,6 +189,61 @@ impl Deliveries {
             presentation: plan.presentation,
             generation,
         })
+    }
+
+    /// A missed call ([`missed_call_notification`]): behind the account's "Notify me about calls", the chat's state and
+    /// mode and the chat on screen, as a message is; shown at once, and once.
+    #[allow(clippy::too_many_arguments)]
+    pub fn admit_missed_call(
+        &mut self,
+        receiver: &Receiver,
+        missed: &MissedCall,
+        sender_name: Option<&str>,
+        calls_on: bool,
+        verdict: ChatVerdict,
+        notify_mode: Option<ChatNotifyMode>,
+        preferences: &PreferencesSnapshot,
+        app_active: bool,
+    ) -> Option<Scheduled> {
+        let key = missed_call_identifier(&receiver.account_ref, &missed.call_id);
+        if self.delivered.contains(&key) {
+            return None;
+        }
+        let preview_mode = match verdict {
+            ChatVerdict::RingWithoutContent => NotificationPreviewMode::Generic,
+            _ => preferences.preview_mode(),
+        };
+        let gate = CallGate {
+            calls_on,
+            archived: verdict == ChatVerdict::Silence,
+            notify_mode: notify_mode.unwrap_or(ChatNotifyMode::Nothing),
+        };
+        let presentation = missed_call_notification(
+            receiver,
+            missed,
+            sender_name,
+            gate,
+            &self.focus(app_active),
+            preview_mode,
+        )?;
+        self.remember(key);
+        self.next_generation += 1;
+        let generation = self.next_generation;
+        self.generations
+            .insert(presentation.identifier.clone(), generation);
+        Some(Scheduled {
+            presentation,
+            delay_ms: 0,
+            generation,
+        })
+    }
+
+    fn focus(&self, app_active: bool) -> NotificationFocus {
+        NotificationFocus {
+            app_active,
+            account_ref: self.visible.as_ref().map(|chat| chat.account_ref.clone()),
+            group_id_hex: self.visible.as_ref().map(|chat| chat.group_id_hex.clone()),
+        }
     }
 
     /// Whether a scheduled notification is still the newest of its chat. Then a click on it is remembered.
@@ -516,6 +571,87 @@ mod tests {
             ChatVerdict::RingWithoutContent
         );
         assert_eq!(chat_verdict(MadeAdmin, None), ChatVerdict::Ring);
+    }
+
+    fn missed() -> MissedCall {
+        MissedCall {
+            call_id: "c1".into(),
+            group_id_hex: "dm".into(),
+            peer_account_id_hex: crate::notify::fixtures::ALICE.into(),
+            video: false,
+            invited_at_ms: 5,
+        }
+    }
+
+    fn me() -> Receiver {
+        Receiver {
+            account_ref: "me".into(),
+            account_id_hex: ME.into(),
+        }
+    }
+
+    #[test]
+    fn a_missed_call_is_shown_at_once_and_once_and_a_click_opens_its_chat() {
+        let mut deliveries = Deliveries::default();
+        let prefs = preferences();
+        let admit = |deliveries: &mut Deliveries, verdict| {
+            deliveries.admit_missed_call(
+                &me(),
+                &missed(),
+                Some("Alice"),
+                true,
+                verdict,
+                Some(ChatNotifyMode::All),
+                &prefs,
+                false,
+            )
+        };
+        let shown = admit(&mut deliveries, ChatVerdict::Ring).expect("shown");
+        assert_eq!(shown.delay_ms, 0);
+        assert_eq!(shown.presentation.title.english(), "Missed call from Alice");
+        assert_eq!(admit(&mut deliveries, ChatVerdict::Ring), None, "once");
+        assert!(deliveries.due(&shown.presentation, shown.generation));
+        let route = deliveries
+            .route(&shown.presentation.identifier)
+            .expect("route");
+        assert_eq!(
+            (route.group_id_hex.as_str(), route.message_id_hex.as_deref()),
+            ("dm", None)
+        );
+    }
+
+    #[test]
+    fn a_missed_call_waits_on_the_switch_the_chat_s_state_and_mode_and_the_chat_on_screen() {
+        let prefs = preferences();
+        let try_with = |calls_on, verdict, mode, visible: Option<&str>, active| {
+            let mut deliveries = Deliveries::default();
+            deliveries.set_visible(visible.map(|group| VisibleChat {
+                account_ref: "me".into(),
+                group_id_hex: group.into(),
+            }));
+            deliveries.admit_missed_call(
+                &me(),
+                &missed(),
+                Some("Alice"),
+                calls_on,
+                verdict,
+                mode,
+                &prefs,
+                active,
+            )
+        };
+        let all = Some(ChatNotifyMode::All);
+        assert!(try_with(false, ChatVerdict::Ring, all, None, false).is_none());
+        assert!(try_with(true, ChatVerdict::Silence, all, None, false).is_none());
+        let muted = Some(ChatNotifyMode::Nothing);
+        assert!(try_with(true, ChatVerdict::Ring, muted, None, false).is_none());
+        assert!(try_with(true, ChatVerdict::Ring, None, None, false).is_none());
+        assert!(try_with(true, ChatVerdict::Ring, all, Some("dm"), true).is_none());
+        assert!(try_with(true, ChatVerdict::Ring, all, Some("dm"), false).is_some());
+        let unreadable = try_with(true, ChatVerdict::RingWithoutContent, all, None, false)
+            .expect("shown without who");
+        assert_eq!(unreadable.presentation.title.english(), "peoples.chat");
+        assert_eq!(unreadable.presentation.body.english(), "Missed call");
     }
 
     #[test]

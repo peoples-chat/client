@@ -3,6 +3,7 @@
 //! shows a notification: the desktop and the phone plugins do. See docs/notifications.md.
 
 pub mod batch;
+pub mod calls;
 #[cfg(test)]
 pub(crate) mod fixtures;
 pub mod mode;
