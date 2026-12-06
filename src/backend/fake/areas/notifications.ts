@@ -53,6 +53,8 @@ export const notifications = (({ accounts, subscriptions, runtime, phone }: Fake
   // `setChatMuted` writes it too; this fake keeps the two apart.
   const modes = new Map<string, ChatNotifyMode>();
   const mutes = new Set<string>();
+  // The accounts that turned "Notify me about calls" off.
+  const callsOff = new Set<string>();
 
   function inChat(
     scopeId: string,
@@ -112,6 +114,19 @@ export const notifications = (({ accounts, subscriptions, runtime, phone }: Fake
     setMentionsBreakThroughMute: async (enabled: boolean) => {
       preferences.mentionsBreakThroughMute = enabled;
       return ok({ ...preferences });
+    },
+    // "Notify me about calls", per account and on until turned off, as src-tauri/src/notify/preferences.rs keeps it.
+    callNotifications: async (scopeId: string) => {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      return ok(!callsOff.has(accountIdHex.toLowerCase()));
+    },
+    setCallNotifications: async (scopeId: string, enabled: boolean) => {
+      const accountIdHex = subscriptions.accountOf(scopeId);
+      if (accountIdHex === undefined) return refused({ code: "scopeClosed" });
+      if (enabled) callsOff.delete(accountIdHex.toLowerCase());
+      else callsOff.add(accountIdHex.toLowerCase());
+      return ok(enabled);
     },
   };
 }) satisfies FakeArea;

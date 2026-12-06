@@ -75,6 +75,14 @@ export function notificationText(text: NotificationText, t: Translate = current)
       return t("notificationText.new-messages", { count: text.count });
     case "byRadio":
       return t("notificationText.by-radio", { text: notificationText(text.text, t) });
+    case "missedCallFrom":
+      return t("notificationText.missed-call-from", { name: name(t, text.name) });
+    case "missedCall":
+      return t("notificationText.missed-call");
+    case "voiceCall":
+      return t("notificationText.voice-call");
+    case "videoCall":
+      return t("notificationText.video-call");
   }
 }
 

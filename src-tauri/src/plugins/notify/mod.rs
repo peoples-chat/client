@@ -279,6 +279,48 @@ pub(crate) async fn radio_text(app: AppHandle, update: marmot_app::NotificationU
     present(&app, update, true).await;
 }
 
+/// A missed call (design audit P3), decided as MDK's messages are, with the account's "Notify me about calls".
+#[cfg_attr(desktop, allow(dead_code))]
+pub(crate) async fn missed_call(
+    app: AppHandle,
+    receiver: crate::notify::radio::Receiver,
+    missed: crate::calls::missed::MissedCall,
+    sender_name: Option<String>,
+) {
+    if app.state::<LocalNotifications>().app.get().is_none() {
+        return;
+    }
+    let Ok(lease) = app.state::<AppRuntime>().lease() else {
+        return;
+    };
+    let open = crate::runtime::OpenRuntime::clone(&lease);
+    drop(lease);
+    let preferences = crate::notify::state::store(app.state::<AppRuntime>().inner())
+        .map_or(PreferencesSnapshot(None), |store| store.snapshot());
+    let notifications = app.state::<LocalNotifications>().inner().clone();
+    let decided = tokio::task::spawn_blocking(move || {
+        let reads = StorageReads::new(&open);
+        notifications.presenter().present_missed_call(
+            &receiver,
+            &missed,
+            sender_name.as_deref(),
+            &preferences,
+            &reads,
+            now_ms(),
+        )
+    })
+    .await;
+    let Ok(Some(notification)) = decided else {
+        return;
+    };
+    if app.notify().show(notification).await.is_err() {
+        let _ = NotificationProblem {
+            kind: NotificationProblemKind::Failed,
+        }
+        .emit(&app);
+    }
+}
+
 async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate, by_radio: bool) {
     let Ok(lease) = app.state::<AppRuntime>().lease() else {
         return;

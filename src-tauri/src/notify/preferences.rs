@@ -5,10 +5,11 @@
 //!
 //! White Noise iOS keeps mutes here too. We keep a mute where MDK keeps it (`setChatMuted`, as White Noise's Mac and
 //! Android apps do) and only what MDK has no place for here: "mentions only", the preview mode, and whether mentions
-//! get through a mute. A chat's mode is MDK's mute first, then this file's mode.
+//! get through a mute. A chat's mode is MDK's mute first, then this file's mode. Also the accounts that turned "Notify
+//! me about calls" off (board 1.8.8; White Noise has no calls): the call plugin and the missed-call notification read it.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
@@ -33,6 +34,8 @@ pub struct StoredPreferences {
     pub mentions_break_through_mute: bool,
     /// By `accountIdHex:groupIdHex`, lowercase. Only modes other than `all`.
     pub chat_modes: BTreeMap<String, ChatNotifyMode>,
+    /// The accounts (`accountIdHex`, lowercase) that turned "Notify me about calls" off. On for every other account.
+    pub calls_off: BTreeSet<String>,
 }
 
 impl Default for StoredPreferences {
@@ -41,6 +44,7 @@ impl Default for StoredPreferences {
             preview_mode: NotificationPreviewMode::DEFAULT,
             mentions_break_through_mute: MENTIONS_BREAK_THROUGH_MUTE_DEFAULT,
             chat_modes: BTreeMap::new(),
+            calls_off: BTreeSet::new(),
         }
     }
 }
@@ -85,6 +89,15 @@ impl PreferencesSnapshot {
             .and_then(|key| stored.chat_modes.get(&key).copied())
             .unwrap_or_default()
     }
+
+    /// Whether the system tells the account of its calls (ringing, missed calls). An unreadable file says yes: a call is
+    /// about attention, and the app rings it anyway.
+    pub fn call_notifications(&self, account_id_hex: &str) -> bool {
+        let Some(stored) = &self.0 else {
+            return true;
+        };
+        account_key(account_id_hex).is_none_or(|key| !stored.calls_off.contains(&key))
+    }
 }
 
 /// MDK's mute of one chat.
@@ -123,6 +136,12 @@ pub fn chat_key(account_id_hex: &str, group_id_hex: &str) -> Option<String> {
         (!trimmed.is_empty() && !trimmed.contains(':')).then_some(trimmed)
     };
     Some(format!("{}:{}", part(account_id_hex)?, part(group_id_hex)?))
+}
+
+/// An account's key in `calls_off`: lowercase and trimmed; None for a blank one or one with a `:`.
+fn account_key(account_id_hex: &str) -> Option<String> {
+    let trimmed = account_id_hex.trim().to_lowercase();
+    (!trimmed.is_empty() && !trimmed.contains(':')).then_some(trimmed)
 }
 
 /// One writer at a time in the process, whichever store it uses: a change reads the file, changes it and writes it.
@@ -211,13 +230,32 @@ impl PreferencesStore {
         Ok(())
     }
 
-    /// Forgets every chat mode of an account: when it signs out and its data goes.
+    /// "Notify me about calls" for one account. Answers what is now stored.
+    pub fn set_call_notifications(&self, account_id_hex: &str, enabled: bool) -> io::Result<bool> {
+        let key = account_key(account_id_hex)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no account"))?;
+        let stored = self.change(|stored| {
+            if enabled {
+                stored.calls_off.remove(&key);
+            } else {
+                stored.calls_off.insert(key.clone());
+            }
+        })?;
+        Ok(!stored.calls_off.contains(&key))
+    }
+
+    /// Forgets every chat mode of an account, and its choice about calls: when it signs out and its data goes.
     pub fn clear_account(&self, account_id_hex: &str) -> io::Result<()> {
-        let Some(prefix) = chat_key(account_id_hex, "x").map(|key| key[..key.len() - 1].to_owned())
-        else {
+        let (Some(prefix), Some(account)) = (
+            chat_key(account_id_hex, "x").map(|key| key[..key.len() - 1].to_owned()),
+            account_key(account_id_hex),
+        ) else {
             return Ok(());
         };
-        self.change(|stored| stored.chat_modes.retain(|key, _| !key.starts_with(&prefix)))?;
+        self.change(|stored| {
+            stored.chat_modes.retain(|key, _| !key.starts_with(&prefix));
+            stored.calls_off.remove(&account);
+        })?;
         Ok(())
     }
 }
@@ -380,6 +418,36 @@ mod tests {
             store.snapshot().stored_mode("aa:bb", "cc"),
             ChatNotifyMode::All
         );
+    }
+
+    #[test]
+    fn calls_notify_every_account_until_one_turns_them_off_and_signing_out_forgets_that() {
+        let (folder, store) = store();
+        assert!(
+            store.snapshot().call_notifications(ACCOUNT),
+            "on by default"
+        );
+        assert!(
+            !store
+                .set_call_notifications(" AA11 ", false)
+                .expect("write")
+        );
+        let other = PreferencesStore::in_folder(folder.path()).snapshot();
+        assert!(!other.call_notifications("aa11"), "kept, whatever the case");
+        assert!(other.call_notifications("bb22"), "only that account");
+        assert!(store.set_call_notifications(ACCOUNT, true).expect("write"));
+        assert!(store.snapshot().call_notifications(ACCOUNT));
+        store.set_call_notifications(ACCOUNT, false).expect("write");
+        store.clear_account(ACCOUNT).expect("clear");
+        assert!(store.snapshot().call_notifications(ACCOUNT));
+        assert!(store.set_call_notifications(" ", false).is_err());
+    }
+
+    #[test]
+    fn an_unreadable_file_lets_calls_notify() {
+        let (folder, store) = store();
+        fs::write(folder.path().join(FILE_NAME), b"{ not json").expect("write");
+        assert!(store.snapshot().call_notifications(ACCOUNT));
     }
 
     #[test]

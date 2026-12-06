@@ -12,14 +12,16 @@ use std::collections::{HashMap, HashSet};
 use marmot_app::{NotificationTrigger, NotificationUpdate};
 use tauri_plugin_notify::{Delivered, LocalNotification, Route};
 
+use crate::calls::missed::MissedCall;
 use crate::{
     notify::{
         ForegroundNotificationBatch, NotificationFocus, NotificationPresentation,
         NotificationRoute,
+        calls::{CallGate, missed_call_notification},
         policy::{Gate, should_present},
         preferences::{MdkMute, PreferencesSnapshot, effective_mode},
         projection::{NotificationCategory, generic_content_text, make_presentation},
-        radio::{RadioNotified, mark_by_radio},
+        radio::{RadioNotified, Receiver, mark_by_radio},
     },
     wake::WakeReads,
 };
@@ -39,6 +41,8 @@ pub enum NotificationChannel {
     Reactions,
     Invites,
     Membership,
+    /// Missed calls (design audit P3). Never an MDK update.
+    Calls,
 }
 
 impl NotificationChannel {
@@ -64,6 +68,7 @@ impl NotificationChannel {
             Self::Reactions => "reactions_v2",
             Self::Invites => "invites_v2",
             Self::Membership => "group_membership_v1",
+            Self::Calls => "missed_calls_v1",
         }
     }
 
@@ -76,6 +81,7 @@ impl NotificationChannel {
             Self::Reactions => "Reactions",
             Self::Invites => "Invites",
             Self::Membership => "Group membership",
+            Self::Calls => "Missed calls",
         }
     }
 }
@@ -177,6 +183,44 @@ impl Presenter {
             NotificationChannel::of(update),
             delay_ms,
         ))
+    }
+
+    /// The notification of a missed call (`notify::calls`): behind the account's "Notify me about calls", an archived
+    /// chat, the chat's mode and the chat on screen, as a message is, and worded as the preview mode allows. At once.
+    pub fn present_missed_call(
+        &mut self,
+        receiver: &Receiver,
+        missed: &MissedCall,
+        sender_name: Option<&str>,
+        preferences: &PreferencesSnapshot,
+        reads: &dyn WakeReads,
+        now_ms: i64,
+    ) -> Option<LocalNotification> {
+        let gate = CallGate {
+            calls_on: preferences.call_notifications(&receiver.account_id_hex),
+            archived: self.is_archived(reads, &receiver.account_ref, &missed.group_id_hex, now_ms),
+            notify_mode: effective_mode(
+                preferences,
+                &receiver.account_id_hex,
+                &missed.group_id_hex,
+                reads
+                    .chat_mute(&receiver.account_ref, &missed.group_id_hex)
+                    .unwrap_or(MdkMute {
+                        muted: true,
+                        muted_until_ms: None,
+                    }),
+                now_ms,
+            ),
+        };
+        let presentation = missed_call_notification(
+            receiver,
+            missed,
+            sender_name,
+            gate,
+            &self.focus,
+            preferences.preview_mode(),
+        )?;
+        Some(native(presentation, NotificationChannel::Calls, 0))
     }
 
     fn is_archived(

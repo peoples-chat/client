@@ -193,6 +193,47 @@ pub async fn set_mentions_break_through_mute(
     .await
 }
 
+/// "Notify me about calls" of the scope's account (board 1.8.8): whether the system rings its calls and tells of the
+/// missed ones. On until turned off. White Noise has no calls.
+#[tauri::command]
+#[specta::specta]
+pub async fn call_notifications(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<bool, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    let account = session
+        .scope(scope_id.into())?
+        .account()
+        .account_id_hex
+        .clone();
+    off_thread(move || Ok(store.snapshot().call_notifications(&account))).await
+}
+
+/// Turns "Notify me about calls" on or off for the scope's account. Answers what is now stored. The app still rings.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_call_notifications(
+    scope_id: U64Text,
+    enabled: bool,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<bool, NotifyError> {
+    let store = notify::state::store(&runtime)?;
+    let account = session
+        .scope(scope_id.into())?
+        .account()
+        .account_id_hex
+        .clone();
+    off_thread(move || {
+        store
+            .set_call_notifications(&account, enabled)
+            .map_err(|_| NotifyError::UNWRITABLE)
+    })
+    .await
+}
+
 fn normalized_group(group_id_hex: &str) -> Result<String, CommandError> {
     Ok(hex::encode(group_id_from_hex(group_id_hex)?.as_slice()))
 }
@@ -234,6 +275,8 @@ area_commands!($ notifications [
     notification_preferences,
     set_notification_preview_mode,
     set_mentions_break_through_mute,
+    call_notifications,
+    set_call_notifications,
     notification_settings,
     set_local_notifications_enabled,
     push_status,

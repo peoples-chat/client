@@ -696,6 +696,28 @@ the camera goes on sending.
 - `src/features/calls/useCallVideo.test.tsx` and `tests/browser/call-video.spec.ts` (the browser's fake camera, two of
   them): the screens, the button, switching, refusal, an incoming video call, the other side's camera on and off.
 
+## Notifications of calls (design audit P3, #1066)
+
+- **"Notify me about calls"** (board 1.8.8, Settings › Notifications › Calls): the account's choice, on until turned off,
+  kept in `notification-preferences.json` beside the device's notification choices (`calls_off`, forgotten when the
+  account signs out). Commands `callNotifications` and `setCallNotifications`. Shown only in a build that can make calls.
+- **A call that rings while a computer's window is behind others** (board 1.7.2): the page shows a system notification
+  with `showDesktopNotification` (`src/features/calls/incomingNotice.ts`), once per call: the caller's name and
+  "peoples.chat voice call", or "peoples.chat" and "Incoming call" in the generic preview mode. A click brings the window
+  to the front, where the incoming call screen is.
+- **A missed call**, on every platform: an incoming call that rang here and ended without being taken because it rang
+  out (`timeout`) or the caller stopped it (`user_hangup`), the page machine's `missed` (`calls/missed.rs`). The back
+  end follows each account's calls from their start (`calls/notice.rs`) and hands each missed call to the notifications
+  (`notify/calls.rs`): on a computer the desktop integration, on a phone the plugin notify (Android channel
+  `missed_calls_v1`, "Missed calls"). Its gates are a message's (an archived chat or invitation, the chat's mute or
+  "mentions only", the chat on screen while the app is in front), with "Notify me about calls" in place of the account's
+  switch for messages. Words: "Missed call from {name}" and "Voice call"/"Video call"; in the generic preview mode
+  "peoples.chat" and "Missed call". A click opens the chat. It has the incoming notice's id, so it replaces it where the
+  system can (Linux).
+- **With the switch off** no notification of a ringing call and none of a missed one; a phone's system call screen
+  (CallKit, ConnectionService) is not given the ringing call (`SystemCalls::set_quiet`), so the app plays its own
+  ringtone. A call taken in the app still goes to the system as a placed call, for its audio session.
+
 ## Not done here
 
 - Android run on the emulator (needs `adb`), Windows and Linux builds (no engine for them on this Mac).

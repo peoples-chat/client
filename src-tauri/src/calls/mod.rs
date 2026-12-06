@@ -16,6 +16,8 @@ pub mod history;
 pub mod line;
 pub mod machine;
 pub mod media;
+pub mod missed;
+pub(crate) mod notice;
 pub mod sdp;
 pub mod signal;
 pub mod system;
@@ -610,6 +612,14 @@ impl CallService {
         self.inner.pictures.subscribe()
     }
 
+    /// The account whose calls these are: its reference in MDK's calls, and its key (lowercase hex).
+    pub fn account(&self) -> (String, String) {
+        (
+            self.inner.account_ref.clone(),
+            self.inner.machine().me().to_owned(),
+        )
+    }
+
     /// The calls as they now are.
     pub fn calls(&self) -> CallList {
         self.inner.changes.borrow().clone()
@@ -749,14 +759,18 @@ pub(crate) struct CallSlot(OnceLock<Arc<CallService>>);
 /// What follows each account's calls once they start, and what stops following them when the scope ends.
 type Attach = Box<dyn Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync>;
 
-/// The phone's own call screen (`plugins/call.rs`), on phones only.
-static SYSTEM: OnceLock<Attach> = OnceLock::new();
+/// What follows the calls: the phone's own call screen (`plugins/call.rs`, on phones only), and the notifications of
+/// missed calls (`notify::calls`, everywhere).
+static ATTACHED: std::sync::RwLock<Vec<Attach>> = std::sync::RwLock::new(Vec::new());
 
 /// From now on, `attach` follows the calls of every account as they start; what it answers runs when the scope ends.
 pub(crate) fn on_service_started(
     attach: impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static,
 ) {
-    let _ = SYSTEM.set(Box::new(attach));
+    ATTACHED
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(Box::new(attach));
 }
 
 /// The calls of the account of `scope`, started on first use, and stopped with the scope.
@@ -780,7 +794,11 @@ pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallSer
                     service.stop();
                 }
             });
-            if let Some(attach) = SYSTEM.get() {
+            for attach in ATTACHED
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+            {
                 scope.add_cancellation(attach(&started));
             }
             started

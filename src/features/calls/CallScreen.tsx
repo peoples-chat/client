@@ -3,11 +3,14 @@
 // 2.1.5 (#998), and the bar a minimised call leaves over the app. White Noise has no calls: what the screens show comes
 // from the call machine (machine.ts, docs/calls.md), whose states and reasons are Pika's (rust/src/core/call_control.rs at
 // dd226e2); the looks are the design's.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useActiveAccount, useActiveScopeId, useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
+import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
-import { type MessageKey, type Translate, useT, userFacingError } from "../../i18n";
+import { type MessageKey, type Translate, t as translate, useT, userFacingError } from "../../i18n";
+import { useDesktopSystem } from "../desktop/DesktopIntegration";
+import { type CallAccount, callNotificationsOn, useIncomingCallNotice } from "./incomingNotice";
 import { Icon, type IconName, toasts, useLatest } from "../../ui";
 import { ChatAvatar } from "../chats/ChatRow";
 import { titleOf } from "../chats/preview";
@@ -82,6 +85,7 @@ function useCallRequests(call: UseCall) {
 /** What `call` shows, for the active account whose scope is `scopeId`. */
 export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) {
   const { machine, dismiss } = call;
+  const backend = useBackend();
   const callId = machine.phase === "idle" ? null : machine.call.callId;
   // Each call starts full screen, with everything off but the camera of a video call.
   const startOf = (): ViewState => ({
@@ -94,8 +98,12 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const shown = state.callId === callId ? state : startOf();
   if (shown !== state) setState(shown);
   const terminal = machine.phase !== "idle" && isTerminal(machine.phase);
-  // On a phone the system rings an incoming call (its call screen, #1000); the app plays the ringback only.
-  const systemRings = usePhoneSystem() !== null;
+  const ringing = machine.phase === "ringingIn" ? machine.call : null;
+  const quiet = useQuietSystem(scopeId, ringing?.callId ?? null);
+  // On a phone the system rings an incoming call (its call screen, #1000); the app plays the ringback only. Unless the
+  // account turned "Notify me about calls" off: then the system is not told, and the app rings (design audit P3).
+  const systemRings = usePhoneSystem() !== null && !quiet;
+  useIncomingCallNotice(backend, useDesktopSystem() != null, ringing, useCallAccount(scopeId), translate);
   const tone = appTone(machine.phase, systemRings);
   useCallSounds(tone === null ? "idle" : machine.phase);
 
@@ -151,6 +159,34 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   if (machine.phase === "ringingIn") return <IncomingCall {...props} />;
   if (shown.minimised) return <CallBar {...props} onOpen={() => setState({ ...shown, minimised: false })} />;
   return <VoiceCall {...props} />;
+}
+
+/** Whose call it is, for the notice on a computer. Null until the active account is known. */
+function useCallAccount(scopeId: string): CallAccount | null {
+  const account = useActiveAccount();
+  const accountRef = account?.accountRef ?? null;
+  const accountIdHex = account?.accountIdHex ?? null;
+  return useMemo(
+    () => (accountRef === null || accountIdHex === null ? null : { scopeId, accountRef, accountIdHex }),
+    [scopeId, accountRef, accountIdHex],
+  );
+}
+
+/** Whether the account turned "Notify me about calls" off, read as `callId` starts ringing. No while it rings nothing. */
+function useQuietSystem(scopeId: string, callId: string | null): boolean {
+  const backend = useBackend();
+  const [quiet, setQuiet] = useState<string | null>(null);
+  useEffect(() => {
+    if (callId === null) return;
+    let current = true;
+    void callNotificationsOn(backend, scopeId).then((on) => {
+      if (current) setQuiet(on ? null : callId);
+    });
+    return () => {
+      current = false;
+    };
+  }, [backend, scopeId, callId]);
+  return callId !== null && quiet === callId;
 }
 
 type Shown = Exclude<CallMachine, { phase: "idle" }>;

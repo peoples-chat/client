@@ -119,6 +119,8 @@ pub fn run() {
             plugins::phone::launch(app.handle());
             // Before any account's calls start: the system's call screen follows each from its start.
             plugins::call::launch(app.handle());
+            // So is the notification of a missed call (design audit P3), on every platform.
+            calls::notice::launch(app.handle());
             plugins::notify::launch(app.handle());
             // A text that comes over the radio is notified as a message (#1047), on every platform.
             radio::notice::launch_texts(app.handle());

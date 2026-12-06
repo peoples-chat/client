@@ -786,6 +786,13 @@ export const commands = {
 	notificationPreferences: (options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("notification_preferences", undefined, options)),
 	setNotificationPreviewMode: (mode: NotificationPreviewMode, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_notification_preview_mode", { mode }, options)),
 	setMentionsBreakThroughMute: (enabled: boolean, options?: InvokeOptions) => typedError<NotificationPreferences, NotifyError>(__TAURI_INVOKE("set_mentions_break_through_mute", { enabled }, options)),
+	/**
+	 *  "Notify me about calls" of the scope's account (board 1.8.8): whether the system rings its calls and tells of the
+	 *  missed ones. On until turned off. White Noise has no calls.
+	 */
+	callNotifications: (scopeId: U64Text, options?: InvokeOptions) => typedError<boolean, NotifyError>(__TAURI_INVOKE("call_notifications", { scopeId }, options)),
+	/**  Turns "Notify me about calls" on or off for the scope's account. Answers what is now stored. The app still rings. */
+	setCallNotifications: (scopeId: U64Text, enabled: boolean, options?: InvokeOptions) => typedError<boolean, NotifyError>(__TAURI_INVOKE("set_call_notifications", { scopeId, enabled }, options)),
 	/**  An account's choices about notifications. */
 	notificationSettings: (accountRef: string, options?: InvokeOptions) => typedError<NotificationSettings, PushError>(__TAURI_INVOKE("notification_settings", { accountRef }, options)),
 	/**  Turning them on first asks the user to allow notifications. */
@@ -5819,7 +5826,15 @@ export type NotificationText =
 /**  "{count} new messages": what came into one chat while the app was open. */
 { key: "newMessages"; count: number } | 
 /**  "{text} · by radio": the title of a message that came over the radio, without the internet (#1047). */
-{ key: "byRadio"; text: NotificationText };
+{ key: "byRadio"; text: NotificationText } | 
+/**  "Missed call from {name}" (design audit P3; White Noise has no calls). */
+{ key: "missedCallFrom"; name: NotificationName } | 
+/**  "Missed call": the generic preview mode does not say from whom. */
+{ key: "missedCall" } | 
+/**  "Voice call". */
+{ key: "voiceCall" } | 
+/**  "Video call". */
+{ key: "videoCall" };
 
 /**  What a notification-choice command fails with. Carries no path or text of the file. */
 export type NotifyError = PreferencesFailure | OpenError;

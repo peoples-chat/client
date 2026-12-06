@@ -72,6 +72,9 @@ pub struct Outcome {
 #[derive(Debug, Default)]
 pub struct SystemCalls {
     told: HashMap<String, Entry>,
+    /// The account turned "Notify me about calls" off (design audit P3): a call that rings here is not given to the
+    /// system, and only the app rings it.
+    quiet: bool,
 }
 
 /// The system's words for a reason of the wire or of this device (docs/calls.md, "States").
@@ -89,6 +92,12 @@ pub fn end_reason(why: &str) -> EndReason {
 }
 
 impl SystemCalls {
+    /// Whether calls that start ringing from now on stay out of the system's call screen. One it rings already keeps
+    /// ringing there. A call taken in the app goes in as a call placed here, so that its sound has the system's session.
+    pub fn set_quiet(&mut self, quiet: bool) {
+        self.quiet = quiet;
+    }
+
     /// What the system is to be told now that the calls are `list`, and the microphone is off for `muted`. Incoming and
     /// outgoing reports name the other person by `peer_account_id_hex`: the caller puts the name in (`named`).
     pub fn follow(&mut self, list: &CallList, muted: Option<&str>) -> Outcome {
@@ -138,7 +147,7 @@ impl SystemCalls {
             out.reports.push(report);
         };
         match &call.state {
-            CallState::Ringing if told.is_none() => tell(
+            CallState::Ringing if told.is_none() && !self.quiet => tell(
                 Told::Ringing,
                 Report::Incoming {
                     call_id: id.clone(),

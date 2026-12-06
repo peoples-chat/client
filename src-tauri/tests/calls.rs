@@ -270,6 +270,66 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_call_the_caller_stops_before_it_is_taken_is_missed_once_and_a_declined_one_is_not() {
+    use peoples_chat_lib::calls::missed::{MissedCall, MissedCalls};
+    use std::sync::{Arc, Mutex};
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let (alice_calls, bob_calls) = (calls_of(&alice), calls_of(&bob));
+        // Bob's calls followed from their start, as the missed-call notification follows them (calls/notice.rs).
+        let missed: Arc<Mutex<Vec<MissedCall>>> = Arc::default();
+        let following = tokio::spawn({
+            let (missed, mut changes) = (Arc::clone(&missed), bob_calls.changes());
+            async move {
+                let mut follower = MissedCalls::default();
+                loop {
+                    let found = follower.follow(&changes.borrow_and_update().clone());
+                    missed.lock().unwrap().extend(found);
+                    if changes.changed().await.is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        let declined = alice_calls
+            .start_call(&hex(&group), false)
+            .await
+            .expect("start");
+        ringing(&bob_calls).await;
+        bob_calls
+            .decline_call(&declined.call_id)
+            .await
+            .expect("decline");
+        wait_for(&alice_calls, &declined.call_id, ended("declined")).await;
+        let stopped = alice_calls
+            .start_call(&hex(&group), true)
+            .await
+            .expect("start");
+        wait_for(&bob_calls, &stopped.call_id, CallState::Ringing).await;
+        alice_calls.end_call(&stopped.call_id).await.expect("end");
+        wait_for(&bob_calls, &stopped.call_id, ended("user_hangup")).await;
+        wait_until("the stopped call is missed", || {
+            !missed.lock().unwrap().is_empty()
+        })
+        .await;
+        let told = missed.lock().unwrap().clone();
+        assert_eq!(told.len(), 1, "only the stopped call: {told:?}");
+        assert_eq!(told[0].call_id, stopped.call_id);
+        assert_eq!(told[0].group_id_hex, hex(&group));
+        assert_eq!(
+            told[0].peer_account_id_hex,
+            alice.account().to_ascii_lowercase()
+        );
+        assert!(told[0].video);
+        following.abort();
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_declined_call_ends_on_both_sides() {
     scenario(async {
         let relay = TestRelay::start().await;
