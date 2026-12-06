@@ -152,7 +152,7 @@ describe("build.yml", () => {
         env: { ...env, RUNNER_OS: os },
       }).trim();
     const build = 'run tauri -- build --target the-target --no-sign --config {"build":{"devUrl":null}}';
-    expect(run("Windows")).toBe(`${build} perl=C:\\Strawberry\\perl\\bin\\perl.exe`);
+    expect(run("Windows")).toBe(`${build} -- --no-default-features perl=C:\\Strawberry\\perl\\bin\\perl.exe`);
     for (const os of ["macOS", "Linux"]) expect(run(os)).toBe(`${build} perl=unset`);
     expect(read("docs/release/README.md")).toContain("`OPENSSL_SRC_PERL`");
   });
