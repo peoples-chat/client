@@ -1362,8 +1362,6 @@ export const zhHans: Translation = {
   "profile.title": "用户资料",
   "profile.unreadable": "无法读取此个人资料代码。",
   "profile.published-name": "个人资料中的名称：{name}",
-  "profile.verified": "已验证",
-  "profile.not-verified": "未验证",
   "profile.npub": "npub",
   "profile.photo": "照片",
   "profile.message": "输入消息",

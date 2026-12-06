@@ -13,7 +13,6 @@ export const attach = {
   /** Sharing a person (#1007): the picker, and the card in a bubble. */
   "contact-title": "Share a contact",
   "contact-empty": "People you chat with appear here. Search for anyone by name or address.",
-  "contact-send-failed": "Couldn’t send the contact",
   "contact-kind": "Contact",
   "contact-open": "Contact: {name}",
   "contact-message": "Message {name}",

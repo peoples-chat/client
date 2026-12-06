@@ -1362,8 +1362,6 @@ export const ru: Translation = {
   "profile.title": "Профиль пользователя",
   "profile.unreadable": "Не удалось прочитать код этого профиля.",
   "profile.published-name": "Имя из профиля: {name}",
-  "profile.verified": "Подтверждено",
-  "profile.not-verified": "Не подтверждён",
   "profile.npub": "npub",
   "profile.photo": "Фото",
   "profile.message": "Сообщение",

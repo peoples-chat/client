@@ -1362,8 +1362,6 @@ export const zhHant: Translation = {
   "profile.title": "使用者個人檔案",
   "profile.unreadable": "無法讀取此個人資料代碼。",
   "profile.published-name": "個人檔案中的名稱：{name}",
-  "profile.verified": "已驗證",
-  "profile.not-verified": "未驗證",
   "profile.npub": "npub",
   "profile.photo": "照片",
   "profile.message": "輸入訊息",

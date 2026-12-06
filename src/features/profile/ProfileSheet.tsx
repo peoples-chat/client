@@ -120,8 +120,8 @@ function Content({ scope: { scopeId, accountIdHex: own }, member, person, onBusy
         npub={member.npub}
         src={profilePictureSrc(backend, scopeId, person.pictureUrl)}
         publishedName={nickname === null ? null : published}
-        address={address}
-        verified={verified}
+        // As chat details: the address once it is checked, and no Verified mark (5.1.v).
+        address={verified ? address : null}
       />
       {!isSelf && !blocked && (
         <div className="profile-buttons">

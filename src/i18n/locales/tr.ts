@@ -1339,8 +1339,6 @@ export const tr: Translation = {
   "profile.title": "Kullanıcı Profili",
   "profile.unreadable": "Bu profil kodu okunamadı.",
   "profile.published-name": "Profildeki ad: {name}",
-  "profile.verified": "Doğrulandı",
-  "profile.not-verified": "Doğrulanmadı",
   "profile.npub": "npub",
   "profile.photo": "Fotoğraf",
   "profile.message": "Mesaj",

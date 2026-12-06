@@ -148,15 +148,53 @@ describe("Contact in +", () => {
     expect(screen.getByRole("dialog", { name: "Share a contact" }).textContent).toContain("1 selected");
   });
 
-  it("says so when it could not be sent, and sends nothing twice", async () => {
-    const failing = vi.fn(async () => ({ status: "error" as const, error: { code: "runtime", message: "down" } }));
+  // #1059: through the composer's queue, as a shared location: a refused one stays as a failed bubble to try again.
+  it("keeps one that could not be sent as a failed bubble, sends nothing twice, and tries it again on request", async () => {
     await show(ana);
+    const send = backend.commands.sendTextWithClientToken;
+    const failing = vi.fn(async () => ({ status: "error" as const, error: { code: "runtime", message: "down" } }));
     backend.commands.sendTextWithClientToken = failing as unknown as Commands["sendTextWithClientToken"];
     const picker = await openPicker();
     fireEvent.click(await rowOf(picker, "Bo Marsh"));
     await act(async () => fireEvent.click(picker.getByTestId("contact-picker-send")));
-    await waitFor(() => expect(screen.getByText("Couldn’t send the contact")).toBeTruthy());
+
+    const notice = await screen.findByTestId("failed-notice");
+    expect(notice.textContent).toContain("Not delivered. Tap for options.");
     expect(failing).toHaveBeenCalledOnce();
+    // The failed row is the card, not the key.
+    const failed = notice.closest("[data-testid=message]") as HTMLElement;
+    expect(failed.getAttribute("data-state")).toBe("failed");
+    expect(within(failed).getByTestId("contact-card-name").textContent).toBe("Bo Marsh");
+
+    const sent: string[] = [];
+    backend.commands.sendTextWithClientToken = vi.fn((scopeId, groupIdHex, text, tags, token) => {
+      sent.push(text);
+      return send(scopeId, groupIdHex, text, tags, token);
+    });
+    fireEvent.click(notice);
+    await act(async () => fireEvent.click(within(await screen.findByTestId("failed-send")).getByTestId("failed-retry")));
+    await waitFor(() => expect(sent).toEqual([`nostr:${bo.npub}`]));
+    await waitFor(() => expect(screen.queryByTestId("failed-notice")).toBeNull());
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("answers the message being answered, as a shared location does", async () => {
+    await show(ana);
+    const replies: string[] = [];
+    const reply = backend.commands.replyToMessageWithClientToken;
+    backend.commands.replyToMessageWithClientToken = vi.fn((scopeId, groupIdHex, target, text, tags, token) => {
+      replies.push(text);
+      return reply(scopeId, groupIdHex, target, text, tags, token);
+    });
+    const [last] = screen.getAllByTestId("message").slice(-1);
+    fireEvent.contextMenu(within(last as HTMLElement).getByTestId("bubble"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Reply" }));
+    await screen.findByTestId("composer-reply");
+    const picker = await openPicker();
+    fireEvent.click(await rowOf(picker, "Bo Marsh"));
+    await act(async () => fireEvent.click(picker.getByTestId("contact-picker-send")));
+    await waitFor(() => expect(replies).toEqual([`nostr:${bo.npub}`]));
+    expect(screen.queryByTestId("composer-reply")).toBeNull();
   });
 });
 

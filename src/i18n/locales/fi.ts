@@ -1352,8 +1352,6 @@ export const fi: Translation = {
   "profile.title": "Käyttäjäprofiili",
   "profile.unreadable": "Profiilikoodia ei voitu lukea.",
   "profile.published-name": "Nimi profiilista: {name}",
-  "profile.verified": "Vahvistettu",
-  "profile.not-verified": "Ei vahvistettu",
   "profile.npub": "npub",
   "profile.photo": "Kuva",
   "profile.message": "Viesti",

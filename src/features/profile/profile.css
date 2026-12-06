@@ -31,16 +31,6 @@
   font-size: var(--text-message);
 }
 
-.profile-verified {
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-link);
-  font-size: var(--text-subtitle);
-  font-weight: 600;
-}
-
 .profile-identity .ui-copy-chip {
   margin-top: 10px;
 }

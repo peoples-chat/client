@@ -97,7 +97,8 @@ export const groupLifecycle = {
   "handoff-title": "Choose a new admin",
   "handoff-named": "You're the only admin of “{name}”. Pick who takes over, and you'll leave once they're admin.",
   "handoff-other": "You're the only admin of this chat. Pick who takes over, and you'll leave once they're admin.",
-  "handoff-confirm": "Make Admin & Leave",
+  // White Noise says "Make Admin & Leave"; the design's 5.3.23 says "Leave group" (#1059).
+  "handoff-confirm": "Leave group",
   "handoff-failed": "Couldn't hand over admin",
 
   // whitenoise-mac/whitenoise-mac/Views/GroupDetails/GroupDisbandStatusSection.swift and GroupDetailsLeaveSection.swift
