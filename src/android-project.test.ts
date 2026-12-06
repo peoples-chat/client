@@ -139,6 +139,12 @@ describe("permissions", () => {
         // Sharing a location (#1008), as White Noise's manifest.
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
+        // The attach sheet's recent photos (#1062): shared storage up to Android 12, then pictures and videos, from 14 also
+        // only those the user chose.
+        "READ_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_VISUAL_USER_SELECTED",
         "POST_NOTIFICATIONS",
         "VIBRATE",
         "FOREGROUND_SERVICE",
@@ -364,6 +370,21 @@ describe("calls (#1050)", () => {
     expect(names(manifest, "uses-permission")).toEqual(
       expect.arrayContaining(["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"]),
     );
+  });
+
+  it("reads the photo library only for the attach sheet's recent photos, asked once, when the strip is first shown (#1062)", () => {
+    const share = read("plugins/share/android/src/main/java/chat/peoples/share/SharePlugin.kt");
+    const legacy = [...manifest.getElementsByTagName("uses-permission")].find(
+      (element) => element.getAttribute("android:name") === "android.permission.READ_EXTERNAL_STORAGE",
+    );
+    expect(legacy?.getAttribute("android:maxSdkVersion")).toBe("32");
+    // The right permissions for each Android version: from 14 the user may allow only some, and gets that choice.
+    expect(share).toContain("sdk >= 34 -> arrayOf(LIBRARY, LIBRARY_SELECTED)");
+    expect(share).toContain('sdk >= 34 && granted(LIBRARY_SELECTED) -> "limited"');
+    // Asked only from recentMedia, and only the first time; never at launch.
+    expect(share.match(/requestPermissionForAliases\(/g)).toHaveLength(1);
+    expect(share).toMatch(/fun recentMedia\(invoke: Invoke\)[\s\S]*?!preferences\.getBoolean\(LIBRARY_ASKED, false\)/);
+    expect(share).toMatch(/@PermissionCallback\s+fun libraryAnswered\(invoke: Invoke\)/);
   });
 
   it("asks for the microphone when a call is placed or taken, through the phone plugin", () => {

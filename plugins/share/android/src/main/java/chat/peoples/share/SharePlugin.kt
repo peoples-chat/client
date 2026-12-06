@@ -2,30 +2,43 @@
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt (the send
 // intent, its chooser without this app, and "no share target"), share/SharePayload.kt and ShareFileImporter.kt (what
 // another app shares: its text and streams, copied once into the app) and whitenoise-ios/whitenoise-ios/Components/
-// WNPhotoSourcePicker.swift (the system's photo picker, which needs no permission)
+// WNPhotoSourcePicker.swift (the system's photo picker, which needs no permission). The recent photos of the attach sheet
+// (recentMedia, takeRecent) are the design's m-attach (#1062); White Noise reads no photo library.
 package chat.peoples.share
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Base64
+import android.util.Size
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -52,6 +65,73 @@ internal class PickArgs {
 @InvokeArg
 internal class ListenArgs {
     lateinit var events: Channel
+}
+
+@InvokeArg
+internal class RecentArgs {
+    var limit: Int = 0
+}
+
+@InvokeArg
+internal class TakeRecentArgs {
+    var id: String = ""
+}
+
+/** The library's pictures and videos from Android 13: all of them. */
+private const val LIBRARY = "library"
+
+/** From Android 14: only those the user chose. */
+private const val LIBRARY_SELECTED = "librarySelected"
+
+/** Up to Android 12: shared storage, which holds the library. */
+private const val LIBRARY_LEGACY = "libraryLegacy"
+
+/** Where the plugin remembers that the user was asked for the library once. */
+private const val PREFERENCES = "chat.peoples.share"
+private const val LIBRARY_ASKED = "libraryAsked"
+
+/** The side of a thumbnail in pixels: the strip's 84 dp at up to twice that, and a little more. */
+private const val THUMBNAIL_SIDE = 192
+
+/**
+ * The attach sheet's strip of recent photos (#1062), the design's m-attach, which White Noise has not: what access the
+ * Android version has, and which permissions ask for it.
+ */
+internal object RecentLibrary {
+    fun aliases(sdk: Int): Array<String> =
+        when {
+            sdk >= 34 -> arrayOf(LIBRARY, LIBRARY_SELECTED)
+            sdk >= 33 -> arrayOf(LIBRARY)
+            else -> arrayOf(LIBRARY_LEGACY)
+        }
+
+    /** "full", "limited" (Android 14 and later: only what the user chose) or "denied". */
+    fun access(
+        sdk: Int,
+        granted: (String) -> Boolean,
+    ): String =
+        when {
+            sdk >= 33 && granted(LIBRARY) -> "full"
+            sdk >= 34 && granted(LIBRARY_SELECTED) -> "limited"
+            sdk < 33 && granted(LIBRARY_LEGACY) -> "full"
+            else -> "denied"
+        }
+
+    /** The id the back end keeps for one of them: its kind and its MediaStore id. */
+    fun id(
+        video: Boolean,
+        mediaId: Long,
+    ) = "${if (video) "video" else "image"}:$mediaId"
+
+    fun parse(id: String): Pair<Boolean, Long>? {
+        val (kind, number) = id.split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+        val mediaId = number.toLongOrNull() ?: return null
+        return when (kind) {
+            "image" -> false to mediaId
+            "video" -> true to mediaId
+            else -> null
+        }
+    }
 }
 
 /** A file larger than any attachment is not copied. */
@@ -129,7 +209,13 @@ private class CopyBounds(
     val deadlineNanos: Long,
 )
 
-@TauriPlugin
+@TauriPlugin(
+    permissions = [
+        Permission(strings = [Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO], alias = LIBRARY),
+        Permission(strings = [Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED], alias = LIBRARY_SELECTED),
+        Permission(strings = [Manifest.permission.READ_EXTERNAL_STORAGE], alias = LIBRARY_LEGACY),
+    ],
+)
 class SharePlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
@@ -331,6 +417,128 @@ class SharePlugin(
                 if (file == null) failed += 1 else files.put(file)
             }
             invoke.resolve(JSObject().put("files", files).put("failed", failed))
+        }.start()
+    }
+
+    /** The limit of the listing that waits for the user's answer. */
+    private var recentLimit = 0
+
+    private fun libraryAccess() =
+        RecentLibrary.access(Build.VERSION.SDK_INT) { alias -> getPermissionState(alias) == PermissionState.GRANTED }
+
+    /**
+     * The newest `limit` photos and videos the app may see, newest first, each with a small square JPEG. The first time,
+     * the system asks for the library; after that only what the user allowed is read, also when that is nothing.
+     */
+    @Command
+    fun recentMedia(invoke: Invoke) {
+        val limit = invoke.parseArgs(RecentArgs::class.java).limit
+        val preferences = activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (libraryAccess() == "denied" && !preferences.getBoolean(LIBRARY_ASKED, false)) {
+            preferences.edit().putBoolean(LIBRARY_ASKED, true).apply()
+            recentLimit = limit
+            requestPermissionForAliases(RecentLibrary.aliases(Build.VERSION.SDK_INT), invoke, "libraryAnswered")
+        } else {
+            listRecent(invoke, limit)
+        }
+    }
+
+    @PermissionCallback
+    fun libraryAnswered(invoke: Invoke) {
+        listRecent(invoke, recentLimit)
+    }
+
+    private fun listRecent(
+        invoke: Invoke,
+        limit: Int,
+    ) {
+        val access = libraryAccess()
+        if (access == "denied" || limit <= 0) {
+            invoke.resolve(JSObject().put("access", access).put("items", JSArray()))
+            return
+        }
+        Thread {
+            val items = JSArray()
+            val columns = mutableListOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE)
+            if (Build.VERSION.SDK_INT >= 29) columns += MediaStore.MediaColumns.DURATION
+            val images = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+            val videos = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+            try {
+                activity.contentResolver
+                    .query(
+                        MediaStore.Files.getContentUri("external"),
+                        columns.toTypedArray(),
+                        "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN ($images, $videos)",
+                        null,
+                        "${MediaStore.MediaColumns.DATE_ADDED} DESC",
+                    )?.use { cursor ->
+                        // With access to what the user chose (Android 14), MediaStore gives only that.
+                        while (items.length() < limit && cursor.moveToNext()) {
+                            val mediaId = cursor.getLong(0)
+                            val video = cursor.getInt(1) == videos
+                            val thumbnail = thumbnail(video, mediaId) ?: continue
+                            val item =
+                                JSObject()
+                                    .put("id", RecentLibrary.id(video, mediaId))
+                                    .put("video", video)
+                                    .put("thumbnail", thumbnail)
+                            if (video && columns.size > 2 && !cursor.isNull(2)) item.put("durationMs", cursor.getLong(2))
+                            items.put(item)
+                        }
+                    }
+            } catch (error: Exception) {
+                // Nothing readable: no strip.
+            }
+            invoke.resolve(JSObject().put("access", access).put("items", items))
+        }.start()
+    }
+
+    private fun contentUri(
+        video: Boolean,
+        mediaId: Long,
+    ): Uri {
+        val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return ContentUris.withAppendedId(collection, mediaId)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun thumbnail(
+        video: Boolean,
+        mediaId: Long,
+    ): String? {
+        val resolver = activity.contentResolver
+        val bitmap: Bitmap? =
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    resolver.loadThumbnail(contentUri(video, mediaId), Size(THUMBNAIL_SIDE, THUMBNAIL_SIDE), null)
+                } else if (video) {
+                    MediaStore.Video.Thumbnails.getThumbnail(resolver, mediaId, MediaStore.Video.Thumbnails.MINI_KIND, null)
+                } else {
+                    MediaStore.Images.Thumbnails.getThumbnail(resolver, mediaId, MediaStore.Images.Thumbnails.MINI_KIND, null)
+                }
+            } catch (error: Exception) {
+                null
+            }
+        bitmap ?: return null
+        val bytes = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 70, bytes)
+        return "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /** Copies one of the listing into the picker's folder, as `pickMedia` copies what was picked. */
+    @Command
+    fun takeRecent(invoke: Invoke) {
+        val parsed = RecentLibrary.parse(invoke.parseArgs(TakeRecentArgs::class.java).id)
+        if (parsed == null || libraryAccess() == "denied") {
+            invoke.resolve(JSObject().put("files", JSArray()).put("failed", 1))
+            return
+        }
+        val (video, mediaId) = parsed
+        Thread {
+            val files = JSArray()
+            val file = keep(contentUri(video, mediaId))
+            if (file != null) files.put(file)
+            invoke.resolve(JSObject().put("files", files).put("failed", if (file == null) 1 else 0))
         }.start()
     }
 

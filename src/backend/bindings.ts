@@ -1128,6 +1128,18 @@ export const commands = {
 	 */
 	pickMedia: (limit: number, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_media", { limit }, options)),
 	/**
+	 *  The newest 20 photos and videos of the phone's library, for the attach sheet's strip (#1062). The first time, the system
+	 *  asks the user for access; with limited access only what the user chose is there. Each is named by a token, which
+	 *  `pickRecentMedia` takes until the next listing.
+	 */
+	recentMedia: (options?: InvokeOptions) => typedError<RecentOutcome_Serialize, CommandError>(__TAURI_INVOKE("recent_media", undefined, options)),
+	/**
+	 *  Copies one photo or video of the strip into the app, by the token `recentMedia` gave, as the picker copies what was
+	 *  picked: release it with `releasePickedMedia` once it is in a draft or not wanted. A token of an older listing, or none
+	 *  the back end gave, fails.
+	 */
+	pickRecentMedia: (token: string, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_recent_media", { token }, options)),
+	/**
 	 *  Deletes a picked copy, by the handle the picker's answer gave. False when it is none the picker gave, or was released
 	 *  already.
 	 */
@@ -6260,6 +6272,11 @@ export type PersonProfile_Serialize = {
 /**  A phone's system. */
 export type PhoneSystem = "ios" | "android";
 
+/**  How much of the photo library the user let the app read. */
+export type PhotoAccess = "full" | 
+/**  Only what the user chose: the strip shows only that. */
+"limited" | "denied";
+
 export type PickOutcome = 
 /**  In the order picked; none when the user cancelled. `failed`: picked, but not readable. */
 { type: "picked"; files: PickedMediaFile[]; failed: number } | { type: "unsupported" } | { type: "failed" };
@@ -6754,6 +6771,41 @@ export type Reach =
 "radio" | 
 /**  Neither: messages wait for a relay. */
 "unreachable";
+
+/**  One photo or video of the strip. The page names it by its token, never by the library's id. */
+export type RecentMediaItem = RecentMediaItem_Serialize | RecentMediaItem_Deserialize;
+
+/**  One photo or video of the strip. The page names it by its token, never by the library's id. */
+export type RecentMediaItem_Deserialize = {
+	token: string,
+	video: boolean,
+	durationMs?: number | null,
+	/**  `data:image/jpeg;base64,…`, a small square. */
+	thumbnail: string,
+};
+
+/**  One photo or video of the strip. The page names it by its token, never by the library's id. */
+export type RecentMediaItem_Serialize = {
+	token: string,
+	video: boolean,
+	durationMs: number | null,
+	/**  `data:image/jpeg;base64,…`, a small square. */
+	thumbnail: string,
+};
+
+export type RecentOutcome = RecentOutcome_Serialize | RecentOutcome_Deserialize;
+
+export type RecentOutcome_Deserialize = 
+/**  The newest photos and videos access lets the app see, newest first; none when it is denied. */
+{ type: "recent"; access: PhotoAccess; items: RecentMediaItem_Deserialize[] } | 
+/**  No photo library here: a computer. */
+{ type: "unsupported" } | { type: "failed" };
+
+export type RecentOutcome_Serialize = 
+/**  The newest photos and videos access lets the app see, newest first; none when it is denied. */
+{ type: "recent"; access: PhotoAccess; items: RecentMediaItem_Serialize[] } | 
+/**  No photo library here: a computer. */
+{ type: "unsupported" } | { type: "failed" };
 
 /**  Who was meant. */
 export type RecipientResolution = RecipientResolution_Serialize | RecipientResolution_Deserialize;

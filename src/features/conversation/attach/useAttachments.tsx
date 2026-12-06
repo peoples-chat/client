@@ -4,16 +4,26 @@
 // Conversation/ComposerBar.swift (onPasteImage, the + and its options), ComposerAttachmentCapabilities.swift and
 // whitenoise-mac/whitenoise-mac/Views/MessengerShellView.swift (the `.fileImporter` of +)
 // The attachments of an open conversation, for its screen: the + button, the tray in the composer, paste, and dropping files.
-import { type ClipboardEvent, type DragEvent, type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ClipboardEvent,
+  type DragEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useBackend } from "../../../backend/context";
 import { t as translate, useT } from "../../../i18n";
 import { Icon, toasts } from "../../../ui";
 import { dropShare, takeHandedOver } from "../../share/incoming";
 import { pickMedia, releasePicked } from "../../share/pickMedia";
+import { pickRecent, recentMedia } from "../../share/recentMedia";
 import { useShareCapability } from "../../share/useShareCapability";
 import type { ComposerAttachments } from "../composer/Composer";
 import type { Composing } from "../composer/useComposer";
-import { AttachButton, CameraButton } from "./AttachButton";
+import { AttachButton, CameraButton, type RecentStrip } from "./AttachButton";
 import { chooseFiles, releaseChosen } from "./chooseFiles";
 import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
@@ -127,6 +137,22 @@ export function useAttachments({
     }
   };
 
+  // m-attach's strip (#1062): a phone's newest photos and videos, read when the drawer opens; a press copies one into the app
+  // and adds it as the picker's are. A computer has none.
+  const loadRecent = useCallback(() => recentMedia(backend), [backend]);
+  const strip: RecentStrip | undefined =
+    capability.pickMedia && options.includes("photosAndVideos")
+      ? {
+          load: loadRecent,
+          onPick: (token) =>
+            void pickRecent(backend, token).then((picked) => {
+              if (!picked) return;
+              if (accepts) void model.add(picked, "picked");
+              else for (const file of picked) releasePicked(backend, file);
+            }),
+        }
+      : undefined;
+
   // The computer's open panel gives handles, not bytes: what was chosen is added like dropped files, without the web view's
   // limit.
   const choose = async (kind: "photosAndVideos" | "files") => {
@@ -145,6 +171,7 @@ export function useAttachments({
       onOption={(option) => handlers[option as keyof OptionHandlers]?.()}
       onPickPhotos={capability.pickMedia ? () => void pickPhotos() : undefined}
       onChooseFiles={openPanel ? (kind) => void choose(kind) : undefined}
+      recent={strip}
     />
   );
 

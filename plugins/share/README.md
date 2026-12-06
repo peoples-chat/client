@@ -1,7 +1,7 @@
 # Share
 
-The system's share sheet, for attachments and links, the phone's own picker of photos and videos, and on Android what
-other apps share with this one.
+The system's share sheet, for attachments and links, the phone's own picker of photos and videos, the newest photos and
+videos for the attach sheet, and on Android what other apps share with this one.
 
 | Where | What it holds |
 | --- | --- |
@@ -54,6 +54,24 @@ other apps share with this one.
 - What was picked but could not be read: "Couldn't read this file. Select it again." The rest is added. When the picker did not
   open: "Couldn’t open the photo library".
 
+## Recent photos (#1062)
+
+- The phone's drawer of + shows the newest 20 photos and videos of the library in a row above its options, as m-attach draws
+  it (84 px squares, a video with its length). White Noise has no such row and reads no library: it is the design's.
+- They are read each time the drawer opens (`recentMedia`), never at launch and never on a computer, whose menu has no row.
+  The first time, the system asks for the library. iOS: `PHPhotoLibrary.requestAuthorization(for: .readWrite)`, once by
+  nature; `PHPhotoLibraryPreventAutomaticLimitedAccessAlert` keeps iOS from offering to choose more at each launch. Android:
+  `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` (13), with `READ_MEDIA_VISUAL_USER_SELECTED` from 14, or `READ_EXTERNAL_STORAGE`
+  up to 12; asked once (the plugin remembers it), so a refusal is not asked again at each opening.
+- With limited access (iOS 14, Android 14) the library gives only what the user chose, and the row shows only that. Refused,
+  there is no row; the options stay, and Photos and videos still opens the picker, which needs no access.
+- Newest first by when they were taken (iOS `creationDate`) or added (Android `DATE_ADDED`). Each comes with a 192-pixel JPEG
+  as a data URL; one without is left out. The back end names each by a token (`recent-<n>`), never by the library's id, and
+  keeps the ids of the newest listing only: a token of an older one, or one it did not give, is refused.
+- A press closes the drawer and copies that one (`pickRecentMedia`) into the picker's folder, as the picker copies (iOS: the
+  edited version where there is one, HEIC as JPEG); it goes into the draft by its handle as the picker's do. Not readable:
+  "Couldn't read this file. Select it again."
+
 ## Sharing in (Android)
 
 - The main activity takes `SEND` and `SEND_MULTIPLE` of any type (`src-tauri/gen/android/.../AndroidManifest.xml`). The text
@@ -83,6 +101,8 @@ other apps share with this one.
 | `shareCapability()` | `{ share, pickMedia }`: both on phones, neither on a computer |
 | `shareOut({ text, leases, title })` | The sheet: `shared` (`completed`), `noTarget`, `unsupported` (also blank text and no lease), `failed`, `notLent` (a lease the back end did not lend; nothing shared) |
 | `pickMedia(limit)` | `picked` (`files`: `{ handle, fileName, mediaType, byteCount }`, `failed`), `unsupported` or `failed`. No files: the user cancelled |
+| `recentMedia()` | The newest 20 photos and videos: `recent` (`access`: `full`, `limited` or `denied`; `items`: `{ token, video, durationMs, thumbnail }`), `unsupported` (a computer) or `failed`. Asks for the library the first time |
+| `pickRecentMedia(token)` | One of them copied into the app, as `pickMedia` answers; `failed` for a token not of the newest listing |
 | `releasePickedMedia(handle)` | Deletes a picked copy. False when it is none of the picker's |
 | `takeIncomingShare()` | What another app shared and waits, once: `{ text, files, failed }`, or null |
 
