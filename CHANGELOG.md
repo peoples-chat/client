@@ -33,6 +33,7 @@ Calls, radios over Bluetooth, and Danish.
 - Calls use a public STUN server to find each side's address, and have no relay (TURN) yet, so some networks cannot
   connect.
 - Group calls come in a later version.
+- The Windows app has no calls yet: a call to it rings and fails when taken.
 - Radio carries text in chats with one person only; Meshtastic radios and mesh channels come later.
 
 ## [0.1.4] - 2026-12-04

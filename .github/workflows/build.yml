@@ -150,9 +150,15 @@ jobs:
         run: |
           # OpenSSL (in SQLCipher) refuses the Perl of Git Bash, which is first on PATH in this shell. Unset elsewhere:
           # an empty value would be run as the command.
-          if [[ "$RUNNER_OS" == Windows ]]; then export OPENSSL_SRC_PERL='C:\Strawberry\perl\bin\perl.exe'; fi
+          # Windows is built without calls for now: scripts/webrtc-engine.ts cannot yet prepare Google's libwebrtc for MSVC
+          # (docs/calls.md). Such a build offers no calls.
+          cargo=()
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export OPENSSL_SRC_PERL='C:\Strawberry\perl\bin\perl.exe' PC_WEBRTC_SKIP=1
+            cargo=(-- --no-default-features)
+          fi
           # The null removes the dev server's address from the configuration Tauri builds into the app (scripts/build.ts).
-          npm run tauri -- build --target "$TARGET" --no-sign --config '{"build":{"devUrl":null}}'
+          npm run tauri -- build --target "$TARGET" --no-sign --config '{"build":{"devUrl":null}}' "${cargo[@]}"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
