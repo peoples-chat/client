@@ -239,6 +239,14 @@ export function previewExample(mode: PreviewMode, t: Translate): string {
   return t("systemSettings.example-generic");
 }
 
+/**
+ * d-settings (2.1.8): "Hide message text in notifications" is the preview mode seen as one switch, on unless notifications
+ * show the message. Turning it on keeps the sender's name ("Name only"); "No name or message" also counts as on, and is
+ * chosen on the Notifications page.
+ */
+export const hidesMessageText = (mode: PreviewMode) => mode !== "senderAndMessage";
+export const previewModeFor = (hide: boolean): PreviewMode => (hide ? "senderOnly" : "senderAndMessage");
+
 // Data usage
 
 export const mediaTypes: MediaAutoDownloadType[] = ["image", "audio", "video", "document"];

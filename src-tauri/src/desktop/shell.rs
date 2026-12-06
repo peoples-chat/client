@@ -8,7 +8,7 @@
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::Ordering},
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use marmot_app::NotificationUpdate;
@@ -21,6 +21,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_phone::{SceneChange, ScenePhase};
 use tauri_specta::Event;
 
 use super::{
@@ -37,6 +38,7 @@ use super::{
 use crate::{
     accounts::Accounts,
     calls::missed::MissedCall,
+    events::ScenePhaseChanged,
     media::read::serve,
     notify::{NotificationRoute, radio::Receiver, state as notify_state},
     runtime::AppRuntime,
@@ -118,10 +120,28 @@ pub(crate) fn show_main<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(target_os = "macos")]
     let _ = app.show();
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let closed = window.is_visible().is_ok_and(|visible| !visible);
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        if closed {
+            tell_lock(app, ScenePhase::Active);
+        }
     }
+}
+
+/// The app lock hears a window closed to the tray as the app left, and the window back as the app opened again, which asks
+/// for the owner (docs/desktop.md, "App lock"). A computer has no cover of the system's to release: `cover` is 0.
+fn tell_lock<R: Runtime>(app: &AppHandle<R>, phase: ScenePhase) {
+    let at_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_millis() as f64);
+    let change = SceneChange {
+        phase,
+        at_ms,
+        cover: 0,
+    };
+    let _ = ScenePhaseChanged { change }.emit(app);
 }
 
 fn watch_window(app: &AppHandle, window: &WebviewWindow) {
@@ -138,6 +158,7 @@ fn watch_window(app: &AppHandle, window: &WebviewWindow) {
                 if close_to_tray && desktop.tray_ready.load(Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = hidden.hide();
+                    tell_lock(&handle, ScenePhase::Background);
                 }
             }
             _ => {}

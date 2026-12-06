@@ -24,6 +24,11 @@ export const lock = {
   "ask-screen-lock": "Ask for your screen lock to open",
   "no-passcode-ios": "Set an iPhone passcode to lock peoples.chat.",
   "no-passcode-android": "Set a screen lock to lock peoples.chat.",
+  // d-settings (2.1.8): App security on a computer.
+  "ask-computer-password": "Ask for the computer password to open",
+  "no-password-macos": "Set a login password on your Mac to lock peoples.chat.",
+  "no-password-windows": "Set up Windows Hello to lock peoples.chat.",
+  "hide-message-text": "Hide message text in notifications",
   "auto-lock": "Auto-Lock",
   immediately: "Immediately",
   "after-minutes": { one: "After {count} minute", other: "After {count} minutes" },

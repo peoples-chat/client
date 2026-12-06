@@ -144,8 +144,9 @@ test("the privacy page as the board", async ({ page }, testInfo) => {
   await expect(blocked).toHaveText("Blocked2");
   const rows = privacy.locator("[data-testid='settings-blocked'], [data-testid='default-timer'], [data-testid='app-lock'], [data-testid='hide-content']");
   if (desktop) {
-    // A computer has no app lock and no app switcher (P27 brings the lock).
-    await expect(rows).toHaveCount(2);
+    // A computer has the app lock but no app switcher (#1056).
+    await expect(privacy.getByRole("switch", { name: "App lock" })).toHaveAttribute("aria-checked", "false");
+    await expect(rows).toHaveCount(3);
   } else {
     await expect(privacy.getByRole("switch", { name: "App lock" })).toHaveAttribute("aria-checked", "false");
     await expect(privacy.getByRole("switch", { name: "Hide screen in the app switcher" })).toHaveAttribute("aria-checked", "true");
@@ -166,6 +167,63 @@ test("the privacy page as the board", async ({ page }, testInfo) => {
   await shot1005("blocked");
   await (desktop ? page.getByTestId("page-back") : page.getByTestId("main").getByTestId("back")).click();
   await expect(page.getByTestId("privacy")).toBeVisible();
+});
+
+// #1056 (design audit P12): App security on a computer, as d-settings (2.1.8) draws it, in a wide and a narrow window.
+test("App security on a computer", async ({ page }, testInfo) => {
+  const shot1056 = (name: string) =>
+    page.screenshot({ path: `evidence/1056/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openPrivacy(page, testInfo, "computer");
+  const privacy = page.getByTestId("privacy");
+  await expect(privacy.getByRole("heading", { name: "App security" })).toBeVisible();
+  const lock = privacy.getByRole("switch", { name: "App lock" });
+  await expect(lock).toBeEnabled();
+  await expect(privacy.getByText("Ask for the computer password to open")).toBeVisible();
+  const hide = privacy.getByRole("switch", { name: "Hide message text in notifications" });
+  await expect(hide).toHaveAttribute("aria-checked", "true");
+  await expect(privacy.getByTestId("hide-content")).toHaveCount(0);
+  for (const id of ["app-lock", "hide-message-text"]) {
+    expect((await privacy.getByTestId(id).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByTestId("app-lock").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot1056("privacy");
+
+  await lock.click();
+  await expect(lock).toHaveAttribute("aria-checked", "true");
+  // A computer has no Auto-Lock: it locks when the app opens, and when its window comes back from the tray.
+  await expect(privacy.getByTestId("auto-lock")).toHaveCount(0);
+  await hide.click();
+  await expect(hide).toHaveAttribute("aria-checked", "false");
+  await page.mouse.move(0, 0);
+  await fits(page);
+  await shot1056("privacy-on");
+
+  await page.evaluate(() => Object.assign(window.backend.commands, { authenticateOwner: async () => false }));
+  await scene(page, "background");
+  await scene(page, "active");
+  await expect(page.getByTestId("lock-screen")).toBeVisible();
+  await expect(page.getByTestId("unlock")).toBeEnabled();
+  await fits(page);
+  await shot1056("locked");
+
+  // A fresh computer: the lock above stays on, and could still be turned off where it cannot prove the owner.
+  await page.evaluate(() => localStorage.clear());
+  await openPrivacy(page, testInfo, "computer=windows");
+  await page.evaluate(() =>
+    Object.assign(window.backend.commands, { lockCapability: async () => ({ available: false, biometry: "none" }) }),
+  );
+  await scene(page, "active");
+  await expect(page.getByText("Set up Windows Hello to lock peoples.chat.")).toBeVisible();
+  await expect(page.getByTestId("app-lock")).toBeDisabled();
+  await fits(page);
+  await shot1056("privacy-windows-no-hello");
+
+  await openPrivacy(page, testInfo, "computer=linux");
+  await expect(page.getByTestId("hide-message-text")).toBeVisible();
+  await expect(page.getByTestId("app-lock")).toHaveCount(0);
+  await fits(page);
+  await shot1056("privacy-linux");
 });
 
 test("a chat that several other profiles have", async ({ page }, testInfo) => {

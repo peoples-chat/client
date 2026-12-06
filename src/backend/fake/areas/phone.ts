@@ -3,6 +3,8 @@
 import type {
   Biometry,
   CameraAccess,
+  DesktopSystem,
+  LockCapability,
   NotificationFocus,
   NotificationPermission,
   NotificationRoute,
@@ -59,13 +61,21 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   ...changes,
 });
 
-export const phone = (({ accounts, seedChats, phone: own }: FakeContext) => ({
+/** A computer's own prompt (src-tauri/src/desktop/owner.rs): Touch ID or the password on a Mac, Windows Hello, none on Linux. */
+const computerCapability: Record<DesktopSystem, LockCapability> = {
+  macos: { available: true, biometry: "touchId" },
+  windows: { available: true, biometry: "none" },
+  linux: { available: false, biometry: "none" },
+};
+
+export const phone = (({ accounts, seedChats, phone: own, computer }: FakeContext) => ({
   phoneSystem: async () => own?.system ?? null,
   lockCapability: async () => {
-    if (!own) return { available: false, biometry: "none" as const };
+    if (!own) return computerCapability[computer];
     return own.passcode === null ? null : { available: own.passcode, biometry: own.biometry };
   },
-  authenticateOwner: async () => own?.owner === "confirms",
+  // The owner of a computer confirms; a test that wants otherwise answers for it.
+  authenticateOwner: async () => (own ? own.owner === "confirms" : computerCapability[computer].available),
   setScreenPrivacy: async (privacy: ScreenPrivacy) => {
     if (own) own.privacy = privacy;
     return own !== null;

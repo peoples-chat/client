@@ -24,7 +24,7 @@ pub enum PhoneSystem {
     Android,
 }
 
-/// The phone's system; none on a desktop system, which has no lock and no scanner.
+/// The phone's system; none on a computer, which has no scanner and locks with its own prompt.
 #[tauri::command]
 #[specta::specta]
 pub fn phone_system() -> Option<PhoneSystem> {
@@ -37,10 +37,14 @@ pub fn phone_system() -> Option<PhoneSystem> {
     }
 }
 
-/// Whether the phone can authenticate its owner; none when it did not say. A desktop system cannot.
+/// Whether the device can authenticate its owner; none when the phone did not say. A computer asks its own system:
+/// Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
 #[tauri::command]
 #[specta::specta]
 pub async fn lock_capability(app: AppHandle) -> Option<LockCapability> {
+    if cfg!(desktop) {
+        return Some(crate::desktop::owner::capability().await);
+    }
     capability(app.phone().capability().await)
 }
 
@@ -55,10 +59,13 @@ fn capability(answer: Result<LockCapability, Error>) -> Option<LockCapability> {
     }
 }
 
-/// Asks the owner to prove who they are, with the phone's own prompt. False when they did not.
+/// Asks the owner to prove who they are, with the system's own prompt. False when they did not.
 #[tauri::command]
 #[specta::specta]
 pub async fn authenticate_owner(reason: String, app: AppHandle) -> bool {
+    if cfg!(desktop) {
+        return crate::desktop::owner::authenticate(reason).await;
+    }
     app.phone().authenticate(reason).await.unwrap_or(false)
 }
 

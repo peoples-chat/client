@@ -991,11 +991,14 @@ export const commands = {
 	requestAvatarAssets: (scopeId: U64Text, targets: string[], options?: InvokeOptions) => typedError<AvatarAsset_Serialize[], OpenError>(__TAURI_INVOKE("request_avatar_assets", { scopeId, targets }, options)),
 	/**  Forgets the pictures MDK keeps for the account, and the profile pictures in memory. */
 	clearAvatarCache: (scopeId: U64Text, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("clear_avatar_cache", { scopeId }, options)),
-	/**  The phone's system; none on a desktop system, which has no lock and no scanner. */
+	/**  The phone's system; none on a computer, which has no scanner and locks with its own prompt. */
 	phoneSystem: (options?: InvokeOptions) => __TAURI_INVOKE<PhoneSystem | null>("phone_system", undefined, options),
-	/**  Whether the phone can authenticate its owner; none when it did not say. A desktop system cannot. */
+	/**
+	 *  Whether the device can authenticate its owner; none when the phone did not say. A computer asks its own system:
+	 *  Touch ID or the password on a Mac, Windows Hello on Windows; Linux cannot (src/desktop/owner.rs).
+	 */
 	lockCapability: (options?: InvokeOptions) => __TAURI_INVOKE<LockCapability | null>("lock_capability", undefined, options),
-	/**  Asks the owner to prove who they are, with the phone's own prompt. False when they did not. */
+	/**  Asks the owner to prove who they are, with the system's own prompt. False when they did not. */
 	authenticateOwner: (reason: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("authenticate_owner", { reason }, options),
 	/**  What is to be kept from sight from now on. False when the system was not told. */
 	setScreenPrivacy: (privacy: ScreenPrivacy, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("set_screen_privacy", { privacy }, options),
