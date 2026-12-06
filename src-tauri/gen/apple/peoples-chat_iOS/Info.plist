@@ -69,7 +69,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>peoples.chat uses the microphone to record encrypted voice messages and chat videos, and for encrypted calls.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>peoples.chat saves photos and videos to your photo library only when you choose to save them from the share sheet.</string>
+	<string>peoples.chat saves photos and videos to your photo library only when you choose Save to phone.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>peoples.chat shows your newest photos and videos when you add an attachment, so you can send one with a tap. Nothing leaves your phone until you send it.</string>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>

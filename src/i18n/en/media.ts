@@ -31,6 +31,9 @@ export const media = {
   save: "Save",
   "save-failed": "Couldn't save media.",
   "save-to-phone": "Save to phone",
+  // White Noise Android's media_saved; iOS names its library Photos.
+  "saved-to-gallery": "Saved to gallery",
+  "saved-to-photos": "Saved to Photos",
   unavailable: "Media unavailable",
   unreadable: "Attachment couldn’t be read",
   unsupported: "Unsupported attachment.",

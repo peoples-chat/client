@@ -2,15 +2,16 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/AttachmentHandoff.swift (AttachmentShareFile,
 // AttachmentHandoffOpening.failure, AttachmentHandoffFailure), MessageDocumentPreview.swift (DocumentSharePresentation:
 // the copy is released when the sheet is gone, and a failure reads "Attachment couldn’t be read") and
-// whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt (presentOutboundShareFailure)
-// An attachment or a text to the system's share sheet.
+// whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt (presentOutboundShareFailure);
+// saveToPhone from whitenoise-android's ui/conversation/media/MediaViewer.kt (Save into the gallery, "Saved to gallery")
+// An attachment or a text to the system's share sheet, or a picture or film to the photo library.
 import type { AttachmentLocalTarget, Backend, ShareOutcome } from "../../backend/backend";
 import { hasCode, unwrap } from "../../backend/call";
 import { type MessageKey, t } from "../../i18n";
 import { toasts } from "../../ui";
 
 /** Why nothing was shared, as the user is told. */
-export type ShareFailure = "notReady" | "storageFull" | "tryAgain" | "unreadable" | "noTarget" | "failed";
+export type ShareFailure = "notReady" | "storageFull" | "tryAgain" | "unreadable" | "noTarget" | "failed" | "saveFailed";
 
 export type ShareResult = { type: "shared"; completed: boolean } | { type: "cancelled" } | { type: "failed"; failure: ShareFailure };
 
@@ -21,6 +22,8 @@ export const shareFailureText: Record<ShareFailure, MessageKey> = {
   unreadable: "share.unreadable",
   noTarget: "share.no-target",
   failed: "share.failed",
+  // The photo library did not take it.
+  saveFailed: "media.save-failed",
 };
 
 /** What the share sheet answered, as a result. */
@@ -77,6 +80,44 @@ export async function shareAttachment(backend: Backend, { scopeId, groupIdHex, t
   } finally {
     // It need not be waited for: it is tried again, and the scope's end releases what is left.
     void unwrap(commands.releaseAttachmentHandoff(handoff.lease)).catch(() => {});
+  }
+}
+
+export type SaveToPhoneResult = { type: "saved" } | ShareResult;
+
+/**
+ * "Save to phone": puts a picture or film that is kept here into the phone's photo library, as White Noise Android's viewer
+ * saves to the gallery (MediaViewer.kt). When the user refused the library, or it takes no such file, the same copy goes to
+ * the share sheet instead, where the system's own Save Image is. The copy is released when either is done.
+ */
+export async function saveToPhone(backend: Backend, { scopeId, groupIdHex, target }: SharedAttachment): Promise<SaveToPhoneResult> {
+  const { commands } = backend;
+  let opening;
+  try {
+    opening = await unwrap(commands.openAttachmentHandoff(scopeId, groupIdHex, target, crypto.randomUUID()));
+  } catch (error) {
+    return { type: "failed", failure: handoffFailure(error) };
+  }
+  if (opening.type === "cancelled") return { type: "cancelled" };
+  if (opening.type === "notHeld") return { type: "failed", failure: "notReady" };
+  const { lease } = opening.handoff;
+  try {
+    const saved = await commands.saveToPhotos(lease);
+    switch (saved.type) {
+      case "saved":
+        return { type: "saved" };
+      case "notLent":
+        return { type: "failed", failure: "unreadable" };
+      case "failed":
+        return { type: "failed", failure: "saveFailed" };
+      case "denied":
+      case "unsupported":
+        return outcome(await commands.shareOut({ text: null, leases: [lease], title: t("share.chooser-title") }));
+    }
+  } catch {
+    return { type: "failed", failure: "failed" };
+  } finally {
+    void unwrap(commands.releaseAttachmentHandoff(lease)).catch(() => {});
   }
 }
 

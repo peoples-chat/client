@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/ActivityShareSheet.swift, whitenoise-android's share/OutboundShare.kt
 // (presentOutboundShareFailure: no target, or sharing did not open) and whitenoise-ios/whitenoise-ios/Components/
-// WNPhotoSourcePicker.swift
-//! The share sheet and the photo picker. See plugins/share/README.md.
+// WNPhotoSourcePicker.swift; save_to_photos from whitenoise-android's ui/conversation/media/MediaViewer.kt (the viewer's
+// Save into the gallery) and MediaStoreSave.kt
+//! The share sheet, the photo picker and the photo library. See plugins/share/README.md.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime, State};
-use tauri_plugin_share::{Error, ShareExt};
+use tauri_plugin_share::{Error, OutboundFile, ShareExt};
 
 use crate::{
     error::CommandError,
     media::read::handoff::Handoffs,
     plugins::share::{
         IncomingShare, IncomingShares, PhotoAccess, PickedFiles, PickedMediaFile, RECENT_LIMIT,
-        RecentMediaItem, RecentOffers, ShareRequest, SharedFile, outbound,
+        RecentMediaItem, RecentOffers, ShareRequest, SharedFile, normalized_media_type, outbound,
     },
     scope::SessionState,
 };
@@ -43,6 +44,23 @@ pub enum ShareOutcome {
     /// The sheet did not open.
     Failed,
     /// A lease is none the back end lent, or it was released: nothing was shared.
+    NotLent,
+}
+
+/// What `saveToPhotos` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SaveToPhotosOutcome {
+    /// It is in the photo library.
+    Saved,
+    /// The user refused the photo library (iOS), or it needs more than add-only access (Android 9 and older). The page
+    /// offers the share sheet instead.
+    Denied,
+    /// No photo library here (a computer), or it is no picture or film. The page offers the share sheet instead.
+    Unsupported,
+    /// The library did not take it.
+    Failed,
+    /// The lease is none the back end lent, or it was released: nothing was saved.
     NotLent,
 }
 
@@ -117,7 +135,72 @@ fn shared(answer: Result<bool, Error>) -> ShareOutcome {
         Ok(completed) => ShareOutcome::Shared { completed },
         Err(Error::NoTarget) => ShareOutcome::NoTarget,
         Err(Error::Unsupported) => ShareOutcome::Unsupported,
-        Err(Error::Native) => ShareOutcome::Failed,
+        Err(Error::Native | Error::Denied) => ShareOutcome::Failed,
+    }
+}
+
+/// Adds the picture or film an `openAttachmentHandoff` lease lent to the phone's photo library: iOS asks for add-only access
+/// the first time, Android puts it in MediaStore's Pictures or Movies, as White Noise Android's viewer saves to the gallery.
+/// Only what both libraries show is sent there; anything else answers `unsupported`, before the system is asked.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_to_photos(lease: String, app: AppHandle) -> SaveToPhotosOutcome {
+    let handoffs = app
+        .try_state::<SessionState>()
+        .and_then(|session| session.active_scope())
+        .map(|scope| scope.attachments().handoffs.clone());
+    save_via(&app, handoffs.as_ref(), &lease).await
+}
+
+async fn save_via<R: Runtime>(
+    app: &AppHandle<R>,
+    handoffs: Option<&Handoffs>,
+    lease: &str,
+) -> SaveToPhotosOutcome {
+    match for_photos(handoffs, lease) {
+        Ok(file) => saved(app.share().save_to_photos(file).await),
+        Err(refused) => refused,
+    }
+}
+
+/// The lent copy, when it is a picture or film the photo library takes.
+fn for_photos(
+    handoffs: Option<&Handoffs>,
+    lease: &str,
+) -> Result<OutboundFile, SaveToPhotosOutcome> {
+    let Some(file) = lent(handoffs, &[lease.to_owned()]).and_then(|mut files| files.pop()) else {
+        return Err(SaveToPhotosOutcome::NotLent);
+    };
+    let media_type = normalized_media_type(&file.media_type);
+    if !PHOTO_LIBRARY_TYPES.contains(&media_type.as_str()) {
+        return Err(SaveToPhotosOutcome::Unsupported);
+    }
+    Ok(OutboundFile {
+        path: file.path,
+        media_type,
+        file_name: file.file_name,
+    })
+}
+
+/// The pictures and films that the photo libraries of iOS and Android both show. Anything else goes to the share sheet.
+const PHOTO_LIBRARY_TYPES: &[&str] = &[
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/heic",
+    "image/heif",
+    "image/webp",
+    "video/mp4",
+    "video/quicktime",
+    "video/x-m4v",
+];
+
+fn saved(answer: Result<(), Error>) -> SaveToPhotosOutcome {
+    match answer {
+        Ok(()) => SaveToPhotosOutcome::Saved,
+        Err(Error::Denied) => SaveToPhotosOutcome::Denied,
+        Err(Error::Unsupported) => SaveToPhotosOutcome::Unsupported,
+        Err(Error::Native | Error::NoTarget) => SaveToPhotosOutcome::Failed,
     }
 }
 
@@ -232,7 +315,7 @@ pub fn take_incoming_share(incoming: State<'_, IncomingShares>) -> Option<Incomi
     incoming.take()
 }
 
-area_commands!($ share [share_capability, share_out, pick_media, recent_media, pick_recent_media, release_picked_media, take_incoming_share]);
+area_commands!($ share [share_capability, share_out, save_to_photos, pick_media, recent_media, pick_recent_media, release_picked_media, take_incoming_share]);
 
 #[cfg(test)]
 mod tests {
@@ -359,6 +442,102 @@ mod tests {
             assert_eq!(lent(Some(&handoffs), &named), None, "{named:?}");
         }
         assert_eq!(lent(None, &["one".into()]), None, "no account, no lease");
+    }
+
+    #[test]
+    fn what_the_photo_library_answered_is_told_as_it_was() {
+        assert_eq!(saved(Ok(())), SaveToPhotosOutcome::Saved);
+        assert_eq!(saved(Err(Error::Denied)), SaveToPhotosOutcome::Denied);
+        assert_eq!(
+            saved(Err(Error::Unsupported)),
+            SaveToPhotosOutcome::Unsupported
+        );
+        assert_eq!(saved(Err(Error::Native)), SaveToPhotosOutcome::Failed);
+        assert_eq!(
+            shared(Err(Error::Denied)),
+            ShareOutcome::Failed,
+            "the sheet is never refused"
+        );
+    }
+
+    #[tokio::test]
+    async fn only_a_lent_picture_or_film_goes_to_the_photo_library() {
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_share::init())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("app");
+        let handoffs = Handoffs::default();
+        let lend = |lease: &str, media_type: &str| {
+            handoffs.lend(AttachmentHandoff {
+                media_type: media_type.into(),
+                ..handoff(lease, &format!("/handoffs/{lease}/file"))
+            });
+        };
+        lend("photo", "Image/JPEG");
+        lend("film", "video/quicktime");
+        lend("pdf", "application/pdf");
+        lend("svg", "image/svg+xml");
+        lend("blank", "");
+        let check = |lease: &str| for_photos(Some(&handoffs), lease);
+        assert_eq!(check("/etc/passwd"), Err(SaveToPhotosOutcome::NotLent));
+        assert_eq!(
+            check("/handoffs/photo/file"),
+            Err(SaveToPhotosOutcome::NotLent)
+        );
+        assert_eq!(check(""), Err(SaveToPhotosOutcome::NotLent));
+        assert_eq!(
+            for_photos(None, "photo"),
+            Err(SaveToPhotosOutcome::NotLent),
+            "no account, no lease"
+        );
+        for other in ["pdf", "svg", "blank"] {
+            assert_eq!(
+                check(other),
+                Err(SaveToPhotosOutcome::Unsupported),
+                "{other}: for the share sheet, not the photo library"
+            );
+        }
+        let photo = check("photo").expect("a picture");
+        assert_eq!(
+            photo.path, "/handoffs/photo/file",
+            "from where the back end put it"
+        );
+        assert_eq!(photo.media_type, "image/jpeg");
+        assert_eq!(photo.file_name, "Report.pdf");
+        assert_eq!(check("film").expect("a film").media_type, "video/quicktime");
+
+        // A lent picture goes on to the library, which a computer has not.
+        assert_eq!(
+            save_via(app.handle(), Some(&handoffs), "photo").await,
+            SaveToPhotosOutcome::Unsupported
+        );
+        assert_eq!(
+            save_via(app.handle(), Some(&handoffs), "forged").await,
+            SaveToPhotosOutcome::NotLent
+        );
+    }
+
+    #[test]
+    fn the_photo_library_takes_what_both_phones_show() {
+        for taken in [
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/heic",
+            "video/mp4",
+            "video/quicktime",
+        ] {
+            assert!(PHOTO_LIBRARY_TYPES.contains(&taken), "{taken}");
+        }
+        for refused in [
+            "image/svg+xml",
+            "image/bmp",
+            "video/webm",
+            "audio/mpeg",
+            "application/pdf",
+        ] {
+            assert!(!PHOTO_LIBRARY_TYPES.contains(&refused), "{refused}");
+        }
     }
 
     #[tokio::test]

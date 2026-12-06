@@ -1388,6 +1388,8 @@ export const da: Translation = {
   "media.save": "Gem",
   "media.save-failed": "Kunne ikke gemme mediet.",
   "media.save-to-phone": "Gem på telefonen",
+  "media.saved-to-gallery": "Gemt i galleriet",
+  "media.saved-to-photos": "Gemt i Fotos",
   "media.unavailable": "Mediet er ikke tilgængeligt",
   "media.unreadable": "Den vedhæftede fil kunne ikke læses",
   "media.unsupported": "Den vedhæftede fil understøttes ikke.",

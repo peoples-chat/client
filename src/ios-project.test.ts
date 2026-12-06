@@ -216,6 +216,15 @@ describe("permissions", () => {
     ]);
   });
 
+  it("asks only to add to the photo library for Save to phone, when it is first pressed (#1063)", () => {
+    expect(info.NSPhotoLibraryAddUsageDescription).toBe(
+      "peoples.chat saves photos and videos to your photo library only when you choose Save to phone.",
+    );
+    const plugin = read("plugins/share/ios/Sources/SharePlugin.swift");
+    expect(plugin.match(/requestAuthorization\(for: \.addOnly\)/g)).toHaveLength(1);
+    expect(plugin).toMatch(/@objc func saveToPhotos\(_ invoke: Invoke\)[\s\S]*?requestAuthorization\(for: \.addOnly\)/);
+  });
+
   it("reads the photo library only for the attach sheet's recent photos, asked when the strip is first shown (#1062)", () => {
     expect(info.NSPhotoLibraryUsageDescription).toContain("newest photos and videos when you add an attachment");
     // With limited access the strip shows only what the user chose; iOS does not offer to choose more at each launch.

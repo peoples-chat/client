@@ -1,7 +1,7 @@
 # Share
 
 The system's share sheet, for attachments and links, the phone's own picker of photos and videos, the newest photos and
-videos for the attach sheet, and on Android what other apps share with this one.
+videos for the attach sheet, its photo library to save to, and on Android what other apps share with this one.
 
 | Where | What it holds |
 | --- | --- |
@@ -38,6 +38,25 @@ videos for the attach sheet, and on Android what other apps share with this one.
   end looks each up among the leases the active account's scope lent and has not taken back, and gives the native side the
   copy's path, name and type from there. A lease it did not lend, or a path, answers `notLent` and opens no sheet: "Attachment
   couldn’t be read". The page is never told where a copy is.
+
+## Save to phone (#1063)
+
+- The viewer's Save to phone puts the picture or film into the phone's photo library, as White Noise Android's viewer saves
+  to the gallery (`MediaViewer.kt`, `MediaStoreSave.kt`). White Noise iOS has no such save: it hands the file to the share
+  sheet. The page lends a copy (`openAttachmentHandoff`) and names it by its lease, as for the sheet; the copy is released
+  when the library or the sheet has answered.
+- Only what the photo libraries of both systems show goes there: JPEG, PNG, GIF, HEIC, HEIF and WebP pictures, MP4,
+  QuickTime and M4V films (`PHOTO_LIBRARY_TYPES` in `src-tauri/src/commands/share.rs`). Anything else answers
+  `unsupported` before the system is asked.
+- iOS: add-only access (`PHPhotoLibrary.requestAuthorization(for: .addOnly)`), which the system asks for at the first save,
+  with `NSPhotoLibraryAddUsageDescription`. The app cannot see the library. The file is copied in as a photo or video
+  resource under its own name.
+- Android 10 and later: MediaStore, into `Pictures/peoples.chat` or `Movies/peoples.chat`, which needs no permission. The
+  entry stays pending until it is written whole, and is deleted when any step fails. Android 9 and older would need the
+  storage permission, which the app does not ask for: there it answers `denied`.
+- Refused (`denied`) or `unsupported`: the same copy goes to the share sheet, where the system's Save Image and Save to Files
+  are. Saved: "Saved to Photos" (iOS) or "Saved to gallery" (Android, White Noise's `media_saved`). The library did not take
+  it: "Couldn't save media." A lease that is not lent: "Attachment couldn’t be read".
 
 ## The photo picker
 
@@ -100,6 +119,7 @@ videos for the attach sheet, and on Android what other apps share with this one.
 | --- | --- |
 | `shareCapability()` | `{ share, pickMedia }`: both on phones, neither on a computer |
 | `shareOut({ text, leases, title })` | The sheet: `shared` (`completed`), `noTarget`, `unsupported` (also blank text and no lease), `failed`, `notLent` (a lease the back end did not lend; nothing shared) |
+| `saveToPhotos(lease)` | A lent picture or film into the photo library: `saved`, `denied` (refused, or Android 9 and older), `unsupported` (a computer, or a type the library does not show), `failed`, `notLent` |
 | `pickMedia(limit)` | `picked` (`files`: `{ handle, fileName, mediaType, byteCount }`, `failed`), `unsupported` or `failed`. No files: the user cancelled |
 | `recentMedia()` | The newest 20 photos and videos: `recent` (`access`: `full`, `limited` or `denied`; `items`: `{ token, video, durationMs, thumbnail }`), `unsupported` (a computer) or `failed`. Asks for the library the first time |
 | `pickRecentMedia(token)` | One of them copied into the app, as `pickMedia` answers; `failed` for a token not of the newest listing |
@@ -110,4 +130,4 @@ Event: `shareReceived` (`{}`), on Android.
 
 ## Not here
 
-- Saving to the photo library or a folder: Save in the viewer still says it cannot (#251).
+- Saving a file that is no picture or film to a folder on a phone: it goes to the share sheet (Save to Files).

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/ActivityShareSheet.swift, whitenoise-android's share/OutboundShare.kt
-// (the send intent and its chooser) and whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift (the photo
-// library), as the back end sees them
-//! The system's share sheet, and its picker of photos and videos. See README.md. The newest photos and videos for the
-//! attach sheet's strip (`recent_media`) are the design's (m-attach); White Noise has no such strip.
+// (the send intent and its chooser), whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift (the photo
+// library) and whitenoise-android's ui/conversation/media/MediaStoreSave.kt (saving to the gallery), as the back end sees them
+//! The system's share sheet, its picker of photos and videos, and its photo library to save to. See README.md. The newest
+//! photos and videos for the attach sheet's strip (`recent_media`) are the design's (m-attach); White Noise has no such strip.
 //!
 //! The page has no command here: the back end calls `Share`, and decides what may be shared.
 
@@ -127,6 +127,10 @@ pub enum Error {
     /// The native side did not answer as agreed. Its text is dropped: it can name a file.
     #[error("the native share plugin failed")]
     Native,
+    /// The user refused the photo library, now or earlier (iOS), or it needs more than add-only access (Android 9 and
+    /// older, where the app asks for no storage permission).
+    #[error("no access to the photo library")]
+    Denied,
 }
 
 // The text and the paths stay out of logs.
@@ -192,6 +196,21 @@ impl<R: Runtime> Share<R> {
         self.call("pickMedia", Args { limit }).await
     }
 
+    /// Adds a picture or a film to the photo library: on iOS with add-only access, which the system asks for the first time;
+    /// on Android into MediaStore's Pictures or Movies, which needs no permission. `file` must stay until this answers.
+    pub async fn save_to_photos(&self, file: OutboundFile) -> Result<(), Error> {
+        #[derive(Deserialize)]
+        struct Answer {
+            saved: bool,
+        }
+        let answer: Answer = self.call("saveToPhotos", file).await?;
+        if answer.saved {
+            Ok(())
+        } else {
+            Err(Error::Denied)
+        }
+    }
+
     /// The newest `limit` photos and videos the app may see, newest first. The first time it is called the system asks the
     /// user for access to the library; after that it only reads what the user allowed.
     pub async fn recent_media(&self, limit: u32) -> Result<RecentMedia, Error> {
@@ -252,6 +271,10 @@ impl<R: Runtime> Share<R> {
     }
 
     pub async fn pick_media(&self, _limit: u32) -> Result<PickedMedia, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn save_to_photos(&self, _file: OutboundFile) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 

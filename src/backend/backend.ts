@@ -375,6 +375,7 @@ export type {
   ChosenFile,
   ShareCapability,
   ShareOutcome,
+  SaveToPhotosOutcome,
   ShareRequest_Deserialize as ShareRequest,
   SharedGroup_Serialize as SharedGroup,
   SignInResponse,

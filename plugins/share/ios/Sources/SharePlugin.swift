@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Core/ActivityShareSheet.swift (the share sheet, done when it completes or is
 // dismissed) and Components/WNPhotoSourcePicker.swift (WNPhotoLibraryCropFlow: the photo library's own picker, which needs
-// no access to the library)
+// no access to the library). saveToPhotos: the viewer's Save of whitenoise-android's ui/conversation/media/MediaViewer.kt,
+// into the photo library as MediaStoreSave.kt saves to the gallery; White Noise iOS saves through the share sheet
 
 import ImageIO
 import Photos
@@ -24,6 +25,12 @@ struct ShareArgs: Decodable {
 
 struct PickArgs: Decodable {
   let limit: Int
+}
+
+struct SaveArgs: Decodable {
+  let path: String
+  let mediaType: String
+  let fileName: String
 }
 
 struct RecentArgs: Decodable {
@@ -70,6 +77,30 @@ class SharePlugin: Plugin, PHPickerViewControllerDelegate, UIAdaptivePresentatio
         popover.permittedArrowDirections = []
       }
       presenter.present(controller, animated: true)
+    }
+  }
+
+  /// Adds a picture or a film to the photo library with add-only access: the app can see nothing in the library. The system
+  /// asks the first time; refused, now or before, it answers `saved: false`, and the page offers the share sheet.
+  @objc func saveToPhotos(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SaveArgs.self)
+    let file = URL(fileURLWithPath: args.path, isDirectory: false)
+    let resource: PHAssetResourceType = args.mediaType.hasPrefix("video/") ? .video : .photo
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized || status == .limited else {
+        invoke.resolve(["saved": false] as JsonObject)
+        return
+      }
+      PHPhotoLibrary.shared().performChanges({
+        let options = PHAssetResourceCreationOptions()
+        options.originalFilename = args.fileName
+        // A copy: the back end releases the lent file when this answers.
+        options.shouldMoveFile = false
+        PHAssetCreationRequest.forAsset().addResource(with: resource, fileURL: file, options: options)
+      }) { done, _ in
+        // The error's text can name the file: it is left out.
+        if done { invoke.resolve(["saved": true] as JsonObject) } else { invoke.reject("the photo library did not take it") }
+      }
     }
   }
 

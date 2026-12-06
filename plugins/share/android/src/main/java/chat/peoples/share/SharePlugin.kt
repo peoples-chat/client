@@ -2,21 +2,26 @@
 // Translated from whitenoise-android/app/src/main/java/dev/ipf/whitenoise/android/share/OutboundShare.kt (the send
 // intent, its chooser without this app, and "no share target"), share/SharePayload.kt and ShareFileImporter.kt (what
 // another app shares: its text and streams, copied once into the app) and whitenoise-ios/whitenoise-ios/Components/
-// WNPhotoSourcePicker.swift (the system's photo picker, which needs no permission). The recent photos of the attach sheet
-// (recentMedia, takeRecent) are the design's m-attach (#1062); White Noise reads no photo library.
+// WNPhotoSourcePicker.swift (the system's photo picker, which needs no permission); saveToPhotos from
+// ui/conversation/media/MediaViewer.kt (the viewer's Save) and MediaStoreSave.kt (the gallery entry, pending until written).
+// The recent photos of the attach sheet (recentMedia, takeRecent) are the design's m-attach (#1062); White Noise reads no
+// photo library.
 package chat.peoples.share
 
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -26,6 +31,7 @@ import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -60,6 +66,61 @@ internal class ShareArgs {
 @InvokeArg
 internal class PickArgs {
     var limit: Int = 1
+}
+
+@InvokeArg
+internal class SaveArgs {
+    var path: String = ""
+    var mediaType: String = ""
+    var fileName: String = ""
+}
+
+/**
+ * White Noise's gallery save (MediaStoreSave.kt): a picture into Pictures/<app>, a film into Movies/<app>, held pending until
+ * it is written whole so no other app sees half of it, and deleted again when any step fails.
+ */
+internal object GallerySave {
+    const val FOLDER = "peoples.chat"
+
+    /** Where it goes: Movies for a film, Pictures for anything else the back end lets through. */
+    fun relativePath(mediaType: String): String =
+        if (mediaType.startsWith("video/")) "${Environment.DIRECTORY_MOVIES}/$FOLDER" else "${Environment.DIRECTORY_PICTURES}/$FOLDER"
+
+    /** True when saved; throws when the library did not take it. Android 10 and later. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun save(
+        resolver: ContentResolver,
+        source: File,
+        fileName: String,
+        mediaType: String,
+    ): Boolean {
+        val video = mediaType.startsWith("video/")
+        val collection =
+            if (video) {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+        val values =
+            ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, ShareIntake.safeName(fileName) ?: if (video) "video" else "image")
+                put(MediaStore.MediaColumns.MIME_TYPE, mediaType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath(mediaType))
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("MediaStore made no entry")
+        try {
+            val output = resolver.openOutputStream(uri) ?: throw IllegalStateException("MediaStore gave no stream")
+            output.use { to -> source.inputStream().use { from -> from.copyTo(to, 64 * 1024) } }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) <= 0) throw IllegalStateException("MediaStore did not publish it")
+            return true
+        } catch (error: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw error
+        }
+    }
 }
 
 @InvokeArg
@@ -375,6 +436,29 @@ class SharePlugin(
         OutboundFiles.end(lent)
         lent = emptyList()
         invoke.resolve(JSObject().put("completed", true).put("noTarget", false))
+    }
+
+    /**
+     * Into the gallery, which needs no permission from Android 10 on. Android 9 and older would need the storage permission,
+     * which the app does not ask for: it answers `saved: false`, and the page offers the share sheet.
+     */
+    @Command
+    fun saveToPhotos(invoke: Invoke) {
+        val args = invoke.parseArgs(SaveArgs::class.java)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            invoke.resolve(JSObject().put("saved", false))
+            return
+        }
+        // A film can be large: not on the main thread.
+        Thread {
+            try {
+                GallerySave.save(activity.contentResolver, File(args.path), args.fileName, args.mediaType)
+                invoke.resolve(JSObject().put("saved", true))
+            } catch (error: Exception) {
+                // Its text can name the file: it is left out.
+                invoke.reject("the gallery did not take it")
+            }
+        }.start()
     }
 
     @Command

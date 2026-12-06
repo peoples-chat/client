@@ -505,6 +505,8 @@ export const untranslated: Missing = {
   "media.play-gif": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.previous": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.save-to-phone": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "media.saved-to-gallery": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "media.saved-to-photos": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.viewer": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.zoom-in": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "media.zoom-out": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
