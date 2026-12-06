@@ -2,9 +2,9 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ProfileEditView.swift, ProfileEditForm.swift and
 // Components/WNProfileFormSections.swift; the camera button on the shown profile after whitenoise-android's
 // ui/profile/ProfileEditScreen.kt (ProfileHeroHeader, onEditPicture); the account's rows from
-// Settings/SettingsView.swift. Layout: m-profile, as revised
-// The own profile among the settings: shown, and edited on request.
-import { type RefObject, useEffect, useRef, useState } from "react";
+// Settings/SettingsView.swift. Layout: m-profile, as revised, and 5.1.t (edited in place, Save once something changed)
+// The own profile among the settings, edited where it is shown.
+import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
 import type { AccountItem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
@@ -40,23 +40,17 @@ export function OwnProfilePage() {
 function OwnProfile({ account }: { account: AccountItem }) {
   const t = useT();
   const editor = useProfileEditor(account);
-  const wasEdited = useRef(false);
-  useEffect(() => {
-    if (editor.editing) wasEdited.current = true;
-  }, [editor.editing]);
   return (
     <>
       {editor.phase === "loading" ? (
         <LoadingState />
       ) : editor.phase === "failed" ? (
         <ErrorState title={t("profile.load-failed")} onRetry={editor.reload} />
-      ) : editor.editing ? (
-        <EditedProfile account={account} editor={editor} />
       ) : (
-        <ShownProfile account={account} editor={editor} wasEdited={wasEdited} />
+        <EditableProfile account={account} editor={editor} />
       )}
       {/* The account's rows do not wait for its profile, so it can be signed out of when the profile cannot be read. */}
-      {!editor.editing && <AccountRows account={account} />}
+      <AccountRows account={account} />
     </>
   );
 }
@@ -74,49 +68,114 @@ function usePicture(address: string): string | null {
   return scopeId === undefined ? null : profilePictureSrc(backend, scopeId, imageUrl(address));
 }
 
-function ShownProfile({ account, editor, wasEdited }: ProfileProps & { wasEdited: RefObject<boolean> }) {
+/**
+ * The revised m-profile (5.1.t): the fields are edited where they are shown, and Save appears once something changed,
+ * in place of White Noise's Edit and Done. Each save makes the profile public again, so it is one deliberate tap.
+ */
+function EditableProfile({ account, editor }: ProfileProps) {
   const t = useT();
-  const { draft } = editor;
+  const { draft, publishing, uploading, changed } = editor;
   const [sharing, setSharing] = useState(false);
-  const name = draft.displayName || nameOf(account);
+  const page = useRef<HTMLDivElement>(null);
+  const address = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const about = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const src = usePicture(draft.picture);
-  const edit = useRef<HTMLButtonElement>(null);
+  const hadButtons = useRef(false);
   useEffect(() => {
-    // The button that had the focus went with the form.
-    if (wasEdited.current) edit.current?.focus({ preventScroll: true });
-    wasEdited.current = false;
-  }, [wasEdited]);
-  const fields = [
-    { id: "name", label: t("profile.name"), text: draft.displayName, placeholder: t("profile.name") },
-    { id: "address", label: t("profile.address"), text: draft.nip05, placeholder: t("profile.none") },
-    { id: "about", label: t("profile.about"), text: draft.about, placeholder: t("profile.none") },
-  ];
+    // Saved or cancelled: the button that had the focus went, so the page keeps it.
+    if (hadButtons.current && !changed && page.current?.contains(document.activeElement) === false) {
+      page.current.focus({ preventScroll: true });
+    }
+    hadButtons.current = changed;
+  }, [changed]);
+  const save = () => {
+    if (editor.save()) address.current?.focus();
+  };
   return (
-    <div className="own-profile" data-testid="own-profile">
-      {/* The design's camera button (m-profile): the photo changes without the form, and is published at once. */}
-      <PhotoField account={account} editor={editor} name={name} src={src} />
-      <PhotoDialogs editor={editor} />
-      <dl className="own-profile-fields">
-        {fields.map(({ id, label, text, placeholder }) => (
-          <div key={id} className="ui-field">
-            <dt className="ui-field-label">{label}</dt>
-            <dd className={text ? "own-profile-value" : "own-profile-value own-profile-none"} data-testid={`shown-${id}`}>
-              {text || placeholder}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <Button
-        ref={edit}
-        size="standard"
-        emphasis="secondary"
-        icon="pencil"
-        disabled={editor.publishing || editor.uploading}
-        data-testid="edit-profile"
-        onClick={editor.begin}
+    <div className="own-profile" data-testid="own-profile" ref={page} tabIndex={-1}>
+      <form
+        className="own-profile-form"
+        aria-label={t("profile.own")}
+        data-testid="profile-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
       >
-        {t("profile.edit")}
-      </Button>
+        {/* The design's camera button (m-profile): on an unchanged form the photo is published at once. */}
+        <PhotoField account={account} editor={editor} name={draft.displayName || nameOf(account)} src={src} />
+        {editor.invalidPicture && (
+          <p className="ui-field-error own-profile-centred" role="alert" data-testid="invalid-picture">
+            {t("profile.invalid-picture")}
+          </p>
+        )}
+        <TextField
+          label={t("profile.name")}
+          value={draft.displayName}
+          onChange={(displayName) => editor.edit({ displayName })}
+          disabled={publishing}
+          autoComplete="name"
+          autoCapitalize="words"
+          enterKeyHint="next"
+          onSubmit={() => address.current?.focus()}
+          data-testid="edit-name"
+        />
+        <div
+          onBlur={(event) => {
+            if (event.target === address.current) editor.checkAddress();
+          }}
+        >
+          <TextField
+            ref={address}
+            label={t("profile.address")}
+            placeholder="name@example.com"
+            value={draft.nip05}
+            onChange={(nip05) => editor.edit({ nip05 })}
+            disabled={publishing}
+            error={editor.addressError ? t("profile.invalid-address") : undefined}
+            autoComplete="email"
+            enterKeyHint="next"
+            onSubmit={() => about.current?.focus()}
+            data-testid="edit-address"
+          />
+        </div>
+        <TextField
+          ref={about}
+          label={t("profile.about")}
+          placeholder={t("profile.about-placeholder")}
+          lines={[3, 6]}
+          value={draft.about}
+          onChange={(text) => editor.edit({ about: text })}
+          disabled={publishing}
+          autoCapitalize="sentences"
+          autoCorrect
+          data-testid="edit-about"
+        />
+        <PrivacyNote />
+        {changed && (
+          <div className="own-profile-buttons" data-testid="profile-changed">
+            <Button
+              type="submit"
+              size="standard"
+              loading={publishing}
+              disabled={!publishing && editor.cannotSave}
+              data-testid="save-profile"
+            >
+              {t("profile.save")}
+            </Button>
+            <Button
+              size="standard"
+              emphasis="secondary"
+              disabled={publishing || uploading}
+              data-testid="cancel-edit"
+              onClick={editor.cancel}
+            >
+              {t("ui.cancel")}
+            </Button>
+          </div>
+        )}
+      </form>
+      <PhotoDialogs editor={editor} />
       {account.npub && <CodeAndLink npub={account.npub} onOpen={() => setSharing(true)} />}
       {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
     </div>
@@ -162,104 +221,6 @@ function AccountRows({ account }: { account: AccountItem }) {
   );
 }
 
-function EditedProfile({ account, editor }: ProfileProps) {
-  const t = useT();
-  const { draft, publishing, uploading } = editor;
-  const address = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const about = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  const name = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
-  useEffect(() => {
-    name.current?.focus({ preventScroll: true });
-  }, []);
-  const src = usePicture(draft.picture);
-  const save = () => {
-    if (editor.save()) address.current?.focus();
-  };
-  return (
-    <form
-      className="own-profile"
-      aria-label={t("profile.own")}
-      data-testid="edited-profile"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save();
-      }}
-    >
-      <PhotoField account={account} editor={editor} name={draft.displayName || nameOf(account)} src={src} />
-      {editor.invalidPicture && (
-        <p className="ui-field-error own-profile-centred" role="alert" data-testid="invalid-picture">
-          {t("profile.invalid-picture")}
-        </p>
-      )}
-      <TextField
-        ref={name}
-        label={t("profile.name")}
-        value={draft.displayName}
-        onChange={(displayName) => editor.edit({ displayName })}
-        disabled={publishing}
-        autoComplete="name"
-        autoCapitalize="words"
-        enterKeyHint="next"
-        onSubmit={() => address.current?.focus()}
-        data-testid="edit-name"
-      />
-      <div
-        onBlur={(event) => {
-          if (event.target === address.current) editor.checkAddress();
-        }}
-      >
-        <TextField
-          ref={address}
-          label={t("profile.address")}
-          placeholder="name@example.com"
-          value={draft.nip05}
-          onChange={(nip05) => editor.edit({ nip05 })}
-          disabled={publishing}
-          error={editor.addressError ? t("profile.invalid-address") : undefined}
-          autoComplete="email"
-          enterKeyHint="next"
-          onSubmit={() => about.current?.focus()}
-          data-testid="edit-address"
-        />
-      </div>
-      <TextField
-        ref={about}
-        label={t("profile.about")}
-        placeholder={t("profile.about-placeholder")}
-        lines={[3, 6]}
-        value={draft.about}
-        onChange={(text) => editor.edit({ about: text })}
-        disabled={publishing}
-        autoCapitalize="sentences"
-        autoCorrect
-        data-testid="edit-about"
-      />
-      <PrivacyNote />
-      <div className="own-profile-buttons">
-        <Button
-          type="submit"
-          size="standard"
-          loading={publishing}
-          disabled={!publishing && editor.cannotSave}
-          data-testid="save-profile"
-        >
-          {t("profile.done")}
-        </Button>
-        <Button
-          size="standard"
-          emphasis="secondary"
-          disabled={publishing || uploading}
-          data-testid="cancel-edit"
-          onClick={editor.cancel}
-        >
-          {t("ui.cancel")}
-        </Button>
-      </div>
-      <PhotoDialogs editor={editor} onRetrySave={save} />
-    </form>
-  );
-}
-
 function PhotoField({ account, editor, name, src }: ProfileProps & { name: string; src: string | null }) {
   const t = useT();
   return (
@@ -269,7 +230,7 @@ function PhotoField({ account, editor, name, src }: ProfileProps & { name: strin
       published={{ src, exists: editor.draft.picture !== "" }}
       publicKey={account.accountIdHex}
       size={88}
-      busy={editor.uploading ? t("profile.uploading-photo") : editor.publishing && !editor.editing ? t("profile.publishing") : undefined}
+      busy={editor.uploading ? t("profile.uploading-photo") : editor.publishing && !editor.changed ? t("profile.publishing") : undefined}
       confirmsPublicUpload
       disabled={editor.publishing}
       camera={hasCamera()}
@@ -279,14 +240,14 @@ function PhotoField({ account, editor, name, src }: ProfileProps & { name: strin
   );
 }
 
-/** What went wrong with the photo or the profile; Retry of a failed save is the form's own while it is edited. */
-function PhotoDialogs({ editor, onRetrySave = editor.retryShown }: { editor: ProfileProps["editor"]; onRetrySave?: () => void }) {
+/** What went wrong with the photo or the profile; Retry of a failed save is the form's own while it is changed. */
+function PhotoDialogs({ editor }: { editor: ProfileProps["editor"] }) {
   const t = useT();
   const { publishing } = editor;
   return (
     <>
       <p className="ui-visually-hidden" role="status">
-        {publishing ? t("profile.publishing") : ""}
+        {publishing ? t("profile.publishing") : editor.saved ? t("profile.saved") : ""}
       </p>
       {editor.failure && (
         <ConfirmDialog
@@ -295,10 +256,10 @@ function PhotoDialogs({ editor, onRetrySave = editor.retryShown }: { editor: Pro
           action={
             editor.failure === "tooLarge"
               ? undefined
-              : { label: t("ui.retry"), disabled: editor.editing ? editor.cannotSave : editor.uploading }
+              : { label: t("ui.retry"), disabled: editor.changed ? editor.cannotSave : editor.uploading }
           }
           cancelLabel={t("ui.close")}
-          onConfirm={onRetrySave}
+          onConfirm={editor.retry}
           onClose={editor.forgetFailure}
           data-testid="save-failure"
         />

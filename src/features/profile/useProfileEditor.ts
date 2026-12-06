@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ProfileEditViewModel.swift, ProfileEditView.swift
-// (what it does) and ProfileEditDraftSnapshot.swift
+// (what it does) and ProfileEditDraftSnapshot.swift. The form is always open, as the revised m-profile (5.1.t) draws it:
+// White Noise's snapshot taken at Edit is here what was published last, and Save appears once the form differs from it.
 // The own profile and its editing, of one account: use it below a `key` of that account.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/context";
 import type { AccountItem, UserProfile } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
+import { useLatest } from "../../ui";
 import { displayName, imageUrl } from "../onboarding/sanitize";
 import type { ProfilePhoto } from "../onboarding/service";
-import { draftOf, emptyDraft, invalidField, type ProfileDraft, publishedProfile, type SaveFailure, saveFailure } from "./rules";
+import {
+  draftOf,
+  emptyDraft,
+  invalidField,
+  isChanged,
+  type ProfileDraft,
+  publishedProfile,
+  type SaveFailure,
+  saveFailure,
+} from "./rules";
 
 /** Editing starts only from a profile that was read: what is published replaces all of it. */
 export type EditorPhase = "loading" | "failed" | "ready";
@@ -19,18 +30,22 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
   const { session } = useApp();
   const [phase, setPhase] = useState<EditorPhase>("loading");
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
-  /** The profile as it was when editing began; `null` while it is only shown. */
-  const [before, setBefore] = useState<ProfileDraft | null>(null);
+  /** The profile as it was published last; the form is compared with it. */
+  const [published, setPublished] = useState<ProfileDraft>(emptyDraft);
   const [publishing, setPublishing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [failedPhoto, setFailedPhoto] = useState<ProfilePhoto | null>(null);
   const [showsAddressError, setShowsAddressError] = useState(false);
+  /** Said once a save went through, until the form changes again. */
+  const [saved, setSaved] = useState(false);
   const shown = useRef(true);
   const running = useRef(false);
   const ticket = useRef(0);
-  /** What the shown profile published last, to try again when that failed. */
+  /** What a photo published at once published, to try again when that failed. */
   const retried = useRef<UserProfile | null>(null);
+  /** The form as it is now, for an upload that ends after it changed. */
+  const latest = useLatest({ draft, published });
 
   const load = useCallback(() => {
     ticket.current += 1;
@@ -40,7 +55,11 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
       ({ profile }) => {
         if (own !== ticket.current) return;
         // None is an answer: it is the first one to be published.
-        setDraft(profile ? draftOf(profile) : emptyDraft);
+        const loaded = profile ? draftOf(profile) : emptyDraft;
+        setDraft(loaded);
+        setPublished(loaded);
+        // As White Noise checks the address when editing begins: here it begins at once.
+        setShowsAddressError(invalidField(loaded) === "nip05");
         setPhase("ready");
       },
       () => {
@@ -58,7 +77,7 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
     };
   }, [load]);
 
-  const editing = before !== null;
+  const changed = phase === "ready" && isChanged(draft, published);
   const invalid = invalidField(draft);
   const busy = publishing || uploading;
   const cannotSave = phase !== "ready" || busy || displayName(draft.displayName) === null || invalid === "picture";
@@ -66,24 +85,26 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
   const edit = (change: Partial<ProfileDraft>) => {
     const next = { ...draft, ...change };
     setDraft(next);
+    setSaved(false);
     // The error stays while the address is being repaired.
     if (invalidField(next) !== "nip05") setShowsAddressError(false);
   };
 
-  /** While the profile is only shown, `draft` stays what was published until this is. */
   const publish = (profile: UserProfile) => {
     running.current = true;
     setPublishing(true);
     setFailure(null);
+    setSaved(false);
     unwrap(commands.publishUserProfile(label, profile))
       .then(
-        (published) => {
+        (result) => {
           if (!shown.current) return;
-          // Done with the form leaving, so the Edit button it focuses is not disabled any more.
           running.current = false;
           setPublishing(false);
-          setDraft(draftOf(published));
-          setBefore(null);
+          const now = draftOf(result);
+          setDraft(now);
+          setPublished(now);
+          setSaved(true);
           retried.current = null;
           // The name is in other places as well.
           session.refreshAccounts().catch(() => {});
@@ -99,14 +120,21 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
   };
 
   /**
-   * A photo changed on the shown profile is published at once with the rest as it was. What could not be published so,
-   * such as a profile without a name or with a wrong address, opens the form with the change in it.
+   * A photo changed on an unchanged form is published at once with the rest as it was, as White Noise does. What could
+   * not be published so, such as a profile without a name or with a wrong address, stays in the form to be saved.
    */
-  const publishShown = (next: ProfileDraft) => {
+  const publishPhoto = (picture: string) => {
+    const { draft: now, published: before } = latest.current;
+    if (isChanged(now, before)) {
+      setDraft({ ...now, picture });
+      setSaved(false);
+      return;
+    }
+    const next = { ...before, picture };
     const profile = displayName(next.displayName) === null ? null : publishedProfile(next);
     if (!profile) {
-      setBefore(draft);
       setDraft(next);
+      setSaved(false);
       setShowsAddressError(invalidField(next) === "nip05");
       return;
     }
@@ -116,7 +144,6 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
 
   const upload = async (photo: ProfilePhoto) => {
     if (phase !== "ready" || busy || running.current) return;
-    const into = editing ? "draft" : "published";
     running.current = true;
     setFailedPhoto(null);
     setUploading(true);
@@ -130,15 +157,12 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
       running.current = false;
       if (shown.current) setUploading(false);
     }
-    if (picture === null || !shown.current) return;
-    const uploaded = picture;
-    if (into === "draft") setDraft((current) => ({ ...current, picture: uploaded }));
-    else publishShown({ ...draft, picture: uploaded });
+    if (picture !== null && shown.current) publishPhoto(picture);
   };
 
   /** Answers whether there is an address to repair first. */
   const save = (): boolean => {
-    if (!editing || cannotSave || running.current) return false;
+    if (!changed || cannotSave || running.current) return false;
     const profile = publishedProfile(draft);
     if (!profile) {
       setShowsAddressError(true);
@@ -151,9 +175,11 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
   return {
     phase,
     draft,
-    editing,
+    /** The form differs from what is published: Save and Cancel are offered. */
+    changed,
     publishing,
     uploading,
+    saved,
     failure,
     failedPhoto,
     cannotSave,
@@ -162,33 +188,28 @@ export function useProfileEditor({ label, accountIdHex }: AccountItem) {
 
     reload: load,
     edit,
-    begin() {
-      if (phase !== "ready") return;
-      setBefore(draft);
-      setShowsAddressError(invalid === "nip05");
-    },
+    /** Back to what is published, as White Noise's Cancel restores its snapshot. */
     cancel() {
-      if (!before || busy) return;
-      setDraft(before);
-      setBefore(null);
+      if (!changed || busy) return;
+      setDraft(published);
       setFailure(null);
       setFailedPhoto(null);
-      setShowsAddressError(false);
+      setShowsAddressError(invalidField(published) === "nip05");
     },
     checkAddress: () => setShowsAddressError(invalid === "nip05"),
 
     save,
-    /** The photo that was changed on the shown profile, published again. */
-    retryShown() {
-      if (!editing && retried.current && !busy && !running.current) publish(retried.current);
+    /** Retry of a failed save: the form's own while it is changed, else the photo published at once. */
+    retry() {
+      if (changed) save();
+      else if (retried.current && !busy && !running.current) publish(retried.current);
     },
     forgetFailure: () => setFailure(null),
 
-    /** While editing, into the form; on the shown profile, published at once. */
+    /** Into the form while it is changed; on an unchanged one, published at once. */
     setPhoto(photo: ProfilePhoto | null) {
       if (photo) void upload(photo);
-      else if (editing) edit({ picture: "" });
-      else if (phase === "ready" && !busy && !running.current) publishShown({ ...draft, picture: "" });
+      else if (phase === "ready" && !busy && !running.current) publishPhoto("");
     },
     retryPhoto: () => void (failedPhoto && upload(failedPhoto)),
     forgetPhoto: () => setFailedPhoto(null),

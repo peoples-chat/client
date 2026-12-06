@@ -70,10 +70,10 @@ async function openOwn(...options: Parameters<typeof show>) {
   await press("settings-profile");
 }
 
+/** The own profile, whose form is always open (5.1.t). */
 async function edit(...options: Parameters<typeof show>) {
   await openOwn(...options);
-  await press("edit-profile");
-  await shown("edited-profile");
+  await shown("edit-name");
 }
 
 beforeEach(() => {
@@ -488,23 +488,36 @@ describe("somebody blocked", () => {
 });
 
 describe("the own profile", () => {
-  it("is shown, and edited only on request", async () => {
-    await openOwn();
-    expect((await shown("shown-name")).textContent).toBe("Ava Lind");
-    expect(screen.getByTestId("shown-address").textContent).toBe("ava@example.com");
-    expect(screen.getByTestId("shown-about").textContent).toBe("None");
-    expect(screen.queryByTestId("edit-name")).toBeNull();
-    await press("edit-profile");
-    expect(document.activeElement).toBe(await shown("edit-name"));
-    expect(screen.queryByTestId("code-and-link")).toBeNull();
+  it("is edited in place, and offers Save only once something changed (5.1.t)", async () => {
+    await edit();
+    expect(value("edit-name")).toBe("Ava Lind");
+    expect(value("edit-address")).toBe("ava@example.com");
+    expect(value("edit-about")).toBe("");
+    // No Edit and Done any more: nothing to save yet, and the code card and the key are on the same page.
+    expect(screen.queryByTestId("edit-profile")).toBeNull();
+    expect(screen.queryByTestId("save-profile")).toBeNull();
+    expect(screen.queryByTestId("cancel-edit")).toBeNull();
+    expect(screen.getByTestId("code-and-link")).toBeTruthy();
+    expect(screen.getByTestId("profile-key")).toBeTruthy();
+    // The field does not take the focus: opening the page opens no keyboard.
+    expect(document.activeElement).not.toBe(screen.getByTestId("edit-name"));
+    await type("edit-about", "Aarhus.");
+    expect((await shown("save-profile")).textContent).toBe("Save");
+    expect(screen.getByTestId("cancel-edit")).toBeTruthy();
+    // Typed back to what is published: nothing to save again.
+    await type("edit-about", "");
+    await absent("save-profile");
+    expect(backend.calls("publishUserProfile")).toEqual([]);
   });
 
-  it("is published with what the form does not show, and shown again", async () => {
+  it("is published with what the form does not show, and Save goes once it is", async () => {
     await edit({}, {});
     await type("edit-name", "  Emil   Dahl ");
     await type("edit-about", "Aarhus.");
     await press("save-profile");
-    await waitFor(() => expect(screen.getByTestId("shown-name").textContent).toBe("Emil Dahl"));
+    await absent("save-profile");
+    expect(value("edit-name")).toBe("Emil Dahl");
+    expect(screen.getByText("Profile saved").getAttribute("role")).toBe("status");
     expect(backend.calls("publishUserProfile")).toEqual([
       [
         self.accountIdHex,
@@ -514,14 +527,16 @@ describe("the own profile", () => {
         },
       ],
     ]);
-    expect(document.activeElement).toBe(screen.getByTestId("edit-profile"));
+    // The Save button that had the focus went: the page keeps it.
+    expect(document.activeElement).toBe(screen.getByTestId("own-profile"));
   });
 
   it("is as it was after Cancel", async () => {
     await edit();
     await type("edit-name", "Other");
     await press("cancel-edit");
-    expect((await shown("shown-name")).textContent).toBe("Ava Lind");
+    await absent("save-profile");
+    expect(value("edit-name")).toBe("Ava Lind");
     expect(backend.calls("publishUserProfile")).toEqual([]);
   });
 
@@ -563,13 +578,16 @@ describe("the own profile", () => {
     expect(value("edit-name")).toBe("Emil");
     fails = false;
     await press("confirm");
-    await waitFor(() => expect(screen.getByTestId("shown-name").textContent).toBe("Emil"));
+    await absent("save-profile");
+    expect(value("edit-name")).toBe("Emil");
+    expect(backend.calls("publishUserProfile")).toHaveLength(2);
   });
 
   it("offers no second try when the relays refuse its size", async () => {
     await edit({
       publishUserProfile: async () => ({ status: "error", error: { code: "EventTooLarge", artifact: "other", sizeClass: "over4Mib" } }),
     });
+    await type("edit-about", "Aarhus.");
     await press("save-profile");
     expect((await shown("save-failure")).textContent).toContain("too large");
     expect(screen.queryByTestId("confirm")).toBeNull();
@@ -577,6 +595,7 @@ describe("the own profile", () => {
 
   it("is published once while it is being published", async () => {
     await edit({ publishUserProfile: () => new Promise(() => {}) });
+    await type("edit-about", "Aarhus.");
     await press("save-profile");
     await press("save-profile");
     expect(backend.calls("publishUserProfile")).toHaveLength(1);
@@ -591,10 +610,10 @@ describe("the own profile", () => {
         fails ? { status: "error", error: { code: "StorageBusy", details: "" } } : real.commands.personProfile(ref),
     });
     expect((await shown("page-profile")).textContent).toContain("Couldn’t load your profile");
-    expect(screen.queryByTestId("edit-profile")).toBeNull();
+    expect(screen.queryByTestId("edit-name")).toBeNull();
     fails = false;
     await press("retry");
-    await shown("edit-profile");
+    await shown("edit-name");
   });
 
   it("can be the first one", async () => {
@@ -624,8 +643,9 @@ describe("the own photo", () => {
     await absent("crop");
   }
 
-  it("is uploaded when it was cropped, and published with Done", async () => {
+  it("goes into the form while it is changed, and is published with Save", async () => {
     await edit();
+    await type("edit-about", "Aarhus.");
     await choosePhoto();
     await waitFor(() => expect(backend.calls("uploadProfileImage")).toEqual([[self.accountIdHex, "AAAA", "image/jpeg"]]));
     expect(backend.calls("publishUserProfile")).toEqual([]);
@@ -650,14 +670,15 @@ describe("the own photo", () => {
     expect(clicked).toHaveBeenCalled();
   });
 
-  it("is removed, and comes back with Cancel", async () => {
+  it("is removed from a changed form, and comes back with Cancel", async () => {
     await edit();
+    await type("edit-about", "Aarhus.");
     fireEvent.click(screen.getByTestId("photo"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove photo" }));
     expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
     await press("cancel-edit");
-    await press("edit-profile");
     expect(await screen.findByRole("button", { name: "Change photo" })).toBeTruthy();
+    expect(backend.calls("publishUserProfile")).toEqual([]);
   });
 
   it.each([
@@ -672,6 +693,7 @@ describe("the own photo", () => {
         return own as never;
       },
     });
+    await type("edit-about", "Aarhus.");
     await choosePhoto();
     expect((await shown("upload-failure")).textContent).toContain("Couldn’t upload photo");
     await press("confirm");
@@ -690,6 +712,7 @@ describe("the own photo", () => {
       },
     });
     await shown("invalid-picture");
+    await type("edit-about", "Aarhus.");
     expect(isDisabled("save-profile")).toBe(true);
     fireEvent.click(screen.getByTestId("photo"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Remove photo" }));
@@ -720,10 +743,9 @@ describe("the own photo, changed after the profile was made (#1012)", () => {
     await absent("crop");
   }
 
-  it("has the photo button on the shown profile, and a chosen photo is uploaded and published at once", async () => {
+  it("has the photo button on the unchanged form, and a chosen photo is uploaded and published at once", async () => {
     onPhone(false);
-    await openOwn();
-    await shown("shown-name");
+    await edit();
     const clicked = vi.spyOn(HTMLInputElement.prototype, "click");
     await fromMenu("Choose a photo");
     expect((await shown("public-photo")).textContent).toContain("The photo is uploaded to a public service");
@@ -742,12 +764,12 @@ describe("the own photo, changed after the profile was made (#1012)", () => {
         ],
       ]),
     );
-    // Still the shown profile: nothing else to save.
-    expect(screen.queryByTestId("edited-profile")).toBeNull();
-    expect(screen.getByTestId("shown-name").textContent).toBe("Ava Lind");
+    // Published as it is: nothing else to save.
+    await absent("save-profile");
+    expect(value("edit-name")).toBe("Ava Lind");
   });
 
-  it("is removed from the shown profile, and that is published", async () => {
+  it("is removed from the unchanged form, and that is published", async () => {
     onPhone(false);
     await openOwn();
     await fromMenu("Remove photo");
@@ -832,7 +854,7 @@ describe("the own photo, changed after the profile was made (#1012)", () => {
       },
     });
     await cropped();
-    await shown("edited-profile");
+    await shown("save-profile");
     expect(backend.calls("publishUserProfile")).toEqual([]);
     expect(screen.getByRole("button", { name: "Change photo" })).toBeTruthy();
     await type("edit-name", "Emil");
@@ -885,8 +907,7 @@ describe("the own code and link", () => {
   });
 
   it("are not there without a key to show", async () => {
-    await openOwn({}, { npub: null });
-    await shown("shown-name");
+    await edit({}, { npub: null });
     expect(screen.queryByTestId("code-and-link")).toBeNull();
     await press("open-share");
     await shown("share-profile");

@@ -2,7 +2,8 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/IdentityView.swift, IdentityViewModel.swift,
 // EncryptedNsecExportSheet.swift and Onboarding/SensitiveClipboard.swift (a copied key expires after 120 s, on this device
 // only); whitenoise-mac/whitenoise-mac/Views/Settings/EncryptedPrivateKeyExportSheet.swift and Core/PrivateKeyExport.swift
-// (the protected copy as a file). Layout: m-account, m-key-export
+// (the protected copy as a file). Layout: m-key-export as revised (5.1.l: the protected copy first; 5.1.n: the keys
+// themselves behind "More options")
 // Every read of the raw key waits for the user's consent: MDK notes for good that it was handled insecurely.
 import { useEffect, useId, useRef, useState } from "react";
 import type { AccountItem } from "../../../backend/backend";
@@ -13,10 +14,10 @@ import {
   Button,
   ConfirmDialog,
   CopyButton,
+  Icon,
   IconButton,
   InfoCard,
   ListRow,
-  RadioGroup,
   SectionHeading,
   Sheet,
   TextField,
@@ -26,7 +27,7 @@ import { QrCode } from "../../profile/ShareProfile";
 import { RemoteSignerSection } from "./RemoteSigner";
 import { isKeyPasswordLongEnough, keyExportError, keyFileMessage } from "./rules";
 
-type RawAction = "reveal" | "copy" | "export";
+type RawAction = "reveal" | "copy";
 
 const questions: Record<RawAction, { title: MessageKey; message: MessageKey; action: MessageKey }> = {
   reveal: {
@@ -38,11 +39,6 @@ const questions: Record<RawAction, { title: MessageKey; message: MessageKey; act
     title: "accountSettings.copy-question",
     message: "accountSettings.handle-key-message",
     action: "accountSettings.copy-key",
-  },
-  export: {
-    title: "accountSettings.export-question",
-    message: "accountSettings.export-message",
-    action: "accountSettings.export-key",
   },
 };
 
@@ -92,7 +88,83 @@ const MiddleCut = ({ value }: { value: string }) => (
   </>
 );
 
+/**
+ * The page "Profile key" opens. With the key on this device it is the export (5.1.l), and the public and private key are
+ * one tap further, behind "More options" (5.1.n). A key held by a signer app has nothing to export: its page shows the
+ * public key and the signer, as White Noise's IdentityView does.
+ */
 export function Keys({ account }: { account: AccountItem }) {
+  const t = useT();
+  const [more, setMore] = useState(false);
+  const remoteSigner = account.externalSigning && !account.localSigning;
+
+  if (!account.localSigning) {
+    return (
+      <>
+        <PublicKey account={account} />
+        {remoteSigner ? (
+          // A remote signer holds the key: its section is in place of the key's.
+          <RemoteSignerSection account={account} />
+        ) : (
+          <>
+            <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>
+            <p className="settings-hint" data-testid="cannot-export">
+              {t("accountSettings.cannot-export")}
+            </p>
+          </>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ExportKey account={account} />
+      <ListRow
+        label={t("accountSettings.more-options")}
+        subtitle={t("accountSettings.more-options-hint")}
+        expanded={more}
+        trailing={
+          <span className="ui-row-chevron">
+            <Icon name={more ? "chevron-down" : "chevron-right"} size={18} />
+          </span>
+        }
+        onClick={() => setMore((open) => !open)}
+        data-testid="key-more-options"
+      />
+      {more && (
+        <div className="key-more" data-testid="key-more">
+          <PublicKey account={account} />
+          <PrivateKey account={account} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function PublicKey({ account }: { account: AccountItem }) {
+  const t = useT();
+  return (
+    <>
+      <SectionHeading>{t("accountSettings.public-key")}</SectionHeading>
+      {account.npub ? (
+        <div className="key-row">
+          <span className="key-value ui-mono" data-testid="public-key">
+            <MiddleCut value={account.npub} />
+          </span>
+          {/* The public key is no secret: the ordinary copy. */}
+          <CopyButton value={account.npub} label={t("ui.copy-named", { name: t("accountSettings.public-key") })} />
+        </div>
+      ) : (
+        <p className="settings-hint">{t("accountSettings.unavailable")}</p>
+      )}
+      <p className="settings-hint">{t("accountSettings.public-key-hint")}</p>
+    </>
+  );
+}
+
+/** The plain key, hidden until asked for, and copied only for two minutes (5.1.n; IdentityView's private key). */
+function PrivateKey({ account }: { account: AccountItem }) {
   const t = useT();
   const { commands } = useBackend();
   const alive = useAlive();
@@ -100,9 +172,7 @@ export function Keys({ account }: { account: AccountItem }) {
   const [running, setRunning] = useState<RawAction | null>(null);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const { copied, copy } = useSecretCopy();
-  const remoteSigner = account.externalSigning && !account.localSigning;
 
   const ask = (action: RawAction) => {
     if (running) return;
@@ -130,82 +200,42 @@ export function Keys({ account }: { account: AccountItem }) {
 
   return (
     <>
-      <SectionHeading>{t("accountSettings.public-key")}</SectionHeading>
-      {account.npub ? (
-        <div className="key-row">
-          <span className="key-value ui-mono" data-testid="public-key">
-            <MiddleCut value={account.npub} />
-          </span>
-          {/* The public key is no secret: the ordinary copy. */}
-          <CopyButton value={account.npub} label={t("ui.copy-named", { name: t("accountSettings.public-key") })} />
-        </div>
-      ) : (
-        <p className="settings-hint">{t("accountSettings.unavailable")}</p>
-      )}
-      <p className="settings-hint">{t("accountSettings.public-key-hint")}</p>
-
-      {!remoteSigner && <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>}
-      {remoteSigner ? (
-        // A remote signer holds the key: its section is in place of the key's.
-        <RemoteSignerSection account={account} />
-      ) : account.localSigning ? (
-        <>
-          <div className="key-row">
-            <span className="key-value ui-mono" aria-hidden="true" data-testid="private-key">
-              {revealed === null ? <span className="key-dots">{"•".repeat(63)}</span> : <MiddleCut value={revealed} />}
-            </span>
-            <IconButton
-              icon={copied ? "tick" : "copy"}
-              size={20}
-              label={copied ? t("ui.copied") : t("accountSettings.copy-private-key")}
-              loading={running === "copy"}
-              disabled={running !== null && running !== "copy"}
-              data-testid="copy-private-key"
-              onClick={() => ask("copy")}
-            />
-            <IconButton
-              icon="eye"
-              size={20}
-              label={t(revealed === null ? "accountSettings.show-private-key" : "accountSettings.hide-private-key")}
-              loading={running === "reveal"}
-              disabled={running !== null && running !== "reveal"}
-              data-testid="show-private-key"
-              onClick={() => (revealed === null ? ask("reveal") : setRevealed(null))}
-            />
-          </div>
-          <span className="ui-visually-hidden" role="status">
-            {copied ? t("ui.copied") : ""}
-          </span>
-          <p className="settings-hint" data-testid="private-key-hint">
-            {copied ? t("accountSettings.copied-for-a-while") : t("accountSettings.private-key-hint")}
-          </p>
-          {error && (
-            <p className="settings-error" role="alert" data-testid="key-error">
-              {error}
-            </p>
-          )}
-          <ListRow
-            icon="download"
-            label={t("accountSettings.export-account-key")}
-            subtitle={t("accountSettings.export-account-key-hint")}
-            chevron
-            disabled={running !== null}
-            data-testid="export-key"
-            onClick={() => {
-              setRevealed(null);
-              setError(null);
-              setExporting(true);
-            }}
-          />
-        </>
-      ) : (
-        <p className="settings-hint" data-testid="cannot-export">
-          {t("accountSettings.cannot-export")}
+      <SectionHeading>{t("accountSettings.private-key")}</SectionHeading>
+      <div className="key-row">
+        <span className="key-value ui-mono" aria-hidden="true" data-testid="private-key">
+          {revealed === null ? <span className="key-dots">{"•".repeat(63)}</span> : <MiddleCut value={revealed} />}
+        </span>
+        <IconButton
+          icon={copied ? "tick" : "copy"}
+          size={20}
+          label={copied ? t("ui.copied") : t("accountSettings.copy-private-key")}
+          loading={running === "copy"}
+          disabled={running !== null && running !== "copy"}
+          data-testid="copy-private-key"
+          onClick={() => ask("copy")}
+        />
+        <IconButton
+          icon="eye"
+          size={20}
+          label={t(revealed === null ? "accountSettings.show-private-key" : "accountSettings.hide-private-key")}
+          loading={running === "reveal"}
+          disabled={running !== null && running !== "reveal"}
+          data-testid="show-private-key"
+          onClick={() => (revealed === null ? ask("reveal") : setRevealed(null))}
+        />
+      </div>
+      <span className="ui-visually-hidden" role="status">
+        {copied ? t("ui.copied") : ""}
+      </span>
+      <p className="settings-hint" data-testid="private-key-hint">
+        {copied ? t("accountSettings.copied-for-a-while") : t("accountSettings.private-key-hint")}
+      </p>
+      {error && (
+        <p className="settings-error" role="alert" data-testid="key-error">
+          {error}
         </p>
       )}
-
       {asking && <Consent action={asking} onConfirm={() => void perform(asking)} onClose={() => setAsking(null)} />}
-      {exporting && <ExportKey account={account} onClose={() => setExporting(false)} />}
     </>
   );
 }
@@ -225,20 +255,24 @@ function Consent({ action, onConfirm, onClose }: { action: RawAction; onConfirm:
   );
 }
 
-type Kind = "protected" | "plain";
-type Running = "file" | "qr" | "plain";
+type Running = "file" | "qr";
 
-/** Of m-key-export: the kind of copy, the password once, and where the protected copy goes. */
-function ExportKey({ account, onClose }: { account: AccountItem; onClose: () => void }) {
+/** Of m-key-export as revised (5.1.l): the warning, the password once, and where the protected copy goes. */
+function ExportKey({ account }: { account: AccountItem }) {
   const t = useT();
   const { commands } = useBackend();
   const alive = useAlive();
-  const [kind, setKind] = useState<Kind>("protected");
   const [password, setPassword] = useState("");
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<Running | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exported, setExported] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const wasShown = useRef(false);
+  useEffect(() => {
+    // The code is closed, and the button that opened it went off with the password: the field takes the focus.
+    if (wasShown.current && exported === null) field.current?.focus({ preventScroll: true });
+    wasShown.current = exported !== null;
+  }, [exported]);
 
   const finish = () => {
     if (!alive.current) return;
@@ -247,11 +281,11 @@ function ExportKey({ account, onClose }: { account: AccountItem; onClose: () => 
     setPassword("");
   };
 
-  const show = async (running: Running, read: () => ReturnType<typeof commands.revealNsec>) => {
-    setBusy(running);
+  const showQr = async () => {
+    setBusy("qr");
     setError(null);
     try {
-      const key = await unwrap(read());
+      const key = await unwrap(commands.exportEncryptedSecretKey(account.label, password));
       if (alive.current) setExported(key);
     } catch (failure) {
       if (alive.current) setError(keyExportError(failure));
@@ -268,10 +302,9 @@ function ExportKey({ account, onClose }: { account: AccountItem; onClose: () => 
         commands.saveAccountKey(account.label, password, t("accountSettings.key-file-name"), t("share.chooser-title")),
       );
       if (!alive.current) return;
-      const { done, error: failure, saved } = keyFileMessage(outcome);
+      const { error: failure, saved } = keyFileMessage(outcome);
       if (failure) setError(failure);
       if (saved) toasts.success({ title: saved });
-      if (done) onClose();
     } catch (failure) {
       if (alive.current) setError(keyExportError(failure));
     } finally {
@@ -279,135 +312,72 @@ function ExportKey({ account, onClose }: { account: AccountItem; onClose: () => 
     }
   };
 
-  if (exported !== null) return <ExportedKey kind={kind} value={exported} onClose={onClose} />;
-
   const ready = isKeyPasswordLongEnough(password);
   const short = password !== "" && !ready;
   return (
-    <Sheet
-      title={t("accountSettings.export-account-key")}
-      onClose={onClose}
-      dismissible={busy === null}
-      data-testid="export-sheet"
-    >
-      <div className="account-sheet">
-        <InfoCard icon="shield" tone="warning" title={t("accountSettings.handle-with-care")}>
-          {t("accountSettings.handle-with-care-text")}
-        </InfoCard>
-        <div className="account-sheet-wide">
-          <RadioGroup<Kind>
-            label={t("accountSettings.kind-of-copy")}
-            value={kind}
-            disabled={busy !== null}
-            options={[
-              {
-                value: "protected",
-                label: t("accountSettings.protected"),
-                subtitle: t("accountSettings.protected-hint"),
-                icon: "lock",
-              },
-              { value: "plain", label: t("accountSettings.plain"), subtitle: t("accountSettings.plain-hint"), icon: "eye" },
-            ]}
-            onChange={(next) => {
-              setKind(next);
-              setError(null);
-              setPassword("");
-            }}
-            data-testid="kind"
-          />
-        </div>
-        {kind === "protected" && (
-          <TextField
-            kind="secure"
-            label={t("accountSettings.password")}
-            placeholder={t("accountSettings.password-placeholder")}
-            value={password}
-            onChange={setPassword}
-            autoComplete="new-password"
-            enterKeyHint="done"
-            disabled={busy !== null}
-            helper={t(short ? "accountSettings.password-too-short" : "accountSettings.password-helper")}
-            data-testid="password"
-          />
-        )}
-        {error && (
-          <p className="settings-error" role="alert" data-testid="export-error">
-            {error}
-          </p>
-        )}
-        {kind === "protected" ? (
-          <div className="key-export-actions">
-            <Button
-              icon="download"
-              loading={busy === "file"}
-              disabled={(!ready || busy !== null) && busy !== "file"}
-              data-testid="save-key-file"
-              onClick={() => void saveFile()}
-            >
-              {t("accountSettings.save-as-file")}
-            </Button>
-            <Button
-              icon="qr-code"
-              emphasis="secondary"
-              loading={busy === "qr"}
-              disabled={(!ready || busy !== null) && busy !== "qr"}
-              data-testid="show-key-qr"
-              onClick={() => void show("qr", () => commands.exportEncryptedSecretKey(account.label, password))}
-            >
-              {t("accountSettings.show-as-qr")}
-            </Button>
-          </div>
-        ) : (
-          <Button icon="eye" loading={busy === "plain"} data-testid="show-plain-key" onClick={() => setAsking(true)}>
-            {t("accountSettings.show-plain-key")}
-          </Button>
-        )}
-      </div>
-      {asking && (
-        <Consent
-          action="export"
-          onConfirm={() => void show("plain", () => commands.revealNsec(account.label))}
-          onClose={() => setAsking(false)}
-        />
+    <section className="key-export" aria-label={t("accountSettings.export-account-key")} data-testid="key-export">
+      <InfoCard icon="shield" tone="warning" title={t("accountSettings.handle-with-care")}>
+        {t("accountSettings.handle-with-care-text")}
+      </InfoCard>
+      <TextField
+        ref={field}
+        kind="secure"
+        label={t("accountSettings.password")}
+        placeholder={t("accountSettings.password-placeholder")}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+        enterKeyHint="done"
+        disabled={busy !== null}
+        helper={t(short ? "accountSettings.password-too-short" : "accountSettings.password-helper")}
+        data-testid="password"
+      />
+      {error && (
+        <p className="settings-error" role="alert" data-testid="export-error">
+          {error}
+        </p>
       )}
-    </Sheet>
+      <div className="key-export-actions">
+        <Button
+          icon="download"
+          loading={busy === "file"}
+          disabled={(!ready || busy !== null) && busy !== "file"}
+          data-testid="save-key-file"
+          onClick={() => void saveFile()}
+        >
+          {t("accountSettings.save-as-file")}
+        </Button>
+        <Button
+          icon="qr-code"
+          emphasis="secondary"
+          loading={busy === "qr"}
+          disabled={(!ready || busy !== null) && busy !== "qr"}
+          data-testid="show-key-qr"
+          onClick={() => void showQr()}
+        >
+          {t("accountSettings.show-as-qr")}
+        </Button>
+      </div>
+      {exported !== null && <ExportedKey value={exported} onClose={() => setExported(null)} />}
+    </section>
   );
 }
 
-/** The copy, for the user to put somewhere: the protected one also as a code to scan. It is let go of when this closes. */
-function ExportedKey({ kind, value, onClose }: { kind: Kind; value: string; onClose: () => void }) {
+/** The protected copy, as a code to scan and as text. It is let go of when this closes. */
+function ExportedKey({ value, onClose }: { value: string; onClose: () => void }) {
   const t = useT();
   const valueId = useId();
   const [error, setError] = useState<string | null>(null);
   const { copied, copy } = useSecretCopy();
-  const title = t(kind === "protected" ? "accountSettings.protected-copy" : "accountSettings.private-key");
-
-  const share = async () => {
-    setError(null);
-    try {
-      await navigator.share({ text: value });
-    } catch (failure) {
-      // Closing the system's sheet is not a failure.
-      if ((failure as { name?: string } | null)?.name !== "AbortError") setError(t("accountSettings.could-not-share"));
-    }
-  };
+  const title = t("accountSettings.protected-copy");
 
   return (
     <Sheet title={title} onClose={onClose} data-testid="exported">
       <div className="account-sheet">
-        {kind === "plain" && (
-          <InfoCard icon="shield" tone="warning" title={t("accountSettings.handle-with-care")}>
-            {t("accountSettings.handle-with-care-text")}
-          </InfoCard>
-        )}
-        {kind === "protected" && (
-          <>
-            <div className="key-qr" data-testid="key-qr">
-              <QrCode text={value} label={t("accountSettings.protected-copy-qr")} />
-            </div>
-            <p className="settings-hint key-qr-hint">{t("accountSettings.protected-copy-hint")}</p>
-          </>
-        )}
+        <div className="key-qr" data-testid="key-qr">
+          <QrCode text={value} label={t("accountSettings.protected-copy-qr")} />
+        </div>
+        <p className="settings-hint key-qr-hint">{t("accountSettings.protected-copy-hint")}</p>
         <div className="exported-key">
           <span id={valueId} className="ui-mono" data-testid="exported-key">
             {value}
@@ -430,11 +400,6 @@ function ExportedKey({ kind, value, onClose }: { kind: Kind; value: string; onCl
           <p className="settings-error" role="alert">
             {error}
           </p>
-        )}
-        {kind === "plain" && "share" in navigator && (
-          <Button icon="share" data-testid="share-key" onClick={() => void share()}>
-            {t("accountSettings.share")}
-          </Button>
         )}
       </div>
     </Sheet>

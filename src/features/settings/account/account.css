@@ -284,6 +284,23 @@
   user-select: text;
 }
 
+/* The revised m-key-export (5.1.l) is the "Profile key" page itself: the warning, the password, the two ways out. */
+.key-export {
+  padding: 8px var(--gutter-row) 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.key-export .settings-error {
+  padding-inline: 0;
+}
+
+/* 5.1.n: the keys behind "More options". */
+.key-more {
+  padding-bottom: 16px;
+}
+
 /* m-key-export's footer: the file first, the code below it. */
 .key-export-actions {
   display: flex;

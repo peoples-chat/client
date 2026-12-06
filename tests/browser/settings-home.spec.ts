@@ -64,7 +64,8 @@ test("the profile: its code card, then Profile key, Sign out and Delete profile"
   await shot(page, "profile", testInfo);
 
   await profile.getByTestId("profile-key").click();
-  await expect(page.getByTestId("page-keys").getByTestId("public-key")).toBeVisible();
+  // The export itself, one tap from the profile (5.1.l).
+  await expect(page.getByTestId("page-keys").getByTestId("key-export")).toBeVisible();
   await shot(page, "profile-key", testInfo);
   // Back leads to the profile, where its row is.
   await page.getByTestId(isDesktop(testInfo) ? "page-back" : "back").last().click();

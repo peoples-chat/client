@@ -9,12 +9,12 @@ test("a changed profile reaches the other app, and a nickname stays with who gav
 
   await test.step("Alice changes her name and writes about herself", async () => {
     await openSettings(alice, "profile");
-    await alice.page.getByTestId("edit-profile").click();
     await alice.page.getByTestId("edit-name").fill("Alice Liddell");
     await alice.page.getByTestId("edit-about").fill("Follows white rabbits.");
     await alice.page.getByTestId("save-profile").click();
-    await expect(alice.page.getByTestId("shown-name")).toHaveText("Alice Liddell");
-    await expect(alice.page.getByTestId("shown-about")).toHaveText("Follows white rabbits.");
+    await expect(alice.page.getByTestId("save-profile")).toHaveCount(0);
+    await expect(alice.page.getByTestId("edit-name")).toHaveValue("Alice Liddell");
+    await expect(alice.page.getByTestId("edit-about")).toHaveValue("Follows white rabbits.");
     await alice.shot("profiles-1-own");
   });
 
@@ -41,7 +41,7 @@ test("a changed profile reaches the other app, and a nickname stays with who gav
     await expect(bob.page.getByTestId("chat-title")).toHaveText("Al");
     await expect(chatRow(bob.page, "Al")).toBeVisible();
 
-    await expect(alice.page.getByTestId("shown-name")).toHaveText("Alice Liddell");
+    await expect(alice.page.getByTestId("edit-name")).toHaveValue("Alice Liddell");
     await openChats(alice);
     await send(alice, "Who is Al?");
     await sees(bob, "Who is Al?");

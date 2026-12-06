@@ -7,6 +7,14 @@ const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/247/${name}-${project.name}.png` });
 const shot942 = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/942/${name}-${project.name}.png` });
+const shot1052 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/1052/${name}-${project.name}.png` });
+
+/** #1052: the public and private key are behind "More options" (5.1.n). */
+async function moreOptions(page: Page) {
+  await page.getByTestId("key-more-options").click();
+  await expect(page.getByTestId("key-more")).toBeVisible();
+}
 
 async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
@@ -66,8 +74,15 @@ test("home before the app has accounts", async ({ page }, testInfo) => {
 
 test("with the keyboard", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "keys");
+  await page.getByTestId("password").fill("correct horse battery");
+  for (const id of ["save-key-file", "show-key-qr", "key-more-options"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("key-more-options")).toHaveAttribute("aria-expanded", "true");
   await page.getByTestId("copy-private-key").focus();
-  for (const id of ["show-private-key", "export-key"]) {
+  for (const id of ["show-private-key"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
   }
@@ -124,6 +139,7 @@ test("account", async ({ page }, testInfo) => {
 
   await openPage(page, testInfo, "keys");
   await fits(page);
+  await moreOptions(page);
   await shot(page, "account", testInfo);
   await page.getByTestId("show-private-key").click();
   await expect(page.getByTestId("cancel")).toBeFocused();
@@ -144,12 +160,14 @@ test("account", async ({ page }, testInfo) => {
   await shot942(page, "account-read-only-end", testInfo);
 
   await openPage(page, testInfo, "keys", "?fail=revealNsec:KeystoreUnavailable");
+  await moreOptions(page);
   await page.getByTestId("copy-private-key").click();
   await page.getByTestId("confirm").click();
   await expect(page.getByTestId("key-error")).toBeVisible();
   await shot(page, "key-failed", testInfo);
 
   await openPage(page, testInfo, "keys", "?hold=revealNsec");
+  await moreOptions(page);
   await page.getByTestId("show-private-key").click();
   await page.getByTestId("confirm").click();
   await expect(page.getByTestId("show-private-key")).toHaveAttribute("aria-busy", "true");
@@ -160,11 +178,20 @@ const shot976 = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/976/${name}-${project.name}.png` });
 
 test("exporting the key", async ({ page }, testInfo) => {
+  // "Profile key" opens the export itself (5.1.l), the keys folded under "More options" (5.1.n).
   await openPage(page, testInfo, "keys");
-  await page.getByTestId("export-key").click();
   await fits(page);
   await expect(page.getByTestId("save-key-file")).toBeDisabled();
+  await expect(page.getByTestId("key-more-options")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("public-key")).toHaveCount(0);
   await shot976(page, "export", testInfo);
+  await shot1052(page, "profile-key", testInfo);
+  await moreOptions(page);
+  await page.getByTestId("private-key-hint").scrollIntoViewIfNeeded();
+  await fits(page);
+  await shot1052(page, "profile-key-more", testInfo);
+  await page.getByTestId("key-more-options").click();
+  await expect(page.getByTestId("key-more")).toHaveCount(0);
   await page.getByTestId("password").fill("short");
   await expect(page.getByTestId("show-key-qr")).toBeDisabled();
   await shot976(page, "export-short", testInfo);
@@ -172,14 +199,13 @@ test("exporting the key", async ({ page }, testInfo) => {
   await expect(page.getByTestId("save-key-file")).toBeEnabled();
   await shot976(page, "export-ready", testInfo);
 
-  // A computer saves where its panel says, and the export closes.
+  // A computer saves where its panel says, and says so; the password is not kept.
   await page.getByTestId("save-key-file").click();
-  await expect(page.getByTestId("export-sheet")).toHaveCount(0);
   await expect(page.getByText("Saved as “peoples.chat profile key.txt”.")).toBeVisible();
+  await expect(page.getByTestId("password")).toHaveValue("");
   await shot976(page, "saved", testInfo);
 
   await openPage(page, testInfo, "keys");
-  await page.getByTestId("export-key").click();
   await page.getByTestId("password").fill("correct horse battery");
   await page.getByTestId("show-key-qr").click();
   await expect(page.getByTestId("exported-key")).toContainText("ncryptsec1");
@@ -193,26 +219,17 @@ test("exporting the key", async ({ page }, testInfo) => {
   await expect(page.getByTestId("exported-copied")).toHaveText("Copied. It leaves the clipboard in two minutes.");
   await shot976(page, "qr-copied", testInfo);
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("export-key")).toBeFocused();
-
-  await page.getByTestId("export-key").click();
-  await page.getByRole("radio", { name: /Plain key/ }).click();
-  await shot976(page, "export-plain", testInfo);
-  await page.getByTestId("show-plain-key").click();
-  await shot(page, "export-plain-consent", testInfo);
-  await page.getByTestId("confirm").click();
-  await expect(page.getByTestId("exported-key")).toContainText("nsec1");
-  await shot976(page, "exported-plain", testInfo);
+  // The password went with the copy, and with it the button that opened it: the field takes the focus.
+  await expect(page.getByTestId("password")).toBeFocused();
+  await expect(page.getByText(/ncryptsec1/)).toHaveCount(0);
 
   await openPage(page, testInfo, "keys", "?fail=exportEncryptedSecretKey:EncryptionFailed");
-  await page.getByTestId("export-key").click();
   await page.getByTestId("password").fill("correct horse battery");
   await page.getByTestId("show-key-qr").click();
   await expect(page.getByTestId("export-error")).toBeVisible();
   await shot976(page, "export-failed", testInfo);
 
   await openPage(page, testInfo, "keys", "?hold=saveAccountKey");
-  await page.getByTestId("export-key").click();
   await page.getByTestId("password").fill("correct horse battery");
   await page.getByTestId("save-key-file").click();
   await expect(page.getByTestId("save-key-file")).toHaveAttribute("aria-busy", "true");
@@ -222,13 +239,12 @@ test("exporting the key", async ({ page }, testInfo) => {
 
 test("a phone hands the key file to its share sheet", async ({ page }, testInfo) => {
   await openPage(page, testInfo, "keys", "?phone");
-  await page.getByTestId("export-key").click();
   await page.getByTestId("password").fill("correct horse battery");
   await page.getByTestId("save-key-file").click();
-  // The sheet took it: the export closes, and nothing is said.
-  await expect(page.getByTestId("export-sheet")).toHaveCount(0);
+  // The sheet took it: nothing is said, and the password is not kept.
+  await expect(page.getByTestId("password")).toHaveValue("");
   await expect(page.getByText(/Saved as/)).toHaveCount(0);
-  await expect(page.getByTestId("export-key")).toBeVisible();
+  await expect(page.getByTestId("export-error")).toHaveCount(0);
 });
 
 test("signing out", async ({ page }, testInfo) => {
@@ -391,7 +407,7 @@ test("a low window scrolls to the end of each sheet", async ({ page }, testInfo)
   for (const [id, row, last] of [
     ["profile", "delete-profile", "leave-confirm"],
     ["more", "erase-app-data", "erase"],
-    ["keys", "export-key", "show-key-qr"],
+    ["keys", "key-more-options", "private-key-hint"],
   ] as const) {
     await openPage(page, testInfo, id);
     await page.getByTestId(row).click();
