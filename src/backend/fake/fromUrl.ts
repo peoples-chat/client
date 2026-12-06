@@ -13,7 +13,7 @@
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
 //   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
 //                                          a call to Ana that is answered, or whose connection fails; areas/calls.ts)
-//   /?calls=none                           a build without a call engine (Android for now): no call buttons (#997)
+//   /?calls=none                           a build without a call engine (or not started): no call buttons (#997)
 import {
   type CommandError,
   type CommandName,

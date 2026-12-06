@@ -23,6 +23,20 @@ val tauriProperties = Properties().apply {
 // key); without it the build stays unsigned, as local builds are.
 val uploadKeystore = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotEmpty() && file(it).exists() }
 
+// Without it the app builds, and every call fails: stop the build instead.
+val webrtcJar = file("libs/libwebrtc.jar")
+tasks.matching { it.name == "preBuild" }.configureEach {
+    // A local value: the configuration cache cannot keep a reference to the script.
+    val jar = webrtcJar
+    doFirst {
+        if (!jar.exists()) {
+            throw GradleException(
+                "${jar.path} is missing: run `node scripts/webrtc-engine.ts aarch64-linux-android` (docs/calls.md)",
+            )
+        }
+    }
+}
+
 android {
     compileSdk = 37
     ndkVersion = "29.0.14206865"
@@ -96,6 +110,9 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // The Java side of the call engine's audio device (Google's libwebrtc, LiveKit's build, Apache-2.0), from the engine
+    // the build prepared: scripts/webrtc-engine.ts copies it here. Never committed. docs/calls.md, "Android".
+    implementation(files(webrtcJar))
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")

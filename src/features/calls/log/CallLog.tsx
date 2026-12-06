@@ -161,7 +161,7 @@ function CallLogRow({ entry, chat, callable }: { entry: CallLogEntry; chat: Pres
   );
 }
 
-/** New call, beside the title: the people picker. Not in a build that cannot make calls (Android for now). */
+/** New call, beside the title: the people picker. Not in a build that cannot make calls (`callsAvailable`). */
 export function NewCallButton() {
   const t = useT();
   const [open, setOpen] = useState(false);

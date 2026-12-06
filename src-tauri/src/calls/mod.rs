@@ -7,6 +7,10 @@
 //! is docs/calls.md.
 
 #[doc(hidden)]
+#[cfg(all(target_os = "android", feature = "calls-media"))]
+mod android;
+#[cfg(any(test, all(target_os = "android", feature = "calls-media")))]
+mod engine_start;
 pub mod fake_media;
 pub mod history;
 pub mod line;

@@ -43,6 +43,45 @@ fn renamed_engine() {
     }
     let library = Path::new(&dir).join("lib").join("libwebrtc.a");
     println!("cargo:rustc-env=PC_WEBRTC_LIBRARY={}", library.display());
+    if target.contains("android") {
+        jni_exports(Path::new(&dir));
+    }
+}
+
+/// Android: Java finds the native methods of libwebrtc.jar's classes (the audio device's `nativeDataIsRecorded`, ...) by
+/// name in the app's library, so the library must keep them and export them. webrtc-sys prints the link arguments for
+/// that, but a dependency's `rustc-link-arg` reaches only its own targets (as with `-ObjC` above): without these the
+/// library has none of them, and the first call fails in Java. scripts/webrtc-engine.ts lists them (`jni-symbols.txt`).
+/// The version script is anonymous, as rustc's own: names listed here win over its `local: *`.
+fn jni_exports(engine: &Path) {
+    let list = engine.join("jni-symbols.txt");
+    println!("cargo:rerun-if-changed={}", list.display());
+    let symbols: Vec<String> = fs::read_to_string(&list)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.starts_with("Java_"))
+        .map(str::to_owned)
+        .collect();
+    if symbols.is_empty() {
+        panic!(
+            "{} lists no JNI functions of libwebrtc: run `node scripts/webrtc-engine.ts {}` (docs/calls.md)",
+            list.display(),
+            env::var("TARGET").unwrap_or_default()
+        );
+    }
+    let script = Path::new(&env::var("OUT_DIR").expect("OUT_DIR")).join("webrtc-jni.map");
+    fs::write(
+        &script,
+        format!("{{\n  global:\n    {};\n}};\n", symbols.join(";\n    ")),
+    )
+    .expect("write the JNI version script");
+    for symbol in &symbols {
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--undefined={symbol}");
+    }
+    println!(
+        "cargo:rustc-link-arg-cdylib=-Wl,--version-script={}",
+        script.display()
+    );
 }
 
 /// The version and commit of `marmot-app` in Cargo.lock: what the build really links, whatever Cargo.toml asks for.

@@ -366,6 +366,7 @@ export const untranslated: Missing = {
   "errors.call-not-found": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.call-wrong-state": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.call-not-one-to-one": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "errors.call-no-microphone": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.call-bad-picture": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.storage-busy": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "errors.stopping": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

@@ -4,13 +4,15 @@
 //! Calls of the active account. Every command names the scope it is for. See docs/calls.md.
 
 use tauri::{AppHandle, State};
+use tauri_plugin_phone::PhoneExt;
 
 use crate::{
     calls::{
         self, Call, CallChanges, CallList, CallLogChanges, CallLogRevision, CallPicture,
-        CallPictures, CallSignal,
+        CallPictures, CallProblem, CallSignal,
         history::{CallLogPage, CallLogQuery},
     },
+    error::CommandError,
     ipc::U64Text,
     runtime::AppRuntime,
     scope::SessionState,
@@ -29,31 +31,54 @@ fn service(
     Ok(calls::service(&scope, runtime))
 }
 
+/// Whether a call may be placed or taken after the microphone was asked for: not when the user refused it. A system that
+/// asks by itself (`Unsupported`), or a phone whose answer did not come, leaves it to the call's audio, which fails the
+/// call as it connects when the microphone is still missing (calls/engine_start.rs).
+fn microphone_allows(answer: Result<bool, tauri_plugin_phone::Error>) -> Result<(), OpenError> {
+    match answer {
+        Ok(false) => Err(OpenError::Command(CommandError::Call {
+            problem: CallProblem::NoMicrophone,
+        })),
+        Ok(true) | Err(_) => Ok(()),
+    }
+}
+
+/// Asks for the microphone at a call, on Android the first time with the system's dialog (#1050).
+async fn ask_microphone(app: &AppHandle) -> Result<(), OpenError> {
+    microphone_allows(app.phone().ask_microphone().await)
+}
+
 /// Rings the other person of a direct chat: `Call` with `problem` `busy` while another call is live, `notOneToOne` in a
-/// chat of more or fewer than two people. Answers with the call, `offering`, once the invite was published.
+/// chat of more or fewer than two people, `noMicrophone` when the user refused the microphone. Answers with the call,
+/// `offering`, once the invite was published.
 #[tauri::command]
 #[specta::specta]
 pub async fn start_call(
     scope_id: U64Text,
     group_id_hex: String,
     video: bool,
+    app: AppHandle,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
 ) -> Result<Call, OpenError> {
     let calls = service(scope_id, &runtime, &session)?;
+    ask_microphone(&app).await?;
     calls.start_call(&group_id_hex, video).await
 }
 
-/// Takes a call that rings here (`wrongState` otherwise). It is `connecting` once the accept was published.
+/// Takes a call that rings here (`wrongState` otherwise; `noMicrophone` when the user refused the microphone, and the
+/// call keeps ringing). It is `connecting` once the accept was published.
 #[tauri::command]
 #[specta::specta]
 pub async fn accept_call(
     scope_id: U64Text,
     call_id: String,
+    app: AppHandle,
     runtime: State<'_, AppRuntime>,
     session: State<'_, SessionState>,
 ) -> Result<(), OpenError> {
     let calls = service(scope_id, &runtime, &session)?;
+    ask_microphone(&app).await?;
     calls.accept_call(&call_id).await
 }
 
@@ -287,12 +312,12 @@ pub async fn open_call_log_changes(
     )
 }
 
-/// Whether this build can make calls: false where it has no media engine (Android for now, or a build without the
-/// feature `calls-media`), so that the app shows no call buttons there (#997).
+/// Whether this build can make calls: false where it has no media engine (a build without the feature `calls-media`,
+/// or Android before the activity started the engine), so that the app shows no call buttons there (#997, #1050).
 #[tauri::command]
 #[specta::specta]
 pub fn calls_available() -> bool {
-    calls::media::HAS_ENGINE
+    calls::media::available()
 }
 
 area_commands!($ calls [

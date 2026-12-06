@@ -204,6 +204,7 @@ const callProblems: Record<Reason<"Call", "problem">, ErrorKey> = {
   notFound: "errors.call-not-found",
   wrongState: "errors.call-wrong-state",
   notOneToOne: "errors.call-not-one-to-one",
+  noMicrophone: "errors.call-no-microphone",
   badPicture: "errors.call-bad-picture",
 };
 

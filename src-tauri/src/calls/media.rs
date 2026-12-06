@@ -91,26 +91,42 @@ impl MediaEngine for NoEngine {
     }
 }
 
-/// Whether this build can carry a call's media: with the feature `calls-media`, and not on Android, where the engine is
-/// linked but not started yet (`default_engine`). Without it every call fails as it connects, so the app offers none.
-pub const HAS_ENGINE: bool = cfg!(all(feature = "calls-media", not(target_os = "android")));
+/// Whether this build can carry a call's media: with the feature `calls-media`. Without it every call fails as it
+/// connects, so the app offers none.
+pub const HAS_ENGINE: bool = cfg!(feature = "calls-media");
+
+/// Whether calls can carry media now: the build has an engine and, on Android, the activity started it with the JVM and
+/// the app's context (`android.rs`), which it does in `onCreate`, before the web view asks (#1050).
+pub fn available() -> bool {
+    #[cfg(all(feature = "calls-media", target_os = "android"))]
+    {
+        super::android::started()
+    }
+    #[cfg(not(all(feature = "calls-media", target_os = "android")))]
+    {
+        HAS_ENGINE
+    }
+}
 
 /// The engine of this build, one per process: Google's libwebrtc with the microphone and the loudspeaker and public STUN
-/// with the feature `calls-media`, none without. On Android the engine is linked but not started yet: libwebrtc needs
-/// the JVM and the app's context (`initialize_android_context`) and `libwebrtc.jar` in the Android project before its
-/// first factory (docs/calls.md), which nothing does yet, so a call there fails as it connects instead of the app.
+/// with the feature `calls-media`, none without. On Android it makes no factory before the activity started it with the
+/// JVM and the app's context, and holds the system's audio for each call (`android.rs`, docs/calls.md).
 pub fn default_engine() -> Arc<dyn MediaEngine> {
-    #[cfg(all(feature = "calls-media", not(target_os = "android")))]
+    #[cfg(feature = "calls-media")]
     {
         static ENGINE: std::sync::OnceLock<Arc<dyn MediaEngine>> = std::sync::OnceLock::new();
         Arc::clone(ENGINE.get_or_init(|| {
-            Arc::new(super::webrtc::Engine::new(super::webrtc::Options {
-                stun: STUN_SERVERS.iter().map(|url| (*url).to_owned()).collect(),
-                audio: super::webrtc::AudioInput::Device,
-            }))
+            let engine: Arc<dyn MediaEngine> =
+                Arc::new(super::webrtc::Engine::new(super::webrtc::Options {
+                    stun: STUN_SERVERS.iter().map(|url| (*url).to_owned()).collect(),
+                    audio: super::webrtc::AudioInput::Device,
+                }));
+            #[cfg(target_os = "android")]
+            let engine = super::android::engine(engine);
+            engine
         }))
     }
-    #[cfg(any(not(feature = "calls-media"), target_os = "android"))]
+    #[cfg(not(feature = "calls-media"))]
     {
         Arc::new(NoEngine)
     }

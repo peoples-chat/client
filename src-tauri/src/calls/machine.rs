@@ -127,6 +127,9 @@ pub enum CallProblem {
     WrongState,
     /// Calls are between two people for now; groups come with the mesh (#1013).
     NotOneToOne,
+    /// The user refused the microphone when the call was placed or taken (Android's dialog, #1050). A call that rings
+    /// here keeps ringing.
+    NoMicrophone,
     /// A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`).
     BadPicture,
 }

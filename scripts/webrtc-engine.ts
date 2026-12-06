@@ -5,6 +5,7 @@
 // webrtc-sys's build script reads, at the renamed copy; src-tauri/build.rs refuses an engine that was not renamed.
 //
 //   node scripts/webrtc-engine.ts [<rust target>]    prepares the engine for the target and prints its folder
+//                                                    (Android: also copies its libwebrtc.jar into the Android project)
 //
 // Where the engine comes from: LK_CUSTOM_WEBRTC set by hand, or else `<root>/webrtc-a545de4/<triple>/` with <root> the
 // folder PC_WEBRTC_PREBUILT names or else a cache of this user's (downloaded once, as webrtc-sys itself would download it).
@@ -119,6 +120,9 @@ export function buildTarget(command: string, args: string[], env: NodeJS.Process
     if (targets.size > 1) throw new Error(`webrtc-engine: one Android target per build, not ${[...targets].join(", ")}`);
     const [target] = targets;
     if (target) return target;
+    // A dev run on Android without `--target`, for the device's own architecture: Gradle's first task needs libwebrtc.jar (ANDROID_JAR),
+    // which is the same in every Android engine, before the library is built. That build prepares its own engine.
+    return "aarch64-linux-android";
   }
   return targetOf([], env);
 }
@@ -424,14 +428,66 @@ export function renameEngine(
   return dest;
 }
 
-/** The engine for `target`, prepared: downloaded if needed and renamed. */
-export async function prepareEngine(env: NodeJS.ProcessEnv, target: string): Promise<string> {
+/** This checkout. */
+const ROOT = resolve(import.meta.dirname, "..");
+
+/**
+ * Where the Android project takes the Java side of the engine's audio device from (app/build.gradle.kts). Copied there
+ * from the engine for every Android build, never committed (docs/calls.md, "Android").
+ */
+export const ANDROID_JAR = "src-tauri/gen/android/app/libs/libwebrtc.jar";
+
+/** Copies the engine's libwebrtc.jar into the Android project of the checkout `root`, unless it is the same already. */
+export function copyAndroidJar(engine: string, root: string = ROOT): string {
+  const from = join(engine, "libwebrtc.jar");
+  if (!existsSync(from)) throw new Error(`webrtc-engine: no ${from}`);
+  const to = join(root, ANDROID_JAR);
+  const same = existsSync(to) && readFileSync(to).equals(readFileSync(from));
+  if (!same) {
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+  }
+  return to;
+}
+
+/** In an engine's renamed Android copy: the JNI functions of libwebrtc's Java side, one per line (src-tauri/build.rs). */
+export const JNI_SYMBOLS = "jni-symbols.txt";
+
+/**
+ * The native methods of libwebrtc.jar's classes that the engine defines, as webrtc-sys 0.3.55's `configure_jni_symbols`
+ * finds them (`Java_livekit_org_webrtc…`). Java finds them by name, so the app's library must keep and export them; the
+ * link arguments webrtc-sys prints for that apply to webrtc-sys only, as `-ObjC` does (docs/calls.md, "Android").
+ */
+export function jniSymbols(members: Member[]): string[] {
+  const names = members.flatMap((member) => member.defines).filter((symbol) => symbol.startsWith("Java_livekit_org_webrtc"));
+  return [...new Set(names)].sort();
+}
+
+/** Writes JNI_SYMBOLS into the renamed Android copy `engine`, once. */
+export function writeJniSymbols(engine: string, env: NodeJS.ProcessEnv = process.env): string {
+  const file = join(engine, JNI_SYMBOLS);
+  if (existsSync(file)) return file;
+  const symbols = jniSymbols(parseNm(run(llvmTool("llvm-nm", env), ["--defined-only", "--extern-only", join(engine, "lib", "libwebrtc.a")])));
+  if (symbols.length === 0) throw new Error(`webrtc-engine: no JNI functions in ${engine}`);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, symbols.join("\n") + "\n");
+  renameSync(tmp, file);
+  return file;
+}
+
+/** The engine for `target`, prepared: downloaded if needed and renamed; for Android, its jar in the project of `root`. */
+export async function prepareEngine(env: NodeJS.ProcessEnv, target: string, root: string = ROOT): Promise<string> {
   const { dir, download: mayDownload } = sourceDir(env, target);
   if (!existsSync(join(dir, "lib", "libwebrtc.a"))) {
     if (!mayDownload) throw new Error(`webrtc-engine: LK_CUSTOM_WEBRTC has no lib/libwebrtc.a: ${dir}`);
     await download(target, dir);
   }
-  return renameEngine(dir, target, env);
+  const renamed = renameEngine(dir, target, env);
+  if (target.includes("android")) {
+    writeJniSymbols(renamed, env);
+    copyAndroidJar(renamed, root);
+  }
+  return renamed;
 }
 
 /**
@@ -439,7 +495,7 @@ export async function prepareEngine(env: NodeJS.ProcessEnv, target: string): Pro
  * target it is for, so that a nested build for another target (Tauri's runner for iOS or Android) prepares its own.
  * PC_WEBRTC_SKIP=1 leaves the environment as it is, for a build without the feature `calls-media`.
  */
-export async function engineEnv(env: NodeJS.ProcessEnv, target: string): Promise<NodeJS.ProcessEnv> {
+export async function engineEnv(env: NodeJS.ProcessEnv, target: string, root: string = ROOT): Promise<NodeJS.ProcessEnv> {
   if (env.PC_WEBRTC_SKIP === "1") return env;
   if (env.PC_WEBRTC_TARGET === target && env.LK_CUSTOM_WEBRTC) return env;
   try {
@@ -448,7 +504,7 @@ export async function engineEnv(env: NodeJS.ProcessEnv, target: string): Promise
     // A target with no engine (32-bit Android, wasm): the build fails in webrtc-sys if it needs one.
     return env;
   }
-  const dir = await prepareEngine(env, target);
+  const dir = await prepareEngine(env, target, root);
   return { ...env, LK_CUSTOM_WEBRTC: dir, PC_WEBRTC_TARGET: target };
 }
 

@@ -190,6 +190,20 @@ impl<R: Runtime> Phone<R> {
         Ok(answer.access)
     }
 
+    /// A call is placed or taken: Android asks for the microphone with its own dialog, once, and answers whether it may be
+    /// used. iOS asks by itself when the call opens it: `Unsupported`, as on a computer.
+    pub async fn ask_microphone(&self) -> Result<bool, Error> {
+        if cfg!(target_os = "ios") {
+            return Err(Error::Unsupported);
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            granted: bool,
+        }
+        let answer: Answer = self.call("askMicrophone", ()).await?;
+        Ok(answer.granted)
+    }
+
     /// Opens the system's settings of the app. False when the system refuses.
     pub async fn open_settings(&self) -> Result<bool, Error> {
         #[derive(Deserialize)]
@@ -258,6 +272,11 @@ impl<R: Runtime> Phone<R> {
     }
 
     pub async fn open_settings(&self) -> Result<bool, Error> {
+        Err(Error::Unsupported)
+    }
+
+    /// A computer asks by itself when the call opens the microphone.
+    pub async fn ask_microphone(&self) -> Result<bool, Error> {
         Err(Error::Unsupported)
     }
 
