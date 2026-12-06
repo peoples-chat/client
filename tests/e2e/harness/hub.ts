@@ -29,6 +29,11 @@ const hostPage = (hub: string) => `<!doctype html><html><head><meta charset="utf
 /** Before the front end's own module, which therefore runs after it. */
 const CLIENT_SCRIPT = `<script type="module" src="/__e2e/client.ts"></script>`;
 const KEEP_ALIVE_MS = 15_000;
+/** A call answered later than this is noted in the hub's log; one never answered is noted when the hub closes. */
+const SLOW_CALL_MS = 30_000;
+
+/** Where the hub notes what happened to its streams and calls, a line at a time. */
+export type HubLog = (line: string) => void;
 
 export class Hub {
   readonly url: string;
@@ -37,10 +42,14 @@ export class Hub {
   private readonly clients = new Set<ServerResponse>();
   private hostWaiters: (() => void)[] = [];
   private readonly timer: NodeJS.Timeout;
+  /** The calls passed on and not answered yet, by session and id. */
+  private readonly unanswered = new Map<string, { cmd: string; at: number }>();
+  private readonly started = Date.now();
 
   private constructor(
     private readonly server: ReturnType<typeof createServer>,
     private readonly dist: string,
+    private readonly log: HubLog,
   ) {
     const { port } = server.address() as AddressInfo;
     this.url = `http://127.0.0.1:${port}/`;
@@ -50,7 +59,7 @@ export class Hub {
   }
 
   /** On a free port, serving the front end built into `dist`. */
-  static async start(dist: string): Promise<Hub> {
+  static async start(dist: string, log: HubLog = () => {}): Promise<Hub> {
     let hub: Hub | undefined;
     const server = createServer((request, response) => {
       hub?.serve(request, response).catch((error: unknown) => {
@@ -59,8 +68,42 @@ export class Hub {
       });
     });
     await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-    hub = new Hub(server, dist);
+    hub = new Hub(server, dist, log);
     return hub;
+  }
+
+  /** The calls that have had no answer yet, oldest first. */
+  pendingCalls(): { cmd: string; waitedMs: number }[] {
+    const now = Date.now();
+    return [...this.unanswered.values()].map(({ cmd, at }) => ({ cmd, waitedMs: now - at }));
+  }
+
+  private stallTimer: NodeJS.Timeout | undefined;
+
+  /**
+   * Calls `handler` once a call has waited `stallMs` for its answer, with the calls that have, and again only after an
+   * answer came meanwhile: once for each time the app stops answering.
+   */
+  watchStalls(stallMs: number, handler: (calls: { cmd: string; waitedMs: number }[]) => void, everyMs = 5_000) {
+    let reported = false;
+    let answered = this.answers;
+    clearInterval(this.stallTimer);
+    this.stallTimer = setInterval(() => {
+      if (this.answers !== answered) reported = false;
+      answered = this.answers;
+      const stalled = this.pendingCalls().filter(({ waitedMs }) => waitedMs >= stallMs);
+      if (stalled.length === 0 || reported) return;
+      reported = true;
+      this.note(`stalled: ${stalled.map(({ cmd, waitedMs }) => `${cmd} (${waitedMs} ms)`).join(", ")}`);
+      handler(stalled);
+    }, everyMs);
+  }
+
+  /** How many answers have come: a stall ends with the next. */
+  private answers = 0;
+
+  private note(line: string) {
+    this.log(`${((Date.now() - this.started) / 1000).toFixed(1)}s ${line}`);
   }
 
   /** Resolves when the app's web view has opened the host page. */
@@ -76,7 +119,9 @@ export class Hub {
   }
 
   async close() {
+    for (const { cmd, waitedMs } of this.pendingCalls()) this.note(`never answered: ${cmd}, asked ${waitedMs} ms before the end`);
     clearInterval(this.timer);
+    clearInterval(this.stallTimer);
     for (const stream of [this.host, ...this.clients]) stream?.end();
     this.server.closeAllConnections();
     await new Promise((closed) => this.server.close(closed));
@@ -96,7 +141,11 @@ export class Hub {
       this.openHost(response);
     } else if (path === "/__e2e/to-client") {
       this.clients.add(stream(response));
-      response.on("close", () => this.clients.delete(response));
+      this.note(`front end's stream opened (${this.clients.size} open)`);
+      response.on("close", () => {
+        this.clients.delete(response);
+        this.note(`front end's stream closed (${this.clients.size} open)`);
+      });
     } else if (path === "/__e2e/host.html") {
       response.writeHead(200, { "content-type": TYPES[".html"] }).end(hostPage(this.url));
     } else if (path.startsWith("/__e2e/") && path.endsWith(".ts")) {
@@ -113,27 +162,43 @@ export class Hub {
     if (message.t === "hello") {
       // A new front end: the host page starts again too, as the app's own page would, and Rust closes what the old
       // one had open. Calls wait for the new host page.
+      this.note(`hello from a new front end; ${this.unanswered.size} calls of the old one are dropped`);
+      this.unanswered.clear();
       this.queue.length = 0;
       this.host?.write(event({ t: "reload" }));
       this.host?.end();
       this.host = null;
       return;
     }
+    this.unanswered.set(`${message.session}:${message.id}`, { cmd: message.cmd, at: Date.now() });
     if (this.host) this.host.write(event(message));
     else this.queue.push(message);
   }
 
   private openHost(response: ServerResponse) {
+    if (this.host) this.note("the app's page opened its stream again; the old one is ended");
     this.host?.end();
     this.host = stream(response);
+    this.note(`the app's page opened its stream (${this.queue.length} calls held)`);
     response.on("close", () => {
-      if (this.host === response) this.host = null;
+      if (this.host !== response) return;
+      this.host = null;
+      this.note(`the app's page's stream closed with ${this.unanswered.size} calls unanswered`);
     });
     for (const message of this.queue.splice(0)) response.write(event(message));
     for (const ready of this.hostWaiters.splice(0)) ready();
   }
 
   private toClients(message: ToClient) {
+    if (message.t === "result") {
+      const key = `${message.session}:${message.id}`;
+      const call = this.unanswered.get(key);
+      this.unanswered.delete(key);
+      this.answers += 1;
+      const took = call ? Date.now() - call.at : 0;
+      if (call && took > SLOW_CALL_MS) this.note(`slow answer: ${call.cmd} after ${took} ms`);
+    }
+    if (this.clients.size === 0) this.note(`no front end's stream open: ${message.t} ${message.id} is lost`);
     for (const client of this.clients) client.write(event(message));
   }
 
