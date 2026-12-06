@@ -10,6 +10,7 @@ them. Translated from White Noise iOS's `Shared/` folder.
 | `notify/projection.rs` | `make_presentation`: one `NotificationUpdate` becomes a `NotificationPresentation` (title, body, route, thread, category, sender) | `LocalNotificationProjection.swift`, `NotificationActionCategory.swift` |
 | `notify/text.rs` | `NotificationText`: titles and bodies as data, and their English for the wake | the same, and `Localizable.xcstrings` |
 | `notify/sanitize.rs` | One-line previews (240 characters), names (80), group names (100), reactions (8), `https` pictures of public hosts, short npubs, GIF envelopes, `<t:…>` times | `ContentSanitizer.swift`, `IdentityPresentation.swift`, `RemoteGiphyMedia.swift`, `MarkdownTimestampTokenText.swift` |
+| `notify/shared.rs` | A message that is only a shared location or person: its preview is "Location" or "Contact: {nickname}", never the maps link or key (#1060) | `SharedLocationPresentation.swift`; Android's `LocationShare.kt`, `UserShare.kt` |
 | `notify/policy.rs` | `should_present`, the per-chat gate, a wake's decision, ordering, eight additional and eight summaries | `NotificationPresentationPolicy.swift` |
 | `notify/batch.rs` | Two-second windows per chat while the app runs: "3 new messages", taken away on read | `Core/ForegroundNotificationBatch.swift` |
 | `notify/service.rs` | A wake's budget (18 s, waits 8 s, at least 250 ms), archived keys, one read per account | `NotificationServiceProjection.swift` |

@@ -147,6 +147,10 @@ export const chats = {
   video: "Video",
   videos: { one: "{count} video", other: "{count} videos" },
   "voice-message": "Voice message",
+  // A shared location or person, where White Noise shows the maps link or the key (design audit P3).
+  location: "Location",
+  contact: "Contact",
+  "contact-named": "Contact: {name}",
   yesterday: "Yesterday",
   you: "You",
   // The row's preview, in the design's words (s-m-chats-requests); White Noise says "You left this chat."

@@ -3,11 +3,14 @@
 // SelectedChatPresentation.swift, ChatDeparturePresentation.swift, ChatRowStatusPresentation.swift and
 // ChatPreviewRetention.swift in the same folder, Core/MessagePreview.swift (the chat list's previews) and
 // Core/AgentEventPresentation.swift (previewText), with ChatsListViewModel.swift (Item.init: a blocked peer's preview) and
-// Core/BlockedUsersModel.swift (showsBlockedPeerPreview)
+// Core/BlockedUsersModel.swift (showsBlockedPeerPreview). Shared locations and contacts are recognised as the conversation
+// does (Conversation/SharedLocationPresentation.swift; Android's share/UserShare.kt).
 // What a row says, from what MDK selected for it.
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import type { Translate } from "../../i18n";
 import type { IconName } from "../../ui";
+import { sharedContact } from "../conversation/contact/rules";
+import { parseLocation } from "../location/location";
 import { isRemoteGifText } from "../media/giphy";
 import { nicknameOf } from "../profile/nicknames";
 import { groupSystemText } from "./groupSystem";
@@ -119,6 +122,8 @@ export interface Preview {
   prefix: string | null;
   text: string;
   icon: IconName | null;
+  /** The person a shared contact is, as `npub`: the row names them once their profile is read, else says `text`. */
+  contact?: string;
 }
 
 const plain = (text: string): Preview => ({ prefix: null, text, icon: null });
@@ -158,16 +163,35 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
   if (preview.type === "empty" || !message) return plain(t("chats.no-messages"));
 
   const blocked = showsBlockedPeer(chat, context.blockedAccountIds);
-  const text = blocked ? t("safety.you-blocked") : (previewLine(messageText(message, context)) ?? "");
+  const shared = blocked ? null : sharedThing(message);
+  const text = blocked
+    ? t("safety.you-blocked")
+    : shared
+      ? t(shared.kind === "location" ? "chats.location" : "chats.contact")
+      : (previewLine(messageText(message, context)) ?? "");
   if (message.kind === kinds.groupSystem) return plain(text || t("chats.membership-updated"));
-  const icon = text && !blocked ? attachmentIcon(message) : null;
+  const icon = shared ? (shared.kind === "location" ? "location" : "user") : text && !blocked ? attachmentIcon(message) : null;
+  const contact = shared?.kind === "contact" ? { contact: shared.npub } : {};
   if (message.sender === ownAccountIdHex) {
-    return text ? { prefix: t("chats.you"), text, icon } : plain(t("chats.you-sent"));
+    return text ? { prefix: t("chats.you"), text, icon, ...contact } : plain(t("chats.you-sent"));
   }
   if (row.conversationKind === "group" && text) {
-    return { prefix: nicknameOf(message.sender) ?? personName(message.senderDisplayName), text, icon };
+    return { prefix: nicknameOf(message.sender) ?? personName(message.senderDisplayName), text, icon, ...contact };
   }
-  return { prefix: null, text: text || t("chats.new-message"), icon };
+  return { prefix: null, text: text || t("chats.new-message"), icon, ...contact };
+}
+
+type Shared = { kind: "location" } | { kind: "contact"; npub: string };
+
+/**
+ * A chat message that is nothing but a location's maps link or a reference to a person: the conversation draws it as a
+ * card, so the row says what it is rather than the link (design audit P3).
+ */
+function sharedThing(message: ChatListMessagePreview): Shared | null {
+  if (message.deleted || message.kind !== kinds.chat || message.sticker || message.attachmentCount > 0) return null;
+  if (parseLocation(message.plaintext)) return { kind: "location" };
+  const npub = sharedContact(message.plaintext);
+  return npub ? { kind: "contact", npub } : null;
 }
 
 function messageText(message: ChatListMessagePreview, context: RowContext): string {

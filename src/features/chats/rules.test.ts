@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatListMessagePreview, PresentedChatRow } from "../../backend/backend";
 import { t } from "../../i18n";
+import { npubOf } from "../conversation/messages/bech32";
 import { leadingActions, looks, menuActions, trailingActions } from "./actions";
 import { type ChatSeed, shownChat } from "./fixtures";
 import { durationText, groupSystemText } from "./groupSystem";
@@ -201,6 +202,32 @@ describe("the preview", () => {
     const sticker = { plaintext: "", sticker: {} as ChatListMessagePreview["sticker"] };
     expect(text(sticker)).toBe("Sticker");
     expect(text({ kind: 1210, plaintext: "{}" })).toBe("Group membership updated");
+  });
+
+  // Design audit P3: a shared location or person is drawn as a card in the chat, so the row says what it is.
+  it("calls a shared location a location and a shared person a contact, never their link or key", () => {
+    const shown = (plaintext: string, seed: Omit<ChatSeed, "title" | "message"> = { direct: true }) =>
+      preview({ ...seed, message: { plaintext } });
+    const ios = "https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954";
+    expect(shown(ios)).toEqual({ prefix: null, text: "Location", icon: "location" });
+    expect(shown("Location: https://maps.google.com/maps?q=52.520008,13.404954").text).toBe("Location");
+    expect(shown("https://maps.apple.com/?ll=52.5,13.4").text).toBe("Location");
+    const npub = npubOf(other);
+    expect(shown(`nostr:${npub}`)).toEqual({ prefix: null, text: "Contact", icon: "user", contact: npub });
+    expect(shown(npub).contact).toBe(npub);
+    // From the user, and in a group with who sent it.
+    expect(previewOf(shownChat({ title: "A", direct: true, message: { plaintext: ios, sender: own } }), context)).toEqual({
+      prefix: "You",
+      text: "Location",
+      icon: "location",
+    });
+    expect(shown(`nostr:${npub}`, {})).toEqual({ prefix: "Mor", text: "Contact", icon: "user", contact: npub });
+    // Words with the link or the key are a message like any other.
+    expect(shown(`Here: ${ios}`)).toEqual({ prefix: null, text: `Here: ${ios}`, icon: null });
+    expect(shown(`Say hi to nostr:${npub}`).contact).toBeUndefined();
+    // Not a deleted one, nor a caption.
+    expect(text({ plaintext: ios, deleted: true })).toBe("This message was deleted");
+    expect(text({ plaintext: ios, attachmentKind: "photo", attachmentCount: 1 })).toBe(ios);
   });
 
   // ChatsListViewModel.Item.init, BlockedUsersModel.showsBlockedPeerPreview and ChatRow.previewPresentation.

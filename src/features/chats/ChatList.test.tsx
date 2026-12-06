@@ -295,6 +295,25 @@ describe("the list", () => {
     await waitFor(async () => expect((await row(1)).textContent).toContain("Call me tonight"));
   });
 
+  // Design audit P3: the row names a shared person as their card in the chat does, and calls a location a location.
+  it("says Contact with the shared person's name, and Location for a shared location", async () => {
+    const [, bo, , , eli] = fakePeople;
+    const location = "https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954";
+    show([
+      fakeChat({ title: "Astrid", direct: true, message: `nostr:${bo?.npub}` }, 1),
+      fakeChat({ title: "Jonas", direct: true, message: location }, 2),
+      // Eli has published no profile: the row says only what it is.
+      fakeChat({ title: "Familien", message: `nostr:${eli?.npub}` }, 3),
+    ]);
+    const text = async (number: number) => within(await row(number)).getByTestId("row-preview-text").textContent;
+    await waitFor(async () => expect(await text(1)).toBe("Contact: Bo Marsh"));
+    expect(await text(2)).toBe("Location");
+    expect((await row(2)).textContent).not.toContain("google");
+    await waitFor(async () => expect((await row(3)).textContent).toContain("Mor: Contact"));
+    expect(await text(3)).toBe("Contact");
+    expect((await row(3)).textContent).not.toContain("npub");
+  });
+
   // #971: a newly linked device brings the chat, not the other person's profile. ChatsListViewModel.scheduleRowEnrichment
   // and ProfileStore.scheduleProfileRefresh.
   it("fetches the profile of the other person of a direct chat it cannot name, and of nobody else", async () => {

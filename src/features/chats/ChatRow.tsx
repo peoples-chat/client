@@ -2,14 +2,19 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatRow.swift and Components/ChatInviteBadge.swift,
 // drawn as the rows of m-chats and d-chats; the pictures from whitenoise-mac/whitenoise-mac/Core/WorkspaceState+ChatList.swift
 // (applyChatRows: the picture MDK keeps for the row, else the address the presentation names)
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { useActiveScopeId } from "../../app/context";
 import { avatarStore, useAvatarSrc } from "../../backend/avatars";
 import type { PresentedChatRow } from "../../backend/backend";
+import { unwrap } from "../../backend/call";
 import { useOptionalBackend } from "../../backend/context";
+import { useLoad } from "../../backend/hooks";
 import { useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { Avatar, Badge, Icon, Spinner, UnreadBadge } from "../../ui";
+import { publicKeyOf } from "../conversation/messages/bech32";
+import { profileName, usableName } from "../people/identity";
+import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { RadioMark, useChatRadio } from "../radio/marks";
 import {
   avatarSeedOf,
@@ -24,6 +29,7 @@ import {
   titleOf,
 } from "./preview";
 import { chatListTime } from "./relativeTime";
+import { personName } from "./text";
 
 export function ChatAvatar({ chat, size }: { chat: PresentedChatRow; size: number }) {
   const t = useT();
@@ -91,7 +97,9 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
           <span className="chat-row-preview">
             {preview.prefix !== null && <b>{preview.prefix}: </b>}
             {preview.icon && <Icon name={preview.icon} size={15} />}
-            <span>{preview.text}</span>
+            <span data-testid="row-preview-text">
+              {preview.contact ? <ContactPreview npub={preview.contact} fallback={preview.text} /> : preview.text}
+            </span>
           </span>
           {pinned && (
             <span className="chat-row-mark">
@@ -114,6 +122,26 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
       </span>
     </>
   );
+}
+
+/**
+ * "Contact: {name}" for a shared person, named as their card in the chat names them: the reader's nickname, else what this
+ * device knows of their profile. Until then, or for a key that names nobody, "Contact".
+ */
+function ContactPreview({ npub, fallback }: { npub: string; fallback: string }) {
+  const t = useT();
+  const backend = useOptionalBackend();
+  useNicknames();
+  const load = useCallback(
+    () => (backend ? unwrap(backend.commands.personProfile(npub)) : Promise.resolve(null)),
+    [backend, npub],
+  );
+  const { state } = useLoad(load);
+  const person = state.status === "ready" ? state.data : null;
+  const name = personName(
+    nicknameOf(publicKeyOf(npub)) ?? profileName(person?.profile) ?? usableName(person?.displayName),
+  );
+  return name ? t("chats.contact-named", { name }) : fallback;
 }
 
 /** The row of the narrow list: the avatar and the badge. Its button is named by the title. */

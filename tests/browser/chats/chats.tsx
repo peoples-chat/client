@@ -5,6 +5,7 @@
 //   ?first             the first steps that other tasks build lead nowhere yet
 //   ?pictures          chats and the own profile have pictures, and another profile has unread messages
 //   ?radio             a radio is paired and two contacts have one (#1032); offline, their chats go by radio
+//   ?shared            a shared contact and a shared location are last messages (#1060)
 // and what fakeBackendFromUrl takes.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -29,7 +30,21 @@ function seedChats(accountIdHex: string) {
   if (asked === "archived") return [fakeChat({ title: "Old flat", message: "Bye", row: { archived: true } }, 1)];
   if (asked !== null) return manyChats(Number(asked));
   const chats = params.has("pictures") ? withPictures(designChats()) : designChats();
+  if (params.has("shared")) return shared(chats);
   return params.has("radio") ? onRadio(chats, accountIdHex) : chats;
+}
+
+/** ?shared: Familien's last message is a person Mor shared, Jonas's a location (design audit P3, #1060). */
+function shared(chats: ReturnType<typeof designChats>) {
+  const texts: Record<string, string> = {
+    Familien: `nostr:${fakePeople[1]?.npub}`,
+    "Jonas Kjær": "https://www.google.com/maps/search/?api=1&query=55.676098%2C12.568337",
+  };
+  return chats.map((chat) => {
+    const plaintext = texts[chat.row.title];
+    const last = chat.row.lastMessage;
+    return plaintext && last ? { ...chat, row: { ...chat.row, lastMessage: { ...last, plaintext } } } : chat;
+  });
 }
 
 /** m-chats-radio: the user's last message in Familien waits for a relay. */

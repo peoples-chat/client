@@ -13,6 +13,7 @@ pub mod projection;
 pub mod radio;
 pub mod sanitize;
 pub mod service;
+pub mod shared;
 pub mod state;
 pub mod text;
 

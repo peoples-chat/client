@@ -5800,7 +5800,13 @@ export type NotificationPreview =
 /**  "Sticker". */
 { kind: "sticker" } | 
 /**  "GIF via GIPHY": the address of a GIF is never shown. */
-{ kind: "gif" };
+{ kind: "gif" } | 
+/**  "Location": a shared location, whose maps link is not shown. */
+{ kind: "location" } | 
+/**  "Contact": a shared person the user has no name of their own for, whose key is not shown. */
+{ kind: "contact" } | 
+/**  "Contact: {name}": a shared person, by the user's nickname for them. */
+{ kind: "contactNamed"; text: string };
 
 /**  How much of a message a notification may show. The names are stored: do not rename them. */
 export type NotificationPreviewMode = 

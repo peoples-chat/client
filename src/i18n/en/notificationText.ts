@@ -31,6 +31,10 @@ export const notificationText = {
   someone: "Someone",
   sticker: "Sticker",
   gif: "GIF via GIPHY",
+  // Not White Noise's, which shows the link or the key: a shared location or person (design audit P3).
+  location: "Location",
+  contact: "Contact",
+  "contact-named": "Contact: {name}",
   "preferences-unwritable": "Your notification settings couldn’t be saved. Try again.",
   "preferences-unavailable": "Notification settings aren’t available on this device.",
 } as const;
