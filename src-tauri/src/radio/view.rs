@@ -11,7 +11,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, PortLink, RadioIssue,
+    Battery, ChatReach, Connection, ContactsByMesh, HeardContact, Mesh, Port, PortLink, RadioIssue,
     RadioMessage, RadioUpdate, Reach, RecordedRadio, StatusRadio, Transmission, TransmissionReason,
 };
 use crate::chats::EpochMs;
@@ -66,8 +66,34 @@ pub struct RadioView {
     pub coding_rate: u8,
     /// Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own.
     pub expected_preset: bool,
+    /// Its hardware model and firmware version, as it told them when the link opened: None while the app looks for it,
+    /// or when its firmware doesn't tell.
+    pub model: Option<String>,
+    pub firmware: Option<String>,
+    /// Its battery, as the link checks (command 20) read it last: None until one has, while the link is down, and on
+    /// USB, where the link isn't checked.
+    pub battery: Option<BatteryView>,
 }
 redact!(RadioView);
+
+/// A radio's battery.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryView {
+    pub millivolts: u16,
+    /// Estimated from the voltage: 3.0 V is empty, 3.93 V full.
+    pub percent: u8,
+}
+redact!(BatteryView);
+
+impl From<Battery> for BatteryView {
+    fn from(value: Battery) -> Self {
+        Self {
+            millivolts: value.millivolts,
+            percent: value.percent,
+        }
+    }
+}
 
 impl RadioView {
     pub fn new(status: &StatusRadio) -> Self {
@@ -88,6 +114,9 @@ impl RadioView {
             spreading_factor: radio.sf,
             coding_rate: radio.cr,
             expected_preset: (radio.freq, radio.bw, radio.sf, radio.cr) == EXPECTED_PRESET,
+            model: status.model.clone(),
+            firmware: status.firmware.clone(),
+            battery: status.battery.map(BatteryView::from),
         }
     }
 }
@@ -482,6 +511,9 @@ mod tests {
             radio: RecordedRadio::new(&info),
             connection: Connection::Connecting,
             port: Some("/dev/cu.usbmodem1101".to_owned()),
+            model: None,
+            firmware: None,
+            battery: None,
         };
         let view = RadioView::new(&status);
         assert_eq!(view.public_key, "ab".repeat(32));
@@ -501,7 +533,27 @@ mod tests {
         assert_eq!(wire["connection"], "connecting");
         assert_eq!(wire["port"], "/dev/cu.usbmodem1101");
         assert_eq!(wire["expectedPreset"], true);
+        // Looked for, not open: nothing it told on a link.
+        assert_eq!(wire["model"], json!(null));
+        assert_eq!(wire["firmware"], json!(null));
+        assert_eq!(wire["battery"], json!(null));
         assert_eq!(format!("{view:?}"), "RadioView { .. }");
+
+        // Open, with what it told and what the link checks read.
+        let open = RadioView::new(&StatusRadio {
+            connection: Connection::Connected,
+            model: Some("Heltec V3".to_owned()),
+            firmware: Some("v1.18.0".to_owned()),
+            battery: Some(Battery {
+                millivolts: 3_861,
+                percent: 92,
+            }),
+            ..status.clone()
+        });
+        let wire = serde_json::to_value(&open).unwrap();
+        assert_eq!(wire["model"], "Heltec V3");
+        assert_eq!(wire["firmware"], "v1.18.0");
+        assert_eq!(wire["battery"], json!({"millivolts": 3_861, "percent": 92}));
 
         // Another preset: the Radio settings warn.
         let far = RadioInfo {
@@ -518,6 +570,9 @@ mod tests {
             radio: RecordedRadio::new(&far),
             connection: Connection::Connected,
             port: None,
+            model: None,
+            firmware: None,
+            battery: None,
         });
         assert_eq!(
             (

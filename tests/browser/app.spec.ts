@@ -246,10 +246,10 @@ test.describe("a conversation in the app", () => {
     await shotOfChat(page, "emoji-tray", testInfo);
     await page.getByTestId("emoji-button").click();
 
-    // The menu of another's message has the actions of both features that add some: Report and Block.
+    // The menu of another's message has Report; Block is in the person's details (5.2.s), not here.
     await openMenu(page, row(page, "The next one is on Friday"));
     await expect(menu(page).getByTestId("action-report")).toBeVisible();
-    await expect(menu(page).getByTestId("action-block")).toBeVisible();
+    await expect(menu(page).getByTestId("action-block")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(menu(page)).toBeHidden();
 
@@ -301,11 +301,10 @@ test.describe("a conversation in the app", () => {
       .evaluateAll((items) => items.map((item) => item.getAttribute("data-testid")));
     expect(ids).toContain("action-votes");
     expect(ids).toContain("action-report");
-    expect(ids).toContain("action-block");
-    // View Votes stands before Copy, Select and Info; Report and Block after them (MessageActionsMenu.swift).
+    expect(ids).not.toContain("action-block");
+    // View Votes stands before Copy, Select and Info; Report after them (MessageActionsMenu.swift).
     expect(ids.indexOf("action-votes")).toBeLessThan(ids.indexOf("action-select"));
     expect(ids.indexOf("action-report")).toBeGreaterThan(ids.indexOf("action-info"));
-    expect(ids.indexOf("action-block")).toBe(ids.indexOf("action-report") + 1);
   });
 
   test("a result of the search of all messages opens the conversation at the message", async ({ page }, testInfo) => {

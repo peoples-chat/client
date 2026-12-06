@@ -76,6 +76,62 @@
   overflow-wrap: anywhere;
 }
 
+/* The card's top row opens This radio (#1071): m-radio's chevron. */
+button.radio-card-top {
+  width: 100%;
+  min-height: var(--size-touch);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.radio-card-top:focus-visible {
+  border-radius: 12px;
+  outline-offset: 4px;
+}
+
+.radio-card-chevron {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+/* This radio's airtime facts, in the card's rows outside a card. */
+.radio-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0 20px;
+  font-size: 14.5px;
+}
+
+.radio-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.radio-facts dt {
+  flex: 1;
+  color: var(--color-text-muted);
+}
+
+.radio-facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+}
+
+.radio-mesh-fill.radio-airtime-full {
+  background: var(--color-danger-text);
+}
+
 .radio-warning,
 .radio-contacts-use {
   display: flex;
@@ -95,7 +151,8 @@
   color: var(--color-radio-text);
 }
 
-.radio-contacts-use + .settings-hint {
+.radio-contacts-use + .settings-hint,
+.radio-facts + .settings-hint {
   margin-top: 10px;
 }
 

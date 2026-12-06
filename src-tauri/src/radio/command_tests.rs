@@ -459,6 +459,10 @@ async fn pairs_a_radio_on_a_usb_port_opens_it_again_and_forgets_it() {
             "spreadingFactor": 8,
             "codingRate": 8,
             "expectedPreset": true,
+            // What the radio told of itself when its link opened (#1071); a radio on USB has no link checks, so no battery.
+            "model": "Mock radio",
+            "firmware": "mock",
+            "battery": null,
         })
     );
     // The front end hears of it.

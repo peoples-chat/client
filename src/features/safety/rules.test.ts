@@ -74,9 +74,9 @@ describe("the blocked people", () => {
   });
 });
 
-describe("a message's Report and Block", () => {
+describe("a message's Report", () => {
   const theirs = { direction: "received", sender: ana.toUpperCase(), deleted: false, messageIdHex: "e".repeat(64) };
-  const is = { own, group: true, bubble: true, teamAvailable: false, canBlock: () => true };
+  const is = { own, group: true, bubble: true, teamAvailable: false };
 
   it("are for somebody else's live message with a valid key", () => {
     expect(otherAuthor(theirs, own)).toBe(ana);
@@ -88,11 +88,9 @@ describe("a message's Report and Block", () => {
   });
 
   it("report to the group only in a group, and to the team only with one", () => {
-    expect(eligibility(theirs, is)).toEqual({ toGroup: true, toTeam: false, canBlock: true, author: ana });
-    expect(eligibility(theirs, { ...is, group: false })).toEqual({ toGroup: false, toTeam: false, canBlock: true, author: ana });
+    expect(eligibility(theirs, is)).toEqual({ toGroup: true, toTeam: false, author: ana });
+    expect(eligibility(theirs, { ...is, group: false })).toEqual({ toGroup: false, toTeam: false, author: ana });
     expect(eligibility(theirs, { ...is, group: false, teamAvailable: true }).toTeam).toBe(true);
-    // Somebody blocked, or a change under way: no Block.
-    expect(eligibility(theirs, { ...is, canBlock: () => false }).canBlock).toBe(false);
     // A line is no message, and a message on its way has no id the group knows.
     expect(eligibility(theirs, { ...is, bubble: false }).author).toBeNull();
     expect(eligibility({ ...theirs, messageIdHex: "pending:1" }, is).toGroup).toBe(false);

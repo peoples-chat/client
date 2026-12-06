@@ -76,6 +76,9 @@ test("pairing over USB, then the radio card, Pair another radio and Heard recent
   await fits(page);
   await shot(page, "radio-paired", testInfo);
 
+  // Forget is on This radio, behind the card's chevron (#1071).
+  await expect(page.getByTestId("radio-forget")).toHaveCount(0);
+  await page.getByTestId("radio-card-open").click();
   await page.getByTestId("radio-forget").click();
   await expect(page.getByTestId("radio-forget-dialog")).toBeVisible();
   await shot(page, "forget", testInfo);

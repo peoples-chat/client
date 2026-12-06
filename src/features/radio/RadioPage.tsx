@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): src/screens/RadioSettings.tsx. Brian allowed taking the radio
 // code from main (2026-12-03). White Noise has no radio. Layout: m-radio and d-radio.
-// The Radio settings: the paired radio with its connection and preset, the warning for another preset, pairing another
-// and forgetting it, how many contacts have a radio on each mesh, and whose radio was heard lately, with the hops of the
-// route to it (#1070). On Windows and Linux
-// they say that radios pair over USB there (#1045).
-import { useCallback, useState } from "react";
+// The Radio settings: the paired radio with its connection and preset, whose card opens This radio (#1071, where Forget
+// is), the warning for another preset, pairing another, how many contacts have a radio on each mesh, and whose radio was
+// heard lately, with the hops of the route to it (#1070). On Windows and Linux they say that radios pair over USB there
+// (#1045).
+import { useCallback } from "react";
 import { useApp, useNavigation } from "../../app/context";
-import type { RadioContactsView, RadioState, RadioView } from "../../backend/backend";
+import type { RadioContactsView, RadioState } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useLoad } from "../../backend/hooks";
 import { useLanguage, useT, userFacingError } from "../../i18n";
-import { Avatar, ConfirmDialog, Icon, ListRow, LoadingState, SectionHeading, toasts } from "../../ui";
+import { Avatar, Icon, ListRow, LoadingState, SectionHeading } from "../../ui";
 import { npubOf } from "../conversation/messages/bech32";
 import { personLines, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { relativeText } from "../settings/system/rules";
 import { radioPrivacyPageId } from "./RadioPrivacy";
 import { connectionKey, heardText, meshRows, pairsByUsbOnly, presetText } from "./rules";
+import { thisRadioPageId } from "./ThisRadio";
 import { useRadio } from "./useRadio";
 import "./radio.css";
 
@@ -40,7 +41,7 @@ export function RadioPage() {
           <span>{t("radio.preset-warning")}</span>
         </p>
       )}
-      {scopeId !== null && <Actions state={state} scopeId={scopeId} />}
+      {scopeId !== null && <Actions state={state} />}
       {pairsByUsbOnly(state.pairsBy) && (
         <p className="settings-hint" data-testid="radio-usb-only">
           {t("radio.usb-only")}
@@ -57,22 +58,43 @@ export function RadioPage() {
 
 function RadioCard({ state }: { state: RadioState }) {
   const t = useT();
+  const { navigation } = useApp();
+  const { items } = useNavigation();
   const { radio } = state;
+  const top = (
+    <>
+      <span className="radio-card-icon" aria-hidden="true">
+        <Icon name="radio" size={22} />
+      </span>
+      <span className="radio-card-text">
+        <span id="radio-name" className="radio-card-name" data-testid="radio-name">
+          {radio ? radio.name : t("radio.no-radio")}
+        </span>
+        <span className="radio-card-status" data-testid="radio-connection">
+          {radio ? t(connectionKey(radio)) : t("radio.no-radio-hint")}
+        </span>
+      </span>
+    </>
+  );
   return (
     <section className="radio-card" aria-labelledby="radio-name" data-testid="radio-card">
-      <div className="radio-card-top">
-        <span className="radio-card-icon" aria-hidden="true">
-          <Icon name="radio" size={22} />
-        </span>
-        <span className="radio-card-text">
-          <span id="radio-name" className="radio-card-name" data-testid="radio-name">
-            {radio ? radio.name : t("radio.no-radio")}
+      {radio ? (
+        // m-radio's chevron: the paired radio's own page (#1071).
+        <button
+          type="button"
+          className="radio-card-top"
+          aria-label={t("radio.this-open", { name: radio.name })}
+          data-testid="radio-card-open"
+          onClick={() => navigation.select(thisRadioPageId, items.settings)}
+        >
+          {top}
+          <span className="radio-card-chevron" aria-hidden="true">
+            <Icon name="chevron-right" size={18} />
           </span>
-          <span className="radio-card-status" data-testid="radio-connection">
-            {radio ? t(connectionKey(radio)) : t("radio.no-radio-hint")}
-          </span>
-        </span>
-      </div>
+        </button>
+      ) : (
+        <div className="radio-card-top">{top}</div>
+      )}
       {radio && (
         <dl className="radio-card-details">
           <div>
@@ -89,26 +111,12 @@ function RadioCard({ state }: { state: RadioState }) {
   );
 }
 
-function Actions({ state, scopeId }: { state: RadioState; scopeId: string }) {
+/** Forget is on This radio (#1071), behind the card's chevron. */
+function Actions({ state }: { state: RadioState }) {
   const t = useT();
-  const backend = useBackend();
   const { navigation } = useApp();
   const { items } = useNavigation();
-  const [forgetting, setForgetting] = useState(false);
-  const [busy, setBusy] = useState(false);
   const { radio } = state;
-
-  const forget = async () => {
-    setBusy(true);
-    try {
-      await unwrap(backend.commands.forgetRadio(scopeId));
-      setForgetting(false);
-    } catch (error) {
-      toasts.error({ title: t("radio.forget"), message: userFacingError(error) });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <>
@@ -118,7 +126,6 @@ function Actions({ state, scopeId }: { state: RadioState; scopeId: string }) {
           iconTone="accent"
           label={t(radio ? "radio.pair-another" : "radio.pair")}
           chevron
-          disabled={busy}
           data-testid="radio-pair"
           onClick={() => navigation.select(pairRadioPageId, items.settings)}
         />
@@ -130,44 +137,7 @@ function Actions({ state, scopeId }: { state: RadioState; scopeId: string }) {
         data-testid="radio-privacy-row"
         onClick={() => navigation.select(radioPrivacyPageId, items.settings)}
       />
-      {radio && (
-        <ListRow
-          icon="trash"
-          danger
-          label={t("radio.forget")}
-          disabled={busy}
-          data-testid="radio-forget"
-          onClick={() => setForgetting(true)}
-        />
-      )}
-      {forgetting && radio && (
-        <ForgetDialog radio={radio} busy={busy} onForget={forget} onClose={() => setForgetting(false)} />
-      )}
     </>
-  );
-}
-
-function ForgetDialog({
-  radio,
-  busy,
-  onForget,
-  onClose,
-}: {
-  radio: RadioView;
-  busy: boolean;
-  onForget: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const t = useT();
-  return (
-    <ConfirmDialog
-      title={t("radio.forget-title", { name: radio.name })}
-      message={t("radio.forget-text")}
-      action={{ label: t("radio.forget-confirm"), destructive: true, disabled: busy }}
-      onConfirm={() => void onForget()}
-      onClose={onClose}
-      data-testid="radio-forget-dialog"
-    />
   );
 }
 

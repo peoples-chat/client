@@ -28,6 +28,7 @@ import { imageByteLimit, type MediaItem } from "../media/rules";
 import { useThumbnail } from "../media/thumbnail";
 import { useAttachment, useVisible } from "../media/useAttachment";
 import { Viewer } from "../media/Viewer";
+import { type LibraryActions, type LibraryPlace, useLibraryActions } from "./libraryActions";
 import "./search.css";
 import {
   type Category,
@@ -52,7 +53,10 @@ import { LINK_SCAN_MESSAGE_LIMIT } from "./sharedMedia";
 
 export interface SharedMediaLibraryProps {
   scopeId: string;
+  accountIdHex: string;
   groupIdHex: string;
+  /** False in a chat of two. */
+  group: boolean;
   /** Brings the conversation to a message: the library goes, as the chat opens there. */
   onGoToMessage: (messageIdHex: string) => void;
   initialCategory?: Category;
@@ -76,9 +80,17 @@ export function useSharedMediaModel(scopeId: string, groupIdHex: string): Shared
 }
 
 /** The library's page. Its header is the one of where it is opened: the details of the group (`DetailsHeader`). */
-export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, initialCategory = "media" }: SharedMediaLibraryProps) {
+export function SharedMediaLibrary({
+  scopeId,
+  accountIdHex,
+  groupIdHex,
+  group,
+  onGoToMessage,
+  initialCategory = "media",
+}: SharedMediaLibraryProps) {
   const t = useT();
   const model = useSharedMediaModel(scopeId, groupIdHex);
+  const place = useMemo(() => ({ scopeId, accountIdHex, groupIdHex, group }), [scopeId, accountIdHex, groupIdHex, group]);
   const [category, setCategory] = useState<Category>(initialCategory);
 
   useEffect(() => {
@@ -96,7 +108,7 @@ export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, initial
         />
       </div>
       {model ? (
-        <Content model={model} category={category} scopeId={scopeId} groupIdHex={groupIdHex} onGoToMessage={onGoToMessage} />
+        <Content model={model} category={category} place={place} onGoToMessage={onGoToMessage} />
       ) : (
         <LoadingState />
       )}
@@ -107,12 +119,11 @@ export function SharedMediaLibrary({ scopeId, groupIdHex, onGoToMessage, initial
 interface ContentProps {
   model: SharedMediaLibraryModel;
   category: Category;
-  scopeId: string;
-  groupIdHex: string;
+  place: LibraryPlace;
   onGoToMessage: (messageIdHex: string) => void;
 }
 
-function Content({ model, category, scopeId, groupIdHex, onGoToMessage }: ContentProps) {
+function Content({ model, category, place, onGoToMessage }: ContentProps) {
   const t = useT();
   const state = useSyncExternalStore(model.subscribe, model.state);
   const refresh = () => {
@@ -122,7 +133,7 @@ function Content({ model, category, scopeId, groupIdHex, onGoToMessage }: Conten
   return (
     <div className="shared-media-body" data-testid={`shared-media-${category}`}>
       {category === "media" && (
-        <Media state={state} model={model} scopeId={scopeId} groupIdHex={groupIdHex} onGoToMessage={onGoToMessage} />
+        <Media state={state} model={model} place={place} onGoToMessage={onGoToMessage} />
       )}
       {category === "voice" && (
         <Rows state={state} model={model} items={voiceItems(state.items)} kind="voice" onGoToMessage={onGoToMessage} />
@@ -176,26 +187,33 @@ function Empty({ icon, title }: { icon: IconName; title: string }) {
 function Media({
   state,
   model,
-  scopeId,
-  groupIdHex,
+  place,
   onGoToMessage,
 }: {
   state: SharedMediaState;
   model: SharedMediaLibraryModel;
-  scopeId: string;
-  groupIdHex: string;
+  place: LibraryPlace;
   onGoToMessage: (messageIdHex: string) => void;
 }) {
   const t = useT();
   const { locale } = useLanguage();
-  const visual = useMemo(() => visualItems(state.items), [state.items]);
+  const { scopeId, groupIdHex } = place;
+  const all = useMemo(() => visualItems(state.items), [state.items]);
+  const viewer = useGalleryViewer({ visual: all, place, onGoToMessage });
+  const { visual } = viewer;
   const sections = useMemo(() => monthSections(visual, locale, t), [visual, locale, t]);
-  const viewer = useGalleryViewer({ visual, scopeId, groupIdHex, onGoToMessage });
   if (waitingForFirstPage(state)) return <LoadingState />;
   if (state.loadError && state.items.length === 0) {
     return <LoadFailed message={t("search.media-load-failed")} onRetry={() => void model.load({ force: true })} />;
   }
-  if (visual.length === 0) return <Empty icon="picture" title={t(state.hasMore ? "search.no-visual-loaded" : "search.no-visual")} />;
+  if (visual.length === 0) {
+    return (
+      <>
+        <Empty icon="picture" title={t(state.hasMore ? "search.no-visual-loaded" : "search.no-visual")} />
+        {viewer.layer}
+      </>
+    );
+  }
   return (
     <div className="shared-media-months">
       {sections.map((section) => (
@@ -215,39 +233,45 @@ function Media({
   );
 }
 
-const noneHidden = () => false;
-
 /**
  * The viewer over the pictures and films that are loaded, from the one that was tapped. Go to message leaves
- * for the conversation (SharedMediaLibraryView's gallery, GroupDetailsView's sharedMediaGallery).
+ * for the conversation (SharedMediaLibraryView's gallery, GroupDetailsView's sharedMediaGallery). Forward and Delete open
+ * their sheets over the library once the viewer is closed. `visual`: those that are not deleted on this device.
  */
 export function useGalleryViewer({
-  visual,
-  scopeId,
-  groupIdHex,
+  visual: all,
+  place,
   onGoToMessage,
 }: {
   visual: readonly SharedMediaItem[];
-  scopeId: string;
-  groupIdHex: string;
+  place: LibraryPlace;
   onGoToMessage: (messageIdHex: string) => void;
-}): { open: (item: SharedMediaItem) => void; layer: ReactNode } {
+}): { open: (item: SharedMediaItem) => void; visual: SharedMediaItem[]; layer: ReactNode } {
   const [opening, setOpening] = useState<MediaItem | null>(null);
+  const actions = useLibraryActions(place);
+  const { hidden } = actions;
+  const visual = useMemo(() => all.filter(({ messageIdHex }) => !hidden.has(messageIdHex)), [all, hidden]);
   // In the library's order, newest first, as White Noise gives the gallery its `visual` items.
   const gallery = useMemo(() => visual.flatMap((item) => historyItem(item.entry) ?? []), [visual]);
   const open = useCallback((item: SharedMediaItem) => setOpening(historyItem(item.entry)), []);
   return {
     open,
-    layer: opening && (
-      <GalleryViewer
-        key={opening.id}
-        scopeId={scopeId}
-        groupIdHex={groupIdHex}
-        opening={opening}
-        gallery={gallery}
-        onGoToMessage={onGoToMessage}
-        onClose={() => setOpening(null)}
-      />
+    visual,
+    layer: (
+      <>
+        {opening && (
+          <GalleryViewer
+            key={opening.id}
+            place={place}
+            opening={opening}
+            gallery={gallery}
+            actions={actions}
+            onGoToMessage={onGoToMessage}
+            onClose={() => setOpening(null)}
+          />
+        )}
+        {actions.layer}
+      </>
     ),
   };
 }
@@ -257,30 +281,35 @@ export function useGalleryViewer({
  * and a caption of a message that is among the newest. Its window is open only while the viewer is.
  */
 function GalleryViewer({
-  scopeId,
-  groupIdHex,
+  place: { scopeId, groupIdHex },
   opening,
   gallery,
+  actions,
   onGoToMessage,
   onClose,
 }: {
-  scopeId: string;
-  groupIdHex: string;
+  place: LibraryPlace;
   opening: MediaItem;
   gallery: readonly MediaItem[];
+  actions: LibraryActions;
   onGoToMessage: (messageIdHex: string) => void;
   onClose: () => void;
 }) {
   const open = useConversationWindow({ scopeId, groupIdHex });
+  const { window } = open.state;
+  const { hidden } = actions;
+  const isHidden = useCallback((item: MediaItem) => hidden.has(item.messageIdHex), [hidden]);
   return (
     <Viewer
       scopeId={scopeId}
       groupIdHex={groupIdHex}
       opening={opening}
-      window={open.state.window}
-      isHidden={noneHidden}
+      window={window}
+      isHidden={isHidden}
       gallery={gallery}
       showMessage={onGoToMessage}
+      deleteFlow={actions.deleteFlow(window)}
+      forward={actions.forward}
       onClose={onClose}
     />
   );

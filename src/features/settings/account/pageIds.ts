@@ -19,6 +19,8 @@ export const pageParents: Readonly<Record<string, string>> = {
   "radio-pair": "radio",
   // Radio and privacy too (#1032).
   "radio-privacy": "radio",
+  // And This radio, behind the radio card's chevron (#1071).
+  "radio-this": "radio",
   notifications: morePageId,
   storage: morePageId,
   relays: morePageId,

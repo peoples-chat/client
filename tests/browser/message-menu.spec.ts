@@ -136,7 +136,7 @@ test("Message info shows the bubble, Sent, Received, when it disappears and who 
   await shot(page, "info", testInfo);
 });
 
-test("in the app, Report and Block come after Info and before Delete", async ({ page }, testInfo) => {
+test("in the app, Report comes after Info and before Delete, and Block is not there (5.2.s)", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByTestId("chats")).toBeVisible();
   await page.getByRole("button", { name: /^Book club/ }).first().click();
@@ -147,8 +147,9 @@ test("in the app, Report and Block come after Info and before Delete", async ({ 
   const ids = await menu(page)
     .getByRole("menuitem")
     .evaluateAll((items) => items.map((item) => item.getAttribute("data-testid")));
-  const order = ["action-reply", "action-copy", "action-select", "action-info", "action-report", "action-block", "action-delete"];
+  const order = ["action-reply", "action-copy", "action-select", "action-info", "action-report", "action-delete"];
   expect(ids.filter((id) => order.includes(id ?? ""))).toEqual(order);
+  expect(ids).not.toContain("action-block");
   expect(ids.at(-1)).toBe("action-delete");
   await fits(page);
   await shot(page, "menu-other-group", testInfo);

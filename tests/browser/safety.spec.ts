@@ -200,14 +200,15 @@ test.describe("blocking from a profile", () => {
   });
 });
 
-test.describe("a message's Report and Block", () => {
+test.describe("a message's Report, and no Block (#1058)", () => {
   test("in a group: the menu, the sheet, and the report", async ({ page }, testInfo) => {
     await goto(page);
     await openChat(page, "Neighbours");
     const message = await receive(page, "Neighbours", "Cheap watches, today only");
     await openMenu(page, message);
     await expect(item(page, "report")).toBeVisible();
-    await expect(item(page, "block")).toBeVisible();
+    // Block is in the person's details (5.2.s, #1058).
+    await expect(item(page, "block")).toHaveCount(0);
     await shot(page, "message-menu", testInfo);
     await item(page, "report").click();
 
@@ -272,7 +273,7 @@ test.describe("a message's Report and Block", () => {
     await openMenu(page, message);
     // No team, and no group to report to.
     await expect(item(page, "report")).toHaveCount(0);
-    await expect(item(page, "block")).toBeVisible();
+    await expect(item(page, "block")).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     await goto(page, "team");
@@ -292,20 +293,6 @@ test.describe("a message's Report and Block", () => {
     await expect(item(page, "block")).toHaveCount(0);
   });
 
-  test("Block from a message", async ({ page }, testInfo) => {
-    await goto(page);
-    await openChat(page, "Neighbours");
-    const message = await receive(page, "Neighbours", "Cheap watches, today only");
-    await openMenu(page, message);
-    await item(page, "block").click();
-    await expect(page.getByTestId("block-dialog")).toContainText("Block this user?");
-    await page.getByTestId("block-confirm").click();
-    await expect.poll(() => calls(page, "blockUser")).toHaveLength(1);
-    // Somebody blocked is offered no Block.
-    await openMenu(page, rows(page).last());
-    await expect(item(page, "block")).toHaveCount(0);
-    void testInfo;
-  });
 });
 
 test.describe("a group's reports", () => {

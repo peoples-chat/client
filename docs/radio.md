@@ -126,7 +126,10 @@ behaviour unchanged. No command, event or screen uses it yet: pairing (#1031) an
     ([below](#radio-over-bluetooth-on-android-1043)).
   - `watch_link(every)`: a link that ends silently (Bluetooth) is checked by asking for the battery level (command
     20), which changes nothing and sends nothing on the air. Two checks in a row without an answer count as a lost
-    link, and `Disconnected` follows. `connect_tcp` checks every 10 seconds.
+    link, and `Disconnected` follows. `connect_tcp` checks every 10 seconds. The answer's voltage becomes a `Battery`
+    event with the first answer and whenever meshcore-rs's per cent estimate moves; the path keeps it on the link and
+    `radioState` shows it, with the model and firmware the device query read, on This radio (#1071). USB serial links
+    aren't checked, so a radio on a cable shows no battery.
   - `advertise()` has the radio announce itself to the radios in direct range. It changes no setting.
 - **`MockMesh` and `MockRadio`** (`radio/mock.rs`): radios on a mesh in memory, for tests and for interface work
   without hardware. They hold each other as contacts, hear each other, confirm delivery, can be taken out of range, and

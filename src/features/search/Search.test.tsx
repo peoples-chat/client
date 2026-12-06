@@ -24,6 +24,8 @@ const groupOf = (title: string) => seedChats(self).find(({ row }) => row.title =
 
 afterEach(() => {
   cleanup();
+  // What was deleted on this device: the next fake numbers its messages the same.
+  localStorage.clear();
   toasts.dismiss();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -329,7 +331,13 @@ describe("the shared media library", () => {
     const went: string[] = [];
     render(
       <BackendProvider backend={backend}>
-        <SharedMediaLibrary scopeId={scopeId} groupIdHex={group} onGoToMessage={(id) => went.push(id)} />
+        <SharedMediaLibrary
+          scopeId={scopeId}
+          accountIdHex={self}
+          groupIdHex={group}
+          group
+          onGoToMessage={(id) => went.push(id)}
+        />
       </BackendProvider>,
     );
     return { backend, scopeId, group, went };
@@ -367,6 +375,63 @@ describe("the shared media library", () => {
     expect(within(viewer).getByTestId("viewer-page").textContent).toBe("2 of 2");
     fireEvent.click(within(viewer).getByTestId("viewer-close"));
     await waitFor(() => expect(screen.queryByTestId("viewer")).toBeNull());
+  });
+
+  describe("its viewer's Forward and Delete (1.5.5)", () => {
+    const bar = (viewer: HTMLElement) =>
+      [...(viewer.querySelector(".viewer-actions")?.querySelectorAll("button[aria-label]") ?? [])].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+
+    async function openPicture(sender?: string) {
+      const ids: Record<string, string> = {};
+      const shown = await showLibrary(async (backend, group, scopeId) => {
+        await unwrap(backend.commands.setMediaConnectivity(true));
+        await unwrap(backend.commands.setMediaAutoDownload(scopeId, "image", "wifiAndCellular"));
+        ids.picture = backend.receiveEvent(group, {
+          timeline: {
+            ...(sender && { sender }),
+            media: [{ type: "accepted", attachmentIndex: 0, reference: reference("image/png", "photo.png") }],
+          },
+        });
+      });
+      const tile = await screen.findByTestId(`shared-media-tile-${ids.picture}:0`);
+      await waitFor(() => expect(tile.querySelector("img")).toBeTruthy());
+      fireEvent.click(tile);
+      const viewer = await screen.findByTestId("viewer");
+      return { ...shown, id: ids.picture ?? "", viewer };
+    }
+
+    it("are in the bar as drawn, and Forward opens the forward sheet for the message once the viewer is closed", async () => {
+      const { viewer } = await openPicture();
+      await waitFor(() => expect(bar(viewer)).toEqual(["Forward", "Save", "Delete"]));
+      fireEvent.click(within(viewer).getByTestId("viewer-forward"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+      expect(await screen.findByTestId("forward-sheet")).toBeTruthy();
+    });
+
+    it("deletes another's picture on this device: the library leaves it out, and nothing is published", async () => {
+      const { backend, id, viewer } = await openPicture();
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-delete")).toBeTruthy());
+      fireEvent.click(within(viewer).getByTestId("viewer-delete"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+      const sheet = await screen.findByTestId("delete-message");
+      // Not an admin's, so for this device only.
+      expect(within(sheet).queryByTestId("delete-for-everyone")).toBeNull();
+      fireEvent.click(within(sheet).getByTestId("delete-for-me"));
+      await waitFor(() => expect(screen.queryByTestId(`shared-media-tile-${id}:0`)).toBeNull());
+      expect(screen.queryByTestId("delete-message")).toBeNull();
+      expect(backend.calls("deleteMessage")).toEqual([]);
+    });
+
+    it("deletes one's own picture for everyone", async () => {
+      const { backend, group, id, viewer } = await openPicture(self);
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-delete")).toBeTruthy());
+      fireEvent.click(within(viewer).getByTestId("viewer-delete"));
+      fireEvent.click(within(await screen.findByTestId("delete-message")).getByTestId("delete-for-everyone"));
+      await waitFor(() => expect(backend.calls("deleteMessage")).toHaveLength(1));
+      expect(backend.calls("deleteMessage")[0]?.slice(1)).toEqual([group, id]);
+    });
   });
 
   it("opens a film in the viewer with a tap", async () => {

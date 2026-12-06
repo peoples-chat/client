@@ -9,6 +9,7 @@
 // gone offline) a direct chat whose contact has a radio is reachable by radio, a short text sent there travels by radio
 // and is confirmed, and every send waits for a relay (#1032).
 import type {
+  AirtimeView,
   ChannelId,
   ChatReachView,
   DesktopSystem,
@@ -48,6 +49,11 @@ interface FakeRadio {
   bandwidthHz: number;
   spreadingFactor: number;
   codingRate: number;
+  /** What it says of itself on a device query (command 22). */
+  model: string;
+  firmware: string;
+  /** What a link check reads of its battery (command 20). */
+  battery: { millivolts: number; percent: number };
 }
 
 /** A MeshCore companion radio on MeshCore's EU/UK (Narrow) preset. */
@@ -58,6 +64,9 @@ export const fakeRadio: FakeRadio = {
   bandwidthHz: 62_500,
   spreadingFactor: 8,
   codingRate: 8,
+  model: "Seeed Tracker T1000-E",
+  firmware: "v1.18.0",
+  battery: { millivolts: 3_861, percent: 92 },
 };
 
 /** A second MeshCore radio near the phone, further away. */
@@ -99,6 +108,8 @@ export interface FakeRadioControl {
   setContactRadio(accountIdHex: string, has: boolean): void;
   /** What comes of the next texts sent by radio: the other radio confirms them (at first), or doesn't. */
   setOutcome(outcome: "confirmed" | "timedOut" | "awaiting"): void;
+  /** The airtime the app used in the last hour, and when the oldest of it frees up (#1071). */
+  setAirtime(usedMs: number, freesAtMs: number | null): void;
   /** The contact's text comes by radio into the active account's direct chat, before its relay copy. Answers its id. */
   receiveByRadio(groupIdHex: string, text: string): string;
 }
@@ -157,6 +168,7 @@ export function createFakeRadio(
   /** What travelled by radio, by account and chat. */
   const travelled = new Map<string, MessageRadio[]>();
   let outcome: "confirmed" | "timedOut" | "awaiting" = "confirmed";
+  let airtime: AirtimeView = { usedMs: 0, capMs: HOURLY_AIRTIME_MS, left: true, freesAtMs: null };
   /** The two switches of the settings, by account: "Share my radio address" and "A contact comes within radio range". */
   const switches = new Map<string, { sharing: boolean; inRangeNotices: boolean }>();
   const switchesOf = (accountIdHex: string) => switches.get(accountIdHex) ?? { sharing: true, inRangeNotices: false };
@@ -281,6 +293,11 @@ export function createFakeRadio(
     setOutcome(next) {
       outcome = next;
     },
+    setAirtime(usedMs, freesAtMs) {
+      // As `RadioPath::airtime_left`: room for the shortest message, whose airtime the fake puts at 1.5 s, roughly.
+      airtime = { usedMs, capMs: HOURLY_AIRTIME_MS, left: HOURLY_AIRTIME_MS - usedMs >= 1_500, freesAtMs };
+      changed();
+    },
     receiveByRadio(groupIdHex, text) {
       const messageIdHex = conversations.receiveMessage(groupIdHex, text);
       const accountIdHex = subscriptions.active()?.accountIdHex ?? "";
@@ -311,6 +328,11 @@ export function createFakeRadio(
       spreadingFactor: paired.radio.spreadingFactor,
       codingRate: paired.radio.codingRate,
       expectedPreset: expected(paired.radio),
+      // As `RadioPath::status`: told when the link opened, so none while the app looks for it; the battery only from the
+      // link checks, which run on Bluetooth and not on USB.
+      model: paired.connected ? paired.radio.model : null,
+      firmware: paired.connected ? paired.radio.firmware : null,
+      battery: paired.connected && linkOf(paired.port) === "bluetooth" ? paired.radio.battery : null,
     };
 
   const problem = (problem: RadioPairingProblem) => fail({ code: "RadioPairing", problem });
@@ -323,7 +345,7 @@ export function createFakeRadio(
       canPair: pairs,
       pairsBy: links,
       ...switchesOf(accountIdHex),
-      airtime: { usedMs: 0, capMs: HOURLY_AIRTIME_MS, left: true, freesAtMs: null },
+      airtime,
       transmissions: [],
     }),
     // USB ports by path, then Bluetooth radios the strongest first, as `ComputerPorts::list` and `BluetoothPorts::list`;

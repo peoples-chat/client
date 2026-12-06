@@ -36,13 +36,13 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()?.height);
 }
 
-test("the bar has Save (Save to phone on a phone) and Delete; More has only Go to message", async ({ page }, testInfo) => {
+test("the bar has Forward (#1058), Save (Save to phone on a phone) and Delete; More has only Go to message", async ({ page }, testInfo) => {
   await open(page, testInfo);
   const viewer = await view(page, row(page, 0).getByTestId("media-tile"));
   const save = isPhone(testInfo) ? "Save to phone" : "Save";
   const labels = () =>
     viewer.locator(".viewer-actions button[aria-label]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
-  await expect.poll(labels).toEqual([save, "Delete"]);
+  await expect.poll(labels).toEqual(["Forward", save, "Delete"]);
   await expect(viewer.getByTestId("viewer-save")).toHaveAccessibleName(save);
   await expect(viewer.getByTestId("viewer-delete")).toHaveAccessibleName("Delete");
   await expect(viewer.getByTestId("viewer-share")).toHaveCount(0);

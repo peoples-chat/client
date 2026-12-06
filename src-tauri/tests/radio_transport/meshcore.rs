@@ -584,7 +584,15 @@ async fn a_link_that_goes_quiet_is_reported_as_lost() {
     radio.watch_link(WATCH_EVERY);
     let mut events = radio.events();
 
-    // While the radio answers, the checks say nothing.
+    // While the radio answers, the checks say nothing but its battery level, once: it stays the same. The fake radio
+    // has 4.1 V, more than full.
+    assert_eq!(
+        next_event(&mut events).await,
+        RadioEvent::Battery {
+            millivolts: 4_100,
+            percent: 100
+        }
+    );
     tokio::time::sleep(WATCH_EVERY * 5).await;
     assert!(events.try_recv().is_err());
     radio.info().await.unwrap();
@@ -619,7 +627,12 @@ async fn radios_that_announce_themselves_become_contacts_and_keep_them_on_a_new_
     // The link is lost without closing; the checks notice.
     let mut events = bea_radio.events();
     bea.go_quiet();
-    assert_eq!(next_event(&mut events).await, RadioEvent::Disconnected);
+    let mut event = next_event(&mut events).await;
+    // The battery level may come first, if no check had read it yet.
+    if matches!(event, RadioEvent::Battery { .. }) {
+        event = next_event(&mut events).await;
+    }
+    assert_eq!(event, RadioEvent::Disconnected);
 
     // A new link works, and the radio kept its contacts.
     let bea_again = connect(&bea).await;

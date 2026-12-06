@@ -119,6 +119,41 @@ describe("deleting for everyone", () => {
   });
 });
 
+describe("deleting a message that is not loaded (the media viewer's)", () => {
+  async function unloaded() {
+    const backend = createFakeBackend();
+    const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+    const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?.row.groupIdHex ?? "";
+    const rows = (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: 200 }))).messages;
+    const model = createActionModel({
+      backend,
+      scopeId,
+      groupIdHex,
+      ownAccountIdHex: self,
+      // None of the messages is loaded.
+      window: () => null,
+      viewer: () => ({ ownAccountIdHex: self, group: true, isAdmin: false, canSend: true }),
+    });
+    const of = (direction: string) => rows.filter((row) => row.direction === direction).at(-1);
+    return { backend, groupIdHex, model, mine: of("sent"), theirs: of("received") };
+  }
+
+  it("goes by the row that was looked up, and by nothing without one", async () => {
+    const { backend, groupIdHex, model, mine, theirs } = await unloaded();
+    if (!mine || !theirs) throw new Error("the seed has messages both ways");
+    expect(await model.deleteForEveryone(mine.messageIdHex)).toBe(false);
+    // Another message's row is not this one's.
+    expect(await model.deleteForEveryone(mine.messageIdHex, theirs)).toBe(false);
+    expect(backend.calls("deleteMessage")).toEqual([]);
+    expect(await model.deleteForEveryone(mine.messageIdHex, mine)).toBe(true);
+    expect(backend.calls("deleteMessage")).toHaveLength(1);
+
+    expect(model.deleteForMe(theirs.messageIdHex)).toBe(false);
+    expect(model.deleteForMe(theirs.messageIdHex, theirs)).toBe(true);
+    expect(hiddenMessages(self, groupIdHex).has(theirs.messageIdHex)).toBe(true);
+  });
+});
+
 describe("editing", () => {
   it("shows at once, and as MDK has it then", async () => {
     const { backend, model, shown, mine } = await open();

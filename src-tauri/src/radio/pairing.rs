@@ -93,6 +93,12 @@ pub struct StatusRadio {
     pub connection: Connection,
     /// Where it is plugged in, for one paired over USB.
     pub port: Option<String>,
+    /// Its hardware model and firmware version, as it told them when the link opened; None while the path looks for it
+    /// or when it didn't tell.
+    pub model: Option<String>,
+    pub firmware: Option<String>,
+    /// Its battery, as the link checks read it last; None until one has, and while the link is down.
+    pub battery: Option<Battery>,
 }
 
 /// The radio as the Radio settings show it.
@@ -266,6 +272,9 @@ impl RadioPath {
             Some(link) => {
                 let radio = RecordedRadio::new(&link.info);
                 Some(StatusRadio {
+                    model: link.info.model.clone(),
+                    firmware: link.info.firmware.clone(),
+                    battery: link.battery.filter(|_| link.connected),
                     connection: if link.connected {
                         Connection::Connected
                     } else {
@@ -281,6 +290,9 @@ impl RadioPath {
                 radio: pairing.radio,
                 connection: unless_connected,
                 port: Some(pairing.port),
+                model: None,
+                firmware: None,
+                battery: None,
             }),
         };
         RadioStatus {

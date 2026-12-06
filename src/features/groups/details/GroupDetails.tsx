@@ -85,7 +85,13 @@ export function GroupDetails({ id }: { id: string }) {
     return (
       <>
         <DetailsHeader title={t("chatDetails.media")} onBack={() => setLibrary(false)} />
-        <SharedMediaLibrary scopeId={scope.scopeId} groupIdHex={id} onGoToMessage={goToMessage} />
+        <SharedMediaLibrary
+          scopeId={scope.scopeId}
+          accountIdHex={scope.accountIdHex}
+          groupIdHex={id}
+          group
+          onGoToMessage={goToMessage}
+        />
       </>
     );
   }

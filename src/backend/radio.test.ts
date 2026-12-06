@@ -94,6 +94,10 @@ describe("pairing over USB in the fake", () => {
       spreadingFactor: 8,
       codingRate: 8,
       expectedPreset: true,
+      // What it told when its link opened (#1071); on USB no link check reads the battery.
+      model: fakeRadio.model,
+      firmware: fakeRadio.firmware,
+      battery: null,
     });
     expect(updates).toContainEqual(expect.objectContaining({ type: "update", data: { kind: "radio" } }));
 

@@ -3,8 +3,9 @@
 // messageSelectionBar, messageDeleteSupportingText, the forward sheets)
 // What the actions open, and what stands in the composer's place.
 import { type ReactNode, useEffect, useRef } from "react";
+import type { TimelineMessageRecord } from "../../../backend/backend";
 import { useT } from "../../../i18n";
-import { ConfirmDialog, IconButton, ListRow, Sheet, Spinner } from "../../../ui";
+import { ConfirmDialog, IconButton, Spinner } from "../../../ui";
 import { Composer, FailedSendDialog } from "../composer/Composer";
 import { ForwardSheet } from "../forward/ForwardSheet";
 import type { TimelineRow } from "../timeline/Timeline";
@@ -12,7 +13,7 @@ import "./actions.css";
 import { EditHistorySheet } from "./EditHistorySheet";
 import { InfoSheet } from "./InfoSheet";
 import { ReactionsSheet } from "./ReactionsSheet";
-import { deleteRows } from "./rules";
+import { DeleteSheet } from "./DeleteSheet";
 import type { Acting } from "./useActing";
 
 export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderMessage: (row: TimelineRow) => ReactNode }) {
@@ -35,7 +36,7 @@ export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderM
     case "info":
       return <InfoSheet acting={acting} row={sheet.row} renderMessage={renderMessage} onClose={close} />;
     case "delete":
-      return <DeleteDialog acting={acting} messageIdHex={sheet.messageIdHex} onClose={close} />;
+      return <DeleteDialog acting={acting} messageIdHex={sheet.messageIdHex} found={sheet.row} onClose={close} />;
     case "deleteSelected":
       return <DeleteSelected acting={acting} onClose={close} />;
     case "forward":
@@ -53,10 +54,21 @@ export function ActionLayer({ acting, renderMessage }: { acting: Acting; renderM
   }
 }
 
-function DeleteDialog({ acting, messageIdHex, onClose }: { acting: Acting; messageIdHex: string; onClose: () => void }) {
-  const t = useT();
+function DeleteDialog({
+  acting,
+  messageIdHex,
+  found,
+  onClose,
+}: {
+  acting: Acting;
+  messageIdHex: string;
+  /** The media viewer's row of a message that is not loaded. */
+  found?: TimelineMessageRecord;
+  onClose: () => void;
+}) {
   const { model } = acting;
-  const row = acting.open.state.window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.timeline;
+  const loaded = acting.open.state.window?.messages.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.timeline;
+  const row = loaded ?? (found?.messageIdHex === messageIdHex ? found : undefined);
   const capability = row && model.capability(row);
   const gone = !capability || !(capability.forMe || capability.forEveryone);
   // It was deleted or went away meanwhile.
@@ -64,39 +76,13 @@ function DeleteDialog({ acting, messageIdHex, onClose }: { acting: Acting; messa
     if (gone) onClose();
   }, [gone, onClose]);
   if (!row || gone) return null;
-  const forMe = () => {
-    onClose();
-    model.deleteForMe(messageIdHex);
-  };
-  // Rows and no paragraph, as 5.2.20 draws it; with one way only, one Delete that says where.
   return (
-    <Sheet title={t("messageActions.delete-title")} onClose={onClose} data-testid="delete-message">
-      {deleteRows(capability) === "both" ? (
-        <>
-          <ListRow
-            icon="trash"
-            danger
-            label={t("messageActions.delete-for-everyone")}
-            data-testid="delete-for-everyone"
-            onClick={() => {
-              onClose();
-              void model.deleteForEveryone(messageIdHex);
-            }}
-          />
-          <ListRow icon="trash" danger label={t("messageActions.delete-for-me")} data-testid="delete-for-me" onClick={forMe} />
-        </>
-      ) : (
-        <ListRow
-          icon="trash"
-          danger
-          label={t("messageActions.delete")}
-          subtitle={t("messageActions.delete-this-device")}
-          data-testid="delete-for-me"
-          onClick={forMe}
-        />
-      )}
-      <ListRow label={t("ui.cancel")} data-testid="delete-cancel" onClick={onClose} />
-    </Sheet>
+    <DeleteSheet
+      capability={capability}
+      onForEveryone={() => void model.deleteForEveryone(messageIdHex, row)}
+      onForMe={() => model.deleteForMe(messageIdHex, row)}
+      onClose={onClose}
+    />
   );
 }
 
