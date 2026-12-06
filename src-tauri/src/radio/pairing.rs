@@ -455,7 +455,7 @@ impl RadioPath {
     }
 
     /// Whether the radio in use is the paired one, with its link open.
-    fn paired_radio_connected(&self) -> bool {
+    pub(super) fn paired_radio_connected(&self) -> bool {
         let Some(paired) = self.store().pairing() else {
             return false;
         };

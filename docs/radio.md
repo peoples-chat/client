@@ -785,9 +785,10 @@ and hands it to the same code as MDK's notifications:
 - **A locked Android phone.** The radio's link runs in the `connectedDevice` foreground service
   ([#1043](#radio-over-bluetooth-on-android-1043)), so the app, its runtime and the radio path keep running; the presenter
   shows the notification through the plugin as it does MDK's, with no native code of its own.
-- **iOS** still needs a radio link in the background: CoreBluetooth with the `bluetooth-central` background mode and
-  state restoration (the iOS Bluetooth card), and a runtime that stays open while the app is in the background, which
-  `plugins/lifecycle` closes today. The notifying code is the same; nothing here is Android's only.
+- **iOS**: the radio's link runs in the `bluetooth-central` background mode (#1044), and while the radio carries the
+  messages the runtime stays open in the background for as long as iOS gives time
+  ([below](#the-radio-in-the-background-on-an-iphone-1069)). The notifying code is the same; nothing here is Android's
+  only.
 
 **Left out:** a radio text received while the app was closed (a radio is heard only while the app runs), the sender's
 picture, and the user's nickname for the sender (the page's, as for MDK's notifications on a phone).
@@ -798,3 +799,45 @@ the relay copy by id in any case, the bound); `plugins::notify::presenter` and `
 (`a_radio_text_is_shown_once_…`, `the_relay_copy_of_a_radio_text_is_not_shown_again`,
 `a_radio_text_in_a_muted_chat_is_not_shown_nor_its_relay_copy`, and on a phone the preview modes and the chat on screen);
 `notify::text` and `src/features/notifications/text.test.ts` (the words).
+
+## The radio in the background on an iPhone (#1069)
+
+Design audit P14, boards 1.5.2 and 1.8.8. White Noise has no radio; the rule is White Noise's suspension
+(`whitenoise_iosApp.swift`, `RuntimeLifecycle.swift`, [runtime.md](runtime.md#ios)) with one more case.
+
+**The radio carries the messages** (`RadioPath::carries_messages`) while the path follows MDK's runtime, the paired
+radio's link is up, and no relay is reachable (the internet as reach counts it, [above](#reach-path-and-confirmation-1029)).
+The path tells its `on_carrying` hook when that changes (on each report of the relays, each change of the radio or its
+link, and every `REACH_REFRESH`), and `false` when it ends; the account's scope points the hook at
+`radio::background::carriers()`, which counts the paths that carry them and publishes whether any does.
+
+**The lifecycle** (`plugins/lifecycle/scene.rs`, `SceneRuntimeAction::KeepForRadio`):
+
+| When | What happens |
+| --- | --- |
+| The app goes to the background while a radio carries the messages | The runtime and the radio path stay open; a background task, "Keep Marmot runtime for the radio", begins. What the page opens stays open |
+| The radio stops carrying them in the background (a relay is back, the link dropped, the radio was forgotten) | The runtime is suspended as when the app left; the suspension's task begins before the radio's ends |
+| iOS says the time is over (the task's expiration) | The same suspension. The runtime then stays closed until the app is active, also when the page asks for it |
+| iOS gives no time | Suspended at once |
+| The app is active again | The radio's task ends; the runtime was never closed, so it is the same one |
+| The radio starts carrying them after the runtime was suspended | Nothing opens: the app runs again when it is active |
+
+- **Why the task.** iOS runs a `bluetooth-central` app only for a moment at each event of the radio and suspends it in
+  between, and kills an app it suspends with a file of the App Group locked (`0xdead10cc`). So the runtime is open only
+  while a background task holds the app, and is closed before that task ends. iOS gives a background task about 30
+  seconds; what comes over the radio in that time is received, kept and notified ([#1047](#notifying-a-radio-text-1047)).
+- **Calls.** #1065 (design audit P2) keeps the runtime for a call in the same way; the two rules join where `resolve`
+  takes both.
+
+**Left out, needs more than this task:** keeping the radio for longer than iOS's background time. The radio's link
+belongs to the path, which ends with the runtime, so after the suspension the link is let go of and no event of the radio
+wakes the app. Hearing the radio while the app is suspended needs the link to outlive the runtime, and a short-lived
+runtime opened for each event of the radio (as the notification extension does for a push). Nothing here was tried on an
+iPhone with a radio: the simulator has no Bluetooth.
+
+**Tests.** `plugins::lifecycle::tests::radio` (the rule; kept with a task; what the page opens stays open; a relay back
+or the link gone suspends before the task ends; the time over suspends, and nothing opens after it; no time; coming back
+keeps the same runtime; a radio that starts after the suspension opens nothing; leaving again keeps again; and over the
+real runtime, the App Group root is locked while kept and free before the task ends); `radio::path`
+(`the_radio_carries_the_messages_while_its_link_is_up_and_no_relay_is`,
+`a_path_that_ends_while_the_radio_carries_the_messages_says_so`); `radio::background` (the count of paths).

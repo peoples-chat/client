@@ -10,7 +10,10 @@ use std::{
 };
 
 use marmot_app::MarmotRootRuntimeLease;
-use tokio::{runtime::Handle, sync::Semaphore};
+use tokio::{
+    runtime::Handle,
+    sync::{Semaphore, watch},
+};
 
 use super::{
     app_group,
@@ -33,19 +36,24 @@ fn count(log: &Log, start: &str) -> usize {
     lines(log).iter().filter(|l| l.starts_with(start)).count()
 }
 
+/// A task's expiration handler, as the fake system keeps it.
+type Expiring = Arc<dyn Fn() + Send + Sync>;
+
 #[derive(Clone, Default)]
 struct FakeSystem {
     log: Log,
     refuses: bool,
     expires_at_once: bool,
-    handlers: Arc<Mutex<Vec<ExpirationHandler>>>,
+    handlers: Arc<Mutex<Vec<Expiring>>>,
     /// A storage root that must be free when a task ends.
     root: Option<PathBuf>,
 }
 
 impl FakeSystem {
+    /// Not under the lock: a handler can begin another task.
     fn expire(&self, task: usize) {
-        self.handlers.lock().unwrap()[task]();
+        let handler = self.handlers.lock().unwrap()[task].clone();
+        handler();
     }
 }
 
@@ -59,7 +67,7 @@ impl BackgroundTasks for FakeSystem {
             expired();
         }
         let mut handlers = self.handlers.lock().unwrap();
-        handlers.push(expired);
+        handlers.push(Arc::from(expired));
         let id = handlers.len();
         self.log.lock().unwrap().push(format!("begin {id} {name}"));
         Some(id)
@@ -124,6 +132,8 @@ struct App {
     system: FakeSystem,
     owner: RuntimeOwner<FakeHost>,
     lifecycle: Lifecycle<FakeHost, FakeSystem>,
+    /// Whether a radio carries the messages (`radio::background`).
+    radio: watch::Sender<bool>,
 }
 
 fn app(host: FakeHost) -> App {
@@ -138,12 +148,19 @@ fn app(host: FakeHost) -> App {
 fn with_system(host: FakeHost, system: FakeSystem) -> App {
     let log = host.log.clone();
     let owner = RuntimeOwner::new(host);
-    let lifecycle = Lifecycle::new(owner.clone(), system.clone(), Handle::current());
+    let radio = watch::Sender::new(false);
+    let lifecycle = Lifecycle::new(
+        owner.clone(),
+        system.clone(),
+        radio.subscribe(),
+        Handle::current(),
+    );
     App {
         log,
         system,
         owner,
         lifecycle,
+        radio,
     }
 }
 
@@ -161,7 +178,7 @@ mod scenes {
 
     #[test]
     fn only_the_background_suspends_and_only_activity_activates() {
-        let resolve = SceneRuntimeAction::resolve;
+        let resolve = |phase| SceneRuntimeAction::resolve(phase, false);
         assert_eq!(resolve(ScenePhase::Active), SceneRuntimeAction::Activate);
         assert_eq!(
             resolve(ScenePhase::Inactive),
@@ -433,6 +450,200 @@ mod scenes {
     }
 }
 
+/// While a radio carries the messages (its link is up and no relay is reachable) the runtime stays open in the
+/// background, within the time iOS gives (#1069).
+mod radio {
+    use super::*;
+
+    const KEEP: &str = "begin 1 Keep Marmot runtime for the radio";
+    const SUSPEND: &str = "begin 2 Suspend Marmot runtime";
+
+    async fn kept() -> App {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.radio.send_replace(true);
+        settle().await;
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        app
+    }
+
+    #[test]
+    fn the_background_keeps_the_runtime_only_while_a_radio_carries_the_messages() {
+        let resolve = SceneRuntimeAction::resolve;
+        assert_eq!(
+            resolve(ScenePhase::Background, true),
+            SceneRuntimeAction::KeepForRadio
+        );
+        assert_eq!(
+            resolve(ScenePhase::Background, false),
+            SceneRuntimeAction::Suspend
+        );
+        assert_eq!(
+            resolve(ScenePhase::Active, true),
+            SceneRuntimeAction::Activate
+        );
+        assert_eq!(
+            resolve(ScenePhase::Inactive, true),
+            SceneRuntimeAction::RemainInactive
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn leaving_while_a_radio_carries_the_messages_keeps_the_runtime_with_a_task() {
+        let app = kept().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(lines(&app.log), ["open", KEEP]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_the_page_asks_for_while_kept_stays_open() {
+        let app = kept().await;
+        drop(app.owner.lease_for_user().await.expect("lease"));
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(lines(&app.log), ["open", KEEP]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relay_back_or_the_link_gone_suspends_before_the_task_ends() {
+        let app = kept().await;
+        app.radio.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(
+            lines(&app.log),
+            ["open", KEEP, SUSPEND, "end 1", "close", "end 2"]
+        );
+    }
+
+    /// iOS runs a `bluetooth-central` app only for moments, and kills one it suspends with the files locked.
+    #[tokio::test(start_paused = true)]
+    async fn when_ioss_time_is_over_the_runtime_is_suspended_before_the_task_ends() {
+        let app = kept().await;
+        app.system.expire(0);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(
+            lines(&app.log),
+            ["open", KEEP, SUSPEND, "end 1", "close", "end 2"]
+        );
+
+        // The radio still carries them, but the runtime stays closed until the app is active.
+        drop(app.owner.lease_for_user().await);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+
+        app.lifecycle.handle(ScenePhase::Active);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_time_from_ios_the_runtime_is_suspended_at_once() {
+        let log = Log::default();
+        let system = FakeSystem {
+            log: log.clone(),
+            refuses: true,
+            ..FakeSystem::default()
+        };
+        let app = with_system(FakeHost::new(&log), system);
+        app.owner.start().await.expect("start");
+        app.radio.send_replace(true);
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(lines(&app.log), ["open", "refused", "refused", "close"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn coming_back_ends_the_task_and_keeps_the_same_runtime() {
+        let app = kept().await;
+        app.lifecycle.handle(ScenePhase::Inactive);
+        app.lifecycle.handle(ScenePhase::Active);
+        settle().await;
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+        assert_eq!(lines(&app.log), ["open", KEEP, "end 1"]);
+
+        // In front, the radio's word changes nothing.
+        app.radio.send_replace(false);
+        settle().await;
+        assert_eq!(lines(&app.log), ["open", KEEP, "end 1"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_radio_that_starts_carrying_after_the_suspension_opens_nothing() {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        app.radio.send_replace(true);
+        settle().await;
+        drop(app.owner.lease_for_user().await);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+        assert_eq!(count(&app.log, "begin 1 Keep"), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn leaving_again_keeps_again() {
+        use ScenePhase::{Active, Background};
+        let app = kept().await;
+        for phase in [Active, Background, Active, Background] {
+            app.lifecycle.handle(phase);
+        }
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(count(&app.log, "begin"), 3);
+        assert_eq!(count(&app.log, "end"), 2);
+        assert_eq!(count(&app.log, "close"), 0);
+    }
+
+    /// The real runtime: its App Group root stays locked while kept, and is free when the task ends.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_root_is_free_when_the_radios_task_ends() {
+        let container = tempfile::tempdir().expect("temporary directory");
+        let root = container.path().join("Marmot");
+        let system = FakeSystem {
+            root: Some(root.clone()),
+            ..FakeSystem::default()
+        };
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let owner = RuntimeOwner::new(MarmotHost::new(Some(container.path().to_owned()), config));
+        let radio = watch::Sender::new(true);
+        let lifecycle = Lifecycle::new(
+            owner.clone(),
+            system.clone(),
+            radio.subscribe(),
+            Handle::current(),
+        );
+        owner.start().await.expect("start");
+
+        lifecycle.handle(ScenePhase::Background);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(owner.state().phase, RuntimePhase::Running);
+        assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
+
+        system.expire(0);
+        the_app_group::wait(|| count(&system.log, "end") == 2).await;
+        assert_eq!(
+            lines(&system.log),
+            [
+                "begin 1 Keep Marmot runtime for the radio",
+                "begin 2 Suspend Marmot runtime",
+                "end 1 locked",
+                "end 2",
+            ]
+        );
+        owner.shut_down().await;
+    }
+}
+
 mod background_tasks {
     use super::*;
 
@@ -517,7 +728,12 @@ mod the_app_group {
         };
         let config = testing::config(Vec::new(), MemorySecretStore::default());
         let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data), config));
-        let lifecycle = Lifecycle::new(owner.clone(), system.clone(), Handle::current());
+        let lifecycle = Lifecycle::new(
+            owner.clone(),
+            system.clone(),
+            watch::Sender::new(false).subscribe(),
+            Handle::current(),
+        );
         owner.start().await.expect("start");
         assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
         let spent = owner.lease().expect("lease").clone();
@@ -563,7 +779,7 @@ mod the_app_group {
         host.close(open).await;
     }
 
-    async fn wait(condition: impl Fn() -> bool) {
+    pub(super) async fn wait(condition: impl Fn() -> bool) {
         tokio::time::timeout(Duration::from_secs(30), async {
             while !condition() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
