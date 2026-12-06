@@ -462,6 +462,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** no density setting.
 - **Question for Brian:** keep a density setting at all, and what should "Standard" be in the list?
 - **Where:** #219 (question), #247 `appearance-*`.
+- **Update 2026-12-06 (#1053):** Density is removed, as the design audit (P5) asked. The timeline keeps White Noise's Standard spacing; the list follows the design.
 
 ### 45. Small row texts
 - **Built:** a chat removed on one device says "You were removed from this chat.", though MDK says it is not a removal from the group. A group invitation says "Someone has invited you", as the row does not carry the inviter. When a chat moves up while the list is at the very top, the list stays at the top.
@@ -933,6 +934,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** "Same as the phone"; five chat colours; text-size slider (`m-appearance`).
 - **Question for Brian:** "System" or "Same as the phone" (wrong on a computer), and do we want chat colours and text size?
 - **Where:** #206 `components-*`; #247 `appearance-*`.
+- **Update 2026-12-06 (#1053):** the design's page is built: the theme reads "Same as the phone" or "Same as the computer", the five chat colours colour the own bubble, and a five-step text size multiplies the system's size (White Noise Android's 0.85, 1, 1.15 and 1.3, plus 0.92). Only Moss and the swatches are drawn: the text colours of the other four sets and the steps are ours, for the designer to confirm. `evidence/1053/`.
 
 ### 103. Languages
 - **Built:** ten languages are registered, but only 18 of 173 texts are translated. People whose system is in one of them see mixed English and their language. A reviewer marked this "needs a decision".

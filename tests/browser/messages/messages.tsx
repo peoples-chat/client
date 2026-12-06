@@ -9,6 +9,7 @@ import { App } from "../../../src/app/App";
 import { useApp } from "../../../src/app/context";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
+import "../../../src/app/theme/appearance";
 import { BackendProvider, useBackend } from "../../../src/backend/context";
 import { fakePeople } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";

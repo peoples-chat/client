@@ -4,7 +4,6 @@
 import type { Shared } from "./check";
 
 export const shared: Shared = {
-  "accountSettings.standard": ["da","de","fr","it"],
   "accountSettings.language-system": ["da","de"],
   "attach.contact-kind": ["fr"],
   "attach.option-contact": ["fr"],
@@ -122,5 +121,4 @@ export const shared: Shared = {
   "systemSettings.kind-video": ["da","de","es","fi","it","tr"],
   "systemSettings.kind-audio": ["de","es","fr","it"],
   "systemSettings.relays-total": ["da"],
-  "theme.system": ["da","de"],
 };

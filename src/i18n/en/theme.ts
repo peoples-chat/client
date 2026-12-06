@@ -3,5 +3,6 @@
 export const theme = {
   dark: "Dark",
   light: "Light",
-  system: "System",
+  "same-as-computer": "Same as the computer",
+  "same-as-phone": "Same as the phone",
 } as const;

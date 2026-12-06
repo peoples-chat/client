@@ -148,7 +148,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
+  font-size: calc(1.5 * var(--rem));
   line-height: 1;
 }
 
@@ -354,7 +354,7 @@
 
 .action-reacted {
   max-width: 45%;
-  font-size: 1.25rem;
+  font-size: calc(1.25 * var(--rem));
   text-align: end;
 }
 

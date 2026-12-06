@@ -20,7 +20,6 @@ import type { ConversationIdentity, ConversationMessage } from "../../../backend
 import { presentError, t as translate, useLanguage, useT, userFacingError } from "../../../i18n";
 import { asRuntimeError } from "../../../runtime/runtimeError";
 import { EmptyState, ErrorBoundary, ErrorState, Icon, IconButton, LoadingState, Spinner, toasts } from "../../../ui";
-import { useDensity } from "../../settings/account/density";
 import { type ClusterPosition, clusterPositions } from "./clusters";
 import { pinnedOpacity } from "./datePinning";
 import { dayHeadings, dayLabel, nextDay, startOfDay, type DayHeadings } from "./days";
@@ -194,10 +193,13 @@ function NoMessages({
   );
 }
 
+/** The space above a message: White Noise's standard density (whitenoise-ios/Core/AppDensity.swift), which has no setting here. */
+const clusterGap = 16;
+const rowGap = 3;
+
 function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, start, ref }: Omit<TimelineProps, "empty">) {
   const t = useT();
   const { locale } = useLanguage();
-  const { metrics } = useDensity();
   const today = useToday();
   const { conversation, state } = open;
   const all = state.window?.messages;
@@ -267,7 +269,7 @@ function Messages({ open, renderMessage, onVisible, blockedAuthors = nobody, sta
                 const id = message.timeline.messageIdHex;
                 const heading = days.byMessage.get(id);
                 const cluster = clusters.get(id) ?? { startsCluster: true, endsCluster: true };
-                const gap = cluster.startsCluster ? metrics.timelineClusterGap : metrics.timelineRowGap;
+                const gap = cluster.startsCluster ? clusterGap : rowGap;
                 return (
                   <li key={id} style={index === 0 || heading ? undefined : { paddingTop: gap }}>
                     {heading && (

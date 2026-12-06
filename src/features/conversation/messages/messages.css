@@ -22,10 +22,10 @@
 }
 
 .message-own {
-  --message-muted: var(--color-on-primary-muted);
-  --message-shade: var(--color-primary-quote);
-  --message-inset: var(--color-primary-quote);
-  --message-link: var(--color-on-primary);
+  --message-muted: var(--color-on-own-muted);
+  --message-shade: var(--color-own-quote);
+  --message-inset: var(--color-own-quote);
+  --message-link: var(--color-on-own);
   align-self: flex-end;
   align-items: flex-end;
 }
@@ -44,8 +44,8 @@
 
 .message-own .message-bubble {
   border-radius: var(--radius-bubble) var(--radius-bubble) 8px;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-own);
+  color: var(--color-on-own);
 }
 
 .message-bubble :focus-visible {
@@ -121,7 +121,7 @@
 }
 
 .message-emoji > span {
-  font-size: 4rem;
+  font-size: calc(4 * var(--rem));
   line-height: 1.15;
 }
 
