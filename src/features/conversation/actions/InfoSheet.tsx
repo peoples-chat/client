@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/MessageDetailsSheets.swift (MessageInfoSheet). Drawn as
-// m-message-details, as 5.2.19 revises it (#988).
-// When a message was sent and received, when it disappears, and who can read it.
+// m-message-details, as 5.2.19 revises it (#988), with its Route section for what came by radio (#1081).
+// When a message was sent and received, how it travelled, when it disappears, and who can read it.
 import { type ReactNode, useEffect, useState } from "react";
 import { useT } from "../../../i18n";
-import { Icon, type IconName, ListRow, SectionHeading, Sheet } from "../../../ui";
+import { Icon, ListRow, SectionHeading, Sheet } from "../../../ui";
 import { useDisplayLocale } from "../messages/useMarkdown";
 import type { TimelineRow } from "../timeline/Timeline";
-import { exactTime, expiryText } from "./rules";
+import { type DetailFact, messageDetails } from "./details";
+import { expiryText } from "./rules";
 import type { Acting } from "./useActing";
 
 export function InfoSheet({
@@ -37,8 +38,7 @@ export function InfoSheet({
   }, [disappears]);
 
   // What is not known is left out, not called "Unknown".
-  const sent = exactTime(timeline.timelineAt, locale);
-  const received = exactTime(timeline.receivedAt, locale);
+  const { delivery, route } = messageDetails(message, acting.viewer.ownAccountIdHex, locale, t);
   const expiry = disappears ? expiryText(timeline, now, locale, t) : null;
   return (
     <Sheet title={t("messageActions.info-title")} onClose={onClose} data-testid="message-info">
@@ -47,10 +47,21 @@ export function InfoSheet({
       </div>
       <SectionHeading>{t("messageActions.delivery")}</SectionHeading>
       <dl className="action-facts">
-        {sent && <Fact icon="tick" label={t("messageActions.sent")} value={sent} testId="info-sent" />}
-        {received && <Fact icon="download" label={t("messageActions.received")} value={received} testId="info-received" />}
-        {expiry && <Fact icon="timer" label={t("messageActions.disappears")} value={expiry} testId="info-disappears" />}
+        {delivery.map((fact) => (
+          <Fact key={fact.id} {...fact} />
+        ))}
+        {expiry && <Fact icon="timer" label={t("messageActions.disappears")} value={expiry} id="info-disappears" />}
       </dl>
+      {route.length > 0 && (
+        <>
+          <SectionHeading>{t("messageActions.route")}</SectionHeading>
+          <dl className="action-facts" data-testid="info-route">
+            {route.map((fact) => (
+              <Fact key={fact.id} {...fact} />
+            ))}
+          </dl>
+        </>
+      )}
       <ListRow
         icon="lock"
         label={t("messageActions.encrypted")}
@@ -71,12 +82,12 @@ export function PersonName({ name, isOwn }: { name: string; isOwn: boolean }) {
   );
 }
 
-function Fact({ icon, label, value, testId }: { icon: IconName; label: string; value: string; testId: string }) {
+function Fact({ icon, label, value, id }: DetailFact) {
   return (
-    <div className="action-fact" data-testid={testId}>
+    <div className="action-fact" data-testid={id}>
       <Icon name={icon} size={22} />
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      {value && <dd>{value}</dd>}
     </div>
   );
 }

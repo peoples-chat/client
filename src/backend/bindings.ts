@@ -5514,6 +5514,23 @@ export type MessageRadio_Deserialize = {
 	sentAtMs: EpochMs,
 	/**  Sent: what came of it. None for one received. */
 	confirmation?: RadioConfirmation | null,
+	/**  Sent: when the other radio confirmed it, by this device's clock. None until it did. */
+	confirmedAtMs?: EpochMs | null,
+	/**
+	 *  Received: when this device received it by radio, by its own clock. Its relay copy has a time of its own, MDK's
+	 *  `receivedAt`.
+	 */
+	receivedAtMs?: EpochMs | null,
+	/**
+	 *  Received: how many repeaters passed it on, 0 from a radio in direct range. None when the radio didn't tell, as
+	 *  for one that came along a known route.
+	 */
+	hops?: number | null,
+	/**
+	 *  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. The radio
+	 *  reports no signal strength (RSSI) with a message.
+	 */
+	snrQuarterDb?: number | null,
 };
 
 /**  The radio fields of a message: it travelled by radio. A message without them didn't. */
@@ -5525,6 +5542,23 @@ export type MessageRadio_Serialize = {
 	sentAtMs: EpochMs,
 	/**  Sent: what came of it. None for one received. */
 	confirmation: RadioConfirmation | null,
+	/**  Sent: when the other radio confirmed it, by this device's clock. None until it did. */
+	confirmedAtMs: EpochMs | null,
+	/**
+	 *  Received: when this device received it by radio, by its own clock. Its relay copy has a time of its own, MDK's
+	 *  `receivedAt`.
+	 */
+	receivedAtMs: EpochMs | null,
+	/**
+	 *  Received: how many repeaters passed it on, 0 from a radio in direct range. None when the radio didn't tell, as
+	 *  for one that came along a known route.
+	 */
+	hops: number | null,
+	/**
+	 *  Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. The radio
+	 *  reports no signal strength (RSSI) with a message.
+	 */
+	snrQuarterDb: number | null,
 };
 
 /**  A match of a search of all messages. The front end names the sender and the chat and cuts the snippet. */

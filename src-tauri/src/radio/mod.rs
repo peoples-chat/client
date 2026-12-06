@@ -80,7 +80,7 @@ pub use self::records::{
     chat_to_sync, follow,
 };
 pub use self::store::{
-    AIRTIME_WINDOW_MS, AccountSecret, ContactKey, ContactRadio, KEEP_TRANSMISSIONS_MS,
+    AIRTIME_WINDOW_MS, AccountSecret, Arrival, ContactKey, ContactRadio, KEEP_TRANSMISSIONS_MS,
     LoadedContact, Members, OLD_KEY_GRACE_MS, OwnKey, OwnRecord, Pairing, RadioMessage, RadioStore,
     STORE_FILE, SendingKey, StoreError, Transmission, TransmissionReason, account_secret,
 };
@@ -202,6 +202,9 @@ pub enum RadioEvent {
         sent_at: u64,
         /// Signal-to-noise ratio of the last hop, in dB, when the radio tells.
         snr: Option<f32>,
+        /// How many repeaters passed it on, 0 from a radio in direct range: the path a flooded packet collected on its
+        /// way. None when the radio doesn't tell, as for a packet sent along a known route, which uses its path up.
+        hops: Option<u8>,
     },
     /// The other radio confirmed a message: the [`Sent::ack`] it was sent with.
     Delivered { ack: String },

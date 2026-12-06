@@ -934,6 +934,7 @@ export const pt: Translation = {
   "messageActions.reactions-failed": "Não foi possível carregar as reações",
   "messageActions.reactions-refresh-failed": "Não foi possível atualizar as reações.",
   "messageActions.received": "Recebido",
+  "messageActions.relays": "Relés",
   "messageActions.remove-own-reactions": "Remover todas as minhas reações",
   "messageActions.reply": "Responder",
   "messageActions.retry": "Tentar enviar novamente",

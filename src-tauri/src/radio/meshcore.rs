@@ -463,6 +463,7 @@ async fn pump(
                     text: message.text,
                     sent_at: u64::from(message.sender_timestamp) * 1000,
                     snr: message.snr,
+                    hops: received_hops(message.path_len),
                 });
             }
             (EventType::Ack, EventPayload::Ack { tag }) => {
@@ -628,6 +629,13 @@ fn route_is_whole(contact: &Contact) -> bool {
 /// hop's hash in its top two. None for a contact without a route.
 fn hops(contact: &Contact) -> Option<u8> {
     (contact.path_len != PATH_UNKNOWN).then_some(contact.path_len as u8 & 0x3f)
+}
+
+/// How many hops a received message took, from the path length the radio gives with it: 0xFF for one that came along a
+/// known route (the companion firmware doesn't tell its length then), else the hops in the low six bits, as in a route's
+/// length byte.
+fn received_hops(path_len: u8) -> Option<u8> {
+    (path_len != 0xff).then_some(path_len & 0x3f)
 }
 
 fn contact_view(contact: &Contact) -> RadioContact {

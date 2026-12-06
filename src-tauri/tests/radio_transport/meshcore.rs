@@ -155,9 +155,14 @@ fn contact((path_len, path): &(u8, Vec<u8>)) -> Vec<u8> {
 
 /// CONTACT_MSG_RECV_V3 from Bea: SNR 7.25 dB, sent at 1795300100.
 fn message_from_bea(text: &str) -> Vec<u8> {
+    message_from_bea_by(text, 0xff) // arrived along a known route
+}
+
+/// A message from Bea whose path length byte is `path_len`.
+fn message_from_bea_by(text: &str, path_len: u8) -> Vec<u8> {
     let mut frame = vec![16, 29, 0, 0]; // snr x4, two reserved bytes
     frame.extend_from_slice(&BEA_KEY[..6]);
-    frame.extend_from_slice(&[0xff, 0]); // path_len: arrived direct; txt_type plain
+    frame.extend_from_slice(&[path_len, 0]); // path_len; txt_type plain
     frame.extend_from_slice(&1_795_300_100u32.to_le_bytes());
     frame.extend_from_slice(text.as_bytes());
     frame
@@ -264,8 +269,24 @@ async fn meshcore_radio_reads_the_companion_protocol() {
             text: "Coming at three".to_owned(),
             sent_at: 1_795_300_100_000,
             snr: Some(7.25),
+            hops: None,
         }
     );
+
+    // A flooded one tells the hops it took (#1081): the low six bits of its path length; the top two are the size of
+    // each hop's hash.
+    fake.waiting
+        .lock()
+        .unwrap()
+        .push_back(message_from_bea_by("Via two repeaters", 0x42));
+    fake.push(vec![0x83]).await; // MSG_WAITING
+    match next_event(&mut events).await {
+        RadioEvent::TextReceived { text, hops, .. } => {
+            assert_eq!(text, "Via two repeaters");
+            assert_eq!(hops, Some(2));
+        }
+        other => panic!("expected a message, got {other:?}"),
+    }
 
     // ADVERT carries the whole key; the adapter names the contact it knows.
     fake.push([&[0x80u8][..], &BEA_KEY].concat()).await;

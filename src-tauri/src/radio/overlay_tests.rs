@@ -27,6 +27,9 @@ fn received(id: &str, second: u64, text: Option<&str>) -> RadioMessage {
         confirm_by: None,
         timed_out: false,
         read: false,
+        hops: None,
+        snr_quarter_db: None,
+        confirmed_at: None,
     }
 }
 

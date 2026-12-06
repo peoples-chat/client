@@ -742,7 +742,7 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
             sent_at,
             key_number: Some(1),
             counter: Some(0),
-            kept_at: sent_at,
+            kept_at: sent_at + 1_500,
             deleted: false,
             expires_at: None,
             expired: false,
@@ -752,6 +752,9 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
             confirm_by: None,
             timed_out: false,
             read: false,
+            hops: Some(2),
+            snr_quarter_db: Some(38),
+            confirmed_at: None,
         };
         assert!(store.add_message(message).expect("kept"));
     }
@@ -763,6 +766,10 @@ async fn a_radio_row_lies_over_the_window_and_is_read_like_the_others() {
     assert_eq!(texts, ["**message** 0", "**message** 1"]);
     let row = &screen.rows[&id];
     assert_eq!(row["radio"]["outgoing"], false);
+    // What the message details show of how it came (#1081): when this device kept it, the hops and the last hop's SNR.
+    assert_eq!(row["radio"]["receivedAtMs"], sent_at + 1_500);
+    assert_eq!(row["radio"]["hops"], 2);
+    assert_eq!(row["radio"]["snrQuarterDb"], 38);
     assert_eq!(row["timeline"]["direction"], "received");
     assert_eq!(row["timeline"]["timelineAt"], sent_at / 1000);
     assert!(

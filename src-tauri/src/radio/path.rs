@@ -33,7 +33,7 @@ use super::airtime::{HOURLY_AIRTIME, packet_airtime};
 use super::format;
 use super::inbox::{ReceiveError, ReceivedText, Refusal, receive_text_message};
 use super::reach::{RadioIssue, Reach, Reachability, Route, radio_reach, route};
-use super::store::{RadioMessage, RadioStore, Transmission, TransmissionReason};
+use super::store::{Arrival, RadioMessage, RadioStore, Transmission, TransmissionReason};
 use super::{
     Mesh, Radio, RadioError, RadioEvent, RadioInbox, RadioInfo, RadioRecords, RecordedRadio,
 };
@@ -774,7 +774,7 @@ impl RadioPath {
     fn confirmed(&self, ack: &str) {
         let confirmed = {
             let mut early = self.early();
-            match self.store().confirm(ack) {
+            match self.store().confirm(ack, now_ms()) {
                 Ok(Some(message)) => message,
                 Ok(None) => {
                     // The radio may confirm before the message is kept: `keep_sent` looks here.
@@ -806,8 +806,15 @@ impl RadioPath {
 
     async fn on_radio_event(&self, event: RadioEvent) {
         match event {
-            RadioEvent::TextReceived { from, text, .. } => {
-                self.receive(from.as_deref(), &text).await;
+            RadioEvent::TextReceived {
+                from,
+                text,
+                snr,
+                hops,
+                ..
+            } => {
+                self.receive(from.as_deref(), &text, Arrival::new(hops, snr))
+                    .await;
                 // After taking it: that may have read the record that names this radio.
                 if let Some(radio) = &from {
                     self.hear(radio);
@@ -854,13 +861,13 @@ impl RadioPath {
 
     /// Takes a text message the radio received. Only a packet that passes the inbox is kept; anything else is dropped,
     /// and nothing is sent for it.
-    async fn receive(&self, from_radio: Option<&str>, text: &str) {
+    async fn receive(&self, from_radio: Option<&str>, text: &str, arrival: Arrival) {
         if format::from_text_message(text).is_err() {
             // Ordinary text, most likely from someone on a stock MeshCore app.
             return;
         }
         let from_chat = from_radio.and_then(|radio| self.chat_of_radio(radio));
-        let mut received = self.open(text, from_chat.as_deref());
+        let mut received = self.open(text, from_chat.as_deref(), arrival);
         if matches!(
             received,
             Err(ReceiveError::Refused(
@@ -869,7 +876,7 @@ impl RadioPath {
         ) {
             // The contact's new key may be in the chat's state and not taken yet.
             self.records.refresh().await;
-            received = self.open(text, from_chat.as_deref());
+            received = self.open(text, from_chat.as_deref(), arrival);
         }
         let received = match received {
             Ok(received) => received,
@@ -903,6 +910,7 @@ impl RadioPath {
         &self,
         text: &str,
         from_chat: Option<&str>,
+        arrival: Arrival,
     ) -> Result<super::ReceivedText, ReceiveError> {
         let known = Arc::clone(&self.known);
         receive_text_message(
@@ -911,6 +919,7 @@ impl RadioPath {
             Mesh::MeshCore,
             text,
             from_chat,
+            arrival,
             |chat, id| known(chat, id),
             now_ms(),
         )

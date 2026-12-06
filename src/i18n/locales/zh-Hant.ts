@@ -934,6 +934,7 @@ export const zhHant: Translation = {
   "messageActions.reactions-failed": "無法載入表情回應",
   "messageActions.reactions-refresh-failed": "無法重新整理表情回應。",
   "messageActions.received": "已收到",
+  "messageActions.relays": "中繼站",
   "messageActions.remove-own-reactions": "移除我的所有回應",
   "messageActions.reply": "回覆",
   "messageActions.retry": "重新傳送",

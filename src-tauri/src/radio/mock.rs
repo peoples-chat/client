@@ -280,6 +280,8 @@ impl Radio for MockRadio {
                 text: text.to_owned(),
                 sent_at: now_ms() / 1000 * 1000,
                 snr: Some(9.5),
+                // The hops of the sender's route, as a packet flooded along it would have collected.
+                hops: self.hops_in(&state, to),
             });
             let _ = state.radios[&self.public_key]
                 .events

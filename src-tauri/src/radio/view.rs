@@ -342,6 +342,17 @@ pub struct MessageRadio {
     pub sent_at_ms: EpochMs,
     /// Sent: what came of it. None for one received.
     pub confirmation: Option<RadioConfirmation>,
+    /// Sent: when the other radio confirmed it, by this device's clock. None until it did.
+    pub confirmed_at_ms: Option<EpochMs>,
+    /// Received: when this device received it by radio, by its own clock. Its relay copy has a time of its own, MDK's
+    /// `receivedAt`.
+    pub received_at_ms: Option<EpochMs>,
+    /// Received: how many repeaters passed it on, 0 from a radio in direct range. None when the radio didn't tell, as
+    /// for one that came along a known route.
+    pub hops: Option<u8>,
+    /// Received: the signal-to-noise ratio of its last hop, in quarters of a dB, when the radio told. The radio
+    /// reports no signal strength (RSSI) with a message.
+    pub snr_quarter_db: Option<i16>,
 }
 redact!(MessageRadio);
 
@@ -360,6 +371,13 @@ impl From<&RadioMessage> for MessageRadio {
             outgoing: value.outgoing,
             sent_at_ms: epoch(value.sent_at),
             confirmation,
+            confirmed_at_ms: value
+                .confirmed_at
+                .filter(|_| value.outgoing && value.confirmed)
+                .map(epoch),
+            received_at_ms: (!value.outgoing).then(|| epoch(value.kept_at)),
+            hops: value.hops.filter(|_| !value.outgoing),
+            snr_quarter_db: value.snr_quarter_db.filter(|_| !value.outgoing),
         }
     }
 }
@@ -481,19 +499,48 @@ mod tests {
             |message: &RadioMessage| serde_json::to_value(MessageRadio::from(message)).unwrap();
         assert_eq!(
             fields(&sent),
-            json!({"messageIdHex": "m1", "outgoing": true, "sentAtMs": 1_795_300_000_000_i64, "confirmation": "awaiting"})
+            json!({
+                "messageIdHex": "m1", "outgoing": true, "sentAtMs": 1_795_300_000_000_i64, "confirmation": "awaiting",
+                "confirmedAtMs": null, "receivedAtMs": null, "hops": null, "snrQuarterDb": null,
+            })
         );
         sent.timed_out = true;
         assert_eq!(fields(&sent)["confirmation"], "timedOut");
-        // A confirmation that comes late wins.
+        // A confirmation that comes late wins, with when it came (#1081).
         sent.confirmed = true;
+        sent.confirmed_at = Some(1_795_300_009_000);
         assert_eq!(fields(&sent)["confirmation"], "confirmed");
+        assert_eq!(fields(&sent)["confirmedAtMs"], 1_795_300_009_000_i64);
         let received = RadioMessage {
             outgoing: false,
             ack: None,
+            confirmed: false,
+            confirmed_at: None,
+            hops: Some(2),
+            snr_quarter_db: Some(-22),
             ..sent
         };
         assert_eq!(fields(&received)["confirmation"], json!(null));
+        // Received: when this device kept it, and how it came.
+        assert_eq!(fields(&received)["receivedAtMs"], 1_795_300_000_100_i64);
+        assert_eq!(fields(&received)["hops"], 2);
+        assert_eq!(fields(&received)["snrQuarterDb"], -22);
+        assert_eq!(fields(&received)["confirmedAtMs"], json!(null));
+    }
+
+    #[test]
+    fn an_arrival_keeps_the_snr_in_quarters_of_a_db() {
+        assert_eq!(
+            crate::radio::Arrival::new(Some(3), Some(-5.25)),
+            crate::radio::Arrival {
+                hops: Some(3),
+                snr_quarter_db: Some(-21)
+            }
+        );
+        assert_eq!(
+            crate::radio::Arrival::new(None, Some(f32::NAN)).snr_quarter_db,
+            None
+        );
     }
 
     #[test]

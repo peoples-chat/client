@@ -114,9 +114,23 @@ export interface FakeRadioControl {
   denyUsb(deny: boolean): void;
   /** The airtime the app used in the last hour, and when the oldest of it frees up (#1071). */
   setAirtime(usedMs: number, freesAtMs: number | null): void;
-  /** The contact's text comes by radio into the active account's direct chat, before its relay copy. Answers its id. */
-  receiveByRadio(groupIdHex: string, text: string): string;
+  /**
+   * The contact's text comes by radio into the active account's direct chat, before its relay copy, as `how` tells (by
+   * default over the route the paired radio knows to them, at 9.5 dB). Answers its id.
+   */
+  receiveByRadio(groupIdHex: string, text: string, how?: FakeArrival): string;
+  /** The radio copy of a message MDK has already comes too, after its relay copy (#1081). */
+  radioCopyOf(groupIdHex: string, messageIdHex: string, how?: FakeArrival): void;
 }
+
+/** What the radio tells with a received message (#1081): `null` where it tells nothing. */
+export interface FakeArrival {
+  hops?: number | null;
+  snrQuarterDb?: number | null;
+}
+
+/** A sent message's radio fields have none of a received one's. */
+const noArrival = { receivedAtMs: null, hops: null, snrQuarterDb: null } as const;
 
 /** As `MAX_RADIO_TEXT_BYTES` in src-tauri/src/radio/format.rs. */
 export const RADIO_TEXT_BYTES = 96;
@@ -236,10 +250,38 @@ export function createFakeRadio(
     const { timeline, references } = message;
     const fits = timeline.kind === 9 && timeline.media.length === 0 && bytes(timeline.plaintext) <= RADIO_TEXT_BYTES;
     if (!fits || timeline.replyToMessageIdHex !== null || references.mentions.length > 0) return;
-    const sent = { messageIdHex, outgoing: true, sentAtMs: timeline.timelineAt * 1000 };
+    const sent = { ...noArrival, messageIdHex, outgoing: true, sentAtMs: timeline.timelineAt * 1000, confirmedAtMs: null };
     mark(accountIdHex, groupIdHex, { ...sent, confirmation: "awaiting" });
     const result = outcome;
-    if (result !== "awaiting") setTimeout(() => mark(accountIdHex, groupIdHex, { ...sent, confirmation: result }), 0);
+    if (result !== "awaiting")
+      setTimeout(
+        () =>
+          mark(accountIdHex, groupIdHex, {
+            ...sent,
+            confirmation: result,
+            confirmedAtMs: result === "confirmed" ? Date.now() : null,
+          }),
+        0,
+      );
+  }
+
+  /** As `MessageRadio::from` in src-tauri/src/radio/view.rs: a received one, kept now, that came as `how` tells (#1081). */
+  function received(groupIdHex: string, messageIdHex: string, how: FakeArrival = {}) {
+    const accountIdHex = subscriptions.active()?.accountIdHex ?? "";
+    const conversation = conversations.of(accountIdHex, groupIdHex);
+    const message = conversation?.messages.find((one) => one.timeline.messageIdHex === messageIdHex);
+    const peer = conversation?.presentation.peerId?.toLowerCase() ?? "";
+    mark(accountIdHex, groupIdHex, {
+      messageIdHex,
+      outgoing: false,
+      sentAtMs: (message?.timeline.timelineAt ?? 0) * 1000,
+      confirmation: null,
+      confirmedAtMs: null,
+      receivedAtMs: Date.now(),
+      // A packet flooded along the route the paired radio knows to the sender, heard at 9.5 dB as the mock radio's.
+      hops: how.hops === undefined ? (routes.get(peer) ?? null) : how.hops,
+      snrQuarterDb: how.snrQuarterDb === undefined ? 38 : how.snrQuarterDb,
+    });
   }
 
   if (typeof window !== "undefined") {
@@ -312,19 +354,18 @@ export function createFakeRadio(
       airtime = { usedMs, capMs: HOURLY_AIRTIME_MS, left: HOURLY_AIRTIME_MS - usedMs >= 1_500, freesAtMs };
       changed();
     },
-    receiveByRadio(groupIdHex, text) {
+    receiveByRadio(groupIdHex, text, how) {
       const messageIdHex = conversations.receiveMessage(groupIdHex, text);
       const accountIdHex = subscriptions.active()?.accountIdHex ?? "";
-      const message = conversations.of(accountIdHex, groupIdHex)?.messages.find((one) => one.timeline.messageIdHex === messageIdHex);
-      // A row of the radio's own: MDK doesn't have it yet.
-      conversations.changeMessage(accountIdHex, groupIdHex, messageIdHex, { timeline: { sourceMessageIdHex: null } });
-      mark(accountIdHex, groupIdHex, {
-        messageIdHex,
-        outgoing: false,
-        sentAtMs: (message?.timeline.timelineAt ?? 0) * 1000,
-        confirmation: null,
+      // A row of the radio's own: MDK doesn't have it yet. Its time of arrival is the radio's.
+      conversations.changeMessage(accountIdHex, groupIdHex, messageIdHex, {
+        timeline: { sourceMessageIdHex: null, receivedAt: Math.floor(Date.now() / 1000) },
       });
+      received(groupIdHex, messageIdHex, how);
       return messageIdHex;
+    },
+    radioCopyOf(groupIdHex, messageIdHex, how) {
+      received(groupIdHex, messageIdHex, how);
     },
   };
 
