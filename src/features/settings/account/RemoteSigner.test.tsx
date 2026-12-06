@@ -104,14 +104,14 @@ describe("the section", () => {
     expect(within(info).getByTestId("signer-status").textContent).toBe("Connected");
     expect(info.className).not.toContain("failed");
     expect(screen.queryByText("Private Key")).toBeNull();
-    expect(screen.queryByTestId("export-key")).toBeNull();
+    expect(screen.queryByTestId("key-export")).toBeNull();
     expect(rows()).toEqual(["signer-disconnect"]);
   });
 
   it("is not there for an account with its own key", async () => {
     show({ ...signerAccount, localSigning: true, externalSigning: false });
     expect(screen.queryByTestId("signer-status-loading")).toBeNull();
-    expect(screen.getByTestId("export-key")).toBeTruthy();
+    expect(screen.getByTestId("key-export")).toBeTruthy();
     expect(backend.calls("remoteSignerStatus")).toEqual([]);
   });
 

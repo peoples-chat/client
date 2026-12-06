@@ -164,15 +164,25 @@ test("the chat's title opens the chat's details, not the profile, on a chat with
   await shot(page, "chat-title", testInfo);
 });
 
+/** #1052: the profile edited in place (5.1.t). */
+const shot1052 = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/1052/${name}-${project.name}.png`, animations: "disabled" });
+
 test("the own profile", async ({ page }, testInfo) => {
   await openOwn(page, testInfo);
-  await expect(page.getByTestId("shown-name")).toHaveText("Emil Dahl");
+  await expect(page.getByTestId("edit-name")).toHaveValue("Emil Dahl");
+  // Edited where it is shown: no Edit button, and no Save until something changed.
+  await expect(page.getByTestId("edit-profile")).toHaveCount(0);
+  await expect(page.getByTestId("save-profile")).toHaveCount(0);
   await fits(page);
   await shot(page, "own", testInfo);
-  await page.getByTestId("edit-profile").click();
-  await expect(page.getByTestId("edit-name")).toBeFocused();
+  await shot1052(page, "profile", testInfo);
+  await page.getByTestId("edit-about").fill("Aarhus. Usually reachable by radio, never on Sundays.");
+  await expect(page.getByTestId("save-profile")).toBeVisible();
+  await page.getByTestId("save-profile").scrollIntoViewIfNeeded();
   await fits(page);
   await shot(page, "own-edited", testInfo);
+  await shot1052(page, "profile-changed", testInfo);
   await page.getByTestId("edit-address").fill("emil");
   await page.getByTestId("edit-about").focus();
   await expect(page.getByText("Enter an address like name@example.com.")).toBeVisible();
@@ -180,15 +190,17 @@ test("the own profile", async ({ page }, testInfo) => {
   await page.getByTestId("edit-address").fill("emil@example.com");
   await page.getByTestId("edit-name").fill("Emil D.");
   await page.getByTestId("save-profile").click();
-  await expect(page.getByTestId("shown-name")).toHaveText("Emil D.");
-  await expect(page.getByTestId("edit-profile")).toBeFocused();
+  await expect(page.getByTestId("save-profile")).toHaveCount(0);
+  await expect(page.getByTestId("edit-name")).toHaveValue("Emil D.");
+  await expect(page.getByTestId("own-profile")).toBeFocused();
+  await shot1052(page, "profile-saved", testInfo);
 
   await openOwn(page, testInfo, "long");
-  await expect(page.getByTestId("shown-about")).toContainText("astronomer");
+  await expect(page.getByTestId("edit-about")).toHaveValue(/astronomer/);
   await fits(page);
   await shot(page, "own-long", testInfo);
   await openOwn(page, testInfo, "empty");
-  await expect(page.getByTestId("shown-about")).toHaveText("None");
+  await expect(page.getByTestId("edit-about")).toHaveValue("");
   await shot(page, "own-empty", testInfo);
 });
 
@@ -200,12 +212,12 @@ test("the own profile while it loads, and when it fails", async ({ page }, testI
   await expect(page.getByText("Couldn’t load your profile")).toBeVisible();
   await shot(page, "own-failed", testInfo);
   await openOwn(page, testInfo, "hold=publishUserProfile");
-  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("edit-name").fill("Emil D.");
   await page.getByTestId("save-profile").click();
   await expect(page.getByTestId("save-profile")).toHaveAttribute("aria-busy", "true");
   await shot(page, "own-publishing", testInfo);
   await openOwn(page, testInfo, "fail=publishUserProfile:StorageBusy");
-  await page.getByTestId("edit-profile").click();
+  await page.getByTestId("edit-name").fill("Emil D.");
   await page.getByTestId("save-profile").click();
   await expect(page.getByTestId("save-failure")).toBeVisible();
   await fits(page);
@@ -233,7 +245,8 @@ async function aPhoto(page: Page) {
 
 test("the own photo: what is asked, cropped and uploaded", async ({ page }, testInfo) => {
   await openOwn(page, testInfo, "pictures&hold=uploadProfileImage");
-  await page.getByTestId("edit-profile").click();
+  // A changed form takes the photo in, to be saved with the rest.
+  await page.getByTestId("edit-name").fill("Emil D.");
   await page.getByTestId("photo").click();
   await expect(page.getByRole("menu")).toBeVisible();
   await shot(page, "photo-menu", testInfo);
@@ -254,14 +267,13 @@ test("the own photo: what is asked, cropped and uploaded", async ({ page }, test
   await shot(page, "photo-uploading", testInfo);
 
   await openOwn(page, testInfo, "fail=uploadProfileImage:StorageBusy");
-  await page.getByTestId("edit-profile").click();
   await page.getByTestId("photo-file").setInputFiles(await aPhoto(page));
   await page.getByTestId("crop-done").click();
   await expect(page.getByTestId("upload-failure")).toBeVisible();
   await shot(page, "photo-upload-failed", testInfo);
 });
 
-test("the own photo is changed on the shown profile: taken on a phone, chosen on a computer, and removed (#1012)", async ({
+test("the own photo is changed on the unchanged form: taken on a phone, chosen on a computer, and removed (#1012)", async ({
   page,
 }, testInfo) => {
   const phone = !isDesktop(testInfo);
@@ -275,7 +287,7 @@ test("the own photo is changed on the shown profile: taken on a phone, chosen on
     });
   }
   await openOwn(page, testInfo, "pictures");
-  await expect(page.getByTestId("shown-name")).toHaveText("Emil Dahl");
+  await expect(page.getByTestId("edit-name")).toHaveValue("Emil Dahl");
   await fits(page);
   await evidence("shown");
   await page.getByTestId("photo").click();
@@ -294,10 +306,10 @@ test("the own photo is changed on the shown profile: taken on a phone, chosen on
   await expect(page.getByTestId("crop-image")).toBeVisible();
   await evidence("crop");
   await page.getByTestId("crop-done").click();
-  // Published without the form: the new photo is on the shown profile.
+  // Published at once: the new photo is on the profile, and there is nothing else to save.
   await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
-  await expect(page.getByTestId("edit-profile")).toBeEnabled();
-  await expect(page.getByTestId("edited-profile")).toHaveCount(0);
+  await expect(page.getByTestId("edit-name")).toBeEnabled();
+  await expect(page.getByTestId("save-profile")).toHaveCount(0);
   await fits(page);
   await evidence("changed");
 

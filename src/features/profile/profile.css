@@ -184,36 +184,25 @@
   gap: 16px;
 }
 
-.own-profile > * {
+.own-profile > *,
+.own-profile-form > * {
   flex-shrink: 0;
+}
+
+/* The form's fields sit in the page's column, with the code card after them. */
+.own-profile-form {
+  display: contents;
+}
+
+.own-profile:focus {
+  outline: none;
 }
 
 .own-profile-centred {
   text-align: center;
 }
 
-.own-profile-fields {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.own-profile-value {
-  min-height: var(--size-field);
-  margin: 0;
-  padding: 13px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  overflow-wrap: anywhere;
-  background: var(--color-surface-muted);
-  white-space: pre-line;
-}
-
-.own-profile-none {
-  color: var(--color-text-muted);
-}
-
+/* 5.1.t: Save, with White Noise's Cancel, only once something changed. */
 .own-profile-buttons {
   display: flex;
   gap: 10px;

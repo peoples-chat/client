@@ -50,6 +50,7 @@ export const profile = {
   edit: "Edit",
   done: "Done",
   publishing: "Publishing…",
+  saved: "Profile saved",
   name: "Name",
   about: "About",
   "about-placeholder": "A little about you",

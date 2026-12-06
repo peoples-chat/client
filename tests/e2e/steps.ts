@@ -24,6 +24,8 @@ export async function copyKey(person: Person): Promise<string> {
   const { page } = person;
   await openSettings(person, "profile");
   await page.getByTestId("profile-key").click();
+  // The page is the export; the keys themselves are behind "More options" (#1052).
+  await page.getByTestId("key-more-options").click();
   await page.getByTestId("copy-private-key").click();
   await page.getByTestId("key-consent").getByTestId("confirm").click();
   await expect(page.getByTestId("copy-private-key")).toHaveAccessibleName("Copied");
@@ -95,6 +97,7 @@ export async function ownNpub(person: Person): Promise<string> {
   await page.getByTestId("rail-profile").click();
   await page.getByTestId("settings-profile").click();
   await page.getByTestId("profile-key").click();
+  await page.getByTestId("key-more-options").click();
   const npub = (await page.getByTestId("public-key").textContent())?.trim() ?? "";
   expect(npub).toMatch(/^npub1/);
   await page.getByTestId("rail-chats").click();

@@ -40,6 +40,9 @@ export const accountSettings = {
   "public-key-hint": "Share this key so people can find and connect with you.",
   unavailable: "Unavailable",
   "private-key": "Private key",
+  // 5.1.l, 5.1.n: the export first; the two keys themselves behind this
+  "more-options": "More options",
+  "more-options-hint": "Public key and private key",
   "private-key-hint":
     "Keep this key private. Anyone with it can use your profile, and peoples.chat can’t recover it.",
   "cannot-export": "This account cannot export a private key.",

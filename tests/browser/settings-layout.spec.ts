@@ -94,30 +94,6 @@ test("a page inside a page: its title is the page's heading, its sections below 
   await shot(page, "settings-manage-storage", testInfo);
 });
 
-test("the kinds of key copy are m-key-export's rows: an icon tile and a tick", async ({ page }, testInfo) => {
-  await openPage(page, testInfo, "keys");
-  // Opened by the keyboard: the dialog has no ring of its own.
-  await page.getByTestId("export-key").focus();
-  await page.keyboard.press("Enter");
-  const sheet = page.getByTestId("export-sheet");
-  await expect(sheet).toBeVisible();
-  expect(await page.locator(".ui-modal").evaluate((modal) => getComputedStyle(modal).outlineStyle)).toBe("none");
-  const kinds = sheet.getByRole("radio");
-  await expect(kinds).toHaveCount(2);
-  for (const kind of await kinds.all()) {
-    expect(await kind.locator(".ui-avatar").boundingBox()).toMatchObject({ width: 44, height: 44 });
-    expect(await kind.locator(".ui-checkbox").boundingBox()).toMatchObject({ width: 26, height: 26 });
-  }
-  await expect(kinds.nth(0)).toHaveAttribute("aria-checked", "true");
-  await expect(kinds.nth(0).locator(".ui-avatar")).toHaveClass(/ui-avatar-green/);
-  await expect(kinds.nth(0).locator(".ui-checkbox svg")).toHaveCount(1);
-  await expect(kinds.nth(1).locator(".ui-avatar")).toHaveClass(/ui-avatar-neutral/);
-  await expect(kinds.nth(1).locator(".ui-checkbox svg")).toHaveCount(0);
-  await shot(page, "settings-export-key", testInfo);
-  await kinds.nth(1).click();
-  await expect(kinds.nth(1).locator(".ui-checkbox svg")).toHaveCount(1);
-});
-
 test("the rail's own avatar is the only way to the profile and settings, ringed while they are open", async ({ page }, testInfo) => {
   test.skip(!isDesktop(testInfo), "the rail is a computer's");
   await page.goto("/tests/browser/settings/index.html?accounts=2");

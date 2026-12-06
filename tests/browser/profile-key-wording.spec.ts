@@ -48,13 +48,12 @@ test("the export is Export profile key, and saves a profile key file", async ({ 
   await page.goto("/tests/browser/settings/index.html");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
   await page.getByTestId("settings-profile").click();
+  // "Profile key" opens the export itself (#1052).
   await page.getByTestId("profile-key").click();
-  await expect(page.getByTestId("export-key")).toContainText("Export profile key");
+  const sheet = page.getByRole("region", { name: "Export profile key" });
+  await expect(sheet).toBeVisible();
   await shot(page, "profile-key-page", testInfo);
-  await page.getByTestId("export-key").click();
-  const sheet = page.getByTestId("export-sheet");
-  await expect(sheet.getByText("Export profile key")).toBeVisible();
-  await expect(sheet).not.toContainText(/account key/i);
+  await expect(page.getByTestId("key-export")).not.toContainText(/account key/i);
   await page.getByTestId("password").fill("correct horse battery");
   await shot(page, "export", testInfo);
   await page.getByTestId("save-key-file").click();

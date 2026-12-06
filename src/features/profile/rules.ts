@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/Shared/ContentSanitizer.swift (profileAddress), Shared/DeepLink.swift (url),
 // whitenoise-ios/whitenoise-ios/Settings/ProfileEditView.swift (ProfileEditFormFields, ProfileEditMetadataDraft,
-// ProfileEditFieldSeeding), Settings/ProfileEditViewModel.swift (SaveFailure), Profile/ProfileIdentityHeader.swift (how an
+// ProfileEditFieldSeeding, ProfileEditDraftSnapshot.swift), Settings/ProfileEditViewModel.swift (SaveFailure), Profile/ProfileIdentityHeader.swift (how an
 // address is shortened) and Profile/ProfileFollowModel.swift (canFollow)
 import { commandErrorOf, type UserProfile } from "../../backend/backend";
 import { displayName, imageUrl, isNonPublicHost, multilineText } from "../onboarding/sanitize";
@@ -57,6 +57,13 @@ export function draftOf(profile: UserProfile): ProfileDraft {
     lud16: profile.lud16 || null,
   };
 }
+
+/** Whether the form differs from what is published: then, and only then, there is something to save (5.1.t). */
+export const isChanged = (draft: ProfileDraft, published: ProfileDraft): boolean =>
+  draft.displayName !== published.displayName ||
+  draft.about !== published.about ||
+  draft.picture !== published.picture ||
+  draft.nip05 !== published.nip05;
 
 export function invalidField({ picture, nip05 }: ProfileDraft): "picture" | "nip05" | null {
   if (picture.trim() !== "" && imageUrl(picture) === null) return "picture";
