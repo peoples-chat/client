@@ -137,7 +137,7 @@ function Gallery() {
       <Part name="Choices and cards">
         <FilterChips label="Filter" value="all" options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "groups", label: "Groups" }]} onChange={() => {}} />
         <Segments label="Kind" value={segment} options={[{ value: "media", label: "Media" }, { value: "files", label: "Files" }, { value: "links", label: "Links" }]} onChange={setSegment} />
-        <InfoCard icon="key">Your account key is created on this phone. Nobody else holds a copy.</InfoCard>
+        <InfoCard icon="key">Your profile key is created on this phone. Nobody else holds a copy.</InfoCard>
         <InfoCard icon="shield" tone="warning" title="Handle with care">Keep your copy offline.</InfoCard>
         <InfoCard icon="shield-check" tone="success" title="Recovery is set up">Three of your five guardians bring it back.</InfoCard>
       </Part>

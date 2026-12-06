@@ -108,7 +108,7 @@ test("the form is the original board: photo, name, key card, Continue (#975)", a
   await expect(page.getByTestId("learn-more")).toHaveCount(0);
   await expect(form).not.toContainText("public");
   await expect(form).toContainText("Shown to the people you chat with. You can change it later.");
-  await expect(form).toContainText("Your account key is created on this device. Nobody else holds a copy.");
+  await expect(form).toContainText("Your profile key is created on this device. Nobody else holds a copy.");
 
   await page.getByTestId("name").fill("Emil Dahl");
   await expect(page.getByTestId("continue")).toBeEnabled();
@@ -151,8 +151,8 @@ test("the form, its order with the keyboard, and what is empty", async ({ page }
   await shot(page, "profile-long", testInfo);
   await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 480 });
   await fits(page);
-  await page.getByText("Your account key is created on this device.").scrollIntoViewIfNeeded();
-  await expect(page.getByText("Your account key is created on this device.")).toBeInViewport();
+  await page.getByText("Your profile key is created on this device.").scrollIntoViewIfNeeded();
+  await expect(page.getByText("Your profile key is created on this device.")).toBeInViewport();
   await expect(page.getByTestId("continue")).toBeInViewport();
   await shot(page, "profile-low", testInfo);
 });

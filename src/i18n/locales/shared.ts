@@ -71,6 +71,7 @@ export const shared: Shared = {
   "notificationText.contact": ["fr"],
   "onboarding.name": ["de"],
   "onboarding.zoom": ["da"],
+  "onboarding.profile-key-placeholder": ["da","de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "onboarding.key-password": ["it"],
   "people.conversation": ["fr"],
   "polls.option": ["de","fr"],

@@ -572,16 +572,20 @@ describe("the keys", () => {
 
   it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openKeys(1);
+    // "Profile key", not "account key", in the row, the sheet's title and the file's name (#1051).
+    expect(screen.getByTestId("export-key").textContent).toContain("Export profile key");
     press("export-key");
+    expect(within(screen.getByTestId("export-sheet")).getByText("Export profile key")).toBeTruthy();
     type("password", "correct horse battery");
     press("save-key-file");
     await waitFor(() => expect(screen.queryByTestId("export-sheet")).toBeNull());
     expect(backend.calls("saveAccountKey")).toEqual([
-      [id(0), "correct horse battery", "peoples.chat account key", "Share"],
+      [id(0), "correct horse battery", "peoples.chat profile key", "Share"],
     ]);
     expect(backend.calls("exportEncryptedSecretKey")).toEqual([]);
     expect(backend.calls("revealNsec")).toEqual([]);
-    expect(screen.getByText("Saved as “peoples.chat account key.txt”.")).toBeTruthy();
+    expect(screen.getByText("Saved as “peoples.chat profile key.txt”.")).toBeTruthy();
+    expect(screen.queryByText(/account key/i)).toBeNull();
   });
 
   it.each([

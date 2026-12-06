@@ -139,8 +139,15 @@ describe("the key's field", () => {
     await openForm();
     expect(document.activeElement).toBe(field());
     expect(field().type).toBe("password");
-    expect(screen.getByLabelText("Private Key")).toBe(field());
-    expect(screen.getByText("It starts with nsec.")).toBeTruthy();
+    // "Profile key", with the hint of board 5.1.2 (#1051); the error keeps White Noise's "private key".
+    expect(screen.getByLabelText("Profile key")).toBe(field());
+    expect(field().placeholder).toBe("nsec1…");
+    expect(
+      screen.getByText(
+        "The long code starting with nsec that you saved. On your other phone you find it in Settings, your profile, Profile key.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Private Key|It starts with nsec/)).toBeNull();
     expect(button("submit-key").disabled).toBe(true);
     for (const wrong of ["nsec1wrong", person.npub, id]) {
       type(wrong);
@@ -158,9 +165,9 @@ describe("the key's field", () => {
     await openForm();
     expect(screen.queryByTestId("key-reveal")).toBeNull();
     type(exampleNsec);
-    fireEvent.click(screen.getByRole("button", { name: "Show private key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show profile key" }));
     expect(field().type).toBe("text");
-    expect(screen.getByRole("button", { name: "Hide private key" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide profile key" })).toBeTruthy();
     await press("key-clear");
     expect(field().value).toBe("");
     expect(field().type).toBe("password");
@@ -967,7 +974,7 @@ describe("a relay step", () => {
 describe("the password-protected copy of a key (#1010)", () => {
   const passwordField = () => screen.getByTestId<HTMLInputElement>("key-password");
   const typePassword = (value: string) => fireEvent.change(passwordField(), { target: { value } });
-  const keyFile = (text: string, name = "peoples.chat account key.txt") => {
+  const keyFile = (text: string, name = "peoples.chat profile key.txt") => {
     const file = new File([text], name, { type: "text/plain" });
     fireEvent.change(screen.getByTestId("key-file-input"), { target: { files: [file] } });
   };

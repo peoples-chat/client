@@ -393,13 +393,13 @@ function KeyForm({
             )}
             <TextField
               ref={field as React.Ref<HTMLInputElement | HTMLTextAreaElement>}
-              label={t("onboarding.private-key")}
-              placeholder={t(profile ? "relaySetup.enter-profile-key" : "onboarding.enter-private-key")}
+              label={t("onboarding.profile-key")}
+              placeholder={t(profile ? "relaySetup.enter-profile-key" : "onboarding.profile-key-placeholder")}
               kind={shown ? "text" : "secure"}
               value={key}
               onChange={change}
               helper={
-                keyError ? undefined : copy !== null ? t("onboarding.protected-key-hint") : empty || valid ? t("onboarding.key-hint") : undefined
+                keyError ? undefined : copy !== null ? t("onboarding.protected-key-hint") : empty || valid ? t("onboarding.profile-key-hint") : undefined
               }
               error={keyError ?? (empty || valid ? undefined : t("onboarding.key-invalid"))}
               disabled={busy}
