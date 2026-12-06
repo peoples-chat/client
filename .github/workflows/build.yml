@@ -64,7 +64,7 @@ jobs:
           MACOS: ${{ secrets.MAC_INSTALLER_CERTIFICATE != '' && secrets.MAC_INSTALLER_CERTIFICATE_PASSWORD != '' && secrets.MACOS_PROVISION_PROFILE != '' && vars.APPLE_SIGNING_IDENTITY != '' && vars.APPLE_INSTALLER_IDENTITY != '' }}
           MACOS_ENTITLEMENTS: ${{ hashFiles('src-tauri/entitlements.plist') != '' }}
           IOS: ${{ secrets.IOS_MOBILE_PROVISION != '' }}
-          ANDROID_SIGNING: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+          ANDROID_SIGNING: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
           PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
         run: |
           all() { for value in "$@"; do [[ "$value" == true ]] || { echo false; return; }; done; echo true; }
@@ -599,7 +599,7 @@ jobs:
       - name: Decode Android upload key
         if: startsWith(github.ref, 'refs/tags/v') && needs.config.outputs.android-signing == 'true'
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           base64 --decode <<< "$ANDROID_KEYSTORE_BASE64" > "$RUNNER_TEMP/upload.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
@@ -607,9 +607,9 @@ jobs:
       - name: Build Android app (APK and App Bundle)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: npm run tauri -- android build --ci --target aarch64 --apk --aab --config '{"build":{"devUrl":null}}'
 
       - name: Remove Android upload key
