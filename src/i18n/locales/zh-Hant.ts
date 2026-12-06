@@ -1681,6 +1681,8 @@ export const zhHant: Translation = {
   "systemSettings.example-generic": "新的加密訊息",
   "systemSettings.mentions-in-muted": "靜音聊天室中的提及",
   "systemSettings.mentions-in-muted-hint": "在已靜音的聊天中有人提及我時通知我。",
+  "systemSettings.download-always": "永遠",
+  "systemSettings.download-never": "永不",
   "systemSettings.auto-download": "自動下載",
   "systemSettings.auto-download-footer": "未自動下載的媒體可透過點一下來下載。",
   "systemSettings.type-image": "照片",

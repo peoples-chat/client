@@ -1681,6 +1681,8 @@ export const de: Translation = {
   "systemSettings.example-generic": "Neue verschlüsselte Nachricht",
   "systemSettings.mentions-in-muted": "Erwähnungen in stummgeschalteten Chats",
   "systemSettings.mentions-in-muted-hint": "Benachrichtige mich, wenn ich in einem stummgeschalteten Chat erwähnt werde.",
+  "systemSettings.download-always": "Immer",
+  "systemSettings.download-never": "Nie",
   "systemSettings.auto-download": "Automatischer Download",
   "systemSettings.auto-download-footer": "Medien, die nicht automatisch heruntergeladen werden, kannst du durch Antippen herunterladen.",
   "systemSettings.type-image": "Fotos",

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/PrivacySecuritySettingsView.swift (App Security,
-// and Blocked Users inside privacy settings). Layout: m-privacy and d-settings (2.1.8): Blocked with its count first, then
-// what applies to the device.
+// and Blocked Users inside privacy settings), and whitenoise-ios/whitenoise-ios/Chats/NewGroupSetupView.swift
+// (RetentionPresetPickerView, for the default timer). Layout: m-privacy and d-settings (2.1.8): Blocked with its count
+// first, then Messaging, then what applies to the device.
 import { useCallback, useState } from "react";
 import type { Biometry, LockCapability, PhoneSystem } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent, useLoad } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT } from "../../i18n";
-import { LinkPreviewSetting } from "../conversation/previews/LinkPreviewSetting";
+import { setDefaultTimerSeconds, useDefaultTimerSeconds } from "../chats/preferences";
+import { retentionLabel, retentionPresets } from "../groups/new/rules";
 import { RadioSharingSetting } from "../radio/RadioSwitches";
+import { Footer } from "../settings/system/Subpage";
 import { BlockedRow } from "../safety/BlockedRow";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../ui";
 import { type GracePeriod, gracePeriods } from "./appLock";
@@ -31,12 +34,50 @@ export function PrivacyPage() {
   return (
     <div data-testid="privacy">
       <BlockedRow />
-      <LinkPreviewSetting />
+      {/* m-privacy (1.8.9): Messaging. Read receipts and typing wait for P23; link previews are in Chats and storage. */}
+      <DefaultTimer />
       {/* A computer has no app lock yet (P27), and no app switcher to hide the screen from. */}
       {system && <AppSecurity system={system} />}
       {/* m-privacy (1.8.9): after App security (#1046). */}
       <RadioSharingSetting />
     </div>
+  );
+}
+
+/** "Default timer for new chats": the new group's choices; a chat or group started on this device begins with it. */
+function DefaultTimer() {
+  const t = useT();
+  const seconds = useDefaultTimerSeconds();
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <section aria-label={t("systemSettings.messaging")} data-testid="messaging">
+      <SectionHeading>{t("systemSettings.messaging")}</SectionHeading>
+      <ListRow
+        icon="timer"
+        label={t("systemSettings.default-timer")}
+        value={retentionLabel(seconds)}
+        chevron
+        data-testid="default-timer"
+        onClick={() => setChoosing(true)}
+      />
+      {choosing && (
+        <Sheet title={t("systemSettings.default-timer")} onClose={() => setChoosing(false)} data-testid="default-timers">
+          {/* As the new group's picker (m-timer): a tap chooses and closes, the arrows only move. */}
+          <RadioGroup<`${number}`>
+            label={t("systemSettings.default-timer")}
+            value={`${seconds}`}
+            options={retentionPresets.map((preset) => ({
+              value: `${preset}` as const,
+              label: retentionLabel(preset),
+              "data-testid": `default-timer-${preset}`,
+            }))}
+            onChange={(preset) => setDefaultTimerSeconds(Number(preset))}
+            onPick={() => setChoosing(false)}
+          />
+          <Footer>{t("systemSettings.default-timer-footer")}</Footer>
+        </Sheet>
+      )}
+    </section>
   );
 }
 

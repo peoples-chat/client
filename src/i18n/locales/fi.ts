@@ -1663,6 +1663,8 @@ export const fi: Translation = {
   "systemSettings.example-generic": "Uusi salattu viesti",
   "systemSettings.mentions-in-muted": "Maininnat mykistetyissä keskusteluissa",
   "systemSettings.mentions-in-muted-hint": "Ilmoita, kun minut mainitaan mykistetyssä keskustelussa.",
+  "systemSettings.download-always": "Aina",
+  "systemSettings.download-never": "Ei koskaan",
   "systemSettings.auto-download": "Automaattinen lataus",
   "systemSettings.auto-download-footer": "Mediaa, jota ei ladata automaattisesti, voi ladata napauttamalla sitä.",
   "systemSettings.type-image": "Kuvat",

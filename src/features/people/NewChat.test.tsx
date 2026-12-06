@@ -11,6 +11,7 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../backend/fake";
 import type { Commands, KnownPerson, MemberRef, UserSearchState } from "../../backend/backend";
 import { toasts } from "../../ui";
+import { setDefaultTimerSeconds } from "../chats/preferences";
 import { NewChatButton, type NewChatActions } from "./NewChat";
 
 const [self, bo, cleo, dani, eli] = fakePeople as [MemberRef, MemberRef, MemberRef, MemberRef, MemberRef];
@@ -379,6 +380,16 @@ describe("starting a chat", () => {
     await closed();
     expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 0]]);
     expect((await screen.findByTestId("chat-title")).textContent).toBe("Dani Roe");
+  });
+
+  // m-privacy (1.8.9, #1055): "Default timer for new chats" is the time a chat started here begins with.
+  it("starts it with the device's default timer", async () => {
+    setDefaultTimerSeconds(86_400);
+    show();
+    await open();
+    await choose(dani);
+    await closed();
+    expect(backend.calls("startDirectConversation")).toEqual([[expect.any(String), dani.npub, 86_400]]);
   });
 
   it("is done once, however often it is asked for, and cannot be left meanwhile", async () => {

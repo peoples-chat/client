@@ -1681,6 +1681,8 @@ export const fr: Translation = {
   "systemSettings.example-generic": "Nouveau message chiffré",
   "systemSettings.mentions-in-muted": "Mentions dans les discussions en sourdine",
   "systemSettings.mentions-in-muted-hint": "Me notifier lorsque je suis mentionné dans une discussion en sourdine.",
+  "systemSettings.download-always": "Toujours",
+  "systemSettings.download-never": "Jamais",
   "systemSettings.auto-download": "Téléchargement automatique",
   "systemSettings.auto-download-footer": "Touchez les médias qui ne se téléchargent pas automatiquement pour les télécharger.",
   "systemSettings.type-image": "Photos",

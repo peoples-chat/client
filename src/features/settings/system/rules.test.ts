@@ -15,9 +15,13 @@ import {
   attachmentId,
   attachmentTitle,
   canAddRelay,
+  computerPresets,
   cutoffDate,
   defaultLevels,
   developerMode,
+  downloadPresets,
+  presetLevels,
+  presetOf,
   emptyPages,
   exporterSummary,
   hasMore,
@@ -210,6 +214,23 @@ describe("auto-download", () => {
   it("offers the reset only away from the defaults", () => {
     expect(isDefaultLevels(defaultLevels)).toBe(true);
     expect(isDefaultLevels({ ...defaultLevels, video: "never" })).toBe(false);
+  });
+
+  // s-m-download-media (5.4.q, #1055): one choice over the four types.
+  it("names the levels with the one chooser, or by type when they are mixed otherwise", () => {
+    expect(downloadPresets).toEqual(["automatic", "wifi", "always", "never"]);
+    expect(computerPresets).toEqual(["automatic", "always", "never"]);
+    expect(presetOf(defaultLevels)).toBe("automatic");
+    expect(presetLevels.wifi).toEqual({ image: "wifiOnly", audio: "wifiOnly", video: "wifiOnly", document: "wifiOnly" });
+    expect(presetLevels.always).toEqual({
+      image: "wifiAndCellular",
+      audio: "wifiAndCellular",
+      video: "wifiAndCellular",
+      document: "wifiAndCellular",
+    });
+    expect(presetLevels.never).toEqual({ image: "never", audio: "never", video: "never", document: "never" });
+    for (const preset of downloadPresets) expect(presetOf(presetLevels[preset])).toBe(preset);
+    expect(presetOf({ ...defaultLevels, video: "never" })).toBeNull();
   });
 });
 

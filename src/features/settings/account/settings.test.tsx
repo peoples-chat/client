@@ -230,8 +230,10 @@ describe("the privacy page", () => {
     expect(privacyRows()[0]).toBe("settings-blocked");
     const blocked = screen.getByTestId("settings-blocked");
     await waitFor(() => expect(blocked.textContent).toBe("Blocked2"));
-    // A computer has the rows that apply there: Blocked and link previews, no app lock.
-    expect(privacyRows()).toEqual(["settings-blocked", "link-previews"]);
+    // A computer has the rows that apply there: Blocked and the default timer, no app lock. Link previews are in Chats and
+    // storage (m-storage).
+    expect(privacyRows()).toEqual(["settings-blocked"]);
+    expect(screen.getByTestId("default-timer")).toBeTruthy();
     expect(screen.queryByTestId("app-lock")).toBeNull();
     expect(screen.queryByTestId("hide-content")).toBeNull();
   });

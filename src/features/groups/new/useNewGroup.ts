@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Commands } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { toasts } from "../../../ui";
+import { defaultTimerSeconds } from "../../chats/preferences";
 import { usableName } from "../../people/identity";
 import { type Person, useFetchedProfiles } from "../../people/usePeople";
 import { createGroup, emptyDraft, type NewGroupDraft } from "./createGroup";
@@ -32,7 +33,8 @@ export function usePrewarm(commands: Commands, scopeId: string) {
 
 /** What a new group is to be, while New chat is open: going back to it and forth again loses nothing. */
 export function useNewGroupDraft() {
-  const [draft, setDraft] = useState(emptyDraft);
+  // The timer starts at the device's default for new chats (m-privacy), and can be changed here as before.
+  const [draft, setDraft] = useState<NewGroupDraft>(() => ({ ...emptyDraft, retentionSeconds: defaultTimerSeconds() }));
   const change = useCallback((changed: Partial<NewGroupDraft>) => setDraft((before) => ({ ...before, ...changed })), []);
   const add = useCallback(
     (person: Person) => setDraft((before) => ({ ...before, members: withMember(before.members, person) })),

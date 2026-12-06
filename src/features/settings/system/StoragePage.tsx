@@ -1,40 +1,65 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/DataAndStorageView.swift (DataAndStorageView,
-// AutoDownloadLevelView, SentMediaQualityView) and the Manage Storage destination of SettingsView.swift. Layout: m-storage
-// Manage storage, what downloads by itself, remote GIFs, and the quality of what is sent. The design puts them on one page; White Noise has Data Usage and
-// Manage Storage as two.
+// AutoDownloadLevelView, SentMediaQualityView) and the Manage Storage destination of SettingsView.swift, with
+// whitenoise-mac/whitenoise-mac/Views/Settings/PrivacySecuritySettingsView.swift (LinkPreviewSettingsSection). Layout:
+// m-storage (1.8.10): Chats (Link previews, Keep muted chats archived), then Storage (Manage storage, Download media
+// automatically, whose page is s-m-download-media's one chooser with White Noise's per-type levels under it); remote
+// GIFs and the quality of what is sent follow. The design puts them on one page; White Noise has Data Usage and Manage
+// Storage as two, and link previews under Privacy.
 import { useCallback, useState } from "react";
 import type { MediaAutoDownloadLevels, MediaAutoDownloadType, MediaQuality } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { useLoad } from "../../../backend/hooks";
 import { deviceStorage } from "../../../app/session";
-import { useLanguage, useT } from "../../../i18n";
+import { type MessageKey, type Translate, useLanguage, useT } from "../../../i18n";
 import { ListRow, RadioGroup, SectionHeading, Sheet, SwitchRow } from "../../../ui";
+import { setKeepMutedArchived, useKeepMutedArchived } from "../../chats/preferences";
+import { LinkPreviewSetting } from "../../conversation/previews/LinkPreviewSetting";
+import { usePhoneSystem } from "../../lock/phoneSystem";
 import { automaticKey, loadsAutomatically } from "../../media/giphy";
 import { qualities, sendQuality, setSendQuality } from "../../media/quality";
 import { byteLabel } from "../../media/rules";
 import type { ChatScope } from "../../chats/useChats";
 import { ChatStorage, chatTitle, LargestAttachments, ManageStorage, useStorageModel } from "./ManageStorage";
-import { downloadLevels, isDefaultLevels, mediaTypes } from "./rules";
+import {
+  computerPresets,
+  type DownloadPreset,
+  downloadLevels,
+  downloadPresets,
+  isDefaultLevels,
+  mediaTypes,
+  presetLevels,
+  presetOf,
+} from "./rules";
 import { Scoped } from "./Scoped";
 import { Footer, RetryRow, Subpage } from "./Subpage";
 import "./system.css";
 
-type View = null | "manage" | "largest" | { chat: string };
+type View = null | "downloads" | "manage" | "largest" | { chat: string };
 
 export function StoragePage() {
   return <Scoped>{(scope) => <Storage scope={scope} />}</Scoped>;
 }
 
 function Storage({ scope }: { scope: ChatScope }) {
+  const t = useT();
   const [view, setView] = useState<View>(null);
-  if (view === null) return <DataUsage scopeId={scope.scopeId} onManage={() => setView("manage")} />;
+  if (view === null) {
+    return <DataUsage scopeId={scope.scopeId} onManage={() => setView("manage")} onDownloads={() => setView("downloads")} />;
+  }
+  if (view === "downloads") {
+    return (
+      <Subpage title={t("systemSettings.download-media")} onBack={() => setView(null)} data-testid="subpage-downloads">
+        <AutoDownload scopeId={scope.scopeId} />
+      </Subpage>
+    );
+  }
   return <Manage scopeId={scope.scopeId} view={view} onView={setView} />;
 }
 
 /** Manage storage and its pages share one model, so going back does not read everything again. */
-function Manage({ scopeId, view, onView }: { scopeId: string; view: Exclude<View, null>; onView: (view: View) => void }) {
+function Manage({ scopeId, view, onView }: { scopeId: string; view: Exclude<View, null | "downloads">; onView: (view: View) => void }) {
   const t = useT();
   const { model, state } = useStorageModel(scopeId);
   if (view === "largest") {
@@ -63,7 +88,15 @@ function Manage({ scopeId, view, onView }: { scopeId: string; view: Exclude<View
   );
 }
 
-function DataUsage({ scopeId, onManage }: { scopeId: string; onManage: () => void }) {
+function DataUsage({
+  scopeId,
+  onManage,
+  onDownloads,
+}: {
+  scopeId: string;
+  onManage: () => void;
+  onDownloads: () => void;
+}) {
   const t = useT();
   const { locale } = useLanguage();
   const { commands } = useBackend();
@@ -75,15 +108,24 @@ function DataUsage({ scopeId, onManage }: { scopeId: string; onManage: () => voi
       : undefined;
   return (
     <div className="system-page" data-testid="storage">
-      <ListRow
-        icon="database"
-        label={t("systemSettings.manage-storage")}
-        value={total}
-        chevron
-        data-testid="manage-storage-row"
-        onClick={onManage}
-      />
-      <AutoDownload scopeId={scopeId} />
+      {/* m-storage (1.8.10): Chats, then Storage; Backups waits for P13. */}
+      <section aria-label={t("systemSettings.chats")} data-testid="storage-chats">
+        <SectionHeading>{t("systemSettings.chats")}</SectionHeading>
+        <LinkPreviewSetting />
+        <KeepMutedArchived />
+      </section>
+      <section aria-label={t("systemSettings.storage-heading")}>
+        <SectionHeading>{t("systemSettings.storage-heading")}</SectionHeading>
+        <ListRow
+          icon="database"
+          label={t("systemSettings.manage-storage")}
+          value={total}
+          chevron
+          data-testid="manage-storage-row"
+          onClick={onManage}
+        />
+        <DownloadMediaRow scopeId={scopeId} onOpen={onDownloads} />
+      </section>
       <RemoteGifs />
       <SentMedia />
     </div>
@@ -134,13 +176,12 @@ function SentMedia() {
 
 const typeIcon = { image: "picture", audio: "mic", video: "video", document: "file" } as const;
 
-function AutoDownload({ scopeId }: { scopeId: string }) {
-  const t = useT();
+/** The levels of every type, and changing them; the last answer is what is shown. */
+function useAutoDownload(scopeId: string) {
   const { commands } = useBackend();
   const { state, reload } = useLoad(useCallback(() => unwrap(commands.mediaAutoDownload(scopeId)), [commands, scopeId]));
   const [changed, setChanged] = useState<MediaAutoDownloadLevels | null>(null);
   const [failed, setFailed] = useState(false);
-  const [choosing, setChoosing] = useState<MediaAutoDownloadType | null>(null);
   const [saving, setSaving] = useState(false);
   const levels = changed ?? (state.status === "ready" ? state.data : null);
 
@@ -151,14 +192,87 @@ function AutoDownload({ scopeId }: { scopeId: string }) {
       setChanged(await work());
     } catch {
       setFailed(true);
+      // Some types may have changed before the refusal: what is shown is read again.
+      setChanged(null);
+      reload();
     } finally {
       setSaving(false);
     }
   }
 
+  /** Automatic is White Noise's reset; the others set each type in turn. */
+  const choose = (preset: DownloadPreset) =>
+    change(async () => {
+      if (preset === "automatic") return unwrap(commands.resetMediaAutoDownload(scopeId));
+      let answer: MediaAutoDownloadLevels | null = null;
+      for (const type of mediaTypes) {
+        answer = await unwrap(commands.setMediaAutoDownload(scopeId, type, presetLevels[preset][type]));
+      }
+      return answer ?? presetLevels[preset];
+    });
+
+  return { state, reload, levels, failed, saving, change, choose };
+}
+
+/** What the levels are called on the row and in the chooser. */
+const presetLabel = (levels: MediaAutoDownloadLevels | null, t: Translate) => {
+  if (levels === null) return undefined;
+  const preset = presetOf(levels);
+  return t(preset === null ? "systemSettings.download-custom" : presetKeys[preset]);
+};
+
+const presetKeys: Record<DownloadPreset, MessageKey> = {
+  automatic: "systemSettings.download-automatic",
+  wifi: "systemSettings.download-wifi",
+  always: "systemSettings.download-always",
+  never: "systemSettings.download-never",
+};
+
+/** m-storage's "Download media automatically", with the choice as its value. */
+function DownloadMediaRow({ scopeId, onOpen }: { scopeId: string; onOpen: () => void }) {
+  const t = useT();
+  const { levels } = useAutoDownload(scopeId);
+  return (
+    <ListRow
+      icon="download"
+      label={t("systemSettings.download-media")}
+      value={presetLabel(levels, t)}
+      chevron
+      data-testid="download-media-row"
+      onClick={onOpen}
+    />
+  );
+}
+
+/** s-m-download-media: the one chooser, and under it White Noise's levels for each type. */
+function AutoDownload({ scopeId }: { scopeId: string }) {
+  const t = useT();
+  const { commands } = useBackend();
+  const computer = usePhoneSystem() === null;
+  const { state, reload, levels, failed, saving, change, choose } = useAutoDownload(scopeId);
+  const [choosing, setChoosing] = useState<MediaAutoDownloadType | null>(null);
+  const preset = levels && presetOf(levels);
+  // A computer still shows On Wi-Fi while it is the choice, so that the choice is never hidden.
+  const offered = computer && preset !== "wifi" ? computerPresets : downloadPresets;
+
   return (
     <section aria-label={t("systemSettings.auto-download")} data-testid="auto-download">
-      <SectionHeading>{t("systemSettings.auto-download")}</SectionHeading>
+      {levels !== null && (
+        <RadioGroup<DownloadPreset>
+          label={t("systemSettings.download-media")}
+          value={preset}
+          options={offered.map((value) => ({
+            value,
+            label: t(presetKeys[value]),
+            subtitle: value === "automatic" ? t("systemSettings.download-automatic-hint") : undefined,
+            "data-testid": `download-preset-${value}`,
+          }))}
+          disabled={saving}
+          onChange={(value) => void choose(value)}
+          data-testid="download-presets"
+        />
+      )}
+      <SectionHeading>{t("systemSettings.download-by-type")}</SectionHeading>
       {state.status === "failed" && levels === null ? (
         <RetryRow message={t("systemSettings.could-not-load")} label={t("systemSettings.retry")} onRetry={reload} />
       ) : (
@@ -206,6 +320,21 @@ function AutoDownload({ scopeId }: { scopeId: string }) {
         </Sheet>
       )}
     </section>
+  );
+}
+
+/** For the device; the chat list applies it (`useArchiveMutedChats`). */
+function KeepMutedArchived() {
+  const t = useT();
+  const on = useKeepMutedArchived();
+  return (
+    <SwitchRow
+      icon="archive"
+      label={t("systemSettings.keep-muted-archived")}
+      checked={on}
+      onChange={setKeepMutedArchived}
+      data-testid="keep-muted-archived"
+    />
   );
 }
 

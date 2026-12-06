@@ -102,11 +102,12 @@ test("a card opens from the keyboard after the same question as a link", async (
   expect(await page.evaluate(() => window.pressed)).toEqual(["external https://news.example.com/2026/03/the-quiet-web"]);
 });
 
-test("the switch is on the privacy page, off at first, on every device", async ({ page }, testInfo) => {
+test("the switch is under Chats in Chats and storage (m-storage), off at first, on every device", async ({ page }, testInfo) => {
   await page.goto("/tests/browser/settings/index.html?accounts=1");
   await page.getByTestId(isDesktop(testInfo) ? "rail-profile" : "open-settings").click();
-  await page.getByTestId("settings-privacy").click();
-  const toggle = page.getByTestId("link-previews");
+  await page.getByTestId("settings-more").click();
+  await page.getByTestId("settings-storage").click();
+  const toggle = page.getByTestId("storage-chats").getByTestId("link-previews");
   await expect(toggle).toBeEnabled();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Show Link Previews")).toBeVisible();

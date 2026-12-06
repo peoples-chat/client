@@ -1681,6 +1681,8 @@ export const it: Translation = {
   "systemSettings.example-generic": "Nuovo messaggio cifrato",
   "systemSettings.mentions-in-muted": "Menzioni nelle chat silenziate",
   "systemSettings.mentions-in-muted-hint": "Avvisami quando qualcuno mi menziona in una chat silenziata.",
+  "systemSettings.download-always": "Sempre",
+  "systemSettings.download-never": "Mai",
   "systemSettings.auto-download": "Download automatico",
   "systemSettings.auto-download-footer": "Tocca i contenuti multimediali che non vengono scaricati automaticamente per scaricarli.",
   "systemSettings.type-image": "Foto",
