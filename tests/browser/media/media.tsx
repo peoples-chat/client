@@ -101,6 +101,7 @@ function Pane({ scopeId }: { scopeId: string }) {
     groupIdHex,
     showMessage: (id) => timeline.current?.showMessage(id),
     deleteFlow: acting.deleteFlow,
+    forward: acting.forwardMessage,
   });
   const actions = useMessageActions(acting.bubble);
   const message = (row: TimelineRow) => (

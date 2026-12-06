@@ -61,6 +61,7 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
   /** MDK's row: what a screen still shows may be older, or not true. */
   const messageOf = (id: string) => window()?.messages.find(({ timeline }) => timeline.messageIdHex === id);
   const rowOf = (id: string) => messageOf(id)?.timeline;
+  const lookedUp = (id: string, found: TimelineMessageRecord | undefined) => (found?.messageIdHex === id ? found : undefined);
   const isGone = (row: TimelineMessageRecord) => state.hidden.has(row.messageIdHex) || state.deleting.has(row.messageIdHex);
 
   const capability = (row: TimelineMessageRecord) => deleteCapability(row, viewer(), isGone(row));
@@ -197,9 +198,9 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
     capability,
     reactionsOf,
 
-    /** Here only: nothing is published. */
-    deleteForMe(id: string): boolean {
-      const row = rowOf(id);
+    /** Here only: nothing is published. `found`: the row, looked up, of a message that is not loaded. */
+    deleteForMe(id: string, found?: TimelineMessageRecord): boolean {
+      const row = rowOf(id) ?? lookedUp(id, found);
       if (!row || !capability(row).forMe) return false;
       const hidden = hideMessage(ownAccountIdHex, groupIdHex, id);
       if (!hidden.has(id)) {
@@ -210,8 +211,8 @@ export function createActionModel({ backend, scopeId, groupIdHex, ownAccountIdHe
       return true;
     },
 
-    async deleteForEveryone(id: string): Promise<boolean> {
-      const row = rowOf(id);
+    async deleteForEveryone(id: string, found?: TimelineMessageRecord): Promise<boolean> {
+      const row = rowOf(id) ?? lookedUp(id, found);
       if (!row || !capability(row).forEveryone) return false;
       setDeleting(id, true);
       try {

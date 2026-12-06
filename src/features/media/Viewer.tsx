@@ -2,10 +2,12 @@
 // Translated from White Noise, in whitenoise-ios/whitenoise-ios/Conversation/: TranscriptMediaSheet.swift,
 // TranscriptHistoryGalleryView.swift, MediaViewerPresentation.swift and MessageBubble.swift (MessageMediaFullscreenGalleryView,
 // MessageMediaFullscreenImagePage, MessageMediaFullscreenVideoPage) and MessageMediaFullscreenGalleryChrome.swift. Drawn as
-// m-media-viewer and s-m-media-viewer-save (5.2.31): the bar and the More menu are the design's (#989).
+// m-media-viewer and s-m-media-viewer-save (5.2.31): the bar and the More menu are the design's (#989). Forward is
+// whitenoise-android's MediaViewer.kt and MediaViewerMessageActions.kt (the whole message; the viewer closes).
 // One picture or film on the whole screen, and the others of the chat beside it.
 import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keptAttachment, tapDemand } from "../../backend/attachments";
+import type { TimelineMessageRecord } from "../../backend/backend";
 import type { ConversationState } from "../../backend/conversation";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
@@ -13,6 +15,7 @@ import { useLanguage, useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { Button, classes, ConfirmDialog, Dialog, Icon, IconButton, LoadingState, Menu, Spinner } from "../../ui";
+import { canForward } from "../conversation/forward/rules";
 import { messageBody } from "../conversation/messages/sanitize";
 import { nameOf } from "../conversation/messages/rules";
 import { dayLabel } from "../conversation/timeline/days";
@@ -21,6 +24,7 @@ import { useShareCapability } from "../share/useShareCapability";
 import { saveMedia } from "./DocumentRow";
 import { createHistory, joined, windowItems } from "./gallery";
 import { Placeholder } from "./MediaAttachments";
+import { useMessageOf } from "./messageLookup";
 import { RetryIcon } from "./RetryIcon";
 import { imageByteLimit, type MediaItem, pageDemand } from "./rules";
 import { useAppShown, useAttachment } from "./useAttachment";
@@ -42,10 +46,15 @@ export interface ViewerProps {
    */
   gallery?: readonly MediaItem[];
   /**
-   * The conversation's delete flow for a message, when it may be deleted and is among the loaded messages: it opens the
-   * delete sheet. Without it, or with `null`, the viewer has no Delete.
+   * The delete flow for the message, loaded or looked up by its id, when it may be deleted: it opens the delete sheet once
+   * the viewer is closed. Without it, or with `null`, the viewer has no Delete.
    */
-  deleteFlow?: (messageIdHex: string) => (() => void) | null;
+  deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
+  /**
+   * Opens the forward sheet for the whole message, once the viewer is closed (MediaViewer.kt: Forward dismisses the viewer).
+   * Without it the viewer has no Forward; nor for a message that cannot be forwarded.
+   */
+  forward?: (row: TimelineMessageRecord) => void;
 }
 
 const panStep = 60;
@@ -60,6 +69,7 @@ export function Viewer({
   onClose,
   gallery,
   deleteFlow,
+  forward,
 }: ViewerProps) {
   const t = useT();
   const { locale } = useLanguage();
@@ -158,8 +168,14 @@ export function Viewer({
     }
   };
 
-  // Delete: the conversation's own delete sheet, over the chat once the viewer is closed.
-  const startDelete = item ? (deleteFlow?.(item.messageIdHex) ?? null) : null;
+  // The message of what is shown, looked up by its id when it is not among the loaded ones.
+  const loadedRow = messages?.find(({ timeline }) => timeline.messageIdHex === item?.messageIdHex)?.timeline;
+  const message = useMessageOf(scopeId, groupIdHex, item, loadedRow, revision);
+  const row = message !== null && message.messageIdHex === item?.messageIdHex ? message : null;
+  // Delete: the delete sheet, over the chat or the library once the viewer is closed.
+  const startDelete = row ? (deleteFlow?.(row) ?? null) : null;
+  // Forward: the whole message, as White Noise forwards it, never one picture of an album.
+  const canForwardRow = forward !== undefined && row !== null && canForward(row);
 
   // What the More menu once offered happens by itself: newer ones are read when there are, older ones when the oldest is shown.
   useEffect(() => {
@@ -195,8 +211,7 @@ export function Viewer({
     showMessage(item.messageIdHex);
   };
 
-  const row = messages?.find(({ timeline }) => timeline.messageIdHex === item?.messageIdHex)?.timeline;
-  const caption = row ? messageBody(row.plaintext) : "";
+  const caption = loadedRow ? messageBody(loadedRow.plaintext) : "";
   const time =
     item && new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(item.at * 1000);
   const title = item ? nameOf(item.sender, conversation?.identities ?? new Map(), t) : "";
@@ -310,6 +325,18 @@ export function Viewer({
                   {t("media.next")}
                 </button>
               </span>
+            )}
+            {canForwardRow && (
+              <IconButton
+                icon="forward"
+                label={t("forward.forward")}
+                popup="dialog"
+                data-testid="viewer-forward"
+                onClick={() => {
+                  onClose();
+                  forward(row);
+                }}
+              />
             )}
             <IconButton
               icon="download"

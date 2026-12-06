@@ -47,7 +47,8 @@ export type ActionSheet =
   | { type: "history"; messageIdHex: string; editCount: number }
   | { type: "reactions"; messageIdHex: string; emoji: string | null }
   | { type: "info"; row: TimelineRow }
-  | { type: "delete"; messageIdHex: string }
+  /** `row`: the message as the media viewer looked it up, for one that is not among the loaded messages. */
+  | { type: "delete"; messageIdHex: string; row?: TimelineMessageRecord }
   | { type: "deleteSelected" }
   | { type: "forward"; rows: TimelineMessageRecord[] }
   | { type: "emoji"; messageIdHex: string };
@@ -92,10 +93,12 @@ export interface Acting {
   /** For the composer: the arrow up in an empty one. */
   editLast: () => void;
   /**
-   * For the media viewer's Delete: what the menu's Delete does for a loaded message, or `null` where the menu has no Delete
-   * for it, or none can be opened now.
+   * For the media viewer's Delete: what the menu's Delete does for a message, loaded or looked up by its id, or `null` where
+   * the menu would have no Delete for it, or none can be opened now.
    */
-  deleteFlow: (messageIdHex: string) => (() => void) | null;
+  deleteFlow: (row: TimelineMessageRecord) => (() => void) | null;
+  /** For the media viewer's Forward: the forward sheet for the whole message. */
+  forwardMessage: (row: TimelineMessageRecord) => void;
 }
 
 export function useActing(options: ActingOptions): Acting {
@@ -289,16 +292,22 @@ export function useActing(options: ActingOptions): Acting {
       const last = [...shown].reverse().find(({ timeline }) => isBubble(timeline, t) && canEdit(timeline, viewer));
       if (last) editing.begin(last.timeline);
     },
-    deleteFlow: (messageIdHex) => {
-      const row = shown.find(({ timeline }) => timeline.messageIdHex === messageIdHex);
-      if (!row || chosen !== null) return null;
+    deleteFlow: (found) => {
+      if (chosen !== null) return null;
+      const { messageIdHex } = found;
+      // The loaded row is newer than one that was looked up.
+      const row = shown.find(({ timeline }) => timeline.messageIdHex === messageIdHex)?.timeline ?? found;
       // Where the menu offers Delete (availableActions).
-      const { forMe, forEveryone } = model.capability(row.timeline);
+      const { forMe, forEveryone } = model.capability(row);
       if (!forMe && !forEveryone) return null;
       return () => {
         setMenu(null);
-        showSheet({ type: isUnsent(row.timeline) ? "failed" : "delete", messageIdHex });
+        showSheet(isUnsent(row) ? { type: "failed", messageIdHex } : { type: "delete", messageIdHex, row });
       };
+    },
+    forwardMessage: (row) => {
+      setMenu(null);
+      showSheet({ type: "forward", rows: [row] });
     },
   };
 }

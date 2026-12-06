@@ -136,14 +136,16 @@ export interface Eligibility {
   toGroup: boolean;
   /** Privately to the team: only when there is one. */
   toTeam: boolean;
-  canBlock: boolean;
   author: string | null;
 }
 
-/** Which report and block actions a message's menu offers. Blocking needs no team; only "Block and Report" does. */
+/**
+ * Which reports a message's menu offers. Block is not among them: the person's details have it (5.2.s), although White
+ * Noise's menu offers it too.
+ */
 export function eligibility(
   row: Pick<TimelineMessageRecord, "direction" | "sender" | "deleted" | "messageIdHex">,
-  is: { own: string | null; group: boolean; bubble: boolean; teamAvailable: boolean; canBlock: (author: string) => boolean },
+  is: { own: string | null; group: boolean; bubble: boolean; teamAvailable: boolean },
 ): Eligibility {
   const author = is.bubble ? otherAuthor(row, is.own) : null;
   // A message that is still being sent has no id the group knows.
@@ -151,7 +153,6 @@ export function eligibility(
   return {
     toGroup: author !== null && sent && is.group,
     toTeam: author !== null && is.teamAvailable,
-    canBlock: author !== null && is.canBlock(author),
     author,
   };
 }

@@ -120,6 +120,8 @@ export interface MediaItem {
   sender: string;
   /** Seconds. */
   at: number;
+  /** The message's own time, in seconds, as MDK sorts and finds it. */
+  timelineAt: number;
   reference: MediaAttachmentReference;
   /** Null until the message is delivered. */
   target: AttachmentLocalTarget | null;
@@ -153,6 +155,7 @@ export function slotOf(owner: Owner, outcome: MediaAttachmentOutcome): MediaSlot
       messageIdHex,
       sender,
       at: timestampOf(owner),
+      timelineAt: owner.timelineAt,
       reference,
       target: messageIdHex && sourceMessageIdHex ? { messageIdHex, sourceMessageIdHex, attachmentIndex } : null,
       name: singleLine(reference.fileName, 255),

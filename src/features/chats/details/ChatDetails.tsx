@@ -100,7 +100,13 @@ function ChatDetails({ scope, chat, peer }: { scope: ChatScope; chat: PresentedC
     return (
       <>
         <DetailsHeader title={t("chatDetails.media")} onBack={() => setLibrary(false)} />
-        <SharedMediaLibrary scopeId={scope.scopeId} groupIdHex={groupIdHex} onGoToMessage={goToMessage} />
+        <SharedMediaLibrary
+          scopeId={scope.scopeId}
+          accountIdHex={scope.accountIdHex}
+          groupIdHex={groupIdHex}
+          group={false}
+          onGoToMessage={goToMessage}
+        />
       </>
     );
   }

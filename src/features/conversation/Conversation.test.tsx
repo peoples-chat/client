@@ -14,6 +14,7 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import type { ConversationState } from "../../backend/conversation";
+import { fakeReference } from "../media/fixtures";
 import { withoutBlockedAuthors } from "../safety/blockedAuthors";
 import { toasts } from "../../ui";
 import { supportsMedia } from "./attach/options";
@@ -446,6 +447,41 @@ describe("in the composer's place", () => {
     await waitFor(() => expect(backend.calls("openBlockedUsers").length).toBeGreaterThan(0));
     expect(screen.queryByTestId("blocked-conversation")).toBeNull();
     expect(screen.getByTestId("composer-text")).toBeTruthy();
+  });
+});
+
+describe("a message's menu and the media viewer (1.5.3, 1.5.5)", () => {
+  it("offers Report on another's message in a group, and no Block: that is in the person's details (5.2.s)", async () => {
+    await show();
+    await open(club);
+    const text = await said("The next one is on Friday");
+    const row = text.closest("[data-testid=timeline-row]") as HTMLElement;
+    fireEvent.contextMenu(within(row).getByTestId("bubble"));
+    const menu = await screen.findByTestId("action-menu");
+    expect(within(menu).getByTestId("action-report")).toBeTruthy();
+    expect(within(menu).queryByTestId("action-block")).toBeNull();
+  });
+
+  it("the viewer's Forward closes it and opens the forward sheet for the message", async () => {
+    await show();
+    act(() => {
+      backend.receiveEvent(club, {
+        timeline: {
+          sender: ana,
+          plaintext: "Sunset",
+          media: [{ type: "accepted", attachmentIndex: 0, reference: fakeReference("sunset.jpg", "image/jpeg") }],
+        },
+      });
+    });
+    await unwrap(backend.commands.setMediaConnectivity(true));
+    await open(club);
+    const tile = await screen.findByTestId("media-tile");
+    await waitFor(() => expect(tile.getAttribute("data-state")).toBe("ready"));
+    fireEvent.click(tile);
+    const viewer = await screen.findByTestId("viewer");
+    fireEvent.click(await within(viewer).findByTestId("viewer-forward"));
+    expect(screen.queryByTestId("viewer")).toBeNull();
+    expect(await screen.findByTestId("forward-sheet")).toBeTruthy();
   });
 });
 

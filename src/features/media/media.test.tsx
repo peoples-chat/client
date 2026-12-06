@@ -3,6 +3,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TimelineMessageRecord } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
@@ -19,7 +20,9 @@ import { Timeline } from "../conversation/timeline/Timeline";
 import { useConversationWindow } from "../conversation/timeline/useConversationWindow";
 import { ana, fakeReference, self, withMedia } from "./fixtures";
 import { automaticKey, requestedGifs } from "./giphy";
+import { slotsOf } from "./rules";
 import { useMedia } from "./useMedia";
+import { Viewer } from "./Viewer";
 
 const groupIdHex = seedChats(self).find(({ row }) => row.title === "Book club")?.row.groupIdHex ?? "";
 const actions = { openProfile: vi.fn(), openChat: vi.fn(), openExternal: vi.fn() };
@@ -45,12 +48,13 @@ interface ShowOptions {
   blocked?: Set<string>;
   remoteGif?: FakeBackend["remoteGif"];
   phone?: boolean;
-  deleteFlow?: (messageIdHex: string) => (() => void) | null;
+  deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
+  forward?: (row: TimelineMessageRecord) => void;
 }
 
 async function show(
   events: FakeEvent[],
-  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow }: ShowOptions = {},
+  { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
 ): Promise<Shown> {
   const backend = createFakeBackend({}, { phone: phone ? fakePhone() : null });
   if (remoteGif) backend.remoteGif = remoteGif;
@@ -60,7 +64,7 @@ async function show(
   const showMessage = vi.fn();
   function Screen() {
     const open = useConversationWindow({ scopeId, groupIdHex });
-    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow });
+    const media = useMedia({ open, scopeId, accountIdHex: self, groupIdHex, blocked, showMessage, deleteFlow, forward });
     return (
       <>
         <Timeline
@@ -252,12 +256,22 @@ describe("the viewer", () => {
       const { viewer, ids } = await opened(undefined, { deleteFlow });
       await waitFor(() => expect(bar(viewer)).toEqual(["Save", "Delete"]));
       expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
-      expect(deleteFlow).toHaveBeenCalledWith(ids[0]);
+      expect(deleteFlow).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: ids[0] }));
 
       // The conversation's delete flow, with the viewer closed.
       fireEvent.click(within(viewer).getByTestId("viewer-delete"));
       expect(screen.queryByTestId("viewer")).toBeNull();
       expect(opener).toHaveBeenCalledTimes(1);
+    });
+
+    it("forwards the whole message from Forward, first in the bar, and closes (5.2.31, MediaViewer.kt)", async () => {
+      const forward = vi.fn();
+      const { viewer, ids } = await opened(undefined, { forward, deleteFlow: () => () => {} });
+      await waitFor(() => expect(bar(viewer)).toEqual(["Forward", "Save", "Delete"]));
+      fireEvent.click(within(viewer).getByTestId("viewer-forward"));
+      expect(screen.queryByTestId("viewer")).toBeNull();
+      expect(forward).toHaveBeenCalledTimes(1);
+      expect(forward).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: ids[0] }));
     });
 
     it("has no Delete where the conversation offers none", async () => {
@@ -355,6 +369,60 @@ describe("the viewer", () => {
     fireEvent.keyDown(viewer.querySelector(".viewer") as Element, { key: "ArrowLeft" });
     await waitFor(() => expect(within(viewer).queryByTestId("viewer-video") ?? within(viewer).queryByTestId("viewer-play")).toBeTruthy());
     expect(backend.calls("requestExplicitAttachment")).toHaveLength(before);
+  });
+
+  describe("for a message that is not among the loaded ones (the library's, or one paged to)", () => {
+    async function outside(remove = false) {
+      const backend = createFakeBackend();
+      const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
+      await backend.commands.setMediaConnectivity(true);
+      // One's own, so that it can be deleted for everyone.
+      const id = backend.receiveEvent(groupIdHex, withMedia(remove ? self : ana, "Sunset", photo()));
+      const rows = (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: 200 }))).messages;
+      const row = rows.find(({ messageIdHex }) => messageIdHex === id);
+      const slot = row && slotsOf(row)[0];
+      if (slot?.type !== "item") throw new Error("the message has a picture");
+      if (remove) await unwrap(backend.commands.deleteMessage(scopeId, groupIdHex, id));
+      const opener = vi.fn();
+      const deleteFlow = vi.fn(() => opener);
+      const forward = vi.fn();
+      render(
+        <BackendProvider backend={backend}>
+          <Viewer
+            scopeId={scopeId}
+            groupIdHex={groupIdHex}
+            opening={slot.item}
+            // Nothing is loaded.
+            window={null}
+            isHidden={() => false}
+            gallery={[slot.item]}
+            showMessage={() => {}}
+            onClose={() => {}}
+            deleteFlow={deleteFlow}
+            forward={forward}
+          />
+        </BackendProvider>,
+      );
+      const viewer = await screen.findByTestId("viewer");
+      return { backend, id, viewer, deleteFlow, forward, opener };
+    }
+
+    it("looks it up by its id, so Forward and Delete are there", async () => {
+      const { backend, id, viewer, deleteFlow, forward } = await outside();
+      await waitFor(() => expect(within(viewer).getByTestId("viewer-delete")).toBeTruthy());
+      expect(deleteFlow).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id, plaintext: "Sunset" }));
+      const [, query] = backend.calls("timelineMessages").at(-1) ?? [];
+      expect(query).toMatchObject({ groupIdHex });
+      fireEvent.click(within(viewer).getByTestId("viewer-forward"));
+      expect(forward).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id }));
+    });
+
+    it("has no Forward when the message was deleted, and its delete flow is told so", async () => {
+      const { viewer, id, deleteFlow } = await outside(true);
+      // The conversation's and the library's flows offer no Delete for it (deleteCapability).
+      await waitFor(() => expect(deleteFlow).toHaveBeenCalledWith(expect.objectContaining({ messageIdHex: id, deleted: true })));
+      expect(within(viewer).queryByTestId("viewer-forward")).toBeNull();
+    });
   });
 });
 

@@ -25,7 +25,9 @@ export interface MediaOptions {
   /** As `timeline.showMessage`. */
   showMessage: (messageIdHex: string) => void;
   /** As `acting.deleteFlow`: the viewer's Delete. Without it the viewer has none. */
-  deleteFlow?: (messageIdHex: string) => (() => void) | null;
+  deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
+  /** As `acting.forwardMessage`: the viewer's Forward. Without it the viewer has none. */
+  forward?: (row: TimelineMessageRecord) => void;
 }
 
 export interface Media {
@@ -40,7 +42,7 @@ export interface Media {
 const nobody: ReadonlySet<string> = new Set();
 
 export function useMedia(options: MediaOptions): Media {
-  const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage, deleteFlow } = options;
+  const { open, scopeId, accountIdHex, groupIdHex, blocked = nobody, showMessage, deleteFlow, forward } = options;
   const [opening, setOpening] = useState<MediaItem | null>(null);
   const intent = useRef(0);
   // Another conversation starts with nothing open, and nothing about to be.
@@ -76,6 +78,7 @@ export function useMedia(options: MediaOptions): Media {
         isHidden={isHidden}
         showMessage={showMessage}
         deleteFlow={deleteFlow}
+        forward={forward}
         onClose={() => setOpening(null)}
       />
     ),

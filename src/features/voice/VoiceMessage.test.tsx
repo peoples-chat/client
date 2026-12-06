@@ -20,6 +20,7 @@ function item(target: MediaItem["target"]): MediaItem {
     messageIdHex: "11".repeat(32),
     sender: ana,
     at: 0,
+    timelineAt: 0,
     reference: fakeReference("voice-1.m4a", "audio/mp4"),
     target,
     name: "voice-1.m4a",

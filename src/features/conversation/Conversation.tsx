@@ -191,6 +191,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     showMessage,
     // An invitation is read, and nothing is done in it.
     deleteFlow: invitation.pending ? undefined : acting.deleteFlow,
+    forward: invitation.pending ? undefined : acting.forwardMessage,
   });
   const preview = usePreviewPart(scopeId, safety.blocked);
   // An invitation is read, and nothing is done in it.

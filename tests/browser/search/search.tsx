@@ -117,7 +117,9 @@ function Conversation({ scopeId, id }: { scopeId: string; id: string }) {
         <DetailsHeader title={t("search.shared-media")} onBack={() => setLibrary(false)} />
         <SharedMediaLibrary
           scopeId={scopeId}
+          accountIdHex={self}
           groupIdHex={id}
+          group
           onGoToMessage={(messageId) => {
             setLibrary(false);
             requestAnimationFrame(() => timeline.current?.showMessage(messageId));
