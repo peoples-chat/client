@@ -68,6 +68,17 @@
           }
         }
       }
+    },
+    "NSPhotoLibraryUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "peoples.chat shows your newest photos and videos when you add an attachment, so you can send one with a tap. Nothing leaves your phone until you send it."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

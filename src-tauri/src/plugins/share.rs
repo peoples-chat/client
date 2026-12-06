@@ -18,7 +18,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_share::{Incoming, Outbound, OutboundFile, Picked, ShareExt};
+use tauri_plugin_share::{
+    Incoming, LibraryAccess, Outbound, OutboundFile, Picked, RecentAsset, ShareExt,
+};
 use tauri_specta::Event;
 
 use crate::{events::ShareReceived, ipc::redact};
@@ -173,6 +175,97 @@ impl PickedFiles {
             let _ = fs::remove_dir(folder);
         }
         true
+    }
+}
+
+/// How many of the newest photos and videos the attach sheet's strip shows (#1062).
+pub const RECENT_LIMIT: u32 = 20;
+
+/// The most a thumbnail may be, as text: a 192-pixel JPEG is a few kilobytes.
+const THUMBNAIL_MAX_CHARS: usize = 256 * 1024;
+
+const THUMBNAIL_PREFIX: &str = "data:image/jpeg;base64,";
+
+/// How much of the photo library the user let the app read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoAccess {
+    Full,
+    /// Only what the user chose: the strip shows only that.
+    Limited,
+    Denied,
+}
+
+impl From<LibraryAccess> for PhotoAccess {
+    fn from(access: LibraryAccess) -> Self {
+        match access {
+            LibraryAccess::Full => Self::Full,
+            LibraryAccess::Limited => Self::Limited,
+            LibraryAccess::Denied => Self::Denied,
+        }
+    }
+}
+
+/// One photo or video of the strip. The page names it by its token, never by the library's id.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentMediaItem {
+    pub token: String,
+    pub video: bool,
+    #[specta(type = Option<u32>)]
+    pub duration_ms: Option<u64>,
+    /// `data:image/jpeg;base64,…`, a small square.
+    pub thumbnail: String,
+}
+redact!(RecentMediaItem);
+
+/// The library ids behind the tokens of the newest listing. Only these can be taken (`pickRecentMedia`); a listing replaces
+/// the one before it.
+#[derive(Default)]
+pub struct RecentOffers {
+    offered: Mutex<HashMap<String, String>>,
+    issued: AtomicU64,
+}
+
+impl RecentOffers {
+    fn offered(&self) -> MutexGuard<'_, HashMap<String, String>> {
+        self.offered.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives each a token, newest first, at most `RECENT_LIMIT`. One without a JPEG thumbnail of a sane size is left out.
+    pub(crate) fn offer(&self, assets: Vec<RecentAsset>) -> Vec<RecentMediaItem> {
+        let mut offered = self.offered();
+        offered.clear();
+        assets
+            .into_iter()
+            .filter(|asset| {
+                !asset.id.is_empty()
+                    && asset.thumbnail.starts_with(THUMBNAIL_PREFIX)
+                    && asset.thumbnail.len() <= THUMBNAIL_MAX_CHARS
+            })
+            .take(RECENT_LIMIT as usize)
+            .map(|asset| {
+                let number = self.issued.fetch_add(1, Ordering::Relaxed) + 1;
+                let token = format!("recent-{number}");
+                offered.insert(token.clone(), asset.id);
+                RecentMediaItem {
+                    token,
+                    video: asset.video,
+                    duration_ms: asset.duration_ms,
+                    thumbnail: asset.thumbnail,
+                }
+            })
+            .collect()
+    }
+
+    /// Forgets the listing: access was taken away.
+    pub(crate) fn clear(&self) {
+        self.offered().clear();
+    }
+
+    /// The library's id behind a token of the newest listing.
+    pub(crate) fn id(&self, token: &str) -> Option<String> {
+        self.offered().get(token).cloned()
     }
 }
 
@@ -416,6 +509,77 @@ mod tests {
         let second = picked.path(&waiting.files[0].handle).expect("kept");
         assert!(picked.release(&waiting.files[0].handle));
         assert!(!second.exists());
+    }
+
+    fn asset(id: &str, thumbnail: &str) -> RecentAsset {
+        RecentAsset {
+            id: id.into(),
+            video: false,
+            duration_ms: None,
+            thumbnail: thumbnail.into(),
+        }
+    }
+
+    const JPEG: &str = "data:image/jpeg;base64,/9j/";
+
+    #[test]
+    fn the_strip_offers_the_newest_twenty_by_tokens_the_page_cannot_read_an_id_from() {
+        let offers = RecentOffers::default();
+        let assets: Vec<RecentAsset> = (0..25)
+            .map(|n| asset(&format!("ASSET-{n}/L0/001"), JPEG))
+            .collect();
+        let items = offers.offer(assets);
+        assert_eq!(items.len(), RECENT_LIMIT as usize);
+        assert_eq!(RECENT_LIMIT, 20);
+        for (n, item) in items.iter().enumerate() {
+            assert!(!item.token.contains("ASSET"), "no library id in a token");
+            assert_eq!(
+                offers.id(&item.token),
+                Some(format!("ASSET-{n}/L0/001")),
+                "in the order the library gave, newest first"
+            );
+        }
+        assert_eq!(offers.id("ASSET-0/L0/001"), None, "an id is no token");
+    }
+
+    #[test]
+    fn a_new_listing_replaces_the_tokens_of_the_one_before() {
+        let offers = RecentOffers::default();
+        let first = offers.offer(vec![asset("a", JPEG)]);
+        let second = offers.offer(vec![asset("a", JPEG)]);
+        assert_ne!(first[0].token, second[0].token);
+        assert_eq!(offers.id(&first[0].token), None);
+        assert_eq!(offers.id(&second[0].token), Some("a".into()));
+        offers.clear();
+        assert_eq!(offers.id(&second[0].token), None, "access taken away");
+    }
+
+    #[test]
+    fn only_a_jpeg_thumbnail_of_a_sane_size_is_shown() {
+        let offers = RecentOffers::default();
+        let huge = format!("{JPEG}{}", "A".repeat(THUMBNAIL_MAX_CHARS));
+        let items = offers.offer(vec![
+            asset("png", "data:image/png;base64,AAAA"),
+            asset("remote", "https://example.com/a.jpg"),
+            asset("huge", &huge),
+            asset("", JPEG),
+            asset("fine", JPEG),
+        ]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(offers.id(&items[0].token), Some("fine".into()));
+    }
+
+    #[test]
+    fn the_access_is_told_as_the_system_gave_it() {
+        assert_eq!(PhotoAccess::from(LibraryAccess::Full), PhotoAccess::Full);
+        assert_eq!(
+            PhotoAccess::from(LibraryAccess::Limited),
+            PhotoAccess::Limited
+        );
+        assert_eq!(
+            PhotoAccess::from(LibraryAccess::Denied),
+            PhotoAccess::Denied
+        );
     }
 
     #[test]

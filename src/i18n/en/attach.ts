@@ -33,6 +33,11 @@ export const attach = {
   "option-poll": "Poll",
   "option-stickers": "Stickers",
   "pasted-image": "Pasted image",
+  /** The strip of the newest photos and videos in the phone's drawer (m-attach, #1062), and each of its squares. */
+  recent: "Recent photos",
+  "recent-photo": "Recent photo",
+  "recent-video": "Recent video",
+  "recent-video-length": "Recent video, {duration}",
   remove: "Remove {name}",
   "retry-upload": "Retry upload",
   /** The composer's camera button (m-chat). */

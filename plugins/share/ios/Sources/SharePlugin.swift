@@ -3,6 +3,8 @@
 // dismissed) and Components/WNPhotoSourcePicker.swift (WNPhotoLibraryCropFlow: the photo library's own picker, which needs
 // no access to the library)
 
+import ImageIO
+import Photos
 import PhotosUI
 import Tauri
 import UIKit
@@ -22,6 +24,14 @@ struct ShareArgs: Decodable {
 
 struct PickArgs: Decodable {
   let limit: Int
+}
+
+struct RecentArgs: Decodable {
+  let limit: Int
+}
+
+struct TakeRecentArgs: Decodable {
+  let id: String
 }
 
 class SharePlugin: Plugin, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
@@ -99,6 +109,157 @@ class SharePlugin: Plugin, PHPickerViewControllerDelegate, UIAdaptivePresentatio
     guard let invoke = picking else { return }
     picking = nil
     invoke.resolve(["files": [JsonObject](), "failed": 0] as JsonObject)
+  }
+
+  // The attach sheet's strip of recent photos (#1062): the design's m-attach, which White Noise has not. Unlike the picker it
+  // reads the library, so the system asks the user once, the first time the strip is shown. With limited access PhotoKit
+  // gives only what the user chose.
+
+  /// The newest `limit` photos and videos the app may see, newest first, each with a small square JPEG.
+  @objc func recentMedia(_ invoke: Invoke) throws {
+    let limit = try invoke.parseArgs(RecentArgs.self).limit
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    if status == .notDetermined {
+      PHPhotoLibrary.requestAuthorization(for: .readWrite) { answered in
+        Self.listRecent(answered, limit: limit, invoke: invoke)
+      }
+    } else {
+      Self.listRecent(status, limit: limit, invoke: invoke)
+    }
+  }
+
+  static func access(_ status: PHAuthorizationStatus) -> String {
+    switch status {
+    case .authorized: return "full"
+    case .limited: return "limited"
+    default: return "denied"
+    }
+  }
+
+  /// The side of a thumbnail in pixels: the strip's 84 points at up to twice that, and a little more.
+  static let thumbnailSide: CGFloat = 192
+
+  static func listRecent(_ status: PHAuthorizationStatus, limit: Int, invoke: Invoke) {
+    let access = access(status)
+    guard access != "denied", limit > 0 else {
+      DispatchQueue.main.async { invoke.resolve(["access": access, "items": [JsonObject]()] as JsonObject) }
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let options = PHFetchOptions()
+      options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+      options.predicate = NSPredicate(
+        format: "mediaType == %d || mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+      options.fetchLimit = limit
+      let assets = PHAsset.fetchAssets(with: options)
+      let request = PHImageRequestOptions()
+      request.isSynchronous = true
+      request.deliveryMode = .highQualityFormat
+      request.resizeMode = .exact
+      // A thumbnail of a picture that is only in iCloud is fetched; it is small.
+      request.isNetworkAccessAllowed = true
+      let side = CGSize(width: thumbnailSide, height: thumbnailSide)
+      var items: [JsonObject] = []
+      assets.enumerateObjects { asset, _, _ in
+        var thumbnail: String?
+        PHImageManager.default().requestImage(
+          for: asset, targetSize: side, contentMode: .aspectFill, options: request
+        ) { image, _ in
+          if let data = image?.jpegData(compressionQuality: 0.7) {
+            thumbnail = "data:image/jpeg;base64," + data.base64EncodedString()
+          }
+        }
+        guard let thumbnail else { return }
+        var item: JsonObject = ["id": asset.localIdentifier, "video": asset.mediaType == .video, "thumbnail": thumbnail]
+        if asset.mediaType == .video { item["durationMs"] = Int((asset.duration * 1000).rounded()) }
+        items.append(item)
+      }
+      DispatchQueue.main.async { invoke.resolve(["access": access, "items": items] as JsonObject) }
+    }
+  }
+
+  /// Copies one photo or video of the library into the picker's folder, as the picker copies what was picked: a picture the
+  /// app cannot send (HEIC) becomes JPEG, as the picker's `compatible` mode makes it.
+  @objc func takeRecent(_ invoke: Invoke) throws {
+    let id = try invoke.parseArgs(TakeRecentArgs.self).id
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    let readable = status == .authorized || status == .limited
+    guard readable, let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
+      invoke.resolve(["files": [JsonObject](), "failed": 1] as JsonObject)
+      return
+    }
+    Self.copy(asset) { file in
+      let files = file.map { [$0] } ?? []
+      invoke.resolve(["files": files, "failed": file == nil ? 1 : 0] as JsonObject)
+    }
+  }
+
+  /// The resource that is the photo or video as the user sees it: the edited one, else the original.
+  static func shownResource(_ asset: PHAsset) -> PHAssetResource? {
+    let resources = PHAssetResource.assetResources(for: asset)
+    let order: [PHAssetResourceType] = asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
+    for type in order {
+      if let resource = resources.first(where: { $0.type == type }) { return resource }
+    }
+    return nil
+  }
+
+  static func copy(_ asset: PHAsset, done: @escaping (JsonObject?) -> Void) {
+    guard let resource = shownResource(asset) else {
+      DispatchQueue.main.async { done(nil) }
+      return
+    }
+    let files = FileManager.default
+    let folder = pickedRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let type = UTType(resource.uniformTypeIdentifier) ?? .data
+    // The original's name, with the extension of what is copied (an edit is "FullSizeRender").
+    let original = PHAssetResource.assetResources(for: asset).first { $0.type == .photo || $0.type == .video }
+    let stem = ((original ?? resource).originalFilename as NSString).deletingPathExtension.replacingOccurrences(of: "/", with: "_")
+    let ext = type.preferredFilenameExtension ?? (resource.originalFilename as NSString).pathExtension
+    let name = (stem.isEmpty ? "media" : stem) + (ext.isEmpty ? "" : ".\(ext)")
+    let target = folder.appendingPathComponent(name, isDirectory: false)
+    let options = PHAssetResourceRequestOptions()
+    options.isNetworkAccessAllowed = true
+    do {
+      try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      DispatchQueue.main.async { done(nil) }
+      return
+    }
+    PHAssetResourceManager.default().writeData(for: resource, toFile: target, options: options) { error in
+      var copied: URL? = error == nil ? target : nil
+      var copiedType = type
+      let sendable: [UTType] = [.jpeg, .png, .gif, .webP]
+      if let url = copied, asset.mediaType == .image, !sendable.contains(where: { type.conforms(to: $0) }) {
+        copied = Self.jpeg(of: url, stem: stem.isEmpty ? "media" : stem)
+        copiedType = .jpeg
+      }
+      guard let url = copied,
+        let size = (try? files.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+      else {
+        try? files.removeItem(at: folder)
+        DispatchQueue.main.async { done(nil) }
+        return
+      }
+      let file: JsonObject = [
+        "path": url.path, "fileName": url.lastPathComponent, "mediaType": copiedType.preferredMIMEType ?? "",
+        "byteCount": size,
+      ]
+      DispatchQueue.main.async { done(file) }
+    }
+  }
+
+  /// A JPEG beside `url` in place of it, with the same metadata, as the picker's `compatible` mode gives.
+  static func jpeg(of url: URL, stem: String) -> URL? {
+    let target = url.deletingLastPathComponent().appendingPathComponent("\(stem).jpg", isDirectory: false)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let destination = CGImageDestinationCreateWithURL(target as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+    else { return nil }
+    let properties = [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
+    CGImageDestinationAddImageFromSource(destination, source, 0, properties)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    try? FileManager.default.removeItem(at: url)
+    return target
   }
 
   private func presenter() -> UIViewController? {

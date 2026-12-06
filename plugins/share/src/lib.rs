@@ -2,7 +2,8 @@
 // Translated from whitenoise-ios/whitenoise-ios/Core/ActivityShareSheet.swift, whitenoise-android's share/OutboundShare.kt
 // (the send intent and its chooser) and whitenoise-ios/whitenoise-ios/Components/WNPhotoSourcePicker.swift (the photo
 // library), as the back end sees them
-//! The system's share sheet, and its picker of photos and videos. See README.md.
+//! The system's share sheet, and its picker of photos and videos. See README.md. The newest photos and videos for the
+//! attach sheet's strip (`recent_media`) are the design's (m-attach); White Noise has no such strip.
 //!
 //! The page has no command here: the back end calls `Share`, and decides what may be shared.
 
@@ -73,6 +74,47 @@ pub struct PickedMedia {
     pub files: Vec<Picked>,
     /// Picked, but they could not be read or copied.
     pub failed: u32,
+}
+
+/// How much of the photo library the app may read, after the system asked the user the first time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryAccess {
+    /// All of it.
+    Full,
+    /// Only what the user chose (iOS 14, Android 14 and later).
+    Limited,
+    /// None: refused, or not allowed on this phone.
+    Denied,
+}
+
+/// One of the newest photos and videos of the library, as the strip of the attach sheet shows it.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentAsset {
+    /// The library's own identifier (iOS `localIdentifier`, Android's `MediaStore` id). Never shown to the page.
+    pub id: String,
+    pub video: bool,
+    /// A video's length.
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    /// A small square picture: `data:image/jpeg;base64,…`.
+    pub thumbnail: String,
+}
+
+impl std::fmt::Debug for RecentAsset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RecentAsset")
+    }
+}
+
+/// What `recent_media` found: the access the user gave, and the newest of what it lets the app see, newest first.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentMedia {
+    pub access: LibraryAccess,
+    #[serde(default)]
+    pub items: Vec<RecentAsset>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -150,6 +192,25 @@ impl<R: Runtime> Share<R> {
         self.call("pickMedia", Args { limit }).await
     }
 
+    /// The newest `limit` photos and videos the app may see, newest first. The first time it is called the system asks the
+    /// user for access to the library; after that it only reads what the user allowed.
+    pub async fn recent_media(&self, limit: u32) -> Result<RecentMedia, Error> {
+        #[derive(Serialize)]
+        struct Args {
+            limit: u32,
+        }
+        self.call("recentMedia", Args { limit }).await
+    }
+
+    /// Copies one photo or video of the library, by the id `recent_media` gave, as the picker copies what was picked.
+    pub async fn take_recent(&self, id: String) -> Result<PickedMedia, Error> {
+        #[derive(Serialize)]
+        struct Args {
+            id: String,
+        }
+        self.call("takeRecent", Args { id }).await
+    }
+
     /// Sends what other apps share to `on_share` from now on, also what the app was started with. Android only.
     pub async fn listen_incoming(
         &self,
@@ -191,6 +252,14 @@ impl<R: Runtime> Share<R> {
     }
 
     pub async fn pick_media(&self, _limit: u32) -> Result<PickedMedia, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn recent_media(&self, _limit: u32) -> Result<RecentMedia, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn take_recent(&self, _id: String) -> Result<PickedMedia, Error> {
         Err(Error::Unsupported)
     }
 

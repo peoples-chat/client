@@ -7,6 +7,8 @@
 //   /?new                                  a new install: no accounts, and no chats in those that are made
 //   /?phone                                an iPhone; /?phone=android an Android phone
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
+//   /?phone&photos=limited                 its owner allows only some photos when asked for the library (or `denied`;
+//                                          at first `full`; #1062)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
@@ -21,10 +23,13 @@ import {
   errorCodes,
   type FallibleCommandName,
   type NotificationPermission,
+  type PhotoAccess,
 } from "../backend";
 import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone } from ".";
+import { fakeLibrary, fakeShare } from "./areas/share";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
+const photoAnswers: readonly string[] = ["full", "limited", "denied"] satisfies PhotoAccess[];
 const computers: readonly string[] = ["macos", "windows", "linux"] satisfies DesktopSystem[];
 
 export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
@@ -34,8 +39,14 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const asked = params.get("notifications") ?? "notDetermined";
   if (!permissions.includes(asked)) throw new Error(`There is no permission ${asked}`);
   const notificationPermission = asked as NotificationPermission;
+  const photos = params.get("photos") ?? "full";
+  if (!photoAnswers.includes(photos)) throw new Error(`There is no photos=${photos}`);
   const phone = params.has("phone")
-    ? fakePhone({ ...(params.get("phone") === "android" && android), notificationPermission })
+    ? fakePhone({
+        ...(params.get("phone") === "android" && android),
+        notificationPermission,
+        share: fakeShare({ library: fakeLibrary({ answer: photos as PhotoAccess }) }),
+      })
     : null;
   const fileDialog = params.has("dialog") ? fakeFileDialog() : null;
   // A bare `?computer` (the browser tests' "a computer, not a phone") is the default Mac.

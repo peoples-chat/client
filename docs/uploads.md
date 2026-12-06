@@ -59,7 +59,7 @@ recording. `attachmentRefusalText(refusal)` (`src/i18n/attachmentRefusal.ts`) gi
 ## What an attachment becomes
 
 `request` is `{ attachmentId, source, fileName?, mediaType?, quality?, voice?, durationSeconds?, waveformSamples? }`. The
-source is a copy the photo picker made or another app shared, by the handle `pickMedia` or `takeIncomingShare` gave
+source is a copy the photo picker made or another app shared, by the handle `pickMedia`, `pickRecentMedia` or `takeIncomingShare` gave
 (`{ type: "picked", handle }`, up to 512 MiB), a file of a computer's open panel, by the handle `chooseAttachmentFiles` gave
 (`{ type: "chosen", handle }`, up to 512 MiB), or bytes from the web view: a paste, a drop, a recording (`{ type: "bytes",
 base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's extension.

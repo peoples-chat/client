@@ -13,8 +13,8 @@ use crate::{
     error::CommandError,
     media::read::handoff::Handoffs,
     plugins::share::{
-        IncomingShare, IncomingShares, PickedFiles, PickedMediaFile, ShareRequest, SharedFile,
-        outbound,
+        IncomingShare, IncomingShares, PhotoAccess, PickedFiles, PickedMediaFile, RECENT_LIMIT,
+        RecentMediaItem, RecentOffers, ShareRequest, SharedFile, outbound,
     },
     scope::SessionState,
 };
@@ -140,6 +140,82 @@ pub async fn pick_media(
     })
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum RecentOutcome {
+    /// The newest photos and videos access lets the app see, newest first; none when it is denied.
+    Recent {
+        access: PhotoAccess,
+        items: Vec<RecentMediaItem>,
+    },
+    /// No photo library here: a computer.
+    Unsupported,
+    Failed,
+}
+crate::ipc::redact!(RecentOutcome);
+
+/// The newest 20 photos and videos of the phone's library, for the attach sheet's strip (#1062). The first time, the system
+/// asks the user for access; with limited access only what the user chose is there. Each is named by a token, which
+/// `pickRecentMedia` takes until the next listing.
+#[tauri::command]
+#[specta::specta]
+pub async fn recent_media(
+    app: AppHandle,
+    offers: State<'_, RecentOffers>,
+) -> Result<RecentOutcome, CommandError> {
+    Ok(recent_via(&app, &offers).await)
+}
+
+async fn recent_via<R: Runtime>(app: &AppHandle<R>, offers: &RecentOffers) -> RecentOutcome {
+    match app.share().recent_media(RECENT_LIMIT).await {
+        Ok(recent) => {
+            let access = PhotoAccess::from(recent.access);
+            let items = if access == PhotoAccess::Denied {
+                offers.clear();
+                Vec::new()
+            } else {
+                offers.offer(recent.items)
+            };
+            RecentOutcome::Recent { access, items }
+        }
+        Err(Error::Unsupported) => RecentOutcome::Unsupported,
+        Err(_) => RecentOutcome::Failed,
+    }
+}
+
+/// Copies one photo or video of the strip into the app, by the token `recentMedia` gave, as the picker copies what was
+/// picked: release it with `releasePickedMedia` once it is in a draft or not wanted. A token of an older listing, or none
+/// the back end gave, fails.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_recent_media(
+    token: String,
+    app: AppHandle,
+    offers: State<'_, RecentOffers>,
+    picked: State<'_, PickedFiles>,
+) -> Result<PickOutcome, CommandError> {
+    Ok(pick_recent_via(&app, &offers, &picked, &token).await)
+}
+
+async fn pick_recent_via<R: Runtime>(
+    app: &AppHandle<R>,
+    offers: &RecentOffers,
+    picked: &PickedFiles,
+    token: &str,
+) -> PickOutcome {
+    let Some(id) = offers.id(token) else {
+        return PickOutcome::Failed;
+    };
+    match app.share().take_recent(id).await {
+        Ok(media) => PickOutcome::Picked {
+            files: picked.keep(media.files),
+            failed: media.failed,
+        },
+        Err(Error::Unsupported) => PickOutcome::Unsupported,
+        Err(_) => PickOutcome::Failed,
+    }
+}
+
 /// Deletes a picked copy, by the handle the picker's answer gave. False when it is none the picker gave, or was released
 /// already.
 #[tauri::command]
@@ -156,7 +232,7 @@ pub fn take_incoming_share(incoming: State<'_, IncomingShares>) -> Option<Incomi
     incoming.take()
 }
 
-area_commands!($ share [share_capability, share_out, pick_media, release_picked_media, take_incoming_share]);
+area_commands!($ share [share_capability, share_out, pick_media, recent_media, pick_recent_media, release_picked_media, take_incoming_share]);
 
 #[cfg(test)]
 mod tests {
@@ -208,6 +284,36 @@ mod tests {
         assert_eq!(
             share_via(app.handle(), None, empty).await,
             ShareOutcome::Unsupported
+        );
+    }
+
+    #[tokio::test]
+    async fn a_computer_has_no_photo_library_and_takes_no_token() {
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_share::init())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("app");
+        let offers = RecentOffers::default();
+        assert!(
+            recent_via(app.handle(), &offers).await == RecentOutcome::Unsupported,
+            "a computer shows no strip"
+        );
+        let picked = PickedFiles::default();
+        assert!(
+            pick_recent_via(app.handle(), &offers, &picked, "recent-1").await
+                == PickOutcome::Failed,
+            "a token the back end did not give never reaches the library"
+        );
+        let items = offers.offer(vec![tauri_plugin_share::RecentAsset {
+            id: "library-id".into(),
+            video: false,
+            duration_ms: None,
+            thumbnail: "data:image/jpeg;base64,/9j/".into(),
+        }]);
+        assert!(
+            pick_recent_via(app.handle(), &offers, &picked, &items[0].token).await
+                == PickOutcome::Unsupported,
+            "a token it gave goes on to the library, which a computer has not"
         );
     }
 

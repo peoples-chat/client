@@ -212,7 +212,20 @@ describe("permissions", () => {
       "NSLocationWhenInUseUsageDescription",
       "NSMicrophoneUsageDescription",
       "NSPhotoLibraryAddUsageDescription",
+      "NSPhotoLibraryUsageDescription",
     ]);
+  });
+
+  it("reads the photo library only for the attach sheet's recent photos, asked when the strip is first shown (#1062)", () => {
+    expect(info.NSPhotoLibraryUsageDescription).toContain("newest photos and videos when you add an attachment");
+    // With limited access the strip shows only what the user chose; iOS does not offer to choose more at each launch.
+    expect(info.PHPhotoLibraryPreventAutomaticLimitedAccessAlert).toBe(true);
+    const plugin = read("plugins/share/ios/Sources/SharePlugin.swift");
+    // Asked only from recentMedia, which the sheet calls when it shows the strip; never at launch.
+    expect(plugin.match(/requestAuthorization\(for: \.readWrite\)/g)).toHaveLength(1);
+    expect(plugin).toMatch(/@objc func recentMedia\(_ invoke: Invoke\)[\s\S]*?requestAuthorization\(for: \.readWrite\)/);
+    expect(plugin).toContain('case .limited: return "limited"');
+    expect(plugin).toContain("options.fetchLimit = limit");
   });
 
   it("asks for the location only while the app is used, to share it (#1008)", () => {
@@ -278,8 +291,8 @@ describe("project.yml", () => {
   it("has the permission texts, the display name, the App Group and the version", () => {
     const { properties } = target.info;
     const purposes = Object.keys(info).filter((key) => /^NS.*UsageDescription$/.test(key));
-    expect(purposes).toHaveLength(6);
-    for (const key of [...purposes, "CFBundleDisplayName", "AppGroupIdentifier"]) {
+    expect(purposes).toHaveLength(7);
+    for (const key of [...purposes, "CFBundleDisplayName", "AppGroupIdentifier", "PHPhotoLibraryPreventAutomaticLimitedAccessAlert"]) {
       expect([key, properties[key]]).toEqual([key, info[key]]);
     }
     const versions = [properties.CFBundleShortVersionString, properties.CFBundleVersion];

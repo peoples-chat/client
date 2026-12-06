@@ -2,13 +2,16 @@
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift (attachmentButton,
 // selectAttachmentOption, ComposerAttachmentUnavailableTooltip) and whitenoise-mac/whitenoise-mac/Views/ComposerAttachmentMenu.swift
 // The composer's +: a drawer of options on a phone, as the redrawn m-attach and m-attach-more draw it (one row of four, the rest
-// behind More), and a menu on a desktop, as the Mac has, in the same order. Where media
+// behind More, and above them m-attach's strip of recent photos, #1062, which White Noise has not), and a menu on a desktop,
+// as the Mac has, in the same order, without the strip. Where media
 // cannot be sent it says so instead. Photos and Videos opens the phone's picker, Photos and Videos and Files the computer's
 // open panel in the app; elsewhere they open the web view's file field.
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import type { RecentMediaItem } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
 import { Icon, IconButton, type IconName, Menu, Sheet } from "../../../ui";
+import { durationLabel } from "../../media/rules";
 import "./attach.css";
 import { type AttachmentOption, attachButtonBehaviour, drawer, optionIcon, optionTitle, pickerAccept } from "./options";
 
@@ -27,6 +30,53 @@ export interface AttachButtonProps {
   onPickPhotos?: () => void;
   /** The computer's open panel for Photos and Videos and Files, in place of the web view's file field, where there is one. */
   onChooseFiles?: (kind: "photosAndVideos" | "files") => void;
+  /**
+   * The phone's newest photos and videos, for the strip above the drawer's options (m-attach), where there is a library. They
+   * are read each time the drawer opens; the first time the system asks for the library. A press adds one to the tray.
+   */
+  recent?: RecentStrip;
+}
+
+export interface RecentStrip {
+  load: () => Promise<RecentMediaItem[]>;
+  onPick: (token: string) => void;
+}
+
+/** m-attach's strip of recent photos: a row of squares under the handle, scrolled sideways. Nothing when there is none. */
+function RecentRow({ items, onPick }: { items: readonly RecentMediaItem[]; onPick: (token: string) => void }) {
+  const t = useT();
+  if (items.length === 0) return null;
+  return (
+    <ul className="attach-recent" aria-label={t("attach.recent")} data-testid="attach-recent">
+      {items.map((item, index) => {
+        const duration = item.video ? durationLabel((item.durationMs ?? 0) / 1000) : null;
+        const label = item.video
+          ? duration
+            ? t("attach.recent-video-length", { duration })
+            : t("attach.recent-video")
+          : t("attach.recent-photo");
+        return (
+          <li key={item.token}>
+            <button
+              type="button"
+              className="attach-recent-item"
+              aria-label={label}
+              data-testid={`attach-recent-${index}`}
+              onClick={() => onPick(item.token)}
+            >
+              <img src={item.thumbnail} alt="" draggable={false} />
+              {item.video && (
+                <span className="attach-recent-video" aria-hidden="true">
+                  <Icon name="play" size={12} />
+                  {duration}
+                </span>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 type Picker = keyof typeof pickerAccept;
@@ -101,11 +151,29 @@ export function AttachButton({
   onOption,
   onPickPhotos,
   onChooseFiles,
+  recent,
 }: AttachButtonProps) {
   const t = useT();
   const { columns } = useLayout();
   // The drawer, and on it the main row or More's page.
   const [sheet, setSheet] = useState<"closed" | "options" | "more">("closed");
+  // The strip's photos, read when the drawer opens: a phone's drawer only, never a computer's menu.
+  const [recentItems, setRecentItems] = useState<readonly RecentMediaItem[]>([]);
+  const drawerOpen = sheet !== "closed" && columns !== 2;
+  const loadRecent = recent?.load;
+  useEffect(() => {
+    if (!drawerOpen || !loadRecent) {
+      setRecentItems([]);
+      return;
+    }
+    let current = true;
+    void loadRecent().then((items) => {
+      if (current) setRecentItems(items);
+    });
+    return () => {
+      current = false;
+    };
+  }, [drawerOpen, loadRecent]);
   const sheetBody = useRef<HTMLDivElement>(null);
   const { row, more } = drawer(options);
   const [unavailable, setUnavailable] = useState(false);
@@ -223,6 +291,15 @@ export function AttachButton({
           onClose={() => setSheet("closed")}
           data-testid="attach-sheet"
         >
+          {sheet === "options" && recent && (
+            <RecentRow
+              items={recentItems}
+              onPick={(token) => {
+                setSheet("closed");
+                recent.onPick(token);
+              }}
+            />
+          )}
           <div ref={sheetBody} className="attach-options" data-page={sheet}>
             {(sheet === "more" ? more : row).map((option, index) => (
               <OptionButton
