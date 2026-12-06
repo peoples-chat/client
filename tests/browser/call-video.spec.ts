@@ -62,6 +62,10 @@ async function connect(page: Page) {
 }
 
 test("a video call: the camera is on from the start, then both cameras, Astrid large and You small on a phone, side by side on a computer", async ({ page }, testInfo) => {
+  // The page's clock stands still while the ringing is looked at: Astrid answers 2 s after the call starts, and on a busy
+  // machine opening the page and the camera took longer than that, so the call had been answered before "Ringing…" was
+  // read (#1073). Her answer comes when `connect` moves the clock on.
+  await page.clock.pauseAt(new Date(2026, 11, 5, 21, 40, 1));
   const id = await open(page, "video");
   const screen = page.getByTestId("call-voice");
   await expect(screen).toHaveAttribute("data-phase", "ringingOut");
@@ -79,7 +83,12 @@ test("a video call: the camera is on from the start, then both cameras, Astrid l
   expect(await isCameraOn(page, id)).toBe(true);
   await cameraShows(page);
   await shot(page, "video-ringing", testInfo);
+  // Still ringing however long the steps above took.
+  await expect(screen).toHaveAttribute("data-phase", "ringingOut");
+  await expect(page.getByTestId("call-status")).toHaveText("Ringing…");
 
+  // From here time runs again: the own camera's pictures are taken as its frames come.
+  await page.clock.resume();
   await connect(page);
   await page.clock.runFor(500);
   await expect(page.getByTestId("call-remote-video")).toBeVisible();
