@@ -36,6 +36,14 @@ const PLATFORM: PushPlatform = if cfg!(target_os = "android") {
     PushPlatform::Apns
 };
 
+/// The relay of the push server this build registers with; none in a build without push or without a server.
+pub fn server_relay_of_build() -> Option<String> {
+    #[cfg(feature = "push")]
+    return config::PushServerConfig::of_build().map(|server| server.relay_hint);
+    #[cfg(not(feature = "push"))]
+    return None;
+}
+
 /// Puts what a build without push has in the app's hands. The runtime and the accounts have to be there. Nothing runs
 /// until an account is new here: then the user is asked to allow notifications, on phones.
 #[cfg(not(feature = "push"))]

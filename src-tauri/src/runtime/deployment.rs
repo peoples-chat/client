@@ -4,6 +4,8 @@
 
 use marmot_app::{MarmotDeployment, MarmotServiceEndpoints, RelayEventLimit};
 
+use crate::network::MediaServer;
+
 /// The relays the relay plane starts with, and the inbox (kind 10050) list of a new account.
 pub const INBOX_RELAYS: [&str; 3] = [
     "wss://relay.us.whitenoise.chat",
@@ -111,6 +113,34 @@ pub fn account_relays(runtime_relays: &[String]) -> Vec<String> {
     }
 }
 
+/// The Blossom servers `deployment` names, each once, with what each is for (Relays and servers, "Other servers").
+pub fn media_servers() -> Vec<MediaServer> {
+    let mut servers: Vec<MediaServer> = Vec::new();
+    for url in MEDIA_SERVERS {
+        media_server(&mut servers, url).chat_media = true;
+    }
+    media_server(&mut servers, GROUP_IMAGE_SERVER).group_pictures = true;
+    media_server(&mut servers, PROFILE_IMAGE_SERVER).profile_pictures = true;
+    servers
+}
+
+/// The entry of `url`, added at the end when it has none.
+fn media_server<'a>(servers: &'a mut Vec<MediaServer>, url: &str) -> &'a mut MediaServer {
+    let index = match servers.iter().position(|server| server.url == url) {
+        Some(index) => index,
+        None => {
+            servers.push(MediaServer {
+                url: url.to_owned(),
+                chat_media: false,
+                group_pictures: false,
+                profile_pictures: false,
+            });
+            servers.len() - 1
+        }
+    };
+    &mut servers[index]
+}
+
 fn owned(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
@@ -172,6 +202,36 @@ mod tests {
     fn account_relays_include_every_inbox_relay() {
         for relay in INBOX_RELAYS {
             assert!(ACCOUNT_RELAYS.contains(&relay));
+        }
+    }
+
+    #[test]
+    fn media_servers_are_the_deployments_each_once_with_their_uses() {
+        let servers = media_servers();
+        let urls: Vec<&str> = servers.iter().map(|server| server.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            [
+                "https://blossom.divine.video",
+                "https://blossom.ditto.pub",
+                "https://blossom.primal.net"
+            ]
+        );
+        let divine = &servers[0];
+        assert!(divine.chat_media && divine.group_pictures && !divine.profile_pictures);
+        let ditto = &servers[1];
+        assert!(ditto.chat_media && !ditto.group_pictures && !ditto.profile_pictures);
+        let primal = &servers[2];
+        assert!(!primal.chat_media && !primal.group_pictures && primal.profile_pictures);
+        // Every server the deployment hands MDK is shown.
+        let ours = deployment();
+        for url in ours
+            .new_group_media_endpoints
+            .iter()
+            .chain(&ours.group_image_endpoint)
+            .chain(&ours.profile_image_endpoint)
+        {
+            assert!(urls.contains(&url.as_str()), "{url}");
         }
     }
 

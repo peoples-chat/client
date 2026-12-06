@@ -80,7 +80,7 @@ test("More settings: Notifications and storage, then Advanced with Erase last", 
   await expect(more.getByRole("button")).toHaveText([
     "Notifications",
     "Chats and storage",
-    "RelaysThe servers that carry your messages",
+    "Relays and serversThe servers that carry your messages",
     "Quarantined groups",
     "Developer tools",
     /^Erase app data/,

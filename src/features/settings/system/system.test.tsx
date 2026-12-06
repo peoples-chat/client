@@ -103,21 +103,98 @@ describe("relays: what the page shows (s-m-relays)", () => {
       "relay.three.exampleConnected",
     ]);
     expect(rowText("inbox")).toEqual(["relay.one.exampleConnected", "relay.two.exampleConnected"]);
-    // Its row under More settings keeps m-settings-more's name.
+    // Its row under More settings has the page's name (#1057).
     press("page-back");
-    expect((await screen.findByTestId("settings-relays")).textContent).toMatch(/^Relays(?! and)/);
+    expect((await screen.findByTestId("settings-relays")).textContent).toMatch(/^Relays and servers/);
   });
 
-  it("only reads: changing is behind Edit, and Published relay lists, Run by and Other servers are gone", async () => {
+  it("only reads: changing is behind Edit, and Published relay lists and Run by are gone", async () => {
     await open("relays");
     await screen.findByTestId("relays");
     expect(screen.queryAllByTestId("remove-relay")).toEqual([]);
     expect(screen.queryByTestId("add-relay-nip65")).toBeNull();
     expect(screen.queryByTestId("relays-unpublished")).toBeNull();
     const page = screen.getByTestId("page-relays").textContent ?? "";
-    for (const gone of ["Published relay lists", "NIP-65", "Run by", "Other servers", "All relay lists are published."]) {
+    for (const gone of ["Published relay lists", "NIP-65", "Run by", "All relay lists are published."]) {
       expect(page).not.toContain(gone);
     }
+  });
+});
+
+describe("relays and servers: Other servers (m-relays, #1057)", () => {
+  const otherRows = (testId: string) =>
+    within(screen.getByTestId("other-servers"))
+      .queryAllByTestId(testId)
+      .map((row) => ({
+        label: row.querySelector(".ui-row-label")?.textContent,
+        subtitle: row.querySelector(".ui-row-subtitle")?.textContent,
+        host: row.querySelector(".ui-row-value")?.textContent,
+        control: row.tagName === "BUTTON",
+      }));
+
+  it("lists the build's media servers by host with what each is for, after the relays, read only", async () => {
+    await open("relays");
+    const section = await screen.findByTestId("other-servers");
+    expect(within(section).getByRole("heading").textContent).toBe("Other servers");
+    expect(within(section).getByText("These come with the app and can't be changed.")).toBeTruthy();
+    expect(otherRows("media-server")).toEqual([
+      {
+        label: "Media",
+        subtitle: "Photos and files in new chats · Group pictures",
+        host: "blossom.divine.video",
+        control: false,
+      },
+      { label: "Media", subtitle: "Photos and files in new chats", host: "blossom.ditto.pub", control: false },
+      { label: "Media", subtitle: "Profile pictures", host: "blossom.primal.net", control: false },
+    ]);
+    // The relay lists come first, as on the board.
+    const page = screen.getByTestId("relays");
+    const order = [...page.querySelectorAll("section")].map((one) => one.getAttribute("data-testid"));
+    expect(order).toEqual(["relays-nip65", "relays-inbox", "other-servers"]);
+    // Edit changes relays only.
+    await edit();
+    expect(screen.queryByTestId("other-servers")).toBeNull();
+  });
+
+  it("has no Notifications row while the build names no push server", async () => {
+    await open("relays");
+    await screen.findByTestId("other-servers");
+    expect(screen.queryByTestId("push-server")).toBeNull();
+    expect(screen.getByTestId("other-servers").textContent).not.toContain("Notifications");
+  });
+
+  it("has a Notifications row with the push server's relay once the build names one", async () => {
+    const backend = createFakeBackend();
+    backend.setPushServer("wss://relay.us.whitenoise.chat");
+    await open("relays", { backend });
+    await screen.findByTestId("other-servers");
+    expect(otherRows("push-server")).toEqual([
+      {
+        label: "Notifications",
+        subtitle: "Wakes the app when a message arrives",
+        host: "relay.us.whitenoise.chat",
+        control: false,
+      },
+    ]);
+  });
+
+  it("is left out when the servers cannot be read, and the relays still show", async () => {
+    const backend = createFakeBackend();
+    backend.commands.otherServers = () => Promise.reject(new Error("gone"));
+    await open("relays", { backend });
+    await screen.findByTestId("relays");
+    expect(rows("nip65")).toHaveLength(3);
+    expect(screen.queryByTestId("other-servers")).toBeNull();
+  });
+
+  it("is in Danish", async () => {
+    setLanguage("da");
+    await open("relays");
+    const section = await screen.findByTestId("other-servers");
+    expect(within(section).getByRole("heading").textContent).toBe("Andre servere");
+    expect(otherRows("media-server")[2]).toMatchObject({ label: "Medier", subtitle: "Profilbilleder" });
+    press("page-back");
+    expect((await screen.findByTestId("settings-relays")).textContent).toMatch(/^Relays og servere/);
   });
 
   it("says Connected or Not reachable per relay as MDK follows them, and changes when they do", async () => {

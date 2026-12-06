@@ -1637,6 +1637,8 @@ export const pt: Translation = {
   "systemSettings.relays-updated": "Listas de retransmissão atualizadas",
   "systemSettings.relay-update-failed": "Falha na atualização do relé",
   "systemSettings.saving": "Salvando…",
+  "systemSettings.media-server": "Mídia",
+  "systemSettings.push-server": "Notificações",
   "systemSettings.key-packages": "Pacotes de chaves",
   "systemSettings.current-key-package": "Pacote de chaves atual",
   "systemSettings.loading-key-packages": "Carregando pacotes de chaves",

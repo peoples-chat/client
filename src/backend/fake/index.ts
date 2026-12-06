@@ -255,6 +255,7 @@ export function createFakeBackend(
     calling: calling.control,
     setRelayStatus: network.setRelayStatus,
     unpublishRelayList: network.unpublishRelayList,
+    setPushServer: network.setPushServer,
     setRemoteSignerUser: remoteSigners.setRemoteSignerUser,
     askRemoteSignerApproval: remoteSigners.askRemoteSignerApproval,
     setRemoteSignerStatus: remoteSigners.setRemoteSignerStatus,

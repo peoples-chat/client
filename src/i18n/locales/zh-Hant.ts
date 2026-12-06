@@ -1637,6 +1637,8 @@ export const zhHant: Translation = {
   "systemSettings.relays-updated": "中繼清單已更新",
   "systemSettings.relay-update-failed": "中繼更新失敗",
   "systemSettings.saving": "正在儲存…",
+  "systemSettings.media-server": "媒體",
+  "systemSettings.push-server": "通知",
   "systemSettings.key-packages": "金鑰套件",
   "systemSettings.current-key-package": "目前的金鑰套件",
   "systemSettings.loading-key-packages": "正在載入金鑰套件",

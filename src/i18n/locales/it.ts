@@ -1637,6 +1637,8 @@ export const it: Translation = {
   "systemSettings.relays-updated": "Elenchi di relay aggiornati",
   "systemSettings.relay-update-failed": "Aggiornamento del relay non riuscito",
   "systemSettings.saving": "Salvataggio…",
+  "systemSettings.media-server": "Media",
+  "systemSettings.push-server": "Notifiche",
   "systemSettings.key-packages": "Pacchetti chiavi",
   "systemSettings.current-key-package": "Pacchetto di chiavi attuale",
   "systemSettings.loading-key-packages": "Caricamento dei pacchetti di chiavi",

@@ -111,6 +111,8 @@ export const shared: Shared = {
   "systemSettings.notifications": ["fr"],
   "systemSettings.relays": ["da"],
   "systemSettings.relay-placeholder": ["da","de","fi","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "systemSettings.media-server": ["fi","it"],
+  "systemSettings.push-server": ["fr"],
   "systemSettings.type-image": ["fr"],
   "systemSettings.type-audio": ["de","es","fr","it"],
   "systemSettings.type-video": ["de","es"],

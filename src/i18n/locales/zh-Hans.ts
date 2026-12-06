@@ -1637,6 +1637,8 @@ export const zhHans: Translation = {
   "systemSettings.relays-updated": "中继列表已更新",
   "systemSettings.relay-update-failed": "中继更新失败",
   "systemSettings.saving": "正在保存…",
+  "systemSettings.media-server": "媒体",
+  "systemSettings.push-server": "通知",
   "systemSettings.key-packages": "密钥包",
   "systemSettings.current-key-package": "当前密钥包",
   "systemSettings.loading-key-packages": "正在加载密钥包",

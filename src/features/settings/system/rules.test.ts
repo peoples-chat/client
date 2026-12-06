@@ -29,7 +29,9 @@ import {
   keepNeedsConfirmation,
   keepResult,
   keyPackagesShown,
+  mediaUses,
   migrationNotice,
+  serverHost,
   normalizedRelayUrl,
   relayName,
   relayState,
@@ -357,6 +359,31 @@ describe("developer tools", () => {
     expect(developerMode(null, storage)).toBe(false);
     setDeveloperMode("a", false, storage);
     expect(developerMode("a", storage)).toBe(false);
+  });
+});
+
+describe("other servers (m-relays, #1057)", () => {
+  it("names a server by its host", () => {
+    expect(serverHost("https://blossom.divine.video")).toBe("blossom.divine.video");
+    expect(serverHost("https://media.example:8443/upload")).toBe("media.example:8443");
+    expect(serverHost("wss://relay.us.whitenoise.chat")).toBe("relay.us.whitenoise.chat");
+    expect(serverHost("not a url")).toBe("not a url");
+  });
+
+  it("says what a media server is for, in the deployment's order", () => {
+    const server = (chatMedia: boolean, groupPictures: boolean, profilePictures: boolean) => ({
+      url: "https://m.example",
+      chatMedia,
+      groupPictures,
+      profilePictures,
+    });
+    expect(mediaUses(server(true, true, true))).toEqual([
+      "systemSettings.media-chat-files",
+      "systemSettings.media-group-pictures",
+      "systemSettings.media-profile-pictures",
+    ]);
+    expect(mediaUses(server(false, false, true))).toEqual(["systemSettings.media-profile-pictures"]);
+    expect(mediaUses(server(false, false, false))).toEqual([]);
   });
 });
 

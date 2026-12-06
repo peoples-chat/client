@@ -1619,6 +1619,8 @@ export const fi: Translation = {
   "systemSettings.relays-updated": "Relelistat päivitetty",
   "systemSettings.relay-update-failed": "Releiden päivitys epäonnistui",
   "systemSettings.saving": "Tallennetaan…",
+  "systemSettings.media-server": "Media",
+  "systemSettings.push-server": "Ilmoitukset",
   "systemSettings.key-packages": "Avainpaketit",
   "systemSettings.current-key-package": "Nykyinen avainpaketti",
   "systemSettings.loading-key-packages": "Ladataan avainpaketteja",

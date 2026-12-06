@@ -9,7 +9,7 @@ export const systemSettings = {
   // The pages
   notifications: "Notifications",
   storage: "Chats and storage",
-  // m-settings-more: the row; the page's own title is "relays-and-servers" (s-m-relays).
+  // White Noise's name of the page. Ours is "relays-and-servers" (m-relays, s-m-relays; #1057).
   relays: "Relays",
   "relays-hint": "The servers that carry your messages",
   developer: "Developer tools",
@@ -60,6 +60,15 @@ export const systemSettings = {
   "relays-updated": "Relay lists updated",
   "relay-update-failed": "Relay update failed",
   saving: "Saving…",
+  // "Other servers" of m-relays (board 1.8.11, #1057): what the app itself uses, read only.
+  "other-servers": "Other servers",
+  "other-servers-hint": "These come with the app and can't be changed.",
+  "media-server": "Media",
+  "media-chat-files": "Photos and files in new chats",
+  "media-group-pictures": "Group pictures",
+  "media-profile-pictures": "Profile pictures",
+  "push-server": "Notifications",
+  "push-server-hint": "Wakes the app when a message arrives",
 
   // Key packages
   "key-packages": "Key packages",

@@ -1610,6 +1610,8 @@ export const tr: Translation = {
   "systemSettings.relays-updated": "Aktarma listeleri güncellendi",
   "systemSettings.relay-update-failed": "Röle güncellemesi başarısız oldu",
   "systemSettings.saving": "Kaydediliyor…",
+  "systemSettings.media-server": "Medya",
+  "systemSettings.push-server": "Bildirimler",
   "systemSettings.key-packages": "Anahtar paketleri",
   "systemSettings.current-key-package": "Geçerli anahtar paketi",
   "systemSettings.loading-key-packages": "Anahtar paketleri yükleniyor",

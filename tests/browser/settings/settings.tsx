@@ -94,6 +94,10 @@ if (params.get("radio") === "none") {
   }
 }
 
+// ?push=wss://relay…: the build names a push server that reads from this relay (Relays and servers, #1057).
+const push = params.get("push");
+if (push) backend.setPushServer(push);
+
 const wipe = params.get("wipe");
 if (wipe) {
   const remove = backend.commands.removeAccount;

@@ -1637,6 +1637,8 @@ export const fr: Translation = {
   "systemSettings.relays-updated": "Listes de relais mises à jour",
   "systemSettings.relay-update-failed": "La mise à jour du relais a échoué",
   "systemSettings.saving": "Enregistrement…",
+  "systemSettings.media-server": "Médias",
+  "systemSettings.push-server": "Notifications",
   "systemSettings.key-packages": "Paquets de clés",
   "systemSettings.current-key-package": "Paquet de clés actuel",
   "systemSettings.loading-key-packages": "Chargement des paquets de clés",
