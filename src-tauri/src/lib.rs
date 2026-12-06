@@ -111,6 +111,8 @@ pub fn run() {
             let host = smoke::start(app.handle()).unwrap_or(host);
             #[cfg(feature = "e2e")]
             let host = e2e::host().unwrap_or(host);
+            #[cfg(feature = "e2e")]
+            e2e::keep_awake(app.handle());
             runtime::launch::launch(app.handle(), host);
             connectivity::launch(app.handle());
             plugins::lifecycle::launch(app.handle());

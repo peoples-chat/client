@@ -19,6 +19,8 @@ export const BUILT = {
 
 const START_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_MS = 15_000;
+/** A call unanswered this long: the app is sampled. Its steps' waits are two and five minutes. */
+const STALL_MS = 45_000;
 
 /** A running program, in its own process group so that a stop reaches what it started (the web view's processes). */
 class Program {
@@ -123,7 +125,9 @@ export class App {
 
   /** Started and its hidden web view connected to the hub. */
   static async start(name: string, relay: Relay, log: string): Promise<App> {
-    const hub = await Hub.start(BUILT.frontEnd);
+    // What happened to the calls between the two pages, beside the app's log.
+    const bridgeLog = createWriteStream(log.replace(/\.log$/, "-bridge.log"));
+    const hub = await Hub.start(BUILT.frontEnd, (line) => bridgeLog.write(`${line}\n`));
     const data = mkdtempSync(join(tmpdir(), `peoples-chat-e2e-${name}-`));
     const program = launch(
       BUILT.app,
@@ -132,6 +136,15 @@ export class App {
       log,
     );
     const app = new App(name, hub, program, data);
+    // An app that stops answering: what each of its threads is doing then, beside its log (macOS's `sample`).
+    let samples = 0;
+    hub.watchStalls(STALL_MS, () => {
+      const pid = program.child.pid;
+      if (process.platform !== "darwin" || !pid) return;
+      samples += 1;
+      const file = log.replace(/\.log$/, `-stall-${samples}.txt`);
+      spawn("/usr/bin/sample", [String(pid), "5", "-file", file], { stdio: "ignore" }).on("error", () => {});
+    });
     const ended = program.exited.then(() => {
       throw new Error(`${name}: the app ended at its start: see ${log}`);
     });

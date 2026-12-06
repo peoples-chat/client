@@ -57,6 +57,78 @@ fn drive(window: &mut WindowConfig) {
     window.background_throttling = Some(BackgroundThrottlingPolicy::Disabled);
 }
 
+/// Keeps the web view process of a driven app's hidden window running at the priority of a seen one.
+///
+/// `background_throttling` (WebKit's `inactiveSchedulingPolicy`) keeps a hidden page from being suspended, but macOS
+/// still puts the web view process of a page nobody sees into App Nap (WebKit's page-visibility-based process
+/// suppression; `-NSAppSleepDisabled` reaches the app's own process only). On a machine busy with other work such a process
+/// got no time for minutes: its host page answered no call, or did not come back after a reload, while the app's process
+/// waited idle (sampled in #1074). The tests' apps have no window to show, so the suppression is turned off for them.
+pub(crate) fn keep_awake<R: Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    if requested().is_none() {
+        return;
+    }
+    for webview in app.webview_windows().into_values() {
+        #[cfg(target_os = "macos")]
+        if let Err(error) = webview.with_webview(|platform| unsuppress(platform.inner())) {
+            eprintln!("{VARIABLE}: the web view's process suppression stays on: {error}");
+        }
+        let _ = webview;
+    }
+}
+
+/// Turns off what WebKit does to a page nobody sees, for the `WKWebView` at `webview`: the process suppression and the
+/// throttling of its timers, each where this WebKit has the setting.
+#[cfg(target_os = "macos")]
+fn unsuppress(webview: *mut std::ffi::c_void) {
+    use objc2::{
+        msg_send,
+        runtime::{AnyObject, Bool, MessageReceiver},
+        sel,
+    };
+
+    // SAFETY: Tauri hands out the window's live `WKWebView` on the main thread; `configuration` and `preferences` are
+    // public API returning objects, and each private setter is sent only after `respondsToSelector:` says it exists.
+    unsafe {
+        let Some(webview) = webview.cast::<AnyObject>().as_ref() else {
+            return;
+        };
+        let configuration: *mut AnyObject = msg_send![webview, configuration];
+        let Some(configuration) = configuration.as_ref() else {
+            return;
+        };
+        let preferences: *mut AnyObject = msg_send![configuration, preferences];
+        let Some(preferences) = preferences.as_ref() else {
+            return;
+        };
+        for (setter, name) in [
+            (
+                sel!(_setPageVisibilityBasedProcessSuppressionEnabled:),
+                "page-visibility-based process suppression",
+            ),
+            // The host page's timers (its reload after a lost stream) would wait longer and longer otherwise.
+            (
+                sel!(_setHiddenPageDOMTimerThrottlingEnabled:),
+                "hidden-page timer throttling",
+            ),
+            (
+                sel!(_setHiddenPageDOMTimerThrottlingAutoIncreases:),
+                "growing hidden-page timer throttling",
+            ),
+        ] {
+            let known: bool = msg_send![preferences, respondsToSelector: setter];
+            if !known {
+                eprintln!("{VARIABLE}: this WebKit has no {name} to turn off");
+                continue;
+            }
+            // SAFETY: each of these setters takes one BOOL and returns nothing (WebKit's WKPreferencesPrivate.h).
+            let (): () = MessageReceiver::send_message(preferences, setter, (Bool::NO,));
+            eprintln!("{VARIABLE}: the hidden web view's {name} is off");
+        }
+    }
+}
+
 /// Ends the app when the test that started it is gone, even when that ended without stopping it.
 #[cfg(unix)]
 fn end_with_parent() {

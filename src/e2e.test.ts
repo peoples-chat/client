@@ -137,6 +137,48 @@ describe("the hub", () => {
     expect(await host.next()).toBe("ended");
   });
 
+  it("notes the calls that were never answered, and forgets those that were", async () => {
+    const lines: string[] = [];
+    const logged = await Hub.start(dist, (line) => lines.push(line));
+    const at = (path: string, body: unknown) => fetch(new URL(path, logged.url), { method: "POST", body: JSON.stringify(body) });
+    await at("/__e2e/from-client", { t: "invoke", session: "s", id: 1, cmd: "account_setup_readiness", args: {} });
+    await at("/__e2e/from-client", { t: "invoke", session: "s", id: 2, cmd: "list_accounts", args: {} });
+    await at("/__e2e/from-host", { t: "result", session: "s", id: 2, ok: true, value: { accounts: [] } });
+    expect(logged.pendingCalls().map(({ cmd }) => cmd)).toEqual(["account_setup_readiness"]);
+    await logged.close();
+    expect(lines.filter((line) => line.includes("never answered"))).toEqual([
+      expect.stringMatching(/^\d+\.\ds never answered: account_setup_readiness, asked \d+ ms before the end$/),
+    ]);
+  });
+
+  it("notes a stream of the app's page that closed, and an answer no front end could get", async () => {
+    const lines: string[] = [];
+    const logged = await Hub.start(dist, (line) => lines.push(line));
+    const controller = new AbortController();
+    await fetch(new URL("/__e2e/to-host", logged.url), { signal: controller.signal });
+    await logged.waitForHost(5_000);
+    controller.abort();
+    await expect.poll(() => lines.some((line) => line.includes("the app's page's stream closed"))).toBe(true);
+    await fetch(new URL("/__e2e/from-host", logged.url), {
+      method: "POST",
+      body: JSON.stringify({ t: "result", session: "s", id: 9, ok: true, value: null }),
+    });
+    expect(lines.some((line) => line.includes("no front end's stream open: result 9 is lost"))).toBe(true);
+    await logged.close();
+  });
+
+  it("tells once when the app stops answering, and again only after an answer came", async () => {
+    const stalls: string[][] = [];
+    hub.watchStalls(0, (calls) => stalls.push(calls.map(({ cmd }) => cmd)), 10);
+    await post("/__e2e/from-client", { t: "invoke", session: "s", id: 1, cmd: "set_menu_state", args: {} });
+    await expect.poll(() => stalls).toEqual([["set_menu_state"]]);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(stalls).toHaveLength(1);
+    await post("/__e2e/from-host", { t: "result", session: "s", id: 1, ok: true, value: null });
+    await post("/__e2e/from-client", { t: "invoke", session: "s", id: 2, cmd: "known_people", args: {} });
+    await expect.poll(() => stalls).toEqual([["set_menu_state"], ["known_people"]]);
+  });
+
   it("says so when the app's page never comes", async () => {
     await expect(hub.waitForHost(50)).rejects.toThrow(/did not open/);
   });
@@ -147,6 +189,21 @@ describe("the apps of a test", () => {
     expect(appArguments("darwin")).toEqual(["-NSAppSleepDisabled", "YES"]);
     expect(appArguments("linux")).toEqual([]);
     expect(appArguments("win32")).toEqual([]);
+  });
+
+  it("keep their hidden web view's process awake on a Mac: no App Nap for it, no slowed timers (#1074)", () => {
+    const bridge = read("src-tauri/src/e2e.rs");
+    for (const setter of [
+      "_setPageVisibilityBasedProcessSuppressionEnabled:",
+      "_setHiddenPageDOMTimerThrottlingEnabled:",
+      "_setHiddenPageDOMTimerThrottlingAutoIncreases:",
+    ]) {
+      expect(bridge).toContain(`sel!(${setter})`);
+    }
+    // Only a setter this WebKit has is sent, and only to an app a test drives, from the start on.
+    expect(bridge).toMatch(/respondsToSelector: setter\];\s+if !known \{/);
+    expect(bridge).toMatch(/pub\(crate\) fn keep_awake<R: Runtime>\(app: &tauri::AppHandle<R>\) \{\s+use tauri::Manager;\s+if requested\(\)\.is_none\(\) \{\s+return;/);
+    expect(read("src-tauri/src/lib.rs")).toMatch(/#\[cfg\(feature = "e2e"\)\]\s+e2e::keep_awake\(app\.handle\(\)\);\s+runtime::launch::launch/);
   });
 
   it("run side by side: a second one is not the first asked to come to the front", () => {
