@@ -139,6 +139,16 @@ of 2026-12-05):
    `src-tauri/src/calls/webrtc.rs` refers to that symbol: the linker loads the categories with it, in rustc's links and
    in Xcode's alike. The category objects are found by their local `_OBJC_$_CATEGORY_` symbols.
 
+5. **Windows (#1076).** LiveKit's Windows engine is an MSVC library, `lib/webrtc.lib` (the one webrtc-sys links there),
+   not `lib/libwebrtc.a`; `engineLibrary` in the script and `src-tauri/build.rs` name it per target. Its link line in
+   `webrtc.ninja` is `build obj/webrtc.lib: alink …obj`. Chromium builds it with lld-link's `/lib`, which names the
+   members by their paths (`obj/third_party/boringssl/boringssl/ssl_lib.obj`), so such a member is BoringSSL's by its
+   path alone. x64 Windows puts no underscore in front of C names, and C++ names start with `?`. The same
+   `llvm-objcopy --redefine-syms` renames inside the COFF library. The engine's zip is unpacked with Windows' own
+   `%SystemRoot%\System32\tar.exe`, run in the folder with the zip's name only: under Git Bash a plain `tar` is GNU tar,
+   which took `C:\…` for a remote host in v0.1.5's build. `src/webrtc-engine.test.ts` builds a small COFF library as
+   lld-link does, renames it and links the copy with lld-link; the real engine is only on GitHub's Windows runner.
+
 Nothing outside libwebrtc may call BoringSSL by name: webrtc-sys's bridge calls libwebrtc's C++ API and libyuv, not
 BoringSSL. A call of a renamed name from outside would no longer link. The copy's folder name carries the recipe's
 version (`RENAME_VERSION`), so a change to it makes a new copy; a new engine (another `WEBRTC_TAG`) is a new folder too.
@@ -149,7 +159,8 @@ Tests:
   OpenSSL's API (`SSL_`, `EVP_`, `BIO_`, `ERR_`, `CRYPTO_`, …) comes from one library only, never from BoringSSL
   unrenamed, with both libraries present. On the unrenamed engine both fail (#1048's report).
 - `src/webrtc-engine.test.ts`: which engine and folder a build gets per target, how objects and symbols are chosen
-  (libyuv's `convert.o` kept), and a real rename of a small archive built from three C files.
+  (libyuv's `convert.o` kept), and a real rename of a small archive built from three C files; for Windows, the unpack
+  command, `webrtc.lib`, members named by path, and a rename of a small COFF library that lld-link then links.
 - `src-tauri/tests/call_media_webrtc.rs`, `a_voice_call_between_two_installations_carries_audio`: two installations,
   each with its database, call each other over a relay with the engine linked: audio both ways.
 

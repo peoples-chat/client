@@ -146,6 +146,14 @@ export function renamedDir(source: string): string {
   return join(dirname(source), `${basename(source)}.pc-bssl-${RENAME_VERSION}`);
 }
 
+/**
+ * The engine's archive in its folder: `lib/libwebrtc.a`, or on Windows `lib/webrtc.lib`, an MSVC (COFF) library, the one
+ * webrtc-sys links there (`rustc-link-lib=static=webrtc`). src-tauri/build.rs names the same file.
+ */
+export function engineLibrary(target: string): string {
+  return join("lib", target.includes("windows") ? "webrtc.lib" : "libwebrtc.a");
+}
+
 /** The prebuilt engine's archive name in LiveKit's releases (webrtc-sys-build's `download_url`). */
 export function downloadUrl(target: string): string {
   return `https://github.com/livekit/rust-sdks/releases/download/${WEBRTC_TAG}/webrtc-${webrtcTriple(target)}.zip`;
@@ -183,12 +191,13 @@ export function parseNm(output: string): Member[] {
 }
 
 /**
- * The objects GN put into libwebrtc.a, with their paths (`obj/third_party/boringssl/boringssl/ssl_lib.o`): the inputs of
- * the `alink` line in the engine's webrtc.ninja. The archive itself keeps only file names.
+ * The objects GN put into the engine's archive, with their paths (`obj/third_party/boringssl/boringssl/ssl_lib.o`, on
+ * Windows `….obj`): the inputs of the `alink` line in the engine's webrtc.ninja for `libwebrtc.a` or, on Windows,
+ * `webrtc.lib`. llvm-ar's archives keep only file names; lld-link's (`/lib`, Windows) may keep paths relative to the archive.
  */
 export function ninjaObjects(ninja: string): string[] {
-  const link = ninja.split("\n").find((line) => /^build \S*libwebrtc\.a: alink /.test(line));
-  if (!link) throw new Error("webrtc-engine: webrtc.ninja has no alink line for libwebrtc.a");
+  const link = ninja.split(/\r?\n/).find((line) => /^build \S*(?:libwebrtc\.a|webrtc\.lib): alink /.test(line));
+  if (!link) throw new Error("webrtc-engine: webrtc.ninja has no alink line for libwebrtc.a or webrtc.lib");
   return link.split(/\s+/).filter((word) => word.endsWith(".o") || word.endsWith(".obj"));
 }
 
@@ -200,22 +209,27 @@ export function headerNames(headers: string[]): Set<string> {
 }
 
 /**
- * The C symbols of BoringSSL in the archive: every external C symbol its objects define. An object is BoringSSL's when
- * webrtc.ninja names its file only under `third_party/boringssl/`; for a file name another library uses too (libyuv's
- * `convert.o`, ffmpeg's `mem.o`), when it defines a name of BoringSSL's headers or defines or uses a symbol of the
- * objects that are surely BoringSSL's. Sorted. `underscore`: the target's C names start with `_` (Apple).
+ * The C symbols of BoringSSL in the archive: every external C symbol its objects define. A member whose name is a path
+ * (as lld-link may write the Windows engine's: `third_party/boringssl/boringssl/ssl_lib.obj`) is BoringSSL's when that
+ * path is under `third_party/boringssl/`. A member named by its file only is BoringSSL's when webrtc.ninja names that
+ * file only under `third_party/boringssl/`; for a file name another library uses too (libyuv's `convert.o`, ffmpeg's
+ * `mem.o`), when it defines a name of BoringSSL's headers or defines or uses a symbol of the objects that are surely
+ * BoringSSL's. Sorted. `underscore`: the target's C names start with `_` (Apple).
  */
 export function boringsslSymbols(members: Member[], objects: string[], headers: Set<string>, underscore: boolean): string[] {
-  const file = (path: string) => path.replaceAll("\\", "/").split("/").pop() as string;
-  const isBoringssl = (path: string) => path.replaceAll("\\", "/").includes("third_party/boringssl/");
+  const slashed = (path: string) => path.replaceAll("\\", "/");
+  const file = (path: string) => slashed(path).split("/").pop() as string;
+  const isBoringssl = (path: string) => `/${slashed(path)}`.includes("/third_party/boringssl/");
+  const hasPath = (m: Member) => slashed(m.name).includes("/");
   const ours = new Set(objects.filter(isBoringssl).map(file));
   const theirs = new Set(objects.filter((path) => !isBoringssl(path)).map(file));
-  const sure = members.filter((m) => ours.has(m.name) && !theirs.has(m.name));
+  const sure = members.filter((m) => (hasPath(m) ? isBoringssl(m.name) : ours.has(m.name) && !theirs.has(m.name)));
   const sureDefined = new Set(sure.flatMap((m) => m.defines));
   const sureUsed = new Set(sure.flatMap((m) => m.uses));
   const cName = (symbol: string) => (underscore && symbol.startsWith("_") ? symbol.slice(1) : symbol);
   const shared = members.filter(
     (m) =>
+      !hasPath(m) &&
       ours.has(m.name) &&
       theirs.has(m.name) &&
       (m.defines.some((s) => headers.has(cName(s)) || sureUsed.has(s)) || m.uses.some((s) => sureDefined.has(s))),
@@ -319,8 +333,8 @@ export function llvmTool(name: string, env: NodeJS.ProcessEnv = process.env): st
   return tool;
 }
 
-function run(program: string, args: string[], maxBuffer = 1024 * 1024 * 1024): string {
-  const result = spawnSync(program, args, { encoding: "utf8", maxBuffer });
+function run(program: string, args: string[], cwd?: string): string {
+  const result = spawnSync(program, args, { encoding: "utf8", maxBuffer: 1024 * 1024 * 1024, cwd });
   if (result.status !== 0) {
     throw new Error(`${basename(program)} ${args.join(" ")} failed (${result.status}): ${result.stderr || result.error}`);
   }
@@ -345,6 +359,24 @@ function publish(tmp: string, final: string): void {
   }
 }
 
+/**
+ * How a downloaded engine's zip, `engine.zip` in `dir`, is unpacked there. Windows: its own `tar.exe` (bsdtar, which
+ * reads zips), by full path: in Git Bash, as in CI, a plain `tar` is GNU tar, which reads no zip and takes `C:\…` for a
+ * remote host ("Cannot connect to C: resolve failed"). The zip is named relative to `dir`, so no colon reaches a tar.
+ * Elsewhere unzip.
+ */
+export function unpackCommand(
+  dir: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): { program: string; args: string[]; cwd: string } {
+  if (platform === "win32") {
+    const windows = (env.SystemRoot || env.SYSTEMROOT || env.windir || "C:\\Windows").replace(/[\\/]+$/, "");
+    return { program: `${windows}\\System32\\tar.exe`, args: ["-xf", "engine.zip"], cwd: dir };
+  }
+  return { program: "unzip", args: ["-o", "-q", "engine.zip"], cwd: dir };
+}
+
 async function download(target: string, dir: string): Promise<void> {
   const url = downloadUrl(target);
   console.error(`webrtc-engine: downloading ${url}`);
@@ -354,10 +386,10 @@ async function download(target: string, dir: string): Promise<void> {
     const response = await fetch(url);
     if (!response.ok || !response.body) throw new Error(`webrtc-engine: ${url}: ${response.status}`);
     await pipeline(Readable.fromWeb(response.body as never), createWriteStream(zip));
-    // The zip holds `<triple>/`. Windows' tar reads zips; elsewhere unzip does. Android's has Linux headers whose names
-    // differ only in case; on a Mac's or Windows' file system one of each is kept, as webrtc-sys's own unpacking does.
-    if (process.platform === "win32") run("tar", ["-xf", zip, "-C", tmp]);
-    else run("unzip", ["-o", "-q", zip, "-d", tmp]);
+    // The zip holds `<triple>/`. Android's has Linux headers whose names differ only in case; on a Mac's or Windows'
+    // file system one of each is kept, as webrtc-sys's own unpacking does.
+    const unpack = unpackCommand(tmp);
+    run(unpack.program, unpack.args, unpack.cwd);
     rmSync(zip);
     publish(join(tmp, webrtcTriple(target)), dir);
   } finally {
@@ -365,7 +397,7 @@ async function download(target: string, dir: string): Promise<void> {
   }
 }
 
-/** Links (or, for files, copies) everything of `source` into `dest` but `lib/libwebrtc.a`, which is written renamed. */
+/** Links (or, for files, copies) everything of `source` into `dest` but the archive `skip`, which is written renamed. */
 function mirror(source: string, dest: string, skip: string): void {
   for (const name of readdirSync(source)) {
     const from = join(source, name);
@@ -391,7 +423,7 @@ export function renameEngine(
   source = resolve(source);
   const dest = renamedDir(source);
   if (existsSync(join(dest, MARKER))) return dest;
-  const archive = join(source, "lib", "libwebrtc.a");
+  const archive = join(source, engineLibrary(target));
   if (!existsSync(archive)) throw new Error(`webrtc-engine: no ${archive}`);
   const started = Date.now();
   const nm = llvmTool("llvm-nm", env);
@@ -413,7 +445,7 @@ export function renameEngine(
     mirror(source, tmp, archive);
     const list = join(tmp, "redefine-syms.txt");
     writeFileSync(list, redefineSymsFile(symbols, target));
-    const renamed = join(tmp, "lib", "libwebrtc.a");
+    const renamed = join(tmp, engineLibrary(target));
     run(objcopy, [`--redefine-syms=${list}`, archive, renamed]);
     const categories = target.includes("apple-ios") ? anchorCategories(renamed, target, join(tmp, "work"), env) : 0;
     rmSync(join(tmp, "work"), { recursive: true, force: true });
@@ -478,8 +510,8 @@ export function writeJniSymbols(engine: string, env: NodeJS.ProcessEnv = process
 /** The engine for `target`, prepared: downloaded if needed and renamed; for Android, its jar in the project of `root`. */
 export async function prepareEngine(env: NodeJS.ProcessEnv, target: string, root: string = ROOT): Promise<string> {
   const { dir, download: mayDownload } = sourceDir(env, target);
-  if (!existsSync(join(dir, "lib", "libwebrtc.a"))) {
-    if (!mayDownload) throw new Error(`webrtc-engine: LK_CUSTOM_WEBRTC has no lib/libwebrtc.a: ${dir}`);
+  if (!existsSync(join(dir, engineLibrary(target)))) {
+    if (!mayDownload) throw new Error(`webrtc-engine: LK_CUSTOM_WEBRTC has no ${engineLibrary(target)}: ${dir}`);
     await download(target, dir);
   }
   const renamed = renameEngine(dir, target, env);

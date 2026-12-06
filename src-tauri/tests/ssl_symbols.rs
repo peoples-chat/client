@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The libwebrtc.a webrtc-sys bundled (src-tauri/build.rs passes LK_CUSTOM_WEBRTC's archive on).
+/// The libwebrtc.a (Windows: webrtc.lib) webrtc-sys bundled (src-tauri/build.rs passes LK_CUSTOM_WEBRTC's archive on).
 const WEBRTC: &str = env!("PC_WEBRTC_LIBRARY");
 /// The app binary, built for the tests.
 const APP: &str = env!("CARGO_BIN_EXE_peoples-chat");
@@ -89,7 +89,8 @@ fn openssl_archives() -> Vec<PathBuf> {
             continue;
         }
         let lib = dir.join("out/openssl-build/install/lib");
-        for archive in ["libcrypto.a", "libssl.a"] {
+        // openssl-src names them libcrypto.lib and libssl.lib for MSVC.
+        for archive in ["libcrypto.a", "libssl.a", "libcrypto.lib", "libssl.lib"] {
             if lib.join(archive).exists() {
                 found.push(lib.join(archive));
             }
@@ -140,6 +141,10 @@ fn libwebrtc_and_openssl_define_no_symbol_in_common() {
 }
 
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "a Windows .exe keeps its symbols in a .pdb, which llvm-nm does not read; the test above still runs"
+)]
 fn the_app_binary_takes_each_openssl_name_from_one_library() {
     let webrtc = defined(Path::new(WEBRTC), true);
     let openssl = openssl();
