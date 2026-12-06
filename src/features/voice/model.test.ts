@@ -9,6 +9,7 @@ import { FAKE_TRANSFER_STEP_MS } from "../../backend/fake/areas/media_write";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { createAttachments } from "../conversation/attach/model";
+import { createOutgoing } from "../conversation/attach/outgoing";
 import { createComposer } from "../conversation/composer/model";
 import { qualityKey, setSendQuality } from "../media/quality";
 import { spokenWav } from "./fixtures";
@@ -33,7 +34,7 @@ async function open() {
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer });
+  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
   const voice = createVoice({ backend, scopeId, composer, attach });
   await pass();
   return { backend, scopeId, composer, attach, voice };
@@ -92,7 +93,7 @@ describe("a recording", () => {
     expect(composer.state().attachments).toHaveLength(1);
     expect(composer.state().attachments[0]).toMatchObject({ mediaType: "audio/mp4", durationSeconds: 3 });
     // Nothing is sent without being asked to.
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(0);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(0);
     // Its bytes are at hand to listen to.
     expect(voice.recordedBytes(composer.state().attachments[0]?.id ?? "")).not.toBeNull();
   });
@@ -144,7 +145,7 @@ describe("a recording", () => {
     voice.holdBegan();
     void voice.add(recording(), { sendsWhenReady: true, onSent: sent });
     await settle();
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(1);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(1);
     expect(sent).toHaveBeenCalledOnce();
     expect(composer.state().attachments).toEqual([]);
   });
@@ -155,13 +156,13 @@ describe("a recording", () => {
     composer.setText("Meanwhile");
     void voice.add(recording(), { sendsWhenReady: true });
     await settle();
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(0);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(0);
     expect(composer.state().attachments).toHaveLength(1);
 
     voice.holdBegan();
     void voice.add(recording(), { sendsWhenReady: true, isEditing: true });
     await settle();
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(0);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(0);
   });
 
   test("is not added beside ten other attachments", async () => {

@@ -9,7 +9,7 @@
 import type { TimelineEditVersion, TimelineMessageRecord } from "../../../backend/backend";
 import type { Translate } from "../../../i18n";
 import { singleLine } from "../../chats/text";
-import { pendingIdOf } from "../composer/optimistic";
+import { isLocalRow } from "../composer/optimistic";
 import { canForward } from "../forward/rules";
 import { admitsText } from "../composer/sizeLimit";
 import { type MentionName } from "../messages/markdown";
@@ -43,7 +43,7 @@ export function isBubble(row: TimelineMessageRecord, t: Translate): boolean {
 
 /** A deleted message has none, and neither has one MDK does not know yet. */
 export const hasActions = (row: TimelineMessageRecord, t: Translate) =>
-  isBubble(row, t) && !row.deleted && pendingIdOf(row.messageIdHex) === null;
+  isBubble(row, t) && !row.deleted && !isLocalRow(row.messageIdHex);
 
 /** A thread message is answered in its thread (#917, whitenoise-linux/app/menus.odin): a reply cannot carry its tags. */
 export const canReply = (row: TimelineMessageRecord, { canSend }: Viewer) =>

@@ -8,7 +8,6 @@ import type { SelectedMessageDraftAttachment } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { useT } from "../../../i18n";
 import { classes, Icon, type IconName, Spinner } from "../../../ui";
-import { RetryIcon } from "../../media/RetryIcon";
 import { kindOf, type MediaKind } from "../../media/rules";
 import "./attach.css";
 import type { AttachModel, AttachState, Rejection, Staging } from "./model";
@@ -29,18 +28,16 @@ export interface TrayProps {
   model: Pick<AttachModel, "remove" | "dismiss">;
   scopeId: string;
   revision: () => string | null;
-  onRetry: () => void;
 }
 
-/** Nothing while the draft has nothing. */
-export function Tray({ attachments, state, model, scopeId, revision, onRetry }: TrayProps) {
+/** Nothing while the draft has nothing. A message that was sent is in the conversation, with its upload (#1080). */
+export function Tray({ attachments, state, model, scopeId, revision }: TrayProps) {
   const t = useT();
-  const { staging, rejections, sending, uploadFailed } = state;
+  const { staging, rejections } = state;
   if (attachments.length + staging.length + rejections.length === 0) return null;
-  const busy = sending !== null;
   const visual = attachments.some(({ mediaType, fileName }) => ["image", "video"].includes(kindOf(mediaType, fileName)));
   return (
-    <div className="attach-tray" role="group" aria-label={t("attach.attachments")} aria-busy={busy || staging.length > 0 || undefined} data-testid="attach-tray">
+    <div className="attach-tray" role="group" aria-label={t("attach.attachments")} aria-busy={staging.length > 0 || undefined} data-testid="attach-tray">
       <ul className={classes("attach-strip", visual && "attach-strip-visual")}>
         {attachments.map((attachment) => (
           <AttachmentTile
@@ -48,10 +45,7 @@ export function Tray({ attachments, state, model, scopeId, revision, onRetry }: 
             attachment={attachment}
             scopeId={scopeId}
             revision={revision}
-            busy={busy}
-            failed={uploadFailed}
             onRemove={() => void model.remove(attachment.id)}
-            onRetry={onRetry}
           />
         ))}
         {staging.map((item) => (
@@ -61,9 +55,6 @@ export function Tray({ attachments, state, model, scopeId, revision, onRetry }: 
           <RejectedTile key={item.id} item={item} onDismiss={() => model.dismiss(item.id)} />
         ))}
       </ul>
-      {sending?.progress !== null && sending?.progress !== undefined && (
-        <progress className="attach-progress" max={1} value={sending.progress} aria-label={t("composer.send")} data-testid="attach-progress" />
-      )}
     </div>
   );
 }
@@ -72,18 +63,12 @@ function AttachmentTile({
   attachment,
   scopeId,
   revision,
-  busy,
-  failed,
   onRemove,
-  onRetry,
 }: {
   attachment: SelectedMessageDraftAttachment;
   scopeId: string;
   revision: () => string | null;
-  busy: boolean;
-  failed: boolean;
   onRemove: () => void;
-  onRetry: () => void;
 }) {
   const t = useT();
   const backend = useBackend();
@@ -98,7 +83,6 @@ function AttachmentTile({
       className={classes("attach-tile", visual ? "attach-tile-visual" : "attach-tile-utility")}
       data-testid="attach-tile"
       data-kind={kind}
-      data-state={busy ? "uploading" : failed ? "failed" : "staged"}
     >
       {picture ? (
         <img className="attach-picture" src={picture} alt={attachment.fileName} onError={() => setBroken(picture)} />
@@ -118,20 +102,7 @@ function AttachmentTile({
           <Icon name="play" size={18} />
         </span>
       )}
-      {busy ? (
-        <span className="attach-badge" data-testid="attach-uploading">
-          <Spinner />
-        </span>
-      ) : (
-        <>
-          {failed && (
-            <button type="button" className="attach-badge attach-retry" aria-label={t("attach.retry-upload")} title={t("attach.retry-upload")} data-testid="attach-retry" onClick={onRetry}>
-              <RetryIcon size={14} />
-            </button>
-          )}
-          <RemoveButton label={t("attach.remove", { name: attachment.fileName })} onMedia={visual && picture !== null} onClick={onRemove} />
-        </>
-      )}
+      <RemoveButton label={t("attach.remove", { name: attachment.fileName })} onMedia={visual && picture !== null} onClick={onRemove} />
     </li>
   );
 }

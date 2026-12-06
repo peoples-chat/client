@@ -11,7 +11,7 @@ import { presentError, t, userFacingError } from "../../../i18n";
 import { asRuntimeError } from "../../../runtime/runtimeError";
 import { toasts } from "../../../ui";
 import { canonical, displayed, type MentionCandidate, type MentionSelection, picked, reconciled, trimmed } from "./mentions";
-import { type Deliveries, maxPending, type PendingSend, unclaimed, undelivered } from "./optimistic";
+import { type Deliveries, maxPending, nextOrder, type PendingSend, unclaimed, undelivered } from "./optimistic";
 import { createSendQueue } from "./sendQueue";
 import { admitsText, isSizeRejection, sizeNotice, textOverage } from "./sizeLimit";
 
@@ -109,6 +109,13 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
   /** The send whose text the draft did not take, because another one was saved. */
   let conflictedSend: string | null = null;
   let loading = false;
+  /** The draft's attachments a media message took at its Send; the draft lets go of them a moment later (#1080). */
+  const claimed = new Set<string>();
+  /** Texts sent while a media message before them is on its way wait here, so that they are admitted after it. */
+  const textLine = createSendQueue();
+  /** Settles once the media messages sent so far are no longer on their way. */
+  let mediaSettled: Promise<void> = Promise.resolve();
+  let mediaOnTheWay = 0;
   let members: readonly MentionCandidate[] | null = null;
   /** Settles when the members are known, or will not be. */
   let settleMembers = () => {};
@@ -145,10 +152,14 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
     timer = setTimeout(() => void save(), saveDelay);
   }
 
-  /** Takes MDK's draft as the known one, with its attachments. */
+  /** Takes MDK's draft as the known one, with its attachments but those a media message took (#1080). */
   function adopt(draft: SelectedMessageDraft): SelectedMessageDraft {
     selected = draft;
-    const attachments = draft.draft?.mediaAttachments ?? [];
+    const all = draft.draft?.mediaAttachments ?? [];
+    const held = new Set(all.map(({ id }) => id));
+    // Once the draft let go of them, they are no longer kept out of it.
+    for (const id of claimed) if (!held.has(id)) claimed.delete(id);
+    const attachments = all.filter(({ id }) => !claimed.has(id));
     const same =
       attachments.length === state.attachments.length && attachments.every((item, index) => item.id === state.attachments[index]?.id);
     if (!same) set({ attachments });
@@ -348,6 +359,7 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       shown,
       replyTo,
       sentAt: Math.floor(Date.now() / 1000),
+      order: nextOrder(),
       phase: "pending",
     };
   }
@@ -390,7 +402,8 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       state.pending.length === 0 &&
       !state.conflicted &&
       !loading &&
-      !queue.busy(),
+      !queue.busy() &&
+      !textLine.busy(),
 
     /** Who can be mentioned; null when that cannot be known. */
     setMembers(known: readonly MentionCandidate[] | null) {
@@ -428,11 +441,64 @@ export function createComposer({ backend, scopeId, groupIdHex }: ComposerOptions
       if (text === "") return false;
       const send = staged(text, outgoing.text, state.replyTo);
       clearTimeout(timer);
+      if (mediaOnTheWay > 0 || textLine.busy()) {
+        // After the media messages before it (OutgoingSendQueue): it goes as it is, and the draft is emptied by a save.
+        set({ text: "", mentions: [], replyTo: null, pending: [...state.pending, send] });
+        const before = mediaSettled;
+        void textLine.enqueue(async () => {
+          await before;
+          await admit(send, true, () => sendDirectly(send));
+        });
+        dirty = true;
+        scheduleSave();
+        return true;
+      }
       dirty = false;
       queuedSends += 1;
       set({ text: "", mentions: [], replyTo: null, pending: [...state.pending, send] });
       void queue.enqueue(() => submit(send));
       return true;
+    },
+
+    /**
+     * Takes what is written and the attachments `ids` for a media message at its Send (#1080): the composer is empty at once.
+     * The text is canonical, with the keys of who is mentioned.
+     */
+    takeForMedia(ids: readonly string[]): { text: string; shown: string; replyTo: string | null } {
+      const outgoing = trimmed({ text: state.text, mentions: [...state.mentions] });
+      const taken = { text: canonical(outgoing, members), shown: outgoing.text, replyTo: state.replyTo };
+      for (const id of ids) claimed.add(id);
+      clearTimeout(timer);
+      dirty = false;
+      set({ text: "", mentions: [], replyTo: null, attachments: state.attachments.filter(({ id }) => !claimed.has(id)) });
+      return taken;
+    },
+    /** The texts sent after it wait until `settled`: the media message is then sent, or failed. */
+    mediaOnItsWay(settled: Promise<void>) {
+      mediaOnTheWay += 1;
+      const done = settled.finally(() => {
+        mediaOnTheWay -= 1;
+      });
+      mediaSettled = Promise.all([mediaSettled, done]).then(() => undefined);
+    },
+    /** The back end did not take the media message: what was taken is in the composer again, if nothing was written since. */
+    giveBack(taken: { text: string; replyTo: string | null }, ids: readonly string[]) {
+      for (const id of ids) claimed.delete(id);
+      if (state.text === "" && state.replyTo === null && !isBlank(taken)) {
+        show(taken);
+        dirty = true;
+        scheduleSave();
+      }
+      void queue.enqueue(() => read().then(
+        () => undefined,
+        () => undefined,
+      ));
+    },
+    /** What is in the composer is saved again: the draft it was saved to went with a media message. */
+    resave() {
+      if (isBlank(contents())) return;
+      dirty = true;
+      scheduleSave();
     },
 
     /**

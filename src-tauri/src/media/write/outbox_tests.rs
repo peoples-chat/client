@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+//! The outbox's states (#1080): sending, then sent or failed; a retry from the kept files with a new token; a discard; the
+//! order of a chat's messages; and what is there again after the app quit while a message was on its way.
+
+use std::{
+    collections::{HashMap, VecDeque},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use tokio::sync::{mpsc, oneshot};
+
+use super::*;
+
+/// A delivery as the courier saw it: its message, its token, its text, and the bytes of its files.
+type Delivered = (String, String, String, Vec<Vec<u8>>);
+
+/// A courier that answers as it is told, and remembers what it was given.
+#[derive(Default)]
+struct Script {
+    outcomes: Mutex<VecDeque<Result<(), CommandError>>>,
+    /// What `admitted` answers.
+    admitted: bool,
+    /// The delivery of these messages waits for their signal.
+    hold: Mutex<HashMap<String, oneshot::Receiver<()>>>,
+    /// Each delivery: its message, its token, its text, and the bytes of its files.
+    delivered: Mutex<Vec<Delivered>>,
+}
+
+#[derive(Clone, Default)]
+struct Scripted(Arc<Script>);
+
+impl Courier for Scripted {
+    async fn deliver(&self, delivery: Delivery) -> Result<(), CommandError> {
+        let held = self.0.hold.lock().unwrap().remove(&delivery.id);
+        if let Some(held) = held {
+            let _ = held.await;
+        }
+        let files = delivery
+            .files
+            .iter()
+            .map(|(path, _)| fs::read(path).unwrap_or_default())
+            .collect();
+        self.0.delivered.lock().unwrap().push((
+            delivery.id,
+            delivery.client_token,
+            delivery.text,
+            files,
+        ));
+        self.0
+            .outcomes
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Ok(()))
+    }
+
+    async fn admitted(&self, _group_id_hex: &str, _client_token: &str) -> bool {
+        self.0.admitted
+    }
+}
+
+struct Opened {
+    outbox: Arc<Outbox<Scripted>>,
+    told: mpsc::UnboundedReceiver<OutgoingMedia>,
+    dir: PathBuf,
+    _temp: tempfile::TempDir,
+}
+
+fn open(script: Script) -> (Opened, Scripted) {
+    let temp = tempfile::tempdir().expect("a folder");
+    let dir = temp.path().join("outbox");
+    let courier = Scripted(Arc::new(script));
+    let (opened, courier) = open_in(dir, courier, temp);
+    (opened, courier)
+}
+
+fn open_in(dir: PathBuf, courier: Scripted, temp: tempfile::TempDir) -> (Opened, Scripted) {
+    let (tell, told) = mpsc::unbounded_channel();
+    let notify: Notify = Arc::new(move |shown| {
+        let _ = tell.send(shown);
+    });
+    let own: Own = Arc::new(|_| {});
+    let outbox = Outbox::open(dir.clone(), courier.clone(), notify, own);
+    (
+        Opened {
+            outbox,
+            told,
+            dir,
+            _temp: temp,
+        },
+        courier,
+    )
+}
+
+fn attachment(id: &str, name: &str) -> OutgoingAttachment {
+    OutgoingAttachment {
+        id: id.to_owned(),
+        file_name: name.to_owned(),
+        media_type: "image/jpeg".to_owned(),
+        plaintext_size: 5,
+        dim: Some("4x3".to_owned()),
+        thumbhash: None,
+        duration_seconds: None,
+    }
+}
+
+/// A message of `group` with one picture, its file already in its folder as the copy out of the draft leaves it.
+fn message(opened: &Opened, id: &str, group: &str, token: &str, text: &str) -> Manifest {
+    let folder = opened.outbox.folder(id);
+    fs::create_dir_all(&folder).expect("a folder");
+    fs::write(folder.join("0"), id.as_bytes()).expect("a file");
+    manifest(
+        id.to_owned(),
+        group.to_owned(),
+        token.to_owned(),
+        text.to_owned(),
+        None,
+        1_700_000_000,
+        vec![attachment("a1", "harbour.jpg")],
+    )
+}
+
+async fn next(opened: &mut Opened) -> OutgoingMedia {
+    tokio::time::timeout(Duration::from_secs(5), opened.told.recv())
+        .await
+        .expect("told in time")
+        .expect("told")
+}
+
+fn failed(shown: &OutgoingMedia) -> bool {
+    matches!(shown.state, OutgoingMediaState::Failed { .. })
+}
+
+#[tokio::test]
+async fn a_message_is_sending_then_sent_and_its_files_go() {
+    let (mut opened, courier) = open(Script::default());
+    let added = opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "The harbour"))
+        .expect("added");
+    assert!(added.state == OutgoingMediaState::Sending);
+    assert_eq!(added.text, "The harbour");
+    assert!(next(&mut opened).await.state == OutgoingMediaState::Sending);
+    let sent = next(&mut opened).await;
+    assert!(sent.state == OutgoingMediaState::Sent);
+    assert!(
+        !opened.outbox.folder("m1").exists(),
+        "the copies go once it is sent"
+    );
+    let listed = opened.outbox.list("AA");
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].state == OutgoingMediaState::Sent);
+    let delivered = courier.0.delivered.lock().unwrap().clone();
+    assert_eq!(
+        delivered,
+        vec![(
+            "m1".to_owned(),
+            "t1".to_owned(),
+            "The harbour".to_owned(),
+            vec![b"m1".to_vec()]
+        )]
+    );
+    assert!(opened.outbox.list("bb").is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_message_keeps_its_files_and_a_retry_sends_them_with_a_new_token() {
+    let script = Script::default();
+    script
+        .outcomes
+        .lock()
+        .unwrap()
+        .push_back(Err(CommandError::Runtime {
+            details: "no media server".to_owned(),
+        }));
+    let (mut opened, courier) = open(script);
+    opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "Second try"))
+        .expect("added");
+    next(&mut opened).await;
+    let shown = next(&mut opened).await;
+    assert!(
+        shown.state
+            == OutgoingMediaState::Failed {
+                error: Some(CommandError::Runtime {
+                    details: "no media server".to_owned()
+                })
+            }
+    );
+    assert!(
+        opened.outbox.folder("m1").join("0").exists(),
+        "the copies stay for a retry"
+    );
+    let written: Manifest =
+        serde_json::from_slice(&fs::read(opened.outbox.folder("m1").join(MANIFEST)).unwrap())
+            .unwrap();
+    assert!(written.failed, "a failure is written down");
+
+    assert!(opened.outbox.retry("m1", "t2".to_owned()).is_some());
+    assert!(
+        opened.outbox.retry("m1", "t3".to_owned()).is_none(),
+        "one that is sending is not retried"
+    );
+    assert!(next(&mut opened).await.state == OutgoingMediaState::Sending);
+    let sent = next(&mut opened).await;
+    assert!(sent.state == OutgoingMediaState::Sent);
+    assert_eq!(sent.client_token, "t2");
+    let delivered = courier.0.delivered.lock().unwrap().clone();
+    assert_eq!(delivered.len(), 2);
+    assert_eq!(
+        (delivered[0].1.as_str(), delivered[1].1.as_str()),
+        ("t1", "t2")
+    );
+    assert_eq!(
+        delivered[1].3,
+        vec![b"m1".to_vec()],
+        "the retry sends the same files"
+    );
+    assert!(
+        opened.outbox.retry("m1", "t4".to_owned()).is_none(),
+        "a sent one is not retried"
+    );
+}
+
+#[tokio::test]
+async fn a_failure_that_mdk_admitted_all_the_same_is_sent() {
+    let script = Script {
+        admitted: true,
+        ..Script::default()
+    };
+    script
+        .outcomes
+        .lock()
+        .unwrap()
+        .push_back(Err(CommandError::AccountWorkerResponseTimedOut));
+    let (mut opened, _) = open(script);
+    opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", ""))
+        .expect("added");
+    next(&mut opened).await;
+    assert!(next(&mut opened).await.state == OutgoingMediaState::Sent);
+}
+
+#[tokio::test]
+async fn only_a_failed_message_is_discarded_and_its_files_go_with_it() {
+    let (hold, held) = oneshot::channel();
+    let script = Script {
+        hold: Mutex::new(HashMap::from([("m1".to_owned(), held)])),
+        ..Script::default()
+    };
+    script
+        .outcomes
+        .lock()
+        .unwrap()
+        .push_back(Err(CommandError::Runtime {
+            details: "refused".to_owned(),
+        }));
+    let (mut opened, _) = open(script);
+    opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", ""))
+        .expect("added");
+    next(&mut opened).await;
+    assert!(
+        !opened.outbox.discard("m1"),
+        "one on its way is not discarded"
+    );
+    hold.send(()).unwrap();
+    assert!(failed(&next(&mut opened).await));
+    assert!(opened.outbox.discard("m1"));
+    assert!(!opened.outbox.folder("m1").exists());
+    assert!(opened.outbox.list("aa").is_empty());
+    assert!(!opened.outbox.discard("m1"));
+}
+
+#[tokio::test]
+async fn a_chat_s_messages_are_admitted_in_the_order_they_were_sent() {
+    let (hold, held) = oneshot::channel();
+    let script = Script {
+        hold: Mutex::new(HashMap::from([("m1".to_owned(), held)])),
+        ..Script::default()
+    };
+    let (mut opened, courier) = open(script);
+    opened
+        .outbox
+        .add(message(&opened, "m1", "aa", "t1", "first"))
+        .expect("added");
+    opened
+        .outbox
+        .add(message(&opened, "m2", "aa", "t2", "second"))
+        .expect("added");
+    // Another chat does not wait.
+    opened
+        .outbox
+        .add(message(&opened, "m3", "bb", "t3", "elsewhere"))
+        .expect("added");
+    let mut sent = Vec::new();
+    while sent.is_empty() {
+        let shown = next(&mut opened).await;
+        if shown.state == OutgoingMediaState::Sent {
+            sent.push(shown.id);
+        }
+    }
+    assert_eq!(
+        sent,
+        vec!["m3".to_owned()],
+        "the first of aa holds up only aa"
+    );
+    hold.send(()).unwrap();
+    while sent.len() < 3 {
+        let shown = next(&mut opened).await;
+        if shown.state == OutgoingMediaState::Sent {
+            sent.push(shown.id);
+        }
+    }
+    let order: Vec<String> = courier
+        .0
+        .delivered
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, ..)| id.clone())
+        .collect();
+    assert_eq!(order, vec!["m3", "m1", "m2"]);
+    assert_eq!(sent, vec!["m3", "m1", "m2"]);
+}
+
+#[tokio::test]
+async fn a_message_the_app_quit_on_is_there_again_as_failed() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let dir = temp.path().join("outbox");
+    let folder = dir.join("m1");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("0"), b"bytes").unwrap();
+    let on_its_way = manifest(
+        "m1".to_owned(),
+        "aa".to_owned(),
+        "t1".to_owned(),
+        "Quit while sending".to_owned(),
+        Some("ee".repeat(32)),
+        1_700_000_000,
+        vec![attachment("a1", "harbour.jpg")],
+    );
+    write_manifest(&folder, &on_its_way);
+    // A folder that is no message is left alone.
+    fs::create_dir_all(dir.join("stray")).unwrap();
+
+    let (opened, courier) = open_in(dir.clone(), Scripted::default(), temp);
+    let listed = opened.outbox.list("aa");
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].state == OutgoingMediaState::Failed { error: None });
+    assert_eq!(listed[0].text, "Quit while sending");
+    assert_eq!(listed[0].reply_to_message_id_hex, Some("ee".repeat(32)));
+    assert_eq!(opened.outbox.read("m1", 0, 1, 3), Some(b"yte".to_vec()));
+    assert_eq!(opened.outbox.read("m1", 0, 5, 3), Some(Vec::new()));
+    assert_eq!(opened.outbox.read("m1", 1, 0, 3), None);
+    assert_eq!(opened.outbox.read("m9", 0, 0, 3), None);
+    // Its retry resumes from the kept file.
+    let mut opened = opened;
+    assert!(opened.outbox.retry("m1", "t2".to_owned()).is_some());
+    next(&mut opened).await;
+    assert!(next(&mut opened).await.state == OutgoingMediaState::Sent);
+    assert_eq!(
+        courier.0.delivered.lock().unwrap()[0].3,
+        vec![b"bytes".to_vec()]
+    );
+    assert!(opened.dir.join("stray").exists());
+}
+
+#[tokio::test]
+async fn a_message_mdk_took_before_the_app_quit_is_done_when_it_opens() {
+    let temp = tempfile::tempdir().expect("a folder");
+    let dir = temp.path().join("outbox");
+    let folder = dir.join("m1");
+    fs::create_dir_all(&folder).unwrap();
+    write_manifest(
+        &folder,
+        &manifest(
+            "m1".to_owned(),
+            "aa".to_owned(),
+            "t1".to_owned(),
+            String::new(),
+            None,
+            1,
+            vec![attachment("a1", "a.jpg")],
+        ),
+    );
+    let courier = Scripted(Arc::new(Script {
+        admitted: true,
+        ..Script::default()
+    }));
+    let (mut opened, _) = open_in(dir, courier, temp);
+    assert!(next(&mut opened).await.state == OutgoingMediaState::Sent);
+    assert!(!opened.outbox.folder("m1").exists());
+}
+
+#[test]
+fn what_is_shown_and_told_has_no_content() {
+    let shown = manifest(
+        "m1".to_owned(),
+        "aa".to_owned(),
+        "t1".to_owned(),
+        "PRIVATE".to_owned(),
+        None,
+        1,
+        vec![attachment("a1", "PRIVATE.jpg")],
+    )
+    .shown(OutgoingMediaState::Sending);
+    assert_eq!(format!("{shown:?}"), "OutgoingMedia { .. }");
+    assert_eq!(
+        serde_json::to_value(OutgoingMediaState::Failed { error: None }).unwrap(),
+        serde_json::json!({ "type": "failed", "error": null })
+    );
+    let value = serde_json::to_value(&shown).unwrap();
+    assert_eq!(value["state"], serde_json::json!({ "type": "sending" }));
+    assert_eq!(value["sentAt"], serde_json::json!(1));
+    assert_eq!(
+        value["attachments"][0]["plaintextSize"],
+        serde_json::json!(5)
+    );
+}
+
+/// What a media message can say of an attachment is what MDK's reference holds: its `imeta` tag is built from these fields
+/// alone (marmot-app v0.19.0, `media/mod.rs` `imeta_tag`; the `Media` intent adds no tags, `local_submissions.rs` `intent`).
+/// There is no field for a voice note's duration or waveform, on any way of sending, the draft's included
+/// (`submit_message_draft`) — so the outbox cannot send them either. The pattern names every field: should MDK add one (a
+/// duration, a waveform), this stops compiling, and the outbox should fill it from the manifest.
+#[test]
+fn a_sent_attachment_says_only_what_mdk_reference_holds() {
+    let reference = marmot_app::MediaAttachmentReference {
+        locators: Vec::new(),
+        ciphertext_sha256: String::new(),
+        plaintext_sha256: String::new(),
+        nonce_hex: String::new(),
+        file_name: "voice.m4a".to_owned(),
+        media_type: "audio/mp4".to_owned(),
+        version: "encrypted-media-v2".to_owned(),
+        source_epoch: 0,
+        source_epoch_identity: None,
+        dim: None,
+        thumbhash: None,
+    };
+    let marmot_app::MediaAttachmentReference {
+        locators: _,
+        ciphertext_sha256: _,
+        plaintext_sha256: _,
+        nonce_hex: _,
+        file_name,
+        media_type,
+        version: _,
+        source_epoch: _,
+        source_epoch_identity: _,
+        dim,
+        thumbhash,
+    } = reference;
+    assert_eq!(
+        (file_name.as_str(), media_type.as_str()),
+        ("voice.m4a", "audio/mp4")
+    );
+    assert_eq!((dim, thumbhash), (None, None));
+}

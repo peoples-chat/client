@@ -378,7 +378,7 @@ pub(crate) async fn read(
 }
 
 /// As White Noise's media commands: what MDK says of the payload or the encryption is `InvalidMediaReference`.
-fn media_error(error: AppError) -> CommandError {
+pub(crate) fn media_error(error: AppError) -> CommandError {
     match error {
         AppError::InvalidAppMessagePayload(details) | AppError::InvalidEncryptedMedia(details) => {
             CommandError::InvalidMediaReference { details }

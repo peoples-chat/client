@@ -8,7 +8,7 @@ import type { DraftAttachmentRequest, OpenCommandResult, TransferProgress } from
 import { createFakeBackend, fakePeople } from "./fake";
 import { FAKE_TRANSFER_STEP_MS, FAKE_UPLOAD_LIMITS } from "./fake/areas/media_write";
 import { createTauriBackend } from "./tauri";
-import { bytesSource, PROGRESS_POLL_MS, sendDraftWithAttachments, stageAttachment } from "./uploads";
+import { bytesSource, PROGRESS_POLL_MS, stageAttachment } from "./uploads";
 
 const [alice] = fakePeople;
 if (!alice) throw new Error("the fake knows nobody");
@@ -121,40 +121,52 @@ describe("adding to the draft", () => {
   });
 });
 
-describe("sending the draft", () => {
-  it("uploads the attachments with progress and sends them with the text", async () => {
-    const { backend, commands, scopeId, draft } = await signedIn();
-    const first = await draft();
-    const saved = await data(commands.saveMessageDraftInputsIfRevision(scopeId, first.revision, "Look!", null, []));
-    const staged = await settled(stageAttachment(backend, scopeId, saved.revision, picture("p1")).done);
-    if (staged.type !== "staged") throw new Error(staged.type);
+describe("sending the draft behind the screen (#1080)", () => {
+  async function staged(text: string) {
+    const signed = await signedIn();
+    const { backend, commands, scopeId, draft } = signed;
+    const saved = await data(commands.saveMessageDraftInputsIfRevision(scopeId, (await draft()).revision, text, null, []));
+    const answer = await settled(stageAttachment(backend, scopeId, saved.revision, picture("p1")).done);
+    if (answer.type !== "staged") throw new Error(answer.type);
+    return { ...signed, revision: answer.draft.revision };
+  }
 
-    const seen: TransferProgress[] = [];
-    const sending = sendDraftWithAttachments(backend, scopeId, staged.draft.revision, ["p1"], "token-1", (progress) =>
-      seen.push(progress),
-    );
-    await vi.advanceTimersByTimeAsync(PROGRESS_POLL_MS);
-    const outcome = await settled(sending.done);
-    expect(outcome).toEqual({ type: "sent", acceptance: { clientToken: "token-1", messageIdHex: expect.any(String) } });
-    expect(seen.length).toBeGreaterThan(0);
-    expect(seen.every(({ fraction }) => fraction !== null && fraction > 0 && fraction <= 1)).toBe(true);
+  it("takes the attachments and the text out of the draft at once, and sends them with progress", async () => {
+    const { commands, scopeId, draft, revision } = await staged("Look!");
+    const { outgoing, draft: after } = await data(commands.sendDraftMedia(scopeId, revision, ["p1"], "m1", "token-1"));
+    expect(outgoing).toMatchObject({ id: "m1", text: "Look!", clientToken: "token-1", state: { type: "sending" } });
+    expect(outgoing.attachments.map(({ id }) => id)).toEqual(["p1"]);
+    expect(after.draft).toBeNull();
     expect((await draft()).draft).toBeNull();
+    // Its picture, from the kept copy.
+    expect(atob((await data(commands.readOutgoingMedia(scopeId, "m1", 0, "0", 4))) ?? "")).toBe("pret");
+    const seen: TransferProgress[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      await vi.advanceTimersByTimeAsync(PROGRESS_POLL_MS);
+      const progress = await data(commands.draftTransferProgress(scopeId, "m1"));
+      if (progress) seen.push(progress);
+    }
+    expect(seen.some(({ fraction }) => fraction !== null && fraction > 0)).toBe(true);
+    await settled(new Promise((resolve) => setTimeout(resolve, 20 * FAKE_TRANSFER_STEP_MS)));
+    const [sent] = await data(commands.outgoingMedia(scopeId, ana));
+    expect(sent?.state).toEqual({ type: "sent" });
     // Nothing goes on after it ended.
-    const progress = await data(commands.draftTransferProgress(scopeId, sending.transferId));
-    expect(progress).toBeNull();
+    expect(await data(commands.draftTransferProgress(scopeId, "m1"))).toBeNull();
   });
 
-  it("sends nothing when the upload is cancelled, and keeps the draft", async () => {
-    const { backend, commands, scopeId, draft } = await signedIn();
-    const staged = await settled(stageAttachment(backend, scopeId, (await draft()).revision, picture("p1")).done);
-    if (staged.type !== "staged") throw new Error(staged.type);
-    const sending = sendDraftWithAttachments(backend, scopeId, staged.draft.revision, ["p1"], "token-2");
-    await vi.advanceTimersByTimeAsync(FAKE_TRANSFER_STEP_MS);
-    const progress = await data(commands.draftTransferProgress(scopeId, sending.transferId));
-    expect(progress?.processedBytes).toBeGreaterThan(0);
-    await sending.cancel();
-    expect(await settled(sending.done)).toEqual({ type: "cancelled" });
-    expect((await draft()).draft?.mediaAttachments.map(({ id }) => id)).toEqual(["p1"]);
+  it("refuses a changed draft, a name in use, and attachments the draft does not have", async () => {
+    const { commands, scopeId, revision } = await staged("");
+    const missing = await commands.sendDraftMedia(scopeId, revision, ["nope"], "m1", "token");
+    expect(missing).toMatchObject({ status: "error", error: { code: "InvalidMessageDraft" } });
+    await data(commands.sendDraftMedia(scopeId, revision, ["p1"], "m1", "token"));
+    expect(await commands.sendDraftMedia(scopeId, revision, ["p1"], "m2", "token")).toMatchObject({
+      status: "error",
+      error: { code: "MessageDraftRevisionConflict" },
+    });
+    expect(await commands.sendDraftMedia(scopeId, revision, ["p1"], "m1", "token")).toMatchObject({ status: "error" });
+    // Only a failed one is sent again or discarded.
+    expect(await data(commands.retryOutgoingMedia(scopeId, "m1", "token-2"))).toBeNull();
+    expect(await data(commands.discardOutgoingMedia(scopeId, "m1"))).toBe(false);
   });
 
   it("refuses an upload that is not known", async () => {
@@ -184,6 +196,11 @@ describe("the real commands", () => {
     await commands.cancelDraftTransfer("1", "t2");
     await commands.readDraftAttachment("1", "7", "p1", "0", 1024);
     await commands.mediaUploadLimits();
+    await commands.sendDraftMedia("1", "7", ["p1"], "m1", "token");
+    await commands.outgoingMedia("1", "aa");
+    await commands.retryOutgoingMedia("1", "m1", "token-2");
+    await commands.discardOutgoingMedia("1", "m1");
+    await commands.readOutgoingMedia("1", "m1", 0, "0", 1024);
     expect(calls.map(([command]) => command)).toEqual([
       "stage_draft_attachment",
       "upload_draft_attachments",
@@ -193,7 +210,13 @@ describe("the real commands", () => {
       "cancel_draft_transfer",
       "read_draft_attachment",
       "media_upload_limits",
+      "send_draft_media",
+      "outgoing_media",
+      "retry_outgoing_media",
+      "discard_outgoing_media",
+      "read_outgoing_media",
     ]);
+    expect(calls[8]?.[1]).toEqual({ scopeId: "1", revision: "7", attachmentIds: ["p1"], outgoingId: "m1", clientToken: "token" });
     expect(calls[0]?.[1]).toEqual({ scopeId: "1", revision: "7", request, transferId: "t1" });
     expect(calls[2]?.[1]).toEqual({ scopeId: "1", revision: "7", uploadId: "3", clientToken: "token" });
   });

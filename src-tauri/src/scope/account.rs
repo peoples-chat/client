@@ -13,7 +13,7 @@ use crate::{
     calls::CallSlot,
     emoji::installs::EmojiInstalls,
     ipc::redact,
-    media::read::ScopeAttachments,
+    media::{read::ScopeAttachments, write::outbox::OutboxSlot},
     messages::{DraftRevisions, SendOrder},
     radio::scope::RadioSlot,
     stickers::pictures::HeldPictures,
@@ -54,6 +54,8 @@ pub struct AccountScope {
     pictures: HeldPictures,
     emoji_installs: EmojiInstalls,
     attachments: ScopeAttachments,
+    /// The account's media messages on their way (#1080), once something asked for them. See media/write/outbox.rs.
+    outbox: OutboxSlot,
     /// The account's radio path, once something asked for it. See commands/radio.rs.
     radio: RadioSlot,
     /// The account's calls, once something asked for them. See commands/calls.rs.
@@ -73,6 +75,7 @@ impl AccountScope {
             pictures: HeldPictures::default(),
             emoji_installs: EmojiInstalls::default(),
             attachments: ScopeAttachments::default(),
+            outbox: OutboxSlot::default(),
             radio: RadioSlot::default(),
             calls: CallSlot::default(),
             owned: Mutex::default(),
@@ -100,6 +103,10 @@ impl AccountScope {
 
     pub(crate) fn attachments(&self) -> &ScopeAttachments {
         &self.attachments
+    }
+
+    pub(crate) fn outbox(&self) -> &OutboxSlot {
+        &self.outbox
     }
 
     /// The draft revisions the account's front end was given.

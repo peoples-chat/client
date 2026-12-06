@@ -86,6 +86,10 @@ export interface FakeBackend
   expireMessages(groupIdHex: string, messageIdHexes: string[]): void;
   /** While they are held, installs of emoji sets stay under way. They finish when they are no longer held. */
   holdInstalls(held: boolean): void;
+  /** The next uploads of media messages on their way fail with these errors, one each (#1080). */
+  failNextOutgoing(...errors: CommandError[]): void;
+  /** While they are held, uploads of media messages on their way stop after their first quarter. They go on when no longer held. */
+  holdOutgoing(held: boolean): void;
   /** The computer's USB ports and the radio on one (areas/radio.ts). */
   radio: FakeRadioControl;
   /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
@@ -149,6 +153,7 @@ export function createFakeBackend(
 
   const released: (() => void)[] = [];
   const installs: FakeContext["installs"] = { held: false, onRelease: (handler) => void released.push(handler) };
+  const outgoing: FakeContext["outgoing"] = { failures: [], held: false, waiting: [] };
   const context: FakeContext = {
     emit,
     runtime,
@@ -166,6 +171,7 @@ export function createFakeBackend(
     radio,
     calling,
     installs,
+    outgoing,
     phone,
     computer,
     fileDialog: phone === null ? fileDialog : null,
@@ -219,6 +225,13 @@ export function createFakeBackend(
     holdInstalls(held) {
       installs.held = held;
       if (!held) for (const release of released) release();
+    },
+    failNextOutgoing(...errors) {
+      outgoing.failures.push(...errors);
+    },
+    holdOutgoing(held) {
+      outgoing.held = held;
+      if (!held) for (const release of outgoing.waiting.splice(0)) release();
     },
     setMemberStatus: groups.setMemberStatus,
     setGroupAdmins: groups.setGroupAdmins,

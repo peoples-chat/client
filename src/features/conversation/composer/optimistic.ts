@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/TimelineStore.swift (the optimistic rows) and
 // whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (the record of a staged send)
-// What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place.
+// What was sent shows at once, before MDK answers. MDK's own row has the same token and takes its place. A media message on
+// its way (#1080) has its row here too.
 import type { ConversationMessage, MarkdownDocument, MarkdownInline } from "../../../backend/backend";
 import type { ConversationState } from "../../../backend/conversation";
+import { type Outgoing, outgoingIdOf, outgoingRowId } from "../attach/outgoing";
 import { sendStatus } from "./sendStatus";
 
 export type SendPhase =
@@ -26,7 +28,16 @@ export interface PendingSend {
   replyTo: string | null;
   /** Unix seconds. */
   sentAt: number;
+  /** Milliseconds, for its place among the media messages on their way (#1080). */
+  order?: number;
   phase: SendPhase;
+}
+
+let lastOrder = 0;
+/** A send's place among those on their way: milliseconds, and later than the one before, also when the clock stands still. */
+export function nextOrder(): number {
+  lastOrder = Math.max(Date.now(), lastOrder + 1);
+  return lastOrder;
 }
 
 /** More than these are not waited for at a time. */
@@ -37,6 +48,8 @@ export const rowIdOf = ({ id }: PendingSend) => pendingPrefix + id;
 /** The send a row stands for, if it is not MDK's. */
 export const pendingIdOf = (messageIdHex: string) =>
   messageIdHex.startsWith(pendingPrefix) ? messageIdHex.slice(pendingPrefix.length) : null;
+/** A row of this device's that MDK does not have yet: a text or a media message on its way. Nothing is done to it but a retry. */
+export const isLocalRow = (messageIdHex: string) => pendingIdOf(messageIdHex) !== null || outgoingIdOf(messageIdHex) !== null;
 
 const inlines = (text: string): MarkdownInline[] =>
   text
@@ -53,8 +66,47 @@ export const plainDocument = (text: string): MarkdownDocument => ({
   blankLinesBefore: [0],
 });
 
-function rowOf(send: PendingSend, sender: string, groupIdHex: string, target: ConversationMessage | undefined): ConversationMessage {
-  const id = rowIdOf(send);
+/** A media message on its way (#1080), as a row: its attachments as they will be sent, without where they will be. */
+function outgoingRowOf(item: Outgoing, sender: string, target: ConversationMessage | undefined): ConversationMessage {
+  const send: PendingSend = {
+    id: item.id,
+    clientToken: item.clientToken,
+    text: item.text,
+    shown: item.shown ?? item.text,
+    replyTo: item.replyToMessageIdHex,
+    sentAt: item.sentAt,
+    phase: item.state.type === "failed" ? "failed" : "pending",
+  };
+  const row = rowOf(send, sender, item.groupIdHex, target, outgoingRowId(item.id));
+  const media = item.attachments.map(
+    (attachment, attachmentIndex): ConversationMessage["timeline"]["media"][number] => ({
+      type: "accepted",
+      attachmentIndex,
+      reference: {
+        locators: [],
+        ciphertextSha256: "",
+        plaintextSha256: "",
+        nonceHex: "",
+        fileName: attachment.fileName,
+        mediaType: attachment.mediaType,
+        version: "v2",
+        sourceEpoch: "0",
+        sourceEpochIdentity: null,
+        dim: attachment.dim,
+        thumbhash: attachment.thumbhash,
+      },
+    }),
+  );
+  return { ...row, timeline: { ...row.timeline, media, contentTokens: plainDocument(send.shown) } };
+}
+
+function rowOf(
+  send: PendingSend,
+  sender: string,
+  groupIdHex: string,
+  target: ConversationMessage | undefined,
+  id = rowIdOf(send),
+): ConversationMessage {
   return {
     timeline: {
       clientToken: send.clientToken,
@@ -150,7 +202,7 @@ export function withDeliveries(window: ConversationState, deliveries: Deliveries
 }
 
 /** The sends MDK's rows do not show yet. */
-export function unclaimed(pending: readonly PendingSend[], messages: readonly ConversationMessage[]): readonly PendingSend[] {
+export function unclaimed<Send extends { clientToken: string }>(pending: readonly Send[], messages: readonly ConversationMessage[]): readonly Send[] {
   if (pending.length === 0) return pending;
   const tokens = new Set(messages.map(({ timeline }) => timeline.clientToken));
   const left = pending.filter(({ clientToken }) => !tokens.has(clientToken));
@@ -158,13 +210,32 @@ export function unclaimed(pending: readonly PendingSend[], messages: readonly Co
 }
 
 /**
- * The window with the sends MDK's rows do not show yet, at the end and in the order they were sent in. They are no part of
- * the past, so a window that does not reach the end has none.
+ * The window with the sends MDK's rows do not show yet, at the end and in the order they were sent in: texts and media
+ * messages on their way (#1080) alike. They are no part of the past, so a window that does not reach the end has none.
  */
-export function withPending(window: ConversationState, pending: readonly PendingSend[], accountIdHex: string, groupIdHex: string) {
-  const shown = window.hasMoreAfter ? [] : unclaimed(pending, window.messages);
-  if (shown.length === 0) return window;
+export function withPending(
+  window: ConversationState,
+  pending: readonly PendingSend[],
+  accountIdHex: string,
+  groupIdHex: string,
+  outgoing: readonly Outgoing[] = [],
+) {
+  const texts = window.hasMoreAfter ? [] : unclaimed(pending, window.messages);
+  const media = window.hasMoreAfter ? [] : unclaimed(outgoing, window.messages);
+  if (texts.length + media.length === 0) return window;
   const targets = new Map(window.messages.map((message) => [message.timeline.messageIdHex, message]));
-  const rows = shown.map((send) => rowOf(send, accountIdHex, groupIdHex, targets.get(send.replyTo ?? "")));
+  const rows = [
+    ...texts.map((send) => ({
+      order: send.order ?? send.sentAt * 1000,
+      row: rowOf(send, accountIdHex, groupIdHex, targets.get(send.replyTo ?? "")),
+    })),
+    ...media.map((item) => ({
+      order: item.order,
+      row: outgoingRowOf(item, accountIdHex, targets.get(item.replyToMessageIdHex ?? "")),
+    })),
+  ]
+    // Stable: what was sent in the same millisecond keeps its order.
+    .sort((a, b) => a.order - b.order)
+    .map(({ row }) => row);
   return { ...window, messages: [...window.messages, ...rows] };
 }

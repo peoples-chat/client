@@ -8,6 +8,7 @@ import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backen
 import { seedChats } from "../../../backend/fake/chats";
 import { en } from "../../../i18n/en";
 import { toasts } from "../../../ui";
+import { createOutgoing } from "../attach/outgoing";
 import { createConversationWindow } from "../timeline/conversationWindow";
 import { availabilityOf } from "./availability";
 import { deliveryAttempts, deliveryDelay, discardSend, retrySend } from "./failedSend";
@@ -35,7 +36,8 @@ async function open(title = "Weekend trip") {
   const model = createComposer({ backend, scopeId, groupIdHex });
   await pass();
   const messages = () => conversation.state().window?.messages ?? [];
-  const place = { backend, scopeId, groupIdHex, model, messages, canSend: () => true };
+  const outgoing = createOutgoing(backend, scopeId, self);
+  const place = { backend, scopeId, groupIdHex, model, outgoing, messages, canSend: () => true };
   return { ...place, place, window: conversation.state().window as ConversationState };
 }
 

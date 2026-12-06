@@ -3,7 +3,7 @@
 import type { CommandError, CommandResult, Commands, DesktopSystem, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
 import type { FakeCallState } from "./areas/calls";
-import type { FakeFileDialog } from "./areas/media_write";
+import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
 import type { FakeAttachmentState } from "./attachments";
@@ -39,6 +39,8 @@ export interface FakeContext {
   calling: FakeCallState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
+  /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */
+  outgoing: FakeOutgoingControl;
   /** The phone it runs on; `null` is a computer. */
   phone: FakePhone | null;
   /** Which computer, when it is one: a Mac at first. A Mac pairs radios over USB and Bluetooth, the others over USB (#1045). */

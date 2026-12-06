@@ -51,6 +51,8 @@ const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
   is sent once relays took it (`published`) or its row says so. `GroupUnrecoverableRepairRequired` ends the attempts; after
   `AccountWorkerResponseTimedOut` MDK's row is read first. `composing.open` has the rows as they show (`state.deliveries`).
 - A text MDK refused for its size goes back to the composer if that is empty.
+- A media message is a row at once too, sent by the back end's outbox ([attach.md](attach.md), #1080). A text sent while one is
+  on its way waits for it, without the draft, so that they are admitted in the order they were sent.
 - While the runtime is suspended, drafts wait. A send goes out without its draft, which is cleared after it.
 - Return sends, Shift and Return makes a new line. With a keyboard on the screen, Return makes a new line.
 - Nothing is sent before the draft was read. One that cannot be read does not hold up sending.

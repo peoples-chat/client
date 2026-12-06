@@ -646,6 +646,28 @@ export const commands = {
 	 */
 	readDraftAttachment: (scopeId: U64Text, revision: U64Text, attachmentId: string, offset: U64Text, limit: number, options?: InvokeOptions) => typedError<string | null, OpenError>(__TAURI_INVOKE("read_draft_attachment", { scopeId, revision, attachmentId, offset, limit }, options)),
 	/**
+	 *  Sends the draft's attachments `attachmentIds` names with its text and answer, behind the screen (#1080): they are
+	 *  copied out of the draft into the account's outbox, the draft lets go of them, its text and its answer, and the message
+	 *  is uploaded and admitted there, after the chat's messages before it. Answers at once with the message (`outgoingId`, a
+	 *  name of the front end's, also for `draftTransferProgress`) and the draft's new revision. `outgoingMediaChanged` tells
+	 *  when it was sent or failed.
+	 */
+	sendDraftMedia: (scopeId: U64Text, revision: U64Text, attachmentIds: string[], outgoingId: string, clientToken: string, options?: InvokeOptions) => typedError<SentDraftMedia_Serialize, OpenError>(__TAURI_INVOKE("send_draft_media", { scopeId, revision, attachmentIds, outgoingId, clientToken }, options)),
+	/**  The chat's media messages on their way: sending, failed, and those just sent, in the order they were sent in. */
+	outgoingMedia: (scopeId: U64Text, groupIdHex: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize[], OpenError>(__TAURI_INVOKE("outgoing_media", { scopeId, groupIdHex }, options)),
+	/**
+	 *  Sends a failed message again from its kept attachments, with a new `clientToken`. Null when there is no failed message
+	 *  of that name.
+	 */
+	retryOutgoingMedia: (scopeId: U64Text, outgoingId: string, clientToken: string, options?: InvokeOptions) => typedError<OutgoingMedia_Serialize | null, OpenError>(__TAURI_INVOKE("retry_outgoing_media", { scopeId, outgoingId, clientToken }, options)),
+	/**  Removes a failed message and its kept attachments. Nobody has it. False when there is no failed message of that name. */
+	discardOutgoingMedia: (scopeId: U64Text, outgoingId: string, options?: InvokeOptions) => typedError<boolean, OpenError>(__TAURI_INVOKE("discard_outgoing_media", { scopeId, outgoingId }, options)),
+	/**
+	 *  Up to `limit` bytes (1 MiB at most) of a kept attachment of a message on its way, from `offset`, as base64: for its
+	 *  picture in the conversation. `index` is its place in the message. Null when there is none (any more); empty at the end.
+	 */
+	readOutgoingMedia: (scopeId: U64Text, outgoingId: string, index: number, offset: U64Text, limit: number, options?: InvokeOptions) => typedError<string | null, OpenError>(__TAURI_INVOKE("read_outgoing_media", { scopeId, outgoingId, index, offset, limit }, options)),
+	/**
 	 *  Sends text. Answers once the message is stored here; MDK publishes it by itself. `clientToken` has 1 to 128 bytes and is
 	 *  new for each message: the conversation shows the message with it, and the same call with the same token sends nothing
 	 *  again. MDK makes the tags of the people the text mentions. `tags` are others: at most 64, of 16 KiB together, and no
@@ -1237,6 +1259,7 @@ export const events = {
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	notificationOpened: makeEvent<NotificationOpened, NotificationOpened>("notification-opened"),
 	notificationProblem: makeEvent<NotificationProblem, NotificationProblem>("notification-problem"),
+	outgoingMediaChanged: makeEvent<OutgoingMediaChanged, OutgoingMediaChanged>("outgoing-media-changed"),
 	pushRegistrationFailed: makeEvent<PushRegistrationFailed, PushRegistrationFailed>("push-registration-failed"),
 	pushStatusChanged: makeEvent<PushStatusChanged, PushStatusChanged>("push-status-changed"),
 	radioContactInRange: makeEvent<RadioContactInRange_Serialize, RadioContactInRange_Deserialize>("radio-contact-in-range"),
@@ -6210,6 +6233,96 @@ export type OpenedSubscription<T> = {
 	snapshot: T,
 };
 
+/**  An attachment of a message on its way: what the draft said of it. */
+export type OutgoingAttachment = OutgoingAttachment_Serialize | OutgoingAttachment_Deserialize;
+
+/**  An attachment of a message on its way: what the draft said of it. */
+export type OutgoingAttachment_Deserialize = {
+	/**  Its id in the draft it came from. */
+	id: string,
+	fileName: string,
+	mediaType: string,
+	plaintextSize: number,
+	dim?: string | null,
+	thumbhash?: string | null,
+	durationSeconds?: number | null,
+};
+
+/**  An attachment of a message on its way: what the draft said of it. */
+export type OutgoingAttachment_Serialize = {
+	/**  Its id in the draft it came from. */
+	id: string,
+	fileName: string,
+	mediaType: string,
+	plaintextSize: number,
+	dim: string | null,
+	thumbhash: string | null,
+	durationSeconds: number | null,
+};
+
+/**  A media message on its way, as the conversation shows it until MDK's row with its token is there. */
+export type OutgoingMedia = OutgoingMedia_Serialize | OutgoingMedia_Deserialize;
+
+/**  A media message on its way changed: it was sent, failed, or is sent again. `outgoingMedia` has it. */
+export type OutgoingMediaChanged = {
+	accountIdHex: string,
+	groupIdHex: string,
+	id: string,
+};
+
+/**  How far a message on its way is. */
+export type OutgoingMediaState = OutgoingMediaState_Serialize | OutgoingMediaState_Deserialize;
+
+/**  How far a message on its way is. */
+export type OutgoingMediaState_Deserialize = 
+/**  Uploaded, or waiting for the messages of the chat before it. */
+{ type: "sending" } | 
+/**  MDK has it: its row takes this one's place. */
+{ type: "sent" } | 
+/**  It was not sent. `error` is why; null when the app quit while it was sent. */
+{ type: "failed"; error?: CommandError | null };
+
+/**  How far a message on its way is. */
+export type OutgoingMediaState_Serialize = 
+/**  Uploaded, or waiting for the messages of the chat before it. */
+{ type: "sending" } | 
+/**  MDK has it: its row takes this one's place. */
+{ type: "sent" } | 
+/**  It was not sent. `error` is why; null when the app quit while it was sent. */
+{ type: "failed"; error: CommandError | null };
+
+/**  A media message on its way, as the conversation shows it until MDK's row with its token is there. */
+export type OutgoingMedia_Deserialize = {
+	/**  The name the front end gave it. Its upload's progress goes by it (`draftTransferProgress`). */
+	id: string,
+	groupIdHex: string,
+	/**  Of its last attempt: MDK's row has it. */
+	clientToken: string,
+	/**  As the draft had it, with the keys of who is mentioned. */
+	text: string,
+	replyToMessageIdHex?: string | null,
+	/**  Unix seconds of the Send. */
+	sentAt: number,
+	attachments: OutgoingAttachment_Deserialize[],
+	state: OutgoingMediaState_Deserialize,
+};
+
+/**  A media message on its way, as the conversation shows it until MDK's row with its token is there. */
+export type OutgoingMedia_Serialize = {
+	/**  The name the front end gave it. Its upload's progress goes by it (`draftTransferProgress`). */
+	id: string,
+	groupIdHex: string,
+	/**  Of its last attempt: MDK's row has it. */
+	clientToken: string,
+	/**  As the draft had it, with the keys of who is mentioned. */
+	text: string,
+	replyToMessageIdHex: string | null,
+	/**  Unix seconds of the Send. */
+	sentAt: number,
+	attachments: OutgoingAttachment_Serialize[],
+	state: OutgoingMediaState_Serialize,
+};
+
 /**  What MDK was publishing when a relay refused the event as too large. */
 export type OversizedArtifact = 
 /**  A group change such as an invite, a removal or an update. */
@@ -7416,6 +7529,21 @@ export type SendSummary = {
 	messageIds: string[],
 	acceptDisposition: SendAcceptDisposition,
 	maintenanceDisposition: SendMaintenanceDisposition,
+};
+
+/**  What `sendDraftMedia` did: the message on its way, and the draft without it. */
+export type SentDraftMedia = SentDraftMedia_Serialize | SentDraftMedia_Deserialize;
+
+/**  What `sendDraftMedia` did: the message on its way, and the draft without it. */
+export type SentDraftMedia_Deserialize = {
+	outgoing: OutgoingMedia_Deserialize,
+	draft: SelectedMessageDraft_Deserialize,
+};
+
+/**  What `sendDraftMedia` did: the message on its way, and the draft without it. */
+export type SentDraftMedia_Serialize = {
+	outgoing: OutgoingMedia_Serialize,
+	draft: SelectedMessageDraft_Serialize,
 };
 
 /**  What the system offers here. */

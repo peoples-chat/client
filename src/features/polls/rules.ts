@@ -4,7 +4,7 @@
 // What a poll shows and takes, without a screen.
 import type { PollProjection, PollType, TimelineMessageRecord } from "../../backend/backend";
 import type { Translate } from "../../i18n";
-import { pendingIdOf } from "../conversation/composer/optimistic";
+import { isLocalRow } from "../conversation/composer/optimistic";
 import { deliveryState } from "../conversation/messages/rules";
 import { messageBody } from "../conversation/messages/sanitize";
 
@@ -50,7 +50,7 @@ export function optionState(optionId: string, poll: PollProjection, pending: rea
 
 /** Whether the row got to the group, so that it can be voted in. */
 export const reached = (row: TimelineMessageRecord, own: string | null) =>
-  !row.deleted && pendingIdOf(row.messageIdHex) === null && !["sending", "failed"].includes(deliveryState(row, own));
+  !row.deleted && !isLocalRow(row.messageIdHex) && !["sending", "failed"].includes(deliveryState(row, own));
 
 /** Nobody who voted is nobody to show. */
 export const offersVotes = (row: TimelineMessageRecord) => !row.deleted && (row.poll?.participants ?? 0) > 0;

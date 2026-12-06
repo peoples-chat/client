@@ -7,6 +7,7 @@ import type {
   ChooseOutcome,
   ChooserKind,
   ChosenFile,
+  CommandError,
   DraftAttachmentRequest,
   DraftAttachmentStaging,
   DraftAttachmentUpload,
@@ -14,7 +15,10 @@ import type {
   MediaAttachmentReference,
   MediaUploadLimits,
   OpenCommandResult,
+  OutgoingAttachment,
+  OutgoingMedia,
   SelectedMessageDraftAttachment,
+  SentDraftMedia,
   TransferProgress,
 } from "../../backend";
 import { FAKE_ATTACHMENT_BYTES } from "../attachments";
@@ -177,6 +181,22 @@ export const fakeFileDialog = (changes: Partial<FakeFileDialog> = {}): FakeFileD
   ...changes,
 });
 
+/** How the uploads of media messages on their way go (#1080): the failures to come, and whether they wait. */
+export interface FakeOutgoingControl {
+  failures: CommandError[];
+  held: boolean;
+  /** What waits while they are held. */
+  waiting: (() => void)[];
+}
+
+/** A media message in the fake's outbox: its account, and the bytes kept of its attachments. */
+interface FakeOutgoing {
+  accountIdHex: string;
+  message: OutgoingMedia;
+  /** As binary text, by place; undefined for one whose bytes the fake never had. */
+  bytes: (string | undefined)[];
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const hex = (length: number) =>
   Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -193,6 +213,76 @@ export const media_write = ((context: FakeContext) => {
   /** What the open panel gave, by handle, until it is staged or given back. */
   const chosen = new Map<string, FakeChosen>();
   let lastChosen = 0;
+  /** The media messages on their way, failed or just sent, in the order they were sent in (src-tauri/src/media/write/outbox.rs). */
+  const outbox: FakeOutgoing[] = [];
+  /** The end of each chat's line: what its next message waits for. */
+  const lines = new Map<string, Promise<void>>();
+
+  function told({ accountIdHex, message }: FakeOutgoing) {
+    context.emit("outgoingMediaChanged", { accountIdHex, groupIdHex: message.groupIdHex, id: message.id });
+  }
+
+  /** Uploads it after the chat's messages before it, then sends it as `submitMediaAttachments` does. */
+  function deliver(item: FakeOutgoing) {
+    const key = `${item.accountIdHex} ${item.message.groupIdHex}`;
+    const send = async () => {
+      const control = context.outgoing;
+      const sizes = item.message.attachments.map(({ plaintextSize }) => plaintextSize);
+      const transfer = start(item.message.id, "upload", sizes);
+      if (transfer) {
+        try {
+          // The first quarter, then a hold stops it where it is, as a slow upload would.
+          const whole = 3 * Math.max(0, ...sizes.map((size) => size + TAG));
+          await run(transfer, 1, whole / 4);
+          if (control.held) await new Promise<void>((resolve) => control.waiting.push(resolve));
+          await run(transfer, 4, whole);
+        } finally {
+          transfers.delete(item.message.id);
+        }
+      }
+      const failure = control.failures.shift();
+      if (failure) {
+        item.message = { ...item.message, state: { type: "failed", error: failure } };
+        told(item);
+        return;
+      }
+      const { accountIdHex, message } = item;
+      const messageIdHex = conversations.addOwn(accountIdHex, message.groupIdHex, {
+        text: message.text,
+        tags: [],
+        clientToken: message.clientToken,
+        replyTo: message.replyToMessageIdHex,
+      });
+      const media = message.attachments.map((attachment, attachmentIndex) => ({
+        type: "accepted" as const,
+        attachmentIndex,
+        reference: {
+          locators: [],
+          ciphertextSha256: hex(32),
+          plaintextSha256: hex(32),
+          nonceHex: hex(12),
+          fileName: attachment.fileName,
+          mediaType: attachment.mediaType,
+          version: "v2",
+          sourceEpoch: "1",
+          sourceEpochIdentity: null,
+          dim: attachment.dim,
+          thumbhash: attachment.thumbhash,
+        } satisfies MediaAttachmentReference,
+      }));
+      conversations.changeMessage(accountIdHex, message.groupIdHex, messageIdHex, { timeline: { media } });
+      const publish = () => conversations.publish(accountIdHex, message.groupIdHex, messageIdHex);
+      if (context.radio.internet()) setTimeout(publish, 0);
+      else context.radio.sentOffline(accountIdHex, message.groupIdHex, messageIdHex, publish);
+      item.message = { ...message, state: { type: "sent" } };
+      told(item);
+    };
+    const next = (lines.get(key) ?? Promise.resolve()).then(send, send);
+    lines.set(key, next);
+  }
+
+  const outgoingOf = (accountIdHex: string, id: string) =>
+    outbox.find((item) => item.accountIdHex === accountIdHex && item.message.id === id);
 
   /** The conversation whose draft has the revision now, or the conflict. */
   function current(accountIdHex: string, revision: string) {
@@ -400,6 +490,114 @@ export const media_write = ((context: FakeContext) => {
         if (context.radio.internet()) setTimeout(publish, 0);
         else context.radio.sentOffline(accountIdHex, groupIdHex, messageIdHex, publish);
         return ok({ clientToken, messageIdHex });
+      });
+    },
+
+    async sendDraftMedia(scopeId: string, revision: string, attachmentIds: string[], outgoingId: string, clientToken: string) {
+      const accountIdHex = context.subscriptions.accountOf(scopeId);
+      const checked: OpenCommandResult<null> = inScope(scopeId, true, () => ok(null));
+      if (checked.status === "error" || accountIdHex === undefined) return checked as OpenCommandResult<never>;
+      if (clientToken === "" || bytes(clientToken) > 128) return runtimeError("client token must contain 1 to 128 UTF-8 bytes");
+      if (!/^[A-Za-z0-9-]{1,64}$/.test(outgoingId) || outbox.some(({ message }) => message.id === outgoingId)) {
+        return fail({ code: "InvalidMessageDraft", details: "an outgoing message needs a name of its own" });
+      }
+      const now = current(accountIdHex, revision);
+      if (!now) return conflict;
+      const draft = now.known.draft.draft;
+      const held = draft?.mediaAttachments ?? [];
+      const named = attachmentIds.map((id) => held.find((attachment) => attachment.id === id));
+      if (!draft || attachmentIds.length === 0) return fail({ code: "InvalidMessageDraft", details: "a media message has attachments" });
+      if (named.includes(undefined)) return fail({ code: "InvalidMessageDraft", details: "draft attachment is missing" });
+      const attachments = named.flatMap((attachment): OutgoingAttachment[] =>
+        attachment
+          ? [
+              {
+                id: attachment.id,
+                fileName: attachment.fileName,
+                mediaType: attachment.mediaType,
+                plaintextSize: attachment.plaintextSize,
+                dim: attachment.dim ?? null,
+                thumbhash: attachment.thumbhash ?? null,
+                durationSeconds: attachment.durationSeconds ?? null,
+              },
+            ]
+          : [],
+      );
+      const message: OutgoingMedia = {
+        id: outgoingId,
+        groupIdHex: now.groupIdHex,
+        clientToken,
+        text: draft.content,
+        replyToMessageIdHex: draft.replyToMessageIdHex,
+        sentAt: Math.floor(Date.now() / 1000),
+        attachments,
+        state: { type: "sending" },
+      };
+      const item: FakeOutgoing = { accountIdHex, message, bytes: attachmentIds.map((id) => kept.get(id)) };
+      // The draft lets go of them, of its text and of its answer.
+      const left = held.filter(({ id }) => !attachmentIds.includes(id));
+      const at = Date.now();
+      const saved = conversations.setDraft(
+        accountIdHex,
+        now.groupIdHex,
+        left.length === 0
+          ? null
+          : {
+              groupIdHex: now.groupIdHex,
+              content: "",
+              replyToMessageIdHex: null,
+              mediaAttachments: left,
+              createdAtMs: draft.createdAtMs,
+              updatedAtMs: at,
+            },
+      );
+      outbox.push(item);
+      told(item);
+      deliver(item);
+      return ok<SentDraftMedia>({ outgoing: message, draft: saved });
+    },
+
+    async outgoingMedia(scopeId: string, groupIdHex: string) {
+      return inScope<OutgoingMedia[]>(scopeId, false, (accountIdHex) =>
+        ok(
+          outbox
+            .filter((item) => item.accountIdHex === accountIdHex && item.message.groupIdHex.toLowerCase() === groupIdHex.toLowerCase())
+            .map(({ message }) => message),
+        ),
+      );
+    },
+
+    async retryOutgoingMedia(scopeId: string, outgoingId: string, clientToken: string) {
+      return inScope<OutgoingMedia | null>(scopeId, true, (accountIdHex) => {
+        if (clientToken === "" || bytes(clientToken) > 128) return runtimeError("client token must contain 1 to 128 UTF-8 bytes");
+        const item = outgoingOf(accountIdHex, outgoingId);
+        if (item?.message.state.type !== "failed") return ok(null);
+        item.message = { ...item.message, clientToken, state: { type: "sending" } };
+        told(item);
+        deliver(item);
+        return ok(item.message);
+      });
+    },
+
+    async discardOutgoingMedia(scopeId: string, outgoingId: string) {
+      return inScope<boolean>(scopeId, false, (accountIdHex) => {
+        const item = outgoingOf(accountIdHex, outgoingId);
+        if (item?.message.state.type !== "failed") return ok(false);
+        outbox.splice(outbox.indexOf(item), 1);
+        return ok(true);
+      });
+    },
+
+    async readOutgoingMedia(scopeId: string, outgoingId: string, index: number, offset: string, limit: number) {
+      return inScope<string | null>(scopeId, false, (accountIdHex) => {
+        if (limit < 1 || limit > MiB) return fail({ code: "InvalidMessageDraft", details: "invalid attachment byte range" });
+        const item = outgoingOf(accountIdHex, outgoingId);
+        const attachment = item?.message.attachments[index];
+        if (!item || !attachment || item.message.state.type === "sent") return ok(null);
+        const length = Math.max(0, Math.min(limit, attachment.plaintextSize - Number(offset)));
+        const source = item.bytes[index];
+        if (source !== undefined) return ok(btoa(source.slice(Number(offset), Number(offset) + length)));
+        return ok(btoa("\0".repeat(length)));
       });
     },
 

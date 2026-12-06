@@ -5,6 +5,7 @@ import type { Backend, ConversationMessage } from "../../../backend/backend";
 import { hasCode, unwrap } from "../../../backend/call";
 import { presentError, t } from "../../../i18n";
 import { toasts } from "../../../ui";
+import { outgoingIdOf, type OutgoingStore } from "../attach/outgoing";
 import { type ComposerModel, isScopeClosed } from "./model";
 import { pendingIdOf } from "./optimistic";
 import { sendStatus } from "./sendStatus";
@@ -18,6 +19,8 @@ interface Place {
   scopeId: string;
   groupIdHex: string;
   model: ComposerModel;
+  /** The media messages on their way (#1080). */
+  outgoing: OutgoingStore;
   /** MDK's rows as they are now. */
   messages: () => readonly ConversationMessage[];
   /** Whether MDK allows sending now. */
@@ -33,6 +36,8 @@ export async function retrySend(place: Place, messageIdHex: string): Promise<voi
   const { model, canSend } = place;
   const pending = pendingIdOf(messageIdHex);
   if (pending !== null) return model.retry(pending, canSend);
+  const outgoing = outgoingIdOf(messageIdHex);
+  if (outgoing !== null) return retryOutgoing(place, outgoing);
   if (!navigator.onLine) {
     toasts.warning({ title: t("composer.retry-offline") });
     return;
@@ -48,6 +53,23 @@ export async function retrySend(place: Place, messageIdHex: string): Promise<voi
   } finally {
     // MDK's row may be outside of the window, or not have come yet.
     model.setDelivery(messageIdHex, delivered && shownStatus(place, messageIdHex) !== "sent" ? "sent" : null);
+  }
+}
+
+/** Sends a media message that failed again, from the copies its attachments were kept in (#1080). */
+async function retryOutgoing({ outgoing, canSend }: Place, id: string) {
+  if (!navigator.onLine) {
+    toasts.warning({ title: t("composer.retry-offline") });
+    return;
+  }
+  if (!canSend()) {
+    toasts.error({ title: t("composer.send-failed") });
+    return;
+  }
+  try {
+    await outgoing.retry(id);
+  } catch (error) {
+    toasts.error(presentError(t("composer.send-failed"), error));
   }
 }
 
@@ -104,12 +126,21 @@ async function deliver(place: Place, messageIdHex: string): Promise<boolean> {
  * delivered since), the user's Delete stays what it was before: a delete for the user only (`deleteForMe`).
  */
 export async function discardSend(
-  { backend, scopeId, groupIdHex, model }: Place,
+  { backend, scopeId, groupIdHex, model, outgoing }: Place,
   messageIdHex: string,
   deleteForMe: (messageIdHex: string) => void,
 ) {
   const pending = pendingIdOf(messageIdHex);
   if (pending !== null) return model.discard(pending);
+  const media = outgoingIdOf(messageIdHex);
+  if (media !== null) {
+    try {
+      await outgoing.discard(media);
+    } catch (error) {
+      toasts.error(presentError(t("composer.discard-failed"), error));
+    }
+    return;
+  }
   if (model.state().deliveries.get(messageIdHex) === "sending") {
     toasts.warning({ title: t("composer.still-sending") });
     return;

@@ -7,6 +7,7 @@ pub mod chosen;
 pub(crate) mod flow;
 pub mod kinds;
 pub mod limits;
+pub mod outbox;
 pub mod prepare;
 pub mod quality;
 pub mod thumbhash;

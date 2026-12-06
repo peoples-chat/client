@@ -42,9 +42,16 @@ screen is touched (`phone`), Files always.
 - A refused file stays in the tray, in red, until it is dismissed, files are added again, or the message is sent.
 - A pasted file is attached and the text field gets nothing; text is pasted as text. A picture pasted as such is a "Pasted image".
 - Files dropped anywhere on the conversation are attached; while they are over it, it says so.
-- Send uploads the draft's attachments and sends them with its text and reply. Meanwhile each tile shows that it is uploading, the
-  text cannot be changed, and nothing can be removed. Sent, the composer is empty. Failed, everything stays and each tile offers
-  "Retry upload"; refused, the toast says why. A send that failed but that MDK admitted all the same counts as sent.
+- Send is at once, as for text (#1080, `ComposerModel.stage`): the composer is empty and free, and the message is in the
+  conversation as sending, with its pictures, a spinner on each attachment, the upload's progress (without a value for several
+  attachments, where MDK does not say how far) and the clock of a message that is not sent yet. The back end copies the
+  attachments out of the draft into its outbox and uploads and sends them there (`sendDraftMedia`, [uploads.md](uploads.md)),
+  also while another chat is open. `outgoing.ts` follows it; `OutgoingAttachments.tsx` draws it in the bubble.
+- Texts sent meanwhile wait for the media messages before them, so they keep their order; new files can be added at once.
+- Failed, the message stays as not sent ("Not delivered. Tap for options.") with Retry and Delete. Retry sends it again from
+  the copies the outbox kept, with a new token; Delete removes it and its copies. A toast names the chat; while the app is in
+  the background or another chat is open, a computer also shows a system notification (`OutgoingNotices.tsx`).
+- Should the back end not take it (a changed draft, a full disk), the text and the files are in the composer again.
 - While a message is edited there are no attachments.
 
 ## Contact (#1007)

@@ -12,6 +12,7 @@ import { qualityKey, setSendQuality } from "../../media/quality";
 import { createComposer, saveDelay } from "../composer/model";
 import { maxMessageLength } from "../composer/sizeLimit";
 import { createAttachments } from "./model";
+import { createOutgoing } from "./outgoing";
 import { rejectionText } from "./rejection";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
@@ -35,10 +36,11 @@ async function open(title = "Weekend trip", before?: (backend: FakeBackend) => v
   const groupIdHex = groupOf(title);
   before?.(backend);
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer });
+  const outgoing = createOutgoing(backend, scopeId, self);
+  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing });
   await pass();
   const draft = async () => (await unwrap(backend.commands.selectedMessageDraft(scopeId, groupIdHex))).draft;
-  return { backend, scopeId, groupIdHex, composer, attach, draft };
+  return { backend, scopeId, groupIdHex, composer, attach, outgoing, draft };
 }
 
 const photo = () => new File(["pretend this is a photo"], "Holiday.png", { type: "image/png" });
@@ -231,24 +233,115 @@ describe("sending", () => {
     return opened;
   }
 
-  test("uploads them, sends them with the text, and leaves the composer empty", async () => {
-    const { attach, composer, draft, backend } = await withFiles();
+  /** The chat's messages as MDK has them now. */
+  async function timeline({ backend, scopeId, groupIdHex }: Awaited<ReturnType<typeof open>>) {
+    return (await unwrap(backend.commands.timelineMessages(scopeId, { groupIdHex, limit: 50 }))).messages;
+  }
+
+  test("empties the composer at once and the message is in its chat as sending, until it is sent (#1080)", async () => {
+    const opened = await withFiles();
+    const { attach, composer, draft, backend, groupIdHex, outgoing } = opened;
     const sent = vi.fn();
     expect(attach.canSend()).toBe(true);
     expect(attach.send(true, sent)).toBe(true);
-    await pass();
-    expect(attach.state().sending).not.toBeNull();
-    // Nothing changes meanwhile.
-    expect(attach.send(true, sent)).toBe(false);
-    await settle();
+    // At once, before the back end answered.
     expect(sent).toHaveBeenCalledOnce();
-    expect(attach.state().sending).toBeNull();
     expect(composer.state().text).toBe("");
     expect(composer.state().attachments).toEqual([]);
+    const [shown] = outgoing.list(groupIdHex);
+    expect(shown).toMatchObject({ text: "The plans", state: { type: "sending" }, handingOver: true });
+    expect(shown?.attachments.map(({ fileName }) => fileName)).toEqual(["Holiday.png.jpg", "Plan.pdf"]);
+    await pass();
+    // The back end has it, and the draft let go of it.
+    expect(outgoing.list(groupIdHex)[0]).toMatchObject({ state: { type: "sending" }, handingOver: false });
     expect(await draft()).toBeNull();
-    const [upload] = backend.calls("uploadDraftAttachments");
-    expect(upload?.[2]).toHaveLength(2);
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(1);
+    expect(backend.calls("sendDraftMedia")[0]?.[2]).toHaveLength(2);
+    await settle();
+    expect(outgoing.list(groupIdHex)[0]?.state).toEqual({ type: "sent" });
+    const row = (await timeline(opened)).find(({ clientToken }) => clientToken === shown?.clientToken);
+    expect(row?.plaintext).toBe("The plans");
+    expect(row?.media).toHaveLength(2);
+  });
+
+  test("the composer takes new text and files while the message is sent", async () => {
+    const { attach, composer, backend, groupIdHex, outgoing } = await withFiles((fake) => fake.holdOutgoing(true));
+    attach.send(true);
+    await pass();
+    composer.setText("Next one");
+    const adding = attach.add([pdf("Second.pdf")], "picked");
+    await settle(4);
+    await adding;
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["Second.pdf"]);
+    expect(outgoing.list(groupIdHex)[0]?.state).toEqual({ type: "sending" });
+    backend.holdOutgoing(false);
+    await settle();
+    expect(outgoing.list(groupIdHex)[0]?.state).toEqual({ type: "sent" });
+    await pass(saveDelay);
+    expect(composer.state().text).toBe("Next one");
+    expect(composer.state().attachments).toHaveLength(1);
+  });
+
+  test("a failed upload keeps the message as failed and tells it; Retry sends it from the kept copies", async () => {
+    const failure: CommandError = { code: "AccountWorkerBusy" };
+    const opened = await withFiles((fake) => fake.failNextOutgoing(failure));
+    const { attach, composer, groupIdHex, outgoing, backend } = opened;
+    const failed = vi.fn();
+    outgoing.onFailed(failed);
+    attach.send(true);
+    await settle();
+    const [item] = outgoing.list(groupIdHex);
+    expect(item?.state).toEqual({ type: "failed", error: failure });
+    expect(failed).toHaveBeenCalledWith(expect.objectContaining({ id: item?.id, groupIdHex }));
+    // The composer stays free.
+    expect(composer.state().text).toBe("");
+    expect(composer.state().attachments).toEqual([]);
+    await outgoing.retry(item?.id ?? "");
+    const [retried] = backend.calls("retryOutgoingMedia");
+    expect(retried?.[1]).toBe(item?.id);
+    expect(retried?.[2]).not.toBe(item?.clientToken);
+    await settle();
+    expect(outgoing.list(groupIdHex)[0]?.state).toEqual({ type: "sent" });
+    const row = (await timeline(opened)).find(({ clientToken }) => clientToken === retried?.[2]);
+    expect(row?.media).toHaveLength(2);
+  });
+
+  test("Delete removes a failed message, which nobody has", async () => {
+    const { attach, groupIdHex, outgoing } = await withFiles((fake) => fake.failNextOutgoing({ code: "AccountWorkerBusy" }));
+    attach.send(true);
+    await settle();
+    const [item] = outgoing.list(groupIdHex);
+    await outgoing.discard(item?.id ?? "");
+    expect(outgoing.list(groupIdHex)).toEqual([]);
+  });
+
+  test("a text sent meanwhile waits for it and keeps its place", async () => {
+    const opened = await withFiles((fake) => fake.holdOutgoing(true));
+    const { attach, composer, backend } = opened;
+    attach.send(true);
+    await pass();
+    composer.setText("After the photos");
+    expect(composer.send(true)).toBe(true);
+    await settle(4);
+    expect(composer.state().pending.map(({ shown }) => shown)).toEqual(["After the photos"]);
+    expect(backend.calls("sendTextWithClientToken")).toHaveLength(0);
+    backend.holdOutgoing(false);
+    await settle();
+    const rows = (await timeline(opened)).map(({ plaintext }) => plaintext);
+    expect(rows.slice(-2)).toEqual(["The plans", "After the photos"]);
+  });
+
+  test("what the back end does not take is in the composer again", async () => {
+    const { attach, composer, backend, groupIdHex, outgoing } = await withFiles();
+    backend.fail("sendDraftMedia", { code: "MessageDraftRevisionConflict" });
+    const error = vi.spyOn(toasts, "error");
+    attach.send(true);
+    expect(outgoing.list(groupIdHex)).toHaveLength(1);
+    await settle();
+    expect(outgoing.list(groupIdHex)).toEqual([]);
+    expect(composer.state().text).toBe("The plans");
+    expect(composer.state().attachments).toHaveLength(2);
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ title: "Send failed" }));
+    error.mockRestore();
   });
 
   test("waits until every file is in the draft", async () => {
@@ -261,30 +354,12 @@ describe("sending", () => {
     expect(attach.canSend()).toBe(true);
   });
 
-  test("keeps everything when the upload fails, and offers to try again", async () => {
-    const failure: CommandError = { code: "AccountWorkerBusy" };
-    const { attach, composer, backend } = await withFiles();
-    backend.fail("uploadDraftAttachments", failure);
-    const error = vi.spyOn(toasts, "error");
-    attach.send(true);
-    await settle();
-    expect(attach.state().uploadFailed).toBe(true);
-    expect(composer.state().attachments).toHaveLength(2);
-    expect(composer.state().text).toBe("The plans");
-    expect(error).toHaveBeenCalledWith(expect.objectContaining({ title: "Send failed" }));
-    error.mockRestore();
-    attach.send(true);
-    await settle();
-    expect(attach.state().uploadFailed).toBe(false);
-    expect(composer.state().attachments).toEqual([]);
-  });
-
   test("does not send a text that is too long", async () => {
     const { attach, composer, backend } = await withFiles();
     composer.setText("x".repeat(maxMessageLength + 1));
     expect(attach.send(true)).toBe(false);
     expect(toasts.active()?.title).toBe("Message too long");
-    expect(backend.calls("uploadDraftAttachments")).toHaveLength(0);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(0);
   });
 
   test("does nothing where nothing can be sent", async () => {

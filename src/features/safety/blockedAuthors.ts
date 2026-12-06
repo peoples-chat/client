@@ -4,7 +4,7 @@
 // (applyBlockedAuthors)
 // What a conversation shows of the people the account blocked: nothing they wrote, in a group as in a chat of two.
 import type { ConversationState } from "../../backend/conversation";
-import { pendingIdOf } from "../conversation/composer/optimistic";
+import { isLocalRow } from "../conversation/composer/optimistic";
 
 /**
  * The window without the rows of blocked people, and without the quote of an answer to one of them: the answer stays, and
@@ -17,7 +17,7 @@ export function withoutBlockedAuthors(window: ConversationState, blocked: Readon
   const messages = window.messages.flatMap((message) => {
     const { timeline } = message;
     // What is on its way is the account's own, and no stored row yet.
-    if (pendingIdOf(timeline.messageIdHex) === null && isBlocked(timeline.sender)) {
+    if (!isLocalRow(timeline.messageIdHex) && isBlocked(timeline.sender)) {
       changed = true;
       return [];
     }

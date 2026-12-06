@@ -199,33 +199,23 @@ export function FinishRecordingButton({ onFinish }: { onFinish: () => void }) {
 /** The draft's voice note in place of the text: remove it, listen to it, and how long it is. */
 export function VoiceDraft({
   attachment,
-  busy,
-  uploadFailed,
   load,
   release,
   onRemove,
-  onRetry,
 }: {
   attachment: SelectedMessageDraftAttachment;
-  busy: boolean;
-  uploadFailed: boolean;
   load: () => Promise<string | null>;
   /** Given each address `load` answered once it is no longer played. */
   release?: (url: string) => void;
   onRemove: () => void;
-  onRetry: () => void;
 }) {
   const t = useT();
   const playback = usePlayback({ id: attachment.id, duration: attachment.durationSeconds ?? null, load, release });
-  const { stop } = playback;
-  useEffect(() => {
-    if (busy) stop();
-  }, [busy, stop]);
   const duration = playback.duration;
   const playLabel = t(playback.playing ? "voice.pause" : "voice.play");
   return (
     <>
-      <IconButton icon="close" label={t("voice.remove")} disabled={busy} data-testid="voice-draft-remove" onClick={onRemove} />
+      <IconButton icon="close" label={t("voice.remove")} data-testid="voice-draft-remove" onClick={onRemove} />
       <div className="voice-status voice-draft" role="group" aria-label={t("voice.voice-message")} data-testid="voice-draft">
         <button
           type="button"
@@ -242,11 +232,6 @@ export function VoiceDraft({
         <span className="voice-elapsed" data-testid="voice-draft-time">
           {duration === null ? "" : clockLabel(duration)}
         </span>
-        {uploadFailed && !busy && (
-          <button type="button" className="voice-draft-play" aria-label={t("attach.retry-upload")} title={t("attach.retry-upload")} data-testid="voice-draft-retry" onClick={onRetry}>
-            <RetryIcon size={16} />
-          </button>
-        )}
       </div>
     </>
   );
