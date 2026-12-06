@@ -37,6 +37,10 @@ test.beforeEach(async ({ page }) => {
     window.AudioContext = Noting;
   });
   await page.clock.install({ time: new Date(2026, 11, 5, 21, 40) });
+  // The page's clock stands still and moves only when the test moves it: the fake back end answers and connects on it
+  // and the tones repeat on it, so with a running clock a busy machine let a call move on before the test had read the
+  // state it was in (#1073, #1075).
+  await page.clock.pauseAt(new Date(2026, 11, 5, 21, 40, 1));
 });
 
 async function open(page: Page, query: string) {

@@ -18,6 +18,9 @@ async function open(page: Page, testInfo: TestInfo, query = "calllog") {
   await page.emulateMedia({ reducedMotion: "reduce" });
   // Saturday 5 December 2026, 21:40: the board's Yesterday, Monday and 14 Nov.
   await page.clock.install({ time: new Date(2026, 11, 5, 21, 40) });
+  // The page's clock stands still: a call rung from here rings out after 30 s on it, and with a running clock a busy
+  // machine could let it end before the test had read it ringing (#1073, #1075).
+  await page.clock.pauseAt(new Date(2026, 11, 5, 21, 40, 1));
   await page.goto(`/tests/browser/calls/index.html?${query}`);
   await page.getByTestId(isPhone(testInfo) ? "tab-calls" : "rail-calls").click();
   await expect(page.getByTestId("call-log")).toBeVisible();

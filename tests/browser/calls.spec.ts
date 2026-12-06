@@ -24,6 +24,10 @@ const sizeOf = async (page: Page, testId: string) => {
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install({ time: new Date(2026, 11, 5, 21, 40) });
+  // The page's clock stands still and moves only when the test moves it: the fake back end answers, connects, rings out
+  // and counts the call's time on it, so with a running clock a busy machine let a call move on before the test had read
+  // the state it was in (#1073, #1075).
+  await page.clock.pauseAt(new Date(2026, 11, 5, 21, 40, 1));
 });
 
 async function open(page: Page, call: "incoming" | "answered" | "failed") {
