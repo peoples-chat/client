@@ -59,6 +59,8 @@ pub enum RadioPairingProblem {
     NoPermission,
     /// The phone didn't pair with the radio: the PIN dialog was cancelled, or the PIN was wrong.
     NotBonded,
+    /// The user didn't let the app use the radio on the phone's USB port: the system's USB dialog (#1072).
+    UsbRefused,
 }
 
 impl std::fmt::Display for RadioPairingProblem {
@@ -72,6 +74,7 @@ impl std::fmt::Display for RadioPairingProblem {
             Self::BluetoothOff => "Bluetooth is off",
             Self::NoPermission => "the app may not use Bluetooth",
             Self::NotBonded => "the phone didn't pair with the radio",
+            Self::UsbRefused => "the app may not use the USB device",
         })
     }
 }
@@ -592,6 +595,7 @@ fn pairing_problem(error: &RadioError) -> RadioPairingProblem {
         RadioError::Timeout => RadioPairingProblem::NoAnswer,
         RadioError::Link(_) | RadioError::NotConnected => RadioPairingProblem::PortBusy,
         RadioError::Bluetooth(problem) => bluetooth_problem(*problem),
+        RadioError::UsbRefused => RadioPairingProblem::UsbRefused,
         _ => RadioPairingProblem::Failed,
     }
 }

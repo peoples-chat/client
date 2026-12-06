@@ -41,7 +41,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 31 | Settings | Copied key on the clipboard | Stays there | 247 |
 | 32 | Settings | "Delete Profile" | WN's name; a sheet | 247 |
 | 33 | Settings | Erase app data | On Account page; removes accounts only | 247 |
-| 34 | Chat list | Filters | Chips; an Archived row and page; left groups stay in the list | 219, 978 |
+| 34 | Chat list | Filters | Fixed chips All, Direct, Groups, Archived; no folders; left groups stay in the list | 219, 978, 1079 |
 | 35 | Chat list | Long press on a row | Action sheet, no selection mode | 219 |
 | 36 | Chat list | Leave / Delete in the row menu | Not offered | 219, 233 |
 | 37 | Chat list | Search | Field always there; MDK search | 219 |
@@ -386,11 +386,12 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 5. Chat list
 
 ### 34. Filters
-- **Built (#978, Brian's answer of 2026-12-02: the design):** the chips, with no menu beside them. An "Archived" row heads the whole list while something is archived and opens an Archived page with the same rows under a back header. A group you left or were removed from stays in the list where its activity puts it, with the preview "You left" / "You were removed". A left group that is archived, as a declined request is (MDK archives it on decline), is on the Archived page instead.
-- **White Noise:** a menu with Chats, Unread, Archived, Left (`ChatsListView.swift`); the preview "You left this chat."
-- **Design:** chips All, Unread, Groups (`m-chats`, `d-chats`); the Archived row, the left group and the Archived page (`s-m-chats-requests`, `s-m-archived`).
-- **Open:** the default folder chip "Archived" from #918 (White Noise Android's system folder) is still offered beside the row.
-- **Where:** #219, #978, `list-top-*`, `list-left-*`, `archived-*`, `all-archived-*`.
+- **Decided (Brian, 2026-12-06):** no chat folders: they would confuse most people. One fixed filter instead, "for only seeing direct, groups or archived".
+- **Built (#1079):** four chips over the list, in the design's chip look: All, Direct, Groups, Archived; All is chosen at each start (the choice is not kept). Direct is chats with one person; Groups is every chat that is not direct (so a group you left, or a chat whose kind is not known yet, is a group). Archived is a filter, not a row or page, and the only place archived chats show; a left group that is archived, as a declined request is, shows there too. An empty filter says so ("No Direct Chats", "No Groups", "No Archived Chats"). Nothing to create, rename or order; no Unread chip. The narrow (collapsed) desktop list has no chips and shows All. A group you left or were removed from stays in All where its activity puts it, with "You left" / "You were removed".
+- **Removed (#1079):** #918's folders, their settings page and the folders stored on this device (`chatFolders.<account>` in local storage, removed the first time the list shows); #978's Archived row and page.
+- **White Noise:** iOS: a menu with Chats, Unread, Archived, Left (`ChatsListView.swift`); Android: editable folders with seeded defaults (`ChatFolderPreferences.kt`).
+- **Design:** chips All, Unread, Groups (`m-chats`, `d-chats`); the Archived row and page (`s-m-chats-requests`, `s-m-archived`), which Brian's decision replaces with the Archived chip. The design audit's P4 (keep user folders after the chips) is overruled by the same decision.
+- **Where:** #219, #978, #1079 `evidence/1079/all-*`, `direct-*`, `groups-*`, `archived-*`, `empty-*`.
 
 ### 35. Holding a chat row
 - **Built:** the design's action sheet.

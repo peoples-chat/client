@@ -125,14 +125,13 @@ describe("the home", () => {
 
   it("has the revised m-settings' rows, with the account's and the advanced ones elsewhere", async () => {
     await openSettings(1);
-    // Recovery and Invite friends wait until they are built; Chat folders and This computer stay here. Blocked is
-    // Privacy's first row (#1005). Radio is where the device can pair one, as this computer (#1031).
+    // Recovery and Invite friends wait until they are built; This computer stays here. Chat folders went with #1079.
+    // Blocked is Privacy's first row (#1005). Radio is where the device can pair one, as this computer (#1031).
     await screen.findByTestId("settings-radio");
     expect(homeRows()).toEqual([
       "settings-devices",
       "settings-radio",
       "settings-appearance",
-      "settings-folders",
       "settings-privacy",
       "settings-desktop",
       "settings-help",
@@ -573,16 +572,20 @@ describe("the keys", () => {
 
   it("save the protected copy as a file through the back end, which names no path", async () => {
     const backend = await openKeys(1);
+    // "Profile key", not "account key", in the row, the sheet's title and the file's name (#1051).
+    expect(screen.getByTestId("export-key").textContent).toContain("Export profile key");
     press("export-key");
+    expect(within(screen.getByTestId("export-sheet")).getByText("Export profile key")).toBeTruthy();
     type("password", "correct horse battery");
     press("save-key-file");
     await waitFor(() => expect(screen.queryByTestId("export-sheet")).toBeNull());
     expect(backend.calls("saveAccountKey")).toEqual([
-      [id(0), "correct horse battery", "peoples.chat account key", "Share"],
+      [id(0), "correct horse battery", "peoples.chat profile key", "Share"],
     ]);
     expect(backend.calls("exportEncryptedSecretKey")).toEqual([]);
     expect(backend.calls("revealNsec")).toEqual([]);
-    expect(screen.getByText("Saved as “peoples.chat account key.txt”.")).toBeTruthy();
+    expect(screen.getByText("Saved as “peoples.chat profile key.txt”.")).toBeTruthy();
+    expect(screen.queryByText(/account key/i)).toBeNull();
   });
 
   it.each([

@@ -57,7 +57,7 @@ export const devices = {
   "adding-to-chats": "Adding to chats: {done} of {total}",
   // Sign-ins: a new one is the yellow card of m-devices, the rest are under Advanced
   "new-sign-in-on": "New sign-in on {date}",
-  "new-sign-in-message": "A device signed in with your account key. Was this you?",
+  "new-sign-in-message": "A device signed in with your profile key. Was this you?",
   "it-was-me": "Yes, it was me",
   "it-was-not-me": "No, it wasn’t me",
   "earlier-sign-ins": "Earlier sign-ins",

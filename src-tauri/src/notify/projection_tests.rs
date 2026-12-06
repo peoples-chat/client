@@ -265,6 +265,81 @@ fn previews_are_one_line_of_240_and_stickers_gifs_and_times_are_shown_as_such() 
     );
 }
 
+/// Design audit P3: a shared location or person reads as what it is, never as its maps link or key.
+#[test]
+fn a_shared_location_or_contact_is_named_not_shown_as_its_link() {
+    use nostr::prelude::{PublicKey, ToBech32};
+    let mut message = update("g1", "m1", 1);
+    message.preview_text =
+        Some("Location: https://maps.google.com/maps?q=52.520008,13.404954".into());
+    assert_eq!(
+        present(&message, SenderAndMessage).body,
+        NotificationText::SenderSaid {
+            sender: alice(),
+            preview: NotificationPreview::Location
+        }
+    );
+    message.is_dm = true;
+    message.preview_text =
+        Some("https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954".into());
+    let shown = present(&message, SenderAndMessage);
+    assert_eq!(
+        shown.body,
+        NotificationText::Preview {
+            preview: NotificationPreview::Location
+        }
+    );
+    assert_eq!(shown.body.english(), "Location");
+
+    let npub = PublicKey::from_hex(ALICE).unwrap().to_bech32().unwrap();
+    message.preview_text = Some(format!("nostr:{npub}"));
+    // Without a name of the user's own for the person, the notification says only that it is a contact.
+    let shown = present(&message, SenderAndMessage);
+    assert_eq!(
+        shown.body,
+        NotificationText::Preview {
+            preview: NotificationPreview::Contact
+        }
+    );
+    assert_eq!(shown.body.english(), "Contact");
+    let nickname = |receiver: &str, person: &str| {
+        (receiver == ME && person == ALICE).then(|| "Ali".to_owned())
+    };
+    let shown = make_presentation(&message, &nickname, SenderAndMessage).unwrap();
+    assert_eq!(
+        shown.body,
+        NotificationText::Preview {
+            preview: NotificationPreview::ContactNamed("Ali".into())
+        }
+    );
+    assert_eq!(shown.body.english(), "Contact: Ali");
+
+    // A reaction to one names it too.
+    message.is_dm = false;
+    message.preview_text = None;
+    message.reaction_emoji = Some("👍".into());
+    message.reacted_to_preview = Some("https://maps.apple.com/?ll=52.5,13.4".into());
+    assert_eq!(
+        present(&message, SenderAndMessage).body,
+        NotificationText::SenderReactedTo {
+            sender: alice(),
+            emoji: "👍".into(),
+            target: NotificationPreview::Location
+        }
+    );
+
+    // Words with the link are a message like any other.
+    message.reaction_emoji = None;
+    message.preview_text = Some("Here: https://maps.apple.com/?ll=52.5,13.4".into());
+    assert_eq!(
+        present(&message, SenderAndMessage).body,
+        NotificationText::SenderSaid {
+            sender: alice(),
+            preview: text("Here: https://maps.apple.com/?ll=52.5,13.4")
+        }
+    );
+}
+
 #[test]
 fn a_nickname_wins_over_the_profile_name_and_a_sender_without_one_is_a_short_npub() {
     let message = update("g1", "m1", 1);

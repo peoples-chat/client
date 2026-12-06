@@ -5,7 +5,8 @@
 //! Pairing over a cable lists the ports, opens the radio on the one the user picks, and opens it
 //! again after the radio restarts or is plugged in again. [`SerialPorts`] does that with the
 //! computer's own ports; [`super::MockPorts`] with mock radios, for tests and interface work
-//! without hardware. Phones reach radios over Bluetooth instead, and a Mac both ways ([`ComputerPorts`], #1045).
+//! without hardware. Phones reach radios over Bluetooth instead, and a Mac both ways ([`ComputerPorts`], #1045); an
+//! Android phone also by a USB cable (`cable.rs`, #1072).
 
 // Phones have no serial ports: only the tests use the listing there.
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
@@ -95,8 +96,9 @@ pub trait RadioPorts: Send + Sync {
     async fn forgotten(&self) {}
 }
 
-/// A Mac's ports (#1045): its USB serial ports and the radios its Bluetooth finds. Each path goes to the ports of its own
-/// link ([`PortLink::of`]), so that a radio paired over USB never makes the app ask for Bluetooth.
+/// A Mac's ports (#1045): its USB serial ports and the radios its Bluetooth finds; an Android phone's the same way, with
+/// its USB port (`cable.rs`, #1072). Each path goes to the ports of its own link ([`PortLink::of`]), so that a radio paired
+/// over USB never makes the app ask for Bluetooth.
 pub struct ComputerPorts {
     usb: Arc<dyn RadioPorts>,
     bluetooth: Arc<dyn RadioPorts>,

@@ -13,6 +13,7 @@ use super::{
         compact_single_line, display_name, group_name, image_url, is_giphy_envelope, person_name,
         reaction_emoji, replacing_timestamp_tokens,
     },
+    shared::{Shared, shared},
     text::{NotificationName, NotificationPreview, NotificationText},
 };
 use crate::chats::EpochMs;
@@ -109,12 +110,14 @@ pub fn make_presentation(
         notification_key: notification_identifier(update),
         message_id_hex: update.message_id_hex.clone(),
     };
+    // The user's own name for a person shared in the message.
+    let shared_nickname = |person: &str| nickname(&update.account_id_hex, person);
     // A nickname that is nothing once made safe gives way to the profile name.
-    let nickname =
+    let sender_nickname =
         display_name(nickname(&update.account_id_hex, &update.sender.account_id_hex).as_deref());
     let sender: NotificationName = person_name(
         &update.sender.account_id_hex,
-        nickname
+        sender_nickname
             .as_deref()
             .or(update.sender.display_name.as_deref()),
     )
@@ -131,10 +134,16 @@ pub fn make_presentation(
             group_name: group.as_deref(),
             preview: reveals_content
                 .then(|| {
-                    notification_preview(update.preview_text.as_deref(), update.sticker.is_some())
+                    notification_preview(
+                        update.preview_text.as_deref(),
+                        update.sticker.is_some(),
+                        &shared_nickname,
+                    )
                 })
                 .flatten(),
-            reaction: reveals_content.then(|| reaction_content(update)).flatten(),
+            reaction: reveals_content
+                .then(|| reaction_content(update, &shared_nickname))
+                .flatten(),
         })
     } else {
         generic_content_text()
@@ -242,25 +251,43 @@ fn content_text(content: Content<'_>) -> (NotificationText, NotificationText) {
     }
 }
 
-fn reaction_content(update: &NotificationUpdate) -> Option<(String, Option<NotificationPreview>)> {
+fn reaction_content(
+    update: &NotificationUpdate,
+    nickname: &dyn Fn(&str) -> Option<String>,
+) -> Option<(String, Option<NotificationPreview>)> {
     let emoji = reaction_emoji(update.reaction_emoji.as_deref()?);
     if emoji.is_empty() {
         return None;
     }
     Some((
         emoji,
-        notification_preview(update.reacted_to_preview.as_deref(), false),
+        notification_preview(update.reacted_to_preview.as_deref(), false, nickname),
     ))
 }
 
-/// A sticker's text is empty: its tag is the message. A GIF shows as one, never as its address.
-fn notification_preview(raw: Option<&str>, is_sticker: bool) -> Option<NotificationPreview> {
+/// A sticker's text is empty: its tag is the message. A GIF shows as one, never as its address; a shared location or
+/// person as what it is (design audit P3). `nickname(person)` is the user's own name for a shared person.
+fn notification_preview(
+    raw: Option<&str>,
+    is_sticker: bool,
+    nickname: &dyn Fn(&str) -> Option<String>,
+) -> Option<NotificationPreview> {
     if is_sticker && raw.is_none_or(str::is_empty) {
         return Some(NotificationPreview::Sticker);
     }
     let raw = raw?;
     if is_giphy_envelope(raw) {
         return Some(NotificationPreview::Gif);
+    }
+    match shared(raw) {
+        Some(Shared::Location) => return Some(NotificationPreview::Location),
+        Some(Shared::Contact(person)) => {
+            return Some(display_name(nickname(&person).as_deref()).map_or(
+                NotificationPreview::Contact,
+                NotificationPreview::ContactNamed,
+            ));
+        }
+        None => {}
     }
     compact_single_line(Some(&replacing_timestamp_tokens(raw)), MAX_PREVIEW_LENGTH)
         .map(NotificationPreview::Text)

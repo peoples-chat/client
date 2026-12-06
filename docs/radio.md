@@ -721,6 +721,41 @@ that need no central: a write refused `notConnected`, a channel let go of); the 
 `src/macos-bundle.test.ts` (the Bluetooth purpose and the entitlement); `src/backend/radio.test.ts`,
 `src/features/radio/radio.test.tsx` and `tests/browser/radio-mac.spec.ts` (the screens on the fake's Mac and Linux).
 
+## A radio by USB cable on Android (#1072)
+
+Design audit P17, board 1.8.6 ("Connect with a USB cable instead"). An Android phone pairs a radio by Bluetooth and by its
+USB port, as a Mac does (`ComputerPorts`); an iPhone gives apps no way to a USB serial device, and the pairing page says so.
+
+- **The link** (`radio/cable.rs`, `plugins/radio/android/…/UsbSerial.kt`). Android has no serial ports for apps: the plugin
+  lists the USB devices with a CDC-ACM serial interface (a CDC data interface with a bulk endpoint each way), claims it, sets
+  the line as MeshCore's companion firmware expects it (115200 baud 8N1, DTR and RTS up), and moves bytes. Rust frames them
+  as meshcore-rs does on a serial port (`<` or `>`, a little-endian length, the payload) and hands meshcore-rs's command
+  handler to `MeshCoreRadio::over_link`, as for Bluetooth.
+- **Ports** are `usb:` and the name Android gives the device, `usb:/dev/bus/usb/001/002`. The name changes when the cable is
+  plugged in again and Android shows the serial number only once the app may use the device, so a port's serial number is
+  the vendor and product (`usb:2886:0057`): the paired radio is found again by it, and opening checks its key.
+- **The USB dialog.** No permission of the app's own: Android asks the user about each device when the app opens it, and
+  again each time it is plugged in. Pairing (the user tapped Pair) always asks; looking for the paired radio after the
+  cable came out asks once for each time it is plugged in, so a "Cancel" is not asked again every few seconds. A refusal
+  is `usbRefused`, told as "The app may not use the radio on the cable. Tap Pair again, then allow it."
+- **The cable coming out** ends the link (Android's detach broadcast, or a read that fails at once on a device that is gone);
+  the path looks for the radio as after any drop. The foreground service keeps the link while the phone is locked, as for
+  Bluetooth.
+- **Which radios.** Boards with native USB, whose firmware offers CDC-ACM: nRF52 (T1000-E, RAK4631, T-Echo) and ESP32-S3.
+  Boards behind a USB-to-serial bridge chip (CP210x, CH34x: Heltec V3, older T-Beams) have no CDC interface and are not
+  listed; they pair over Bluetooth.
+- **The page**: Nearby with "Connect with a USB cable instead" under it; that shows the USB port in Nearby's place ("USB
+  port", the radio's product name, "USB cable"), with "Look for radios nearby instead" to go back. A radio on the cable is
+  "Connected by USB" on the radio card.
+
+**Tests**: `radio::cable::tests` (framing and unframing in pieces of any size, ports); `radio::cable_tests` (two radio
+paths pair fake radios through `CablePorts` over a fake USB host: a text each way confirmed; the dialog on pairing, Deny,
+Pair again; a device that never answers let go of; the cable out and in under another name, asked once, the radio back);
+`plugins::radio` (the codes); the plugin's `RadioPolicyTest.kt` (which interfaces are serial, the line coding, when the
+dialog shows); `src/radio-plugin.test.ts` (Kotlin and Rust agree on the commands and codes, the manifest);
+`src/backend/radio.test.ts`, `src/features/radio/radio.test.tsx` and `tests/browser/radio-cable.spec.ts` (the screens on the
+fake's Android phone and iPhone). The run with a phone, a cable and a radio is Brian's.
+
 ## The switches in the settings (#1046)
 
 Design audit P22, boards 1.8.8 and 1.8.9. Both switches belong to the account, are kept in its radio store, and are shown

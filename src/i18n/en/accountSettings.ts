@@ -55,7 +55,7 @@ export const accountSettings = {
   "handle-key-message": "Keep this key safe and don’t share it with anyone. Anyone with it can use your profile.",
   "export-message":
     "We recommend exporting with a password to protect your private key. Without one, anyone with the exported key can use your profile. Keep it safe and don’t share it.",
-  "export-account-key": "Export account key",
+  "export-account-key": "Export profile key",
   "export-account-key-hint": "Keep a copy of your own",
   "handle-with-care": "Handle with care",
   "handle-with-care-text":
@@ -82,7 +82,7 @@ export const accountSettings = {
   "save-as-file": "Save as a file",
   "show-as-qr": "Show as a QR code",
   "show-plain-key": "Show the key",
-  "key-file-name": "peoples.chat account key",
+  "key-file-name": "peoples.chat profile key",
   "saved-as": "Saved as “{name}”.",
   "could-not-save": "Couldn’t save the file. Try again.",
   "protected-copy": "Protected copy",

@@ -175,7 +175,7 @@ test("exporting the key", async ({ page }, testInfo) => {
   // A computer saves where its panel says, and the export closes.
   await page.getByTestId("save-key-file").click();
   await expect(page.getByTestId("export-sheet")).toHaveCount(0);
-  await expect(page.getByText("Saved as “peoples.chat account key.txt”.")).toBeVisible();
+  await expect(page.getByText("Saved as “peoples.chat profile key.txt”.")).toBeVisible();
   await shot976(page, "saved", testInfo);
 
   await openPage(page, testInfo, "keys");

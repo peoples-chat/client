@@ -30,7 +30,6 @@ test("the home: the profile row, the QR icon, and More settings", async ({ page 
     "Linked devices",
     "Radio",
     "Appearance",
-    "Folders",
     // Blocked is Privacy's first row (#1005).
     "Privacy",
     "Desktop",

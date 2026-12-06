@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Adapted from the earlier peoples.chat client (origin/main): src/screens/PairRadio.tsx. Brian allowed taking the radio
 // code from main (2026-12-03). White Noise has no radio. Layout: m-radio-pair: its Bluetooth scan (Nearby) on a phone
-// (#1043, #1044), USB ports in its place on Windows and Linux, and on a Mac both, Nearby first (#1045).
+// (#1043, #1044), USB ports in its place on Windows and Linux, and on a Mac both, Nearby first (#1045). On an Android
+// phone Nearby with its "Connect with a USB cable instead" row, which shows the phone's USB port in its place (#1072); on
+// an iPhone a line that says it has no such way.
 // Pair a radio, reached from Radio: the radios nearby, and the USB ports a radio may be plugged into. Choosing one pairs
 // the radio there (over Bluetooth, the phone or the Mac asks for its PIN), and Radio then shows it.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
@@ -11,6 +13,7 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, Icon, ListRow, LoadingState, SectionHeading } from "../../ui";
+import { usePhoneSystem } from "../lock/phoneSystem";
 import { contactsUse, nearbySubtitle, pairingLinks, pairsByUsbOnly } from "./rules";
 import { useRadio } from "./useRadio";
 import "./radio.css";
@@ -22,7 +25,11 @@ export function PairRadioPage() {
   const backend = useBackend();
   const { navigation } = useApp();
   const { scopeId, state, contacts } = useRadio();
-  const { links, mac } = pairingLinks(state?.pairsBy ?? []);
+  const phone = usePhoneSystem();
+  const { links: pairsBy, mac, cableInstead } = pairingLinks(state?.pairsBy ?? [], phone);
+  // An Android phone shows Nearby, or the USB port once the user chose the cable (#1072).
+  const [cable, setCable] = useState(false);
+  const links: RadioLinkView[] = cableInstead ? [cable ? "usb" : "bluetooth"] : pairsBy;
   const linksKey = links.join();
   const [ports, setPorts] = useState<Listed>({});
   const [pairing, setPairing] = useState<string | null>(null);
@@ -74,23 +81,61 @@ export function PairRadioPage() {
 
   const used = contacts && contactsUse(contacts);
   const bluetoothOnly = links.length === 1 && links[0] === "bluetooth";
-  const intro = mac ? "radio.pair-intro-mac" : bluetoothOnly ? "radio.pair-intro-bluetooth" : "radio.pair-intro";
+  const intro = mac
+    ? "radio.pair-intro-mac"
+    : bluetoothOnly
+      ? "radio.pair-intro-bluetooth"
+      : cableInstead
+        ? "radio.pair-intro-cable"
+        : "radio.pair-intro";
   const nearby = ports.bluetooth;
+  const choose = (next: boolean) => {
+    setErrors({});
+    setCable(next);
+  };
   const shown = [...new Set([errors.pair, ...links.map((link) => errors[link])].filter(Boolean))];
   return (
     <div className="radio-pair" data-testid="radio-pair-page">
       <p className="radio-intro">{t(intro)}</p>
       {state?.radio && <p className="radio-intro">{t("radio.replaces", { name: state.radio.name })}</p>}
       {links.map((link) => (
-        <PortList key={link} link={link} ports={ports[link]} pairing={pairing} onPair={(path) => void pair(path)}>
+        <PortList
+          key={link}
+          link={link}
+          phone={phone !== null}
+          ports={ports[link]}
+          pairing={pairing}
+          onPair={(path) => void pair(path)}
+        >
           {/* Under the radios nearby: only they ask for a PIN. */}
           {link === "bluetooth" && nearby !== undefined && nearby.length > 0 && (
             <p className="settings-hint" data-testid="radio-pair-pin">
               {t(mac ? "radio.pair-pin-mac" : "radio.pair-pin")}
             </p>
           )}
+          {/* On a phone the system asks about a device on the cable when the app opens it. */}
+          {link === "usb" && phone !== null && (ports.usb?.length ?? 0) > 0 && (
+            <p className="settings-hint" data-testid="radio-pair-usb-dialog">
+              {t("radio.pair-usb-dialog")}
+            </p>
+          )}
         </PortList>
       ))}
+      {cableInstead && (
+        <ListRow
+          icon={cable ? "radio" : "link"}
+          label={t(cable ? "radio.nearby-instead" : "radio.cable-instead")}
+          chevron
+          disabled={pairing !== null}
+          onClick={() => choose(!cable)}
+          data-testid={cable ? "radio-nearby-instead" : "radio-cable-instead"}
+        />
+      )}
+      {phone === "ios" && bluetoothOnly && (
+        <p className="settings-hint" data-testid="radio-no-cable-iphone">
+          {t("radio.no-cable-iphone")}
+        </p>
+      )}
       <ListRow
         icon="search"
         label={t("radio.look-again")}
@@ -103,7 +148,7 @@ export function PairRadioPage() {
           {shown.join(" ")}
         </p>
       )}
-      {pairsByUsbOnly(links) && (
+      {pairsByUsbOnly(pairsBy) && (
         <p className="settings-hint" data-testid="radio-usb-only">
           {t("radio.usb-only")}
         </p>
@@ -130,12 +175,15 @@ export function PairRadioPage() {
 /** One link's list: the radios nearby over Bluetooth (m-radio-pair's Nearby), or the USB ports. */
 function PortList({
   link,
+  phone,
   ports,
   pairing,
   onPair,
   children,
 }: {
   link: RadioLinkView;
+  /** On a phone the USB port is one, and Android's name for a device on it says nothing to the user (#1072). */
+  phone: boolean;
   ports: RadioPortView[] | undefined;
   pairing: string | null;
   onPair: (path: string) => void;
@@ -146,11 +194,12 @@ function PortList({
   const subtitle = (port: RadioPortView) => {
     if (pairing === port.path) return t("radio.pairing");
     if (port.link === "bluetooth") return nearbySubtitle(port.signalDbm, t);
+    if (phone) return t("radio.cable-kind");
     return port.description ? port.path : undefined;
   };
   return (
     <section data-testid={`radio-ports-${link}`}>
-      <SectionHeading>{t(bluetooth ? "radio.nearby" : "radio.ports")}</SectionHeading>
+      <SectionHeading>{t(bluetooth ? "radio.nearby" : phone ? "radio.usb-port" : "radio.ports")}</SectionHeading>
       {ports === undefined ? (
         <LoadingState label={t(bluetooth ? "radio.looking-for-radios" : "radio.looking-for-ports")} />
       ) : ports.length === 0 ? (

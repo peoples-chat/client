@@ -15,7 +15,7 @@ import { App } from "../../../src/app/App";
 import "../../../src/app/theme/theme";
 import type { AccountAttentionState, Commands, RemoteSignerHealth } from "../../../src/backend/backend";
 import { BackendProvider } from "../../../src/backend/context";
-import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT } from "../../../src/backend/fake/areas/radio";
+import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, FAKE_PHONE_USB_PORT } from "../../../src/backend/fake/areas/radio";
 import {
   FAKE_OTHER_PORT,
   FAKE_RADIO_PORT,
@@ -87,9 +87,9 @@ if (params.get("radio") === "far") {
 // (#1071).
 const airtime = Number(params.get("airtime") ?? 0);
 if (airtime > 0) backend.radio.setAirtime(airtime, Date.now() + 23 * 60_000);
-// ?radio=none: no radio is plugged in, or near the phone (#1043).
+// ?radio=none: no radio is plugged in, or near the phone (#1043), or on its USB port (#1072).
 if (params.get("radio") === "none") {
-  for (const port of [FAKE_RADIO_PORT, FAKE_OTHER_PORT, FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT]) {
+  for (const port of [FAKE_RADIO_PORT, FAKE_OTHER_PORT, FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, FAKE_PHONE_USB_PORT]) {
     backend.radio.unplug(port);
   }
 }

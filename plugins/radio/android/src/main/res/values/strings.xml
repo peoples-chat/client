@@ -5,5 +5,5 @@
     <string name="radio_link_notification_title">Radio connected</string>
     <string name="radio_link_notification_text">Keeps your radio connected while the phone is locked</string>
     <string name="notification_channel_radio_link">Radio connection</string>
-    <string name="notification_channel_radio_link_description">Keeps a radio paired over Bluetooth connected</string>
+    <string name="notification_channel_radio_link_description">Keeps a radio paired over Bluetooth or a USB cable connected</string>
 </resources>

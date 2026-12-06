@@ -13,7 +13,8 @@ Macs only (`src-tauri/src/lib.rs`, `cfg(any(mobile, target_os = "macos"))`).
 | `plugins/radio/android/…/RadioPlugin.kt` | The commands: `scan`, `bonded`, `connect`, `write`, `disconnect`, `keepLinks`, and the permission questions |
 | `…/RadioConnection.kt` | One radio's link: bond, GATT connection, MTU, notifications, one write at a time |
 | `…/RadioLinkService.kt` | The `connectedDevice` foreground service and its notification |
-| `…/RadioPolicy.kt` | The pure rules: the UUIDs, what to ask for on which Android, what a radio is, the refusal codes |
+| `…/RadioPolicy.kt` | The pure rules: the UUIDs, what to ask for on which Android, what a radio is, the refusal codes, which USB interfaces are serial (#1072) |
+| `…/UsbSerial.kt` | A radio on the USB port (#1072): the USB dialog, the CDC-ACM line, reads and writes |
 | `src-tauri/src/plugins/radio.rs` | Rust: the plugin as the radio path's `BleCentral`, and the refusal codes as radio errors |
 | `src-tauri/src/radio/ble.rs` | Rust: `BluetoothPorts`, the link meshcore-rs talks over, and joining frames split across notifications |
 
@@ -102,9 +103,15 @@ and Rust calls them through one C function.
 - **A call that ends without an answer** (a link replaced before it was up) is refused `link` as the bridge lets go of it,
   so Rust's side of every call is freed; a channel is released once nothing can send on it.
 
+## By USB cable on Android (#1072)
+
+`usbDevices`, `usbOpen`, `usbWrite` and `usbClose` (`…/UsbSerial.kt`): a radio on the phone's USB port, by USB host and
+CDC-ACM, after the system's USB dialog. Only bytes move here; Rust frames them (`src-tauri/src/radio/cable.rs`). Not
+possible on iOS. See [docs/radio.md](../../docs/radio.md#a-radio-by-usb-cable-on-android-1072).
+
 ## What is not here
 
-- "Connect with a USB cable instead" (Android USB host; not possible on iOS).
+- Radios behind a USB-to-serial bridge chip (CP210x, CH34x) on the Android cable: they have no CDC-ACM interface.
 - Meshtastic radios, which the app can't use yet.
 - Battery use over hours, the link after Doze, and iOS's relaunch for the radio, which need the phone: see the foreman's
   steps in the task's report.

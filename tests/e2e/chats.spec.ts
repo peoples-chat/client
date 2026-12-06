@@ -37,10 +37,12 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
     await expect(atBob).toContainText("I have news");
     await expect(unread(atBob)).toHaveAccessibleName("2 unread messages");
     await bob.shot("chats-1-unread");
-    // Only the unread ones.
-    await bob.page.getByTestId("folder-chip-system:unread").click();
+    // A chat of two, so under Direct and not under Groups (#1079).
+    await bob.page.getByTestId("list-filter-direct").click();
     await expect(atBob).toBeVisible();
-    await bob.page.getByTestId("folder-chip-system:chats").click();
+    await bob.page.getByTestId("list-filter-groups").click();
+    await expect(atBob).toHaveCount(0);
+    await bob.page.getByTestId("list-filter-all").click();
   });
 
   await test.step("opening the chat reads them; Alice's own list never counted any", async () => {
@@ -90,15 +92,13 @@ test("the chat list: unread, marked unread, pinned, muted and archived", async (
     await chatAction(bob, group, "archive");
     await expect(atBob).toHaveCount(0);
     await send(alice, "Did you archive me?");
-    // The Archived row heads the list and opens the archived chats (#978).
-    await bob.page.getByTestId("archived-row").click();
-    await expect(bob.page.getByTestId("archived-page")).toBeVisible();
+    // The Archived filter holds the archived chats (#1079).
+    await bob.page.getByTestId("list-filter-archived").click();
     await expect(atBob).toContainText("Did you archive me?");
     await bob.shot("chats-4-archived");
     await chatAction(bob, group, "unarchive");
-    await expect(bob.page.getByTestId("archived-page").getByTestId("empty-state")).toBeVisible();
-    await bob.page.getByTestId("archived-back").click();
-    await expect(bob.page.getByTestId("archived-row")).toHaveCount(0);
+    await expect(bob.page.getByTestId("list-filter-empty-archived")).toBeVisible();
+    await bob.page.getByTestId("list-filter-all").click();
     await expect(atBob).toContainText("Did you archive me?");
   });
 });

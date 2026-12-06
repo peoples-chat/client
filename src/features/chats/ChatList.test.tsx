@@ -11,6 +11,7 @@ import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePeople } from "../../backend/fake";
 import { type FakeChat, seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
+import { resetForgetOldFolders } from "./ChatFilter";
 import { ChatList } from "./ChatList";
 import type { FirstSteps } from "./FirstRun";
 import { chatId, designChats, fakeChat, manyChats } from "./fixtures";
@@ -262,9 +263,8 @@ describe("the list", () => {
     await row(1);
     cleanup();
 
-    // The folder chips' two for each of the four default folders, the Archived row's two, the list's window and the pane's
-    // three; each twice in strict mode.
-    show(designChats(), { before: () => backend.refuse("openChatListWindow", 28) });
+    // The list's window and the pane's three; each twice in strict mode.
+    show(designChats(), { before: () => backend.refuse("openChatListWindow", 8) });
     const failed = within(await screen.findByTestId("list"));
     expect((await failed.findByRole("alert")).textContent).toContain("Couldn't load chats");
     fireEvent.click(failed.getByTestId("retry"));
@@ -293,6 +293,25 @@ describe("the list", () => {
     expect((await row(2)).textContent).toContain("Dinner on Friday");
     act(() => backend.setBlockedUsers([]));
     await waitFor(async () => expect((await row(1)).textContent).toContain("Call me tonight"));
+  });
+
+  // Design audit P3: the row names a shared person as their card in the chat does, and calls a location a location.
+  it("says Contact with the shared person's name, and Location for a shared location", async () => {
+    const [, bo, , , eli] = fakePeople;
+    const location = "https://www.google.com/maps/search/?api=1&query=52.520008%2C13.404954";
+    show([
+      fakeChat({ title: "Astrid", direct: true, message: `nostr:${bo?.npub}` }, 1),
+      fakeChat({ title: "Jonas", direct: true, message: location }, 2),
+      // Eli has published no profile: the row says only what it is.
+      fakeChat({ title: "Familien", message: `nostr:${eli?.npub}` }, 3),
+    ]);
+    const text = async (number: number) => within(await row(number)).getByTestId("row-preview-text").textContent;
+    await waitFor(async () => expect(await text(1)).toBe("Contact: Bo Marsh"));
+    expect(await text(2)).toBe("Location");
+    expect((await row(2)).textContent).not.toContain("google");
+    await waitFor(async () => expect((await row(3)).textContent).toContain("Mor: Contact"));
+    expect(await text(3)).toBe("Contact");
+    expect((await row(3)).textContent).not.toContain("npub");
   });
 
   // #971: a newly linked device brings the chat, not the other person's profile. ChatsListViewModel.scheduleRowEnrichment
@@ -335,138 +354,138 @@ describe("the list", () => {
   });
 });
 
-describe("the filters", () => {
-  it("ask MDK for their view", async () => {
-    show(designChats());
-    await row(1);
-    // The default folders Unread and Groups are what the filters were (ChatFolderPreferences.defaultRuleFor).
-    press("folder-chip-system:unread");
-    await waitFor(() => expect(titles()).toEqual([2, 7, 8].map(chatId)));
-    // A group you left is still a group (s-m-chats-requests); MDK's Left view has no unread chats.
-    press("folder-chip-system:groups");
-    await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
-    expect(backend.calls("openChatListWindow").map(([, query]) => query.view)).toContain("left");
-    press("folder-chip-system:chats");
-    await waitFor(() => expect(titles().length).toBe(10));
-  });
+describe("the filter (#1079)", () => {
+  const chip = (filter: string) => screen.getByTestId(`list-filter-${filter}`);
+  const pressed = () =>
+    within(screen.getByTestId("list-filters"))
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-pressed") === "true")
+      .map((button) => button.textContent);
 
-  it("have no menu for Archived or Left (s-m-archived)", async () => {
+  it("is All, Direct, Groups and Archived, with All chosen at start", async () => {
     show(designChats());
     await row(1);
+    const group = screen.getByRole("group", { name: "Filter chats" });
+    expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "All",
+      "Direct",
+      "Groups",
+      "Archived",
+    ]);
+    expect(pressed()).toEqual(["All"]);
+    // Nothing to make, name or order: no menu, no editor, no folder.
     expect(screen.queryByTestId("more-filters")).toBeNull();
-    expect(screen.queryByRole("button", { name: "More filters" })).toBeNull();
+    expect(screen.queryByTestId("manage-folders")).toBeNull();
+    expect(document.body.textContent?.toLowerCase()).not.toContain("folder");
   });
 
-  it("leave out a default folder while it holds nothing (chatFolderChipModels)", async () => {
-    show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
-    await row(1);
-    await waitFor(() => expect(screen.queryByTestId("folder-chip-system:unread")).toBeNull());
-    expect(screen.queryByTestId("folder-chip-system:groups")).toBeNull();
-    // Chats stands for the whole list, so there is no All chats chip.
-    expect(screen.getByTestId("folder-chip-system:chats").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByTestId("folder-chip-all")).toBeNull();
-  });
-});
-
-describe("archived and left chats (s-m-chats-requests, s-m-archived)", () => {
-  const archivedRow = () => screen.queryByTestId("archived-row");
-  const page = () => within(screen.getByTestId("archived-page"));
-  const pageTitles = () =>
-    page()
-      .getAllByRole("listitem")
-      .map((item) => item.dataset.id);
-
-  it("head the list with an Archived row while something is archived", async () => {
+  it("shows the chats of each filter, as MDK is asked for them", async () => {
     show(designChats());
-    const shown = await screen.findByTestId("archived-row");
-    expect(shown.textContent).toBe("Archived");
-    // Above the first chat, in the list's scroller.
-    const scroller = screen.getByTestId("chat-scroller");
-    expect(scroller.contains(shown)).toBe(true);
-    expect(shown.compareDocumentPosition(await row(1)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Only on the whole list: not in a folder.
-    press("folder-chip-system:groups");
+    await row(1);
+    press("list-filter-direct");
+    await waitFor(() => expect(titles()).toEqual([1, 3, 4, 5, 6, 7].map(chatId)));
+    expect(pressed()).toEqual(["Direct"]);
+    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
+      view: "chats",
+      filter: [{ type: "condition", condition: "direct" }],
+    });
+    // A group you left is still a group (s-m-chats-requests), and a chat whose kind is not known stays with the groups.
+    press("list-filter-groups");
     await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
-    expect(archivedRow()).toBeNull();
+    expect(backend.calls("openChatListWindow").map(([, query]) => query)).toContainEqual({
+      view: "chats",
+      filter: [
+        { type: "not", child: 1 },
+        { type: "condition", condition: "direct" },
+      ],
+    });
+    press("list-filter-archived");
+    await waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Archived" })).getAllByRole("listitem").map((item) => item.dataset.id)).toEqual([
+        chatId(9),
+      ]),
+    );
+    press("list-filter-all");
+    await waitFor(() => expect(titles()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11].map(chatId)));
   });
 
-  it("have no Archived row while nothing is archived, and one as soon as a chat is", async () => {
-    show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
+  it("is the only place archived chats show: no Archived row or page", async () => {
+    show(designChats());
     await row(1);
-    await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(archivedRow()).toBeNull();
+    expect(titles()).not.toContain(chatId(9));
+    expect(screen.queryByTestId("archived-row")).toBeNull();
+    press("list-filter-direct");
+    await waitFor(() => expect(titles()).toEqual([1, 3, 4, 5, 6, 7].map(chatId)));
+    press("list-filter-groups");
+    await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
+    press("list-filter-archived");
+    expect(await row(9)).toBeTruthy();
+    expect(screen.queryByTestId("archived-page")).toBeNull();
+  });
+
+  it("archives and unarchives as before: a chat moves between All and Archived", async () => {
+    show(designChats());
     await openMenu(1);
     press("action-archive");
-    expect(await screen.findByTestId("archived-row")).toBeTruthy();
-    // With every chat archived the list still leads to them.
-    expect(await within(screen.getByTestId("list")).findByText("No chats yet")).toBeTruthy();
-    expect(screen.getByTestId("archived-row")).toBeTruthy();
-  });
-
-  it("open the Archived page with the same rows and actions, and back closes it", async () => {
-    show(designChats());
-    fireEvent.click(await screen.findByTestId("archived-row"));
-    expect(page().getByRole("heading", { name: "Archived" })).toBeTruthy();
-    await waitFor(() => expect(pageTitles()).toEqual([chatId(9)]));
-    expect(page().getByRole("list", { name: "Archived" })).toBeTruthy();
-    // The same row: its preview and its menu, here with Unarchive.
-    expect(page().getByTestId(`chat-${chatId(9)}`).textContent).toContain("Thanks for everything");
-    fireEvent.contextMenu(page().getByTestId(`chat-${chatId(9)}`));
-    expect(screen.getByTestId("action-unarchive")).toBeTruthy();
-    fireEvent.keyDown(screen.getByTestId("chat-menu"), { key: "Escape" });
-    press("archived-back");
-    expect(screen.queryByTestId("archived-page")).toBeNull();
-    expect(titles().length).toBe(10);
-  });
-
-  it("open an archived chat from the page, which stays archived", async () => {
-    show(designChats());
-    fireEvent.click(await screen.findByTestId("archived-row"));
-    fireEvent.click(await page().findByTestId(`chat-${chatId(9)}`));
-    expect((await screen.findByTestId("chat-title")).textContent).toBe("Old flat");
-    expect(page().getByTestId(`chat-${chatId(9)}`).getAttribute("aria-current")).toBe("true");
-  });
-
-  it("say on the page when the last one was restored, and the row goes", async () => {
-    show(designChats());
-    fireEvent.click(await screen.findByTestId("archived-row"));
-    fireEvent.contextMenu(await page().findByTestId(`chat-${chatId(9)}`));
+    await waitFor(() => expect(titles()).not.toContain(chatId(1)));
+    press("list-filter-archived");
+    await row(1);
+    fireEvent.contextMenu(await row(9));
     press("action-unarchive");
-    expect((await page().findByTestId("empty-state")).textContent).toBe(
+    await waitFor(() => expect(screen.queryByTestId(`chat-${chatId(9)}`)).toBeNull());
+    press("list-filter-all");
+    await waitFor(() => expect(titles()).toContain(chatId(9)));
+    expect(titles()).not.toContain(chatId(1));
+  });
+
+  it("opens an archived chat, which stays archived and selected", async () => {
+    show(designChats());
+    await row(1);
+    press("list-filter-archived");
+    fireEvent.click(await row(9));
+    expect((await screen.findByTestId("chat-title")).textContent).toBe("Old flat");
+    expect((await row(9)).getAttribute("aria-current")).toBe("true");
+    expect(pressed()).toEqual(["Archived"]);
+  });
+
+  it("says in words when a filter holds nothing", async () => {
+    show([fakeChat({ title: "Bakers", message: "Hi" }, 1)]);
+    await row(1);
+    press("list-filter-direct");
+    expect((await screen.findByTestId("list-filter-empty-direct")).textContent).toBe("No Direct Chats");
+    press("list-filter-archived");
+    expect((await screen.findByTestId("list-filter-empty-archived")).textContent).toBe(
       "No Archived ChatsChats you archive will appear here.",
     );
-    press("archived-back");
-    await waitFor(() => expect(titles()).toContain(chatId(9)));
-    expect(archivedRow()).toBeNull();
+    cleanup();
+    show([fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1)]);
+    await row(1);
+    press("list-filter-groups");
+    expect((await screen.findByTestId("list-filter-empty-groups")).textContent).toBe("No Groups");
   });
 
-  it("close with the system's back on a phone", async () => {
-    window.innerWidth = 390;
+  it("says so when the last archived chat is restored", async () => {
     show(designChats());
-    fireEvent.click(await screen.findByTestId("archived-row"));
-    await page().findByTestId(`chat-${chatId(9)}`);
-    await act(async () => {
-      history.back();
-      await new Promise((done) => setTimeout(done, 50));
-    });
-    await waitFor(() => expect(screen.queryByTestId("archived-page")).toBeNull());
+    await row(1);
+    press("list-filter-archived");
+    fireEvent.contextMenu(await row(9));
+    press("action-unarchive");
+    expect((await screen.findByTestId("list-filter-empty-archived")).textContent).toContain("No Archived Chats");
   });
 
-  it("put a declined request (left and archived) with the archived chats, not in the list", async () => {
+  it("puts a declined request (left and archived) under Archived, not in All", async () => {
     // Declining leaves the group and archives it (marmot-app's decline_group_invite).
     show([
       fakeChat({ title: "Astrid", direct: true, message: "Hi" }, 1),
       fakeChat({ title: "Bakers", message: null, row: { selfMembership: "left", archived: true } }, 2),
     ]);
     await row(1);
-    fireEvent.click(await screen.findByTestId("archived-row"));
-    await waitFor(() => expect(pageTitles()).toEqual([chatId(2)]));
-    expect(page().getByTestId(`chat-${chatId(2)}`).textContent).toContain("You left");
-    press("archived-back");
     expect(titles()).toEqual([chatId(1)]);
+    press("list-filter-archived");
+    expect((await row(2)).textContent).toContain("You left");
   });
 
-  it("keep the groups you left or were removed from in the list, saying so", async () => {
+  it("keeps the groups you left or were removed from in the list, saying so", async () => {
     show(designChats());
     const left = await row(10);
     const removed = await row(11);
@@ -476,6 +495,36 @@ describe("archived and left chats (s-m-chats-requests, s-m-archived)", () => {
     expect(removed.textContent).toContain("You were removed");
     // Where their activity puts them: after the chats, the oldest last.
     expect(titles().slice(-2)).toEqual([10, 11].map(chatId));
+  });
+
+  it("is not kept: a new start shows All", async () => {
+    show(designChats());
+    await row(1);
+    press("list-filter-groups");
+    await waitFor(() => expect(pressed()).toEqual(["Groups"]));
+    cleanup();
+    show(designChats());
+    await row(1);
+    expect(pressed()).toEqual(["All"]);
+    expect(chip("all").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("removes the folders #918 stored on this device, once, and reads them no more", async () => {
+    resetForgetOldFolders();
+    localStorage.setItem(`chatFolders.${self.accountIdHex}`, JSON.stringify({ v: 1, folders: [] }));
+    localStorage.setItem("chatFolders.other", "{}");
+    localStorage.setItem("chatFoldersKeep", "x");
+    show(designChats());
+    await row(1);
+    expect(localStorage.getItem(`chatFolders.${self.accountIdHex}`)).toBeNull();
+    expect(localStorage.getItem("chatFolders.other")).toBeNull();
+    expect(localStorage.getItem("chatFoldersKeep")).toBe("x");
+    // Once while the app runs: written again, it is left alone.
+    localStorage.setItem("chatFolders.other", "{}");
+    cleanup();
+    show(designChats());
+    await row(1);
+    expect(localStorage.getItem("chatFolders.other")).toBe("{}");
   });
 });
 
@@ -732,7 +781,7 @@ describe("the actions", () => {
     show(designChats(), { before });
     await openMenu(2);
     press("action-pin");
-    press("folder-chip-system:groups");
+    press("list-filter-groups");
     await waitFor(() => expect(titles()).toEqual([2, 8, 10, 11].map(chatId)));
     expect(within(await row(2)).getByRole("img", { name: "Updating…" })).toBeTruthy();
     await openMenu(2);
@@ -740,7 +789,7 @@ describe("the actions", () => {
     await openMenu(8);
     press("action-pin");
     expect(backend.calls("setChatPinned").length).toBe(1);
-    press("folder-chip-system:unread");
+    press("list-filter-all");
     await act(async () => gate?.release());
     expect(await screen.findByText("Couldn't update pin")).toBeTruthy();
     expect(within(await row(2)).queryByRole("img", { name: "Updating…" })).toBeNull();

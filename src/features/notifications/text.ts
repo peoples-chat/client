@@ -16,6 +16,12 @@ const preview = (t: Translate, part: NotificationPreview) => {
       return t("notificationText.sticker");
     case "gif":
       return t("notificationText.gif");
+    case "location":
+      return t("notificationText.location");
+    case "contact":
+      return t("notificationText.contact");
+    case "contactNamed":
+      return t("notificationText.contact-named", { name: part.text });
   }
 };
 

@@ -121,6 +121,8 @@ export const errors = {
   // On a Mac (#1045)
   "radio-no-permission-mac": "The app may not use Bluetooth. Allow it in System Settings, under Privacy & Security, then look again.",
   "radio-not-bonded-mac": "The Mac didn’t pair with the radio. Check the PIN and try again.",
+  // By USB cable on an Android phone (#1072)
+  "radio-usb-refused": "The app may not use the radio on the cable. Tap Pair again, then allow it.",
 
   // Calls (Pika's call_control.rs: "Already in a call", "Chat peer not found"; White Noise has no calls)
   "call-busy": "You’re already in a call.",

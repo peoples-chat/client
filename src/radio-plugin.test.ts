@@ -72,7 +72,20 @@ describe("Kotlin and Rust", () => {
     const commands = [...plugin.matchAll(/@Command\s+fun (\w+)\(/g)].map(([, name]) => name).sort();
     const called = [...new Set([...rust.matchAll(/(?:call|call::<[^>]+>)\(\s*"(\w+)"/g)].map(([, name]) => name))].sort();
     expect(commands).toEqual(called);
-    expect(commands).toEqual(["bonded", "connect", "disconnect", "keepLinks", "scan", "write"]);
+    // Bluetooth's (#1043), then the USB cable's (#1072), which only Android has.
+    expect(commands).toEqual([
+      "bonded",
+      "connect",
+      "disconnect",
+      "keepLinks",
+      "scan",
+      "usbClose",
+      "usbDevices",
+      "usbOpen",
+      "usbWrite",
+      "write",
+    ]);
+    expect(rust).toMatch(/#\[cfg\(target_os = "android"\)\]\nimpl<R: Runtime> RadioLink<R> \{\n\s+\/\/\/ The USB devices/);
   });
 
   it("use MeshCore's service and characteristics", () => {
@@ -89,7 +102,16 @@ describe("Kotlin and Rust", () => {
     const codes = [...policy.matchAll(/const val \w+ = "(\w+)"\n/g)]
       .map(([, code]) => code)
       .filter((code) => !["nearbyDevices", "location"].includes(code!));
-    expect(codes.sort()).toEqual(["bluetoothOff", "link", "noPermission", "notBonded", "notConnected", "notMeshCore"]);
+    expect(codes.sort()).toEqual([
+      "bluetoothOff",
+      "link",
+      "noPermission",
+      "notBonded",
+      "notConnected",
+      "notMeshCore",
+      "notSerial",
+      "usbRefused",
+    ]);
     for (const code of codes.filter((code) => code !== "link")) {
       expect(glue).toContain(`"${code}"`);
     }
@@ -101,6 +123,30 @@ describe("Kotlin and Rust", () => {
     expect(connection).toContain('event.put("type", "closed")');
     expect(rust).toMatch(/Notified \{ value: Vec<u8> \}/);
     expect(rust).toContain('#[serde(tag = "type", rename_all = "camelCase")]');
+  });
+
+  // By USB cable on Android (#1072): USB host and CDC-ACM, with the system's USB dialog.
+  it("open a radio on the cable after the USB dialog, set its line, and move its bytes as Rust reads them", () => {
+    const usb = kotlin("UsbSerial");
+    const feature = all("uses-feature").find((element) => attribute(element, "name") === "android.hardware.usb.host");
+    expect(feature && attribute(feature, "required")).toBe("false");
+    // The dialog: asked for the device when the app may not use it yet, and the answer read from the system's intent.
+    expect(plugin).toContain("manager.hasPermission(device)");
+    expect(plugin).toContain("RadioPolicy.showsUsbDialog(args.ask, usbAsked.contains(args.name))");
+    expect(usb).toContain("manager.requestPermission(device, intent)");
+    expect(usb).toContain("UsbManager.EXTRA_PERMISSION_GRANTED");
+    // The line: 115200 baud 8N1, DTR and RTS up, as on a computer's serial port.
+    expect(usb).toContain("RadioPolicy.CDC_SET_LINE_CODING");
+    expect(usb).toContain("RadioPolicy.CDC_SET_CONTROL_LINE_STATE");
+    expect(policy).toContain("const val BAUD_RATE = 115_200");
+    expect(read("src-tauri/src/radio/meshcore.rs")).toContain("const BAUD_RATE: u32 = 115_200;");
+    // What the cable brings, as the Bluetooth link sends it; and the end when the cable comes out.
+    expect(usb).toContain('event.put("type", "notified")');
+    expect(usb).toContain('event.put("type", "closed")');
+    expect(usb).toContain("UsbManager.ACTION_USB_DEVICE_DETACHED");
+    // An Android phone pairs by both, an iPhone by Bluetooth alone.
+    expect(glue).toMatch(/#\[cfg\(target_os = "android"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(Arc::new\(\n\s+crate::radio::ComputerPorts::new\(/);
+    expect(glue).toMatch(/#\[cfg\(target_os = "ios"\)\]\n\s+app\.manage\(RadioPortsState\(Some\(bluetooth\)\)\);/);
   });
 
   it("bond before connecting, so that the system shows its PIN dialog", () => {

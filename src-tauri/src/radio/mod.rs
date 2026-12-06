@@ -26,6 +26,9 @@ pub(crate) mod background;
 pub mod ble;
 #[cfg(test)]
 mod ble_tests;
+pub mod cable;
+#[cfg(test)]
+mod cable_tests;
 #[cfg(test)]
 mod fake_state;
 pub mod format;
@@ -238,6 +241,9 @@ pub enum RadioError {
     /// Bluetooth refused before the radio could answer.
     #[error("{0}")]
     Bluetooth(ble::BluetoothProblem),
+    /// The user didn't let the app use the radio on the phone's USB port (#1072).
+    #[error("the app may not use the USB device")]
+    UsbRefused,
 }
 
 /// A connected radio of one mesh.

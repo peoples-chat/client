@@ -198,7 +198,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
 - [x] **#917** Threads
   <br>frontend, M; needs nothing
 - [x] **#918** Chat folders
-  <br>frontend, M; needs nothing
+  <br>frontend, M; needs nothing. Replaced by #1079: a fixed filter (All, Direct, Groups, Archived), no folders.
 - [x] **#919** Notification actions: reply and mark read
   <br>mobile, M; needs #254 #920
 - [x] **#920** Ask for notification permission without push

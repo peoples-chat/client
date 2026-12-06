@@ -14,7 +14,6 @@ import { PairRadioPage } from "../../radio/PairRadioPage";
 import { pairRadioPageId, RadioPage, radioPageId } from "../../radio/RadioPage";
 import { RadioPrivacyPage, radioPrivacyPageId } from "../../radio/RadioPrivacy";
 import { ThisRadioPage, thisRadioPageId } from "../../radio/ThisRadio";
-import { FoldersPage, foldersPageId } from "../../chats/folders";
 import { HelpPage } from "../about/HelpPage";
 import { DeveloperPage } from "../system/DeveloperPage";
 import { NotificationsPage } from "../system/NotificationsPage";
@@ -60,7 +59,6 @@ export const settingsPages: SettingsPage[] = [
   // The radio card's chevron (#1071).
   { id: thisRadioPageId, icon: "info", label: "radio.this-title", Page: ThisRadioPage, radio: true },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
-  { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
   { id: privacyPageId, icon: "lock", label: "lock.privacy", Page: PrivacyPage },
   // Privacy's first row, with its count (m-privacy, d-settings).
   { id: blockedPageId, icon: "block", label: "safety.blocked", Page: BlockedUsersPage },

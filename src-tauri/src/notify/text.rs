@@ -42,6 +42,12 @@ pub enum NotificationPreview {
     Sticker,
     /// "GIF via GIPHY": the address of a GIF is never shown.
     Gif,
+    /// "Location": a shared location, whose maps link is not shown.
+    Location,
+    /// "Contact": a shared person the user has no name of their own for, whose key is not shown.
+    Contact,
+    /// "Contact: {name}": a shared person, by the user's nickname for them.
+    ContactNamed(String),
 }
 
 /// A title or a body. Each is a sentence in `src/i18n/en/notificationText.ts`.
@@ -135,6 +141,9 @@ fn preview(preview: &NotificationPreview) -> String {
         NotificationPreview::Text(text) => text.clone(),
         NotificationPreview::Sticker => "Sticker".to_owned(),
         NotificationPreview::Gif => "GIF via GIPHY".to_owned(),
+        NotificationPreview::Location => "Location".to_owned(),
+        NotificationPreview::ContactNamed(name) => format!("Contact: {name}"),
+        NotificationPreview::Contact => "Contact".to_owned(),
     }
 }
 

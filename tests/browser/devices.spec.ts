@@ -501,7 +501,7 @@ test.describe("sign-ins", () => {
     const card = page.getByTestId("new-sign-in");
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAccessibleName("New sign-in on March 2");
-    await expect(card).toContainText("A device signed in with your account key. Was this you?");
+    await expect(card).toContainText("A device signed in with your profile key. Was this you?");
     await expect(card).toContainText("peoples.chat on Android");
     await expect(card.getByRole("button")).toHaveText(["Yes, it was me", "No, it wasn’t me"]);
     await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(51, 42, 20)" : "rgb(246, 235, 204)");

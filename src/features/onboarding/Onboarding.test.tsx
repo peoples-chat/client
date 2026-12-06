@@ -252,7 +252,9 @@ describe("the form", () => {
     expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
     expect(screen.getByLabelText("Name")).toBe(field("name"));
     expect(form.textContent).toContain("Shown to the people you chat with. You can change it later.");
-    expect(form.textContent).toContain("Your account key is created on this device. Nobody else holds a copy.");
+    // "Profile key", not "account key" (#1051).
+    expect(form.textContent).toContain("Your profile key is created on this device. Nobody else holds a copy.");
+    expect(form.textContent).not.toMatch(/account/i);
     expect(screen.getByRole("button", { name: "Continue" })).toBe(screen.getByTestId("continue"));
     expect(screen.queryByTestId("about")).toBeNull();
     expect(screen.queryByLabelText("About")).toBeNull();

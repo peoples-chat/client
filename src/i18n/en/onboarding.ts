@@ -39,7 +39,7 @@ export const onboarding = {
     "Anyone can see your name, photo, and bio, including people using other apps on the same network. You can use a nickname instead of your real name.",
   "privacy-stays":
     "Share only what you’re comfortable making public. Photos may stay online even after you remove them from your profile.",
-  "key-on-device": "Your account key is created on this device. Nobody else holds a copy.",
+  "key-on-device": "Your profile key is created on this device. Nobody else holds a copy.",
   continue: "Continue",
   "signing-up": "Signing Up…",
   "finishing-setup": "Finishing setup…",
@@ -118,12 +118,14 @@ export const onboarding = {
   "link-open-chats": "Open my chats",
 
   // Import a key
-  "private-key": "Private Key",
-  "enter-private-key": "Enter private key",
-  "key-hint": "It starts with nsec.",
+  // The field is the profile key, as on the revised boards 1.1.2 and 5.1.2 (#1051); the error keeps White Noise's words.
+  "profile-key": "Profile key",
+  "profile-key-placeholder": "nsec1…",
+  "profile-key-hint":
+    "The long code starting with nsec that you saved. On your other phone you find it in Settings, your profile, Profile key.",
   "key-invalid": "That private key isn't valid. Check it and try again.",
-  "show-key": "Show private key",
-  "hide-key": "Hide private key",
+  "show-key": "Show profile key",
+  "hide-key": "Hide profile key",
   // The password-protected copy (NIP-49), pasted, opened as a file or scanned. "doesn't contain a private key": White
   // Noise iOS's PrivateKeyQRScanner.swift.
   "protected-key-hint": "Protected with a password. You enter it next.",
