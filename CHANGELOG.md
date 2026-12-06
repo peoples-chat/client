@@ -1,18 +1,39 @@
 # Changelog
 
-## [0.1.5] - 2026-12-04
+## [0.1.5] - 2026-12-06
+
+Calls, radios over Bluetooth, and Danish.
 
 ### Added
+- Calls with one person: voice and video, from a chat's header or its details, with an incoming-call screen, mute,
+  camera on and off, and speaker. Calls show in the chat as a line with their length, or as missed. On phones the system's own call screen and audio routing are used. Calls are
+  end-to-end encrypted: they are set up inside the chat, and media goes directly between the two devices.
+- A call log with all and missed calls, to call back from or start a new call.
+- Radio over Bluetooth: pair a MeshCore radio from Settings > Radio on Android, iPhone and Mac (USB keeps working on
+  computers). On phones the radio stays connected in the background and with the screen locked.
+- A message that arrives by radio shows a notification, also on a locked phone, and only once when its internet copy
+  follows.
+- Radio settings: be told when a contact comes within radio range (optionally only while the internet is down), and
+  choose to share your radio address with direct contacts only.
 - Danish: choose Dansk in Settings > Appearance > Language, or let the app follow a Danish system language.
 
 ### Changed
 - On macOS, Windows and Linux the app is now `dk.alexandra.peoples.chat` too, as on the phones. The first start after
   the update takes over the chats and settings of the earlier desktop version, once.
-- Android releases can be signed with the upload key and sent to Google Play by the release build; the release no longer
+- When the relay comes back while the internet stayed up, messages that waited go out within seconds.
+- Android releases are signed with the upload key and sent to Google Play's internal testing by the release build; the release no longer
   carries the AppImage bundler's own tools.
 
 ### Fixed
-- Two tests that failed when every test ran in one process, as GitHub's check runs them.
+- Radio records are retired as soon as someone is added to a direct chat.
+- Tests that failed only under load or when every test ran in one process.
+
+### Known limits
+- Calls ring only while the app is open; waking a phone for a call needs a push service that is not built yet.
+- Calls use a public STUN server to find each side's address, and have no relay (TURN) yet, so some networks cannot
+  connect.
+- Group calls come in a later version.
+- Radio carries text in chats with one person only; Meshtastic radios and mesh channels come later.
 
 ## [0.1.4] - 2026-12-04
 
