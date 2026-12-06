@@ -1123,6 +1123,12 @@ export const commands = {
 	 */
 	shareOut: (request: ShareRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ShareOutcome>("share_out", { request }, options),
 	/**
+	 *  Adds the picture or film an `openAttachmentHandoff` lease lent to the phone's photo library: iOS asks for add-only access
+	 *  the first time, Android puts it in MediaStore's Pictures or Movies, as White Noise Android's viewer saves to the gallery.
+	 *  Only what both libraries show is sent there; anything else answers `unsupported`, before the system is asked.
+	 */
+	saveToPhotos: (lease: string, options?: InvokeOptions) => __TAURI_INVOKE<SaveToPhotosOutcome>("save_to_photos", { lease }, options),
+	/**
 	 *  The system's picker of photos and videos, for at most `limit` (at least one). Each is copied into the app; release it
 	 *  with `releasePickedMedia` once it is in a draft or not wanted.
 	 */
@@ -1624,7 +1630,7 @@ export type AttachmentEntry_Serialize = {
 
 /**  A copy of an attachment for something outside the app. */
 export type AttachmentHandoff = {
-	/**  For `releaseAttachmentHandoff`, and for `shareOut`, which finds the copy by it. */
+	/**  For `releaseAttachmentHandoff`, and for `shareOut` and `saveToPhotos`, which find the copy by it. */
 	lease: string,
 	byteCount: number,
 	mediaType: string,
@@ -7206,6 +7212,22 @@ export type SaveOutcome =
 { type: "saved"; fileName: string } | 
 /**  The user closed the panel. */
 { type: "cancelled" };
+
+/**  What `saveToPhotos` did. */
+export type SaveToPhotosOutcome = 
+/**  It is in the photo library. */
+{ type: "saved" } | 
+/**
+ *  The user refused the photo library (iOS), or it needs more than add-only access (Android 9 and older). The page
+ *  offers the share sheet instead.
+ */
+{ type: "denied" } | 
+/**  No photo library here (a computer), or it is no picture or film. The page offers the share sheet instead. */
+{ type: "unsupported" } | 
+/**  The library did not take it. */
+{ type: "failed" } | 
+/**  The lease is none the back end lent, or it was released: nothing was saved. */
+{ type: "notLent" };
 
 /**  The app came or went. */
 export type SceneChange = {

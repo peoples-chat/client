@@ -9,7 +9,7 @@ import { toasts } from "../../ui";
 import { profileLink } from "../profile/rules";
 import { shareProfileLink } from "../profile/share";
 import { isPicked, pickMedia, releasePicked } from "./pickMedia";
-import { reportShare, shareAttachment, shareText } from "./shareOut";
+import { reportShare, saveToPhone, type ShareResult, shareAttachment, shareText } from "./shareOut";
 import { shareCapability } from "./useShareCapability";
 
 afterEach(() => toasts.dismiss());
@@ -122,6 +122,68 @@ describe("sharing an attachment", () => {
     const result = await shareAttachment(backend, place);
     expect(reportShare(result)).toBe(true);
     expect(toasts.active()).toBeNull();
+  });
+});
+
+describe("saving to the phone (#1063)", () => {
+  const photo = { ...handoff, mediaType: "image/jpeg", fileName: "Sunset.jpg" };
+  const photoOpened: AttachmentHandoffOpening = { type: "opened", handoff: photo };
+
+  test("a picture goes into the photo library by its lease, not to the sheet, and the copy is released", async () => {
+    const { backend, share } = phone(photoOpened);
+    expect(await saveToPhone(backend, place)).toEqual({ type: "saved" });
+    expect(backend.calls("saveToPhotos")).toEqual([["lease-1"]]);
+    expect(share.photos).toEqual([{ mediaType: "image/jpeg", fileName: "Sunset.jpg" }]);
+    expect(share.shared).toEqual([]);
+    expect(backend.calls("releaseAttachmentHandoff")).toEqual([["lease-1"]]);
+  });
+
+  test("refused access goes to the share sheet with the same copy, and is released after it", async () => {
+    const { backend, share } = phone(photoOpened);
+    share.photosAnswer = { type: "denied" };
+    expect(await saveToPhone(backend, place)).toEqual({ type: "shared", completed: true });
+    expect(share.photos).toEqual([]);
+    expect(share.shared).toEqual([
+      { text: null, leases: ["lease-1"], files: [{ mediaType: "image/jpeg", fileName: "Sunset.jpg" }], title: "Share" },
+    ]);
+    expect(backend.calls("releaseAttachmentHandoff")).toEqual([["lease-1"]]);
+  });
+
+  test("what the library does not take goes to the share sheet", async () => {
+    const { backend, share } = phone(opened);
+    expect(await saveToPhone(backend, place)).toEqual({ type: "shared", completed: true });
+    expect(share.photos).toEqual([]);
+    expect(share.shared.map(({ files }) => files)).toEqual([[{ mediaType: "application/pdf", fileName: "Plan.pdf" }]]);
+  });
+
+  test("a library that did not take it says so, and opens no sheet", async () => {
+    const { backend, share } = phone(photoOpened);
+    share.photosAnswer = { type: "failed" };
+    const result = await saveToPhone(backend, place);
+    expect(result).toEqual({ type: "failed", failure: "saveFailed" });
+    expect(reportShare(result as ShareResult)).toBe(false);
+    expect(toasts.active()?.title).toBe("Couldn't save media.");
+    expect(share.shared).toEqual([]);
+    expect(backend.calls("releaseAttachmentHandoff")).toEqual([["lease-1"]]);
+  });
+
+  test("a copy that is not lent or not made is neither saved nor shared", async () => {
+    const unlent: AttachmentHandoffOpening = { type: "opened", handoff: { ...photo, lease: "lease-2" } };
+    const { backend, share } = phone(photoOpened, { openAttachmentHandoff: async () => ok(unlent) });
+    expect(await saveToPhone(backend, place)).toEqual({ type: "failed", failure: "unreadable" });
+    expect(await backend.commands.saveToPhotos("/etc/passwd")).toEqual({ type: "notLent" });
+    const notHeld = phone({ type: "notHeld" });
+    expect(await saveToPhone(notHeld.backend, place)).toEqual({ type: "failed", failure: "notReady" });
+    expect(await saveToPhone(phone({ type: "cancelled" }).backend, place)).toEqual({ type: "cancelled" });
+    for (const { photos, shared } of [share, notHeld.share]) expect([photos, shared]).toEqual([[], []]);
+  });
+
+  test("a refused call saves nothing and is told as a failure", async () => {
+    const { backend, share } = phone(photoOpened);
+    backend.refuse("saveToPhotos");
+    expect(await saveToPhone(backend, place)).toEqual({ type: "failed", failure: "failed" });
+    expect(share.shared).toEqual([]);
+    expect(backend.calls("releaseAttachmentHandoff")).toEqual([["lease-1"]]);
   });
 });
 

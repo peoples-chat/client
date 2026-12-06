@@ -33,8 +33,11 @@ async function fits(page: Page) {
 /** What went to the share sheet. */
 const shared = (page: Page) => page.evaluate(() => window.fake.calls("shareOut").map(([request]) => request));
 
-test("the viewer's Save to phone shares the picture that is shown, and releases its copy", async ({ page }, testInfo) => {
-  await openMedia(page);
+test("the viewer's Save to phone, with the photo library refused, shares the picture that is shown, and releases its copy", async ({
+  page,
+}, testInfo) => {
+  // Save to phone goes into the photo library (#1063, save-to-phone.spec.ts); refused, it goes to the share sheet.
+  await openMedia(page, "phone&save=denied");
   const photo = row(page, 0).getByTestId("media-tile");
   await into(photo);
   await photo.click();
@@ -56,6 +59,8 @@ test("the viewer's Save to phone shares the picture that is shown, and releases 
   expect(Object.keys(request ?? {}).sort()).toEqual(["leases", "text", "title"]);
   expect(await page.evaluate(() => window.fake.calls("openAttachmentHandoff").length)).toBe(1);
   expect(request?.title).toBe("Share");
+  // The library was asked first, for the same copy.
+  expect(await page.evaluate(() => window.fake.calls("saveToPhotos"))).toEqual([request?.leases]);
   await expect.poll(() => page.evaluate(() => window.fake.calls("releaseAttachmentHandoff").length)).toBe(1);
   await expect(viewer.getByTestId("viewer-save")).toBeVisible();
 });

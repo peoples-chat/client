@@ -3,7 +3,8 @@
 // TranscriptHistoryGalleryView.swift, MediaViewerPresentation.swift and MessageBubble.swift (MessageMediaFullscreenGalleryView,
 // MessageMediaFullscreenImagePage, MessageMediaFullscreenVideoPage) and MessageMediaFullscreenGalleryChrome.swift. Drawn as
 // m-media-viewer and s-m-media-viewer-save (5.2.31): the bar and the More menu are the design's (#989). Forward is
-// whitenoise-android's MediaViewer.kt and MediaViewerMessageActions.kt (the whole message; the viewer closes).
+// whitenoise-android's MediaViewer.kt and MediaViewerMessageActions.kt (the whole message; the viewer closes), and so is
+// Save to phone into the photo library (MediaViewer.kt's onSave, MediaStoreSave.kt).
 // One picture or film on the whole screen, and the others of the chat beside it.
 import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keptAttachment, tapDemand } from "../../backend/attachments";
@@ -14,12 +15,12 @@ import { useBackendEvent } from "../../backend/hooks";
 import { useLanguage, useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { usePhoneSystem } from "../lock/phoneSystem";
-import { Button, classes, ConfirmDialog, Dialog, Icon, IconButton, LoadingState, Menu, Spinner } from "../../ui";
+import { Button, classes, ConfirmDialog, Dialog, Icon, IconButton, LoadingState, Menu, Spinner, toasts } from "../../ui";
 import { canForward } from "../conversation/forward/rules";
 import { messageBody } from "../conversation/messages/sanitize";
 import { nameOf } from "../conversation/messages/rules";
 import { dayLabel } from "../conversation/timeline/days";
-import { reportShare, shareAttachment } from "../share/shareOut";
+import { reportShare, saveToPhone } from "../share/shareOut";
 import { useShareCapability } from "../share/useShareCapability";
 import { saveMedia } from "./DocumentRow";
 import { createHistory, joined, windowItems } from "./gallery";
@@ -143,17 +144,21 @@ export function Viewer({
     if (target && !zoomed) select(target.id);
   };
 
-  // Save, "Save to phone" on a phone (m-media-viewer). A phone keeps what is saved through its own share sheet, where its
-  // Save Image and Save to Files are (TranscriptMediaSheet's Share): the app has no folder to save to there.
-  const phone = usePhoneSystem() !== null;
+  // Save, "Save to phone" on a phone (m-media-viewer): into the photo library, as White Noise Android's viewer saves to the
+  // gallery (#1063). Refused, or a file the library does not take, it goes to the share sheet, where the system's Save Image
+  // and Save to Files are (TranscriptMediaSheet's Share, as White Noise iOS saves).
+  const phoneSystem = usePhoneSystem();
   const capability = useShareCapability();
-  const viaShareSheet = phone && capability.share;
+  const toPhone = phoneSystem !== null && capability.share;
   const save = async () => {
     if (!item?.target || saving) return;
     setSaving(true);
     try {
-      if (viaShareSheet) {
-        reportShare(await shareAttachment(backend, { scopeId, groupIdHex, target: item.target }));
+      if (toPhone) {
+        const result = await saveToPhone(backend, { scopeId, groupIdHex, target: item.target });
+        if (result.type === "saved") {
+          toasts.success({ title: t(phoneSystem === "android" ? "media.saved-to-gallery" : "media.saved-to-photos") });
+        } else reportShare(result);
         return;
       }
       // Still there, and still to be seen.
@@ -340,7 +345,7 @@ export function Viewer({
             )}
             <IconButton
               icon="download"
-              label={t(phone ? "media.save-to-phone" : "media.save")}
+              label={t(phoneSystem !== null ? "media.save-to-phone" : "media.save")}
               disabled={!item || prepared !== item.id}
               loading={saving}
               data-testid="viewer-save"

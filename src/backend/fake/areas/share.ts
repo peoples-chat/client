@@ -9,10 +9,24 @@ import type {
   PickOutcome,
   RecentMediaItem,
   RecentOutcome,
+  SaveToPhotosOutcome,
   ShareOutcome,
   ShareRequest,
 } from "../../backend";
 import { type FakeArea, type FakeContext, ok } from "../context";
+
+/** The back end's `PHOTO_LIBRARY_TYPES` (src-tauri/src/commands/share.rs). */
+const photoLibraryTypes = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "image/webp",
+  "video/mp4",
+  "video/quicktime",
+  "video/x-m4v",
+]);
 
 /** One photo or video of the fake phone's library. */
 export interface FakeLibraryItem {
@@ -86,6 +100,10 @@ export interface FakeShare {
   shared: SharedOut[];
   /** What the sheet answers. */
   answer: ShareOutcome;
+  /** What went into the photo library, in order. */
+  photos: { fileName: string; mediaType: string }[];
+  /** What the photo library answers to a picture or film: `denied` is a user who refused it. */
+  photosAnswer: SaveToPhotosOutcome;
   /** What the photo picker gives; it is asked for at most `limit`. */
   picks: PickedMediaFile[];
   /** Picked, but not readable. */
@@ -103,6 +121,8 @@ export interface FakeShare {
 export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   shared: [],
   answer: { type: "shared", completed: true },
+  photos: [],
+  photosAnswer: { type: "saved" },
   picks: [
     { handle: "picked-1", fileName: "IMG_0001.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
     { handle: "picked-2", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
@@ -161,6 +181,14 @@ export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
       if (!own || !visible) return { type: "unsupported" };
       own.shared.push({ ...request, files });
       return own.answer;
+    },
+    // As the back end: only a lent picture or film the libraries show goes there.
+    saveToPhotos: async (lease: string): Promise<SaveToPhotosOutcome> => {
+      const file = attachments.lent.get(lease);
+      if (!file) return { type: "notLent" };
+      if (!own || !photoLibraryTypes.has(file.mediaType.trim().toLowerCase())) return { type: "unsupported" };
+      if (own.photosAnswer.type === "saved") own.photos.push(file);
+      return own.photosAnswer;
     },
     pickMedia: async (limit: number) => {
       if (!own) return ok<PickOutcome>({ type: "unsupported" });

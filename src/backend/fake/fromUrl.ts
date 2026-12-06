@@ -9,6 +9,8 @@
 //   /?phone&notifications=denied           one that refused notifications (or `granted`; at first nobody was asked)
 //   /?phone&photos=limited                 its owner allows only some photos when asked for the library (or `denied`;
 //                                          at first `full`; #1062)
+//   /?phone&save=denied                    one that refused adding to the photo library: Save to phone opens the share
+//                                          sheet (or `failed`: the library does not take it; at first it saves, #1063)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
@@ -41,11 +43,16 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   const notificationPermission = asked as NotificationPermission;
   const photos = params.get("photos") ?? "full";
   if (!photoAnswers.includes(photos)) throw new Error(`There is no photos=${photos}`);
+  const save = params.get("save");
+  if (save !== null && save !== "denied" && save !== "failed") throw new Error(`There is no save=${save}`);
   const phone = params.has("phone")
     ? fakePhone({
         ...(params.get("phone") === "android" && android),
         notificationPermission,
-        share: fakeShare({ library: fakeLibrary({ answer: photos as PhotoAccess }) }),
+        share: fakeShare({
+          library: fakeLibrary({ answer: photos as PhotoAccess }),
+          ...(save !== null && { photosAnswer: { type: save } }),
+        }),
       })
     : null;
   const fileDialog = params.has("dialog") ? fakeFileDialog() : null;

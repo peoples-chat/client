@@ -30,7 +30,7 @@ use crate::{
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentHandoff {
-    /// For `releaseAttachmentHandoff`, and for `shareOut`, which finds the copy by it.
+    /// For `releaseAttachmentHandoff`, and for `shareOut` and `saveToPhotos`, which find the copy by it.
     pub lease: String,
     /// Where the copy is. It stays in the back end: the page names the copy by its lease.
     #[serde(skip)]

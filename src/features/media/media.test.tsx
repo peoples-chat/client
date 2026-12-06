@@ -7,6 +7,8 @@ import type { TimelineMessageRecord } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
+import type { FakePhone } from "../../backend/fake/areas/phone";
+import { fakeShare } from "../../backend/fake/areas/share";
 import { fakeGif } from "../../backend/fake/attachments";
 import { createTauriBackend } from "../../backend/tauri";
 import { seedChats } from "../../backend/fake/chats";
@@ -47,7 +49,7 @@ interface ShowOptions {
   online?: boolean;
   blocked?: Set<string>;
   remoteGif?: FakeBackend["remoteGif"];
-  phone?: boolean;
+  phone?: boolean | FakePhone;
   deleteFlow?: (row: TimelineMessageRecord) => (() => void) | null;
   forward?: (row: TimelineMessageRecord) => void;
 }
@@ -56,7 +58,7 @@ async function show(
   events: FakeEvent[],
   { online = true, blocked = new Set<string>(), remoteGif, phone = false, deleteFlow, forward }: ShowOptions = {},
 ): Promise<Shown> {
-  const backend = createFakeBackend({}, { phone: phone ? fakePhone() : null });
+  const backend = createFakeBackend({}, { phone: phone === true ? fakePhone() : phone || null });
   if (remoteGif) backend.remoteGif = remoteGif;
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   if (online) await backend.commands.setMediaConnectivity(true);
@@ -280,15 +282,49 @@ describe("the viewer", () => {
       expect(within(viewer).queryByTestId("viewer-delete")).toBeNull();
     });
 
-    it("on a phone: Save to phone, through the phone's share sheet", async () => {
-      const { viewer, backend } = await opened(undefined, { phone: true, deleteFlow: () => () => {} });
-      await waitFor(() => expect(bar(viewer)).toEqual(["Save to phone", "Delete"]));
-      const save = within(viewer).getByTestId("viewer-save");
+    /** Presses Save to phone, once it may be pressed. */
+    async function saveOnPhone(phone: FakePhone) {
+      const shown = await opened(undefined, { phone, deleteFlow: () => () => {} });
+      await waitFor(() => expect(bar(shown.viewer)).toEqual(["Save to phone", "Delete"]));
+      const save = within(shown.viewer).getByTestId("viewer-save");
       await waitFor(() => expect(save).toHaveProperty("disabled", false));
       fireEvent.click(save);
-      await waitFor(() => expect(backend.calls("shareOut")).toHaveLength(1));
-      expect(backend.calls("shareOut")[0]?.[0]?.leases).toHaveLength(1);
+      await waitFor(() => expect(shown.backend.calls("releaseAttachmentHandoff")).toHaveLength(1));
+      return shown;
+    }
+
+    it("on an iPhone: Save to phone puts it into the photo library, not the share sheet (#1063)", async () => {
+      const phone = fakePhone();
+      const { viewer, backend } = await saveOnPhone(phone);
+      expect(backend.calls("saveToPhotos")).toHaveLength(1);
+      expect(phone.share.photos).toEqual([{ fileName: "a.jpg", mediaType: "image/jpeg" }]);
+      expect(backend.calls("shareOut")).toEqual([]);
+      await waitFor(() => expect(toasts.active()?.title).toBe("Saved to Photos"));
       expect(within(viewer).queryByTestId("viewer-share")).toBeNull();
+    });
+
+    it("on Android: into the gallery, as White Noise Android says it (#1063)", async () => {
+      const phone = fakePhone({ system: "android" });
+      await saveOnPhone(phone);
+      expect(phone.share.photos).toHaveLength(1);
+      await waitFor(() => expect(toasts.active()?.title).toBe("Saved to gallery"));
+    });
+
+    it("when the photo library is refused: through the phone's share sheet, and nothing more is said (#1063)", async () => {
+      const phone = fakePhone({ share: fakeShare({ photosAnswer: { type: "denied" } }) });
+      const { backend } = await saveOnPhone(phone);
+      expect(backend.calls("saveToPhotos")).toHaveLength(1);
+      expect(backend.calls("shareOut")).toHaveLength(1);
+      expect(backend.calls("shareOut")[0]?.[0]?.leases).toEqual(backend.calls("saveToPhotos")[0]);
+      expect(phone.share.photos).toEqual([]);
+      expect(toasts.active()).toBeNull();
+    });
+
+    it("when the photo library did not take it: says so (#1063)", async () => {
+      const phone = fakePhone({ share: fakeShare({ photosAnswer: { type: "failed" } }) });
+      const { backend } = await saveOnPhone(phone);
+      await waitFor(() => expect(toasts.active()?.title).toBe("Couldn't save media."));
+      expect(backend.calls("shareOut")).toEqual([]);
     });
   });
 
