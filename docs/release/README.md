@@ -145,7 +145,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 | `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `dk.alexandra.peoples.chat` |
 | `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `dk.alexandra.peoples.chat` |
 | `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
-| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |
+| `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `upload-play` | Google Cloud service account key (JSON, plain text) with release access to the app in the Play Console |
 
 `config` also looks at each of them, only for whether it is empty. The release jobs use GitHub's own job token.
@@ -310,7 +310,7 @@ Added 2026-12-04 at Brian's request. Play signs the app with its own app key (Pl
 
 1. Make the upload key once, on a trusted computer, and keep it and its passwords outside the repository:
    `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`.
-2. Set the four `ANDROID_*` secrets (`base64 -i upload.jks | pbcopy` for the keystore). From then on a tag builds a
+2. Set the four secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` (the names Brian gave them on 2026-12-04; the build passes them to Gradle as `ANDROID_KEYSTORE_PATH` and the other `ANDROID_*` variables) (`base64 -i upload.jks | pbcopy` for the keystore). From then on a tag builds a
    signed AAB and APK.
 3. The first bundle of a new app must be uploaded by hand in the Play Console (Testing > Internal testing): download
    `android-build` from the tag's run and upload its `.aab`. Play's API takes uploads only after that.
