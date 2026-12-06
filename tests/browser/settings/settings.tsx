@@ -8,6 +8,7 @@
 //   ?listAccounts=hold  the screens wait for the list; ?listAccounts=fail: they do not get it
 //   ?wipe=issueswhat removing an account leaves behind; ?wipe=stays: its data is still here
 //   ?radio=far    the USB radio is on another preset; ?radio=none: no radio is plugged in or nearby
+//   ?airtime=ms   the airtime the radio path used this hour
 //   ?tap=a,b      taps the elements with these test ids in turn (below)
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -82,6 +83,10 @@ if (params.get("radio") === "far") {
     codingRate: 5,
   });
 }
+// ?airtime=12400: the app used this many milliseconds of the hour's airtime, the oldest of it freeing up in 23 minutes
+// (#1071).
+const airtime = Number(params.get("airtime") ?? 0);
+if (airtime > 0) backend.radio.setAirtime(airtime, Date.now() + 23 * 60_000);
 // ?radio=none: no radio is plugged in, or near the phone (#1043).
 if (params.get("radio") === "none") {
   for (const port of [FAKE_RADIO_PORT, FAKE_OTHER_PORT, FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT]) {

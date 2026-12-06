@@ -95,7 +95,16 @@ struct Link {
     radio: Arc<dyn Radio>,
     info: RadioInfo,
     connected: bool,
+    /// What the link checks last read of its battery, until the link is replaced.
+    battery: Option<Battery>,
     watcher: JoinHandle<()>,
+}
+
+/// A radio's battery, as a link check read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub millivolts: u16,
+    pub percent: u8,
 }
 
 impl Drop for Link {
@@ -269,6 +278,7 @@ impl RadioPath {
             radio: Arc::clone(&radio),
             info: info.clone(),
             connected: true,
+            battery: None,
             watcher,
         });
         drop(previous);
@@ -805,6 +815,18 @@ impl RadioPath {
             }
             RadioEvent::Delivered { ack } => self.confirmed(&ack),
             RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
+            RadioEvent::Battery {
+                millivolts,
+                percent,
+            } => {
+                if let Some(link) = self.link().as_mut() {
+                    link.battery = Some(Battery {
+                        millivolts,
+                        percent,
+                    });
+                }
+                self.tell(RadioUpdate::Radio);
+            }
             // The hops in the Radio settings' "Heard recently".
             RadioEvent::RouteChanged { public_key } => {
                 let contacts = self

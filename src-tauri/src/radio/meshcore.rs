@@ -13,7 +13,7 @@
 //! Notes on meshcore-rs 0.2.0 that this code works around are in `docs/radio.md`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -47,6 +47,8 @@ const MISSED_CHECKS: u32 = 2;
 /// MeshCore's command for the battery level and storage: what a link check asks for. It changes
 /// nothing on the radio and puts nothing on the air.
 const CMD_GET_BATT_AND_STORAGE: u8 = 20;
+/// The battery level before a link check has read one: no per cent is this.
+const BATTERY_UNKNOWN: u16 = u16::MAX;
 /// MeshCore's contact type for a person's radio.
 const CONTACT_CHAT: u8 = 1;
 /// The route length of a contact whose route the radio doesn't know (0xFF on the wire): text to
@@ -73,6 +75,8 @@ struct Shared {
     /// Messages may wait on the radio, and nobody listened when it said so. Collecting them
     /// takes them off the radio, so it waits for a listener.
     uncollected: AtomicBool,
+    /// The battery level the link checks last passed on, in per cent; [`BATTERY_UNKNOWN`] before the first.
+    battery_percent: AtomicU16,
     /// The contacts the radio holds, by the prefix messages name them with.
     contacts: Mutex<HashMap<String, String>>,
     /// The hops of the route to each contact the radio holds, by public key: [`RadioContact::hops`].
@@ -165,6 +169,7 @@ impl MeshCoreRadio {
             events,
             connected: AtomicBool::new(true),
             uncollected: AtomicBool::new(true),
+            battery_percent: AtomicU16::new(BATTERY_UNKNOWN),
             contacts: Mutex::new(HashMap::new()),
             routes: Mutex::new(HashMap::new()),
         });
@@ -529,7 +534,12 @@ async fn watch(
             )
             .await;
         match answer {
-            Ok(_) => missed = 0,
+            Ok(answer) => {
+                missed = 0;
+                if let EventPayload::Battery(battery) = answer.payload {
+                    battery_read(&state, battery.battery_mv, battery.percentage());
+                }
+            }
             Err(error) => {
                 missed += 1;
                 log::info!("the radio left a link check unanswered ({missed}): {error}");
@@ -540,6 +550,19 @@ async fn watch(
                 }
             }
         }
+    }
+}
+
+/// Passes on the battery level a link check read, when it is the first or moved by a whole per cent.
+fn battery_read(state: &Shared, millivolts: u16, percent: u8) {
+    let before = state
+        .battery_percent
+        .swap(u16::from(percent), Ordering::SeqCst);
+    if before != u16::from(percent) {
+        let _ = state.events.send(RadioEvent::Battery {
+            millivolts,
+            percent,
+        });
     }
 }
 

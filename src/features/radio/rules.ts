@@ -3,7 +3,13 @@
 // src/screens/RadioSettings.tsx (connectionText, MeshRow). Brian allowed taking the radio code from main (2026-12-03).
 // White Noise has no radio.
 // What the Radio settings say about the radio and the contacts, without React.
-import type { RadioContactsView, RadioLinkView, RadioView, TimelineMessageRecord } from "../../backend/backend";
+import type {
+  AirtimeView,
+  RadioContactsView,
+  RadioLinkView,
+  RadioView,
+  TimelineMessageRecord,
+} from "../../backend/backend";
 import type { MessageKey, Translate } from "../../i18n";
 import { kindOf } from "../media/rules";
 
@@ -63,6 +69,37 @@ export function connectionKey(radio: RadioView): MessageKey {
     case "disconnected":
       return "radio.disconnected";
   }
+}
+
+/** Seconds of airtime, from milliseconds, with at most one decimal: "1.2", "36". */
+export const airtimeSeconds = (ms: number, locale: string): string =>
+  new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(Math.round(ms / 100) / 10);
+
+/** This radio's battery line (#1071): "92% (3.86 V)"; over USB, where the link isn't checked, it says so. */
+export function batteryText(radio: RadioView, locale: string, t: Translate): string {
+  if (radio.battery) {
+    const volts = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+      radio.battery.millivolts / 1000,
+    );
+    return t("radio.battery-value", { percent: String(radio.battery.percent), volts });
+  }
+  return t(radio.link === "usb" && radio.connected ? "radio.battery-usb" : "radio.not-known");
+}
+
+/**
+ * The hour's airtime as This radio shows it: used and cap in seconds, how full in per cent, and when the oldest of what
+ * was used frees up, while any is used.
+ */
+export function airtimeRows(
+  airtime: AirtimeView,
+  locale: string,
+): { used: string; cap: string; percent: number; freesAt: string | null } {
+  const percent = airtime.capMs === 0 ? 100 : Math.min(100, Math.round((100 * airtime.usedMs) / airtime.capMs));
+  const freesAt =
+    airtime.usedMs > 0 && airtime.freesAtMs !== null && airtime.freesAtMs !== undefined
+      ? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(Number(airtime.freesAtMs))
+      : null;
+  return { used: airtimeSeconds(airtime.usedMs, locale), cap: airtimeSeconds(airtime.capMs, locale), percent, freesAt };
 }
 
 /** How strongly a Bluetooth scan heard a radio, in words: strong from −70 dBm, fair from −85 dBm, else weak. */

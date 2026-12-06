@@ -1926,6 +1926,13 @@ export type BackupHistorySource = {
 	writtenAt: number,
 };
 
+/**  A radio's battery. */
+export type BatteryView = {
+	millivolts: number,
+	/**  Estimated from the voltage: 3.0 V is empty, 3.93 V full. */
+	percent: number,
+};
+
 /**  An account whose private key was entered. */
 export type BegunOnboarding = BegunOnboarding_Serialize | BegunOnboarding_Deserialize;
 
@@ -6691,6 +6698,17 @@ export type RadioView_Deserialize = {
 	codingRate: number,
 	/**  Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own. */
 	expectedPreset: boolean,
+	/**
+	 *  Its hardware model and firmware version, as it told them when the link opened: None while the app looks for it,
+	 *  or when its firmware doesn't tell.
+	 */
+	model?: string | null,
+	firmware?: string | null,
+	/**
+	 *  Its battery, as the link checks (command 20) read it last: None until one has, while the link is down, and on
+	 *  USB, where the link isn't checked.
+	 */
+	battery?: BatteryView | null,
 };
 
 /**  A radio, as it reported itself last. */
@@ -6715,6 +6733,17 @@ export type RadioView_Serialize = {
 	codingRate: number,
 	/**  Its settings are [`EXPECTED_PRESET`]. Otherwise it reaches only radios with its own. */
 	expectedPreset: boolean,
+	/**
+	 *  Its hardware model and firmware version, as it told them when the link opened: None while the app looks for it,
+	 *  or when its firmware doesn't tell.
+	 */
+	model: string | null,
+	firmware: string | null,
+	/**
+	 *  Its battery, as the link checks (command 20) read it last: None until one has, while the link is down, and on
+	 *  USB, where the link isn't checked.
+	 */
+	battery: BatteryView | null,
 };
 
 /**  How a chat's messages can travel now. */

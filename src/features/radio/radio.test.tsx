@@ -25,7 +25,19 @@ import { createFakeIdentityService } from "../onboarding/fakeService";
 import { createSignUp } from "../onboarding/signUp";
 import { homePages } from "../settings/account/pages";
 import { backendAccounts } from "../settings/account/rules";
-import { connectionKey, contactsUse, heardText, meshRows, nearbySubtitle, presetText, signalKey } from "./rules";
+import { parentOf } from "../settings/account/pageIds";
+import {
+  airtimeRows,
+  airtimeSeconds,
+  batteryText,
+  connectionKey,
+  contactsUse,
+  heardText,
+  meshRows,
+  nearbySubtitle,
+  presetText,
+  signalKey,
+} from "./rules";
 
 const account = (): AccountItem =>
   fakeAccount(fakePeople[0]?.accountIdHex ?? "", fakePeople[0]?.npub ?? "", "Emil Dahl");
@@ -128,7 +140,9 @@ describe("the Radio settings", () => {
     expect(text("radio-shared-with")).toBe("Direct contacts");
     expect(screen.queryByTestId("radio-preset-warning")).toBeNull();
     expect(text("radio-pair")).toContain("Pair another radio");
-    expect(screen.getByTestId("radio-forget")).toBeTruthy();
+    // Forget is on This radio, behind the card's chevron (#1071).
+    expect(screen.queryByTestId("radio-forget")).toBeNull();
+    expect(screen.getByTestId("radio-card-open").getAttribute("aria-label")).toBe(`About ${fakeRadio.name}`);
     const heard = await screen.findAllByTestId("radio-heard-row");
     expect(heard).toHaveLength(2);
     // With the hops of the route the radio knows (#1070), as m-radio shows them.
@@ -181,15 +195,132 @@ describe("the Radio settings", () => {
     await waitFor(() => expect(text("radio-connection")).toBe("Connected by USB"));
   });
 
-  it("forgets the radio after asking", async () => {
+  it("forgets the radio after asking, on This radio, and comes back to Radio", async () => {
     await openRadio();
     await pair(FAKE_RADIO_PORT);
+    await openThisRadio();
     fireEvent.click(await screen.findByTestId("radio-forget"));
     const dialog = await screen.findByTestId("radio-forget-dialog");
     expect(dialog.textContent).toContain(`Forget ${fakeRadio.name}?`);
     expect(dialog.textContent).toContain("Nothing on the radio changes.");
     fireEvent.click(within(dialog).getByTestId("confirm"));
+    await screen.findByTestId("radio-settings");
     await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
+    expect(screen.queryByTestId("this-radio")).toBeNull();
+  });
+
+  it("keeps the radio when the question is cancelled", async () => {
+    const backend = await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await openThisRadio();
+    fireEvent.click(await screen.findByTestId("radio-forget"));
+    fireEvent.click(within(await screen.findByTestId("radio-forget-dialog")).getByTestId("cancel"));
+    await waitFor(() => expect(screen.queryByTestId("radio-forget-dialog")).toBeNull());
+    expect(backend.calls("forgetRadio")).toHaveLength(0);
+    expect(screen.getByTestId("this-radio")).toBeTruthy();
+  });
+});
+
+/** Opens This radio from the radio card's chevron (#1071). */
+async function openThisRadio() {
+  await screen.findByTestId("radio-settings");
+  fireEvent.click(await screen.findByTestId("radio-card-open"));
+  return screen.findByTestId("this-radio");
+}
+
+// The page behind the radio card's chevron (#1071): model, firmware, battery, the hour's airtime and the link, read-only;
+// and Forget.
+describe("This radio", () => {
+  it("is opened only by a paired radio's card, which shows a chevron", async () => {
+    await openRadio();
+    expect(screen.queryByTestId("radio-card-open")).toBeNull();
+    expect(screen.getByTestId("radio-card").querySelector(".radio-card-chevron")).toBeNull();
+    await pair(FAKE_RADIO_PORT);
+    await screen.findByTestId("radio-settings");
+    const open = await screen.findByTestId("radio-card-open");
+    expect(open.querySelector(".radio-card-chevron")).toBeTruthy();
+    await openThisRadio();
+    // Its own page under Radio: back leads there, and it has no row of its own on the settings home.
+    expect(homePages(false, true).some((page) => page.id === "radio-this")).toBe(false);
+    expect(parentOf("radio-this")).toBe("radio");
+  });
+
+  it("over USB: model, firmware, the cable and its port; the battery isn't read over USB", async () => {
+    await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await openThisRadio();
+    await waitFor(() => expect(text("this-radio-model")).toBe(fakeRadio.model));
+    expect(screen.getByTestId("this-radio-card").textContent).toContain(fakeRadio.name);
+    expect(text("this-radio-connection")).toBe("Connected by USB");
+    expect(text("this-radio-firmware")).toBe("v1.18.0");
+    expect(text("this-radio-battery")).toBe("Not read over USB");
+    expect(text("this-radio-link")).toBe("USB cable");
+    expect(text("this-radio-port")).toBe(FAKE_RADIO_PORT);
+  });
+
+  it("over Bluetooth: the battery the link checks read, and no port", async () => {
+    await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "android" }) }));
+    await pair(fakeRadio.name);
+    await openThisRadio();
+    await waitFor(() => expect(text("this-radio-battery")).toBe("92% (3.86 V)"));
+    expect(text("this-radio-connection")).toBe("Connected by Bluetooth");
+    expect(text("this-radio-link")).toBe("Bluetooth");
+    expect(screen.queryByTestId("this-radio-port")).toBeNull();
+  });
+
+  it("while the app looks for it: nothing it can't know now", async () => {
+    const backend = await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await openThisRadio();
+    backend.radio.unplug(FAKE_RADIO_PORT);
+    await waitFor(() => expect(text("this-radio-connection")).toBe("Looking for it. Check that it’s plugged in."));
+    expect(text("this-radio-model")).toBe("Not known");
+    expect(text("this-radio-firmware")).toBe("Not known");
+    expect(text("this-radio-battery")).toBe("Not known");
+    // Forget stays: a radio that is gone for good can still be forgotten.
+    expect(screen.getByTestId("radio-forget")).toBeTruthy();
+  });
+
+  it("shows the hour's airtime: used of the cap, and when it frees up; full when used up", async () => {
+    const backend = await openRadio();
+    await pair(FAKE_RADIO_PORT);
+    await openThisRadio();
+    // Nothing used: nothing frees up.
+    await waitFor(() => expect(text("this-radio-airtime-used")).toBe("0 s of 36 s"));
+    expect(screen.queryByTestId("this-radio-airtime-frees")).toBeNull();
+    expect(text("this-radio-airtime-hint")).toContain("at most 36 seconds of messages an hour by radio");
+    const at = new Date(2026, 11, 6, 14, 32).getTime();
+    backend.radio.setAirtime(12_400, at);
+    await waitFor(() => expect(text("this-radio-airtime-used")).toBe("12.4 s of 36 s"));
+    const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(at);
+    expect(text("this-radio-airtime-frees")).toBe(`At ${time}`);
+    const meter = within(screen.getByTestId("this-radio-airtime")).getByRole("meter");
+    expect(meter.getAttribute("aria-valuenow")).toBe("34");
+    expect(meter.getAttribute("aria-label")).toBe("12.4 of 36 seconds of airtime used this hour");
+    expect(meter.querySelector(".radio-airtime-full")).toBeNull();
+    backend.radio.setAirtime(35_000, at);
+    await waitFor(() => expect(meter.getAttribute("aria-valuenow")).toBe("97"));
+    expect(meter.querySelector(".radio-airtime-full")).toBeTruthy();
+  });
+
+  it("is read-only: Forget is its one control", async () => {
+    await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "ios" }) }));
+    await pair(fakeRadio.name);
+    const page = await openThisRadio();
+    await waitFor(() => expect(text("this-radio-model")).toBe(fakeRadio.model));
+    expect(within(page).getAllByRole("button").map((button) => button.dataset.testid)).toEqual(["radio-forget"]);
+    expect(within(page).queryAllByRole("switch")).toHaveLength(0);
+    expect(within(page).queryAllByRole("textbox")).toHaveLength(0);
+    expect(text("this-radio-read-only")).toBe(t("radio.this-read-only"));
+  });
+
+  it("says it in Danish", async () => {
+    setLanguage("da");
+    await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "android" }) }));
+    await pair(fakeRadio.name);
+    await openThisRadio();
+    await waitFor(() => expect(text("this-radio-battery")).toBe("92 % (3,86 V)"));
+    expect(screen.getByTestId("this-radio").textContent).toContain("Sendetid denne time");
   });
 });
 
@@ -354,9 +485,11 @@ describe.each([
     await waitFor(() => expect(text("radio-connection")).toBe("Looking for it. Check that it’s on and close by."));
     backend.radio.plug(FAKE_BLUETOOTH_PORT, fakeRadio);
     await waitFor(() => expect(text("radio-connection")).toBe("Connected by Bluetooth"));
-    // Unpairing: forgotten after asking.
+    // Unpairing: forgotten after asking, on This radio (#1071).
+    await openThisRadio();
     fireEvent.click(screen.getByTestId("radio-forget"));
     fireEvent.click(within(await screen.findByTestId("radio-forget-dialog")).getByTestId("confirm"));
+    await screen.findByTestId("radio-settings");
     await waitFor(() => expect(text("radio-name")).toBe("No radio paired"));
   });
 
@@ -403,7 +536,36 @@ describe("the rules", () => {
     spreadingFactor: 8,
     codingRate: 8,
     expectedPreset: true,
+    model: null,
+    firmware: null,
+    battery: null,
   };
+
+  it("put This radio's battery and the hour's airtime in words (#1071)", () => {
+    const battery = { millivolts: 3_861, percent: 92 };
+    expect(batteryText({ ...radio, battery }, "en", t)).toBe("92% (3.86 V)");
+    expect(batteryText({ ...radio, link: "usb", port: "/dev/x" }, "en", t)).toBe("Not read over USB");
+    expect(batteryText({ ...radio, link: "bluetooth" }, "en", t)).toBe("Not known");
+    expect(batteryText({ ...radio, link: "usb", connected: false, connection: "connecting" }, "en", t)).toBe("Not known");
+    expect(airtimeSeconds(0, "en")).toBe("0");
+    expect(airtimeSeconds(1_234, "en")).toBe("1.2");
+    expect(airtimeSeconds(36_000, "en")).toBe("36");
+    expect(airtimeSeconds(1_250, "da")).toBe("1,3");
+    const none = airtimeRows({ usedMs: 0, capMs: 36_000, left: true, freesAtMs: null }, "en");
+    expect(none).toEqual({ used: "0", cap: "36", percent: 0, freesAt: null });
+    // A time for when nothing is used means nothing.
+    expect(airtimeRows({ usedMs: 0, capMs: 36_000, left: true, freesAtMs: 1 }, "en").freesAt).toBeNull();
+    const at = new Date(2026, 11, 6, 9, 5).getTime();
+    const some = airtimeRows({ usedMs: 9_000, capMs: 36_000, left: true, freesAtMs: at }, "en");
+    expect(some).toEqual({
+      used: "9",
+      cap: "36",
+      percent: 25,
+      freesAt: new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(at),
+    });
+    expect(airtimeRows({ usedMs: 40_000, capMs: 36_000, left: false, freesAtMs: at }, "en").percent).toBe(100);
+    expect(airtimeRows({ usedMs: 0, capMs: 0, left: false, freesAtMs: null }, "en").percent).toBe(100);
+  });
 
   it("tell when a contact was heard with the hops of the route (#1070), in English and Danish", () => {
     expect(heardText("5 minutes ago", 2, t)).toBe("5 minutes ago, 2 hops");

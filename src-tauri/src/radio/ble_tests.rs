@@ -671,6 +671,47 @@ async fn a_link_that_goes_silent_is_found_lost_and_opened_again() {
     assert!(ada.central.connected(ada.address));
 }
 
+/// "This radio" (#1071): the model and firmware the radio told when the link opened, and the battery the link checks
+/// read, reach `radioState` through the path's status; the path says to read it again; the battery goes with the link.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_status_carries_the_model_firmware_and_the_battery_the_link_checks_read() {
+    let mut world = World::default();
+    world.chats.insert(CHAT.to_owned(), direct(ADA, BEA));
+    let world: SharedWorld = Arc::new(Mutex::new(world));
+    let ada = Side::new(ADA, &world, "MeshCore-Ada", "C8:2B:96:0A:11:01", WANTED_MTU).await;
+    let mut updates = ada.path.updates();
+    ada.pair().await;
+    let radio = ada.path.status().radio.unwrap();
+    assert_eq!(radio.model.as_deref(), Some("Fake radio"));
+    assert_eq!(radio.firmware.as_deref(), Some("v1.18.0"));
+    until("a link check read the battery", || {
+        ada.path.status().radio.unwrap().battery.is_some()
+    })
+    .await;
+    assert!(ada.count(GET_BATT_AND_STORAGE) > 0);
+    // The fake radio has 4.1 V, more than full.
+    assert_eq!(
+        ada.path.status().radio.unwrap().battery,
+        Some(super::Battery {
+            millivolts: 4_100,
+            percent: 100
+        })
+    );
+    let mut told = 0;
+    while let Ok(update) = updates.try_recv() {
+        told += usize::from(update == super::RadioUpdate::Radio);
+    }
+    assert!(told >= 2, "paired, then the battery");
+
+    // The link goes quiet: no battery is shown for a radio the app can't reach.
+    ada.fake.go_quiet();
+    until("the link is lost", || {
+        ada.connection() != Some(Connection::Connected)
+    })
+    .await;
+    assert_eq!(ada.path.status().radio.unwrap().battery, None);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_radio_that_never_answers_is_let_go_of() {
     let central = FakeCentral::new(WANTED_MTU);

@@ -59,7 +59,7 @@ pub use self::keys::{RADIO_KEY_BYTES, RadioKey, new_radio_key, radio_key_from_he
 pub use self::meshcore::{MAX_TEXT_BYTES, MeshCoreRadio, OwnedLink};
 pub use self::mock::{MOCK_SETTINGS, MockMesh, MockPorts, MockRadio};
 pub use self::path::{
-    CONFIRM_MARGIN, Carrying, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS,
+    Battery, CONFIRM_MARGIN, Carrying, ChatReach, Connection, ContactInRange, HEARD_RECENTLY_MS,
     HeardContact, InRange, KnownMessage, OUT_OF_RANGE_AFTER_MS, RADIO_RETRIES, REACH_REFRESH,
     RadioPairingProblem, RadioPath, RadioStatus, RadioUpdate, RelaysBack, SendPath, StatusRadio,
     TextReceived, came_within_range, follow_relays,
@@ -204,6 +204,14 @@ pub enum RadioEvent {
     Delivered { ack: String },
     /// The radio heard a contact announce itself.
     ContactHeard { public_key: String },
+    /// The radio's battery, as a link check read it (command 20): sent with the first answer and whenever the level
+    /// moves by a whole per cent, so that a voltage that wavers by a millivolt doesn't make the screens read again.
+    Battery {
+        /// The battery's voltage, in millivolts.
+        millivolts: u16,
+        /// meshcore-rs's estimate from the voltage: 3.0 V is empty, 3.93 V full.
+        percent: u8,
+    },
     /// The radio learned a new route to a contact it holds, or lost one: [`Radio::hops`] tells the new one.
     RouteChanged { public_key: String },
     /// The link to the radio ended.

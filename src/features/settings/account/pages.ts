@@ -13,6 +13,7 @@ import { DesktopPage } from "../../desktop/DesktopPage";
 import { PairRadioPage } from "../../radio/PairRadioPage";
 import { pairRadioPageId, RadioPage, radioPageId } from "../../radio/RadioPage";
 import { RadioPrivacyPage, radioPrivacyPageId } from "../../radio/RadioPrivacy";
+import { ThisRadioPage, thisRadioPageId } from "../../radio/ThisRadio";
 import { FoldersPage, foldersPageId } from "../../chats/folders";
 import { HelpPage } from "../about/HelpPage";
 import { DeveloperPage } from "../system/DeveloperPage";
@@ -56,6 +57,8 @@ export const settingsPages: SettingsPage[] = [
   { id: pairRadioPageId, icon: "plus", label: "radio.pair", Page: PairRadioPage, radio: true },
   // Opened from Radio (#1032).
   { id: radioPrivacyPageId, icon: "eye", label: "radio.privacy-title", Page: RadioPrivacyPage, radio: true },
+  // The radio card's chevron (#1071).
+  { id: thisRadioPageId, icon: "info", label: "radio.this-title", Page: ThisRadioPage, radio: true },
   { id: "appearance", icon: "moon", label: "accountSettings.appearance", Page: AppearancePage },
   { id: foldersPageId, icon: "folder", label: "folders.title", Page: FoldersPage },
   { id: privacyPageId, icon: "lock", label: "lock.privacy", Page: PrivacyPage },
