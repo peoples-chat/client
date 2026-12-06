@@ -18,7 +18,12 @@ import {
   fakeRadio,
   ok,
 } from "../../backend/fake";
-import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, fakeFarRadio } from "../../backend/fake/areas/radio";
+import {
+  FAKE_BLUETOOTH_PORT,
+  FAKE_FAR_BLUETOOTH_PORT,
+  FAKE_PHONE_USB_PORT,
+  fakeFarRadio,
+} from "../../backend/fake/areas/radio";
 import { setLanguage, t } from "../../i18n";
 import { SignUpProvider } from "../onboarding/context";
 import { createFakeIdentityService } from "../onboarding/fakeService";
@@ -35,6 +40,7 @@ import {
   heardText,
   meshRows,
   nearbySubtitle,
+  pairingLinks,
   presetText,
   signalKey,
 } from "./rules";
@@ -519,6 +525,99 @@ describe.each([
       await waitFor(() => expect(text("radio-pair-error")).toBe(said));
       cleanup();
     }
+  });
+});
+
+// By USB cable on an Android phone (#1072): m-radio-pair's "Connect with a USB cable instead". Not on an iPhone.
+describe("by USB cable on a phone", () => {
+  const onAndroid = () => createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+
+  it("on Android, Nearby offers the cable; the cable shows the USB port, and back", async () => {
+    await openRadio(onAndroid());
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    const page = await screen.findByTestId("radio-pair-page");
+    expect(await screen.findAllByTestId("radio-port")).toHaveLength(2);
+    expect(screen.queryByTestId("radio-ports-usb")).toBeNull();
+    expect(text("radio-cable-instead")).toBe("Connect with a USB cable instead");
+    expect(screen.queryByTestId("radio-no-cable-iphone")).toBeNull();
+    expect(screen.queryByTestId("radio-usb-only")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("radio-cable-instead"));
+    await screen.findByTestId("radio-ports-usb");
+    expect(screen.queryByTestId("radio-ports-bluetooth")).toBeNull();
+    const ports = await screen.findAllByTestId("radio-port");
+    expect(ports.map((row) => row.textContent)).toEqual(["T1000-EUSB cablePair"]);
+    expect(page.textContent).toContain(t("radio.pair-intro-cable"));
+    expect(page.textContent).toContain("USB port");
+    expect(page.textContent).not.toContain("Nearby");
+    expect(text("radio-pair-usb-dialog")).toBe("Your phone then asks whether the app may use the radio. Allow it.");
+    // Not the computers' sentence: an Android phone pairs by both.
+    expect(screen.queryByTestId("radio-usb-only")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("radio-nearby-instead"));
+    await screen.findByTestId("radio-ports-bluetooth");
+    expect(screen.queryByTestId("radio-ports-usb")).toBeNull();
+    expect(screen.getByTestId("radio-cable-instead")).toBeTruthy();
+  });
+
+  it("on Android, pairs the radio on the cable: Connected by USB, looking for it unplugged, back again", async () => {
+    const backend = await openRadio(onAndroid());
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    fireEvent.click(await screen.findByTestId("radio-cable-instead"));
+    await screen.findByTestId("radio-ports-usb");
+    await pair("T1000-E");
+    await screen.findByTestId("radio-settings");
+    await waitFor(() => expect(text("radio-name")).toBe(fakeRadio.name));
+    expect(text("radio-connection")).toBe("Connected by USB");
+    backend.radio.unplug(FAKE_PHONE_USB_PORT);
+    await waitFor(() => expect(text("radio-connection")).not.toBe("Connected by USB"));
+    backend.radio.plug(FAKE_PHONE_USB_PORT, fakeRadio);
+    await waitFor(() => expect(text("radio-connection")).toBe("Connected by USB"));
+  });
+
+  it("on Android, says when the user didn't allow the app the radio on the cable", async () => {
+    const backend = onAndroid();
+    backend.radio.denyUsb(true);
+    await openRadio(backend);
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    fireEvent.click(await screen.findByTestId("radio-cable-instead"));
+    await screen.findByTestId("radio-ports-usb");
+    await pair("T1000-E");
+    await waitFor(() =>
+      expect(text("radio-pair-error")).toBe("The app may not use the radio on the cable. Tap Pair again, then allow it."),
+    );
+    // Going back to Nearby leaves the cable's error behind.
+    fireEvent.click(screen.getByTestId("radio-nearby-instead"));
+    await waitFor(() => expect(screen.queryByTestId("radio-pair-error")).toBeNull());
+  });
+
+  it("on an iPhone, says that a cable isn't possible, and offers none", async () => {
+    await openRadio(createFakeBackend({}, { phone: fakePhone({ system: "ios" }) }));
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    await screen.findAllByTestId("radio-port");
+    expect(text("radio-no-cable-iphone")).toBe("An iPhone can’t connect to a radio by USB cable. Pair it over Bluetooth.");
+    expect(screen.queryByTestId("radio-cable-instead")).toBeNull();
+    expect(screen.queryByTestId("radio-ports-usb")).toBeNull();
+  });
+
+  it("on a Mac, both lists at once, with neither the cable row nor the iPhone's line", async () => {
+    await openRadio(createFakeBackend({}, { computer: "macos" }));
+    fireEvent.click(screen.getByTestId("radio-pair"));
+    await screen.findByTestId("radio-ports-usb");
+    await screen.findByTestId("radio-ports-bluetooth");
+    expect(screen.queryByTestId("radio-cable-instead")).toBeNull();
+    expect(screen.queryByTestId("radio-no-cable-iphone")).toBeNull();
+  });
+
+  it("the rules: a Mac shows both lists, an Android phone one with the cable instead", () => {
+    expect(pairingLinks(["usb", "bluetooth"])).toEqual({ links: ["bluetooth", "usb"], mac: true, cableInstead: false });
+    expect(pairingLinks(["usb", "bluetooth"], "android")).toEqual({
+      links: ["bluetooth", "usb"],
+      mac: false,
+      cableInstead: true,
+    });
+    expect(pairingLinks(["bluetooth"], "ios")).toEqual({ links: ["bluetooth"], mac: false, cableInstead: false });
+    expect(pairingLinks(["usb"])).toEqual({ links: ["usb"], mac: false, cableInstead: false });
   });
 });
 

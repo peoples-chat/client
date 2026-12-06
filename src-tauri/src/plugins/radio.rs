@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043, #1044, #1045). White Noise has no radio.
+// New for this app (#1043, #1044, #1045, #1072). White Noise has no radio.
 //! MeshCore radios over Bluetooth on phones and Macs: the system's Bluetooth (`plugins/radio`: Android's, CoreBluetooth on
 //! iOS and macOS) as the [`BleCentral`] of the radio path's [`BluetoothPorts`]. Everything but moving bytes is in
-//! `radio/ble.rs`. On Windows and Linux nothing here runs: they pair over USB.
+//! `radio/ble.rs`. On an Android phone also its USB port, by cable, as the `UsbHost` of `radio/cable.rs` (#1072). On
+//! Windows and Linux nothing here runs: they pair over USB.
 
 // Only phones and Macs call most of this; the tests run the error mapping on every system.
 #![cfg_attr(not(any(mobile, target_os = "macos")), allow(dead_code))]
@@ -30,7 +31,17 @@ pub(crate) fn launch(app: &AppHandle) {
         let bluetooth = Arc::new(BluetoothPorts::new(Arc::new(plugin::PluginCentral(
             app.clone(),
         ))));
-        #[cfg(mobile)]
+        // An Android phone also takes a radio on its USB port (#1072); an iPhone gives apps no way to one.
+        #[cfg(target_os = "android")]
+        app.manage(RadioPortsState(Some(Arc::new(
+            crate::radio::ComputerPorts::new(
+                Arc::new(crate::radio::cable::CablePorts::new(Arc::new(
+                    plugin::PluginUsb(app.clone()),
+                ))),
+                bluetooth,
+            ),
+        ))));
+        #[cfg(target_os = "ios")]
         app.manage(RadioPortsState(Some(bluetooth)));
         #[cfg(target_os = "macos")]
         app.manage(RadioPortsState(Some(Arc::new(
@@ -49,8 +60,9 @@ pub(crate) fn refusal(code: &str, message: &str) -> RadioError {
         "noPermission" => RadioError::Bluetooth(BluetoothProblem::NoPermission),
         "notBonded" => RadioError::Bluetooth(BluetoothProblem::NotBonded),
         "notConnected" => RadioError::NotConnected,
-        // A device without MeshCore's service doesn't answer as a companion radio.
-        "notMeshCore" | "timeout" => RadioError::Timeout,
+        // A device without MeshCore's service, or without a serial interface, doesn't answer as a companion radio.
+        "notMeshCore" | "notSerial" | "timeout" => RadioError::Timeout,
+        "usbRefused" => RadioError::UsbRefused,
         _ => RadioError::Link(format!("{code}: {message}")),
     }
 }
@@ -135,6 +147,64 @@ mod plugin {
             }
         }
     }
+
+    /// An Android phone's USB port, through the plugin (#1072).
+    #[cfg(target_os = "android")]
+    pub(super) struct PluginUsb(pub(super) AppHandle);
+
+    #[cfg(target_os = "android")]
+    #[async_trait]
+    impl crate::radio::cable::UsbHost for PluginUsb {
+        async fn devices(&self) -> Result<Vec<crate::radio::cable::UsbDevice>, RadioError> {
+            let found = self.0.radio_link().usb_devices().await.map_err(error)?;
+            Ok(found
+                .into_iter()
+                .map(|found| crate::radio::cable::UsbDevice {
+                    name: found.name,
+                    product: found.product,
+                    manufacturer: found.manufacturer,
+                    vendor_id: found.vendor_id,
+                    product_id: found.product_id,
+                })
+                .collect())
+        }
+
+        async fn open(
+            &self,
+            name: &str,
+            ask: bool,
+            events: mpsc::UnboundedSender<LinkEvent>,
+        ) -> Result<(), RadioError> {
+            self.0
+                .radio_link()
+                .usb_open(name, ask, move |message| {
+                    let _ = events.send(match message {
+                        LinkMessage::Notified { value } => LinkEvent::Notified(value),
+                        LinkMessage::Closed => LinkEvent::Closed,
+                    });
+                })
+                .await
+                .map_err(error)
+        }
+
+        async fn write(&self, name: &str, bytes: Vec<u8>) -> Result<(), RadioError> {
+            self.0
+                .radio_link()
+                .usb_write(name, &bytes)
+                .await
+                .map_err(error)
+        }
+
+        async fn close(&self, name: &str) {
+            if let Err(failure) = self.0.radio_link().usb_close(name).await {
+                log::info!("could not close the radio's USB link: {failure}");
+            }
+        }
+
+        async fn keep_links(&self, keep: bool) {
+            BleCentral::keep_links(&PluginCentral(self.0.clone()), keep).await;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -161,6 +231,9 @@ mod tests {
         ));
         assert!(matches!(refusal("notMeshCore", ""), RadioError::Timeout));
         assert!(matches!(refusal("timeout", ""), RadioError::Timeout));
+        // Over a USB cable on Android (#1072).
+        assert!(matches!(refusal("usbRefused", ""), RadioError::UsbRefused));
+        assert!(matches!(refusal("notSerial", ""), RadioError::Timeout));
         assert!(
             matches!(refusal("link", "the link ended (status 8)"), RadioError::Link(text) if text.contains("status 8"))
         );

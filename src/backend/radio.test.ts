@@ -5,7 +5,13 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { unwrap } from "./call";
 import { createFakeBackend, FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakePeople, fakePhone, fakeRadio } from "./fake";
-import { FAKE_BLUETOOTH_PORT, FAKE_FAR_BLUETOOTH_PORT, fakeFarRadio, HOURLY_AIRTIME_MS } from "./fake/areas/radio";
+import {
+  FAKE_BLUETOOTH_PORT,
+  FAKE_FAR_BLUETOOTH_PORT,
+  FAKE_PHONE_USB_PORT,
+  fakeFarRadio,
+  HOURLY_AIRTIME_MS,
+} from "./fake/areas/radio";
 import { fakeBackendFromUrl } from "./fake/fromUrl";
 import { createTauriBackend } from "./tauri";
 
@@ -128,8 +134,9 @@ describe("pairing over USB in the fake", () => {
     const { commands } = backend;
     const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
     const state = await unwrap(commands.radioState(scopeId));
-    expect([state.canPair, state.pairsBy]).toEqual([true, ["bluetooth"]]);
-    expect(await unwrap(commands.radioPorts(scopeId, null))).toEqual([
+    // Also by a USB cable (#1072), as `ComputerPorts::links`.
+    expect([state.canPair, state.pairsBy]).toEqual([true, ["usb", "bluetooth"]]);
+    expect(await unwrap(commands.radioPorts(scopeId, "bluetooth"))).toEqual([
       { path: FAKE_BLUETOOTH_PORT, description: fakeRadio.name, link: "bluetooth", signalDbm: -58 },
       { path: FAKE_FAR_BLUETOOTH_PORT, description: fakeFarRadio.name, link: "bluetooth", signalDbm: -84 },
     ]);
@@ -148,6 +155,31 @@ describe("pairing over USB in the fake", () => {
     expect((await unwrap(commands.radioState(scopeId))).radio).toBeNull();
   });
 
+  it("pairs by USB cable on an Android phone (#1072), after the USB dialog", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "android" }) });
+    const { commands } = backend;
+    const { scopeId } = await unwrap(commands.activateAccountScope(alice.accountIdHex));
+    // Only a device with a serial interface: the radio.
+    expect(await unwrap(commands.radioPorts(scopeId, "usb"))).toEqual([
+      { path: FAKE_PHONE_USB_PORT, description: "T1000-E", link: "usb", signalDbm: null },
+    ]);
+    backend.radio.denyUsb(true);
+    expect(await commands.pairRadio(scopeId, FAKE_PHONE_USB_PORT)).toEqual(pairingProblem("usbRefused"));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toBeNull();
+    backend.radio.denyUsb(false);
+    await unwrap(commands.pairRadio(scopeId, FAKE_PHONE_USB_PORT));
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({
+      connection: "connected",
+      port: FAKE_PHONE_USB_PORT,
+      link: "usb",
+    });
+    // Unplugged, the app looks for it; plugged in again, it is back.
+    backend.radio.unplug(FAKE_PHONE_USB_PORT);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connecting", link: "usb" });
+    backend.radio.plug(FAKE_PHONE_USB_PORT, fakeRadio);
+    expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({ connection: "connected" });
+  });
+
   it("pairs over Bluetooth on an iPhone too (#1044): the radios nearby, then the connected radio", async () => {
     const backend = createFakeBackend({}, { phone: fakePhone() });
     const { commands } = backend;
@@ -159,8 +191,10 @@ describe("pairing over USB in the fake", () => {
       [fakeRadio.name, "bluetooth", -58],
       [fakeFarRadio.name, "bluetooth", -84],
     ]);
-    // No USB port on an iPhone.
+    // No USB port on an iPhone (#1072: not possible there).
     expect(await commands.pairRadio(scopeId, FAKE_RADIO_PORT)).toEqual(pairingProblem("portGone"));
+    expect(await commands.pairRadio(scopeId, FAKE_PHONE_USB_PORT)).toEqual(pairingProblem("portGone"));
+    expect(await unwrap(commands.radioPorts(scopeId, "usb"))).toEqual([]);
     await unwrap(commands.pairRadio(scopeId, FAKE_BLUETOOTH_PORT));
     expect((await unwrap(commands.radioState(scopeId))).radio).toMatchObject({
       connection: "connected",

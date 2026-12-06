@@ -29,8 +29,8 @@ pub struct RadioState {
     pub radio: Option<RadioView>,
     /// This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac.
     pub can_pair: bool,
-    /// How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
-    /// (#1045). Empty where it can't.
+    /// How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on an iPhone, both on a Mac
+    /// (#1045) and on an Android phone (#1072). Empty where it can't.
     pub pairs_by: Vec<RadioLinkView>,
     /// "Share my radio address" is on: the radio's address is in every direct chat's state.
     pub sharing: bool,

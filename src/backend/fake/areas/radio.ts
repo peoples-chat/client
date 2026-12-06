@@ -3,8 +3,8 @@
 // White Noise has no radio.
 // A computer with two USB devices: a MeshCore radio on the EU/UK (Narrow) preset, and a serial adapter that is not a
 // radio. Pairing the radio's port pairs it. A phone, Android (#1043) or iPhone (#1044), finds two MeshCore radios over
-// Bluetooth instead, the nearer one the fake's own ("Radio over Bluetooth"); a Mac (#1045) has both, Windows and Linux
-// the USB devices alone. Tests can unplug the radio (on a phone: it goes out of range), plug in one on another
+// Bluetooth instead, the nearer one the fake's own ("Radio over Bluetooth"); an Android phone also has the radio on its
+// USB port (#1072). A Mac (#1045) has both, Windows and Linux the USB devices alone. Tests can unplug the radio (on a phone: it goes out of range), plug in one on another
 // preset, and have contacts heard. While the internet is up every chat goes by it; without it (`setInternet`, or a browser
 // gone offline) a direct chat whose contact has a radio is reachable by radio, a short text sent there travels by radio
 // and is confirmed, and every send waits for a relay (#1032).
@@ -41,6 +41,8 @@ export const OUT_OF_RANGE_AFTER_MS = 12 * 60 * 60 * 1000;
 
 export const FAKE_RADIO_PORT = "/dev/cu.usbmodem1101";
 export const FAKE_OTHER_PORT = "/dev/cu.usbserial-0001";
+/** A radio on an Android phone's USB port (#1072): `usb:` and the name Android gives the device, as src-tauri/src/radio/cable.rs. */
+export const FAKE_PHONE_USB_PORT = "usb:/dev/bus/usb/001/002";
 
 interface FakeRadio {
   name: string;
@@ -108,6 +110,8 @@ export interface FakeRadioControl {
   setContactRadio(accountIdHex: string, has: boolean): void;
   /** What comes of the next texts sent by radio: the other radio confirms them (at first), or doesn't. */
   setOutcome(outcome: "confirmed" | "timedOut" | "awaiting"): void;
+  /** On an Android phone, the user taps Deny in the system's USB dialog when pairing a radio on the cable (#1072). */
+  denyUsb(deny: boolean): void;
   /** The airtime the app used in the last hour, and when the oldest of it frees up (#1071). */
   setAirtime(usedMs: number, freesAtMs: number | null): void;
   /** The contact's text comes by radio into the active account's direct chat, before its relay copy. Answers its id. */
@@ -131,18 +135,25 @@ export function createFakeRadio(
   emit: FakeContext["emit"] = () => {},
   computer: DesktopSystem = "macos",
 ) {
-  // A phone pairs over Bluetooth: Android (#1043) and iPhone (#1044). A Mac over USB and Bluetooth (#1045); Windows and
-  // Linux over USB alone.
-  const links: RadioLinkView[] = phone !== null ? ["bluetooth"] : computer === "macos" ? ["usb", "bluetooth"] : ["usb"];
+  // A phone pairs over Bluetooth: Android (#1043) and iPhone (#1044); an Android phone also by a USB cable (#1072). A Mac
+  // over USB and Bluetooth (#1045); Windows and Linux over USB alone.
+  const links: RadioLinkView[] =
+    phone?.system === "android" ? ["usb", "bluetooth"] : phone !== null ? ["bluetooth"] : computer === "macos" ? ["usb", "bluetooth"] : ["usb"];
   const pairs = links.length > 0;
   const nearby: [string, Plugged][] = [
     [FAKE_BLUETOOTH_PORT, { description: fakeRadio.name, radio: fakeRadio, signalDbm: -58 }],
     [FAKE_FAR_BLUETOOTH_PORT, { description: fakeFarRadio.name, radio: fakeFarRadio, signalDbm: -84 }],
   ];
-  const cabled: [string, Plugged][] = [
-    [FAKE_RADIO_PORT, { description: "T1000-E", radio: fakeRadio }],
-    [FAKE_OTHER_PORT, { description: "CP2102 USB to UART", radio: null }],
-  ];
+  // An Android phone lists only devices with a serial interface (`UsbSerial.kt`): the radio, not a CP2102 bridge.
+  const cabled: [string, Plugged][] =
+    phone !== null
+      ? [[FAKE_PHONE_USB_PORT, { description: "T1000-E", radio: fakeRadio }]]
+      : [
+          [FAKE_RADIO_PORT, { description: "T1000-E", radio: fakeRadio }],
+          [FAKE_OTHER_PORT, { description: "CP2102 USB to UART", radio: null }],
+        ];
+  /** The user taps Deny in the phone's USB dialog (#1072). */
+  let usbDenied = false;
   const ports = new Map<string, Plugged>([
     ...(links.includes("usb") ? cabled : []),
     ...(links.includes("bluetooth") ? nearby : []),
@@ -269,7 +280,7 @@ export function createFakeRadio(
       else routes.set(accountIdHex.toLowerCase(), hops);
       changed();
     },
-    pairNow(path =links.includes("usb") ? FAKE_RADIO_PORT : FAKE_BLUETOOTH_PORT) {
+    pairNow(path = phone !== null ? FAKE_BLUETOOTH_PORT : links.includes("usb") ? FAKE_RADIO_PORT : FAKE_BLUETOOTH_PORT) {
       const radio = ports.get(path)?.radio;
       if (!radio) throw new Error(`no radio at ${path}`);
       paired = { port: path, radio, connected: true };
@@ -292,6 +303,9 @@ export function createFakeRadio(
     },
     setOutcome(next) {
       outcome = next;
+    },
+    denyUsb(deny) {
+      usbDenied = deny;
     },
     setAirtime(usedMs, freesAtMs) {
       // As `RadioPath::airtime_left`: room for the shortest message, whose airtime the fake puts at 1.5 s, roughly.
@@ -369,6 +383,7 @@ export function createFakeRadio(
       if (paired?.port === path && paired.connected) return ok(null);
       const plugged = ports.get(path);
       if (!plugged) return problem("portGone");
+      if (phone !== null && linkOf(path) === "usb" && usbDenied) return problem("usbRefused");
       if (!plugged.radio) return problem("noAnswer");
       paired = { port: path, radio: plugged.radio, connected: true };
       changed();

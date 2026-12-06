@@ -5,6 +5,7 @@
 // What the Radio settings say about the radio and the contacts, without React.
 import type {
   AirtimeView,
+  PhoneSystem,
   RadioContactsView,
   RadioLinkView,
   RadioView,
@@ -110,12 +111,17 @@ export function signalKey(signalDbm: number): MessageKey {
 }
 
 /**
- * The lists Pair a radio shows, in their order: the radios nearby first (m-radio-pair), then the USB ports. `mac` when
- * both (#1045): only a Mac pairs by both.
+ * The lists Pair a radio shows, in their order: the radios nearby first (m-radio-pair), then the USB ports. A Mac shows
+ * both at once (`mac`, #1045). An Android phone pairs by both too (#1072), but shows one: Nearby, with "Connect with a
+ * USB cable instead" (`cableInstead`), or the USB port.
  */
-export function pairingLinks(pairsBy: readonly RadioLinkView[]): { links: RadioLinkView[]; mac: boolean } {
+export function pairingLinks(
+  pairsBy: readonly RadioLinkView[],
+  phone: PhoneSystem | null = null,
+): { links: RadioLinkView[]; mac: boolean; cableInstead: boolean } {
   const links = (["bluetooth", "usb"] as const).filter((link) => pairsBy.includes(link));
-  return { links, mac: links.length === 2 };
+  const both = links.length === 2;
+  return { links, mac: both && phone === null, cableInstead: both && phone !== null };
 }
 
 /** Windows and Linux pair over USB alone: the Radio settings say so (#1045). */

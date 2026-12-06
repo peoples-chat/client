@@ -24,6 +24,10 @@
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="false" />
+    <!-- A radio on the USB port, by cable (#1072): no permission of its own, the system asks about each device. -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
 
     <application>
         <!-- The link stays when the app is swiped away, with the process (plugins/background/README.md). -->

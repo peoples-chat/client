@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// New for this app (#1043, #1044, #1045). White Noise has no radio.
+// New for this app (#1043, #1044, #1045, #1072). White Noise has no radio.
 //! MeshCore radios over Bluetooth Low Energy on phones and Macs: scanning for MeshCore's service, pairing (the system's
 //! PIN dialog), connecting, frames both ways, and keeping the link while the phone is locked: on Android a foreground
 //! service, on iOS CoreBluetooth's background mode and state restoration. A Mac runs the iOS plugin's Swift through its
-//! own bridge (`macos`). See README.md.
+//! own bridge (`macos`). On Android also a radio on the phone's USB port, by cable (#1072). See README.md.
 //!
 //! The page has no command here: the back end calls `RadioLink` (src-tauri/src/plugins/radio.rs), and everything but
 //! moving bytes is in Rust (src-tauri/src/radio/ble.rs). Windows and Linux have no link here, and never call it.
@@ -35,10 +35,22 @@ pub struct Found {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum LinkMessage {
-    /// A notification of the radio's TX characteristic.
+    /// A notification of the radio's TX characteristic; over a USB cable, the bytes the radio sent (#1072).
     Notified { value: Vec<u8> },
     /// The link ended.
     Closed,
+}
+
+/// A USB device on an Android phone's port with a CDC-ACM serial interface (#1072).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsbFound {
+    /// The name Android gives it while it is plugged in, such as `/dev/bus/usb/001/002`.
+    pub name: String,
+    pub product: Option<String>,
+    pub manufacturer: Option<String>,
+    pub vendor_id: u16,
+    pub product_id: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -46,7 +58,7 @@ pub enum Error {
     #[error("this system has no Bluetooth radio link")]
     Unsupported,
     /// The native side refused, with its code: `bluetoothOff`, `noPermission`, `notBonded`, `timeout`, `notMeshCore`,
-    /// `notConnected` or `link`.
+    /// `notConnected` or `link`; over a USB cable also `usbRefused` and `notSerial`.
     #[error("{code}: {message}")]
     Refused { code: String, message: String },
 }
@@ -200,6 +212,68 @@ impl<R: Runtime> RadioLink<R> {
         args: impl serde::Serialize,
     ) -> Result<T, Error> {
         macos::call(command, args, None).await
+    }
+}
+
+/// A radio on an Android phone's USB port, by cable (#1072): USB host and CDC-ACM, in `UsbSerial.kt`. Only bytes move
+/// here; the framing is Rust's (src-tauri/src/radio/cable.rs). An iPhone gives apps no way to a USB serial device.
+#[cfg(target_os = "android")]
+impl<R: Runtime> RadioLink<R> {
+    /// The USB devices plugged in now that have a CDC-ACM serial interface. Asks nothing.
+    pub async fn usb_devices(&self) -> Result<Vec<UsbFound>, Error> {
+        #[derive(Deserialize)]
+        struct Answer {
+            devices: Vec<UsbFound>,
+        }
+        let answer: Answer = self.call("usbDevices", ()).await?;
+        Ok(answer.devices)
+    }
+
+    /// Opens the device `name`, after the system's USB dialog when the app may not use it yet: always when `ask`, else
+    /// once for each time it is plugged in. What the radio sends goes to `on_message` from then on.
+    pub async fn usb_open(
+        &self,
+        name: &str,
+        ask: bool,
+        on_message: impl Fn(LinkMessage) + Send + Sync + 'static,
+    ) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            name: &'a str,
+            ask: bool,
+            events: tauri::ipc::Channel<serde::de::IgnoredAny>,
+        }
+        let events = tauri::ipc::Channel::new(move |body| {
+            if let Ok(message) = body.deserialize::<LinkMessage>() {
+                on_message(message);
+            }
+            Ok(())
+        });
+        self.call::<serde::de::IgnoredAny>("usbOpen", Args { name, ask, events })
+            .await
+            .map(|_| ())
+    }
+
+    /// Writes `value` to the device `name`, and returns once it is written.
+    pub async fn usb_write(&self, name: &str, value: &[u8]) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            name: &'a str,
+            value: &'a [u8],
+        }
+        self.call::<serde::de::IgnoredAny>("usbWrite", Args { name, value })
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn usb_close(&self, name: &str) -> Result<(), Error> {
+        #[derive(serde::Serialize)]
+        struct Args<'a> {
+            name: &'a str,
+        }
+        self.call::<serde::de::IgnoredAny>("usbClose", Args { name })
+            .await
+            .map(|_| ())
     }
 }
 

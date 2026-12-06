@@ -73,6 +73,80 @@ internal object RadioPolicy {
     fun writeType(properties: Int): Int =
         if (properties and PROPERTY_WRITE != 0) WRITE_TYPE_DEFAULT else WRITE_TYPE_NO_RESPONSE
 
+    // A radio on the USB port (#1072): USB host and CDC-ACM, as MeshCore's companion firmware offers on boards with
+    // native USB (nRF52, ESP32-S3). The codes Rust reads besides those above.
+    const val USB_REFUSED = "usbRefused"
+    const val NOT_SERIAL = "notSerial"
+
+    /** The line MeshCore's companion firmware expects: 115200 baud (`BAUD_RATE` in src-tauri/src/radio/meshcore.rs). */
+    const val BAUD_RATE = 115_200
+
+    /** How long one write to the radio may take. */
+    const val USB_WRITE_WITHIN_MS = 2_000
+
+    /** How long one read waits before it looks whether the link was closed. */
+    const val USB_READ_WAIT_MS = 200
+
+    /** How long to wait after a read that failed at once, before the next. */
+    const val USB_RETRY_AFTER_MS = 50L
+
+    /** Whether a read that returned nothing, from `startedNs` to `endedNs`, failed rather than timed out: it took less
+     * than half its wait. */
+    fun failedAtOnce(
+        startedNs: Long,
+        endedNs: Long,
+    ): Boolean = endedNs - startedNs < USB_READ_WAIT_MS * 1_000_000L / 2
+
+    /**
+     * The serial interfaces of a USB device with `interfaces`, or null when it has none: a CDC data interface with a bulk
+     * endpoint each way, and the communications interface that sets its line, when there is one. Composite devices (an
+     * ESP32-S3's serial and JTAG) have other interfaces beside them.
+     */
+    fun serialOf(interfaces: List<UsbInterfaceInfo>): SerialInterfaces? {
+        val data =
+            interfaces.firstOrNull { it.interfaceClass == USB_CLASS_CDC_DATA && it.bulkIn() != null && it.bulkOut() != null }
+                ?: return null
+        val control = interfaces.firstOrNull { it.interfaceClass == USB_CLASS_COMM }
+        return SerialInterfaces(control?.id, data.id, data.bulkIn()!!, data.bulkOut()!!)
+    }
+
+    /** CDC's SET_LINE_CODING: `baud`, one stop bit, no parity, eight data bits. */
+    fun lineCoding(baud: Int): ByteArray =
+        byteArrayOf(
+            (baud and 0xff).toByte(),
+            (baud shr 8 and 0xff).toByte(),
+            (baud shr 16 and 0xff).toByte(),
+            (baud shr 24 and 0xff).toByte(),
+            0,
+            0,
+            8,
+        )
+
+    /**
+     * Whether opening a device the app may not use yet shows the system's USB dialog: always when the user chose it
+     * (`ask`); when the app looks for the paired radio again, once for each time the cable is plugged in, so that a
+     * "Deny" is not asked again every few seconds.
+     */
+    fun showsUsbDialog(
+        ask: Boolean,
+        askedBefore: Boolean,
+    ): Boolean = ask || !askedBefore
+
+    // CDC's class codes and requests, and UsbConstants', here so that the rules run without Android.
+    const val USB_CLASS_COMM = 0x02
+    const val USB_CLASS_CDC_DATA = 0x0a
+    const val USB_ENDPOINT_XFER_BULK = 2
+    const val USB_DIR_IN = 0x80
+    const val USB_DIR_OUT = 0x00
+
+    /** A class request to an interface, host to device. */
+    const val CDC_REQUEST_TYPE = 0x21
+    const val CDC_SET_LINE_CODING = 0x20
+    const val CDC_SET_CONTROL_LINE_STATE = 0x22
+
+    /** DTR and RTS: the firmware's USB serial sends only to a host that raised DTR. */
+    const val CDC_DTR_RTS = 0x03
+
     // BluetoothDevice and BluetoothGattCharacteristic constants, here so that the rules run without Android.
     const val BOND_NONE = 10
     const val BOND_BONDING = 11
@@ -83,3 +157,33 @@ internal object RadioPolicy {
 }
 
 internal enum class BondOutcome { Bonded, Waiting, Refused }
+
+/** A USB endpoint: its address (number and direction) and transfer type. */
+internal data class UsbEndpointInfo(
+    val address: Int,
+    val type: Int,
+    val direction: Int,
+)
+
+/** A USB interface: its number and class, and its endpoints. */
+internal data class UsbInterfaceInfo(
+    val id: Int,
+    val interfaceClass: Int,
+    val endpoints: List<UsbEndpointInfo>,
+) {
+    fun bulkIn(): Int? = bulk(RadioPolicy.USB_DIR_IN)
+
+    fun bulkOut(): Int? = bulk(RadioPolicy.USB_DIR_OUT)
+
+    private fun bulk(direction: Int): Int? =
+        endpoints.firstOrNull { it.type == RadioPolicy.USB_ENDPOINT_XFER_BULK && it.direction == direction }?.address
+}
+
+/** Where a serial device's line is: the interface that sets it (none on some devices), and the data interface's two
+ * bulk endpoints, by address. */
+internal data class SerialInterfaces(
+    val control: Int?,
+    val data: Int,
+    val bulkIn: Int,
+    val bulkOut: Int,
+)

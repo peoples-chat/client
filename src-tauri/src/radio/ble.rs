@@ -387,13 +387,13 @@ async fn read_frames(
     disconnected(&dispatcher).await;
 }
 
-async fn handle(reader: &MessageReader, frame: Vec<u8>) {
+pub(super) async fn handle(reader: &MessageReader, frame: Vec<u8>) {
     if let Err(error) = reader.handle_rx(frame).await {
         log::info!("could not read a frame from the radio: {error}");
     }
 }
 
-async fn disconnected(dispatcher: &EventDispatcher) {
+pub(super) async fn disconnected(dispatcher: &EventDispatcher) {
     dispatcher
         .emit(MeshCoreEvent::new(
             EventType::Disconnected,

@@ -6612,7 +6612,9 @@ export type RadioPairingProblem =
 /**  The user didn't allow the app to find and connect to nearby devices. */
 "noPermission" | 
 /**  The phone didn't pair with the radio: the PIN dialog was cancelled, or the PIN was wrong. */
-"notBonded";
+"notBonded" | 
+/**  The user didn't let the app use the radio on the phone's USB port: the system's USB dialog (#1072). */
+"usbRefused";
 
 /**  A port a radio may be plugged into, for pairing. */
 export type RadioPortView = RadioPortView_Serialize | RadioPortView_Deserialize;
@@ -6657,8 +6659,8 @@ export type RadioState_Deserialize = {
 	/**  This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac. */
 	canPair: boolean,
 	/**
-	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
-	 *  (#1045). Empty where it can't.
+	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on an iPhone, both on a Mac
+	 *  (#1045) and on an Android phone (#1072). Empty where it can't.
 	 */
 	pairsBy: RadioLinkView[],
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
@@ -6677,8 +6679,8 @@ export type RadioState_Serialize = {
 	/**  This device can pair a radio: over USB on a computer, over Bluetooth on a phone, both ways on a Mac. */
 	canPair: boolean,
 	/**
-	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on a phone, both on a Mac
-	 *  (#1045). Empty where it can't.
+	 *  How this device pairs a radio, where it can: `usb` on Windows and Linux, `bluetooth` on an iPhone, both on a Mac
+	 *  (#1045) and on an Android phone (#1072). Empty where it can't.
 	 */
 	pairsBy: RadioLinkView[],
 	/**  "Share my radio address" is on: the radio's address is in every direct chat's state. */
