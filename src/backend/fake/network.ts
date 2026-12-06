@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The fake's relays and key packages. Every account has its own.
-import type { AccountKeyPackage, AccountKeyPackageRelayEvent, RelayLiveness } from "../backend";
+import type { AccountKeyPackage, AccountKeyPackageRelayEvent, OtherServers, RelayLiveness } from "../backend";
 import type { FakeSubscriptionState } from "./subscriptions";
 
 export const fakeRelays = {
   nip65: ["wss://relay.one.example", "wss://relay.two.example", "wss://relay.three.example"],
   inbox: ["wss://relay.one.example", "wss://relay.two.example"],
 };
+
+/** The media servers of src-tauri/src/runtime/deployment.rs (`media_servers`). */
+export const fakeMediaServers: OtherServers["media"] = [
+  { url: "https://blossom.divine.video", chatMedia: true, groupPictures: true, profilePictures: false },
+  { url: "https://blossom.ditto.pub", chatMedia: true, groupPictures: false, profilePictures: false },
+  { url: "https://blossom.primal.net", chatMedia: false, groupPictures: false, profilePictures: true },
+];
 
 /** The host the fake never contacts. */
 export const retiredHost = "relay.retired.example";
@@ -17,11 +24,14 @@ export interface FakeNetwork {
   setRelayStatus(url: string, status: RelayLiveness["status"]): void;
   /** The account has not published this list: it has no relays, until one is published. */
   unpublishRelayList(role: RelayRole): void;
+  /** The build names a push server that reads from this relay; with null, none, as every build so far. */
+  setPushServer(relay: string | null): void;
 }
 
 export type RelayRole = "nip65" | "inbox";
 
 export interface FakeNetworkState extends FakeNetwork {
+  otherServers(): OtherServers;
   relays(accountIdHex: string, role: RelayRole): string[];
   /** The lists the account has not published. */
   missing(accountIdHex: string): RelayRole[];
@@ -50,6 +60,7 @@ interface Account {
 export function createFakeNetwork(subscriptions: FakeSubscriptionState): FakeNetworkState {
   const accounts = new Map<string, Account>();
   const followers: { accountIdHex: string; subId: string }[] = [];
+  let pushRelay: string | null = null;
 
   function account(id: string): Account {
     const known = accounts.get(id);
@@ -78,6 +89,10 @@ export function createFakeNetwork(subscriptions: FakeSubscriptionState): FakeNet
     setRelays(id, role, relays) {
       account(id)[role] = relays;
       tell(id);
+    },
+    otherServers: () => ({ media: fakeMediaServers, push: pushRelay === null ? null : { relay: pushRelay } }),
+    setPushServer(relay) {
+      pushRelay = relay;
     },
     unpublishRelayList(role) {
       const id = subscriptions.active()?.accountIdHex;

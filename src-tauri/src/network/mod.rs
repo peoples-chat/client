@@ -69,6 +69,36 @@ impl From<app::AccountRelayListStatus> for AccountRelayLists {
     }
 }
 
+/// The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherServers {
+    /// The Blossom servers, each once, in the order the deployment names them.
+    pub media: Vec<MediaServer>,
+    /// The push server, when the build registers with one.
+    pub push: Option<PushServer>,
+}
+redact!(OtherServers);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaServer {
+    pub url: String,
+    /// Written into new groups: their photos, videos and files go there.
+    pub chat_media: bool,
+    /// Where group pictures go.
+    pub group_pictures: bool,
+    /// Where profile pictures go.
+    pub profile_pictures: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PushServer {
+    /// The relay the server reads from. The server itself is known only by its key.
+    pub relay: String,
+}
+
 /// What a new account's lists have, to restore them.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 pub struct DefaultRelayLists {

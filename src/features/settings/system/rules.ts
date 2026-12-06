@@ -15,6 +15,7 @@ import type {
   MediaAutoDownloadLevel,
   MediaAutoDownloadLevels,
   MediaAutoDownloadType,
+  MediaServer,
   RelayEndpointClassification,
   RelayLiveness,
   RetainedAttachmentSummary,
@@ -83,6 +84,21 @@ export const shownRelay = (relay: string): string | null => plainLine(relay, 120
 export function relayName(relay: string): string {
   const shown = shownRelay(relay) ?? "";
   return /^wss:\/\/./i.test(shown) ? shown.slice("wss://".length).replace(/\/+$/, "") : shown;
+}
+
+/** A server of "Other servers" (m-relays) by its host, as the board writes "media.peoples.chat". */
+export function serverHost(url: string): string {
+  const shown = shownRelay(url) ?? "";
+  return URL.canParse(shown) ? new URL(shown).host : shown;
+}
+
+/** What a media server is for, in the order of the deployment's fields. */
+export function mediaUses(server: MediaServer): MessageKey[] {
+  const uses: MessageKey[] = [];
+  if (server.chatMedia) uses.push("systemSettings.media-chat-files");
+  if (server.groupPictures) uses.push("systemSettings.media-group-pictures");
+  if (server.profilePictures) uses.push("systemSettings.media-profile-pictures");
+  return uses;
 }
 
 /** What s-m-relays says of a relay's connection. Nothing before the app has tried it in this run. */

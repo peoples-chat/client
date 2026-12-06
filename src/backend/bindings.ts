@@ -759,6 +759,8 @@ export const commands = {
 	accountRelayLists: (scopeId: U64Text, options?: InvokeOptions) => typedError<AccountRelayLists, OpenError>(__TAURI_INVOKE("account_relay_lists", { scopeId }, options)),
 	/**  What a new account's lists have. */
 	defaultRelayLists: (options?: InvokeOptions) => typedError<DefaultRelayLists, OpenError>(__TAURI_INVOKE("default_relay_lists", undefined, options)),
+	/**  The media servers and the push server of this build (Relays and servers, "Other servers"). They cannot be changed. */
+	otherServers: (options?: InvokeOptions) => __TAURI_INVOKE<OtherServers_Serialize>("other_servers", undefined, options),
 	/**  Publishes the list of where the account's profile and lists are. An empty one is refused. */
 	setAccountNip65Relays: (scopeId: U64Text, relays: string[], options?: InvokeOptions) => typedError<AccountRelayLists, OpenError>(__TAURI_INVOKE("set_account_nip65_relays", { scopeId, relays }, options)),
 	/**  Publishes the list of where invitations arrive. An empty one is refused. */
@@ -5395,6 +5397,16 @@ export type MediaLocator = {
 
 export type MediaQuality = "standard" | "high";
 
+export type MediaServer = {
+	url: string,
+	/**  Written into new groups: their photos, videos and files go there. */
+	chatMedia: boolean,
+	/**  Where group pictures go. */
+	groupPictures: boolean,
+	/**  Where profile pictures go. */
+	profilePictures: boolean,
+};
+
 /**  How far the media engine got with a call that was taken (docs/calls.md, "Media"). Pika's `Active` is `connected`. */
 export type MediaState = 
 /**  Not taken yet, or offer, answer and candidates are on their way. */
@@ -6233,6 +6245,25 @@ export type OpenedSubscription<T> = {
 	snapshot: T,
 };
 
+/**  The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's. */
+export type OtherServers = OtherServers_Serialize | OtherServers_Deserialize;
+
+/**  The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's. */
+export type OtherServers_Deserialize = {
+	/**  The Blossom servers, each once, in the order the deployment names them. */
+	media: MediaServer[],
+	/**  The push server, when the build registers with one. */
+	push?: PushServer | null,
+};
+
+/**  The servers other than relays that this build uses (board 1.8.11, "Other servers"). Read only: they are the build's. */
+export type OtherServers_Serialize = {
+	/**  The Blossom servers, each once, in the order the deployment names them. */
+	media: MediaServer[],
+	/**  The push server, when the build registers with one. */
+	push: PushServer | null,
+};
+
 /**  An attachment of a message on its way: what the draft said of it. */
 export type OutgoingAttachment = OutgoingAttachment_Serialize | OutgoingAttachment_Deserialize;
 
@@ -6572,6 +6603,11 @@ export type PushRegistration_Serialize = {
 	createdAtMs: number,
 	updatedAtMs: number,
 	lastSharedAtMs: number | null,
+};
+
+export type PushServer = {
+	/**  The relay the server reads from. The server itself is known only by its key. */
+	relay: string,
 };
 
 /**  What the device has for push, whatever the account. */

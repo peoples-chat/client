@@ -1637,6 +1637,8 @@ export const ru: Translation = {
   "systemSettings.relays-updated": "Списки реле обновлены",
   "systemSettings.relay-update-failed": "Обновление реле не удалось",
   "systemSettings.saving": "Сохранение…",
+  "systemSettings.media-server": "Медиа",
+  "systemSettings.push-server": "Уведомления",
   "systemSettings.key-packages": "Пакеты ключей",
   "systemSettings.current-key-package": "Текущий пакет ключей",
   "systemSettings.loading-key-packages": "Загрузка пакетов ключей",

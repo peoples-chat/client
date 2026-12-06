@@ -5,7 +5,7 @@
 // The account's two relay lists, edited and published one at a time. MDK keeps them and their connections; this page reads,
 // follows and asks. The page reads them with each relay's connection; Edit opens the lists to change.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AccountRelayLists, RelayLiveness } from "../../../backend/backend";
+import type { AccountRelayLists, OtherServers, RelayLiveness } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
 import { useBackend } from "../../../backend/context";
 import { followSubscription } from "../../../backend/subscription";
@@ -15,6 +15,7 @@ import { PaneActions } from "../account/paneActions";
 import { Scoped } from "./Scoped";
 import {
   canAddRelay,
+  mediaUses,
   normalizedRelayUrl,
   type RelayState,
   type RelayTarget,
@@ -23,6 +24,7 @@ import {
   relayState,
   relayTargets,
   republished,
+  serverHost,
   unpublishedCard,
   validatedRelays,
 } from "./rules";
@@ -256,12 +258,64 @@ function Relays({ scopeId }: { scopeId: string }) {
           )}
         </section>
       ))}
+      <OtherServersSection />
       {status}
     </div>
   );
 }
 
 class Rejected extends Error {}
+
+/** The media servers and the push server of this build (m-relays "Other servers", #1057). Read only: no row opens. */
+function OtherServersSection() {
+  const t = useT();
+  const { commands } = useBackend();
+  const [servers, setServers] = useState<OtherServers | null>(null);
+  useEffect(() => {
+    let current = true;
+    // They are the build's and do not change; when they cannot be read, the section is left out.
+    commands.otherServers().then(
+      (read) => current && setServers(read),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [commands]);
+  if (servers === null || (servers.media.length === 0 && servers.push === null)) return null;
+  return (
+    <section aria-label={t("systemSettings.other-servers")} data-testid="other-servers">
+      <SectionHeading>{t("systemSettings.other-servers")}</SectionHeading>
+      <p className="system-hint">{t("systemSettings.other-servers-hint")}</p>
+      <ul className="system-relays">
+        {servers.media.map((server) => (
+          <li key={server.url}>
+            <ListRow
+              icon="picture"
+              label={t("systemSettings.media-server")}
+              subtitle={mediaUses(server)
+                .map((use) => t(use))
+                .join(" · ")}
+              value={serverHost(server.url)}
+              data-testid="media-server"
+            />
+          </li>
+        ))}
+        {servers.push !== null && (
+          <li>
+            <ListRow
+              icon="bell"
+              label={t("systemSettings.push-server")}
+              subtitle={t("systemSettings.push-server-hint")}
+              value={serverHost(servers.push.relay)}
+              data-testid="push-server"
+            />
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
 
 function StateLine({ state }: { state: RelayState }) {
   const t = useT();

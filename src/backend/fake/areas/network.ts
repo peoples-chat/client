@@ -70,6 +70,7 @@ export const network = ((context: FakeContext) => {
     },
 
     defaultRelayLists: async () => onDevice(() => fakeRelays),
+    otherServers: async () => state.otherServers(),
     setAccountNip65Relays: async (scopeId: string, relays: string[]) => setRelays(scopeId, "nip65", relays),
     setAccountInboxRelays: async (scopeId: string, relays: string[]) => setRelays(scopeId, "inbox", relays),
 

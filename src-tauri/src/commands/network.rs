@@ -19,7 +19,8 @@ use crate::{
     ipc::{U64Text, saturating_u32},
     network::{
         AccountKeyPackage, AccountKeyPackageRelayEvent, AccountRelayLists, DefaultRelayLists,
-        RelayEndpointClassification, RelayHealth, RelayLiveness, liveness,
+        OtherServers, PushServer, RelayEndpointClassification, RelayHealth, RelayLiveness,
+        liveness,
     },
     runtime::{AppRuntime, deployment},
     scope::{AccountScope, SessionState},
@@ -85,6 +86,16 @@ pub async fn default_relay_lists(
         nip65: deployment::account_relays(&lease.relays),
         inbox: lease.relays.clone(),
     })
+}
+
+/// The media servers and the push server of this build (Relays and servers, "Other servers"). They cannot be changed.
+#[tauri::command]
+#[specta::specta]
+pub fn other_servers() -> OtherServers {
+    OtherServers {
+        media: deployment::media_servers(),
+        push: crate::push::server_relay_of_build().map(|relay| PushServer { relay }),
+    }
 }
 
 /// Publishes the list of where the account's profile and lists are. An empty one is refused.
@@ -337,6 +348,7 @@ area_commands!($ network [
     classify_relay_endpoints,
     account_relay_lists,
     default_relay_lists,
+    other_servers,
     set_account_nip65_relays,
     set_account_inbox_relays,
     relay_health,
@@ -359,6 +371,14 @@ mod tests {
 
     fn names(text: &str) -> Vec<String> {
         text.split(',').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn other_servers_are_the_builds_media_servers_and_no_push_server_without_one() {
+        let servers = other_servers();
+        assert_eq!(servers.media, deployment::media_servers());
+        // No build names a push server yet (docs/push.md).
+        assert_eq!(servers.push, None);
     }
 
     #[test]

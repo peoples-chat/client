@@ -78,9 +78,8 @@ export const settingsPages: SettingsPage[] = [
   {
     id: "relays",
     icon: "globe",
-    // The row is m-settings-more's "Relays"; the page is titled as s-m-relays draws it (#1003).
-    label: "systemSettings.relays",
-    title: "systemSettings.relays-and-servers",
+    // The row and the page are named as m-relays and s-m-relays draw them (#1057): the page shows other servers too.
+    label: "systemSettings.relays-and-servers",
     subtitle: "systemSettings.relays-hint",
     Page: RelaysPage,
     advanced: true,

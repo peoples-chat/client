@@ -41,7 +41,13 @@ fn renamed_engine() {
              See docs/calls.md."
         );
     }
-    let library = Path::new(&dir).join("lib").join("libwebrtc.a");
+    // Windows' engine is an MSVC library (scripts/webrtc-engine.ts, `engineLibrary`).
+    let file = if target.contains("windows") {
+        "webrtc.lib"
+    } else {
+        "libwebrtc.a"
+    };
+    let library = Path::new(&dir).join("lib").join(file);
     println!("cargo:rustc-env=PC_WEBRTC_LIBRARY={}", library.display());
     if target.contains("android") {
         jni_exports(Path::new(&dir));

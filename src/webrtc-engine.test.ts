@@ -11,6 +11,10 @@ import {
   ANDROID_JAR,
   boringsslSymbols,
   copyAndroidJar,
+  engineLibrary,
+  prepareEngine,
+  unpackCommand,
+  webrtcTriple,
   JNI_SYMBOLS,
   jniSymbols,
   buildTarget,
@@ -314,5 +318,144 @@ describe("the rename", () => {
     expect(symbols).not.toMatch(new RegExp(` ${u}SSL_new$`, "m"));
     expect(symbols).toMatch(new RegExp(`T ${u}ARGBToI420$`, "m"));
     expect(symbols).toMatch(new RegExp(`U ${u}ARGBToI420$`, "m"));
+  });
+});
+
+describe("Windows: LiveKit's MSVC engine (#1076)", () => {
+  const target = "x86_64-pc-windows-msvc";
+
+  it("unpacks the zip with Windows' own tar, by full path, and names no drive to it", () => {
+    const dir = "C:\\Users\\runner\\AppData\\Local\\peoples-chat\\webrtc\\webrtc-a545de4\\win-x64-release.tmp-1";
+    const unpack = unpackCommand(dir, "win32", { SystemRoot: "C:\\Windows" });
+    // Git Bash's GNU tar first on PATH read `C:\…` as a remote host in v0.1.5's build (run 47638722133).
+    expect(unpack.program).toBe("C:\\Windows\\System32\\tar.exe");
+    expect(unpack.args).toEqual(["-xf", "engine.zip"]);
+    expect(unpack.args.join(" ")).not.toContain(":");
+    expect(unpack.cwd).toBe(dir);
+    expect(unpackCommand(dir, "win32", { windir: "D:\\Win\\" }).program).toBe("D:\\Win\\System32\\tar.exe");
+    expect(unpackCommand(dir, "win32", {}).program).toBe("C:\\Windows\\System32\\tar.exe");
+    expect(unpackCommand("/tmp/x", "darwin", {})).toEqual({ program: "unzip", args: ["-o", "-q", "engine.zip"], cwd: "/tmp/x" });
+  });
+
+  it("knows the engine as lib/webrtc.lib there, the library webrtc-sys links, and lib/libwebrtc.a elsewhere", async () => {
+    expect(webrtcTriple(target)).toBe("win-x64-release");
+    expect(engineLibrary(target)).toBe(join("lib", "webrtc.lib"));
+    expect(engineLibrary("x86_64-unknown-linux-gnu")).toBe(join("lib", "libwebrtc.a"));
+    expect(readFileSync("src-tauri/build.rs", "utf8")).toMatch(/"webrtc\.lib"\s*\} else \{\s*"libwebrtc\.a"/);
+
+    const root = mkdtempSync(join(tmpdir(), "webrtc-engine-win-"));
+    const source = join(root, WEBRTC_TAG, "win-x64-release");
+    mkdirSync(join(source, "lib"), { recursive: true });
+    writeFileSync(join(source, "lib", "webrtc.lib"), "");
+    mkdirSync(renamedDir(source));
+    writeFileSync(join(renamedDir(source), MARKER), "{}");
+    const env = await engineEnv({ PC_WEBRTC_PREBUILT: root }, target);
+    expect(env.LK_CUSTOM_WEBRTC).toBe(renamedDir(source));
+    expect(env.PC_WEBRTC_TARGET).toBe(target);
+    // A hand-set engine with only a libwebrtc.a is not a Windows engine.
+    const unix = join(root, "unix");
+    mkdirSync(join(unix, "lib"), { recursive: true });
+    writeFileSync(join(unix, "lib", "libwebrtc.a"), "");
+    await expect(prepareEngine({ LK_CUSTOM_WEBRTC: unix }, target, root)).rejects.toThrow(/LK_CUSTOM_WEBRTC has no lib.webrtc\.lib/);
+  });
+
+  // Shaped like what lld-link's `/lib` (Chromium's alink on Windows) writes: `.obj` files, and members named by path.
+  const ninja = [
+    "build obj/webrtc.lib: alink obj/pc/jsep.obj obj/third_party/boringssl/boringssl/ssl_lib.obj " +
+      "obj/third_party/boringssl/boringssl/convert.obj obj/third_party/libyuv/libyuv_internal/convert.obj || phony/webrtc.inputdeps",
+    "",
+  ].join("\r\n");
+
+  it("takes the objects from the alink line of webrtc.lib", () => {
+    expect(ninjaObjects(ninja)).toEqual([
+      "obj/pc/jsep.obj",
+      "obj/third_party/boringssl/boringssl/ssl_lib.obj",
+      "obj/third_party/boringssl/boringssl/convert.obj",
+      "obj/third_party/libyuv/libyuv_internal/convert.obj",
+    ]);
+  });
+
+  it("tells BoringSSL's members by their paths, C++ (Microsoft mangling) left out", () => {
+    const nm = [
+      "",
+      "obj/pc/jsep.obj:",
+      "00000000 T ?CreateOffer@JsepTransport@webrtc@@QEAAXXZ",
+      "         U SSL_new",
+      "",
+      "obj/third_party/boringssl/boringssl/ssl_lib.obj:",
+      "00000000 T SSL_new",
+      "00000000 T ?Free@SSL_CONFIG@bssl@@QEAAXXZ",
+      "",
+      // Neither in a header nor used by another BoringSSL object: only its path says whose it is.
+      "obj\\third_party\\boringssl\\boringssl\\convert.obj:",
+      "00000000 T bn_internal_helper",
+      "",
+      "obj/third_party/libyuv/libyuv_internal/convert.obj:",
+      "00000000 T ARGBToI420",
+    ].join("\r\n");
+    const members = parseNm(nm);
+    expect(members.map((m) => m.name)).toEqual([
+      "obj/pc/jsep.obj",
+      "obj/third_party/boringssl/boringssl/ssl_lib.obj",
+      "obj\\third_party\\boringssl\\boringssl\\convert.obj",
+      "obj/third_party/libyuv/libyuv_internal/convert.obj",
+    ]);
+    expect(members[0]).toEqual({ name: "obj/pc/jsep.obj", defines: [], uses: ["SSL_new"] });
+    expect(boringsslSymbols(members, ninjaObjects(ninja), headerNames([]), false)).toEqual(["SSL_new", "bn_internal_helper"]);
+    // x64 Windows puts no underscore in front of C names.
+    expect(redefineSymsFile(["SSL_new"], target)).toBe("SSL_new PC_BSSL_SSL_new\n");
+  });
+
+  it("renames BoringSSL in a real MSVC library built as lld-link builds the engine's, and the copy still links", () => {
+    const root = mkdtempSync(join(tmpdir(), "webrtc-rename-win-"));
+    const source = join(root, WEBRTC_TAG, "win-x64-release");
+    const openssl = join(source, "include", "third_party", "boringssl", "src", "include", "openssl");
+    mkdirSync(openssl, { recursive: true });
+    mkdirSync(join(source, "lib"));
+    writeFileSync(join(openssl, "ssl.h"), "int SSL_new(void);\n");
+    writeFileSync(join(source, "webrtc.ninja"), ninja);
+    const c: Record<string, string> = {
+      "obj/third_party/boringssl/boringssl/ssl_lib.obj": "int bn_internal_helper(void); int SSL_new(void) { return bn_internal_helper(); }\n",
+      "obj/third_party/boringssl/boringssl/convert.obj": "int bn_internal_helper(void) { return 7; }\n",
+      "obj/pc/jsep.obj": "int SSL_new(void); int ARGBToI420(void); int jsep(void) { return SSL_new() + ARGBToI420(); }\n",
+      "obj/third_party/libyuv/libyuv_internal/convert.obj": "int ARGBToI420(void) { return 1; }\n",
+    };
+    const build = join(root, "build");
+    for (const [object, text] of Object.entries(c)) {
+      mkdirSync(join(build, object, ".."), { recursive: true });
+      writeFileSync(join(build, `${object}.c`), text);
+      const cc = spawnSync("clang", ["-target", target, "-c", join(build, `${object}.c`), "-o", join(build, object)], { encoding: "utf8" });
+      expect(cc.status, cc.stderr).toBe(0);
+    }
+    const lld = llvmTool("rust-lld");
+    const lib = spawnSync(lld, ["-flavor", "link", "/lib", "/out:obj/webrtc.lib", ...Object.keys(c)], { cwd: build, encoding: "utf8" });
+    expect(lib.status, lib.stderr).toBe(0);
+    writeFileSync(join(source, "lib", "webrtc.lib"), readFileSync(join(build, "obj", "webrtc.lib")));
+    const before = readFileSync(join(source, "lib", "webrtc.lib"));
+
+    const dest = renameEngine(source, target, process.env, 1);
+    expect(readFileSync(join(source, "lib", "webrtc.lib"))).toEqual(before);
+    expect(existsSync(join(dest, "lib", "libwebrtc.a"))).toBe(false);
+    expect(JSON.parse(readFileSync(join(dest, MARKER), "utf8"))).toMatchObject({ target, symbols: 2 });
+
+    const renamed = join(dest, "lib", "webrtc.lib");
+    const symbols = spawnSync(llvmTool("llvm-nm"), ["--extern-only", renamed], { encoding: "utf8" }).stdout;
+    expect(symbols).toContain("obj/third_party/boringssl/boringssl/ssl_lib.obj:");
+    expect(symbols).toMatch(/T PC_BSSL_SSL_new$/m);
+    expect(symbols).toMatch(/U PC_BSSL_SSL_new$/m);
+    expect(symbols).toMatch(/T PC_BSSL_bn_internal_helper$/m);
+    expect(symbols).not.toMatch(/ SSL_new$/m);
+    expect(symbols).toMatch(/T ARGBToI420$/m);
+    expect(symbols).toMatch(/U ARGBToI420$/m);
+
+    // The MSVC linker (lld-link here) still takes the copy: it resolves the renamed names within it.
+    const dll = join(root, "engine.dll");
+    const link = spawnSync(
+      lld,
+      ["-flavor", "link", "/dll", "/noentry", "/nodefaultlib", "/machine:x64", "/export:jsep", `/out:${dll}`, renamed],
+      { encoding: "utf8" },
+    );
+    expect(link.status, link.stderr).toBe(0);
+    expect(existsSync(dll)).toBe(true);
   });
 });
