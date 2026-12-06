@@ -45,7 +45,9 @@ test("somebody's profile", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await openPerson(page);
-  await expect(page.getByTestId("profile-verified")).toBeVisible();
+  // The checked address, without a Verified mark (5.1.v, #1059).
+  await expect(page.getByTestId("profile-address")).toBeVisible();
+  await expect(page.locator(".profile-verified")).toHaveCount(0);
   await expect(page.getByTestId("follow")).toBeEnabled();
   await fits(page);
   await shot(page, "person", testInfo);

@@ -3,7 +3,7 @@
 // whitenoise-ios/whitenoise-ios/Components/WNAvatarViewer.swift, drawn as the top of m-contact
 import { type ReactNode, type KeyboardEvent, type PointerEvent, useId, useRef, useState } from "react";
 import { useT } from "../../i18n";
-import { Avatar, CopyChip, Dialog, Icon } from "../../ui";
+import { Avatar, CopyChip, Dialog } from "../../ui";
 import { type Crop, fittedCropSide, initialCrop, maximumZoom, moved, type Offset, zoomed } from "../onboarding/cropper";
 import { short } from "../settings/account/rules";
 import { shortAddress } from "./rules";
@@ -16,7 +16,6 @@ export function Identity({
   src,
   publishedName,
   address,
-  verified,
   avatarSize = 92,
   children,
 }: {
@@ -28,9 +27,8 @@ export function Identity({
   src?: string | null;
   /** What somebody with a nickname calls themselves. */
   publishedName?: string | null;
+  /** Only one that was checked, or the own: there is no Verified mark (5.1.v). */
   address?: string | null;
-  /** Without it, nothing is said about the address. */
-  verified?: boolean;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -59,13 +57,6 @@ export function Identity({
       {address && (
         <p className="profile-line" data-testid="profile-address">
           {shortAddress(address)}
-          {verified === false && <span className="ui-visually-hidden"> {t("profile.not-verified")}</span>}
-        </p>
-      )}
-      {address && verified && (
-        <p className="profile-verified" data-testid="profile-verified">
-          <Icon name="shield-check" size={15} stroke={2.2} />
-          <span>{t("profile.verified")}</span>
         </p>
       )}
       {npub && <CopyChip value={npub} display={short(npub, 14, 4)} name={t("profile.npub")} />}

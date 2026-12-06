@@ -6,7 +6,7 @@ import type { GroupMemberDetails } from "../../../backend/backend";
 import { useT } from "../../../i18n";
 import { Button, RadioGroup, Sheet } from "../../../ui";
 import { memberName } from "../details/rules";
-import { type ConfirmationSubject, handoffExplanation, preselectedSuccessor, shortId } from "./presentation";
+import { type ConfirmationSubject, handoffExplanation, preselectedSuccessor, successorSubtitles } from "./presentation";
 import "./lifecycle.css";
 
 export function AdminHandoffSheet({
@@ -27,6 +27,7 @@ export function AdminHandoffSheet({
   const t = useT();
   const [selected, setSelected] = useState(() => preselectedSuccessor(candidates));
   const successor = candidates.find((candidate) => candidate.memberIdHex === selected);
+  const subtitles = successorSubtitles(candidates, (candidate) => memberName(candidate));
   return (
     <Sheet title={t("groupLifecycle.handoff-title")} onClose={onClose} data-testid="admin-handoff">
       <div className="lifecycle-sheet">
@@ -35,10 +36,10 @@ export function AdminHandoffSheet({
           <RadioGroup
             label={t("groupLifecycle.handoff-title")}
             value={selected}
-            options={candidates.map((candidate) => ({
+            options={candidates.map((candidate, index) => ({
               value: candidate.memberIdHex,
               label: memberName(candidate),
-              subtitle: shortId(candidate.npub),
+              subtitle: subtitles[index],
             }))}
             onChange={setSelected}
             data-testid="admin-handoff-candidates"

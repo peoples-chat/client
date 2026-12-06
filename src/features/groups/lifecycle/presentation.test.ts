@@ -18,6 +18,7 @@ import {
   refusalMessage,
   relayHost,
   sortedQuarantined,
+  successorSubtitles,
 } from "./presentation";
 
 const me = { isSelf: true, name: "Me" };
@@ -82,6 +83,18 @@ describe("the successor", () => {
     expect(preselectedSuccessor([{ memberIdHex: "a" }])).toBe("a");
     expect(preselectedSuccessor([{ memberIdHex: "a" }, { memberIdHex: "b" }])).toBeNull();
     expect(preselectedSuccessor([])).toBeNull();
+  });
+
+  // #1059, 5.3.23: names, and the short key only where two candidates share a name.
+  it("is named without a key, unless another has the same name", () => {
+    const npub = (tail: string) => `npub1${"q".repeat(50)}${tail}`;
+    const candidates = [
+      { npub: npub("aaaaaaaa"), name: "Bo" },
+      { npub: npub("bbbbbbbb"), name: " bo " },
+      { npub: npub("cccccccc"), name: "Cy" },
+    ];
+    expect(successorSubtitles(candidates, nameOf)).toEqual(["npub1qqq…aaaaaaaa", "npub1qqq…bbbbbbbb", undefined]);
+    expect(successorSubtitles(candidates.slice(1), nameOf)).toEqual([undefined, undefined]);
   });
 });
 

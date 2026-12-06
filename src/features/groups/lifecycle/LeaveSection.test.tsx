@@ -182,8 +182,11 @@ describe("the only admin", () => {
     expect(sheet.textContent).toContain("You're the only admin of “Weekend trip”.");
     const confirm = screen.getByTestId("admin-handoff-confirm") as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
+    // 5.3.23 (#1059): the button says what happens to you, and people are named without their keys.
+    expect(confirm.textContent).toBe("Leave group");
     const radios = within(screen.getByTestId("admin-handoff-candidates")).getAllByRole("radio");
     expect(radios).toHaveLength(3);
+    expect(sheet.textContent).not.toContain("npub1");
     expect(radios.every((radio) => radio.getAttribute("aria-checked") === "false")).toBe(true);
     fireEvent.click(radios[0] as HTMLElement);
     expect(confirm.disabled).toBe(false);
@@ -215,6 +218,28 @@ describe("the only admin", () => {
     expect(given).not.toEqual(sorted);
     expect(shown).toHaveLength(sorted.length);
     sorted.forEach((name, index) => expect(shown[index]).toContain(name));
+  });
+
+  it("tells two people with one name apart by their short key, and only them (#1059)", async () => {
+    await show(trip, {
+      snapshot: (real) => async (scopeId, groupIdHex) => {
+        const answer = await real(scopeId, groupIdHex);
+        if (answer.status !== "ok") return answer;
+        const others = answer.data.details.members.filter((member) => !member.isSelf);
+        const twins = new Set(others.slice(0, 2).map((member) => member.memberIdHex));
+        const members = answer.data.details.members.map((member) =>
+          twins.has(member.memberIdHex) ? { ...member, displayName: "Sam" } : member,
+        );
+        return { status: "ok", data: { ...answer.data, details: { ...answer.data.details, members } } };
+      },
+    });
+    fireEvent.click(screen.getByTestId("group-leave"));
+    await dialog("admin-handoff");
+    const radios = within(screen.getByTestId("admin-handoff-candidates")).getAllByRole("radio");
+    const withKey = radios.filter((radio) => (radio.textContent ?? "").includes("npub1"));
+    expect(withKey).toHaveLength(2);
+    withKey.forEach((radio) => expect(radio.textContent).toContain("Sam"));
+    expect(radios.filter((radio) => !(radio.textContent ?? "").includes("npub1"))).toHaveLength(radios.length - 2);
   });
 
   it("preselects the one member who can take over", async () => {

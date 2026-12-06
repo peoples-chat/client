@@ -57,7 +57,6 @@ export const untranslated: Missing = {
   "attach.chooser-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-title": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-empty": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
-  "attach.contact-send-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-open": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-message": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.limit-reached": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

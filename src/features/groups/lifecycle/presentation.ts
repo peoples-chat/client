@@ -86,6 +86,26 @@ export const handoffExplanation = (subject: ConfirmationSubject) =>
 export const preselectedSuccessor = <Candidate extends { memberIdHex: string }>(candidates: Candidate[]) =>
   candidates.length === 1 ? (candidates[0]?.memberIdHex ?? null) : null;
 
+const foldedName = (name: string) => name.normalize("NFC").trim().toLocaleLowerCase();
+
+/**
+ * The second line under each successor (5.3.23): none, unless another candidate has the same name; then the short key
+ * tells them apart.
+ */
+export function successorSubtitles<Candidate extends { npub: string }>(
+  candidates: readonly Candidate[],
+  nameOf: (candidate: Candidate) => string,
+): (string | undefined)[] {
+  const counts = new Map<string, number>();
+  for (const candidate of candidates) {
+    const name = foldedName(nameOf(candidate));
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return candidates.map((candidate) =>
+    (counts.get(foldedName(nameOf(candidate))) ?? 0) > 1 ? shortId(candidate.npub) : undefined,
+  );
+}
+
 /** The host of a relay's address, or null when it is none. */
 export function relayHost(url: string): string | null {
   try {

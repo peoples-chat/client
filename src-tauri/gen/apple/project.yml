@@ -121,6 +121,8 @@ targets:
       - sdk: QuartzCore.framework
       - sdk: Security.framework
       - sdk: UIKit.framework
+      # libwebrtc's H.264 and H.265 video codecs, for calls (#1077).
+      - sdk: VideoToolbox.framework
       - sdk: WebKit.framework
     preBuildScripts:
       # `npm run tauri` is the package.json script: it sets ODIN and RUST_MIN_STACK for MDK's build, from Xcode as well.

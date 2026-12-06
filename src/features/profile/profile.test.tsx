@@ -97,16 +97,20 @@ describe("somebody's profile", () => {
     await openPerson(bo.npub);
     expect((await shown("profile-name")).textContent).toBe("Bo Marsh");
     expect((await shown("profile-address")).textContent).toBe("bo@example.com");
-    await shown("profile-verified");
+    // As chat details (5.1.v, #1059): a checked address, without a Verified mark.
+    expect(screen.queryByText("Verified")).toBeNull();
+    expect(document.querySelector(".profile-verified")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy npub" }));
     await waitFor(() => expect(copied).toEqual([bo.npub]));
     expect(backend.calls("refreshProfile").length).toBeGreaterThan(0);
   });
 
-  it.each(["mismatch", "lookupFailed"] as const)("has no verified address after %s", async (verification) => {
-    await openPerson(bo.npub, { verifyNip05: async () => ok(verification) });
-    expect((await shown("profile-address")).textContent).toContain("Not verified");
-    expect(screen.queryByTestId("profile-verified")).toBeNull();
+  it.each(["mismatch", "lookupFailed"] as const)("shows no address after %s, as chat details", async (verification) => {
+    const verify = vi.fn(async () => ok(verification));
+    await openPerson(bo.npub, { verifyNip05: verify });
+    await waitFor(() => expect(verify).toHaveBeenCalled());
+    await shown("profile-name");
+    expect(screen.queryByTestId("profile-address")).toBeNull();
   });
 
   it("shows what is fetched in place of what was known, and keeps that when fetching fails", async () => {

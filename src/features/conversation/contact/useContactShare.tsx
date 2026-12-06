@@ -6,15 +6,12 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../../../app/context";
 import type { TimelineMessageRecord } from "../../../backend/backend";
-import { unwrap } from "../../../backend/call";
-import { useBackend } from "../../../backend/context";
-import { presentError, useT } from "../../../i18n";
-import { Sheet, toasts } from "../../../ui";
+import { useT } from "../../../i18n";
+import { Sheet } from "../../../ui";
 import { ConversationChooser, PromptCard } from "../../people/NewChat";
 import { useDirectChat } from "../../people/useDirectChat";
 import type { Person } from "../../people/usePeople";
 import type { Composing } from "../composer/useComposer";
-import { isScopeClosed, newToken } from "../composer/model";
 import { ContactCard } from "./ContactCard";
 import { ContactPicker } from "./ContactPicker";
 import { contactShareText, sharedContact } from "./rules";
@@ -23,7 +20,6 @@ export interface ContactShareOptions {
   composing: Composing;
   scopeId: string;
   accountIdHex: string;
-  groupIdHex: string;
   /** A sent message is being edited: nothing else is written then. */
   editing?: boolean;
   /** After a contact was sent, as for `timeline.showLatest()`. */
@@ -45,19 +41,17 @@ export function useContactShare({
   composing,
   scopeId,
   accountIdHex,
-  groupIdHex,
   editing = false,
   onSent,
 }: ContactShareOptions): ContactShare {
   const t = useT();
-  const { commands } = useBackend();
   const { navigation, presentChat } = useApp();
   const canSend = composing.availability?.canSend === true;
   const canShare = canSend && !editing;
   const [picking, setPicking] = useState(false);
-  const live = useRef({ canShare, onSent });
+  const live = useRef({ composing, canShare, onSent });
   useLayoutEffect(() => {
-    live.current = { canShare, onSent };
+    live.current = { composing, canShare, onSent };
   });
   // Where nothing can be written any more, nobody can be shared.
   useEffect(() => {
@@ -66,18 +60,17 @@ export function useContactShare({
 
   const chat = useDirectChat(scopeId, (other) => presentChat({ groupIdHex: other }));
 
-  /** Each person as a message of their own, in the order they were chosen (picked.forEach { sendSharedUser(it) }). */
-  const send = async (people: readonly Person[]) => {
+  /**
+   * Each person as a message of their own, in the order they were chosen (picked.forEach { sendSharedUser(it) }), through
+   * the composer's queue as White Noise's `sendPreparedComposerText`: the row is there at once, and one that is refused
+   * stays as a failed bubble to try again (#1059).
+   */
+  const send = (people: readonly Person[]) => {
     setPicking(false);
     for (const person of people) {
-      if (!live.current.canShare) return;
-      try {
-        await unwrap(commands.sendTextWithClientToken(scopeId, groupIdHex, contactShareText(person.npub), [], newToken()));
-        live.current.onSent?.();
-      } catch (error) {
-        if (isScopeClosed(error)) return;
-        toasts.error(presentError(t("attach.contact-send-failed"), error));
-      }
+      const { composing: now, canShare: allowed } = live.current;
+      if (!now.model.sendText(contactShareText(person.npub), allowed)) return;
+      live.current.onSent?.();
     }
   };
 
@@ -106,7 +99,7 @@ export function useContactShare({
           <ContactPicker
             scopeId={scopeId}
             accountIdHex={accountIdHex}
-            onSend={(people) => void send(people)}
+            onSend={send}
             onClose={() => setPicking(false)}
           />
         )}

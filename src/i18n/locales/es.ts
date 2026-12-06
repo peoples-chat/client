@@ -1362,8 +1362,6 @@ export const es: Translation = {
   "profile.title": "Perfil de usuario",
   "profile.unreadable": "No se pudo leer este código de perfil.",
   "profile.published-name": "Nombre del perfil: {name}",
-  "profile.verified": "Verificado",
-  "profile.not-verified": "Sin verificar",
   "profile.npub": "npub",
   "profile.photo": "Foto",
   "profile.message": "Mensaje",

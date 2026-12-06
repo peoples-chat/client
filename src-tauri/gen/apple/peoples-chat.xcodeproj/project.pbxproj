@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		2A98CADAB556E5D53CA9CA7D /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4AA11257AF58100295B0A30A /* CoreGraphics.framework */; };
+		3ECC3ABFDB1718929281FBB4 /* VideoToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3F7D1098AC07F12E1446A9D9 /* VideoToolbox.framework */; };
 		62210C933FCD515AE20DD81F /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 501FF63F397BCB3AE1168337 /* UIKit.framework */; };
 		6B93EA00434AD00C16CA7721 /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = E22C9CC74900C7DE42686DD6 /* main.mm */; };
 		7DB9BA2593EDF9F56905E0C2 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 4596E71E6EB5D3A6DEF9FAD2 /* LaunchScreen.storyboard */; };
@@ -28,6 +29,7 @@
 		380309EBDC63611376036476 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		3AEF4E29952DE0C9EDB209E3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		3B6047E538A72E610FA90211 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		3F7D1098AC07F12E1446A9D9 /* VideoToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = VideoToolbox.framework; path = System/Library/Frameworks/VideoToolbox.framework; sourceTree = SDKROOT; };
 		4596E71E6EB5D3A6DEF9FAD2 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		4AA11257AF58100295B0A30A /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		501FF63F397BCB3AE1168337 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
@@ -55,6 +57,7 @@
 				F2DFEFF0CF35BC3B522093F5 /* QuartzCore.framework in Frameworks */,
 				E9C14CD2A4C098966C126E81 /* Security.framework in Frameworks */,
 				62210C933FCD515AE20DD81F /* UIKit.framework in Frameworks */,
+				3ECC3ABFDB1718929281FBB4 /* VideoToolbox.framework in Frameworks */,
 				A8ED676A3E04AA701617B674 /* WebKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -80,6 +83,7 @@
 				6C7D778E06DEEC8C001F1B5A /* QuartzCore.framework */,
 				D31E89BC436DF71D227F3AD8 /* Security.framework */,
 				501FF63F397BCB3AE1168337 /* UIKit.framework */,
+				3F7D1098AC07F12E1446A9D9 /* VideoToolbox.framework */,
 				DC2D6577A9813A23FE9F3CC6 /* WebKit.framework */,
 			);
 			name = Frameworks;

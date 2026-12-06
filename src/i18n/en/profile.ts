@@ -8,8 +8,6 @@ export const profile = {
   unreadable: "Couldn't read this profile code.",
   "open-of": "Open the profile of {name}",
   "published-name": "Name from profile: {name}",
-  verified: "Verified",
-  "not-verified": "Not verified",
   npub: "npub",
   photo: "Photo",
   "view-photo": "View photo",
