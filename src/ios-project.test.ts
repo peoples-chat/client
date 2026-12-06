@@ -329,6 +329,18 @@ describe("project.yml", () => {
     expect(linked.sort()).toEqual(target.dependencies.map(({ framework, sdk }) => framework ?? sdk).sort());
   });
 
+  it("links the system frameworks the call engine needs, which Xcode's last link would otherwise miss (#1077)", () => {
+    // libwebrtc's RTCVideoEncoderH264/H265 and RTCH264ProfileLevelId use VideoToolbox; nothing else in libapp.a names it.
+    const sdk = target.dependencies.flatMap(({ sdk }) => sdk ?? []);
+    expect(sdk).toContain("VideoToolbox.framework");
+    const linked = all("PBXFrameworksBuildPhase").flatMap(([, { files }]) =>
+      (files as string[]).map((id) => objects[objects[id]!.fileRef as string]!),
+    );
+    expect(linked.filter(({ sourceTree }) => sourceTree === "SDKROOT").map(({ path }) => path)).toContain(
+      "System/Library/Frameworks/VideoToolbox.framework",
+    );
+  });
+
   it("is what the release workflow's signing step expects", () => {
     const signed = signProject(read(`${apple}/project.yml`), "TEAM123456", "Store");
     expect(signed).toContain('    settings:\n      base:\n        CODE_SIGN_STYLE: "Manual"\n');
