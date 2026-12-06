@@ -18,6 +18,9 @@ pub mod machine;
 pub mod media;
 pub mod missed;
 pub(crate) mod notice;
+pub mod screen;
+#[cfg(all(feature = "calls-media", target_os = "macos"))]
+mod screen_mac;
 pub mod sdp;
 pub mod signal;
 pub mod system;
@@ -92,11 +95,24 @@ impl From<CallSignal> for Body {
 #[serde(rename_all = "camelCase")]
 pub struct CallList {
     pub calls: Vec<Call>,
+    /// What this device shares of its screen, and in which call; `null` while it shares nothing (#1068). It stops by
+    /// itself when the call ends or the window it shows is closed.
+    pub screen: Option<screen::ScreenShare>,
 }
 redact!(CallList);
 
 fn refused(problem: CallProblem) -> OpenError {
     OpenError::Command(CommandError::Call { problem })
+}
+
+fn screen_refused(error: screen::ScreenError) -> OpenError {
+    match error {
+        screen::ScreenError::NoAccess => refused(CallProblem::NoScreenAccess),
+        screen::ScreenError::Unavailable(why) => {
+            log::warn!("the screen cannot be shared: {why}");
+            refused(CallProblem::ScreenUnavailable)
+        }
+    }
 }
 
 /// A signal on its way, and who waits for how it went.
@@ -157,9 +173,76 @@ struct Inner {
     camera: Mutex<Option<String>>,
     /// The latest picture of the other side's camera in the call that is connected; `None` without one.
     pictures: watch::Sender<Option<RemotePicture>>,
+    /// Where pictures of the screen come from (#1068).
+    capture: Mutex<Arc<dyn screen::ScreenCapture>>,
+    /// The capture of the screen this device shares, while it does.
+    sharing: Mutex<Option<Sharing>>,
+    /// What `CallList::screen` says. Held while the list is sent, so that a change of the calls and one of the screen
+    /// never undo each other.
+    screen_shown: Mutex<Option<screen::ScreenShare>>,
+}
+
+/// A screen this device shares in the call `call_id`: dropping it stops the capture.
+struct Sharing {
+    call_id: String,
+    _stop: screen::ScreenStop,
+}
+
+fn guard<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Inner {
+    fn sharing(&self) -> std::sync::MutexGuard<'_, Option<Sharing>> {
+        guard(&self.sharing)
+    }
+
+    /// The call whose screen this device shares.
+    fn sharing_call(&self) -> Option<String> {
+        self.sharing()
+            .as_ref()
+            .map(|sharing| sharing.call_id.clone())
+    }
+
+    /// Says in the list what is shared now.
+    fn show_screen(&self, share: Option<screen::ScreenShare>) {
+        let mut shown = guard(&self.screen_shown);
+        *shown = share.clone();
+        self.changes.send_if_modified(|list| {
+            let changed = list.screen != share;
+            list.screen = share;
+            changed
+        });
+    }
+
+    /// Stops sharing the screen, in any call or only in `call_id`; whether it did. Touches no session: the caller puts the
+    /// camera back where the call goes on (`restore_camera`).
+    fn end_sharing(&self, call_id: Option<&str>) -> bool {
+        let ended = {
+            let mut sharing = self.sharing();
+            match sharing.as_ref() {
+                Some(now) if call_id.is_none_or(|id| id == now.call_id) => sharing.take(),
+                _ => None,
+            }
+        };
+        if ended.is_none() {
+            return false;
+        }
+        drop(ended);
+        self.show_screen(None);
+        true
+    }
+
+    /// After sharing the screen, the video track carries the camera again if it is on, and nothing if it is off.
+    fn restore_camera(&self, call_id: &str) {
+        let wanted = self.camera().as_deref() == Some(call_id);
+        if let Some(session) = self.session_of(call_id)
+            && let Err(why) = session.set_camera(wanted)
+        {
+            log::warn!("the camera could not be put back after sharing the screen: {why}");
+        }
+    }
+
     fn machine(&self) -> std::sync::MutexGuard<'_, Machine> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -189,6 +272,12 @@ impl Inner {
             .calls
             .iter()
             .find(|call| call.state == CallState::Connecting);
+        // A screen shared in a call that is over stops with it.
+        if let Some(shared) = self.sharing_call()
+            && taken.is_none_or(|call| call.call_id != shared)
+        {
+            self.end_sharing(Some(&shared));
+        }
         let mut media = self.media();
         if let Some(running) = media.take() {
             if taken.is_some_and(|call| call.call_id == running.call_id) {
@@ -219,7 +308,8 @@ impl Inner {
         if self.muted().as_deref() == Some(call.call_id.as_str()) {
             session.set_muted(true);
         }
-        if self.camera().as_deref() == Some(call.call_id.as_str())
+        if (self.camera().as_deref() == Some(call.call_id.as_str())
+            || self.sharing_call().as_deref() == Some(call.call_id.as_str()))
             && let Err(why) = session.set_camera(true)
         {
             log::warn!("the camera could not be turned on: {why}");
@@ -293,8 +383,10 @@ impl Inner {
     /// order.
     fn apply(&self, machine: &Machine, effects: Effects) {
         if effects.changed {
+            let shown = guard(&self.screen_shown);
             self.changes.send_replace(CallList {
                 calls: machine.calls(),
+                screen: shown.clone(),
             });
         }
         for outgoing in effects.send {
@@ -450,6 +542,9 @@ impl CallService {
             muted: watch::channel(None).0,
             camera: Mutex::new(None),
             pictures: watch::channel(None).0,
+            capture: Mutex::new(screen::default_capture()),
+            sharing: Mutex::new(None),
+            screen_shown: Mutex::new(None),
         });
         let account = account_id_hex.to_ascii_lowercase();
         let (heard, mut hearing) = mpsc::unbounded_channel::<Heard>();
@@ -531,6 +626,115 @@ impl CallService {
             running.stop();
         }
         self.inner.pictures.send_replace(None);
+        self.inner.end_sharing(None);
+    }
+
+    /// From now on the screen is captured by `capture`: a fake, in tests.
+    pub fn use_screen_capture(&self, capture: Arc<dyn screen::ScreenCapture>) {
+        *guard(&self.inner.capture) = capture;
+    }
+
+    fn capture(&self) -> Arc<dyn screen::ScreenCapture> {
+        Arc::clone(&guard(&self.inner.capture))
+    }
+
+    /// The screens and windows that can be shared now, the screens first. `Call` with `noScreenAccess` when the system
+    /// does not let the app record the screen (on macOS it asks the first time), `screenUnavailable` on a device that
+    /// cannot share its screen.
+    pub fn screen_sources(&self) -> Result<Vec<screen::ScreenSource>, OpenError> {
+        self.capture().sources().map_err(screen_refused)
+    }
+
+    /// Shares the screen or window `source_id` of `screenSources` in the call `call_id`, which was taken: its pictures go
+    /// on the call's video track in place of the camera's, without a new offer and answer. What was shared before stops.
+    /// `Call` with `notFound` for a call that is over, `wrongState` for one that was not taken yet, `noScreenAccess` and
+    /// `screenUnavailable` as `screen_sources`, and `screenUnavailable` for a source that is gone.
+    pub fn share_screen(
+        &self,
+        call_id: &str,
+        source_id: &str,
+    ) -> Result<screen::ScreenShare, OpenError> {
+        self.taken(call_id)?;
+        let capture = self.capture();
+        let source = capture
+            .sources()
+            .map_err(screen_refused)?
+            .into_iter()
+            .find(|source| source.id == source_id)
+            .ok_or_else(|| refused(CallProblem::ScreenUnavailable))?;
+        self.inner.end_sharing(None);
+        let weak = Arc::downgrade(&self.inner);
+        let id = call_id.to_owned();
+        let sink: screen::ScreenSink = Box::new(move |picture| {
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            match picture {
+                Ok(picture) => {
+                    if let Some(session) = inner.session_of(&id)
+                        && let Err(why) = session.send_video(&picture)
+                    {
+                        log::warn!("a picture of the screen was not sent: {why}");
+                    }
+                }
+                Err(why) => {
+                    log::info!("sharing the screen stopped: {why}");
+                    if inner.end_sharing(Some(&id)) {
+                        inner.restore_camera(&id);
+                    }
+                }
+            }
+        });
+        let stop = capture.start(&source, sink).map_err(screen_refused)?;
+        *self.inner.sharing() = Some(Sharing {
+            call_id: call_id.to_owned(),
+            _stop: stop,
+        });
+        // The call may have ended meanwhile, before the list's follower could stop the capture.
+        if self.taken(call_id).is_err() {
+            self.inner.end_sharing(Some(call_id));
+            return Err(refused(CallProblem::NotFound));
+        }
+        if let Some(session) = self.inner.session_of(call_id)
+            && let Err(why) = session.set_camera(true)
+        {
+            log::warn!("the video track could not carry the screen: {why}");
+        }
+        let share = screen::ScreenShare {
+            call_id: call_id.to_owned(),
+            source,
+        };
+        self.inner.show_screen(Some(share.clone()));
+        Ok(share)
+    }
+
+    /// Stops sharing the screen in the live call `call_id`: the camera's pictures go again if it is on. Nothing happens
+    /// when nothing is shared. `Call` with `notFound` for a call that is over.
+    pub fn stop_screen(&self, call_id: &str) -> Result<(), OpenError> {
+        if !self.inner.machine().is_live(call_id) {
+            return Err(refused(CallProblem::NotFound));
+        }
+        if self.inner.end_sharing(Some(call_id)) {
+            self.inner.restore_camera(call_id);
+        }
+        Ok(())
+    }
+
+    /// The live call `call_id` once it was taken; `notFound` when it is over, `wrongState` while it rings.
+    fn taken(&self, call_id: &str) -> Result<(), OpenError> {
+        if !self.inner.machine().is_live(call_id) {
+            return Err(refused(CallProblem::NotFound));
+        }
+        let list = self.inner.changes.borrow();
+        if list
+            .calls
+            .iter()
+            .any(|call| call.call_id == call_id && call.state == CallState::Connecting)
+        {
+            Ok(())
+        } else {
+            Err(refused(CallProblem::WrongState))
+        }
     }
 
     /// Turns the microphone of the live call `call_id` off (silence goes instead) or on again. A call that is not
@@ -574,6 +778,10 @@ impl CallService {
             return Err(refused(CallProblem::NotFound));
         }
         *self.inner.camera() = on.then(|| call_id.to_owned());
+        // While the screen is shared the track carries it; the camera's switch counts again once sharing stops.
+        if self.inner.sharing_call().as_deref() == Some(call_id) {
+            return Ok(());
+        }
         if let Some(session) = self.inner.session_of(call_id)
             && let Err(why) = session.set_camera(on)
         {
@@ -599,6 +807,10 @@ impl CallService {
             log::warn!("a picture of the camera was refused: {why}");
             refused(CallProblem::BadPicture)
         })?;
+        // While the screen is shared, its pictures take the camera's place.
+        if self.inner.sharing_call().as_deref() == Some(call_id) {
+            return Ok(());
+        }
         if let Some(session) = self.inner.session_of(call_id)
             && let Err(why) = session.send_video(&picture)
         {

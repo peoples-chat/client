@@ -21,7 +21,10 @@ fn call(id: &str, direction: CallDirection, state: CallState, media: MediaState)
 }
 
 fn list(calls: Vec<Call>) -> CallList {
-    CallList { calls }
+    CallList {
+        calls,
+        ..CallList::default()
+    }
 }
 
 fn ringing(id: &str) -> Call {

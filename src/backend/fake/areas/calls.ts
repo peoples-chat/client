@@ -19,6 +19,8 @@ import type {
   CallSignal,
   ChannelId,
   MediaState,
+  ScreenShare,
+  ScreenSource,
 } from "../../backend";
 import type { FakeChat } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
@@ -77,6 +79,15 @@ export interface FakeCallControl {
   picturesSent(callId: string): number;
   /** Whether the build has a media engine (`callsAvailable`); yes at first. Without one the app offers no calls (#997). */
   setAvailable(available: boolean): void;
+  /**
+   * Sharing the screen (#1068), as src-tauri/src/calls/screen.rs: whether the device can (`screenShareAvailable`; a
+   * computer can, a phone cannot), what the picker lists, and whether the system allows recording the screen.
+   */
+  screen(options: { available?: boolean; sources?: ScreenSource[]; access?: boolean }): void;
+  /** What the active account shares of its screen, and in which call. */
+  sharedScreen(): ScreenShare | null;
+  /** The shared window is closed, or the screen goes away: sharing stops by itself. */
+  endScreenShare(): void;
   /** The active account's live call, as a test that pressed a call button finds it. */
   liveCallId(): string | null;
   /**
@@ -105,6 +116,14 @@ interface Entry {
 
 /** As `PICTURES_PER_SECOND` in src-tauri/src/calls/mod.rs. */
 export const FAKE_PICTURES_PER_SECOND = 15;
+
+/** What the fake's picker lists: a computer's screen and three windows, as `MacScreen::sources` lists them. */
+export const fakeScreenSources: ScreenSource[] = [
+  { id: "0", kind: "screen", title: "" },
+  { id: "101", kind: "window", title: "Notes: Summer trip" },
+  { id: "102", kind: "window", title: "Photos" },
+  { id: "103", kind: "window", title: "Calendar: August" },
+];
 
 /** A picture of one dark pixel, where no canvas draws one (the unit tests' DOM). */
 const PIXEL_JPEG =
@@ -197,6 +216,10 @@ export function createFakeCalls(
   let frame = 0;
   let waiting: FakeCallScenario | null = null;
   let available = true;
+  /** Screen sharing: a computer can, a phone cannot. */
+  const screens = { available: !phone, sources: fakeScreenSources, access: true };
+  /** What each account shares of its screen. */
+  const shared = new Map<string, ScreenShare>();
   /** The call log of each account, and who follows its changes. */
   const logs = new Map<string, CallLogEntry[]>();
   const logFollowers = new Map<string, string>();
@@ -223,7 +246,10 @@ export function createFakeCalls(
     if (!entries) byAccount.set(accountIdHex, (entries = []));
     return entries;
   };
-  const listOf = (accountIdHex: string): CallList => ({ calls: entriesOf(accountIdHex).map(({ call }) => call) });
+  const listOf = (accountIdHex: string): CallList => ({
+    calls: entriesOf(accountIdHex).map(({ call }) => call),
+    screen: shared.get(accountIdHex) ?? null,
+  });
   const changed = (accountIdHex: string) => {
     for (const [subId, account] of followers) {
       if (account === accountIdHex) subscriptions.sendUpdate(subId, { latest: () => listOf(accountIdHex) });
@@ -233,6 +259,8 @@ export function createFakeCalls(
   const end = (accountIdHex: string, entry: Entry, reason: string) => {
     entry.call = { ...entry.call, state: { type: "ended", reason } };
     clearInterval(entry.peerTimer);
+    // What was shared in the call stops with it.
+    if (shared.get(accountIdHex)?.callId === entry.call.callId) shared.delete(accountIdHex);
     changed(accountIdHex);
     writeLine(accountIdHex, entry, reason);
     logOf(accountIdHex).push(logEntryOf(entry, reason, Date.now()));
@@ -411,6 +439,20 @@ export function createFakeCalls(
     setAvailable(on) {
       available = on;
     },
+    screen({ available: can, sources, access }) {
+      if (can !== undefined) screens.available = can;
+      if (sources !== undefined) screens.sources = sources;
+      if (access !== undefined) screens.access = access;
+    },
+    sharedScreen() {
+      const accountIdHex = subscriptions.active()?.accountIdHex;
+      return accountIdHex === undefined ? null : (shared.get(accountIdHex) ?? null);
+    },
+    endScreenShare() {
+      const accountIdHex = subscriptions.active()?.accountIdHex;
+      if (accountIdHex === undefined || !shared.delete(accountIdHex)) return;
+      changed(accountIdHex);
+    },
     liveCallId() {
       const accountIdHex = subscriptions.active()?.accountIdHex;
       if (accountIdHex === undefined) return null;
@@ -460,6 +502,8 @@ export function createFakeCalls(
       pictureFollowers.set(subId, callId);
     },
     available: () => available,
+    screens,
+    shared,
     logOf,
     revision: () => logRevision,
     followLog(subId: string, accountIdHex: string) {
@@ -586,6 +630,49 @@ export const calls = ((context: FakeContext) => {
       });
     },
 
+    async screenShareAvailable() {
+      return fake.screens.available;
+    },
+
+    async callScreenSources(scopeId: string) {
+      return inScope<ScreenSource[]>(scopeId, true, () => {
+        if (!fake.screens.available) return refuse("screenUnavailable");
+        if (!fake.screens.access) return refuse("noScreenAccess");
+        return ok(fake.screens.sources);
+      });
+    },
+
+    async shareCallScreen(scopeId: string, callId: string, sourceId: string) {
+      return inScope<ScreenShare>(scopeId, true, (accountIdHex) => {
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        if (entry.call.state.type !== "connecting") return refuse("wrongState");
+        if (!fake.screens.available) return refuse("screenUnavailable");
+        if (!fake.screens.access) return refuse("noScreenAccess");
+        const source = fake.screens.sources.find((each) => each.id === sourceId);
+        if (!source) return refuse("screenUnavailable");
+        const share = { callId, source };
+        fake.shared.set(accountIdHex, share);
+        fake.changed(accountIdHex);
+        return ok(share);
+      });
+    },
+
+    async stopCallScreen(scopeId: string, callId: string) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        if (!liveCall(accountIdHex, callId)) return refuse("notFound");
+        if (fake.shared.get(accountIdHex)?.callId === callId) {
+          fake.shared.delete(accountIdHex);
+          fake.changed(accountIdHex);
+        }
+        return ok(null);
+      });
+    },
+
+    async openScreenAccessSettings() {
+      return false;
+    },
+
     async openCallPictures(scopeId: string, callId: string, channel: ChannelId) {
       // As `CallPictures::IN_FLIGHT`: one at a time, the latest picture; the snapshot is always none.
       const opened = subscriptions.openSubscription<CallPicture | null>(scopeId, channel, null, 1);
@@ -595,7 +682,7 @@ export const calls = ((context: FakeContext) => {
 
     async openCallChanges(scopeId: string, channel: ChannelId) {
       const accountIdHex = subscriptions.accountOf(scopeId);
-      const snapshot = accountIdHex === undefined ? { calls: [] } : fake.listOf(accountIdHex);
+      const snapshot: CallList = accountIdHex === undefined ? { calls: [], screen: null } : fake.listOf(accountIdHex);
       // As `CallChanges::IN_FLIGHT`: one at a time, the latest list.
       const opened = subscriptions.openSubscription(scopeId, channel, snapshot, 1);
       if (opened.status === "ok" && accountIdHex !== undefined) fake.follow(opened.data.subId, accountIdHex);

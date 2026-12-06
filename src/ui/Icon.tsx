@@ -185,6 +185,8 @@ export const icons = {
   ),
   // Not in the design: a video call's "Switch camera" (#998), the camera with two turning arrows inside.
   "camera-switch": p("M4 8h3l2-3h6l2 3h3v11H4z", "M9 12.5a3 3 0 0 1 5.2-2l.8.8M15 14a3 3 0 0 1-5.2 2l-.8-.8", "M15 9.5v2h-2M9 17v-2h2"),
+  // d-call's Share screen (#1068): a screen on its stand.
+  "screen-share": p("M5 5h14v10H5zM3 19h18"),
   location: (
     <>
       <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />

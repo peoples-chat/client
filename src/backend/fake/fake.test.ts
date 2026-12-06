@@ -167,7 +167,7 @@ describe("the fake from an address", () => {
     // It starts after the first list, as a call that comes while the app is open.
     expect(following).toMatchObject(ok({ snapshot: { calls: [] } }));
     await new Promise((resolve) => setTimeout(resolve));
-    expect(lists).toEqual([{ calls: [expect.objectContaining(expected)] }]);
+    expect(lists).toEqual([{ calls: [expect.objectContaining(expected)], screen: null }]);
   });
 
   it.each(["?hold=nothing", "?refuse=toString", "?fail=appInfo:Nonsense", "?fail=normalizeMemberRef", "?call=voice"])(

@@ -696,6 +696,75 @@ the camera goes on sending.
 - `src/features/calls/useCallVideo.test.tsx` and `tests/browser/call-video.spec.ts` (the browser's fake camera, two of
   them): the screens, the button, switching, refusal, an incoming video call, the other side's camera on and off.
 
+## Sharing the screen (#1068)
+
+Board 2.1.5 (d-call) has Share screen between Mute and Speaker. The code is `src-tauri/src/calls/screen.rs` (the
+trait, the sources, a fake), `screen_mac.rs` (macOS), `mod.rs` (`share_screen`, `stop_screen`, `CallList::screen`),
+`video.rs` (`I420::from_bgra`), and in the front end `useCallScreen.ts`, `ScreenPicker.tsx` and the button in
+`CallScreen.tsx`. White Noise and Pika have nothing to follow.
+
+- **Where.** On a Mac with the media engine (`screenShareAvailable`). Phones cannot share their screen. Windows and
+  Linux use the same libwebrtc capturer, but they wait for their engine (P5, task b of the design audit's P7). Where
+  sharing is not available, the button is not shown.
+- **On the call's video track, no second offer.** The screen's pictures go where the camera's go
+  ([No second offer](#no-second-offer)). While the screen is shared, the track is enabled and the camera's pictures are
+  dropped. The camera's switch keeps what the user set: when sharing stops, the camera goes out again if it is on, and
+  nothing goes out if it is off. The other side sees a picture as for a camera; no signal says it is a screen (no new
+  call signal: Brian's scope has no new Marmot protocol features).
+- **The capture.** libwebrtc's desktop capturer through LiveKit's `libwebrtc::desktop_capturer` (webrtc-sys builds it for
+  macOS and links ScreenCaptureKit). A thread of its own asks for a picture 10 times a second
+  (`SCREEN_PICTURES_PER_SECOND`). Each picture (BGRA) is made to fit 1280×720, keeping its shape, as the mean of the pixels
+  each new pixel covers, so that text stays readable (a 2880×1800 Retina screen goes out at 1152×720). It then goes to
+  the engine as I420. A permanent capture error (the window was closed) stops the sharing, and the list says so.
+- **The picker is the app's own** (macOS's `SCContentSharingPicker` is turned off with `set_sck_system_picker(false)`).
+  It lists Screens, then Windows, both from libwebrtc: the window list (`CGWindowList`) with titles, leaving out windows
+  without a title. With macOS's picker off, libwebrtc lists no screens. The app therefore offers one "Entire screen":
+  ScreenCaptureKit's first display, which is what it captures when no display is chosen. **A second display cannot be
+  chosen yet**; LiveKit's crate selects a source only from its own list.
+- **macOS's permission.** Screen and window capture need Privacy & Security › Screen & System Audio Recording. Before
+  listing or starting, the back end checks `CGPreflightScreenCaptureAccess`. When the check fails, it calls
+  `CGRequestScreenCaptureAccess`: the first time, that shows macOS's own prompt and adds the app to the list. Refused, the
+  commands answer `Call` `noScreenAccess`, and the picker says: "To share your screen, allow peoples.chat in System
+  Settings under Privacy & Security, Screen & System Audio Recording. Then quit peoples.chat and open it again.", with
+  **Open System Settings** (`openScreenAccessSettings`, the `x-apple.systempreferences:` page, opened from Rust, so the
+  window's opener scope stays web-only). macOS has no `Info.plist` text for screen recording; the prompt is the system's.
+- **"You are sharing your screen".** The back end's call list has `screen` (`{callId, source}`) while something is
+  shared, so the screen follows the back end: Stop, the end of the call, and a window that was closed all clear it. On
+  the call screen, a bar over the tiles says it, with **Stop sharing**. The button turns light and is named Stop
+  sharing. This device's tile shows the screen icon and what is shared (the window's title, or "Entire screen"). When the
+  call is minimised, the bar at the top says it in place of "Tap to return".
+- **Rules.** Sharing needs a call that was taken: `wrongState` while it rings, `notFound` once it is over. Choosing
+  another source stops the first one. A source that is gone is `screenUnavailable`.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `screenShareAvailable()` | Whether this device can share its screen. |
+| `callScreenSources(scopeId)` | `[{id, kind: screen\|window, title}]`, screens first. `noScreenAccess`, `screenUnavailable`. |
+| `shareCallScreen(scopeId, callId, sourceId)` | Shares it in the call: `{callId, source}`. `notFound`, `wrongState`, `noScreenAccess`, `screenUnavailable`. |
+| `stopCallScreen(scopeId, callId)` | Stops it; the camera goes out again if it is on. `notFound`. |
+| `openScreenAccessSettings()` | Opens macOS's Screen & System Audio Recording settings; false elsewhere. |
+
+### Tests
+
+- `src-tauri/src/calls/video.rs`: the size a screen goes out at, colours through BGRA, the mean of the covered pixels,
+  frames whose bytes do not match.
+- `src-tauri/src/calls/screen.rs`: no screen sharing where there is none, a stopped capture sends nothing, a refusal.
+- `src-tauri/src/calls/screen_mac.rs`: on a Mac that allows the app to record the screen, the first display is offered
+  and a picture arrives. Without that permission the test returns without asking (on the factory's Mac it returns).
+- `src-tauri/tests/call_media.rs`, `a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it_stops` (two
+  installations over a relay, fake engine and fake screen): nothing while it rings; the camera's green, then the
+  screen's colours at 1152×720 on the other side; camera pictures and Off ignored while sharing; a window in place of
+  the screen; Stop leaves the camera as its switch says; a closed window, a missing source, a refusal, and the end of the
+  call.
+- `src/features/calls/useCallScreen.test.tsx`, `machine.test.ts` and `tests/browser/call-screen.spec.ts` (screenshots in
+  `evidence/1068/`): the button on a computer and not on a phone, its place, the picker, the permission text, the
+  sharing bar, the tile, the minimised bar, Stop, and a closed window.
+
+**Not run here:** a real capture. The factory's Mac does not allow the app or its tests to record the screen, and
+allowing it needs a person at System Settings.
+
 ## Notifications of calls (design audit P3, #1066)
 
 - **"Notify me about calls"** (board 1.8.8, Settings › Notifications › Calls): the account's choice, on until turned off,

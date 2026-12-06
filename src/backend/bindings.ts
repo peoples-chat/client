@@ -116,6 +116,33 @@ export const commands = {
 	 */
 	openCallLogChanges: (scopeId: U64Text, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallLogRevision>, OpenError>(__TAURI_INVOKE("open_call_log_changes", { scopeId, channel }, options)),
 	/**
+	 *  Whether this device can share its screen in a call: a Mac with the media engine (#1068). Phones cannot; Windows and
+	 *  Linux wait for their engine (P5).
+	 */
+	screenShareAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("screen_share_available", undefined, options),
+	/**
+	 *  The screens and windows the picker offers, the screens first. `Call` with `noScreenAccess` when the system does not let
+	 *  the app record the screen (macOS asks the first time and lists the app in System Settings), `screenUnavailable` on a
+	 *  device that cannot share its screen.
+	 */
+	callScreenSources: (scopeId: U64Text, options?: InvokeOptions) => typedError<ScreenSource[], OpenError>(__TAURI_INVOKE("call_screen_sources", { scopeId }, options)),
+	/**
+	 *  Shares a screen or window of `callScreenSources` in a call that was taken: its pictures go on the call's video track in
+	 *  place of the camera's, and the list's `screen` says so until it stops (by `stopCallScreen`, the end of the call, or the
+	 *  window going away). `Call` with `notFound`, `wrongState` (still ringing), `noScreenAccess` or `screenUnavailable`.
+	 */
+	shareCallScreen: (scopeId: U64Text, callId: string, sourceId: string, options?: InvokeOptions) => typedError<ScreenShare, OpenError>(__TAURI_INVOKE("share_call_screen", { scopeId, callId, sourceId }, options)),
+	/**
+	 *  Stops sharing the screen in a live call; the camera's pictures go again if it is on. `Call` with `notFound` for a call
+	 *  that is over.
+	 */
+	stopCallScreen: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("stop_call_screen", { scopeId, callId }, options)),
+	/**
+	 *  Opens the system's settings where the app is allowed to record the screen: on macOS, Privacy & Security, Screen &
+	 *  System Audio Recording. Whether it opened; false where there is no such page.
+	 */
+	openScreenAccessSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("open_screen_access_settings", undefined, options),
+	/**
 	 *  Opens a live window over the chats a query matches. Without `initialRows` it has 50; more than 100 or none is refused.
 	 *  Message text in the filter is refused: ask `chatListIds` for it.
 	 */
@@ -2022,11 +2049,21 @@ export type CallList = CallList_Serialize | CallList_Deserialize;
 /**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
 export type CallList_Deserialize = {
 	calls: Call_Deserialize[],
+	/**
+	 *  What this device shares of its screen, and in which call; `null` while it shares nothing (#1068). It stops by
+	 *  itself when the call ends or the window it shows is closed.
+	 */
+	screen?: ScreenShare | null,
 };
 
 /**  The account's calls as they now are: the live one, and those that ended in the last minute with why. */
 export type CallList_Serialize = {
 	calls: Call_Serialize[],
+	/**
+	 *  What this device shares of its screen, and in which call; `null` while it shares nothing (#1068). It stops by
+	 *  itself when the call ends or the window it shows is closed.
+	 */
+	screen: ScreenShare | null,
 };
 
 /**  Where a page of the log goes on: the row it ends with. */
@@ -2173,7 +2210,14 @@ export type CallProblem =
  */
 "noMicrophone" | 
 /**  A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`). */
-"badPicture";
+"badPicture" | 
+/**
+ *  The system does not let the app record the screen: on macOS it is not allowed under Privacy & Security, Screen &
+ *  System Audio Recording (#1068).
+ */
+"noScreenAccess" | 
+/**  The screen cannot be shared: not on this device, or the screen or window is gone (#1068). */
+"screenUnavailable";
 
 /**
  *  What this side sends for the media: its offer or answer once gathering is complete, with every candidate found, and
@@ -7109,6 +7153,28 @@ export type ScreenPrivacy = {
 	/**  The lock screen is shown. */
 	locked: boolean,
 };
+
+/**  What this side shares in the call `call_id`. */
+export type ScreenShare = {
+	callId: string,
+	source: ScreenSource,
+};
+
+/**  A screen or a window the picker offers. A window's title is the user's: logs show none (`redact!`). */
+export type ScreenSource = {
+	/**  The capturer's id of the screen or window, as text. */
+	id: string,
+	kind: ScreenSourceKind,
+	/**  A window's title as its app names it; empty for a screen, which the picker names itself. */
+	title: string,
+};
+
+/**  What can be shared. */
+export type ScreenSourceKind = 
+/**  A whole screen. */
+"screen" | 
+/**  One window of an app. */
+"window";
 
 /**
  *  A private key, raw or encrypted. Show it for a moment and let go of it: its memory is wiped when it is dropped, once

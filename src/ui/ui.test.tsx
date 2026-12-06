@@ -458,11 +458,13 @@ describe("states", () => {
 });
 
 describe("icons and logo", () => {
-  it("has the 60 glyphs of the design, backspace, five in its style, and m-attach-more's poll", () => {
-    expect(Object.keys(icons)).toHaveLength(67);
+  it("has the 61 glyphs of the design, backspace, five in its style, and m-attach-more's poll", () => {
+    expect(Object.keys(icons)).toHaveLength(68);
     expect(icons).toHaveProperty("backspace");
     // A video call's Switch camera (#998).
     expect(icons).toHaveProperty("camera-switch");
+    // d-call's Share screen (#1068).
+    expect(icons).toHaveProperty("screen-share");
     expect(icons).toHaveProperty("folder");
     expect(icons).toHaveProperty("poll");
   });

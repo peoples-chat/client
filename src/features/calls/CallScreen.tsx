@@ -31,7 +31,9 @@ import {
 import { callCameraMessage } from "./camera";
 import { appTone, type CallTone, useCallSounds } from "./sounds";
 import { type UseCall, useCall } from "./useCall";
+import { type CallScreenShare, useCallScreen } from "./useCallScreen";
 import { type CallVideo, useCallVideo } from "./useCallVideo";
+import { ScreenPickerSheet, ScreenSharingBar, sourceLabel } from "./ScreenPicker";
 
 /** How long a call that the other side ended, or that failed, stays on screen saying so. */
 export const ENDED_SHOWN_MS = 2_000;
@@ -119,6 +121,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const video = useCallVideo(scopeId, machine, shown.toggles.camera, () =>
     setState((now) => (now.callId === callId ? { ...now, toggles: { ...now.toggles, camera: false } } : now)),
   );
+  const screen = useCallScreen(scopeId, machine, call.screen);
 
   // A call that this user ended or declined closes at once; one the other side ended says so for a moment.
   useEffect(() => {
@@ -149,6 +152,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
     tone,
     error: call.error,
     video,
+    screen,
     toggles: shown.toggles,
     onAccept: () => void call.accept(),
     onDecline: closing(call.decline),
@@ -198,6 +202,7 @@ interface ScreenProps {
   tone: CallTone | null;
   error: unknown;
   video: CallVideo;
+  screen: CallScreenShare;
   toggles: CallToggles;
   onAccept(): void;
   onDecline(): void;
@@ -327,15 +332,17 @@ export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDeclin
  * look of boards 1.7.4 and 2.1.5: the other person large and this device's camera small on a phone, side by side on a
  * computer.
  */
-export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
   const t = useT();
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
   const status = useStatus(machine);
   const ref = useFocusOnOpen<HTMLDivElement>();
-  const actions = actionsOf(machine);
+  // Share screen only where the screen can be shared: a computer's (#1068).
+  const actions = actionsOf(machine).filter((action) => action !== "screen" || screen.available);
   const live = !isTerminal(machine.phase);
-  const showsVideo = live && (video.local !== null || video.remote !== null);
+  const sharing = live ? screen.sharing : null;
+  const showsVideo = live && (video.local !== null || video.remote !== null || sharing !== null);
   const toggle = (action: CallAction & keyof CallToggles, label: MessageKey, icon: IconName) => (
     <RoundButton
       key={action}
@@ -352,6 +359,18 @@ export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd
     speaker: toggle("speaker", "calls.speaker", "speaker"),
     camera: toggle("camera", toggles.camera ? "calls.camera-off" : "calls.camera-on", "video"),
     mute: toggle("mute", "calls.mute", "mic"),
+    screen: (
+      <RoundButton
+        key="screen"
+        action="screen"
+        label={t(sharing ? "calls.stop-sharing" : "calls.share-screen")}
+        icon="screen-share"
+        size={60}
+        tone="surface"
+        pressed={sharing !== null}
+        onClick={() => (sharing ? void screen.stop() : screen.choose())}
+      />
+    ),
     end: <RoundButton key="end" action="end" label={t("calls.end")} icon="call-end" size={60} tone="danger" onClick={onEnd} />,
   };
   const minimise = actions.includes("minimise") && (
@@ -391,6 +410,7 @@ export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd
             </div>
             <Encrypted />
           </header>
+          {sharing && <ScreenSharingBar onStop={() => void screen.stop()} />}
           <main className="call-tiles" data-testid="call-tiles">
             <div className="call-tile call-tile-peer" data-testid="call-tile-peer">
               {video.remote ? (
@@ -400,7 +420,7 @@ export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd
               )}
               <span className="call-tile-name">{name}</span>
             </div>
-            <SelfTile video={video} />
+            <SelfTile video={video} sharing={sharing === null ? null : sourceLabel(sharing.source, screen.sources, t)} />
           </main>
           <ErrorLine error={error} />
           <CameraErrorLine text={cameraError} />
@@ -421,6 +441,7 @@ export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd
         </>
       )}
       <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
+      {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
     </div>
   );
 }
@@ -433,8 +454,11 @@ function CameraErrorLine({ text }: { text: string | null }) {
   ) : null;
 }
 
-/** This device's tile: the camera's picture (mirrored for the front camera, as a mirror), or the own picture while off. */
-function SelfTile({ video }: { video: CallVideo }) {
+/**
+ * This device's tile: the camera's picture (mirrored for the front camera, as a mirror), or the own picture while off.
+ * While the screen is shared (`sharing` names what), it says so: the screen goes out in place of the camera.
+ */
+function SelfTile({ video, sharing }: { video: CallVideo; sharing: string | null }) {
   const t = useT();
   const own = useActiveAccount();
   const ref = useRef<HTMLVideoElement>(null);
@@ -444,6 +468,19 @@ function SelfTile({ video }: { video: CallVideo }) {
     element.srcObject = video.local;
     if (video.local) void element.play().catch(() => {});
   }, [video.local]);
+  if (sharing !== null) {
+    return (
+      <div className="call-tile call-tile-self call-tile-sharing" data-testid="call-tile-self" data-sharing="true">
+        <span className="call-tile-shared">
+          <Icon name="screen-share" size={32} />
+          <span className="call-tile-shared-name" data-testid="call-shared-source">
+            {sharing}
+          </span>
+        </span>
+        <span className="call-tile-name">{t("calls.you")}</span>
+      </div>
+    );
+  }
   return (
     <div className="call-tile call-tile-self" data-testid="call-tile-self">
       {video.local ? (
@@ -476,7 +513,7 @@ function SelfTile({ video }: { video: CallVideo }) {
 }
 
 /** A minimised call: a bar over the app that opens the call again, with End call beside it. */
-export function CallBar({ machine, scopeId, onEnd, onOpen }: ScreenProps & { onOpen(): void }) {
+export function CallBar({ machine, scopeId, screen, onEnd, onOpen }: ScreenProps & { onOpen(): void }) {
   const t = useT();
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
@@ -489,7 +526,10 @@ export function CallBar({ machine, scopeId, onEnd, onOpen }: ScreenProps & { onO
         <span className="call-bar-status" data-testid="call-bar-status">
           {status.text}
         </span>
-        <span className="call-bar-hint">{t("calls.return")}</span>
+        {/* A screen shared from a minimised call goes on; the bar says so. */}
+        <span className="call-bar-hint" data-testid="call-bar-hint">
+          {screen.sharing ? t("calls.sharing-screen") : t("calls.return")}
+        </span>
       </button>
       {actionsOf(machine).includes("end") && (
         <button type="button" className="call-bar-end" aria-label={t("calls.end")} data-testid="call-bar-end" onClick={onEnd}>

@@ -90,7 +90,10 @@ mod tests {
     }
 
     fn list(calls: Vec<Call>) -> CallList {
-        CallList { calls }
+        CallList {
+            calls,
+            ..CallList::default()
+        }
     }
 
     fn ended(why: &str) -> CallState {

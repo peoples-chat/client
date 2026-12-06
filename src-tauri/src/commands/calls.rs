@@ -11,6 +11,7 @@ use crate::{
         self, Call, CallChanges, CallList, CallLogChanges, CallLogRevision, CallPicture,
         CallPictures, CallProblem, CallSignal,
         history::{CallLogPage, CallLogQuery},
+        screen::{ScreenShare, ScreenSource},
     },
     error::CommandError,
     ipc::U64Text,
@@ -312,6 +313,82 @@ pub async fn open_call_log_changes(
     )
 }
 
+/// Whether this device can share its screen in a call: a Mac with the media engine (#1068). Phones cannot; Windows and
+/// Linux wait for their engine (P5).
+#[tauri::command]
+#[specta::specta]
+pub fn screen_share_available() -> bool {
+    calls::screen::AVAILABLE
+}
+
+/// The screens and windows the picker offers, the screens first. `Call` with `noScreenAccess` when the system does not let
+/// the app record the screen (macOS asks the first time and lists the app in System Settings), `screenUnavailable` on a
+/// device that cannot share its screen.
+#[tauri::command]
+#[specta::specta]
+pub async fn call_screen_sources(
+    scope_id: U64Text,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<Vec<ScreenSource>, OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    tokio::task::spawn_blocking(move || calls.screen_sources())
+        .await
+        .map_err(|_| OpenError::SCOPE_CLOSED)?
+}
+
+/// Shares a screen or window of `callScreenSources` in a call that was taken: its pictures go on the call's video track in
+/// place of the camera's, and the list's `screen` says so until it stops (by `stopCallScreen`, the end of the call, or the
+/// window going away). `Call` with `notFound`, `wrongState` (still ringing), `noScreenAccess` or `screenUnavailable`.
+#[tauri::command]
+#[specta::specta]
+pub async fn share_call_screen(
+    scope_id: U64Text,
+    call_id: String,
+    source_id: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<ScreenShare, OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    tokio::task::spawn_blocking(move || calls.share_screen(&call_id, &source_id))
+        .await
+        .map_err(|_| OpenError::SCOPE_CLOSED)?
+}
+
+/// Stops sharing the screen in a live call; the camera's pictures go again if it is on. `Call` with `notFound` for a call
+/// that is over.
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_call_screen(
+    scope_id: U64Text,
+    call_id: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    calls.stop_screen(&call_id)
+}
+
+/// Opens the system's settings where the app is allowed to record the screen: on macOS, Privacy & Security, Screen &
+/// System Audio Recording. Whether it opened; false where there is no such page.
+#[tauri::command]
+#[specta::specta]
+pub fn open_screen_access_settings() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        tauri_plugin_opener::open_url(SCREEN_ACCESS_SETTINGS, None::<&str>).is_ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// System Settings, Privacy & Security, Screen & System Audio Recording.
+#[cfg(target_os = "macos")]
+const SCREEN_ACCESS_SETTINGS: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
 /// Whether this build can make calls: false where it has no media engine (a build without the feature `calls-media`,
 /// or Android before the activity started the engine), so that the app shows no call buttons there (#997, #1050).
 #[tauri::command]
@@ -334,7 +411,12 @@ area_commands!($ calls [
     open_call_pictures,
     open_call_changes,
     call_log,
-    open_call_log_changes
+    open_call_log_changes,
+    screen_share_available,
+    call_screen_sources,
+    share_call_screen,
+    stop_call_screen,
+    open_screen_access_settings
 ]);
 
 #[cfg(test)]

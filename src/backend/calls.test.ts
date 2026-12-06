@@ -34,7 +34,7 @@ describe("calls over the fake", () => {
       if (message.type === "update") updates.push(message.data);
     });
     const opened = await unwrap(commands.openCallChanges(scopeId, channel));
-    expect(opened.snapshot).toEqual({ calls: [] });
+    expect(opened.snapshot).toEqual({ calls: [], screen: null });
 
     const call = await unwrap(commands.startCall(scopeId, DIRECT, false));
     expect(call).toMatchObject({ groupIdHex: DIRECT, direction: "outgoing", video: false, state: { type: "offering" } });

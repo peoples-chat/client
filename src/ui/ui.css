@@ -754,6 +754,11 @@ button.ui-row-selected:active:not(:disabled) {
   animation: ui-fade var(--motion-enter) ease-out;
 }
 
+/* Over the call screen (z-index 250), under the toasts. */
+.ui-scrim-above-calls {
+  z-index: 260;
+}
+
 @keyframes ui-fade {
   from {
     opacity: 0;

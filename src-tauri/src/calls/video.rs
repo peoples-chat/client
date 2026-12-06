@@ -30,6 +30,28 @@ fn clamp(value: i32) -> u8 {
     value.clamp(0, 255) as u8
 }
 
+/// The size a picture of `width`×`height` is sent at: the largest that keeps its shape and fits `MAX_SIDE`×720 (turned
+/// for a portrait picture), never larger than it is, and at least one pixel a side.
+pub fn fit(width: u32, height: u32) -> (u32, u32) {
+    let (long, short) = if width >= height {
+        (MAX_SIDE, 720)
+    } else {
+        (720, MAX_SIDE)
+    };
+    let (w, h) = (u64::from(width), u64::from(height));
+    // The smaller of the two scales, as a fraction: long/w or short/h.
+    let (num, den) = if u64::from(long) * h <= u64::from(short) * w {
+        (u64::from(long), w)
+    } else {
+        (u64::from(short), h)
+    };
+    if num >= den {
+        return (width, height);
+    }
+    let scaled = |side: u64| ((side * num / den) as u32).max(1);
+    (scaled(w), scaled(h))
+}
+
 impl I420 {
     pub fn chroma_width(&self) -> u32 {
         self.width.div_ceil(2)
@@ -128,6 +150,47 @@ impl I420 {
         rgb
     }
 
+    /// A picture of the screen (#1068), as libwebrtc's desktop capturer gives it: four bytes a pixel in the order blue,
+    /// green, red, alpha, rows `stride` bytes apart. It is made smaller to fit `MAX_SIDE`×720 (or 720×`MAX_SIDE` for a
+    /// portrait screen), keeping its shape, each pixel the mean of the screen's pixels it covers, so that text stays
+    /// readable; a screen that fits keeps its size. `None` for a frame whose bytes do not match its size.
+    pub fn from_bgra(width: u32, height: u32, stride: u32, bgra: &[u8]) -> Option<Self> {
+        if width == 0 || height == 0 || stride < width * 4 {
+            return None;
+        }
+        let needed = stride as usize * (height as usize - 1) + width as usize * 4;
+        if bgra.len() < needed {
+            return None;
+        }
+        let (to_w, to_h) = fit(width, height);
+        let (sw, sh, tw, th) = (
+            width as usize,
+            height as usize,
+            to_w as usize,
+            to_h as usize,
+        );
+        let mut rgb = Vec::with_capacity(tw * th * 3);
+        for ty in 0..th {
+            let (y0, y1) = (ty * sh / th, ((ty + 1) * sh / th).max(ty * sh / th + 1));
+            for tx in 0..tw {
+                let (x0, x1) = (tx * sw / tw, ((tx + 1) * sw / tw).max(tx * sw / tw + 1));
+                let (mut r, mut g, mut b) = (0u32, 0u32, 0u32);
+                for row in y0..y1 {
+                    let line = &bgra[row * stride as usize..];
+                    for x in x0..x1 {
+                        let at = x * 4;
+                        b += u32::from(line[at]);
+                        g += u32::from(line[at + 1]);
+                        r += u32::from(line[at + 2]);
+                    }
+                }
+                let n = ((y1 - y0) * (x1 - x0)) as u32;
+                rgb.extend_from_slice(&[(r / n) as u8, (g / n) as u8, (b / n) as u8]);
+            }
+        }
+        Some(Self::from_rgb(to_w, to_h, &rgb))
+    }
+
     /// A picture the web view sent: a JPEG of at most `MAX_JPEG_BYTES` and `MAX_SIDE` pixels a side.
     pub fn from_jpeg(jpeg: &[u8]) -> Result<Self, String> {
         if jpeg.len() > MAX_JPEG_BYTES {
@@ -217,6 +280,66 @@ mod tests {
         for (got, want) in rgb[..3].iter().zip([200u8, 60, 30]) {
             assert!(got.abs_diff(want) <= 8, "came back as {:?}", &rgb[..3]);
         }
+    }
+
+    /// A screen of one colour, with `pad` bytes after each row, as the desktop capturer gives it.
+    fn screen(width: u32, height: u32, pad: u32, [r, g, b]: [u8; 3]) -> (u32, Vec<u8>) {
+        let stride = width * 4 + pad;
+        let mut row = [b, g, r, 255].repeat(width as usize);
+        row.extend(std::iter::repeat_n(0, pad as usize));
+        (stride, row.repeat(height as usize))
+    }
+
+    #[test]
+    fn a_screen_is_made_to_fit_720p_keeping_its_shape() {
+        assert_eq!(fit(2880, 1800), (1152, 720), "a 16:10 Retina screen");
+        assert_eq!(fit(1920, 1080), (1280, 720));
+        assert_eq!(fit(3440, 1440), (1280, 535), "an ultra-wide screen");
+        assert_eq!(fit(1080, 1920), (720, 1280), "a portrait screen");
+        assert_eq!(fit(800, 600), (800, 600), "a small window keeps its size");
+        assert_eq!(fit(10_000, 1), (1280, 1));
+    }
+
+    #[test]
+    fn a_screen_s_colours_and_size_survive_the_conversion() {
+        let (stride, bgra) = screen(2880, 1800, 64, [200, 60, 30]);
+        let picture = I420::from_bgra(2880, 1800, stride, &bgra).expect("a picture");
+        assert_eq!((picture.width, picture.height), (1152, 720));
+        let rgb = picture.to_rgb();
+        for (got, want) in rgb[..3].iter().zip([200u8, 60, 30]) {
+            assert!(got.abs_diff(want) <= 3, "came back as {:?}", &rgb[..3]);
+        }
+    }
+
+    #[test]
+    fn a_smaller_screen_averages_the_pixels_it_covers() {
+        // 2560 wide halves to 1280: every pixel of the picture covers one white and one black pixel of the screen.
+        let mut bgra = Vec::new();
+        for _ in 0..2 {
+            for x in 0..2560 {
+                let v = if x % 2 == 0 { 255 } else { 0 };
+                bgra.extend_from_slice(&[v, v, v, 255]);
+            }
+        }
+        let picture = I420::from_bgra(2560, 2, 2560 * 4, &bgra).expect("a picture");
+        assert_eq!((picture.width, picture.height), (1280, 1));
+        let grey = picture.to_rgb()[0];
+        assert!(
+            grey.abs_diff(127) <= 3,
+            "the mean of black and white, not {grey}"
+        );
+    }
+
+    #[test]
+    fn a_frame_whose_bytes_do_not_match_its_size_is_left_out() {
+        let (stride, bgra) = screen(4, 4, 0, [1, 2, 3]);
+        assert!(I420::from_bgra(4, 4, stride, &bgra).is_some());
+        assert!(I420::from_bgra(4, 4, stride, &bgra[..bgra.len() - 1]).is_none());
+        assert!(
+            I420::from_bgra(4, 4, 8, &bgra).is_none(),
+            "a stride shorter than a row"
+        );
+        assert!(I420::from_bgra(0, 4, stride, &bgra).is_none());
     }
 
     #[test]
