@@ -5,7 +5,8 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, FAKE_ANSWER_MS, FAKE_CONNECT_MS, type FakeBackend, fakePeople } from "../../backend/fake";
+import type { CallAudio } from "../../backend/backend";
+import { createFakeBackend, FAKE_ANSWER_MS, FAKE_CONNECT_MS, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { RING_TIMEOUT_MS } from "../../backend/fake/areas/calls";
 import { MEDIA_FAILED } from "./machine";
 import { useCall } from "./useCall";
@@ -286,5 +287,78 @@ describe("mute", () => {
     await settle();
     await act(() => result.current.setMuted(true));
     expect(backend.calls("setCallMuted")).toEqual([]);
+  });
+});
+
+describe("speaker (the phone's call plugin, #1000)", () => {
+  async function connected(backend: FakeBackend) {
+    const scopeId = await scope(backend);
+    const rendered = render(backend, scopeId);
+    await settle();
+    act(() => void backend.calling.play("answered"));
+    await settle(FAKE_ANSWER_MS + FAKE_CONNECT_MS);
+    const machine = rendered.result.current.machine;
+    if (machine.phase !== "connected") throw new Error("not connected");
+    return { scopeId, callId: machine.call.callId, result: rendered.result };
+  }
+
+  async function hear(backend: FakeBackend) {
+    const heard: CallAudio[] = [];
+    await backend.listen("callAudioChanged", ({ audio }) => heard.push(audio));
+    return heard;
+  }
+
+  it("moves a phone's sound to the loudspeaker and back, and the plugin says where it went", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone() });
+    const heard = await hear(backend);
+    const { scopeId, callId, result } = await connected(backend);
+    await act(() => result.current.setSpeaker(true));
+    expect(backend.calls("setCallSpeaker")).toEqual([[scopeId, callId, true]]);
+    expect(backend.calling.routeOf(callId)).toBe("speaker");
+    await settle();
+    expect(heard).toEqual([{ callId, route: "speaker", muted: false }]);
+    await act(() => result.current.setSpeaker(false));
+    await settle();
+    expect(backend.calling.routeOf(callId)).toBe("earpiece");
+    expect(heard.at(-1)).toEqual({ callId, route: "earpiece", muted: false });
+    expect(result.current.error).toBeNull();
+  });
+
+  it("changes nothing on a computer, whose sound goes where its settings say", async () => {
+    const backend = createFakeBackend();
+    const heard = await hear(backend);
+    const { callId, result } = await connected(backend);
+    await act(() => result.current.setSpeaker(true));
+    await settle();
+    expect(backend.calling.routeOf(callId)).toBe("earpiece");
+    expect(heard).toEqual([]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("hears where the system's call screen or a headset put the sound, and its Mute", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone({ system: "android", biometry: "none" }) });
+    const heard = await hear(backend);
+    const { callId } = await connected(backend);
+    act(() => backend.calling.system(callId, { route: "bluetooth" }));
+    await settle();
+    act(() => backend.calling.system(callId, { muted: true }));
+    await settle();
+    expect(heard).toEqual([
+      { callId, route: "bluetooth", muted: false },
+      { callId, route: "bluetooth", muted: true },
+    ]);
+    expect(backend.calling.isMuted(callId)).toBe(true);
+  });
+
+  it("does nothing once the call is over", async () => {
+    const backend = createFakeBackend({}, { phone: fakePhone() });
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
+    await settle();
+    await act(() => result.current.start(DIRECT, false));
+    await act(() => result.current.end());
+    await settle();
+    await act(() => result.current.setSpeaker(true));
+    expect(backend.calls("setCallSpeaker")).toEqual([]);
   });
 });

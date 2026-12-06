@@ -14,6 +14,7 @@ pub mod machine;
 pub mod media;
 pub mod sdp;
 pub mod signal;
+pub mod system;
 pub mod video;
 #[cfg(feature = "calls-media")]
 pub mod webrtc;
@@ -145,7 +146,7 @@ struct Inner {
     engine: Option<Arc<dyn MediaEngine>>,
     media: Mutex<Option<Running>>,
     /// The live call whose microphone is off, also before its connection is made.
-    muted: Mutex<Option<String>>,
+    muted: watch::Sender<Option<String>>,
     /// The live call whose camera is on, also before its connection is made.
     camera: Mutex<Option<String>>,
     /// The latest picture of the other side's camera in the call that is connected; `None` without one.
@@ -161,8 +162,8 @@ impl Inner {
         self.media.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn muted(&self) -> std::sync::MutexGuard<'_, Option<String>> {
-        self.muted.lock().unwrap_or_else(PoisonError::into_inner)
+    fn muted(&self) -> Option<String> {
+        self.muted.borrow().clone()
     }
 
     fn camera(&self) -> std::sync::MutexGuard<'_, Option<String>> {
@@ -440,7 +441,7 @@ impl CallService {
             jobs,
             engine,
             media: Mutex::new(None),
-            muted: Mutex::new(None),
+            muted: watch::channel(None).0,
             camera: Mutex::new(None),
             pictures: watch::channel(None).0,
         });
@@ -532,7 +533,12 @@ impl CallService {
         if !self.inner.machine().is_live(call_id) {
             return Err(refused(CallProblem::NotFound));
         }
-        *self.inner.muted() = muted.then(|| call_id.to_owned());
+        let wanted = muted.then(|| call_id.to_owned());
+        self.inner.muted.send_if_modified(|now| {
+            let changed = *now != wanted;
+            *now = wanted;
+            changed
+        });
         if let Some(Running {
             call_id: running,
             session: Some(session),
@@ -543,6 +549,16 @@ impl CallService {
             session.set_muted(muted);
         }
         Ok(())
+    }
+
+    /// The live call whose microphone is off, whenever that changes.
+    pub fn muted_changes(&self) -> watch::Receiver<Option<String>> {
+        self.inner.muted.subscribe()
+    }
+
+    /// Whether `call_id` is a call that is not over.
+    pub fn is_live(&self, call_id: &str) -> bool {
+        self.inner.machine().is_live(call_id)
     }
 
     /// Turns the camera of the live call `call_id` on (its pictures go to the other side) or off (nothing goes). A call
@@ -726,6 +742,19 @@ fn call_signal(event: &MarmotAppEvent, account: &str) -> Option<Heard> {
 #[derive(Default)]
 pub(crate) struct CallSlot(OnceLock<Arc<CallService>>);
 
+/// What follows each account's calls once they start, and what stops following them when the scope ends.
+type Attach = Box<dyn Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync>;
+
+/// The phone's own call screen (`plugins/call.rs`), on phones only.
+static SYSTEM: OnceLock<Attach> = OnceLock::new();
+
+/// From now on, `attach` follows the calls of every account as they start; what it answers runs when the scope ends.
+pub(crate) fn on_service_started(
+    attach: impl Fn(&Arc<CallService>) -> Box<dyn FnOnce() + Send> + Send + Sync + 'static,
+) {
+    let _ = SYSTEM.set(Box::new(attach));
+}
+
 /// The calls of the account of `scope`, started on first use, and stopped with the scope.
 pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallService> {
     let slot = &scope.calls().0;
@@ -747,6 +776,9 @@ pub(crate) fn service(scope: &AccountScope, runtime: &AppRuntime) -> Arc<CallSer
                     service.stop();
                 }
             });
+            if let Some(attach) = SYSTEM.get() {
+                scope.add_cancellation(attach(&started));
+            }
             started
         }
         // Another command started it first: this one stops as it is dropped.

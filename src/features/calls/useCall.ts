@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The account's call for the screens of #995: the back end's `callChanged` subscription feeds the machine (machine.ts),
 // with what the media engine in the back end says in each call's `media` (src-tauri/src/calls/media.rs), and the user's
-// actions go to the call commands (src-tauri/src/commands/calls.rs, docs/calls.md).
+// actions go to the call commands (src-tauri/src/commands/calls.rs, docs/calls.md). Speaker goes to the phone's call
+// plugin through the back end (plugins/call/README.md).
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { unwrap } from "../../backend/call";
 import type { CallList } from "../../backend/backend";
@@ -22,6 +23,11 @@ export interface UseCall {
   end(): Promise<void>;
   /** Turns the microphone off (the other side hears silence) or on again. */
   setMuted(muted: boolean): Promise<void>;
+  /**
+   * Puts the sound on the loudspeaker, or back to the earpiece or headset: the phone's call plugin (#1000), which says
+   * where it went with `callAudioChanged`. A computer's sound stays where its settings say.
+   */
+  setSpeaker(speaker: boolean): Promise<void>;
   /** Closes the screen of a call that is over. */
   dismiss(): void;
 }
@@ -113,6 +119,7 @@ export function useCall(scopeId: string | null): UseCall {
     decline: () => act((scope, callId) => unwrap(backend.commands.declineCall(scope, callId))),
     end: () => act((scope, callId) => unwrap(backend.commands.endCall(scope, callId))),
     setMuted: (muted) => act((scope, callId) => unwrap(backend.commands.setCallMuted(scope, callId, muted))),
+    setSpeaker: (speaker) => act((scope, callId) => unwrap(backend.commands.setCallSpeaker(scope, callId, speaker))),
     dismiss: () => dispatch({ type: "dismissed" }),
   };
 }

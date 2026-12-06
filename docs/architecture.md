@@ -39,6 +39,7 @@ peoples.chat is a Tauri 2 app: a Rust back end over MDK's `marmot-app`, and a Re
 | `src-tauri/src/plugins/` | What talks to the phone's system, one folder each. `lifecycle/`: see [runtime.md](runtime.md) |
 | `src-tauri/src/accounts/` | The account list, signing in and out, keys, unread counts, see [accounts.md](accounts.md) |
 | `plugins/phone/`, `src/features/lock/` | App lock, screen privacy, the QR scanner, opened links, see [phone](../plugins/phone/README.md) |
+| `plugins/call/`, `src-tauri/src/plugins/call.rs`, `src-tauri/src/calls/system.rs` | The phone's own call screen and call audio: CallKit on iOS, a self-managed ConnectionService on Android, Speaker and headsets, see [call](../plugins/call/README.md) |
 | `plugins/background/`, `src-tauri/src/plugins/background/`, `src/features/background/` | Android's background connection: the foreground service, its start after a restart, the runtime without an activity, the network, see [background](../plugins/background/README.md) |
 | `plugins/radio/`, `src-tauri/src/plugins/radio.rs`, `src-tauri/src/radio/ble.rs` | MeshCore radios over Bluetooth on Android, iOS and macOS (the iOS Swift, built for the Mac, beside its USB ports): scan, bond, connect, frames both ways, the `connectedDevice` service and iOS's `bluetooth-central` mode with state restoration, see [radio](../plugins/radio/README.md) |
 | `plugins/share/`, `src-tauri/src/plugins/share.rs`, `src/features/share/` | The share sheet for attachments and links, and the phone's photo picker, see [share](../plugins/share/README.md) |

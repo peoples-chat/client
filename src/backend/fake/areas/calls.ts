@@ -6,6 +6,7 @@
 // (src-tauri/src/calls/media.rs): the fake plays it too, and says in each call's `media` that a call that was taken has
 // connected or failed.
 import type {
+  AudioRoute,
   Call,
   CallLine,
   CallList,
@@ -59,8 +60,15 @@ export interface FakeCallControl {
   failMedia(callId: string): void;
   /** Plays a scenario now, or once an account follows its calls when none does yet. Answers the call's id when known. */
   play(scenario: FakeCallScenario): string | null;
-  /** Whether the microphone of the call is off (`setCallMuted`). */
+  /** Whether the microphone of the call is off (`setCallMuted`, or Mute on the phone's call screen). */
   isMuted(callId: string): boolean;
+  /** Where the sound of the call goes (`setCallSpeaker`, or the phone's own call screen and headsets). */
+  routeOf(callId: string): AudioRoute | null;
+  /**
+   * The phone's own call screen, or a headset, moves the sound or turns the microphone off or on: the call plugin says
+   * so with `callAudioChanged` (src-tauri/src/plugins/call.rs). Phones only; nothing happens on a computer.
+   */
+  system(callId: string, change: { route?: AudioRoute; muted?: boolean }): void;
   /** The other person turns their camera on (15 pictures a second go while the call is connected) or off. */
   peerCamera(callId: string, on: boolean): void;
   /** Whether this account's camera is on in the call (`setCallCamera`). */
@@ -84,6 +92,7 @@ interface Entry {
   candidateMessages: number;
   mediaFails: boolean;
   muted: boolean;
+  route: AudioRoute;
   /** When it was taken: `call.accept`. The call log's length runs from here. */
   answeredAtMs: number | null;
   /** This account's camera (`setCallCamera`), and how many of its pictures reached the other person. */
@@ -177,6 +186,9 @@ export function createFakeCalls(
   subscriptions: FakeSubscriptionState,
   conversations: FakeConversationState,
   seedChats: (accountIdHex: string) => FakeChat[],
+  emit: FakeContext["emit"] = () => {},
+  /** A phone: its call plugin moves the sound and says where it went. */
+  phone = false,
 ) {
   const byAccount = new Map<string, Entry[]>();
   const followers = new Map<string, string>();
@@ -297,6 +309,7 @@ export function createFakeCalls(
       candidateMessages: 0,
       mediaFails: false,
       muted: false,
+      route: "earpiece",
       answeredAtMs: null,
       camera: false,
       picturesSent: 0,
@@ -403,6 +416,16 @@ export function createFakeCalls(
       if (accountIdHex === undefined) return null;
       return entriesOf(accountIdHex).find(({ call }) => live(call))?.call.callId ?? null;
     },
+    routeOf(callId) {
+      return anyEntry(callId)?.route ?? null;
+    },
+    system(callId, { route, muted }) {
+      const found = liveEntry(callId);
+      if (!phone || !found) return;
+      if (route !== undefined) found.entry.route = route;
+      if (muted !== undefined) found.entry.muted = muted;
+      audioChanged(found.entry);
+    },
     log(entries) {
       const accountIdHex = subscriptions.active()?.accountIdHex;
       if (accountIdHex === undefined) {
@@ -414,8 +437,16 @@ export function createFakeCalls(
     },
   };
 
+  /** As the call plugin's `callAudioChanged`, a moment later: the system answers after it has moved the sound. */
+  const audioChanged = (entry: Entry) => {
+    const audio = { callId: entry.call.callId, route: entry.route, muted: entry.muted };
+    setTimeout(() => emit("callAudioChanged", { audio }), 0);
+  };
+
   return {
     control,
+    phone,
+    audioChanged,
     entriesOf,
     listOf,
     changed,
@@ -518,6 +549,19 @@ export const calls = ((context: FakeContext) => {
         const entry = liveCall(accountIdHex, callId);
         if (!entry) return refuse("notFound");
         entry.muted = muted;
+        return ok(null);
+      });
+    },
+
+    async setCallSpeaker(scopeId: string, callId: string, speaker: boolean) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        // A computer's sound goes where its settings say. A phone's call plugin moves it, and says where it went.
+        if (fake.phone) {
+          entry.route = speaker ? "speaker" : "earpiece";
+          fake.audioChanged(entry);
+        }
         return ok(null);
       });
     },

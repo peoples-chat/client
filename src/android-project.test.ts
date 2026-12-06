@@ -153,8 +153,26 @@ describe("permissions", () => {
         "BLUETOOTH_SCAN",
         "BLUETOOTH_CONNECT",
         "FOREGROUND_SERVICE_CONNECTED_DEVICE",
+        // Calls (#1000): a self-managed ConnectionService, its phoneCall and microphone service, the full-screen intent.
+        "MANAGE_OWN_CALLS",
+        "FOREGROUND_SERVICE_PHONE_CALL",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "USE_FULL_SCREEN_INTENT",
       ].map((permission) => `android.permission.${permission}`),
     );
+  });
+
+  it("give calls the system's side: a self-managed ConnectionService, a phoneCall service, the proximity lock (#1000)", () => {
+    const plugin = read("plugins/call/android/src/main/AndroidManifest.xml");
+    expect(plugin).toContain('android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE"');
+    expect(plugin).toContain('<action android:name="android.telecom.ConnectionService" />');
+    expect(plugin).toContain('android:foregroundServiceType="phoneCall|microphone"');
+    const registry = read("plugins/call/android/src/main/java/chat/peoples/call/CallRegistry.kt");
+    expect(registry).toContain("PhoneAccount.CAPABILITY_SELF_MANAGED");
+    expect(registry).toContain("PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK");
+    const notifications = read("plugins/call/android/src/main/java/chat/peoples/call/CallNotifications.kt");
+    expect(notifications).toContain(".setFullScreenIntent(open, true)");
+    expect(notifications).toContain("NotificationCompat.CallStyle.forIncomingCall");
   });
 
   it("do not keep the app from devices without Bluetooth Low Energy, a camera or a microphone", () => {

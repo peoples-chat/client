@@ -28,3 +28,11 @@ pub struct ShareReceived {}
 pub struct ScenePhaseChanged {
     pub change: tauri_plugin_phone::SceneChange,
 }
+
+/// Where a call's sound goes, or its microphone, changed on the phone's own call screen or by a headset
+/// (plugins/call/README.md). Phones only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct CallAudioChanged {
+    pub audio: crate::calls::system::CallAudio,
+}

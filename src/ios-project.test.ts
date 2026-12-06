@@ -224,11 +224,19 @@ describe("permissions", () => {
 
   it("asks for Bluetooth for the radio, and keeps its link in the background (#1044)", () => {
     expect(info.NSBluetoothAlwaysUsageDescription).toContain("MeshCore radio");
-    // `bluetooth-central` alone: the radio's link and the relaunch for it (state restoration). No other background mode.
-    expect(info.UIBackgroundModes).toEqual(["bluetooth-central"]);
+    // `bluetooth-central`: the radio's link and the relaunch for it (state restoration). `audio`: calls (#1000). No other.
+    expect(info.UIBackgroundModes).toEqual(["audio", "bluetooth-central"]);
     expect(read("plugins/radio/ios/Sources/RadioPlugin.swift")).toContain(
       "options[CBCentralManagerOptionRestoreIdentifierKey] = RadioPolicy.restoreIdentifier",
     );
+  });
+
+  it("keeps a call's sound in the background, held by CallKit, and names calls among what the microphone is for (#1000)", () => {
+    expect(info.UIBackgroundModes).toContain("audio");
+    expect(info.NSMicrophoneUsageDescription).toContain("encrypted calls");
+    const plugin = read("plugins/call/ios/Sources/CallPlugin.swift");
+    expect(plugin).toContain("CXProvider(configuration: configuration)");
+    expect(plugin).toContain("configuration.includesCallsInRecents = false");
   });
 
   it("names the profile photo among what the camera is for (#1012)", () => {

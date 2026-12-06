@@ -6,11 +6,13 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useActiveAccount, useActiveScopeId, useApp } from "../../app/context";
 import type { PresentedChatRow } from "../../backend/backend";
+import { useBackendEvent } from "../../backend/hooks";
 import { type MessageKey, type Translate, useT, userFacingError } from "../../i18n";
 import { Icon, type IconName, toasts, useLatest } from "../../ui";
 import { ChatAvatar } from "../chats/ChatRow";
 import { titleOf } from "../chats/preview";
 import { useChatRow } from "../chats/useChats";
+import { usePhoneSystem } from "../lock/phoneSystem";
 import { PersonAvatar } from "../people/PersonAvatar";
 import "./calls.css";
 import { onCallRequest } from "./entry";
@@ -24,7 +26,7 @@ import {
   isTerminal,
 } from "./machine";
 import { callCameraMessage } from "./camera";
-import { toneOf, useCallSounds } from "./sounds";
+import { appTone, type CallTone, useCallSounds } from "./sounds";
 import { type UseCall, useCall } from "./useCall";
 import { type CallVideo, useCallVideo } from "./useCallVideo";
 
@@ -33,7 +35,8 @@ export const ENDED_SHOWN_MS = 2_000;
 
 /**
  * The on and off buttons of board 1.7.3. Mute turns the microphone off in the media engine, and the camera sends its
- * pictures to it (#998); Speaker (phone audio routing, #1000) is only shown for now.
+ * pictures to it (#998); Speaker moves a phone's sound to the loudspeaker and back (the call plugin, #1000). On a phone
+ * the system's call screen and headsets change Speaker and Mute too: `callAudioChanged` says so.
  */
 export interface CallToggles {
   speaker: boolean;
@@ -91,7 +94,19 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const shown = state.callId === callId ? state : startOf();
   if (shown !== state) setState(shown);
   const terminal = machine.phase !== "idle" && isTerminal(machine.phase);
-  useCallSounds(machine.phase);
+  // On a phone the system rings an incoming call (its call screen, #1000); the app plays the ringback only.
+  const systemRings = usePhoneSystem() !== null;
+  const tone = appTone(machine.phase, systemRings);
+  useCallSounds(tone === null ? "idle" : machine.phase);
+
+  // The system's call screen, or a headset, moved the sound or turned the microphone off or on.
+  useBackendEvent("callAudioChanged", ({ audio }) =>
+    setState((now) =>
+      now.callId !== audio.callId
+        ? now
+        : { ...now, toggles: { ...now.toggles, speaker: audio.route === "speaker", mute: audio.muted } },
+    ),
+  );
   // A camera that cannot start, or is taken away, turns its switch off.
   const video = useCallVideo(scopeId, machine, shown.toggles.camera, () =>
     setState((now) => (now.callId === callId ? { ...now, toggles: { ...now.toggles, camera: false } } : now)),
@@ -118,10 +133,12 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
     setState({ ...shown, toggles: { ...shown.toggles, [name]: on } });
     // The microphone is the back end's engine's, the camera `useCallVideo`'s; Speaker is the phone call plugin's (#1000).
     if (name === "mute") void call.setMuted(on);
+    if (name === "speaker") void call.setSpeaker(on);
   };
   const props: ScreenProps = {
     machine,
     scopeId,
+    tone,
     error: call.error,
     video,
     toggles: shown.toggles,
@@ -141,6 +158,8 @@ type Shown = Exclude<CallMachine, { phase: "idle" }>;
 interface ScreenProps {
   machine: Shown;
   scopeId: string;
+  /** The tone the app plays now. */
+  tone: CallTone | null;
   error: unknown;
   video: CallVideo;
   toggles: CallToggles;
@@ -220,7 +239,7 @@ function ErrorLine({ error }: { error: unknown }) {
 }
 
 /** Board 1.7.2: Decline 68, Message 56, Accept 68. */
-export function IncomingCall({ machine, scopeId, error, onAccept, onDecline }: ScreenProps) {
+export function IncomingCall({ machine, scopeId, tone, error, onAccept, onDecline }: ScreenProps) {
   const t = useT();
   const { presentChat } = useApp();
   const chat = usePeer(scopeId, machine);
@@ -246,7 +265,7 @@ export function IncomingCall({ machine, scopeId, error, onAccept, onDecline }: S
       tabIndex={-1}
       data-testid="call-incoming"
       data-call-id={machine.call.callId}
-      data-tone={toneOf(machine.phase) ?? undefined}
+      data-tone={tone ?? undefined}
     >
       <main className="call-main call-main-incoming">
         <p className="call-kind" data-testid="call-kind">
@@ -272,7 +291,7 @@ export function IncomingCall({ machine, scopeId, error, onAccept, onDecline }: S
  * look of boards 1.7.4 and 2.1.5: the other person large and this device's camera small on a phone, side by side on a
  * computer.
  */
-export function VoiceCall({ machine, scopeId, error, video, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+export function VoiceCall({ machine, scopeId, tone, error, video, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
   const t = useT();
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
@@ -322,7 +341,7 @@ export function VoiceCall({ machine, scopeId, error, video, toggles, onEnd, onTo
       data-call-id={machine.call.callId}
       data-phase={machine.phase}
       data-video={showsVideo}
-      data-tone={toneOf(machine.phase) ?? undefined}
+      data-tone={tone ?? undefined}
     >
       {showsVideo ? (
         <>

@@ -30,6 +30,15 @@ export function toneOf(phase: CallPhase): CallTone | null {
   return null;
 }
 
+/**
+ * The tone the app itself plays in `phase`. On a phone the system rings a call that rings here (the call plugin, #1000:
+ * CallKit's ringing, or Android's call notification), so the app plays only the ringback there.
+ */
+export function appTone(phase: CallPhase, systemRings: boolean): CallTone | null {
+  const tone = toneOf(phase);
+  return tone === "ringtone" && systemRings ? null : tone;
+}
+
 /** What `playTone` needs of the Web Audio API's `AudioContext`. */
 export type ToneContext = Pick<AudioContext, "currentTime" | "destination" | "createOscillator" | "createGain" | "resume" | "close">;
 

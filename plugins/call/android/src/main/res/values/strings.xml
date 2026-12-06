@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The words the system shows for a call, beside the app's own call screens (src/i18n: calls.*). -->
+<resources>
+    <string name="call_account_label">peoples.chat</string>
+    <string name="call_channel_incoming">Incoming calls</string>
+    <string name="call_channel_incoming_description">Rings for an encrypted call</string>
+    <string name="call_channel_ongoing">Ongoing calls</string>
+    <string name="call_channel_ongoing_description">Shows a call that is going on</string>
+    <string name="call_incoming_voice">Incoming voice call</string>
+    <string name="call_incoming_video">Incoming video call</string>
+    <string name="call_ongoing">Ongoing call</string>
+    <string name="call_encrypted">End-to-end encrypted</string>
+</resources>

@@ -75,6 +75,12 @@ export const commands = {
 	 */
 	setCallMuted: (scopeId: U64Text, callId: string, muted: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_call_muted", { scopeId, callId, muted }, options)),
 	/**
+	 *  Puts the sound of a live call on the loudspeaker, or back to the earpiece (or the headset, when one is connected):
+	 *  `Call` with `notFound` for a call that is over. A phone's call screen answers with `callAudioChanged`; a computer's
+	 *  sound goes where its settings say, so nothing changes there.
+	 */
+	setCallSpeaker: (scopeId: U64Text, callId: string, speaker: boolean, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("set_call_speaker", { scopeId, callId, speaker }, options)),
+	/**
 	 *  Turns the camera of a live call on (the pictures `sendCallPicture` sends go to the other side) or off (nothing goes);
 	 *  every call starts with it off. No new offer and answer are needed. `Call` with `notFound` for a call that is over.
 	 */
@@ -1162,6 +1168,7 @@ export const events = {
 	appFocusChanged: makeEvent<AppFocusChanged, AppFocusChanged>("app-focus-changed"),
 	attachmentPermissionChanged: makeEvent<AttachmentPermissionChanged, AttachmentPermissionChanged>("attachment-permission-changed"),
 	backgroundConnectionChanged: makeEvent<BackgroundConnectionChanged, BackgroundConnectionChanged>("background-connection-changed"),
+	callAudioChanged: makeEvent<CallAudioChanged, CallAudioChanged>("call-audio-changed"),
 	codeLinkChanged: makeEvent<CodeLinkChanged, CodeLinkChanged>("code-link-changed"),
 	desktopNotificationDue: makeEvent<DesktopNotificationDue_Serialize, DesktopNotificationDue_Deserialize>("desktop-notification-due"),
 	desktopNotificationOpened: makeEvent<DesktopNotificationOpened, DesktopNotificationOpened>("desktop-notification-opened"),
@@ -1794,6 +1801,13 @@ export type AttachmentTransferStatus_Serialize = {
 	retryAt: number | null,
 };
 
+/**  Where the call's sound goes. */
+export type AudioRoute = 
+/**  The phone at the ear, or a computer's own speaker. */
+"earpiece" | "speaker" | "bluetooth" | 
+/**  A headset on a cable. */
+"wired";
+
 export type AutomaticAttachmentRequest = AutomaticAttachmentRequest_Serialize | AutomaticAttachmentRequest_Deserialize;
 
 export type AutomaticAttachmentRequest_Deserialize = {
@@ -1948,6 +1962,21 @@ export type CachedIdentity_Serialize = {
 
 /**  One call, as the front end sees it. */
 export type Call = Call_Serialize | Call_Deserialize;
+
+/**  A call's sound as the system has it, for the page's Speaker and Mute (the `callAudioChanged` event). */
+export type CallAudio = {
+	callId: string,
+	route: AudioRoute,
+	muted: boolean,
+};
+
+/**
+ *  Where a call's sound goes, or its microphone, changed on the phone's own call screen or by a headset
+ *  (plugins/call/README.md). Phones only.
+ */
+export type CallAudioChanged = {
+	audio: CallAudio,
+};
 
 export type CallDirection = "outgoing" | "incoming";
 

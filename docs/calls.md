@@ -379,7 +379,8 @@ dark, at every width:
 - Over: a call this user declined or hung up closes at once; one the other side ended, that was missed, refused or
   failed says so ("Call ended", "Missed call", "Call declined", "Call failed") for two seconds, then closes.
 - Speaker, Turn camera on and Mute go on and off on screen. Mute turns the microphone off in the engine (#996); Speaker
-  waits for the phone call plugin's audio routing (#1000). The camera sends video since #998 (see [Video](#video-998)).
+  moves a phone's sound to the loudspeaker and back (the phone call plugin, #1000, below). The camera sends video since
+  #998 (see [Video](#video-998)).
 
 `tests/browser/calls/` is the app with the design's chats, where Astrid Holm calls; `calls.spec.ts` plays each case.
 
@@ -461,8 +462,23 @@ Each `Call` in the list has `media`: `waiting` (not taken, or offer, answer and 
 Noise nor the design has call sounds.
 - **Ringtone**, while a call rings here: 440 Hz and 480 Hz together, 1.5 s on and 2.5 s off.
 - **Ringback**, while a call rings at the other end: the European tone, 425 Hz, 1 s on and 4 s off.
-- They stop as soon as the call is taken, declined, missed or hung up. They play only while the app runs; the system's
-  ringing of a phone is #1000.
+- They stop as soon as the call is taken, declined, missed or hung up. They play only while the app runs. On a phone the
+  system rings a call that rings here (#1000, below), so the app plays the ringback only (`appTone`).
+
+## The phone's own call screen (#1000)
+
+[plugins/call/README.md](../plugins/call/README.md) has it all. In short:
+- **iOS:** CallKit. Each call is reported to a `CXProvider` (incoming, outgoing, answered, connecting, connected,
+  ended, muted), and the audio session goes to libwebrtc's `RTCAudioSession` once CallKit has activated it. Speaker
+  overrides the output to the loudspeaker. The `audio` background mode keeps the sound going in the background.
+- **Android:** a self-managed ConnectionService. The incoming call notification has a full-screen intent and `CallStyle`,
+  and rings. A foreground service of type `phoneCall` keeps the call going. A proximity lock darkens the screen at the ear.
+  Speaker goes over Telecom's routes, and back to a Bluetooth headset first.
+- **The back end** follows every account's call list from the moment its calls start (`calls/system.rs`,
+  `plugins/call.rs`), so the system hears of a call while the page is away too. The system's Answer, Decline, End and
+  Mute act on the calls. Where the sound went, and the system's Mute, reach the page as `callAudioChanged`.
+  `setCallSpeaker(scopeId, callId, speaker)` is the page's Speaker; it changes nothing on a computer.
+- Ringing a phone whose app is closed (VoIP push, PushKit) is P10.
 
 ### The feature `calls-media`
 
