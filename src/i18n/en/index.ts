@@ -13,7 +13,6 @@ import { devices } from "./devices";
 import { emoji } from "./emoji";
 import { forward } from "./forward";
 import { errors } from "./errors";
-import { folders } from "./folders";
 import { groupDetails } from "./groupDetails";
 import { groupLifecycle } from "./groupLifecycle";
 import { help } from "./help";
@@ -60,7 +59,6 @@ export const en = {
   emoji,
   forward,
   errors,
-  folders,
   groupDetails,
   groupLifecycle,
   help,

@@ -16,70 +16,41 @@
 .chat-filters {
   flex-shrink: 0;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 0 8px 2px 16px;
+  padding: 0 16px 2px;
 }
 
-/* The Archived row heads the rows (s-m-chats-requests): a chat row with the archive in the avatar's place. */
-/* Not a .chat-row: that is a chat's. */
-.chat-archived-row {
-  position: relative;
-  margin: 4px 8px 0;
-  border-radius: var(--radius-row);
-}
-
-.chat-archived-row .chat-open {
-  color: var(--color-text);
-}
-
-.chat-archived-row .chat-open > .ui-icon:last-child {
-  flex-shrink: 0;
-  color: var(--color-text-muted);
-}
-
-.chat-archived-icon {
-  flex-shrink: 0;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-}
-
-/* The Archived page lies over the whole list column, its header too (s-m-archived). */
-.list:has(.chat-archived-page) {
-  position: relative;
-}
-
-.chat-archived-page {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg);
-}
-
-.chat-archived-header {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: calc(10px + var(--safe-top)) 8px 8px 4px;
-}
-
-.chat-archived-header h2 {
+/* The design's chips (m-chats, d-chats), which wrap as the design's do when the column is narrow. */
+.chat-filter-chips {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  font-size: var(--text-title);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.chat-filter-chips button {
+  border-radius: var(--radius-pill);
+}
+
+/* The design draws three chips; four fit the desktop's narrower column on one line with a little less room each. */
+.chat-filters {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .chat-filter-chips {
+    gap: 4px;
+  }
+
+  .chat-filter-chips span {
+    padding: 0 10px;
+  }
+}
+
+.chat-filter-chips button:focus-visible {
+  outline: none;
+}
+
+.chat-filter-chips button:focus-visible span {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .chat-scroller {
@@ -250,8 +221,7 @@
 }
 
 @media (hover: hover) {
-  .chat-row:hover .chat-open,
-  .chat-archived-row:hover .chat-open {
+  .chat-row:hover .chat-open {
     background: var(--color-surface-muted);
   }
 }

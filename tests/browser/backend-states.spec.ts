@@ -28,7 +28,7 @@ test("loading, failed and ready", async ({ page }, testInfo) => {
   // profiles, the pages and then the button (the revised m-settings, #1001). The fake can pair a radio (#1031).
   await page.getByTestId(desktop ? "rail-profile" : "back").focus();
   await expect(page.getByTestId("settings-radio")).toBeVisible();
-  const pages = ["devices", "radio", "appearance", "folders", "privacy", "desktop", "help", "more"];
+  const pages = ["devices", "radio", "appearance", "privacy", "desktop", "help", "more"];
   for (const id of ["settings-profile", "open-share", "switch-profile", ...pages.map((page) => `settings-${page}`), "version-retry"]) {
     await page.keyboard.press("Tab");
     await expect(page.getByTestId(id)).toBeFocused();
