@@ -61,7 +61,7 @@ pub enum CallState {
 }
 
 impl CallState {
-    fn live(&self) -> bool {
+    pub(crate) fn live(&self) -> bool {
         !matches!(self, CallState::Ended { .. })
     }
 }

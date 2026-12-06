@@ -1,0 +1,17 @@
+[package]
+name = "tauri-plugin-call"
+version = "0.1.0"
+description = "The phone's own call screen and call audio for peoples.chat: CallKit on iOS, a self-managed ConnectionService on Android"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+links = "tauri-plugin-call"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+tauri = { version = "2", features = [] }
+thiserror = "2"

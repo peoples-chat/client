@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- The system's side of a call: a self-managed ConnectionService, the call's foreground service and its notifications.
+     See plugins/call/README.md. The app's manifest asks for these permissions too, with the features that use them. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A self-managed phone account: Telecom knows the app's calls, without the user's dialer showing them. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The incoming call over the lock screen. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- The proximity lock: the screen goes dark at the ear. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <service
+            android:name="chat.peoples.call.CallConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
+        <!-- While a call is taken or placed: the call goes on when the app is left. -->
+        <service
+            android:name="chat.peoples.call.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+
+        <!-- Decline and End call on the notifications. Answer opens the app instead. -->
+        <receiver
+            android:name="chat.peoples.call.CallActionReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

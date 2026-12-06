@@ -68,6 +68,8 @@ pub fn run() {
         .plugin(tauri_plugin_phone::init())
         .plugin(tauri_plugin_background::init())
         .plugin(tauri_plugin_share::init())
+        // The phone's own call screen and call audio (plugins/call/README.md).
+        .plugin(tauri_plugin_call::init())
         // "Open link". No script of its own: a link opens only through the app's question first.
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -113,6 +115,8 @@ pub fn run() {
             connectivity::launch(app.handle());
             plugins::lifecycle::launch(app.handle());
             plugins::phone::launch(app.handle());
+            // Before any account's calls start: the system's call screen follows each from its start.
+            plugins::call::launch(app.handle());
             plugins::notify::launch(app.handle());
             // A text that comes over the radio is notified as a message (#1047), on every platform.
             radio::notice::launch_texts(app.handle());

@@ -2,7 +2,7 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallPhase } from "./machine";
-import { playTone, type ToneContext, toneOf, tonePatterns, useCallSounds } from "./sounds";
+import { appTone, playTone, type ToneContext, toneOf, tonePatterns, useCallSounds } from "./sounds";
 
 /** An AudioContext that notes what was played. */
 function fakeContext() {
@@ -70,6 +70,15 @@ describe("the tone of each phase", () => {
 
   it("is the European ringback: 425 Hz, one second on, four off", () => {
     expect(tonePatterns.ringback).toMatchObject({ frequencies: [425], onMs: 1_000, offMs: 4_000 });
+  });
+
+  it("leaves the ringing of a call that rings here to a phone's system, and keeps the ringback (#1000)", () => {
+    expect(appTone("ringingIn", true)).toBeNull();
+    expect(appTone("ringingOut", true)).toBe("ringback");
+    expect(appTone("connected", true)).toBeNull();
+    // A computer has no system call screen: the app rings itself.
+    expect(appTone("ringingIn", false)).toBe("ringtone");
+    expect(appTone("ringingOut", false)).toBe("ringback");
   });
 });
 

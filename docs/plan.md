@@ -380,7 +380,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #996; not now
 - [x] **#999** Call log
   <br>frontend, M; needs #993 #997; not now
-- [ ] **#1000** Phone call plugin: system call UI and audio routing
+- [x] **#1000** Phone call plugin: system call UI and audio routing
   <br>mobile, M; needs #996; not now
 - [ ] **#1013** Group calls up to four people as a mesh
   <br>rust-core, M; needs #996 #998; not now

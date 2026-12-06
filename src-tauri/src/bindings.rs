@@ -38,6 +38,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             devices::events::DevicesChanged,
             devices::events::DeviceUnlinked,
             events::AppFocusChanged,
+            events::CallAudioChanged,
             events::LinkOpened,
             events::ScenePhaseChanged,
             events::ShareReceived,

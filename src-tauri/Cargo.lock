@@ -5273,6 +5273,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-autostart",
  "tauri-plugin-background",
+ "tauri-plugin-call",
  "tauri-plugin-deep-link",
  "tauri-plugin-dialog",
  "tauri-plugin-notify",
@@ -7193,6 +7194,17 @@ name = "tauri-plugin-background"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tauri-plugin-call"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "specta",
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.21",

@@ -3,7 +3,7 @@
 // handle_reject_call_action, handle_end_call_action) and the call state Pika's apps follow. White Noise has no calls.
 //! Calls of the active account. Every command names the scope it is for. See docs/calls.md.
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::{
     calls::{
@@ -111,6 +111,29 @@ pub async fn set_call_muted(
 ) -> Result<(), OpenError> {
     let calls = service(scope_id, &runtime, &session)?;
     calls.set_muted(&call_id, muted)
+}
+
+/// Puts the sound of a live call on the loudspeaker, or back to the earpiece (or the headset, when one is connected):
+/// `Call` with `notFound` for a call that is over. A phone's call screen answers with `callAudioChanged`; a computer's
+/// sound goes where its settings say, so nothing changes there.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_call_speaker(
+    scope_id: U64Text,
+    call_id: String,
+    speaker: bool,
+    app: AppHandle,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    if !calls.is_live(&call_id) {
+        return Err(OpenError::Command(crate::error::CommandError::Call {
+            problem: calls::CallProblem::NotFound,
+        }));
+    }
+    crate::plugins::call::set_speaker(&app, &call_id, speaker);
+    Ok(())
 }
 
 /// Turns the camera of a live call on (the pictures `sendCallPicture` sends go to the other side) or off (nothing goes);
@@ -280,6 +303,7 @@ area_commands!($ calls [
     end_call,
     send_call_signal,
     set_call_muted,
+    set_call_speaker,
     set_call_camera,
     send_call_picture,
     open_call_pictures,

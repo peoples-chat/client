@@ -7,14 +7,17 @@ import { App } from "../../../src/app/App";
 import { appScreens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
-import { createFakeBackend, fakePeople } from "../../../src/backend/fake";
+import { createFakeBackend, fakePeople, fakePhone } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import { designCallLog } from "../../../src/features/calls/log/fixtures";
 import { designChats } from "../../../src/features/chats/fixtures";
 import "../../../src/styles/base.css";
 import "../../../src/styles/tokens.css";
 
-const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({}, { seedChats: () => designChats() }));
+// `?phone` (or `?phone=android`): a phone, whose call plugin rings and moves the sound (#1000).
+const params = new URLSearchParams(window.location.search);
+const phone = params.has("phone") ? fakePhone(params.get("phone") === "android" ? { system: "android", biometry: "none" } : {}) : null;
+const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({}, { seedChats: () => designChats(), phone }));
 Object.assign(window, { fake: backend });
 // `?calllog`: the calls of boards 1.7.1 and 2.1.6 are in the log (#999).
 if (new URLSearchParams(window.location.search).has("calllog")) backend.calling.log(designCallLog());
