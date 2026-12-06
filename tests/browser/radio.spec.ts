@@ -83,6 +83,18 @@ test("pairing over USB, then the radio card, Pair another radio and Heard recent
   await expect(page.getByTestId("radio-name")).toHaveText("No radio paired");
 });
 
+test("Heard recently tells the hops of the route: 2 hops, direct (#1070)", async ({ page }, testInfo) => {
+  await openRadio(page, testInfo);
+  await pair(page, "T1000-E");
+  const rows = page.getByTestId("radio-heard-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("5 minutes ago, 2 hops");
+  await expect(rows.nth(1)).toContainText("12 minutes ago, direct");
+  await page.getByTestId("radio-heard").scrollIntoViewIfNeeded();
+  await fits(page);
+  await page.screenshot({ path: `evidence/1070/radio-heard-hops-${testInfo.project.name}.png`, animations: "disabled" });
+});
+
 test("a radio on another preset: the warning", async ({ page }, testInfo) => {
   await openRadio(page, testInfo, "&radio=far");
   await pair(page, "/dev/cu.usbmodem1101");

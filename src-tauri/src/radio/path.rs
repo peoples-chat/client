@@ -805,6 +805,15 @@ impl RadioPath {
             }
             RadioEvent::Delivered { ack } => self.confirmed(&ack),
             RadioEvent::ContactHeard { public_key } => self.hear(&public_key),
+            // The hops in the Radio settings' "Heard recently".
+            RadioEvent::RouteChanged { public_key } => {
+                let contacts = self
+                    .store()
+                    .contact_with_radio(&public_key.to_ascii_lowercase());
+                if contacts.is_some() {
+                    self.tell(RadioUpdate::Radio);
+                }
+            }
             RadioEvent::Disconnected => {
                 let radio = self.link().as_mut().map(|link| {
                     link.connected = false;

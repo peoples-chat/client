@@ -1008,7 +1008,7 @@ export const commands = {
 	 *  What the Radio settings show of the contacts: how many people with a direct chat have a radio on each mesh, how many
 	 *  on the expected preset, and whose radio the paired radio heard in the last day.
 	 */
-	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
+	radioContacts: (scopeId: U64Text, options?: InvokeOptions) => typedError<RadioContactsView_Serialize, OpenError>(__TAURI_INVOKE("radio_contacts", { scopeId }, options)),
 	/**
 	 *  How the chat can be reached now: `internet` while a relay is, else `radio` for a direct chat whose contact's radio is on
 	 *  the same mesh and preset as this device's, else `unreachable`, with why radio can't. From now on a change is a `reach`
@@ -4668,9 +4668,26 @@ export type GroupsWithPerson_Serialize = {
 	directChatGroupIdHex: string | null,
 };
 
-export type HeardView = {
+export type HeardView = HeardView_Serialize | HeardView_Deserialize;
+
+export type HeardView_Deserialize = {
 	accountIdHex: string,
 	atMs: EpochMs,
+	/**
+	 *  The hops of the route the paired radio knows to their radio: 0 in direct range ("direct"), more through
+	 *  repeaters ("2 hops"). Null without a route, or while the paired radio isn't connected.
+	 */
+	hops?: number | null,
+};
+
+export type HeardView_Serialize = {
+	accountIdHex: string,
+	atMs: EpochMs,
+	/**
+	 *  The hops of the route the paired radio knows to their radio: 0 in direct range ("direct"), more through
+	 *  repeaters ("2 hops"). Null without a route, or while the paired radio isn't connected.
+	 */
+	hops: number | null,
 };
 
 /**  Where an imported message came from. A backup has no device. */
@@ -6461,7 +6478,10 @@ export type RadioContactInRange_Serialize = {
 };
 
 /**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
-export type RadioContactsView = {
+export type RadioContactsView = RadioContactsView_Serialize | RadioContactsView_Deserialize;
+
+/**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
+export type RadioContactsView_Deserialize = {
 	/**  The people the account has a direct chat with: what the counts are of. */
 	directContacts: number,
 	/**  How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one. */
@@ -6471,7 +6491,21 @@ export type RadioContactsView = {
 	/**  How many have a MeshCore radio on [`EXPECTED_PRESET`]. */
 	onExpectedPreset: number,
 	/**  The contacts whose radio the paired radio heard in the last day, newest first. */
-	heard: HeardView[],
+	heard: HeardView_Deserialize[],
+};
+
+/**  What the Radio settings show of the contacts: how many have a radio on each mesh, and whose the radio heard lately. */
+export type RadioContactsView_Serialize = {
+	/**  The people the account has a direct chat with: what the counts are of. */
+	directContacts: number,
+	/**  How many of them have a radio on each mesh, MeshCore first; MeshCore always, the others when any has one. */
+	byMesh: MeshContactsView[],
+	/**  How many have a radio on more than one mesh. */
+	onSeveralMeshes: number,
+	/**  How many have a MeshCore radio on [`EXPECTED_PRESET`]. */
+	onExpectedPreset: number,
+	/**  The contacts whose radio the paired radio heard in the last day, newest first. */
+	heard: HeardView_Serialize[],
 };
 
 /**  Why a chat can't be reached by radio. */

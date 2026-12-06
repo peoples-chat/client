@@ -75,11 +75,26 @@ struct Shared {
     uncollected: AtomicBool,
     /// The contacts the radio holds, by the prefix messages name them with.
     contacts: Mutex<HashMap<String, String>>,
+    /// The hops of the route to each contact the radio holds, by public key: [`RadioContact::hops`].
+    routes: Mutex<HashMap<String, Option<u8>>>,
 }
 
 impl Shared {
     fn contacts(&self) -> MutexGuard<'_, HashMap<String, String>> {
         self.contacts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn routes(&self) -> MutexGuard<'_, HashMap<String, Option<u8>>> {
+        self.routes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps `contact`, which the radio holds, by its prefix and with its route.
+    fn hold(&self, contact: &Contact) {
+        // The same order as `refresh_contacts`: contacts, then routes.
+        let mut contacts = self.contacts();
+        let public_key = contact.public_key_hex();
+        self.routes().insert(public_key.clone(), hops(contact));
+        contacts.insert(contact.prefix_hex(), public_key);
     }
 
     fn disconnected(&self) {
@@ -151,6 +166,7 @@ impl MeshCoreRadio {
             connected: AtomicBool::new(true),
             uncollected: AtomicBool::new(true),
             contacts: Mutex::new(HashMap::new()),
+            routes: Mutex::new(HashMap::new()),
         });
         let pump = tokio::spawn(pump(dispatcher.receiver(), commands.clone(), state.clone()));
         let radio = Self {
@@ -278,6 +294,14 @@ impl Radio for MeshCoreRadio {
         Ok(contacts.iter().map(contact_view).collect())
     }
 
+    fn hops(&self, public_key: &str) -> Option<u8> {
+        self.state
+            .routes()
+            .get(&public_key.to_ascii_lowercase())
+            .copied()
+            .flatten()
+    }
+
     async fn set_contact(&self, public_key: &str, name: &str) -> Result<(), RadioError> {
         self.ensure_connected()?;
         let key = full_key(public_key)?;
@@ -313,10 +337,7 @@ impl Radio for MeshCoreRadio {
             .add_contact(&contact)
             .await
             .map_err(command_error)?;
-        let public_key = contact.public_key_hex();
-        self.state
-            .contacts()
-            .insert(key_prefix(&public_key), public_key);
+        self.state.hold(&contact);
         Ok(())
     }
 
@@ -338,7 +359,9 @@ impl Radio for MeshCoreRadio {
             .remove_contact(Destination::Bytes(key.to_vec()))
             .await
             .map_err(command_error)?;
-        self.state.contacts().remove(&key_prefix(&hex::encode(key)));
+        let public_key = hex::encode(key);
+        self.state.contacts().remove(&key_prefix(&public_key));
+        self.state.routes().remove(&public_key);
         Ok(())
     }
 
@@ -450,11 +473,19 @@ async fn pump(
                 }
             }
             (EventType::NewContact, EventPayload::Contact(contact)) => {
+                state.hold(&contact);
                 let public_key = contact.public_key_hex();
-                state
-                    .contacts()
-                    .insert(key_prefix(&public_key), public_key.clone());
                 let _ = state.events.send(RadioEvent::ContactHeard { public_key });
+            }
+            // The firmware sends the contact's whole key here, without the route: meshcore-rs reads the key's first six
+            // bytes as the prefix, and the rest as a route. The contacts are read again for the route.
+            (EventType::PathUpdate, EventPayload::PathUpdate(update)) => {
+                let prefix = hex::encode(update.prefix);
+                if refresh_contacts(&commands, &state).await.is_ok()
+                    && let Some(public_key) = state.contacts().get(&prefix).cloned()
+                {
+                    let _ = state.events.send(RadioEvent::RouteChanged { public_key });
+                }
             }
             // The firmware sends the whole key here, but meshcore-rs keeps only its prefix. A
             // contact the radio has just added isn't known yet: read the contacts again.
@@ -523,10 +554,12 @@ async fn refresh_contacts(
         .get_contacts(0)
         .await
         .map_err(command_error)?;
-    let mut known = state.contacts();
+    let (mut known, mut routes) = (state.contacts(), state.routes());
     known.clear();
+    routes.clear();
     for contact in &contacts {
         known.insert(contact.prefix_hex(), contact.public_key_hex());
+        routes.insert(contact.public_key_hex(), hops(contact));
     }
     Ok(contacts)
 }
@@ -568,6 +601,12 @@ fn route_is_whole(contact: &Contact) -> bool {
     contact.out_path.len() >= bytes
 }
 
+/// How many hops the contact's route has: the route's length byte holds them in its low six bits, and the size of each
+/// hop's hash in its top two. None for a contact without a route.
+fn hops(contact: &Contact) -> Option<u8> {
+    (contact.path_len != PATH_UNKNOWN).then_some(contact.path_len as u8 & 0x3f)
+}
+
 fn contact_view(contact: &Contact) -> RadioContact {
     RadioContact {
         public_key: contact.public_key_hex(),
@@ -580,8 +619,7 @@ fn contact_view(contact: &Contact) -> RadioContact {
             other => ContactKind::Other(other),
         },
         last_heard: (contact.last_advert > 0).then(|| u64::from(contact.last_advert)),
-        // MeshCore marks a contact without a known route with a path length of -1.
-        has_path: contact.path_len >= 0,
+        hops: hops(contact),
     }
 }
 

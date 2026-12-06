@@ -714,6 +714,8 @@ export const untranslated: Missing = {
   "radio.mesh-count": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.heard": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.heard-none": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "radio.heard-direct": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "radio.heard-hops": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.reachable": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.pair-intro": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "radio.replaces": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

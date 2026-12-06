@@ -85,6 +85,8 @@ export interface FakeRadioControl {
   unplug(path: string): void;
   /** The paired radio heard the contact's radio `agoMs` ago. */
   hear(accountIdHex: string, agoMs: number): void;
+  /** The paired radio knows a route of `hops` to the contact's radio (0 in direct range), or none (`null`, #1070). */
+  setRoute(accountIdHex: string, hops: number | null): void;
   /** The radio at `path` (the fake's own by default) is paired, as `pairRadio` does. */
   pairNow(path?: string): void;
   /**
@@ -138,6 +140,11 @@ export function createFakeRadio(
   const heard = new Map<string, number>([
     [onMeshCore[1] ?? "", Date.now() - 5 * 60_000],
     [onMeshCore[2] ?? "", Date.now() - 12 * 60_000],
+  ]);
+  /** The hops of the routes the paired radio knows, by contact, as the design shows them (m-radio). */
+  const routes = new Map<string, number>([
+    [onMeshCore[1] ?? "", 2],
+    [onMeshCore[2] ?? "", 0],
   ]);
   /** The subscriptions, by the account whose they are. */
   const open = new Map<string, string>();
@@ -245,7 +252,12 @@ export function createFakeRadio(
       // The fake doesn't look up the direct chat.
       emit("radioContactInRange", { accountIdHex: account, contactIdHex: contact, groupIdHex: null });
     },
-    pairNow(path = links.includes("usb") ? FAKE_RADIO_PORT : FAKE_BLUETOOTH_PORT) {
+    setRoute(accountIdHex, hops) {
+      if (hops === null) routes.delete(accountIdHex.toLowerCase());
+      else routes.set(accountIdHex.toLowerCase(), hops);
+      changed();
+    },
+    pairNow(path =links.includes("usb") ? FAKE_RADIO_PORT : FAKE_BLUETOOTH_PORT) {
       const radio = ports.get(path)?.radio;
       if (!radio) throw new Error(`no radio at ${path}`);
       paired = { port: path, radio, connected: true };
@@ -362,7 +374,12 @@ export function createFakeRadio(
           ? [...heard.entries()]
               .filter(([contact, at]) => contact !== accountIdHex && at + HEARD_RECENTLY_MS > now)
               .sort(([, a], [, b]) => b - a)
-              .map(([accountIdHex, atMs]) => ({ accountIdHex, atMs }))
+              // As `RadioPath::heard_recently`: no hops while the paired radio is away.
+              .map(([accountIdHex, atMs]) => ({
+                accountIdHex,
+                atMs,
+                hops: paired?.connected ? (routes.get(accountIdHex) ?? null) : null,
+              }))
           : [],
       };
     },

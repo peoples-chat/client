@@ -2103,6 +2103,8 @@ export const da: Translation = {
   "radio.mesh-count": "{count} af {total} kontakter",
   "radio.heard": "Hørt for nylig",
   "radio.heard-none": "Ingen af dine kontakters radioer er hørt det seneste døgn.",
+  "radio.heard-direct": "{when}, direkte",
+  "radio.heard-hops": {"one":"{when}, {count} hop","other":"{when}, {count} hop"},
   "radio.reachable": "Kan nås via radio",
   "radio.pair-intro": "Sæt din MeshCore-radio i computeren med et USB-kabel, og vælg så dens port. Den skal have MeshCores companion-firmware til USB.",
   "radio.replaces": "Den radio, du vælger, erstatter {name}.",

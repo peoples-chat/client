@@ -475,6 +475,14 @@ or confirms a message. Only a radio that a contact's record names is kept, with 
 with a direct chat (`directContacts`), how many have a radio on each mesh (MeshCore always first), on more than one, and
 on MeshCore with the expected preset.
 
+**Hops (#1070).** Each one heard comes with `hops`: the length of the route the paired radio holds to the radio of theirs
+heard last, from the contact's `out_path_len` in the radio's contact list (its low six bits; the top two hold the size of
+each hop's hash). 0 is "direct", n is "n hops"; null (0xFF on the wire, no route: messages flood) shows only the time, and
+so does a radio that isn't connected. The adapter keeps the routes from every contact list it reads, so nothing more is
+asked of the radio. When the radio learns or loses a route it sends PATH_UPDATED (0x81) with the contact's key alone; the
+adapter reads the contacts again (command 4, already in the table below) and reports `RouteChanged`, which is a `radio`
+change for a contact's radio. Nothing goes on the air.
+
 **The screens** (boards 1.8.1, 1.8.5, 1.8.6, 2.1.7): the Radio row after Linked devices in the settings home, which is the
 simplified settings on a phone and the settings behind the avatar on a computer, only where the device can pair; the
 Radio page with the radio card (name, connection, preset, "Address shared with"), the warning for another preset, "Pair
@@ -483,8 +491,7 @@ with a bar against all direct contacts, and "Heard recently" while a radio is pa
 ports, "Look again", what went wrong, and "What your contacts use". The fake back end has a computer's two USB devices, a
 MeshCore radio (`T1000-E`) and a serial adapter, two contacts on MeshCore, one also on Meshtastic, and two heard.
 
-**Left out:** Bluetooth pairing and the Nearby list (P21; on Android since #1043, below); "Mesh channels" (P23); the hops of a contact heard ("2 hops"
-on m-radio): the radio's contacts tell whether a route is known, not its length; the chevron on the radio card, which
+**Left out:** Bluetooth pairing and the Nearby list (P21; on Android since #1043, below); "Mesh channels" (P23); the chevron on the radio card, which
 leads nowhere yet. The "Share my radio address" switch came with [the switches](#the-switches-in-the-settings-1046).
 
 **Tests** (no hardware): `radio::path::pairing` (the waits, finding the port by serial number, the problems' names);

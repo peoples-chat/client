@@ -1018,6 +1018,66 @@ async fn a_contact_coming_within_range_is_not_told_with_the_switch_off() {
     assert!(radio, "a `radio` update");
 }
 
+/// #1070: "Heard recently" tells the hops of the route the paired radio knows to the contact's radio, kept up to date as
+/// the radio learns routes, and none while the radio is away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contact_heard_recently_comes_with_the_hops_of_the_route() {
+    let Bench {
+        ada,
+        ada_radio,
+        bea_radio,
+        mesh,
+        ..
+    } = bench().await;
+    let hops = || {
+        ada.path
+            .heard_recently(now_ms())
+            .first()
+            .and_then(|heard| heard.hops)
+    };
+    async fn told(updates: &mut broadcast::Receiver<RadioUpdate>) {
+        let told = tokio::time::timeout(DEADLINE, async {
+            while updates.recv().await.unwrap() != RadioUpdate::Radio {}
+        })
+        .await;
+        assert!(told.is_ok(), "a `radio` update");
+    }
+    // The radio reports its events in order: each change below is told once, after the one before it.
+    let mut updates = ada.path.updates();
+    bea_radio.advertise();
+    told(&mut updates).await;
+    assert_eq!(ada.path.heard_recently(now_ms()).len(), 1);
+    // No route yet: messages flood.
+    assert_eq!(hops(), None);
+
+    // The radio learns a route of two hops: the front end is told, and reads it.
+    mesh.set_route(ada_radio.public_key(), bea_radio.public_key(), Some(2));
+    told(&mut updates).await;
+    assert_eq!(hops(), Some(2));
+    mesh.set_route(ada_radio.public_key(), bea_radio.public_key(), Some(0));
+    assert_eq!(hops(), Some(0));
+    told(&mut updates).await;
+
+    // A route to a radio that isn't a contact's tells nobody.
+    let stranger = mesh.radio("Someone else's radio");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while updates.try_recv().is_ok() {}
+    mesh.set_route(ada_radio.public_key(), stranger.public_key(), Some(1));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    while let Ok(update) = updates.try_recv() {
+        assert_ne!(
+            update,
+            RadioUpdate::Radio,
+            "a `radio` update for a stranger's route"
+        );
+    }
+
+    // While the paired radio is away, the hops are unknown; when it was heard stays.
+    ada_radio.disconnect().await.unwrap();
+    until("hops gone", || hops().is_none()).await;
+    assert_eq!(ada.path.heard_recently(now_ms()).len(), 1);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_contacts_radio_heard_is_heard_recently() {
     let Bench {

@@ -32,6 +32,8 @@ export const radio = {
   "mesh-count": "{count} of {total} contacts",
   heard: "Heard recently",
   "heard-none": "No contact’s radio was heard in the last day.",
+  "heard-direct": "{when}, direct",
+  "heard-hops": { one: "{when}, {count} hop", other: "{when}, {count} hops" },
   reachable: "Reachable by radio",
   "pair-intro":
     "Plug your MeshCore radio into this computer with a USB cable, then choose its port. It needs MeshCore’s companion firmware for USB.",

@@ -15,6 +15,15 @@ const encoder = new TextEncoder();
 /** The size of `text` as the radio counts it (the earlier client's radioBytes): the UTF-8 bytes of the text, trimmed. */
 export const radioBytes = (text: string): number => encoder.encode(text.trim()).length;
 
+/**
+ * A Heard recently row's second line (m-radio, #1070): when, then the route the paired radio knows to the contact's radio,
+ * "5 minutes ago, 2 hops" or "12 minutes ago, direct"; just when without a route (`null`), when messages flood.
+ */
+export function heardText(when: string, hops: number | null, t: Translate): string {
+  if (hops === null) return when;
+  return hops === 0 ? t("radio.heard-direct", { when }) : t("radio.heard-hops", { when, count: hops });
+}
+
 /** What a message of media that waits for the internet says (m-chat-radio: "Photo waits for internet"). */
 export function waitingKey(media: TimelineMessageRecord["media"]): MessageKey {
   const [first] = media;
