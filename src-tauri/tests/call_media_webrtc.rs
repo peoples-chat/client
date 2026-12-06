@@ -96,10 +96,12 @@ async fn call_between(
     let (caller_list, callee_list) = (
         watch::channel(CallList {
             calls: vec![call(CallDirection::Outgoing)],
+            ..CallList::default()
         })
         .0,
         watch::channel(CallList {
             calls: vec![call(CallDirection::Incoming)],
+            ..CallList::default()
         })
         .0,
     );

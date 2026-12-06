@@ -130,6 +130,8 @@ export const errors = {
   // Android's microphone dialog, refused (#1050)
   "call-no-microphone": "Calls need the microphone. Allow it in the phone’s settings, then try again.",
   "call-bad-picture": "The camera’s picture couldn’t be sent.",
+  "call-no-screen-access": "peoples.chat isn’t allowed to record the screen.",
+  "call-screen-unavailable": "That screen or window can’t be shared. Try again.",
 
   // Stickers
   "sticker-invalid": "This sticker pack isn’t valid.",

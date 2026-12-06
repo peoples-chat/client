@@ -13,8 +13,11 @@ use cgka_traits::GroupId;
 use marmot_app::AppMessageQuery;
 use peoples_chat_lib::{
     calls::{
-        Call, CallProblem, CallService, CallState, MediaEngine, MediaState, fake_media::FakeMedia,
-        signal::Signal, video::I420,
+        Call, CallProblem, CallService, CallState, MediaEngine, MediaState,
+        fake_media::FakeMedia,
+        screen::{FakeScreen, ScreenSourceKind},
+        signal::Signal,
+        video::I420,
     },
     error::CommandError,
     subscriptions::OpenError,
@@ -362,6 +365,179 @@ async fn a_call_without_a_microphone_or_with_a_lost_connection_fails() {
         network.cut();
         media_is(&alice_calls, &call_id, MediaState::Failed).await;
         media_is(&bob_calls, &call_id, MediaState::Failed).await;
+    })
+    .await;
+}
+
+/// The latest picture Bob sees of Alice, once it has the colour `rgb` (within a little, for the conversions).
+async fn bob_sees(bob: &CallService, rgb: [u8; 3]) {
+    let mut seen = bob.pictures();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            if let Some(shown) = seen.borrow_and_update().clone() {
+                let got = shown.picture.to_rgb();
+                if got[..3].iter().zip(rgb).all(|(g, w)| g.abs_diff(w) <= 8) {
+                    return;
+                }
+            }
+            seen.changed().await.expect("Bob's pictures");
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("Bob sees a picture of {rgb:?}"));
+}
+
+/// A screen of one colour, as the capturer gives it: blue, green, red, alpha.
+fn screen_picture(width: u32, height: u32, [r, g, b]: [u8; 3]) -> I420 {
+    let bgra = [b, g, r, 255].repeat((width * height) as usize);
+    I420::from_bgra(width, height, width * 4, &bgra).expect("a picture of the screen")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it_stops() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let group = group_of_two(&alice, &bob).await;
+        let network = FakeMedia::network();
+        let (alice_calls, bob_calls) = (
+            calls_on(&alice, network.engine()),
+            calls_on(&bob, network.engine()),
+        );
+        let screen = FakeScreen::new();
+        alice_calls.use_screen_capture(Arc::new(screen.clone()));
+
+        let sources = alice_calls.screen_sources().expect("the picker's sources");
+        assert_eq!(
+            sources.iter().map(|s| s.kind).collect::<Vec<_>>(),
+            [ScreenSourceKind::Screen, ScreenSourceKind::Window],
+            "screens first, then windows"
+        );
+        let call = alice_calls
+            .start_call(&hex(&group), false)
+            .await
+            .expect("start a call");
+        // Nothing can be shared while it rings.
+        assert!(refused_with(
+            alice_calls.share_screen(&call.call_id, "1").map(drop),
+            CallProblem::WrongState
+        ));
+        wait_until("the call rings", || {
+            bob_calls
+                .calls()
+                .calls
+                .iter()
+                .any(|c| c.call_id == call.call_id && c.state == CallState::Ringing)
+        })
+        .await;
+        bob_calls.accept_call(&call.call_id).await.expect("take it");
+        media_is(&alice_calls, &call.call_id, MediaState::Connected).await;
+        media_is(&bob_calls, &call.call_id, MediaState::Connected).await;
+
+        // Alice's camera is on and sends green; then she shares her screen, and Bob sees the screen, not the camera.
+        alice_calls
+            .set_camera(&call.call_id, true)
+            .expect("camera on");
+        alice_calls
+            .send_video(&call.call_id, &camera_picture(64, 48))
+            .expect("a picture of the camera");
+        bob_sees(&bob_calls, [40, 160, 90]).await;
+        let share = alice_calls
+            .share_screen(&call.call_id, "1")
+            .expect("share the screen");
+        assert_eq!(share.source.kind, ScreenSourceKind::Screen);
+        assert_eq!(
+            alice_calls.calls().screen,
+            Some(share.clone()),
+            "the list says what is shared"
+        );
+        assert_eq!(screen.capturing(), Some(share.source.clone()));
+        screen.send(Ok(screen_picture(2880, 1800, [200, 60, 30])));
+        bob_sees(&bob_calls, [200, 60, 30]).await;
+        let shown = bob_calls.pictures().borrow().clone().expect("a picture");
+        assert_eq!(
+            (shown.picture.width, shown.picture.height),
+            (1152, 720),
+            "the screen made to fit 720p"
+        );
+        // The camera's pictures go nowhere while the screen is shared, and its switch does not take the track away.
+        alice_calls
+            .send_video(&call.call_id, &camera_picture(64, 48))
+            .expect("a picture of the camera while sharing");
+        alice_calls
+            .set_camera(&call.call_id, false)
+            .expect("camera off while sharing");
+        screen.send(Ok(screen_picture(64, 48, [30, 60, 200])));
+        bob_sees(&bob_calls, [30, 60, 200]).await;
+        assert_eq!(
+            bob_calls.calls().screen,
+            None,
+            "Bob shares nothing: the list is this device's"
+        );
+
+        // Sharing a window instead stops the screen; Stop puts the camera back as its switch says: off.
+        let window = alice_calls
+            .share_screen(&call.call_id, "42")
+            .expect("share a window");
+        assert_eq!(window.source.title, "Notes");
+        assert_eq!(screen.capturing(), Some(window.source.clone()));
+        alice_calls.stop_screen(&call.call_id).expect("stop");
+        assert_eq!(screen.capturing(), None);
+        assert_eq!(alice_calls.calls().screen, None);
+        let alice_session = network
+            .sessions_of(&call.call_id)
+            .into_iter()
+            .find(|s| s.is_camera_on());
+        assert!(
+            alice_session.is_none(),
+            "the camera stays off after sharing"
+        );
+
+        // A window that goes away ends the sharing by itself.
+        alice_calls
+            .share_screen(&call.call_id, "42")
+            .expect("share the window again");
+        screen.send(Err("the window was closed".to_owned()));
+        wait_until("the list says nothing is shared", || {
+            alice_calls.calls().screen.is_none()
+        })
+        .await;
+
+        // A source that is not there, and a system that refuses, are said so.
+        assert!(refused_with(
+            alice_calls.share_screen(&call.call_id, "7").map(drop),
+            CallProblem::ScreenUnavailable
+        ));
+        screen.deny(true);
+        assert!(matches!(
+            alice_calls.screen_sources(),
+            Err(OpenError::Command(CommandError::Call {
+                problem: CallProblem::NoScreenAccess
+            }))
+        ));
+        assert!(refused_with(
+            alice_calls.share_screen(&call.call_id, "1").map(drop),
+            CallProblem::NoScreenAccess
+        ));
+        screen.deny(false);
+
+        // The end of the call stops what is shared.
+        alice_calls
+            .share_screen(&call.call_id, "1")
+            .expect("share again");
+        bob_calls
+            .end_call(&call.call_id)
+            .await
+            .expect("Bob hangs up");
+        wait_until("sharing stops with the call", || {
+            alice_calls.calls().screen.is_none() && screen.capturing().is_none()
+        })
+        .await;
+        assert!(refused_with(
+            alice_calls.stop_screen(&call.call_id),
+            CallProblem::NotFound
+        ));
     })
     .await;
 }

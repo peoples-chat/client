@@ -184,9 +184,9 @@ describe("the actions of each board", () => {
     expect(actionsOf(run(list(1, incoming({ type: "ringing" }))))).toEqual(["decline", "message", "accept"]);
   });
 
-  it("are Minimise, Speaker, Turn camera on, Mute and End call from when it is placed or taken (1.7.3)", () => {
-    const board = ["minimise", "speaker", "camera", "mute", "end"];
-    expect(actionsOf(run(list(1, call({ type: "offering" }))))).toEqual(board);
+  it("are Minimise, Speaker, Turn camera on, Mute and End call from when it is placed or taken (1.7.3), with Share screen once taken (2.1.5)", () => {
+    expect(actionsOf(run(list(1, call({ type: "offering" }))))).toEqual(["minimise", "speaker", "camera", "mute", "end"]);
+    const board = ["minimise", "speaker", "camera", "mute", "screen", "end"];
     expect(actionsOf(run(list(1, call({ type: "connecting" }))))).toEqual(board);
     expect(actionsOf(run(list(1, call({ type: "connecting" })), { type: "media", callId: "a", status: "connected", atMs: 2 }))).toEqual(
       board,

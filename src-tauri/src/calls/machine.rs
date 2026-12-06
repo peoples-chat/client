@@ -132,6 +132,11 @@ pub enum CallProblem {
     NoMicrophone,
     /// A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`).
     BadPicture,
+    /// The system does not let the app record the screen: on macOS it is not allowed under Privacy & Security, Screen &
+    /// System Audio Recording (#1068).
+    NoScreenAccess,
+    /// The screen cannot be shared: not on this device, or the screen or window is gone (#1068).
+    ScreenUnavailable,
 }
 
 /// What the machine holds per call, beside what is shown.

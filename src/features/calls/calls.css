@@ -385,6 +385,82 @@ body:has(.call-bar) .app {
   outline-offset: 2px;
 }
 
+/* Sharing the screen (#1068): a bar over the tiles, and this device's tile names what goes out. */
+.call-sharing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 10px 0;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: var(--color-call-surface);
+  color: var(--color-call-text);
+  font-size: calc(0.875 * var(--rem));
+  font-weight: 600;
+}
+
+.call-sharing-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call-sharing-stop {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-call-text);
+  color: var(--color-call-bg);
+  font: inherit;
+}
+
+.call-sharing-stop:focus-visible {
+  outline: 2px solid var(--color-call-text);
+  outline-offset: 2px;
+}
+
+.call-tile-shared {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding-bottom: 14px;
+  color: var(--color-call-text);
+  text-align: center;
+}
+
+.call-tile-shared-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(0.8125 * var(--rem));
+  color: var(--color-call-text-muted);
+}
+
+.call-picker,
+.call-picker-access {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.call-picker-access {
+  padding: 0 var(--gutter-row) 6px;
+}
+
+/* The rows bring their own inset; the hint takes theirs. */
+.call-picker-hint {
+  margin: 0;
+  padding: 0 var(--gutter-row);
+  color: var(--color-text-muted);
+}
+
 .call-screen-video .call-error {
   max-width: none;
   margin: 8px 16px 0;
@@ -432,5 +508,9 @@ body:has(.call-bar) .app {
 
   .call-tile-self .call-tile-avatar .ui-avatar {
     transform: none;
+  }
+
+  .call-sharing {
+    margin: 0 24px 12px;
   }
 }

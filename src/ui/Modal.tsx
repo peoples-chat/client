@@ -61,6 +61,8 @@ export interface ModalProps {
    * Needs `onBack`.
    */
   closable?: boolean;
+  /** Opened from the call screen, which is over the other sheets: this one goes over it (the screen picker, #1068). */
+  aboveCalls?: boolean;
   "data-testid"?: string;
 }
 
@@ -72,6 +74,7 @@ function Modal({
   children,
   dismissible = true,
   closable = true,
+  aboveCalls = false,
   kind,
   describedBy,
   ...rest
@@ -120,7 +123,7 @@ function Modal({
   return createPortal(
     <div
       ref={layer}
-      className={classes("ui-scrim", `ui-scrim-${kind}`)}
+      className={classes("ui-scrim", `ui-scrim-${kind}`, aboveCalls && "ui-scrim-above-calls")}
       data-testid={rest["data-testid"] && `${rest["data-testid"]}-scrim`}
       // A press that starts on the panel, such as a text selection, and ends on the scrim does not close it.
       onPointerDown={(event) => {

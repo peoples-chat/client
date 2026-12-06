@@ -89,8 +89,11 @@ test("Accept: connecting, then the voice call with its timer and buttons (1.7.3)
   await expect(screen).toHaveAccessibleName("Call with Astrid Holm");
   await expect(page.getByTestId("call-name")).toHaveText("Astrid Holm");
   await expect(page.getByTestId("call-encrypted")).toHaveText("End-to-end encrypted");
-  await expect.poll(() => labels(screen)).toEqual(["Minimise call", "Speaker", "Turn camera on", "Mute", "End call"]);
-  for (const id of ["call-speaker", "call-camera", "call-mute", "call-end"]) expect(await sizeOf(page, id)).toEqual([60, 60]);
+  // On a computer, Share screen follows Mute once the call was taken (2.1.5, #1068).
+  await expect
+    .poll(() => labels(screen))
+    .toEqual(["Minimise call", "Speaker", "Turn camera on", "Mute", "Share screen", "End call"]);
+  for (const id of ["call-speaker", "call-camera", "call-mute", "call-screen", "call-end"]) expect(await sizeOf(page, id)).toEqual([60, 60]);
   await fits(page);
   await shot(page, "voice", testInfo);
 });

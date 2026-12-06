@@ -29,6 +29,22 @@ export const calls = {
   declined: "Call declined",
   failed: "Call failed",
 
+  // Sharing the screen on a computer (board 2.1.5, #1068)
+  "share-screen": "Share screen",
+  "stop-sharing": "Stop sharing",
+  "sharing-screen": "You are sharing your screen",
+  "screen-picker-title": "Share your screen",
+  "screen-picker-hint": "The other person sees what you choose instead of your camera.",
+  "screen-loading": "Looking for screens and windows…",
+  "screen-screens": "Screens",
+  "screen-windows": "Windows",
+  "screen-entire": "Entire screen",
+  "screen-number": "Screen {number}",
+  "screen-access-title": "Allow screen recording",
+  "screen-access-mac":
+    "To share your screen, allow peoples.chat in System Settings under Privacy & Security, Screen & System Audio Recording. Then quit peoples.chat and open it again.",
+  "screen-access-open": "Open System Settings",
+
   // Notifications (board 1.8.8, design audit P3)
   "notify-setting": "Notify me about calls",
   "notify-failed": "Couldn’t change this. Try again.",

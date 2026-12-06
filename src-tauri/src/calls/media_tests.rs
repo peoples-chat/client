@@ -27,6 +27,7 @@ fn call(direction: CallDirection) -> Call {
 fn side(direction: CallDirection) -> watch::Sender<CallList> {
     watch::channel(CallList {
         calls: vec![call(direction)],
+        ..CallList::default()
     })
     .0
 }

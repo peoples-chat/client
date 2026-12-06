@@ -194,20 +194,22 @@ export function formatDuration(ms: number): string {
   return hours > 0 ? `${hours}:${rest}` : rest;
 }
 
-export type CallAction = "accept" | "decline" | "message" | "speaker" | "camera" | "mute" | "end" | "minimise";
+export type CallAction = "accept" | "decline" | "message" | "speaker" | "camera" | "mute" | "screen" | "end" | "minimise";
 
 /**
  * The buttons of each board, in their order: Decline, Message and Accept while it rings here (1.7.2); Speaker, Turn
- * camera on, Mute and End call, and Minimise in the header, from the moment the call is placed or taken (1.7.3).
+ * camera on, Mute and End call, and Minimise in the header, from the moment the call is placed or taken (1.7.3); and
+ * Share screen after Mute once it was taken (2.1.5, #1068), which the screen shows only where the screen can be shared.
  */
 export function actionsOf(machine: CallMachine): readonly CallAction[] {
   switch (machine.phase) {
     case "ringingIn":
       return ["decline", "message", "accept"];
     case "ringingOut":
+      return ["minimise", "speaker", "camera", "mute", "end"];
     case "connecting":
     case "connected":
-      return ["minimise", "speaker", "camera", "mute", "end"];
+      return ["minimise", "speaker", "camera", "mute", "screen", "end"];
     default:
       return [];
   }

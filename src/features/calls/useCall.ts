@@ -5,7 +5,7 @@
 // plugin through the back end (plugins/call/README.md).
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { unwrap } from "../../backend/call";
-import type { CallList } from "../../backend/backend";
+import type { CallList, ScreenShare } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { followSubscription } from "../../backend/subscription";
 import { useLatest } from "../../ui";
@@ -13,6 +13,8 @@ import { type CallEvent, type CallMachine, idle, isTerminal, reduce } from "./ma
 
 export interface UseCall {
   machine: CallMachine;
+  /** What this device shares of its screen in the shown call (#1068); `null` while nothing. */
+  screen: ScreenShare | null;
   /** Why the last action was refused (show it with `userFacingError`); cleared by the next one. */
   error: unknown;
   /** Rings the other person of the chat. Answers why it was refused, or null. */
@@ -58,6 +60,10 @@ export function useCall(scopeId: string | null): UseCall {
     [current],
   );
   const error = failure.callId === shownId(machine) ? failure.reason : null;
+  // The back end's list says what is shared, and in which call; it stops there with the call or the window.
+  const [shared, setShared] = useState<{ scopeId: string | null; screen: ScreenShare | null }>({ scopeId, screen: null });
+  const screen =
+    shared.scopeId === scopeId && shared.screen !== null && shared.screen.callId === shownId(machine) ? shared.screen : null;
 
   const dispatch = useCallback(
     (...events: CallEvent[]) => dispatchScoped({ scopeId, events }),
@@ -68,7 +74,8 @@ export function useCall(scopeId: string | null): UseCall {
     if (scopeId === null) return;
     // Each failed connection is ended once, so that the other side hears it; the screen keeps saying why.
     const ended = new Set<string>();
-    const calls = ({ calls }: CallList) => {
+    const calls = ({ calls, screen }: CallList) => {
+      setShared({ scopeId, screen: screen ?? null });
       const atMs = Date.now();
       const media: CallEvent[] = calls.flatMap(({ callId, media }) =>
         media === "waiting" ? [] : [{ type: "media" as const, callId, status: media, atMs }],
@@ -102,6 +109,7 @@ export function useCall(scopeId: string | null): UseCall {
 
   return {
     machine,
+    screen,
     error,
     async start(groupIdHex, video) {
       if (scopeId === null) return null;
