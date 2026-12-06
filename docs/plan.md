@@ -225,6 +225,22 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #1031
 - [x] **#1033** Radio: lab run on real radios
   <br>rust-core, M; needs #1032
+- [x] **#1042** Radio fallback: notice soon when the relay is back while the internet stayed up
+  <br>rust-core, S; needs #1033
+- [x] **#1043** Radio over Bluetooth on Android: scan, pair and connect a MeshCore radio
+  <br>mobile, M; needs #1031
+- [x] **#1044** Radio over Bluetooth on iPhone: scan, pair and connect a MeshCore radio
+  <br>mobile, M; needs #1043
+- [x] **#1045** Radio over Bluetooth on macOS: pair and connect a MeshCore radio from the app
+  <br>mobile, M; needs #1044
+- [x] **#1046** Radio switches: notify when a contact comes within radio range, and share my radio address with direct contacts only
+  <br>frontend, S; needs #1031
+- [x] **#1047** Notify about a message that arrived by radio, also on a locked phone
+  <br>mobile, M; needs #1032
+- [x] **#1049** Radio tests that time out under load: wait for events, not for the clock
+  <br>rust-core, S; needs nothing
+- [x] **#1064** Bring the plan and the UI decisions up to date for calls and radio
+  <br>frontend, S; needs nothing
 
 ## Review findings
 
@@ -382,6 +398,10 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>frontend, M; needs #993 #997; not now
 - [x] **#1000** Phone call plugin: system call UI and audio routing
   <br>mobile, M; needs #996; not now
+- [x] **#1048** Calls: keep libwebrtc's BoringSSL apart from SQLCipher's OpenSSL, and turn real media on
+  <br>rust-core, M; needs #996
+- [x] **#1050** Calls on Android: start Google's libwebrtc with the app's context, and real audio on the Pixel
+  <br>mobile, M; needs #1000 #1048
 - [ ] **#1013** Group calls up to four people as a mesh
   <br>rust-core, M; needs #996 #998; not now
 

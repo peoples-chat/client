@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **117 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **127 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
 
@@ -8,7 +8,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 
 | # | Area | Decision | Built | Task |
 | --- | --- | --- | --- | --- |
-| 1 | Shell | Phone tab bar Chats / Calls | Design's tab bar; Calls is empty | 208 |
+| 1 | Shell | Phone tab bar Chats / Calls | Design's tab bar; Calls holds the call log | 208, 999 |
 | 2 | Shell | Desktop rail, settings in list column | Design | 208 |
 | 3 | Shell | Chat list width | Mac's: resizable 250-300 px or 84 px avatars | 208 |
 | 4 | Shell | Details panel width and placement | 280 px; replaces the pane when narrow | 208, 242 |
@@ -18,7 +18,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 8 | Shell | Sheets on desktop, sheet handle | Centred dialog; handle is a Close button | 206 |
 | 9 | Look | Initials and avatar colours | 2 letters; WN hash over design's 3 tones | 206 |
 | 10 | Look | Small visual choices | Badge 22, outline icons | 206 |
-| 11 | Missing | Design features White Noise lacks | Not built (calls, radio, guardians, invites, …) | many |
+| 11 | Missing | Design features White Noise lacks | Calls and radio built; guardians, invites and others not | many |
 | 12 | Onboarding | About field on Create profile | Shown (WN) | 214 |
 | 13 | Onboarding | Public-profile note | Shown (WN) | 214 |
 | 14 | Onboarding | Terms step | Built, switched off | 214 |
@@ -126,17 +126,27 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 116 | Left out | Uploading while typing, loading media ahead of the scroll | Not built: Send uploads; tiles load when seen | 964 |
 | 117 | Left out | Back-end commands no screen uses | Listed in `contract.test.ts` | 964 |
 | 118 | Conversation | Retry of a failed send without catching up first | Retry at once; no account catch-up command yet | 962 |
+| 119 | Calls | "Create a call link" | Left out until Brian decides | 999 |
+| 120 | Calls | "Switch camera" on the You tile | Added; not in the design | 998 |
+| 121 | Calls | Ringtone and ringback | Generated tones, no sound files | 995, 1000 |
+| 122 | Radio | "Internet is down. Messages now go by radio." | A pill over the composer, not a line in the timeline | 1032 |
+| 123 | Radio | "No internet. Radio is on." banner | On every screen, inside a chat too | 1032 |
+| 124 | Radio | Waiting row in the chat list | "Message waits for internet", no count | 1032 |
+| 125 | Radio | "Forget this radio" on the Radio page | Added, with the line on what the app never changes | 1031 |
+| 126 | Radio | Hops in Heard recently | Left out: "5 minutes ago" only | 1031 |
+| 127 | Radio | Radio for groups | Not built: direct chats only | 1028, 1032 |
 
 ---
 
 ## 1. App shell and layout
 
 ### 1. Phone tab bar with Chats and Calls
-- **Built:** the design's tab bar with Chats and Calls. Calls shows an empty state; the app has no calls.
-- **White Noise:** no tab bar. Chats is the root and the avatar opens Settings (`MainView.swift`).
+- **Built:** the design's tab bar with Chats and Calls. Since #999 the Calls tab holds the call log of board 1.7.1: All and Missed, a call-back button on each row, New call, and a page for each call. The calls themselves came in #992 to #1000, #1048 and #1050 (`docs/calls.md`). "Create a call link" is left out (item 119). In a build without the call engine, New call is hidden (`callsAvailable`).
+- **White Noise:** no tab bar and no calls. Chats is the root and the avatar opens Settings (`MainView.swift`).
 - **Design:** Chats and Calls tabs (`m-chats`, `m-calls`).
-- **Question for Brian:** keep a tab bar with an empty Calls tab, or drop it until calls exist (avatar opens Settings, as White Noise)? The worker wrote: "This departs from 'do what White Noise does'. Decide whether it stays."
-- **Where:** #208, `chats-empty-phone-light.png`, `calls-empty-*`.
+- **Changed since #208:** the Calls tab was empty then, and the question was whether to drop it until calls exist. Calls exist now, so the tab has something to show.
+- **Question for Brian:** keep the tab bar? It still departs from White Noise, which has none, but it no longer leads to an empty page.
+- **Where:** #208 `chats-empty-phone-light.png`; #999 `evidence/999/`.
 
 ### 2. Desktop rail, and settings in the list column
 - **Built:** the design's rail; the settings list sits in the list column.
@@ -201,12 +211,16 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Question for Brian:** keep? (These are listed together because each is a look only.)
 - **Where:** #206, `components-*`, `toast-*`.
 
-### 11. Design features not built because White Noise has none
-- **Built:** none of these: calls (tab, buttons, call log), radio (marks, banners, settings, "#dk" channel), guardian recovery and passphrase, invite links and "Bring your people", note to self, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
+### 11. Design features White Noise has none of
+- **Built since #208:**
+  - **Calls** (#992 to #1000, #1048, #1050; `docs/calls.md`): signalling over MLS, and media through Google's libwebrtc in the Rust core (STUN only, no TURN). The app has the incoming and voice call screens, two-person video, the call log, call buttons in chats, and the phone's own call screen (CallKit, ConnectionService). Group calls are #1013, not merged yet. Where calls depart from the design: items 119 to 121.
+  - **Radio** (#1025 to #1033, #1042 to #1047; `docs/radio.md`): MeshCore over USB, and over Bluetooth on Android, iPhone and Mac. The app has the radio marks, the honey banner, the chat on radio, the Radio settings, both switches and the notifications. Where radio departs from the design: items 122 to 127.
+- **Still not built:** in calls, "Share screen", "Add people", call links and "Notify me about calls"; in radio, the "#dk" mesh channels, Meshtastic, hops and radio for groups (design audit of 2026-12-06, `calls-radio.md`).
+- **Not built either:** guardian recovery and passphrase, invite links and "Bring your people", note to self, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
 - **White Noise:** has none of them.
 - **Design:** draws all of them (INVENTORY section 7).
-- **Question for Brian:** confirm these wait for their own tasks, and say which should come first. Should their rows be hidden (built) or shown as "coming soon"?
-- **Where:** #219, #228, #231, #232, #242, #246, #247, #248.
+- **Question for Brian:** confirm that the rest wait for their own tasks, and say which should come first. Should their rows be hidden (built) or shown as "coming soon"?
+- **Where:** #219, #228, #231, #232, #242, #246, #247, #248; for calls and radio, the tasks above.
 
 ## 2. Onboarding and sign-in
 
@@ -1056,3 +1070,79 @@ file or in `docs/plan.md` before.
 - **Design:** not drawn.
 - **Question for Brian:** none yet: the back end has no catch-up command. When #933 adds one, `retrySend` and the composer's retry call it first.
 - **Where:** #962, `src/features/conversation/composer/failedSend.ts`.
+
+## 19. Calls and radio
+
+White Noise has neither calls nor radio, so these items differ from the design only. The calls follow the app's own call stack (`docs/calls.md`); the radio was ported from the earlier client, as Brian allowed on 2026-12-03 (`docs/radio.md`). The design audit of 2026-12-06 (`calls-radio.md`, P1) asked for this list.
+
+### 119. No "Create a call link"
+- **Built:** the call log (1.7.1, 2.1.6) without the "Create a call link" row.
+- **Why:** a call is signalled over MLS, so it needs a group. A call link would have to be an invite link that makes a temporary group for the call, and invite links are on Brian's "later" list. `docs/calls.md` says the same.
+- **White Noise:** no calls.
+- **Design:** "Create a call link" at the top of `m-calls` and `d-calls`.
+- **Question for Brian:** keep call links? If so, they come after invite links (audit P13). If not, the row leaves the boards.
+- **Where:** #999, `evidence/999/`.
+
+### 120. "Switch camera" added
+- **Built:** a 36 px round button at the top right of the You tile, with a new icon in the design's line style (`camera-switch`). It shows only where the device has two cameras, and switches between the front camera and the one at the back.
+- **Why:** on a phone, a video call that can't turn to the back camera can't show what the user sees. The boards have no control for it.
+- **White Noise:** no calls.
+- **Design:** not drawn on `m-call-voice`, `m-call-group` or `d-call`.
+- **Question for Brian:** keep it, and is the You tile the right place?
+- **Where:** #998, `evidence/998/switch-camera-phone-light.png`.
+
+### 121. Call tones generated in code
+- **Built:** `src/features/calls/sounds.ts` plays two tones with the Web Audio API, so the app ships no sound files. The ringtone is 440 Hz and 480 Hz together, 1.5 s on and 2.5 s off. The ringback is the European tone, 425 Hz, 1 s on and 4 s off. On a phone the system's call screen rings an incoming call (#1000), so the app plays only the ringback there.
+- **Why:** neither White Noise nor the design has call sounds, and a sound file would need a source and a licence.
+- **White Noise:** no calls.
+- **Design:** no sounds.
+- **Question for Brian:** keep the plain tones, or should someone make a ringtone for the app?
+- **Where:** #995, #1000; `docs/calls.md`, "Sounds".
+
+### 122. The radio notice is a pill, not a line in the timeline
+- **Built:** "Internet is down. Messages now go by radio." is a pill above the composer, for as long as the chat goes by radio. When the chat can't go by radio, the pill says so and why ("Internet is down. … Messages wait until it is back."). A tap opens "Radio and privacy".
+- **Why:** the pill shows how things are now and gives the reason. A line in the timeline would be a dated event, but the app keeps no record of when the internet went: MDK's timeline has no such row. The earlier client used the pill too (`ChatScreen.tsx`).
+- **White Noise:** no radio.
+- **Design:** a line in the timeline at the moment the internet went (`m-chat-radio`, 1.5.2).
+- **Question for Brian:** keep the pill, or add the timeline line? A timeline line would need the moment to be stored.
+- **Where:** #1032, `evidence/1032/chat-radio-*.png`, `chat-unreachable-*.png`.
+
+### 123. The radio banner also shows inside a chat
+- **Built:** while the internet is down and a radio is connected, the honey banner "No internet. Radio is on." takes the offline band's place. Like the band (item 7), it spans the whole window on every screen, including an open chat.
+- **Why:** the banner is the offline band in radio colours, and the band is on every screen. A chat on radio also has its own pill (item 122).
+- **White Noise:** no radio. The Mac's offline band shows over the content column, also in a chat.
+- **Design:** the banner over the chat list (`m-chats-radio`, 1.4.2), but not over the chat (`m-chat-radio`, 1.5.2).
+- **Question for Brian:** keep it in the chat too, or hide it there so that only the pill shows?
+- **Where:** #1032, `evidence/1032/chat-radio-*.png`.
+
+### 124. "Message waits for internet" without a count
+- **Built:** a chat-list row says "Message waits for internet" when the chat's last message is the user's own and is waiting.
+- **Why:** the chat list knows only each chat's last message, not how many are waiting. A count would need a new back-end query for each row.
+- **White Noise:** no radio.
+- **Design:** "1 message waits for internet" (`m-chats-radio`, 1.4.2).
+- **Question for Brian:** is the line without a count enough?
+- **Where:** #1032, `evidence/1032/list-radio-*.png`.
+
+### 125. "Forget this radio" on the Radio page
+- **Built:** a "Forget this radio" row that asks first, then closes the link and forgets the pairing, also across a restart. With it come a line on what the app never changes on the radio, and the warning about a different preset.
+- **Why:** without the row, a radio can't be unpaired. All three come from the earlier client (`RadioSettings.tsx`). The audit's P16 would move Forget onto a "This radio" page behind the card's chevron.
+- **White Noise:** no radio.
+- **Design:** no Forget row (`m-radio`, `d-radio`, 1.8.5).
+- **Question for Brian:** keep it here, or move it behind the chevron (P16)?
+- **Where:** #1031, `evidence/1031/forget-*.png`, `radio-other-preset-phone-light.png`.
+
+### 126. No hops in "Heard recently"
+- **Built:** "5 minutes ago".
+- **Why:** when the work was done, the radio's contact list was read only for whether a route was known, not how long it was. MeshCore's `path_len` gives the hops (-1 unknown or flood, 0 direct, n hops); reading it is audit P15.
+- **White Noise:** no radio.
+- **Design:** "5 minutes ago, 2 hops" and "direct" (`m-radio`, 1.8.5).
+- **Question for Brian:** none; P15 adds them.
+- **Where:** #1031, `evidence/1031/radio-paired-phone-light.png`.
+
+### 127. No radio for groups
+- **Built:** radio records exist only in chats of two. A group never goes by radio: its messages wait for the internet, and its details have no "Radio for this group" row.
+- **Why:** a radio record holds a key that each member writes into the chat's state. With two members, each one's record and confirmation are clear. A group would need a shared channel, with no confirmation and shared airtime. This decision comes from the earlier client.
+- **White Noise:** no radio.
+- **Design:** "Radio for this group" (`m-group-details`, 1.6.7) and a group on radio in 1.4.2 ("Familien"). The simplified board 5.3.y drops the row "until built".
+- **Question for Brian:** drop it from the boards (the audit's recommendation, P21), or ask for a proposal?
+- **Where:** #1028, #1032; `docs/radio.md`, "The design carried over".
