@@ -413,9 +413,78 @@ describe("notifications", () => {
     expect(checked(toggle)).toBe("true");
   });
 
+  const headings = () =>
+    [...screen.getByTestId("notifications").querySelectorAll(".ui-section-heading")].map((heading) => heading.textContent);
+  const label = (testId: string) =>
+    screen.getByTestId(testId).closest(".ui-row")?.querySelector(".ui-row-label")?.textContent;
+  /** Opens the choices of "Show in notifications", which the row keeps closed (m-notifications). */
+  const openPreview = async () => {
+    const row = await screen.findByTestId("show-in-notifications");
+    if (row.getAttribute("aria-expanded") !== "true") fireEvent.click(row);
+    return screen.findByTestId("preview-mode");
+  };
+
+  // #1054 (a): board 1.8.8's words.
+  it("uses the board's words, and shows the choice in force on Show in notifications", async () => {
+    const backend = createFakeBackend();
+    await backend.commands.setNotificationPreviewMode("senderAndMessage");
+    await open("notifications", { backend });
+    await screen.findByTestId("local-notifications");
+    expect(label("local-notifications")).toBe("Notify me about messages");
+    expect(label("show-in-notifications")).toBe("Show in notifications");
+    await waitFor(() =>
+      expect(screen.getByTestId("show-in-notifications").querySelector(".ui-row-value")?.textContent).toBe(
+        "Name and message",
+      ),
+    );
+    expect(label("mentions-in-muted")).toBe("Mentions in muted chats");
+  });
+
+  it("keeps the preview choices closed under their row until it is pressed", async () => {
+    await open("notifications");
+    const row = await screen.findByTestId("show-in-notifications");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("preview-mode")).toBeNull();
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    const choices = within(await screen.findByTestId("preview-mode")).getAllByRole("radio");
+    expect(choices.map((choice) => choice.textContent)).toEqual(["Name and message", "Name only", "Generic"]);
+    expect(screen.getByTestId("preview-example")).toBeTruthy();
+    fireEvent.click(row);
+    expect(screen.queryByTestId("preview-mode")).toBeNull();
+  });
+
+  // #1054 (a): profile headings only with two or more profiles.
+  it("has one Messages heading with one profile", async () => {
+    await open("notifications");
+    await screen.findByTestId("local-notifications");
+    expect(headings()[0]).toBe("Messages");
+    expect(headings()).not.toContain("Current profile");
+    expect(headings()).not.toContain("All profiles on this device");
+  });
+
+  it("says which choices are the profile's and which every profile's, with two profiles", async () => {
+    await open("notifications", { accounts: 2 });
+    await screen.findByTestId("local-notifications");
+    expect(headings().slice(0, 2)).toEqual(["Current profile", "All profiles on this device"]);
+    expect(headings()).not.toContain("Messages");
+    // The device's heading comes after the profile's switch and before the device's choices.
+    const page = screen.getByTestId("notifications");
+    const order = [
+      ...page.querySelectorAll(".ui-section-heading, [data-testid=local-notifications], [data-testid=show-in-notifications]"),
+    ].map((element) => element.getAttribute("data-testid") ?? element.textContent);
+    expect(order.slice(0, 4)).toEqual([
+      "Current profile",
+      "local-notifications",
+      "All profiles on this device",
+      "show-in-notifications",
+    ]);
+  });
+
   it("offers Android's background connection for the current profile", async () => {
     const backend = await open("notifications", { backend: createFakeBackend({}, { phone: fakePhone({ system: "android" }) }) });
     const keep = await screen.findByTestId("keep-connected");
+    await openPreview();
     // Under the profile's own switch, before the choices of every profile.
     const page = screen.getByTestId("notifications");
     const order = [...page.querySelectorAll("[data-testid=local-notifications], [data-testid=keep-connected], [data-testid=preview-mode]")];
@@ -446,16 +515,18 @@ describe("notifications", () => {
     await backend.commands.setNotificationPreviewMode("senderOnly");
     await backend.commands.setMentionsBreakThroughMute(false);
     await open("notifications", { backend });
-    await waitFor(() => expect(radio("Sender only").getAttribute("aria-checked")).toBe("true"));
+    await openPreview();
+    await waitFor(() => expect(radio("Name only").getAttribute("aria-checked")).toBe("true"));
     expect(checked(screen.getByTestId("mentions-in-muted"))).toBe("false");
     expect(screen.getByTestId("preview-example").textContent).toBe("Mom sent a message");
   });
 
   it("writes the preview mode and the mentions switch through the back end, not the page's storage", async () => {
     const backend = await open("notifications");
-    await waitFor(() => expect(disabled(radio("Sender and message"))).toBe(false));
-    fireEvent.click(radio("Sender and message"));
-    await waitFor(() => expect(radio("Sender and message").getAttribute("aria-checked")).toBe("true"));
+    await openPreview();
+    await waitFor(() => expect(disabled(radio("Name and message"))).toBe(false));
+    fireEvent.click(radio("Name and message"));
+    await waitFor(() => expect(radio("Name and message").getAttribute("aria-checked")).toBe("true"));
     expect(backend.calls("setNotificationPreviewMode")).toEqual([["senderAndMessage"]]);
     await waitFor(() => expect(disabled(screen.getByTestId("mentions-in-muted"))).toBe(false));
     press("mentions-in-muted");
@@ -472,8 +543,9 @@ describe("notifications", () => {
     const backend = createFakeBackend();
     backend.fail("setNotificationPreviewMode", { code: "preferencesUnwritable" } as unknown as CommandError);
     await open("notifications", { backend });
-    await waitFor(() => expect(disabled(radio("Sender only"))).toBe(false));
-    fireEvent.click(radio("Sender only"));
+    await openPreview();
+    await waitFor(() => expect(disabled(radio("Name only"))).toBe(false));
+    fireEvent.click(radio("Name only"));
     expect((await screen.findByTestId("device-notifications-error")).textContent).toContain(
       "notification settings",
     );

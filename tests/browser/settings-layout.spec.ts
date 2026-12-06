@@ -74,7 +74,7 @@ test("a settings page has a hairline under its header, the profile none (m-notif
   // And "Notify me about calls" (#1066), in a build that can make calls.
   await expect(page.getByTestId("call-notifications")).toBeVisible();
   await expect(icons).toHaveCount(6);
-  await expect(page.getByText("Local notifications", { exact: true })).toBeVisible();
+  await expect(page.getByText("Notify me about messages", { exact: true })).toBeVisible();
   await shot(page, "settings-notifications", testInfo);
 
   await openPage(page, testInfo, "profile");

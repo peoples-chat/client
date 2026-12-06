@@ -9,6 +9,7 @@
 //   ?long              long names
 //   ?unpublished=inbox the account has not published a relay list: nip65, inbox or both
 //   ?unreachable=wss://relay.three.example  a relay of the lists does not answer (repeatable)
+//   ?profiles          a second profile on the device
 // Tests reach the fake back end as `window.fake`, and the chats' ids by title as `window.chats`.
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -27,7 +28,11 @@ const params = new URLSearchParams(window.location.search);
 const backend = fakeBackendFromUrl(window.location.search);
 const self = fakePeople[0];
 const selfId = self?.accountIdHex ?? "";
-backend.setAccounts([fakeAccount(selfId, self?.npub ?? "", "Emil Dahl")]);
+const other = fakePeople[1];
+backend.setAccounts([
+  fakeAccount(selfId, self?.npub ?? "", "Emil Dahl"),
+  ...(params.has("profiles") && other ? [fakeAccount(other.accountIdHex, other.npub, "Ana Berg")] : []),
+]);
 const chats = Object.fromEntries(seedChats(selfId).map(({ row }) => [row.title, row.groupIdHex]));
 Object.assign(window, { fake: backend, chats });
 

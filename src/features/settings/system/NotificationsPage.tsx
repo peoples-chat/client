@@ -39,13 +39,17 @@ async function answered<Data>(call: Promise<{ status: "ok"; data: Data } | { sta
 const neverChosen: NotificationPreferences = { previewMode: "generic", mentionsBreakThroughMute: true };
 
 export function NotificationsPage() {
-  const { activeAccountRef } = useSession();
-  return <Notifications key={activeAccountRef ?? ""} accountRef={activeAccountRef} />;
+  const { activeAccountRef, accounts } = useSession();
+  return (
+    <Notifications key={activeAccountRef ?? ""} accountRef={activeAccountRef} manyProfiles={accounts.length >= 2} />
+  );
 }
 
-function Notifications({ accountRef }: { accountRef: string | null }) {
+function Notifications({ accountRef, manyProfiles }: { accountRef: string | null; manyProfiles: boolean }) {
   const t = useT();
   const { commands } = useBackend();
+  // m-notifications: "Show in notifications" is a row with the choice in force; the choices open under it.
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   // A computer asks by itself when it first shows one: it has none, and nothing about it is shown here.
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
@@ -210,7 +214,11 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
         </div>
       )}
 
-      <SectionHeading>{t("systemSettings.current-profile")}</SectionHeading>
+      {/* m-notifications: "Messages". With more than one profile, White Noise's two headings say which choices are the
+          current profile's and which every profile's on this device. */}
+      <SectionHeading>
+        {t(manyProfiles ? "systemSettings.current-profile" : "systemSettings.messages")}
+      </SectionHeading>
       <SwitchRow
         icon="bell"
         label={t("systemSettings.local-notifications")}
@@ -229,28 +237,43 @@ function Notifications({ accountRef }: { accountRef: string | null }) {
       {/* Android only; elsewhere it shows nothing (whitenoise-android NotificationDeliveryController.kt). */}
       <KeepConnectedRow accountRef={accountRef} />
 
-      <SectionHeading>{t("systemSettings.all-profiles")}</SectionHeading>
+      {manyProfiles && <SectionHeading>{t("systemSettings.all-profiles")}</SectionHeading>}
       <ListRow
         icon="eye"
         label={t("systemSettings.notification-preview")}
-        subtitle={t("systemSettings.notification-preview-hint")}
+        value={t(`systemSettings.preview-${mode}`)}
+        expanded={previewOpen}
+        trailing={
+          <span className="ui-row-chevron">
+            <Icon name={previewOpen ? "chevron-down" : "chevron-right"} size={18} />
+          </span>
+        }
+        onClick={() => setPreviewOpen((open) => !open)}
+        data-testid="show-in-notifications"
       />
-      <RadioGroup
-        label={t("systemSettings.notification-preview")}
-        value={mode}
-        options={previewModes.map((value) => ({ value, label: t(`systemSettings.preview-${value}`) }))}
-        disabled={!deviceControls || deviceSaving}
-        onChange={choosePreview}
-        data-testid="preview-mode"
-      />
-      <p
-        className={deviceControls ? "system-example" : "system-example system-disabled"}
-        aria-label={t("systemSettings.example-label", { text: previewExample(mode, t) })}
-        data-testid="preview-example"
-      >
-        <Icon name="bell" size={18} />
-        <span aria-hidden="true">{previewExample(mode, t)}</span>
-      </p>
+      {previewOpen && (
+        <>
+          <p className="system-hint" data-testid="preview-hint">
+            {t("systemSettings.notification-preview-hint")}
+          </p>
+          <RadioGroup
+            label={t("systemSettings.notification-preview")}
+            value={mode}
+            options={previewModes.map((value) => ({ value, label: t(`systemSettings.preview-${value}`) }))}
+            disabled={!deviceControls || deviceSaving}
+            onChange={choosePreview}
+            data-testid="preview-mode"
+          />
+          <p
+            className={deviceControls ? "system-example" : "system-example system-disabled"}
+            aria-label={t("systemSettings.example-label", { text: previewExample(mode, t) })}
+            data-testid="preview-example"
+          >
+            <Icon name="bell" size={18} />
+            <span aria-hidden="true">{previewExample(mode, t)}</span>
+          </p>
+        </>
+      )}
 
       <SwitchRow
         icon="message"
