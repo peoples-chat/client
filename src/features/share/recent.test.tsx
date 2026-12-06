@@ -11,6 +11,7 @@ import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { AttachButton } from "../conversation/attach/AttachButton";
 import { createAttachments } from "../conversation/attach/model";
+import { createOutgoing } from "../conversation/attach/outgoing";
 import { createComposer } from "../conversation/composer/model";
 import { pickRecent, recentMedia } from "./recentMedia";
 
@@ -58,7 +59,7 @@ describe("the recent photos", () => {
     const { backend } = phoneWith();
     const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
     const composer = createComposer({ backend, scopeId, groupIdHex });
-    const attach = createAttachments({ backend, scopeId, groupIdHex, composer });
+    const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
     const older = await recentMedia(backend);
     const items = await recentMedia(backend);
 

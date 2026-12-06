@@ -238,7 +238,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       actions={actions}
       parts={{
         // A custom emoji the text draws is not shown again as a picture, and a text that is a GIF is the GIF.
-        attachments: (one) => emoji.attachments(one) ?? media.attachments(one),
+        // A media message on its way shows what this device has of it, and how its upload goes (#1080).
+        attachments: (one) => attachments.part(one) ?? emoji.attachments(one) ?? media.attachments(one),
         sticker: emoji.sticker,
         poll: polls.part,
         // A text that is a place (White Noise's maps link) or a person (`nostr:npub…`, White Noise's contact share) is

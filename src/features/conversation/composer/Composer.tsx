@@ -101,9 +101,7 @@ export interface ComposerAttachments {
   count: number;
   /** None is on its way into the draft. */
   ready: boolean;
-  /** They are being sent: nothing is changed meanwhile. */
-  busy: boolean;
-  /** Sends them with the text; true when it started. */
+  /** Sends them with the text; true when it started, and the composer is empty then (#1080). */
   send: (onSent: () => void) => boolean;
   onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
 }
@@ -160,7 +158,6 @@ function Entry({
   const attached = (attachments?.count ?? 0) > 0;
   /** Files on their way into the draft: Send shows, and waits for them. */
   const waiting = attachments !== undefined && !attachments.ready;
-  const busy = attachments?.busy === true;
   const t = useT();
   const { columns } = useLayout();
   const { model, state, availability, candidates } = composing;
@@ -195,8 +192,7 @@ function Entry({
     state.draft !== "loading" &&
     hasContent &&
     (!editing || (editing.canSave() && !editing.saving)) &&
-    !waiting &&
-    !busy;
+    !waiting;
   const canExpand = [...text].length >= expandFrom || text.includes("\n");
   const isExpanded = expanded && canExpand;
 
@@ -346,8 +342,8 @@ function Entry({
         icon={editing ? "tick" : "arrow-up"}
         emphasis="primary"
         label={sendLabel}
-        disabled={!canSend && !editing?.saving && !busy}
-        loading={editing?.saving || busy}
+        disabled={!canSend && !editing?.saving}
+        loading={editing?.saving}
         data-testid="composer-send"
         onClick={send}
       />
@@ -409,7 +405,7 @@ function Entry({
               aria-describedby={overage !== null ? errorId : counter ? counterId : undefined}
               autoCapitalize="sentences"
               data-testid="composer-text"
-              readOnly={editing?.saving || busy}
+              readOnly={editing?.saving}
               onChange={(event) => model.setText(event.target.value)}
               onPaste={attachments?.onPaste}
               onKeyDown={onKeyDown}

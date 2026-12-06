@@ -14,6 +14,7 @@ import { devicesPage } from "../features/devices/DeviceBanner";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
 import { usePhoneSystem } from "../features/lock/phoneSystem";
+import { OutgoingNotices } from "../features/conversation/attach/OutgoingNotices";
 import { DesktopIntegration } from "../features/desktop/DesktopIntegration";
 import { LocalNotifications } from "../features/notifications/LocalNotifications";
 import { Onboarding } from "../features/onboarding/Onboarding";
@@ -124,6 +125,7 @@ export const appScreens: Screens = {
       <AccountOverlay />
       <PhoneOverlay />
       <DesktopIntegration />
+      <OutgoingNotices />
       <DevicesOverlay />
       <LocalNotifications />
       <CallOverlay />

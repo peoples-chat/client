@@ -14,6 +14,7 @@ import { createComposer } from "../composer/model";
 import { AttachButton } from "./AttachButton";
 import { chooseFiles } from "./chooseFiles";
 import { createAttachments } from "./model";
+import { createOutgoing } from "./outgoing";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
 const groupIdHex = seedChats(self).find(({ row }) => row.title === "Weekend trip")?.row.groupIdHex ?? "";
@@ -33,7 +34,7 @@ async function open(changes: Partial<FakeFileDialog> = {}) {
   const backend = createFakeBackend({}, { fileDialog: dialog });
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const composer = createComposer({ backend, scopeId, groupIdHex });
-  const attach = createAttachments({ backend, scopeId, groupIdHex, composer });
+  const attach = createAttachments({ backend, scopeId, groupIdHex, composer, outgoing: createOutgoing(backend, scopeId, self) });
   await pass();
   return { backend, dialog, composer, attach, scopeId };
 }
@@ -76,7 +77,7 @@ describe("files from the computer's open panel", () => {
     composer.setText("The plan");
     expect(attach.send(true)).toBe(true);
     await settle(80);
-    expect(backend.calls("sendMessageDraftWithUploads")).toHaveLength(1);
+    expect(backend.calls("sendDraftMedia")).toHaveLength(1);
     expect(composer.state().attachments).toEqual([]);
   });
 

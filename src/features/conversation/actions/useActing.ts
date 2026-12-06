@@ -8,7 +8,7 @@ import { useBackend } from "../../../backend/context";
 import { t } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import type { Composing } from "../composer/useComposer";
-import { pendingIdOf } from "../composer/optimistic";
+import { isLocalRow } from "../composer/optimistic";
 import { canForwardSelection } from "../forward/rules";
 import { copyText as copyToClipboard, type MessageActions } from "../messages/actions";
 import { mentionNames } from "../messages/rules";
@@ -260,7 +260,7 @@ export function useActing(options: ActingOptions): Acting {
     selected,
     selectedRows,
     toggleSelected: (messageIdHex) => {
-      if (deletingSelected || pendingIdOf(messageIdHex) !== null) return;
+      if (deletingSelected || isLocalRow(messageIdHex)) return;
       setChosen((before) => {
         if (before === null) return before;
         const next = new Set(before);

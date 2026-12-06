@@ -20,6 +20,10 @@ afterEach(() => clearMocks());
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
+    why: "docs/uploads.md: the composer sends media behind the screen (sendDraftMedia); the upload-then-send of a draft stays for a send that has to wait for its answer",
+    names: ["uploadDraftAttachments", "sendMessageDraftWithUploads", "releaseDraftUpload"],
+  },
+  {
     why: "#975 Create profile starts with an empty name (design, UI 15); the Rust command can go in a back-end task",
     names: ["randomProfilePseudonym"],
   },

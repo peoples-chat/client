@@ -52,9 +52,34 @@ Adding, uploading and sending are what the user asks for, and bring a suspended 
   is `InvalidMessageDraft`. What MDK says about the media is `InvalidMediaReference`, as in White Noise.
 - Removing an attachment is a save of the draft with `{ type: "removed", id }` ([messages.md](messages.md)).
 
-`uploads.ts` puts it together: `stageAttachment(...)` and `sendDraftWithAttachments(...)` answer a `Transfer` with `done`,
-`cancel()` and progress every 250 ms; the send releases its upload. `bytesSource(blob)` makes bytes of a paste, a drop or a
-recording. `attachmentRefusalText(refusal)` (`src/i18n/attachmentRefusal.ts`) gives White Noise's sentence.
+`uploads.ts` has `stageAttachment(...)`, which answers a `Transfer` with `done`, `cancel()` and progress every 250 ms.
+`bytesSource(blob)` makes bytes of a paste, a drop or a recording. `attachmentRefusalText(refusal)`
+(`src/i18n/attachmentRefusal.ts`) gives White Noise's sentence. The composer no longer uploads and sends a draft itself: it
+sends behind the screen, below. `uploadDraftAttachments` and `sendMessageDraftWithUploads` stay, with no caller in the app.
+
+## Sending behind the screen (#1080)
+
+`src-tauri/src/media/write/outbox.rs` is each account's outbox, in `<app data>/MediaOutbox/<account id>/`. Its commands:
+
+| Command | What it does |
+| --- | --- |
+| `sendDraftMedia(scopeId, revision, attachmentIds, outgoingId, clientToken)` | Copies the draft's attachments (MDK's `open_message_draft_attachment_handoff`, moved into `<outgoingId>/<place>`), writes the message down beside them, takes them, the text and the answer out of the draft, and sends it there. Answers at once `{ outgoing, draft }` |
+| `outgoingMedia(scopeId, groupIdHex)` | The chat's messages on their way: `sending`, `failed { error }` (null: the app quit while it was sent) and the last 32 `sent`, in the order they were sent |
+| `retryOutgoingMedia(scopeId, outgoingId, clientToken)` | Sends a failed one again from its copies, with a new token. Null when there is no failed one |
+| `discardOutgoingMedia(scopeId, outgoingId)` | Removes a failed one and its copies. False when there is none |
+| `readOutgoingMedia(scopeId, outgoingId, index, offset, limit)` | Up to 1 MiB of a copy as base64, for its picture in the conversation |
+
+- `outgoingMediaChanged { accountIdHex, groupIdHex, id }` says that one was sent, failed or is sent again.
+- The upload is `upload_media_files_with_client_token` (upload only), and the message is admitted with
+  `submit_media_attachments` in the chat's order of sends (`SendOrder`). A chat's messages go one after the other, in the
+  order of their Sends; other chats do not wait. `draftTransferProgress(scopeId, outgoingId)` says how far its upload is.
+- A failure that MDK admitted all the same (`local_send_status`) counts as sent, as White Noise's `recoverSubmission`.
+- Sent, the copies go. Failed, they stay until Retry or Delete. They also stay when the window is closed to the tray: the
+  back end goes on. **When the app quits mid-upload**, the upload is lost (MDK keeps no half upload); when the app opens again
+  the message is there as failed, with Retry, unless MDK admitted it before the quit: then it is sent and its copies go. The
+  scope's end (another account, signing out) stops the upload the same way.
+- A voice note's length and waveform are not sent this way: MDK's file upload has no field for them, as in White Noise's own
+  upload without a draft (`uploadFilesWithClientToken`). Neither is shown in a bubble here.
 
 ## What an attachment becomes
 

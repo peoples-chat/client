@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Conversation/MediaFileUpload.swift (MediaFileUploadRunner,
 // MediaUploadProgressStore, MediaFileUploadFailure) and MessageMediaAttachment.swift (MediaDraftProcessor.Failure)
-// What screens do to send attachments: add one to the draft, follow and cancel it, upload the draft's and send them.
-// Their refusals have White Noise's sentences in src/i18n/attachmentRefusal.ts.
-import type {
-  AttachmentRefusal,
-  Backend,
-  DraftAttachmentRequest,
-  DraftAttachmentStaging,
-  LocalSendAcceptance,
-  TransferProgress,
-} from "./backend";
+// What screens do to send attachments: add one to the draft, and follow and cancel it. The draft's attachments are sent
+// behind the screen (`sendDraftMedia`, #1080). Refusals have White Noise's sentences in src/i18n/attachmentRefusal.ts.
+import type { Backend, DraftAttachmentRequest, DraftAttachmentStaging, TransferProgress } from "./backend";
 import { unwrap } from "./call";
 
 /** How often progress is asked for, as White Noise's progress store does. */
@@ -25,11 +18,6 @@ export interface Transfer<Outcome> {
   /** Cancels it: `done` then answers `cancelled`. Once the message is stored, a send is not cancelled. */
   cancel(): Promise<void>;
 }
-
-export type SendOutcome =
-  | { type: "sent"; acceptance: LocalSendAcceptance }
-  | { type: "refused"; refusal: AttachmentRefusal }
-  | { type: "cancelled" };
 
 type Progress = (progress: TransferProgress) => void;
 
@@ -78,32 +66,6 @@ export function stageAttachment(
 ): Transfer<DraftAttachmentStaging> {
   const run = (transferId: string) =>
     unwrap(backend.commands.stageDraftAttachment(scopeId, revision, request, transferId));
-  return transfer(backend, scopeId, run, onProgress);
-}
-
-/**
- * Uploads the draft's attachments, in this order, and sends the draft with them and its text. The upload is released
- * afterwards, also when the send failed: a retry uploads again.
- */
-export function sendDraftWithAttachments(
-  backend: Backend,
-  scopeId: string,
-  revision: string,
-  attachmentIds: string[],
-  clientToken: string,
-  onProgress?: Progress,
-): Transfer<SendOutcome> {
-  const { commands } = backend;
-  const run = async (transferId: string): Promise<SendOutcome> => {
-    const upload = await unwrap(commands.uploadDraftAttachments(scopeId, revision, attachmentIds, transferId));
-    if (upload.type !== "uploaded") return upload;
-    try {
-      const acceptance = await unwrap(commands.sendMessageDraftWithUploads(scopeId, revision, upload.uploadId, clientToken));
-      return { type: "sent", acceptance };
-    } finally {
-      await commands.releaseDraftUpload(scopeId, upload.uploadId);
-    }
-  };
   return transfer(backend, scopeId, run, onProgress);
 }
 

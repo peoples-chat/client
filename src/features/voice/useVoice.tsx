@@ -140,7 +140,6 @@ export function useVoice({
   }, [shown, recorder]);
 
   const hasAttachments = composerState.attachments.length > 0;
-  const busy = attachments.state.sending !== null;
   const ready = composerState.draft !== "loading" && attachments.state.staging.length === 0 && !adding;
 
   /** As `canBeginMediaSelection`: media is allowed here, and the draft is there. */
@@ -149,7 +148,7 @@ export function useVoice({
       toasts.warning({ title: t("attach.unavailable") });
       return false;
     }
-    return ready && !busy;
+    return ready;
   };
 
   const press = (byKeyboard: boolean) => {
@@ -186,7 +185,7 @@ export function useVoice({
       state={state}
       hold={holdHandlers}
       // Until the draft is there, as `canBeginMediaSelection`; a recording under way keeps it.
-      blocked={!active && (!availability?.canSend || busy || !ready)}
+      blocked={!active && (!availability?.canSend || !ready)}
       onPress={press}
     />
   );
@@ -220,8 +219,6 @@ export function useVoice({
         <VoiceDraft
           key={draft.id}
           attachment={draft}
-          busy={busy}
-          uploadFailed={attachments.state.uploadFailed}
           load={async () => {
             const kept = voice.recordedBytes(draft.id);
             const revision = composer.revision();
@@ -231,7 +228,6 @@ export function useVoice({
           }}
           release={(url) => URL.revokeObjectURL(url)}
           onRemove={() => void voice.remove(draft.id)}
-          onRetry={() => attachments.model.send(canSend, onSent)}
         />
       ),
     };

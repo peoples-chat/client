@@ -297,43 +297,66 @@
   outline-offset: -2px;
 }
 
-.attach-badge {
+/* A media message on its way (#1080): its attachments in its bubble, each with how it goes, and the upload's progress. */
+.outgoing-media {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.outgoing-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outgoing-strip-visual .outgoing-tile.attach-tile-visual {
+  width: 120px;
+  height: 120px;
+}
+
+.outgoing-tile .attach-picture {
+  opacity: 0.72;
+}
+
+.outgoing-media[data-state="failed"] .outgoing-tile {
+  border-color: var(--color-danger);
+}
+
+.outgoing-status {
   position: absolute;
   right: 5px;
   bottom: 5px;
   width: 24px;
   height: 24px;
-  border: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
   background: var(--color-surface-raised);
   color: var(--color-text);
 }
 
-.attach-badge .ui-spinner {
+.outgoing-status .ui-spinner {
   width: 14px;
   height: 14px;
 }
 
-.attach-retry {
+.outgoing-status-failed {
   background: var(--color-danger);
   color: var(--color-on-primary);
-  cursor: pointer;
-}
-
-.attach-retry:focus-visible {
-  outline: 2px solid var(--color-link);
 }
 
 .attach-tile-staging .attach-file {
   flex-direction: column;
 }
 
-.attach-tile-progress,
-.attach-progress {
+.attach-tile-progress {
   appearance: none;
   display: block;
   width: 100%;
@@ -343,19 +366,21 @@
   accent-color: var(--color-primary);
 }
 
-.attach-tile-progress {
+.attach-tile-staging .attach-tile-progress {
   position: absolute;
   left: 0;
   bottom: 0;
 }
 
-.attach-tile-progress::-webkit-progress-bar,
-.attach-progress::-webkit-progress-bar {
+.outgoing-progress {
+  border-radius: 2px;
+}
+
+.attach-tile-progress::-webkit-progress-bar {
   background: var(--color-border);
 }
 
-.attach-tile-progress::-webkit-progress-value,
-.attach-progress::-webkit-progress-value {
+.attach-tile-progress::-webkit-progress-value {
   background: var(--color-primary);
 }
 

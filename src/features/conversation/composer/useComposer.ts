@@ -8,6 +8,7 @@ import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { personName } from "../../chats/text";
 import { useDistinctions } from "../../people/useDistinctions";
+import { outgoingOf, type OutgoingStore } from "../attach/outgoing";
 import type { OpenConversation } from "../timeline/useConversationWindow";
 import { type Availability, availabilityOf } from "./availability";
 import { discardSend, retrySend } from "./failedSend";
@@ -27,6 +28,8 @@ export interface Composing {
   open: OpenConversation;
   /** For the timeline: what is on the screen is read. */
   onVisible: (messageIds: string[]) => void;
+  /** The scope's media messages on their way (#1080). */
+  outgoing: OutgoingStore;
   /** A message whose `sendStatus` is `failed`, by its id in `open`. */
   retry: (messageIdHex: string) => Promise<void>;
   /** `deleteForMe` hides it here when it turns out to be no failed send any more. */
@@ -78,19 +81,25 @@ export function useComposer({
     if (messages) model.observe(messages);
   }, [model, messages]);
 
+  // The media messages on their way (#1080), which the back end sends.
+  const outgoingStore = useMemo(() => outgoingOf(backend, scopeId, accountIdHex), [backend, scopeId, accountIdHex]);
+  const outgoing = useSyncExternalStore(outgoingStore.subscribe, () => outgoingStore.list(groupIdHex));
+  useEffect(() => outgoingStore.follow(groupIdHex), [outgoingStore, groupIdHex]);
+
   const waiting = state.pending.filter(({ phase }) => phase !== "failed").length;
   const availability = useMemo(() => availabilityOf(window, waiting < maxPending), [window, waiting]);
   const shown = useMemo((): OpenConversation => {
     if (!window) return { conversation, state: opened };
-    const rows = withDeliveries(withPending(window, state.pending, accountIdHex, groupIdHex), state.deliveries);
+    const rows = withDeliveries(withPending(window, state.pending, accountIdHex, groupIdHex, outgoing), state.deliveries);
     return { conversation, state: { ...opened, window: rows } };
-  }, [conversation, opened, window, state.pending, state.deliveries, accountIdHex, groupIdHex]);
+  }, [conversation, opened, window, state.pending, state.deliveries, accountIdHex, groupIdHex, outgoing]);
 
   const place = {
     backend,
     scopeId,
     groupIdHex,
     model,
+    outgoing: outgoingStore,
     messages: () => conversation.state().window?.messages ?? [],
     canSend() {
       const inFlight = model.state().pending.filter(({ phase }) => phase !== "failed").length;
@@ -103,6 +112,7 @@ export function useComposer({
     availability,
     candidates,
     open: shown,
+    outgoing: outgoingStore,
     onVisible,
     retry: (id) => retrySend(place, id),
     discard: (id, deleteForMe) => discardSend(place, id, deleteForMe),

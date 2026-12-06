@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (PendingMediaDraftStrip: what is staged, the
 // refused files beside it, the upload states), whitenoise-mac/whitenoise-mac/Core/AttachmentRejection.swift,
-// whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (submitMedia, recoverSubmission) and
+// whitenoise-ios/whitenoise-ios/Conversation/ComposerModel.swift (stage: the message is parked at the Send tap, #1080) and
 // MediaComposerViews.swift (PhotoLibraryPickerView: one at a time, in the order picked; the first error beside the rest),
 // ConversationView.swift (appendMediaDraft, addFileAttachments: new sound replaces the earlier sound and the text),
 // MessageMediaAttachment.swift (MediaDraftProcessor.draftsKept; the quality from MediaQualityStore)
@@ -10,11 +10,12 @@ import type {
   Backend,
   DraftAttachmentStaging,
   MediaUploadLimits,
+  OutgoingAttachment,
   SelectedMessageDraft,
   SelectedMessageDraftAttachment,
 } from "../../../backend/backend";
-import { hasCode, unwrap } from "../../../backend/call";
-import { bytesSource, sendDraftWithAttachments, stageAttachment, type Transfer } from "../../../backend/uploads";
+import { unwrap } from "../../../backend/call";
+import { bytesSource, stageAttachment, type Transfer } from "../../../backend/uploads";
 import { attachmentRefusalText } from "../../../i18n/attachmentRefusal";
 import { presentError, t, userFacingError } from "../../../i18n";
 import { toasts } from "../../../ui";
@@ -25,6 +26,7 @@ import { type ComposerModel, newToken } from "../composer/model";
 import { sizeNotice } from "../composer/sizeLimit";
 import { admit, budgetCost, type Candidate, type RejectionReason } from "./admission";
 import { type ChosenFile, isChosen, releaseChosen } from "./chooseFiles";
+import type { OutgoingStore } from "./outgoing";
 
 /** What can be added: the web view's files, the phone picker's copies, and the files of a computer's open panel. */
 export type AddedFile = File | PickedFile | ChosenFile;
@@ -55,10 +57,6 @@ export interface Rejection {
 export interface AttachState {
   staging: readonly Staging[];
   rejections: readonly Rejection[];
-  /** While the draft's attachments are uploaded and sent: how far, when it is known. */
-  sending: { progress: number | null } | null;
-  /** The last upload failed: its tiles offer to try again. */
-  uploadFailed: boolean;
 }
 
 /** Where the files came from. A pasted picture has no name. */
@@ -111,11 +109,32 @@ export interface AttachOptions {
   scopeId: string;
   groupIdHex: string;
   composer: ComposerModel;
+  /** Where a media message goes at its Send (#1080). */
+  outgoing: OutgoingStore;
 }
 
-const empty: AttachState = { staging: [], rejections: [], sending: null, uploadFailed: false };
+const empty: AttachState = { staging: [], rejections: [] };
 
-export function createAttachments({ backend, scopeId, groupIdHex, composer }: AttachOptions) {
+/** What the outbox keeps of a draft's attachment. */
+const outgoingAttachment = ({
+  id,
+  fileName,
+  mediaType,
+  plaintextSize,
+  dim,
+  thumbhash,
+  durationSeconds,
+}: SelectedMessageDraftAttachment): OutgoingAttachment => ({
+  id,
+  fileName,
+  mediaType,
+  plaintextSize,
+  dim: dim ?? null,
+  thumbhash: thumbhash ?? null,
+  durationSeconds: durationSeconds ?? null,
+});
+
+export function createAttachments({ backend, scopeId, groupIdHex, composer, outgoing }: AttachOptions) {
   const { commands } = backend;
   let state = empty;
   const listeners = new Set<() => void>();
@@ -208,7 +227,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
      * refused by the back end as it says. The refusals of earlier files are dismissed.
      */
     async add(files: readonly AddedFile[], origin: Origin): Promise<void> {
-      if (files.length === 0 || state.sending) {
+      if (files.length === 0) {
         for (const file of files) release(file);
         return;
       }
@@ -238,7 +257,7 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
         const cost = budgetCost(candidate, known);
         return [file, { id: crypto.randomUUID(), name: candidate.name, kind, progress: null, cost }];
       });
-      set({ rejections, staging: [...state.staging, ...items.map(([, item]) => item)], uploadFailed: false });
+      set({ rejections, staging: [...state.staging, ...items.map(([, item]) => item)] });
       // Sound goes alone: the text goes, as for a voice note.
       if (items.some(([, item]) => item.kind === "audio")) composer.setText("");
       await Promise.all(items.map(([file, item]) => stage(file, origin, item)));
@@ -246,14 +265,12 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
 
     /** Takes an attachment out of the draft; one still on its way in is cancelled. */
     async remove(id: string): Promise<void> {
-      if (state.sending) return;
       const staging = state.staging.find((item) => item.id === id);
       if (staging) {
         withdrawn.add(id);
         await transfers.get(id)?.cancel();
         return;
       }
-      set({ uploadFailed: false });
       try {
         await composer.changeDraft(async (current) => {
           const draft = await unwrap(
@@ -282,12 +299,14 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
       return Math.max(1, known.maxAttachmentCount - composer.state().attachments.length - state.staging.length);
     },
 
-    /** Whether Send can take the attachments now: none is on its way in, and none is sent already. */
-    canSend: () => composer.state().attachments.length > 0 && state.staging.length === 0 && state.sending === null,
+    /** Whether Send can take the attachments now: none is on its way in. */
+    canSend: () => composer.state().attachments.length > 0 && state.staging.length === 0,
 
     /**
-     * Uploads the draft's attachments and sends them with its text and reply. True when it started; the composer is emptied when
-     * MDK has the message. A refusal or a failure leaves everything in the composer, to try again.
+     * Sends the draft's attachments with the text and the answer, at once (#1080, ComposerModel.stage): the composer is empty
+     * and the message is in the conversation as sending when this returns true. The back end copies the attachments out of the
+     * draft and uploads and sends them behind the screen (`sendDraftMedia`); the conversation follows it there. Should the back
+     * end not take it, everything is in the composer again.
      */
     send(canSend: boolean, onSent?: () => void): boolean {
       if (!canSend || !this.canSend() || composer.state().draft === "loading") return false;
@@ -295,34 +314,38 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
         toasts.error(sizeNotice(t, true));
         return false;
       }
+      const attachments = composer.state().attachments;
+      const ids = attachments.map(({ id }) => id);
+      const id = crypto.randomUUID();
       const clientToken = newToken();
-      set({ sending: { progress: null }, uploadFailed: false, rejections: [] });
+      const taken = composer.takeForMedia(ids);
+      outgoing.begin({
+        id,
+        groupIdHex,
+        clientToken,
+        text: taken.text,
+        shown: taken.shown,
+        replyToMessageIdHex: taken.replyTo,
+        attachments: attachments.map(outgoingAttachment),
+      });
+      composer.mediaOnItsWay(outgoing.whenSettled([id]));
+      set({ rejections: [] });
+      onSent?.();
       const run = async () => {
         try {
-          const outcome = await composer.changeDraft(async (current) => {
-            const ids = current.draft?.mediaAttachments.map(({ id }) => id) ?? [];
-            const transfer = sendDraftWithAttachments(backend, scopeId, current.revision, ids, clientToken, ({ fraction }) =>
-              set({ sending: { progress: fraction } }),
+          const sent = await composer.changeDraft(async (current) => {
+            // The message is what the composer had at the Send, whatever was saved of it.
+            const draft = await unwrap(
+              commands.saveMessageDraftInputsIfRevision(scopeId, current.revision, taken.text, taken.replyTo, []),
             );
-            const answer = await transfer.done;
-            return { draft: answer.type === "sent" ? null : current, value: answer };
+            const answer = await unwrap(commands.sendDraftMedia(scopeId, draft.revision, ids, id, clientToken));
+            return { draft: answer.draft, value: answer.outgoing };
           });
-          if (outcome.type === "sent") {
-            composer.sentWithDraft();
-            set({ sending: null });
-            onSent?.();
-            return;
-          }
-          set({ sending: null, uploadFailed: outcome.type === "refused" });
-          if (outcome.type === "refused") toasts.error({ title: t("composer.send-failed"), message: attachmentRefusalText(outcome.refusal) });
+          outgoing.answered(sent);
+          composer.resave();
         } catch (error) {
-          if (await admitted(clientToken, error)) {
-            composer.sentWithDraft();
-            set({ sending: null });
-            onSent?.();
-            return;
-          }
-          set({ sending: null, uploadFailed: true });
+          outgoing.abandon(id);
+          composer.giveBack(taken, ids);
           toasts.error(presentError(t("composer.send-failed"), error));
         }
       };
@@ -330,17 +353,6 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer }: At
       return true;
     },
   };
-
-  /** A send that failed may have been admitted all the same (`recoverSubmission`). */
-  async function admitted(clientToken: string, error: unknown): Promise<boolean> {
-    if (hasCode(error, "MessageDraftRevisionConflict")) return false;
-    try {
-      const status = await unwrap(commands.localSendStatus(scopeId, groupIdHex, clientToken));
-      return status !== null && status.type !== "rejected";
-    } catch {
-      return false;
-    }
-  }
 }
 
 export type AttachModel = ReturnType<typeof createAttachments>;

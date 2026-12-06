@@ -44,6 +44,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             events::ShareReceived,
             crate::linking::device::CodeLinkChanged,
             media::read::AttachmentPermissionChanged,
+            media::write::outbox::OutgoingMediaChanged,
             groups::lifecycle::events::GroupNoticeRaised,
             groups::lifecycle::events::GroupStateUpdated,
             mutations::sweep::MessagesExpired,

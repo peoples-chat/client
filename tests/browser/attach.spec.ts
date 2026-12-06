@@ -149,39 +149,22 @@ test("picked files show while they are added, then in the tray, and can be remov
   expect(removed).toEqual([{ type: "removed", id: expect.any(String) }]);
 });
 
-test("Send uploads them and sends them with the text", async ({ page }, testInfo) => {
+test("Send empties the composer at once and sends them with the text behind it (#1080)", async ({ page }) => {
   await open(page);
   await withTwo(page);
   await text(page).fill("The harbour, and the plan");
-  await page.evaluate(() => {
-    const gate = window.fake.hold("sendMessageDraftWithUploads");
-    Object.assign(window, { release: () => gate.release() });
-  });
+  await page.evaluate(() => window.fake.holdOutgoing(true));
   await send(page).click();
-  await expect(page.getByTestId("attach-uploading")).toHaveCount(2);
-  await expect(text(page)).toHaveAttribute("readonly", "");
-  await expect(page.getByRole("button", { name: "Remove Plan.pdf" })).toHaveCount(0);
-  await shot(page, "uploading", testInfo);
-  await page.evaluate(() => (window as unknown as { release: () => void }).release());
+  // Free at once: the message waits in the conversation (tests/browser/media-send.spec.ts).
   await expect(page.getByTestId("attach-tray")).toHaveCount(0);
   await expect(text(page)).toHaveValue("");
+  await expect(text(page)).not.toHaveAttribute("readonly");
+  await expect(page.getByTestId("bubble").last()).toHaveAttribute("data-status", "sending");
+  await page.evaluate(() => window.fake.holdOutgoing(false));
   const last = page.getByTestId("bubble").last();
-  await expect(last).toContainText("The harbour, and the plan");
   await expect(last.getByTestId("bubble-media")).toHaveText("📎 2");
-});
-
-test("a failed upload keeps everything and offers to try again", async ({ page }, testInfo) => {
-  await open(page);
-  await withTwo(page);
-  await text(page).fill("Second try");
-  await page.evaluate(() => window.fake.fail("uploadDraftAttachments", { code: "AccountWorkerBusy" } as never));
-  await send(page).click();
-  await expect(page.getByTestId("attach-retry")).toHaveCount(2);
-  await expect(text(page)).toHaveValue("Second try");
-  await shot(page, "failed", testInfo);
-  await page.getByRole("button", { name: "Retry upload" }).first().click();
-  await expect(page.getByTestId("attach-tray")).toHaveCount(0);
-  await expect(page.getByTestId("bubble").last()).toContainText("Second try");
+  await expect(last).toContainText("The harbour, and the plan");
+  await expect(last).toHaveAttribute("data-status", "sent");
 });
 
 test("a refused file says why until it is dismissed, and the eleventh is refused", async ({ page }, testInfo) => {

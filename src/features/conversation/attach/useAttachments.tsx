@@ -14,6 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { TimelineMessageRecord } from "../../../backend/backend";
 import { useBackend } from "../../../backend/context";
 import { t as translate, useT } from "../../../i18n";
 import { Icon, toasts } from "../../../ui";
@@ -27,6 +28,8 @@ import { AttachButton, CameraButton, type RecentStrip } from "./AttachButton";
 import { chooseFiles, releaseChosen } from "./chooseFiles";
 import { type AddedFile, attachmentsOf, type AttachModel, type AttachState } from "./model";
 import { type AttachmentOption, availableOptions } from "./options";
+import { outgoingIdOf } from "./outgoing";
+import { OutgoingAttachments } from "./OutgoingAttachments";
 import { Tray } from "./Tray";
 
 /** The options other features open; one that is not given is not offered. */
@@ -48,6 +51,8 @@ export interface Attachments {
   state: AttachState;
   /** For the composer's `leading`. */
   button: ReactNode;
+  /** The attachments of a media message on its way (#1080), for its bubble; null for any other row. */
+  part: (row: TimelineMessageRecord) => ReactNode;
   /** The camera of m-chat, for a phone's empty composer: the system camera. Null where there is none or media cannot be sent. */
   camera: ReactNode;
   /** For the composer's `attachments`. */
@@ -90,7 +95,11 @@ export function useAttachments({
 }: AttachmentsSetup): Attachments {
   const backend = useBackend();
   const { model: composer, state: composerState, availability } = composing;
-  const model = useMemo(() => attachmentsOf({ backend, scopeId, groupIdHex, composer }), [backend, scopeId, groupIdHex, composer]);
+  const { outgoing } = composing;
+  const model = useMemo(
+    () => attachmentsOf({ backend, scopeId, groupIdHex, composer, outgoing }),
+    [backend, scopeId, groupIdHex, composer, outgoing],
+  );
   const state = useSyncExternalStore(model.subscribe, model.state);
   const [dragDepth, setDragDepth] = useState(0);
   const capability = useShareCapability();
@@ -182,7 +191,6 @@ export function useAttachments({
       model={model}
       scopeId={scopeId}
       revision={composer.revision}
-      onRetry={() => model.send(canSend)}
     />
   );
 
@@ -190,12 +198,16 @@ export function useAttachments({
     model,
     state,
     button,
+    part(row) {
+      const id = outgoingIdOf(row.messageIdHex);
+      const item = id === null ? undefined : outgoing.list(groupIdHex).find((one) => one.id === id);
+      return item ? <OutgoingAttachments outgoing={item} scopeId={scopeId} /> : null;
+    },
     camera: accepts && options.includes("camera") ? <CameraButton onFiles={(files) => add(files, "picked")} /> : null,
     composer: {
       tray,
       count: composerState.attachments.length,
       ready: state.staging.length === 0,
-      busy: state.sending !== null,
       send: (onSent) => model.send(canSend, onSent),
       onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
         const files = [...(event.clipboardData?.files ?? [])];
