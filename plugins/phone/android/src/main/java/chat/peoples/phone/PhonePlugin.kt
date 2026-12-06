@@ -27,8 +27,11 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
@@ -77,7 +80,10 @@ private fun digest(text: String): ByteArray = MessageDigest.getInstance("SHA-256
 private const val AUTHENTICATORS =
     BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
-@TauriPlugin
+/** The alias of RECORD_AUDIO, which a call asks for (askMicrophone). */
+private const val MICROPHONE = "microphone"
+
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = MICROPHONE)])
 class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private var events: Channel? = null
     private var privacy = PrivacyArgs()
@@ -179,6 +185,24 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         val answer = JSObject()
         answer.put("access", if (permission == PackageManager.PERMISSION_GRANTED) "granted" else "notDetermined")
         invoke.resolve(answer)
+    }
+
+    /**
+     * A call is placed or taken: asks for the microphone with the system's dialog when it was not granted yet (#1050).
+     * Android shows nothing after the user refused twice; it then answers false at once.
+     */
+    @Command
+    fun askMicrophone(invoke: Invoke) {
+        if (getPermissionState(MICROPHONE) == PermissionState.GRANTED) {
+            answer(invoke, "granted", true)
+        } else {
+            requestPermissionForAlias(MICROPHONE, invoke, "microphoneAnswered")
+        }
+    }
+
+    @PermissionCallback
+    fun microphoneAnswered(invoke: Invoke) {
+        answer(invoke, "granted", getPermissionState(MICROPHONE) == PermissionState.GRANTED)
     }
 
     @Command

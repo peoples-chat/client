@@ -8,3 +8,5 @@
 /proguard-tauri.pro
 /tauri.properties
 /google-services.json
+# The call engine's libwebrtc.jar, copied from the prepared engine by scripts/webrtc-engine.ts.
+/libs/

@@ -13,7 +13,11 @@ const rust = read("plugins/phone/src/lib.rs");
 describe("both", () => {
   it("answer the commands Rust calls, and no others", () => {
     const called = [...new Set([...rust.matchAll(/\.call\(\s*"(\w+)"/g)].map(([, name]) => name))].sort();
+    // Android only: iOS asks for the microphone by itself when a call opens it, and Rust answers Unsupported there (#1050).
+    const androidOnly: (string | undefined)[] = ["askMicrophone"];
+    expect(rust).toMatch(/pub async fn ask_microphone[^}]*cfg!\(target_os = "ios"\) \{\s*return Err\(Error::Unsupported\);/);
     expect(called).toEqual([
+      "askMicrophone",
       "authenticate",
       "cameraAccess",
       "capability",
@@ -27,7 +31,7 @@ describe("both", () => {
     const onAndroid = [...kotlin.matchAll(/@Command\s+fun (\w+)/g)].map(([, name]) => name).sort();
     const onIos = [...swift.matchAll(/@objc func (\w+)\(_ invoke/g)].map(([, name]) => name).sort();
     expect(onAndroid).toEqual(called);
-    expect(onIos).toEqual(called);
+    expect(onIos).toEqual(called.filter((name) => !androidOnly.includes(name)));
   });
 
   it("keep a copied secret on this phone, and only for the seconds Rust gives (#976)", () => {

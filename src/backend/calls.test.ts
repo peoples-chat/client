@@ -156,6 +156,7 @@ describe("a refused call", () => {
     ["notFound", "This call has ended."],
     ["wrongState", "The call can’t do that right now."],
     ["notOneToOne", "Calls are between two people for now."],
+    ["noMicrophone", "Calls need the microphone. Allow it in the phone’s settings, then try again."],
   ] as const)("%s says so", (problem, text) => {
     expect(userFacingError({ code: "Call", problem })).toBe(text);
   });

@@ -49,16 +49,20 @@ export const commands = {
 	 */
 	setBackgroundConnectionEnabled: (accountRef: string | null, enabled: boolean, options?: InvokeOptions) => typedError<BackgroundConnection, BackgroundError>(__TAURI_INVOKE("set_background_connection_enabled", { accountRef, enabled }, options)),
 	/**
-	 *  Whether this build can make calls: false where it has no media engine (Android for now, or a build without the
-	 *  feature `calls-media`), so that the app shows no call buttons there (#997).
+	 *  Whether this build can make calls: false where it has no media engine (a build without the feature `calls-media`,
+	 *  or Android before the activity started the engine), so that the app shows no call buttons there (#997, #1050).
 	 */
 	callsAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("calls_available", undefined, options),
 	/**
 	 *  Rings the other person of a direct chat: `Call` with `problem` `busy` while another call is live, `notOneToOne` in a
-	 *  chat of more or fewer than two people. Answers with the call, `offering`, once the invite was published.
+	 *  chat of more or fewer than two people, `noMicrophone` when the user refused the microphone. Answers with the call,
+	 *  `offering`, once the invite was published.
 	 */
 	startCall: (scopeId: U64Text, groupIdHex: string, video: boolean, options?: InvokeOptions) => typedError<Call_Serialize, OpenError>(__TAURI_INVOKE("start_call", { scopeId, groupIdHex, video }, options)),
-	/**  Takes a call that rings here (`wrongState` otherwise). It is `connecting` once the accept was published. */
+	/**
+	 *  Takes a call that rings here (`wrongState` otherwise; `noMicrophone` when the user refused the microphone, and the
+	 *  call keeps ringing). It is `connecting` once the accept was published.
+	 */
 	acceptCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("accept_call", { scopeId, callId }, options)),
 	/**  Declines a call that rings here: it ends at once, and the caller hears `declined`. */
 	declineCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("decline_call", { scopeId, callId }, options)),
@@ -2156,6 +2160,11 @@ export type CallProblem =
 "wrongState" | 
 /**  Calls are between two people for now; groups come with the mesh (#1013). */
 "notOneToOne" | 
+/**
+ *  The user refused the microphone when the call was placed or taken (Android's dialog, #1050). A call that rings
+ *  here keeps ringing.
+ */
+"noMicrophone" | 
 /**  A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`). */
 "badPicture";
 

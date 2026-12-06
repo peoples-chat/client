@@ -964,6 +964,7 @@ export const da: Translation = {
   "errors.call-not-found": "Opkaldet er slut.",
   "errors.call-wrong-state": "Det kan opkaldet ikke lige nu.",
   "errors.call-not-one-to-one": "Opkald er kun mellem to personer indtil videre.",
+  "errors.call-no-microphone": "Opkald kræver mikrofonen. Tillad den i telefonens indstillinger, og prøv så igen.",
   "errors.call-bad-picture": "Kameraets billede kunne ikke sendes.",
   "errors.sticker-invalid": "Denne klistermærkepakke er ikke gyldig.",
   "errors.sticker-not-found": "Kunne ikke finde denne klistermærkepakke.",

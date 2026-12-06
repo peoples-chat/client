@@ -127,6 +127,8 @@ export const errors = {
   "call-not-found": "This call has ended.",
   "call-wrong-state": "The call can’t do that right now.",
   "call-not-one-to-one": "Calls are between two people for now.",
+  // Android's microphone dialog, refused (#1050)
+  "call-no-microphone": "Calls need the microphone. Allow it in the phone’s settings, then try again.",
   "call-bad-picture": "The camera’s picture couldn’t be sent.",
 
   // Stickers

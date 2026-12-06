@@ -185,7 +185,8 @@ Why this one:
   `build.rs` adds it; the app's `build.rs` must too.
 - **Android start-up.** The engine needs the JVM and the app's context:
   `libwebrtc::android::initialize_android_context(vm, context)` before the first factory, and `libwebrtc.jar` (in
-  the prebuilt folder) in the Android project for the Java side of the audio device module.
+  the prebuilt folder) in the Android project for the Java side of the audio device module. Built in #1050: see
+  [Android](#android-1050).
 - **Microphone and loudspeaker.** The spike pushes its own audio. A call uses the platform audio device module:
   `create_device_audio_track` and `acquire_platform_adm`. On iOS that is Apple's voice-processing audio unit, whose
   built-in echo canceller `enable_builtin_aec` turns on; elsewhere WebRTC's own AEC3, measured above. Not exercised yet:
@@ -395,8 +396,8 @@ Boards 1.5.1 (m-chat), 2.1.1 (d-chats), 1.6.1 (m-contact) and 2.1.2 (d-details).
   asks the account's call overlay to `startCall`; a refusal (another call is live) is a toast.
 - **Where it does not.** Groups (calls are between two people for now), a note to self, a chat with someone blocked, an
   invitation not yet taken, a chat the user left or that is ending, and a build without a media engine.
-  `callsAvailable()` says whether the build has one (`media::HAS_ENGINE`): every build with `calls-media` but Android's,
-  where the engine is not started yet. This replaces the design audit's "where P1 found no WebRTC": since the decision of
+  `callsAvailable()` says whether the build has one (`media::available`): every build with `calls-media`, Android's
+  once the activity started the engine (#1050). This replaces the design audit's "where P1 found no WebRTC": since the decision of
   2026-12-03 the engine is the Rust core's, not the web view's.
 - **The line.** The conversation window keeps, of each call that is over, its first `call.end` or `call.reject`, with
   a `call` (`calls/line.rs`): who rang (the sender of `call.invite`), voice or video, `answered` (with the seconds from
@@ -484,11 +485,46 @@ Noise nor the design has call sounds.
 
 The engine is linked with the cargo feature `calls-media` (`src-tauri/Cargo.toml`), on by default since #1048, so every
 build of the app has real call media. With it, `src-tauri/build.rs` adds `-ObjC` on Apple platforms (see above) and
-checks that the engine is the renamed copy. **Android** links the engine but does not start it yet: libwebrtc needs
-`initialize_android_context` and `libwebrtc.jar` in the Android project before its first factory (above), which nothing
-does yet, and no worker can run Android; so `media::default_engine` is `NoEngine` there, and a call fails as it
-connects rather than the app as an account opens. A build with `--no-default-features` uses `NoEngine`: a call can ring and
+checks that the engine is the renamed copy. **Android** starts it from the activity (next section). A build with
+`--no-default-features` uses `NoEngine`: a call can ring and
 be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves preparing an engine.
+
+### Android (#1050)
+
+- **The start.** `MainActivity.onCreate` calls `CallEngine.start(this)` (`chat.peoples.calls.CallEngine`, in the app
+  module) after Tauri's own start. Its native half (`src-tauri/src/calls/android.rs`) calls
+  `libwebrtc::android::initialize_android_context` with the JVM and the application context, once for the process
+  (`EngineStart`): a later activity does nothing, and a start that failed is not tried again. It must run on a thread
+  of Java's: libwebrtc finds `livekit.org.webrtc.*` (`WebRtcClassLoader`, `ContextUtils`) with `FindClass`, which on a
+  thread started in Rust, such as the runtime's workers, sees only the system's classes.
+- **No factory before it.** On Android `media::default_engine` is the libwebrtc engine behind `StartedEngine`
+  (`calls/engine_start.rs`): a call taken before the start (a process the background connection started, with no
+  activity yet) fails as it connects, "the call engine was not started", without touching libwebrtc.
+- **`libwebrtc.jar`** comes from the prepared engine (`android-arm64-release`, its renamed copy): `prepareEngine` in
+  `scripts/webrtc-engine.ts` copies it to `src-tauri/gen/android/app/libs/` (ignored by git) for every Android build,
+  also for `tauri android dev` without `--target`, since Gradle's first task needs it before the library is built.
+  `app/build.gradle.kts` takes it as a dependency and stops the build when it is missing. `app/webrtc.pro` keeps its
+  classes and `CallEngine` from R8: native code reaches them by name.
+- **libwebrtc's JNI functions.** The jar's classes call into the engine by name (`Java_livekit_org_webrtc_…`, 224 in this engine:
+  the audio device's `nativeDataIsRecorded` and the like), so the app's library must keep and export them. webrtc-sys
+  prints the link arguments for that, but a dependency's `rustc-link-arg` applies to its own targets only (as `-ObjC`
+  above): the library of #1048 had none of them. `prepareEngine` lists them once in the Android copy
+  (`jni-symbols.txt`, as webrtc-sys's `configure_jni_symbols` finds them), and `src-tauri/build.rs` passes
+  `--undefined=` for each and an anonymous version script exporting them to the link of the library
+  (`rustc-link-arg-cdylib`); exact names there win over rustc's own `local: *`.
+- **The call's audio.** Before each call's factory, `CallEngine.beginCall()` checks `RECORD_AUDIO` (the call fails
+  without it), takes the audio focus (`AUDIOFOCUS_GAIN_TRANSIENT`, `USAGE_VOICE_COMMUNICATION`, so music pauses) and
+  sets `MODE_IN_COMMUNICATION` (the phone's own echo canceller, and the earpiece). When the call closes, or its session
+  goes, `endCall()` gives both back, once. #1000 (the phone call plugin) now reports each call to Telecom as a
+  self-managed VoIP connection, which routes the speaker and Bluetooth; the engine's focus and mode stay for a call the
+  system refused. The mode is the one Telecom sets for a VoIP connection; whether the second focus request is needed
+  when Telecom holds the call is to be seen on the Pixel.
+- **The microphone permission** is asked when a call is placed or taken (`start_call`, `accept_call`), before anything is
+  sent: the phone plugin's `askMicrophone` shows Android's dialog the first time. Refused, the command answers `Call` with
+  `noMicrophone` ("Calls need the microphone. Allow it in the phone's settings, then try again."); a call that rings here
+  keeps ringing. iOS and computers ask by themselves when the call opens the microphone.
+- **The BoringSSL rename** holds for the Android engine as for the others (`tests/ssl_symbols.rs` with the Android
+  target, above).
 
 ### Tests
 
@@ -568,7 +604,7 @@ Each page reads the account's signals again (a few per call): there is no index 
   the call overlay places it and a refusal is its toast. `requestCall` resolves to whether the call was placed, so New
   call stays open after a refusal.
 - **Which rows offer a call** (`useCallBack`): the rules of the chats' own buttons (`offersCalls`): a chat of two one can
-  write in, with nobody blocked, in a build with a media engine. Without an engine (Android for now) there is no New call
+  write in, with nobody blocked, in a build with a media engine. Without an engine (`callsAvailable()` false) there is no New call
   either. Group chats' calls are rows ("Incoming group call"), without a call-back button and with Message only on their
   page, since calls are between two people until the mesh (#1013). The row type's outcome is `CallLogOutcome`, beside the
   chat line's `CallOutcome` (#997).

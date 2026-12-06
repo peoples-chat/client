@@ -324,7 +324,7 @@ describe("build", () => {
         ].map((file) => `${android}/${file}`),
       ),
     );
-    expect(tracked.filter((file) => /\/(generated|jniLibs|build|\.gradle)\/|\.so$|tauri\.(build|settings)\.gradle|tauri\.properties$/.test(file))).toEqual([]);
+    expect(tracked.filter((file) => /\/(generated|jniLibs|build|\.gradle)\/|\.so$|tauri\.(build|settings)\.gradle|tauri\.properties$|libs\/libwebrtc\.jar$/.test(file))).toEqual([]);
   });
 
   it("leaves ndk_context to tao, which sets it before the app starts", () => {
@@ -332,5 +332,65 @@ describe("build", () => {
     const kotlin = tracked.filter((file) => file.endsWith(".kt")).map(read).join("\n");
     expect(kotlin).not.toMatch(/initializeNdkContext|MarmotAndroid/);
     expect(kotlin).toContain("class MainActivity : TauriActivity()");
+  });
+});
+
+describe("calls (#1050)", () => {
+  const engine = read(`${main}/java/chat/peoples/calls/CallEngine.kt`);
+  const rust = read("src-tauri/src/calls/android.rs");
+
+  it("starts the call engine in the activity, after Tauri's start, which loads the library and gives tao the context", () => {
+    const activity = read(`${main}/java/${idPath}/MainActivity.kt`);
+    const create = activity.slice(activity.indexOf("override fun onCreate"));
+    expect(create.indexOf("CallEngine.start(this)")).toBeGreaterThan(create.indexOf("super.onCreate(savedInstanceState)"));
+    expect(activity).toContain("import chat.peoples.calls.CallEngine\n");
+    expect(engine).toContain('System.loadLibrary("peoples_chat_lib")');
+  });
+
+  it("calls Rust and is called from Rust by the same names and signatures", () => {
+    expect(engine).toMatch(/@JvmStatic\s+private external fun startEngine\(context: Context\): Boolean/);
+    expect(rust).toContain('pub extern "system" fn Java_chat_peoples_calls_CallEngine_startEngine<');
+    expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun beginCall\(\): Boolean/);
+    expect(rust).toContain('Self::call("beginCall", "()Z"');
+    expect(engine).toMatch(/@JvmStatic\s+@Synchronized\s+fun endCall\(\)/);
+    expect(rust).toContain('Self::call("endCall", "()V"');
+  });
+
+  it("holds the communication mode and the audio focus during a call, only with the microphone granted", () => {
+    expect(engine).toContain("audio.mode = AudioManager.MODE_IN_COMMUNICATION");
+    expect(engine).toContain("AudioAttributes.USAGE_VOICE_COMMUNICATION");
+    expect(engine).toContain("audio.abandonAudioFocusRequest(it)");
+    expect(engine).toContain("Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED");
+    expect(names(manifest, "uses-permission")).toEqual(
+      expect.arrayContaining(["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"]),
+    );
+  });
+
+  it("asks for the microphone when a call is placed or taken, through the phone plugin", () => {
+    const phone = read("plugins/phone/android/src/main/java/chat/peoples/phone/PhonePlugin.kt");
+    expect(phone).toContain(
+      "@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = MICROPHONE)])",
+    );
+    expect(phone).toContain('requestPermissionForAlias(MICROPHONE, invoke, "microphoneAnswered")');
+    expect(phone).toMatch(/@PermissionCallback\s+fun microphoneAnswered\(invoke: Invoke\)/);
+    const commands = read("src-tauri/src/commands/calls.rs");
+    for (const command of ["start_call", "accept_call"]) {
+      const body = commands.slice(commands.indexOf(`pub async fn ${command}(`));
+      expect(body.indexOf("ask_microphone(&app).await?")).toBeGreaterThan(0);
+      expect(body.indexOf("ask_microphone(&app).await?")).toBeLessThan(body.indexOf(`calls.${command}(`));
+    }
+  });
+
+  it("keeps the classes native code reaches by name out of R8's reach in release builds", () => {
+    expect(gradle).toContain('include("**/*.pro")');
+    const rules = read(`${android}/app/webrtc.pro`);
+    for (const kept of ["livekit.org.webrtc.**", "livekit.org.jni_zero.**", "chat.peoples.calls.CallEngine"]) {
+      expect(rules).toContain(`-keep class ${kept} { *; }`);
+    }
+  });
+
+  it("refuses to build without libwebrtc.jar, which would build an app whose every call fails", () => {
+    expect(gradle).toContain("implementation(files(webrtcJar))");
+    expect(gradle).toMatch(/val jar = webrtcJar\s+doFirst \{\s+if \(!jar\.exists\(\)\) \{\s+throw GradleException\(/);
   });
 });

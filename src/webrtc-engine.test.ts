@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ANDROID_JAR,
   boringsslSymbols,
+  copyAndroidJar,
+  JNI_SYMBOLS,
+  jniSymbols,
   buildTarget,
   cacheRoot,
   engineEnv,
@@ -95,6 +99,60 @@ describe("which engine a build gets", () => {
     const sim = await engineEnv(host, "aarch64-apple-ios-sim");
     expect(sim.LK_CUSTOM_WEBRTC).toBe(renamedDir(join(root, WEBRTC_TAG, "ios-simulator-arm64-release")));
     expect(await engineEnv({ PC_WEBRTC_SKIP: "1" }, "aarch64-apple-darwin")).toEqual({ PC_WEBRTC_SKIP: "1" });
+  });
+
+  it("puts the Android engine's libwebrtc.jar into the Android project, and a newer one over an older (#1050)", async () => {
+    const prebuilt = mkdtempSync(join(tmpdir(), "webrtc-engine-"));
+    const checkout = mkdtempSync(join(tmpdir(), "webrtc-checkout-"));
+    const source = join(prebuilt, WEBRTC_TAG, "android-arm64-release");
+    mkdirSync(join(source, "lib"), { recursive: true });
+    writeFileSync(join(source, "lib", "libwebrtc.a"), "");
+    mkdirSync(renamedDir(source));
+    writeFileSync(join(renamedDir(source), MARKER), "{}");
+    writeFileSync(join(renamedDir(source), "libwebrtc.jar"), "classes");
+    writeFileSync(join(renamedDir(source), JNI_SYMBOLS), "Java_livekit_org_webrtc_ContextUtils_x\n");
+    const android = await engineEnv({ PC_WEBRTC_PREBUILT: prebuilt }, "aarch64-linux-android", checkout);
+    expect(android.LK_CUSTOM_WEBRTC).toBe(renamedDir(source));
+    expect(readFileSync(join(checkout, ANDROID_JAR), "utf8")).toBe("classes");
+    writeFileSync(join(renamedDir(source), "libwebrtc.jar"), "newer classes");
+    expect(copyAndroidJar(renamedDir(source), checkout)).toBe(join(checkout, ANDROID_JAR));
+    expect(readFileSync(join(checkout, ANDROID_JAR), "utf8")).toBe("newer classes");
+    // An engine without its jar is not an Android engine.
+    expect(() => copyAndroidJar(checkout, checkout)).toThrow(/no .*libwebrtc\.jar/);
+    // The project's Gradle build reads it from there, and git leaves it out.
+    expect(readFileSync("src-tauri/gen/android/app/build.gradle.kts", "utf8")).toContain('file("libs/libwebrtc.jar")');
+    expect(spawnSync("git", ["check-ignore", "-q", ANDROID_JAR]).status).toBe(0);
+  });
+
+  it("lists the engine's JNI functions for the app's library to keep and export, as webrtc-sys finds them", () => {
+    const members = parseNm(
+      [
+        "audio_record_jni.o:",
+        "0000000000000010 T Java_livekit_org_webrtc_audio_WebRtcAudioRecord_nativeDataIsRecorded",
+        "0000000000000020 T Java_livekit_org_webrtc_NetworkMonitor_nativeNotifyConnectionTypeChanged",
+        "                 U Java_livekit_org_webrtc_Undefined_elsewhere",
+        "0000000000000030 T JNI_OnLoad_not_ours",
+        "0000000000000040 T _ZN6webrtc3jni4Java_thing",
+        "network_monitor.o:",
+        "0000000000000020 T Java_livekit_org_webrtc_NetworkMonitor_nativeNotifyConnectionTypeChanged",
+      ].join("\n"),
+    );
+    expect(jniSymbols(members)).toEqual([
+      "Java_livekit_org_webrtc_NetworkMonitor_nativeNotifyConnectionTypeChanged",
+      "Java_livekit_org_webrtc_audio_WebRtcAudioRecord_nativeDataIsRecorded",
+    ]);
+    // The app's build passes them to the linker of its library only, kept and exported.
+    const build = readFileSync("src-tauri/build.rs", "utf8");
+    expect(build).toContain(`engine.join("${JNI_SYMBOLS}")`);
+    expect(build).toContain("cargo:rustc-link-arg-cdylib=-Wl,--undefined={symbol}");
+    expect(build).toContain("cargo:rustc-link-arg-cdylib=-Wl,--version-script={}");
+  });
+
+  it("prepares the Android engine for a dev run on Android too, so that Gradle finds the jar before the library is built", () => {
+    // The arguments of Tauri's Android dev run (only scripts/dev.ts names it: src/dev-command.test.ts).
+    const androidDev = ["node_modules/@tauri-apps/cli/tauri.js", "android", ["d", "e", "v"].join("")];
+    expect(buildTarget("node", [...androidDev, "Pixel 9"], {})).toBe("aarch64-linux-android");
+    expect(buildTarget("node", [...androidDev, "--target", "x86_64"], {})).toBe("x86_64-linux-android");
   });
 });
 

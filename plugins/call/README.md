@@ -79,6 +79,7 @@ the account's calls start, so this works while the page is away:
 
 - Ringing a phone whose app is closed or asleep: that needs VoIP push and PushKit on iPhone, and a high-priority push on
   Android (P10, the notification server).
-- Android's start-up of libwebrtc (`initialize_android_context`, `libwebrtc.jar`): Android calls still fail as they
-  connect ([docs/calls.md](../../docs/calls.md#the-feature-calls-media)). The system's side here does not need it.
+- Android's start-up of libwebrtc (`initialize_android_context`, `libwebrtc.jar`) and the engine's own audio focus:
+  the app's `CallEngine` (#1050, [docs/calls.md](../../docs/calls.md#the-feature-calls-media)). The system's side here
+  does not need it.
 - Video calls' camera (#998). The system is told whether a call is a video call.

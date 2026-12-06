@@ -36,6 +36,26 @@ fn a_media_signal_comes_from_the_front_end_tagged_by_type() {
 }
 
 #[test]
+fn a_refused_microphone_refuses_the_call_and_a_system_that_asks_itself_lets_it_go_on() {
+    use tauri_plugin_phone::Error;
+
+    use super::microphone_allows;
+    use crate::subscriptions::OpenError;
+
+    assert!(microphone_allows(Ok(true)).is_ok());
+    // A computer and iOS ask when the call opens the microphone; a phone that did not answer leaves it to the call.
+    assert!(microphone_allows(Err(Error::Unsupported)).is_ok());
+    assert!(microphone_allows(Err(Error::Native)).is_ok());
+    let Err(OpenError::Command(refused)) = microphone_allows(Ok(false)) else {
+        panic!("the call goes on without a microphone");
+    };
+    assert_eq!(
+        serde_json::to_value(refused).unwrap(),
+        json!({ "code": "Call", "problem": "noMicrophone" })
+    );
+}
+
+#[test]
 fn the_call_logs_query_and_page_cross_in_camel_case() {
     use crate::calls::history::{CallLogEntry, CallLogOutcome, CallLogPage, CallLogQuery};
     use crate::calls::{CallDirection, CallLogRevision};
@@ -178,11 +198,13 @@ async fn the_other_side_s_pictures_reach_the_web_view_as_jpegs_of_their_call_at_
     );
 }
 
-/// The app offers calls where the build has a media engine (#997): every build with `calls-media` but Android's.
+/// The app offers calls where the build has a media engine (#997): every build with `calls-media`, Android's too once
+/// the activity started the engine (#1050; `android.rs`, not run on the host).
 #[test]
 fn calls_are_offered_where_the_build_has_an_engine() {
-    let expected = cfg!(feature = "calls-media") && !cfg!(target_os = "android");
-    assert_eq!(super::calls_available(), expected);
+    assert!(crate::calls::media::HAS_ENGINE == cfg!(feature = "calls-media"));
+    #[cfg(not(target_os = "android"))]
+    assert_eq!(super::calls_available(), cfg!(feature = "calls-media"));
     #[cfg(all(feature = "calls-media", target_os = "macos"))]
     assert!(super::calls_available(), "a Mac build makes calls");
 }
