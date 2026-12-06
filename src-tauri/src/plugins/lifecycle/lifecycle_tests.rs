@@ -132,6 +132,8 @@ struct App {
     system: FakeSystem,
     owner: RuntimeOwner<FakeHost>,
     lifecycle: Lifecycle<FakeHost, FakeSystem>,
+    /// Whether the system holds a call (`plugins/call.rs`, `held`).
+    calls: watch::Sender<bool>,
     /// Whether a radio carries the messages (`radio::background`).
     radio: watch::Sender<bool>,
 }
@@ -148,10 +150,12 @@ fn app(host: FakeHost) -> App {
 fn with_system(host: FakeHost, system: FakeSystem) -> App {
     let log = host.log.clone();
     let owner = RuntimeOwner::new(host);
+    let calls = watch::Sender::new(false);
     let radio = watch::Sender::new(false);
     let lifecycle = Lifecycle::new(
         owner.clone(),
         system.clone(),
+        calls.subscribe(),
         radio.subscribe(),
         Handle::current(),
     );
@@ -160,6 +164,7 @@ fn with_system(host: FakeHost, system: FakeSystem) -> App {
         system,
         owner,
         lifecycle,
+        calls,
         radio,
     }
 }
@@ -178,13 +183,30 @@ mod scenes {
 
     #[test]
     fn only_the_background_suspends_and_only_activity_activates() {
-        let resolve = |phase| SceneRuntimeAction::resolve(phase, false);
+        let resolve = |phase| SceneRuntimeAction::resolve(phase, false, false);
         assert_eq!(resolve(ScenePhase::Active), SceneRuntimeAction::Activate);
         assert_eq!(
             resolve(ScenePhase::Inactive),
             SceneRuntimeAction::RemainInactive
         );
         assert_eq!(resolve(ScenePhase::Background), SceneRuntimeAction::Suspend);
+    }
+
+    #[test]
+    fn a_call_the_system_holds_keeps_the_runtime_in_the_background_only() {
+        // With or without the radio: the call comes first.
+        for radio_holds in [false, true] {
+            let resolve = |phase| SceneRuntimeAction::resolve(phase, true, radio_holds);
+            assert_eq!(resolve(ScenePhase::Active), SceneRuntimeAction::Activate);
+            assert_eq!(
+                resolve(ScenePhase::Inactive),
+                SceneRuntimeAction::RemainInactive
+            );
+            assert_eq!(
+                resolve(ScenePhase::Background),
+                SceneRuntimeAction::KeepForCall
+            );
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -450,6 +472,232 @@ mod scenes {
     }
 }
 
+/// #1065: a call that rings in CallKit or goes on keeps the runtime open in the background, and its end suspends it.
+mod calls {
+    use super::*;
+
+    const KEEP: &str = "begin 1 Keep Marmot runtime for a call";
+    const SUSPEND_2: &str = "begin 2 Suspend Marmot runtime";
+
+    async fn in_a_call_in_the_background() -> App {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.calls.send_replace(true);
+        settle().await;
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        app
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_runtime_stays_open_while_the_call_rings_or_goes_on_in_the_background() {
+        let app = in_a_call_in_the_background().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+        assert_eq!(lines(&app.log), ["open", KEEP]);
+    }
+
+    /// The lock screen's Answer reaches the call as a command on the runtime (`plugins/call.rs`, `act`); the page's
+    /// commands do the same. Neither is closed again while the call is held.
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_from_the_lock_screen_finds_the_runtime_and_keeps_it() {
+        let app = in_a_call_in_the_background().await;
+        let lease = app.owner.lease_for_user().await.expect("a lease");
+        drop(lease);
+        settle().await;
+        assert!(app.owner.lease().is_ok());
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+        assert_eq!(count(&app.log, "close"), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_end_of_the_call_suspends_it_and_the_task_ends_after_the_close() {
+        let app = in_a_call_in_the_background().await;
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        // The suspension's task begins before the call's ends: the app has time until the root is free.
+        assert_eq!(
+            lines(&app.log),
+            ["open", KEEP, SUSPEND_2, "end 1", "close", "end 2"]
+        );
+
+        app.lifecycle.handle(ScenePhase::Active);
+        settle().await;
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_the_call_what_the_page_opens_in_the_background_is_closed_again() {
+        let app = in_a_call_in_the_background().await;
+        app.calls.send_replace(false);
+        settle().await;
+        let _ = app.owner.lease_for_user().await;
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn back_in_the_app_during_the_call_ends_the_task_and_the_call_s_end_changes_nothing() {
+        let app = in_a_call_in_the_background().await;
+        app.lifecycle.handle(ScenePhase::Active);
+        settle().await;
+        assert_eq!(lines(&app.log), ["open", KEEP, "end 1"]);
+        app.calls.send_replace(false);
+        settle().await;
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+        assert_eq!(lines(&app.log), ["open", KEEP, "end 1"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_held_after_the_app_left_does_not_bring_the_runtime_back() {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        app.calls.send_replace(true);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(lines(&app.log), ["open", BEGIN, "close", "end 1"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_trip_to_the_background_during_the_call_holds_one_task() {
+        use ScenePhase::{Active, Background};
+        let app = in_a_call_in_the_background().await;
+        for phase in [Active, Background, Active, Background] {
+            app.lifecycle.handle(phase);
+        }
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end") + 1);
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+        assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
+    }
+}
+
+/// A call and the radio in one background: the call keeps the runtime for as long as it lasts, the radio for as long as
+/// iOS gives time, and the runtime is suspended when neither keeps it.
+mod calls_and_radio {
+    use super::*;
+
+    const CALL: &str = "begin 1 Keep Marmot runtime for a call";
+    const RADIO: &str = "begin 2 Keep Marmot runtime for the radio";
+
+    async fn in_a_call_with_the_radio() -> App {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.calls.send_replace(true);
+        app.radio.send_replace(true);
+        settle().await;
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        app
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_end_of_the_call_keeps_the_runtime_for_the_radio_until_that_ends() {
+        let app = in_a_call_with_the_radio().await;
+        // The radio's time runs from the moment the app left.
+        assert_eq!(lines(&app.log), ["open", CALL, RADIO]);
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(lines(&app.log), ["open", CALL, RADIO, "end 1"]);
+
+        app.radio.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(
+            lines(&app.log),
+            [
+                "open",
+                CALL,
+                RADIO,
+                "end 1",
+                "begin 3 Suspend Marmot runtime",
+                "end 2",
+                "close",
+                "end 3",
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_end_of_the_call_after_the_radio_s_time_is_over_suspends_it() {
+        let app = in_a_call_with_the_radio().await;
+        app.system.expire(1);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(lines(&app.log), ["open", CALL, RADIO, "end 2"]);
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(
+            lines(&app.log),
+            [
+                "open",
+                CALL,
+                RADIO,
+                "end 2",
+                "begin 3 Suspend Marmot runtime",
+                "end 1",
+                "close",
+                "end 3",
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_radio_that_stops_or_runs_out_of_time_during_a_call_leaves_the_runtime_open() {
+        let app = app(FakeHost::new(&Log::default()));
+        app.owner.start().await.expect("start");
+        app.radio.send_replace(true);
+        settle().await;
+        app.lifecycle.handle(ScenePhase::Background);
+        settle().await;
+        // A call rings after the app left with the radio: CallKit's Answer finds the runtime open.
+        app.calls.send_replace(true);
+        settle().await;
+        app.system.expire(0);
+        settle().await;
+        drop(app.owner.lease_for_user().await.expect("a lease"));
+        settle().await;
+        let state = app.owner.state();
+        assert_eq!((state.phase, state.generation), (RuntimePhase::Running, 1));
+        assert_eq!(count(&app.log, "close"), 0);
+
+        // The call ends with nothing else to keep the runtime: it is suspended, and every task ends.
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "open"), count(&app.log, "close"));
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_radio_s_end_during_a_call_changes_nothing_until_the_call_ends() {
+        let app = in_a_call_with_the_radio().await;
+        app.radio.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Running);
+        assert_eq!(lines(&app.log), ["open", CALL, RADIO, "end 2"]);
+        app.calls.send_replace(false);
+        settle().await;
+        assert_eq!(app.owner.state().phase, RuntimePhase::Suspended);
+        assert_eq!(count(&app.log, "begin"), count(&app.log, "end"));
+    }
+}
+
 /// While a radio carries the messages (its link is up and no relay is reachable) the runtime stays open in the
 /// background, within the time iOS gives (#1069).
 mod radio {
@@ -470,7 +718,7 @@ mod radio {
 
     #[test]
     fn the_background_keeps_the_runtime_only_while_a_radio_carries_the_messages() {
-        let resolve = SceneRuntimeAction::resolve;
+        let resolve = |phase, radio_holds| SceneRuntimeAction::resolve(phase, false, radio_holds);
         assert_eq!(
             resolve(ScenePhase::Background, true),
             SceneRuntimeAction::KeepForRadio
@@ -619,6 +867,7 @@ mod radio {
         let lifecycle = Lifecycle::new(
             owner.clone(),
             system.clone(),
+            watch::Sender::new(false).subscribe(),
             radio.subscribe(),
             Handle::current(),
         );
@@ -732,6 +981,7 @@ mod the_app_group {
             owner.clone(),
             system.clone(),
             watch::Sender::new(false).subscribe(),
+            watch::Sender::new(false).subscribe(),
             Handle::current(),
         );
         owner.start().await.expect("start");
@@ -747,6 +997,47 @@ mod the_app_group {
         wait(|| owner.state().phase == RuntimePhase::Running).await;
         assert_eq!(owner.state().generation, 2);
         assert!(!owner.lease().expect("lease").runtime.storage_is_closed());
+        owner.shut_down().await;
+    }
+
+    /// #1065: kept open for a call, the root is locked; when the call ends in the background it is free before the last
+    /// task ends.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn its_root_kept_for_a_call_is_free_when_the_task_after_the_call_ends() {
+        let container = tempfile::tempdir().expect("temporary directory");
+        let app_data = base(Some("group"), Some(container.path())).expect("a folder");
+        let root = container.path().join("peoples.chat/Marmot");
+        let system = FakeSystem {
+            root: Some(root.clone()),
+            ..FakeSystem::default()
+        };
+        let config = testing::config(Vec::new(), MemorySecretStore::default());
+        let owner = RuntimeOwner::new(MarmotHost::new(Some(app_data), config));
+        let calls = watch::Sender::new(false);
+        let lifecycle = Lifecycle::new(
+            owner.clone(),
+            system.clone(),
+            calls.subscribe(),
+            watch::Sender::new(false).subscribe(),
+            Handle::current(),
+        );
+        owner.start().await.expect("start");
+        calls.send_replace(true);
+
+        lifecycle.handle(ScenePhase::Background);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(owner.state().phase, RuntimePhase::Running);
+        assert!(MarmotRootRuntimeLease::try_acquire(&root).is_err());
+
+        calls.send_replace(false);
+        wait(|| count(&system.log, "end") == 2).await;
+        assert_eq!(
+            lines(&system.log).last().map(String::as_str),
+            Some("end 2"),
+            "{:?}",
+            lines(&system.log)
+        );
+        assert_eq!(owner.state().phase, RuntimePhase::Suspended);
         owner.shut_down().await;
     }
 

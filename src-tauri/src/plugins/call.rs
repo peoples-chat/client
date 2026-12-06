@@ -3,23 +3,33 @@
 //! The plugin `call`: the phone's own call screen follows every account's calls from the moment they start, also while
 //! the page is away, and what the user does there reaches the calls. The rules are `calls/system.rs`.
 
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_call::{Error, Report, SystemCallExt, SystemEvent};
 use tauri_specta::Event;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::{
     calls::{
         self, CallService, CallState,
-        system::{Action, SystemCalls, named},
+        system::{Action, SystemCalls, Taken, named},
     },
     events::CallAudioChanged,
     notify::sanitize::{PersonName, person_name},
     people::{directory::blocking, types::cached_identities},
     runtime::AppRuntime,
 };
+
+/// Whether the system holds a call: it rings on the system's screen or goes on (`Taken`).
+static HELD: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::Sender::new(false));
+
+/// Follows whether the system holds a call. On iOS the runtime stays open in the background while it does
+/// (`plugins/lifecycle`).
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+pub(crate) fn held() -> watch::Receiver<bool> {
+    HELD.subscribe()
+}
 
 /// One account's calls, and what the system was told about them.
 struct Followed {
@@ -206,6 +216,7 @@ pub(crate) fn launch(app: &AppHandle) {
         {
             log::warn!("the system's call screen does not listen");
         }
+        let mut taken = Taken::default();
         // One after another, in order: the system must hear of a call before it hears that it was answered.
         while let Some(report) = queue.recv().await {
             let peer = match &report {
@@ -221,12 +232,15 @@ pub(crate) fn launch(app: &AppHandle) {
                 }
                 None => report,
             };
-            match plugin.report(&report).await {
+            let went = plugin.report(&report).await;
+            match &went {
                 Ok(()) => {}
                 // Do Not Disturb, a blocked caller: the app's own screen rings alone.
                 Err(Error::Refused) => log::warn!("the system did not take a call"),
                 Err(_) => log::warn!("the system's call screen failed ({})", report.command()),
             }
+            let held = taken.after(&report, went.is_ok());
+            HELD.send_if_modified(|was| std::mem::replace(was, held) != held);
         }
     });
 }

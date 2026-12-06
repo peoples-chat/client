@@ -312,6 +312,35 @@ impl SystemCalls {
     }
 }
 
+/// The calls the system took, over every account: from an `Incoming` or `Outgoing` report it accepted until the call's
+/// `Ended`. While there is one the call rings on the system's screen or goes on, and on iOS the runtime stays open in the
+/// background (`plugins/lifecycle/scene.rs`). A call the system refused (Do Not Disturb, a blocked caller) is not one:
+/// no audio session keeps the app running then.
+#[derive(Debug, Default)]
+pub struct Taken {
+    calls: std::collections::HashSet<String>,
+}
+
+impl Taken {
+    /// After the system answered `report`: `accepted` when it took it. Whether the system holds a call now.
+    pub fn after(&mut self, report: &Report, accepted: bool) -> bool {
+        match report {
+            Report::Incoming { call_id, .. } | Report::Outgoing { call_id, .. } if accepted => {
+                self.calls.insert(call_id.clone());
+            }
+            Report::Ended { call_id, .. } => {
+                self.calls.remove(call_id);
+            }
+            _ => {}
+        }
+        self.any()
+    }
+
+    pub fn any(&self) -> bool {
+        !self.calls.is_empty()
+    }
+}
+
 /// The report with the other person's name in place of their account id.
 pub fn named(report: Report, name: impl FnOnce(&str) -> String) -> Report {
     match report {

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/whitenoise_iosApp.swift (SceneRuntimeAction, handleScenePhase) and
 // whitenoise-ios/whitenoise-ios/Core/RuntimeLifecycle.swift (startForegroundActivation, startRuntimeSuspension). White
-// Noise has no radio: keeping the runtime for one (`KeepForRadio`) is this app's own (#1069).
+// Noise has no calls and no radio: keeping the runtime for a call (`KeepForCall`, #1065) or for the radio
+// (`KeepForRadio`, #1069) is this app's own.
 //! What the runtime does as the app comes and goes.
 
 use std::sync::{
@@ -15,6 +16,7 @@ use super::background_task::{BackgroundTask, BackgroundTasks};
 use crate::runtime::{RuntimeHost, RuntimeOwner, RuntimePhase, RuntimeState};
 
 const TASK_NAME: &str = "Suspend Marmot runtime";
+const CALL_TASK_NAME: &str = "Keep Marmot runtime for a call";
 const RADIO_TASK_NAME: &str = "Keep Marmot runtime for the radio";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,9 @@ pub(super) enum SceneRuntimeAction {
     Activate,
     RemainInactive,
     Suspend,
+    /// In the background while the system holds a call (it rings in CallKit or goes on): the call's signals and media
+    /// need the runtime, and the call's audio session keeps the app running. It is suspended when the call ends.
+    KeepForCall,
     /// In the background while the radio carries the messages (`radio::background`: a radio is paired, its Bluetooth
     /// link is up and no relay is reachable): the radio path needs the runtime. It is suspended when that ends, or when
     /// the time iOS gives for it is over; then it stays suspended until the app is active.
@@ -37,11 +42,13 @@ pub(super) enum SceneRuntimeAction {
 }
 
 impl SceneRuntimeAction {
-    /// `radio_holds`: the radio carries the messages.
-    pub(super) fn resolve(phase: ScenePhase, radio_holds: bool) -> Self {
+    /// `call_held`: the system holds a call (`calls::system::Taken`). `radio_holds`: the radio carries the messages. A
+    /// call comes first: its audio session keeps the app running for as long as it lasts, the radio's time is limited.
+    pub(super) fn resolve(phase: ScenePhase, call_held: bool, radio_holds: bool) -> Self {
         match phase {
             ScenePhase::Active => Self::Activate,
             ScenePhase::Inactive => Self::RemainInactive,
+            ScenePhase::Background if call_held => Self::KeepForCall,
             ScenePhase::Background if radio_holds => Self::KeepForRadio,
             ScenePhase::Background => Self::Suspend,
         }
@@ -54,6 +61,11 @@ struct Inner<H: RuntimeHost, B: BackgroundTasks> {
     executor: Handle,
     /// From the background until the app is active again.
     in_background: AtomicBool,
+    /// Whether the system holds a call.
+    calls: watch::Receiver<bool>,
+    /// Held from the moment the runtime is kept for a call in the background until it is suspended or the app is active:
+    /// time for a call that still rings, before CallKit's audio session keeps the app running.
+    call_task: Mutex<Option<BackgroundTask<B>>>,
     /// Whether the radio carries the messages (`radio::background::holds`).
     radio: watch::Receiver<bool>,
     /// Held from the moment the runtime is kept for the radio in the background until it is suspended or the app is
@@ -80,6 +92,7 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
     pub(super) fn new(
         owner: RuntimeOwner<H>,
         system: B,
+        calls: watch::Receiver<bool>,
         radio: watch::Receiver<bool>,
         executor: Handle,
     ) -> Self {
@@ -90,6 +103,8 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                 system: Arc::new(system),
                 executor,
                 in_background: AtomicBool::new(false),
+                calls: calls.clone(),
+                call_task: Mutex::new(None),
                 radio: radio.clone(),
                 radio_task: Mutex::new(None),
             }),
@@ -101,15 +116,20 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
         lifecycle
             .inner
             .executor
+            .spawn(lifecycle.clone().follow_calls(calls));
+        lifecycle
+            .inner
+            .executor
             .spawn(lifecycle.clone().follow_radio(radio));
         lifecycle
     }
 
     /// Call it on the main thread, in the order the phases come.
     pub(super) fn handle(&self, phase: ScenePhase) {
-        match SceneRuntimeAction::resolve(phase, self.radio_holds()) {
+        match SceneRuntimeAction::resolve(phase, self.call_held(), self.radio_holds()) {
             SceneRuntimeAction::Activate => {
                 self.inner.in_background.store(false, Ordering::SeqCst);
+                self.release_call();
                 self.release_radio();
                 // A failure is in the state.
                 self.inner.executor.spawn(self.inner.owner.resume());
@@ -119,6 +139,15 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                 self.inner.in_background.store(true, Ordering::SeqCst);
                 log::info!("lifecycle: in the background; the runtime is suspended");
                 self.suspend();
+            }
+            SceneRuntimeAction::KeepForCall => {
+                self.inner.in_background.store(true, Ordering::SeqCst);
+                log::info!("lifecycle: in the background with a call; the runtime stays open");
+                self.keep_for_call();
+                // The radio's time runs from the moment the app left, as it would without the call.
+                if self.radio_holds() {
+                    self.keep_for_radio();
+                }
             }
             SceneRuntimeAction::KeepForRadio => {
                 self.inner.in_background.store(true, Ordering::SeqCst);
@@ -142,13 +171,56 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                 // stayed `Running`, and `keep_closed` saw nothing. The next task begins before this one ends.
                 if lifecycle.in_background()
                     && lifecycle.inner.owner.is_wanted()
-                    && !lifecycle.kept_for_radio()
+                    && !lifecycle.kept_open()
                 {
                     lifecycle.suspend();
                 }
                 task.end_if_needed();
             }));
         });
+    }
+
+    fn keep_for_call(&self) {
+        let mut task = self.call_task();
+        if task.is_none() {
+            *task = Some(BackgroundTask::begin(
+                self.inner.system.clone(),
+                CALL_TASK_NAME,
+            ));
+        }
+    }
+
+    fn release_call(&self) {
+        let task = self.call_task().take();
+        if let Some(task) = task {
+            task.end_if_needed();
+        }
+    }
+
+    /// The call ended in the background: the runtime is suspended as it would have been when the app left, unless it is
+    /// still kept for the radio in iOS's time for it. The suspension's own task begins before the call's ends, so the
+    /// app keeps running until the root is free.
+    async fn follow_calls(self, mut calls: watch::Receiver<bool>) {
+        while calls.changed().await.is_ok() {
+            calls.borrow_and_update();
+            let lifecycle = self.clone();
+            self.inner.system.on_main(Box::new(move || {
+                // Decided on the main thread, from the latest word: the app can be active by now, or another call held.
+                if lifecycle.in_background() && !lifecycle.call_held() {
+                    if lifecycle.kept_for_radio() {
+                        log::info!(
+                            "lifecycle: the call ended in the background; the runtime stays open for the radio"
+                        );
+                    } else {
+                        log::info!(
+                            "lifecycle: the call ended in the background; the runtime is suspended"
+                        );
+                        lifecycle.suspend();
+                    }
+                    lifecycle.release_call();
+                }
+            }));
+        }
     }
 
     /// Begins the radio's background task. When iOS gives no time, the runtime is suspended at once.
@@ -171,9 +243,10 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
         }
     }
 
-    /// On the main thread. The suspension's task begins before the radio's ends.
+    /// On the main thread. The suspension's task begins before the radio's ends. A call the system holds keeps the
+    /// runtime open on its own.
     fn radio_time_is_over(&self) {
-        if self.in_background() {
+        if self.in_background() && !self.call_held() {
             log::info!("lifecycle: the time for the radio is over; the runtime is suspended");
             self.suspend();
         }
@@ -188,9 +261,9 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
     }
 
     /// The radio stopped carrying the messages in the background (a relay is reachable again, the radio's link dropped,
-    /// the radio was forgotten): the runtime is suspended as it would have been when the app left. A radio that starts
-    /// carrying them while the runtime is suspended opens nothing, and what the page opens then is closed again: the
-    /// runtime opens again when the app is active.
+    /// the radio was forgotten): the runtime is suspended as it would have been when the app left, unless the system
+    /// holds a call. A radio that starts carrying them while the runtime is suspended opens nothing, and what the page
+    /// opens then is closed again: the runtime opens again when the app is active.
     async fn follow_radio(self, mut radio: watch::Receiver<bool>) {
         while radio.changed().await.is_ok() {
             radio.borrow_and_update();
@@ -201,10 +274,12 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
                     && !lifecycle.radio_holds()
                     && lifecycle.kept_for_radio()
                 {
-                    log::info!(
-                        "lifecycle: the radio no longer carries the messages; the runtime is suspended"
-                    );
-                    lifecycle.suspend();
+                    if !lifecycle.call_held() {
+                        log::info!(
+                            "lifecycle: the radio no longer carries the messages; the runtime is suspended"
+                        );
+                        lifecycle.suspend();
+                    }
                     lifecycle.release_radio();
                 }
             }));
@@ -213,16 +288,16 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
 
     /// The page still runs for a moment in the background, and a command of it can bring the runtime back
     /// (`lease_for_user`). Closes what is opened after the suspension; `suspend` looks for what was asked before. While
-    /// the runtime is kept for the radio, what opens stays open.
+    /// the system holds a call, or the runtime is kept for the radio, what opens stays open.
     async fn keep_closed(self, mut states: watch::Receiver<RuntimeState>) {
         while states.changed().await.is_ok() {
             let phase = states.borrow_and_update().phase;
             let open = matches!(phase, RuntimePhase::Starting | RuntimePhase::Running);
-            if open && self.in_background() && !self.kept_for_radio() {
+            if open && self.in_background() && !self.kept_open() {
                 let lifecycle = self.clone();
                 self.inner.system.on_main(Box::new(move || {
                     // The app can be active by now; that is decided on this thread.
-                    if lifecycle.in_background() && !lifecycle.kept_for_radio() {
+                    if lifecycle.in_background() && !lifecycle.kept_open() {
                         lifecycle.suspend();
                     }
                 }));
@@ -232,6 +307,22 @@ impl<H: RuntimeHost, B: BackgroundTasks> Lifecycle<H, B> {
 
     fn in_background(&self) -> bool {
         self.inner.in_background.load(Ordering::SeqCst)
+    }
+
+    /// In the background, the runtime stays open: for a call the system holds, or for the radio in iOS's time for it.
+    fn kept_open(&self) -> bool {
+        self.call_held() || self.kept_for_radio()
+    }
+
+    fn call_held(&self) -> bool {
+        *self.inner.calls.borrow()
+    }
+
+    fn call_task(&self) -> MutexGuard<'_, Option<BackgroundTask<B>>> {
+        self.inner
+            .call_task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The radio carries the messages.

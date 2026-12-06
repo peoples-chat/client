@@ -70,6 +70,8 @@ the account's calls start, so this works while the page is away:
   package cannot import them, so they are reached through the Objective-C runtime. When the system refuses a call, the
   engine runs its audio by itself. Calls are left out of the Phone app's Recents (`includesCallsInRecents`), so they
   are not in iCloud's call history either. The `audio` background mode keeps a call's sound going in the background.
+  While CallKit holds a call the runtime is not suspended in the background (#1065, `plugins/lifecycle/scene.rs`), so a
+  call goes on when the app is left, and one that rings on a locked phone can be answered there.
 - **Android:** the connection's audio mode is VoIP. A Bluetooth headset is used as Telecom routes it. While a voice call on
   the earpiece is live, the proximity lock darkens the screen at the ear; not on the loudspeaker, a headset, or in a
   video call. The foreground service (`phoneCall`, with `microphone` once the app may record) keeps the call when the

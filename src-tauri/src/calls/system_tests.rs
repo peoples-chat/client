@@ -476,3 +476,46 @@ fn reports_reach_the_native_side_by_command_with_camel_case_fields() {
         }
     );
 }
+
+#[test]
+fn the_system_holds_a_call_from_the_report_it_took_until_the_call_ends() {
+    let incoming = |id: &str| Report::Incoming {
+        call_id: id.into(),
+        caller: PEER.into(),
+        video: false,
+    };
+    let outgoing = |id: &str| Report::Outgoing {
+        call_id: id.into(),
+        callee: PEER.into(),
+        video: true,
+    };
+    let ended = |id: &str| Report::Ended {
+        call_id: id.into(),
+        reason: EndReason::RemoteEnded,
+    };
+    let mut taken = Taken::default();
+    assert!(!taken.any());
+    // Refused (Do Not Disturb): the app's own screen rings alone, and nothing keeps the app running.
+    assert!(!taken.after(&incoming("a"), false));
+    assert!(!taken.after(&ended("a"), true));
+    // Rings in CallKit, is answered, connects: held throughout.
+    assert!(taken.after(&incoming("b"), true));
+    assert!(taken.after(
+        &Report::Answered {
+            call_id: "b".into()
+        },
+        true
+    ));
+    assert!(taken.after(
+        &Report::Connected {
+            call_id: "b".into()
+        },
+        true
+    ));
+    // A second account's outgoing call, then the first ends: still one.
+    assert!(taken.after(&outgoing("c"), true));
+    assert!(taken.after(&ended("b"), true));
+    assert!(!taken.after(&ended("c"), false));
+    // An end of a call the system never held changes nothing.
+    assert!(!taken.after(&ended("z"), true));
+}

@@ -127,7 +127,7 @@ iOS kills an app it suspends while it holds a file lock in the App Group contain
 
 | File | What it holds |
 | --- | --- |
-| `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing; while a radio carries the messages the background keeps the runtime, for as long as iOS gives time ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)) |
+| `scene.rs` | Background suspends, active resumes, inactive (Face ID, the app switcher) does nothing; a call the system holds keeps the runtime in the background until it ends; while a radio carries the messages the background keeps the runtime, for as long as iOS gives time ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)) |
 | `background_task.rs` | The time iOS gives to finish: begun before the suspension, ended once, when the databases are closed or the time is over; a task can do something first when the time is over |
 | `app_group.rs` | Where the files are: `peoples.chat/Marmot` in the container of the App Group the Info.plist names |
 | `ios.rs` | UIKit and Foundation. The only file that needs iOS; the others are tested on every system |
@@ -141,6 +141,19 @@ iOS kills an app it suspends while it holds a file lock in the App Group contain
   is seen by its state.
 - A notification extension opens its own short-lived runtime on the same root, with a frozen cursor. Until the app's has
   closed it gets `runtimeBusy`.
+- **Calls (#1065).** While the system holds a call (it rings in CallKit, or is placed, taken or connected there; one the
+  system refused does not count: `calls::system::Taken`, published by `plugins/call.rs` as `held()`), the background
+  does not suspend the runtime, and what the page or CallKit's Answer opens stays open: the call's signals and media run
+  on it. So a call goes on with the app in the background, and a call that rings with the phone locked can be answered
+  on the lock screen. The `audio` background mode and CallKit's audio session keep the app running during the call; a
+  background task, "Keep Marmot runtime for a call", gives a call that still rings its time until it is answered. When
+  the last call ends in the background the runtime is suspended as usual: the suspension's task begins before the call's
+  task ends, so the App Group root is free before the app may be suspended. Back in the app, the call's task ends.
+  With a radio that carries the messages too ([radio.md](radio.md#the-radio-in-the-background-on-an-iphone-1069)), the
+  radio's time still runs from the moment the app left: when the call ends within that time the runtime stays open for
+  the radio, after it the runtime is suspended. The radio's end or its time running out during a call closes nothing.
+- A notification extension's runtime still gets `runtimeBusy` during a call in the background: the app's runtime holds
+  the root.
 
 ## Commands, events and errors
 
