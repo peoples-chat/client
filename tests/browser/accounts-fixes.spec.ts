@@ -126,6 +126,8 @@ test("high contrast: on and off, the chosen option and the selected row stay tol
   await shot(page, "high-contrast", testInfo);
 
   await openPage(page, testInfo, "notifications");
+  // The preview modes open under "Show in notifications" (#1054).
+  await page.getByTestId("show-in-notifications").click();
   // The preview mode that is chosen keeps its dot.
   const radio = page.locator(".ui-radio.ui-checked").first();
   await expect(radio).toBeVisible();

@@ -221,6 +221,10 @@ test.describe("notifications", () => {
   test("the profile's switch, and the device's preview and mentions", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "notifications");
     await expect(page.getByTestId("local-notifications")).toHaveAttribute("aria-checked", "true");
+    // The choices open under "Show in notifications" (m-notifications, #1054).
+    await expect(page.getByTestId("show-in-notifications")).toContainText("Generic");
+    await expect(page.getByTestId("preview-mode")).toHaveCount(0);
+    await page.getByTestId("show-in-notifications").click();
     // Nothing is revealed until the user asks for more.
     await expect(page.getByTestId("preview-mode").getByRole("radio", { name: "Generic" })).toHaveAttribute(
       "aria-checked",
@@ -231,10 +235,11 @@ test.describe("notifications", () => {
     await fits(page);
     await shot(page, "notifications", testInfo);
 
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).click();
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Name only" }).click();
     await expect(page.getByTestId("preview-example")).toHaveText("Mom sent a message");
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).press("ArrowUp");
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Name only" }).press("ArrowUp");
     await expect(page.getByTestId("preview-example")).toHaveText("Mom: Good morning!");
+    await expect(page.getByTestId("show-in-notifications")).toContainText("Name and message");
 
     // Off for the profile: the device's choices shape nothing, so they rest.
     await page.getByTestId("local-notifications").click();
@@ -251,9 +256,36 @@ test.describe("notifications", () => {
     );
   });
 
+  // #1054 (a): board 1.8.8's words; profile headings only with two or more profiles.
+  test("in the board's words, with headings for profiles only when there are two", async ({ page }, testInfo) => {
+    const shot1054 = (name: string) =>
+      page.screenshot({ path: `evidence/1054/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+    const headings = page.getByTestId("notifications").locator(".ui-section-heading");
+
+    await openPage(page, testInfo, "notifications");
+    await expect(page.getByTestId("local-notifications")).toHaveAccessibleName("Notify me about messages");
+    await expect(page.getByTestId("show-in-notifications")).toContainText("Show in notifications");
+    await expect(headings.first()).toHaveText("Messages");
+    await expect(headings.filter({ hasText: "All profiles on this device" })).toHaveCount(0);
+    await fits(page);
+    await shot1054("notifications-one-profile");
+    await page.getByTestId("show-in-notifications").click();
+    await expect(page.getByTestId("preview-mode")).toBeVisible();
+    await fits(page);
+    await shot1054("notifications-show-in-open");
+
+    await openPage(page, testInfo, "notifications", "profiles");
+    await expect(headings.first()).toHaveText("Current profile");
+    await expect(headings.nth(1)).toHaveText("All profiles on this device");
+    await expect(headings.filter({ hasText: /^Messages$/ })).toHaveCount(0);
+    await fits(page);
+    await shot1054("notifications-two-profiles");
+  });
+
   test("a preview mode that could not be saved", async ({ page }, testInfo) => {
     await openPage(page, testInfo, "notifications", "fail=setNotificationPreviewMode:RuntimeBusy");
-    await page.getByTestId("preview-mode").getByRole("radio", { name: "Sender only" }).click();
+    await page.getByTestId("show-in-notifications").click();
+    await page.getByTestId("preview-mode").getByRole("radio", { name: "Name only" }).click();
     await expect(page.getByTestId("device-notifications-error")).toBeVisible();
     await expect(page.getByTestId("preview-mode").getByRole("radio", { name: "Generic" })).toHaveAttribute(
       "aria-checked",

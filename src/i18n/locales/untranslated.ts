@@ -948,6 +948,7 @@ export const untranslated: Missing = {
   "systemSettings.publish-again": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.delete-key-package": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.notifications-off-android": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "systemSettings.messages": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.local-notifications-hint": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.example-label": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "systemSettings.auto-download-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
