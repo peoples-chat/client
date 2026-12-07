@@ -1,7 +1,8 @@
 # Push is not in the app
 
 There is no push server, so the app is built without push. The code, described in [its README](../plugins/push/README.md),
-is behind the Cargo feature `push` of `src-tauri`, which is off by default and which no build turns on.
+is behind the Cargo feature `push` of `src-tauri`, which is off by default. A build turns it on only when it is given a
+server ([Builds with push](#builds-with-push)).
 [push-plan.md](push-plan.md) is the plan for turning it on: the server, the cards, and what Brian must provide.
 
 | | Without the feature | With it |
@@ -25,6 +26,48 @@ npm run cargo -- test --manifest-path src-tauri/Cargo.toml --features push
 ```
 
 Phone builds take it as `npm run tauri -- ios build … --features push`.
+
+## Builds with push
+
+Card 2 of [push-plan.md](push-plan.md#4-the-cards) (#1088). A build carries push when it is given the push server, and
+not otherwise:
+
+| Setting | What it is | Rules |
+| --- | --- | --- |
+| `PC_PUSH_SERVER_PUBKEY_HEX` | The server's Nostr public key, which Transponder prints when it makes its key | 64 hexadecimal characters |
+| `PC_PUSH_RELAY_HINT` | The relay the server reads what senders leave for it | `wss://`, no user, no fragment, and one of `INBOX_RELAYS` in `src-tauri/src/runtime/deployment.rs`. Ours: `wss://relay.peoples.chat` |
+
+**Android**, `npm run build:android`: with neither setting, the APK is built as before, without the feature, and cargo
+gets both settings empty, so nothing of the build machine's environment reaches the app. With both, it adds
+`--features push` and passes them to cargo, which compiles them into the app (`src-tauri/src/push/config.rs`). It refuses to
+build when only one is set, when either breaks its rule, or when `src-tauri/gen/android/app/google-services.json` is
+missing or has no Android client for `dk.alexandra.peoples.chat`. That file comes from the Firebase project (Brian's item 4 in
+[push-plan.md](push-plan.md#5-what-brian-must-provide)), on the build machine or as a CI secret; git ignores it, and the
+Gradle project applies Google's plugin only when it is there. These are the checks of
+`whitenoise-android/app/build.gradle.kts` (`verifyProductionPushConfig`, `verifyProductionFirebaseConfig`), for every build
+with push instead of for production packaging only.
+
+```sh
+PC_PUSH_SERVER_PUBKEY_HEX=<the server's key> PC_PUSH_RELAY_HINT=wss://relay.peoples.chat npm run build:android
+```
+
+**macOS**, `npm run build:macos`: never with push (White Noise's Mac app has none, and a desktop system has no push
+service). It refuses to build when either setting is set, rather than leave it out unnoticed.
+
+**iOS** has no build command here ([release/README.md](release/README.md)). A build with push is
+`npm run tauri -- ios build … --features push` with both settings in its environment; the app's own checks
+(`config.rs`) then turn push off for a malformed key and take `wss://relay.peoples.chat` for a hint that is not one of ours,
+as White Noise's `NativePushServerConfig` does. The entitlement `aps-environment` is in `project.yml` for every build, as in
+`whitenoise-ios.entitlements`: `development` in a debug build (sandbox tokens, what Xcode installs) and `production` in a
+release build (TestFlight and the App Store), from `APS_ENVIRONMENT` in `Config/Shared.xcconfig`. The push server must use
+the same environment. A build for a phone is signed only for an app id with the push capability (Brian's item 2); the
+simulator needs nothing.
+
+The relay a build names when it is given none of ours is `wss://relay.peoples.chat` (`PUSH_RELAY_HINT` in
+`deployment.rs`). White Noise takes the first of its seed relays, which for us is one of White Noise's.
+
+With the feature and no key, the app starts as without it: `pushStatus()` says `notConfigured`, no token is asked for, and
+no screen offers push (the switches come with card 3). Run on the iOS simulator for #1088.
 
 ## Before the feature is switched on
 

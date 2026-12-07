@@ -189,6 +189,17 @@ describe("entitlements", () => {
     expect(config.get("KEYCHAIN_ACCESS_GROUP")).toBe(`$(AppIdentifierPrefix)${id}`);
   });
 
+  it("has APNs' development environment in a debug build and production in a release build, as White Noise (#1088)", () => {
+    expect(entitlements["aps-environment"]).toBe("$(APS_ENVIRONMENT)");
+    // Xcode reads the inner name first: CONFIGURATION is the configuration's name.
+    expect(config.get("APS_ENVIRONMENT")).toBe("$(APS_ENVIRONMENT_$(CONFIGURATION))");
+    const names = configurations.filter((configuration) => "INFOPLIST_FILE" in configuration.settings).map(({ name }) => name);
+    expect(names.map((name) => config.get(`APS_ENVIRONMENT_${name}`))).toEqual(["development", "production"]);
+    expect(names).toEqual(["debug", "release"]);
+    // Nothing in the project sets it over the file.
+    expect(settings("APS_ENVIRONMENT")).toEqual([]);
+  });
+
   it("are used, with the settings file, by both configurations", () => {
     expect(settings("CODE_SIGN_ENTITLEMENTS")).toEqual(Array(2).fill("peoples-chat_iOS/peoples-chat_iOS.entitlements"));
     expect(project.match(/baseConfigurationReference = \w+ \/\* Shared\.xcconfig \*\//g)).toHaveLength(2);
@@ -311,6 +322,7 @@ describe("project.yml", () => {
   it("has the entitlements", () => {
     expect(new Set(settings("CODE_SIGN_ENTITLEMENTS"))).toEqual(new Set([target.entitlements.path]));
     expect(Object.keys(entitlements).sort()).toEqual([
+      "aps-environment",
       "com.apple.security.application-groups",
       "keychain-access-groups",
     ]);

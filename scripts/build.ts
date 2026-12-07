@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// The push checks are translated from whitenoise-android/app/build.gradle.kts; the rest is ours.
 // Release builds to install by hand, with the front end inside the app: `node scripts/build.ts macos|android`.
 // macOS: `.app` and `.dmg` for Apple silicon, ad-hoc signed. Android: an arm64 APK, signed with the debug key.
 // Both go to dist-app/, with the version in the name. See docs/release/README.md.
@@ -7,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { androidTools, checkCommon, checkTarget, DevError, type System, thisComputer } from "./dev.ts";
+import { identifier } from "./tauri-config.ts";
 import { readVersion } from "./version.ts";
 
 export const OUTPUT = "dist-app";
@@ -49,17 +51,98 @@ export const AD_HOC = { bundle: { macOS: { signingIdentity: "-", entitlements: "
  *  would otherwise keep the whole configuration, address and all, in the binary. */
 export const NO_DEV_URL = { build: { devUrl: null } };
 
+// Push (docs/push.md). Translated from whitenoise-android/app/build.gradle.kts (verifyProductionPushConfig,
+// verifyProductionFirebaseConfig, isValidProductionPushRelayHint): a build that is to carry push must have a valid server
+// identity and Firebase's file, or it fails, rather than ship without push unnoticed.
+
+/** The push server's Nostr public key and the relay it reads: src-tauri/src/push/config.rs reads both at compile time. */
+export const PUSH_KEY = "PC_PUSH_SERVER_PUBKEY_HEX";
+export const PUSH_RELAY = "PC_PUSH_RELAY_HINT";
+/** Firebase's file for the Android app, from the build machine or a CI secret. The Gradle project applies Google's plugin
+ *  only when it is there, and git ignores it. */
+export const GOOGLE_SERVICES = "src-tauri/gen/android/app/google-services.json";
+
+export interface Push {
+  /** Added to tauri's arguments. */
+  tauri: string[];
+  /** What cargo is given. Empty in a build without push, so that nothing of the build machine's reaches the app. */
+  env: Record<string, string>;
+}
+
+/** The relays a hint may name: the inbox relays of src-tauri/src/runtime/deployment.rs. Any other the app would replace. */
+export function pushRelays(root: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] {
+  const source = read(join(root, "src-tauri/src/runtime/deployment.rs"));
+  const list = /pub const INBOX_RELAYS: \[&str; \d+\] = \[([^\]]*)\]/.exec(source)?.[1];
+  if (!list) throw new DevError("src-tauri/src/runtime/deployment.rs has no INBOX_RELAYS");
+  return [...list.matchAll(/"([^"]+)"/g)].map(([, relay]) => relay!);
+}
+
+/** As whitenoise-android's isValidProductionPushRelayHint: wss, a host, no user and no fragment. */
+export function isRelayHint(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  return url.protocol === "wss:" && url.hostname !== "" && url.username === "" && url.password === "" && !raw.includes("#");
+}
+
+/** The package names of the Android clients in Firebase's file. */
+export function googleServicesPackages(text: string): string[] {
+  let root: { client?: { client_info?: { android_client_info?: { package_name?: unknown } } }[] };
+  try {
+    root = JSON.parse(text);
+  } catch {
+    throw new DevError(`${GOOGLE_SERVICES} is not JSON`);
+  }
+  return (Array.isArray(root?.client) ? root.client : [])
+    .map((client) => client?.client_info?.android_client_info?.package_name)
+    .filter((name): name is string => typeof name === "string" && name.trim() !== "");
+}
+
+/** Push for a phone build: both settings or neither. With both, the feature `push`; with neither, the default build. */
+export function planPush(system: System, platform: "android" | "macos"): Push {
+  const value = (name: string) => system.env[name]?.trim() || undefined;
+  const key = value(PUSH_KEY);
+  const relay = value(PUSH_RELAY);
+  const none = { tauri: [], env: { [PUSH_KEY]: "", [PUSH_RELAY]: "" } };
+  if (!key && !relay) return none;
+  if (platform === "macos") {
+    // White Noise's Mac app has no push, and a desktop system has no push service (plugins/push).
+    throw new DevError(`${key ? PUSH_KEY : PUSH_RELAY} is set: the macOS build has no push. Unset it.`);
+  }
+  if (!key || !relay) {
+    throw new DevError(`a build with push needs ${PUSH_KEY} and ${PUSH_RELAY}; ${key ? PUSH_RELAY : PUSH_KEY} is not set.`);
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(key)) throw new DevError(`${PUSH_KEY} must be exactly 64 hexadecimal characters.`);
+  if (!isRelayHint(relay)) throw new DevError(`${PUSH_RELAY} must be a wss:// address, without a user or a fragment.`);
+  const relays = pushRelays(system.root, system.read);
+  const plain = (url: string) => url.toLowerCase().replace(/\/$/, "");
+  if (!relays.some((known) => plain(known) === plain(relay))) {
+    throw new DevError(`${PUSH_RELAY} must be one of the app's relays (${relays.join(", ")}); the app would use another.`);
+  }
+  const file = join(system.root, GOOGLE_SERVICES);
+  if (!system.exists(file)) throw new DevError(`a build with push needs ${GOOGLE_SERVICES}, from the Firebase project.`);
+  const id = identifier(system.root, "android");
+  if (!googleServicesPackages(system.read(file)).includes(id)) {
+    throw new DevError(`${GOOGLE_SERVICES} has no Android client for ${id}.`);
+  }
+  return { tauri: ["--features", "push"], env: { [PUSH_KEY]: key.toLowerCase(), [PUSH_RELAY]: relay } };
+}
+
 export function planMacos(system: System, version: string): Build {
   if (system.platform !== "darwin" || system.arch !== "arm64") throw new DevError("the macOS build needs a Mac with Apple silicon.");
   checkCommon(system);
   const target = "aarch64-apple-darwin";
   checkTarget(system, target);
+  const push = planPush(system, "macos");
   const bundle = `src-tauri/target/${target}/release/bundle`;
   return {
     tauri: ["build", "--target", target, "--bundles", "app,dmg", "--config", JSON.stringify({ ...NO_DEV_URL, ...AD_HOC })],
     // Otherwise the bundler asks Finder by AppleScript to arrange the .dmg's window, which times out when nobody is at the
     // screen or the terminal may not control Finder. The .dmg then has the app and the link to Applications, unarranged.
-    env: { CI: "true" },
+    env: { CI: "true", ...push.env },
     made: { app: `${bundle}/macos/${PRODUCT}.app`, dmg: `${bundle}/dmg/${PRODUCT}_${version}_aarch64.dmg` },
     named: { app: `${PRODUCT}_${version}_aarch64.app`, dmg: `${PRODUCT}_${version}_aarch64.dmg` },
   };
@@ -69,9 +152,10 @@ export function planAndroid(system: System, version: string): Build {
   checkCommon(system);
   const { env } = androidTools(system);
   checkTarget(system, "aarch64-linux-android");
+  const push = planPush(system, "android");
   return {
-    tauri: ["android", "build", "--ci", "--apk", "--target", "aarch64", "--config", JSON.stringify(NO_DEV_URL)],
-    env,
+    tauri: ["android", "build", "--ci", "--apk", "--target", "aarch64", "--config", JSON.stringify(NO_DEV_URL), ...push.tauri],
+    env: { ...env, ...push.env },
     made: { apk: "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk" },
     named: { apk: `${PRODUCT}_${version}_arm64.apk` },
   };

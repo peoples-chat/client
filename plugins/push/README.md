@@ -22,15 +22,17 @@ The page cannot call the plugin, and never sees a token.
 
 There is no push server, so the app is built without all this. [docs/push.md](../../docs/push.md) says what that build has
 instead, and **what must be fixed first**. With the feature but without a server push is off: nothing is asked, no token is made,
-and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build with one:
+and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build with one (`npm run build:android` does the
+first four when both settings are in its environment, and refuses a build that has only one; see
+[docs/push.md](../../docs/push.md#builds-with-push)):
 
 | What | Where |
 | --- | --- |
 | `--features push` | The Rust build |
 | `PC_PUSH_SERVER_PUBKEY_HEX` | Environment of the Rust build: the server's public key, 64 hex characters. Anything else is as good as none |
-| `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else the first of them is used |
+| `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else `wss://relay.peoples.chat` is used |
 | `google-services.json` | Android: in `src-tauri/gen/android/app/`. Not committed |
-| `aps-environment` | iOS: an entitlement in `project.yml`, once the app id has the push capability. Signing fails before that |
+| `aps-environment` | iOS: an entitlement in `project.yml`, `development` in debug builds and `production` in release builds. In every build, as in White Noise; a phone build is signed only for an app id with the push capability |
 
 ## Rules
 

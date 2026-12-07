@@ -40,4 +40,8 @@ The build phase calls `npm run tauri`, the script in `package.json`, which sets 
 `group.dk.alexandra.peoples.chat` and the keychain group `<prefix>dk.alexandra.peoples.chat` are placeholders: Apple has neither on record yet.
 The simulator accepts them as they are. A build for a phone needs a team that has registered the App Group.
 
+`aps-environment` is `development` in the debug configuration and `production` in the release one (`APS_ENVIRONMENT` in
+`Config/Shared.xcconfig`), as in White Noise. It is in every build; only a build with the feature `push` asks for a token
+([docs/push.md](../../../docs/push.md#builds-with-push)). A build for a phone needs an app id with the push capability.
+
 The app finds its shared folder through the `AppGroupIdentifier` key of its Info.plist, as White Noise does.
