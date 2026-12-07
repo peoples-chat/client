@@ -12,6 +12,33 @@ export const notifications = {
   "token-failed": "{service} registration failed.",
   "registration-failed": "Push registration failed",
   "keep-trying": "We'll keep trying in the background.",
+  // Settings in a build with push (#1089). iPhone: whitenoise-ios/whitenoise-ios/Settings/NotificationSettingsView.swift.
+  // APNS is the name of Apple's push service and is not translated.
+  "native-push": "Native Push",
+  "native-push-hint": "Helps notifications arrive when peoples.chat is closed.",
+  "native-push-incomplete": "Native Push setup is incomplete.",
+  "try-again": "Try Again",
+  developer: "Developer",
+  "apns-token": "APNS token",
+  "token-received": "Received",
+  "token-not-received": "Not received",
+  "push-server": "Push server",
+  "push-server-configured": "Configured",
+  "push-server-not-configured": "Not configured",
+  "token-fingerprint": "Token fingerprint",
+  "request-apns-token": "Request APNS Token",
+  "refresh-apns-token": "Refresh APNS Token",
+  "sync-native-registration": "Sync Native Registration",
+  // Android: whitenoise-android/app/src/main/res/values/strings.xml (delivery, notification_delivery_*,
+  // local_notifications, native_push_*_subtitle).
+  delivery: "Delivery",
+  "delivery-push": "Push notifications",
+  "delivery-push-detail":
+    "Uses Google servers (Firebase Cloud Messaging) to briefly wake peoples.chat, which then checks securely for messages.",
+  "delivery-local": "Local notifications",
+  "delivery-local-detail": "Keeps a persistent connection while notifications are on.",
+  "push-needs-play-services": "Requires compatible Google Play services.",
+  "push-needs-firebase": "Unavailable: Firebase isn’t configured or failed to start.",
   // The phone's local notifications (plugins/notify).
   unavailable: "Notifications unavailable",
   failed: "Notification failed",

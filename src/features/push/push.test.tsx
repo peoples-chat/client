@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../app/App";
 import type { PushErrorCode } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, fakePeople } from "../../backend/fake";
+import { createFakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { toasts } from "../../ui";
 import { backendAccounts } from "../settings/account/rules";
 import { pushErrorCode,pushErrorMessage } from "./push";
@@ -67,7 +67,10 @@ describe("a registration that failed", () => {
 
 describe("the fake", () => {
   it("is a build without push, where everything about it answers that there is none", async () => {
-    const { commands } = createFakeBackend();
+    // As src-tauri/src/push/off.rs: a computer has no push service, a phone no server.
+    const computer = await createFakeBackend().commands.pushStatus();
+    expect(computer.status === "ok" && computer.data.unavailable).toBe("unsupported");
+    const { commands } = createFakeBackend({}, { phone: fakePhone() });
     const status = await commands.pushStatus();
     expect(status.status === "ok" && status.data.unavailable).toBe("notConfigured");
     const refused = { status: "error", error: { code: "pushUnavailable" } };
@@ -96,12 +99,13 @@ describe("the fake", () => {
 });
 
 describe("the screens", () => {
-  it("offer no push", () => {
+  // Push is offered by src/features/push alone, and only where `buildHasPush` says the build has it (#1089).
+  it("reach push only through the push settings", () => {
     const commands = /\b(pushStatus|setNativePushEnabled|pushRegistration|syncPushRegistration|requestPushToken|refreshPushToken)\b/;
     const users = readdirSync("src", { recursive: true, encoding: "utf8" })
       .map((path) => path.replaceAll("\\", "/"))
       .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !path.startsWith("backend/"))
       .filter((path) => commands.test(readFileSync(`src/${path}`, "utf8")));
-    expect(users).toEqual([]);
+    expect(users.sort()).toEqual(["features/push/NativePush.tsx", "features/push/delivery.ts"]);
   });
 });

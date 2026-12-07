@@ -32,18 +32,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["removeRemoteSigner"],
   },
   {
-    why: "#909 Leave push out of the app until there is a push server",
-    names: [
-      "pushStatus",
-      "setNativePushEnabled",
-      "pushRegistration",
-      "syncPushRegistration",
-      "requestPushToken",
-      "refreshPushToken",
-      "pushStatusChanged",
-    ],
-  },
-  {
     why: "#1021 Hide Diagnostics & improvements until there is a collection service of our own (docs/safety.md)",
     names: ["usageDiagnosticsSettings", "setUsageDiagnosticsConsent"],
   },

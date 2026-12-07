@@ -21,6 +21,10 @@
 //   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
 //                                          a call to Ana that is answered, or whose connection fails; areas/calls.ts)
 //   /?calls=none                           a build without a call engine (or not started): no call buttons (#997)
+//   /?phone&pushBuild                      a build with push (#1089): the system gives a token when asked. `pushBuild=no-token`:
+//                                          it never answers; `pushBuild=token-fails`: it says it failed; `pushBuild=no-play`:
+//                                          an Android phone without Google Play services; `pushBuild=no-firebase`: without
+//                                          Firebase. (`?push=<relay>` is tests/browser/settings' push server.)
 import {
   type CommandError,
   type CommandName,
@@ -30,12 +34,20 @@ import {
   type NotificationPermission,
   type PhotoAccess,
 } from "../backend";
-import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone } from ".";
+import { createFakeBackend, type FakeBackend, fakeCallScenarios, fakeFileDialog, fakePhone, fakePush } from ".";
+import type { FakePush } from "./areas/phone";
 import { fakeLibrary, fakeShare } from "./areas/share";
 
 const permissions: readonly string[] = ["notDetermined", "denied", "granted"] satisfies NotificationPermission[];
 const photoAnswers: readonly string[] = ["full", "limited", "denied"] satisfies PhotoAccess[];
 const computers: readonly string[] = ["macos", "windows", "linux"] satisfies DesktopSystem[];
+const pushBuilds: Record<string, Partial<FakePush>> = {
+  "": {},
+  "no-token": { token: "never" },
+  "token-fails": { token: "fails" },
+  "no-play": { playServices: false },
+  "no-firebase": { firebase: false },
+};
 
 export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBackend {
   const params = new URLSearchParams(search);
@@ -48,9 +60,12 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   if (!photoAnswers.includes(photos)) throw new Error(`There is no photos=${photos}`);
   const save = params.get("save");
   if (save !== null && save !== "denied" && save !== "failed") throw new Error(`There is no save=${save}`);
+  const push = params.get("pushBuild");
+  if (push !== null && !Object.hasOwn(pushBuilds, push)) throw new Error(`There is no pushBuild=${push}`);
   const phone = params.has("phone")
     ? fakePhone({
         ...(params.get("phone") === "android" && android),
+        ...(push !== null && { push: fakePush(pushBuilds[push]) }),
         notificationPermission,
         share: fakeShare({
           library: fakeLibrary({ answer: photos as PhotoAccess }),
