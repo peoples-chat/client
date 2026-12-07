@@ -35,7 +35,8 @@ jobs:
           [ -f package.json ] && [ -f src-tauri/Cargo.toml ] || exit 0
           full=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            files="$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD")"
+            # The checkout is GitHub's merge of the pull request into its base: the first parent is that base.
+            files="$(git diff --name-only HEAD^1 HEAD)"
             if [ -n "$files" ] && ! grep -qvE '^[^/]+\.md$|^design/assets/' <<<"$files"; then full=false; fi
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
