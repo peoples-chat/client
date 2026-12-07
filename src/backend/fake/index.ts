@@ -29,6 +29,7 @@ import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
 import { createFakeCalls, type FakeCallControl } from "./areas/calls";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
+import { type FakeShare, fakeShare } from "./areas/share";
 import { createFakeRuntime } from "./runtime";
 import { createFakeSafety, type FakeSafety } from "./safety";
 import { createFakeStorage, type FakeStorage } from "./storage";
@@ -65,6 +66,8 @@ export interface FakeBackend
     FakeNetwork,
     FakeRemoteSigners,
     FakeStorage {
+  /** The photo picker, a phone's or the Mac's, or null where there is none: what it gives, and how long its copies take. */
+  photosPicker: FakeShare | null;
   /** Sends an event to the listeners, as the Rust side would. One sent before anyone listens is lost, as there. */
   emit<Name extends EventName>(name: Name, payload: EventPayload<Name>): void;
   /** The arguments of every call of a command, in order, also of those that wait or fail. */
@@ -105,7 +108,12 @@ export function createFakeBackend(
     phone = null,
     fileDialog = null,
     computer = "macos",
-  }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> = {},
+    // Its copies take a moment, as a video's do.
+    macPhotos = fakeShare({ copyMs: 800 }),
+  }: Partial<Pick<FakeContext, "seedChats" | "phone" | "fileDialog" | "computer">> & {
+    /** The Photos picker of the app on a Mac (`fileDialog` set, `computer` macos): what it gives, and what it was asked. */
+    macPhotos?: FakeShare;
+  } = {},
 ): FakeBackend {
   const listeners = new Map<EventName, Set<(payload: never) => void>>();
   const calls = new Map<CommandName, unknown[][]>();
@@ -175,6 +183,8 @@ export function createFakeBackend(
     phone,
     computer,
     fileDialog: phone === null ? fileDialog : null,
+    // A phone's picker; the app on a Mac has the Photos picker besides its open panel; Windows and Linux only the panel.
+    photosPicker: phone?.share ?? (fileDialog !== null && computer === "macos" ? macPhotos : null),
     seedChats,
   };
   const commands = Object.fromEntries(
@@ -186,6 +196,7 @@ export function createFakeBackend(
 
   return {
     commands,
+    photosPicker: context.photosPicker,
     async listen(name, handler) {
       const handlers = listeners.get(name) ?? new Set();
       listeners.set(name, handlers);

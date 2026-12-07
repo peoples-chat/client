@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -137,12 +138,24 @@ export function useAttachments({
     }
   }, [draftRead, backend, groupIdHex, composer, model, accepts]);
 
-  // The phone's own picker gives files, not bytes: videos as large as any file.
+  // The phone's own picker gives files, not bytes: videos as large as any file. The Mac's says what was chosen as it closes,
+  // and a tile shows for each while it copies them (#1078); meanwhile it does not open again, so one pick is one tile each.
+  const picking = useRef(false);
   const pickPhotos = async () => {
-    const picked = await pickMedia(backend, await model.room());
-    if (picked && picked.length > 0) {
-      if (accepts) void model.add(picked, "picked");
-      else for (const file of picked) releasePicked(backend, file);
+    if (picking.current) return;
+    picking.current = true;
+    let reserved: string[] = [];
+    try {
+      const picked = await pickMedia(backend, await model.room(), (kinds) => {
+        if (accepts && reserved.length === 0) reserved = model.reserve(kinds);
+      });
+      if (picked && picked.length > 0 && accepts) void model.add(picked, "picked", reserved);
+      else {
+        model.unreserve(reserved);
+        for (const file of picked ?? []) releasePicked(backend, file);
+      }
+    } finally {
+      picking.current = false;
     }
   };
 

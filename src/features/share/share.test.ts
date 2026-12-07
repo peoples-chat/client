@@ -3,7 +3,7 @@
 // released; why it failed) and whitenoise-android's share/OutboundShareTest.kt (what the user is told when nothing takes it)
 import { afterEach, describe, expect, test } from "vitest";
 import type { AttachmentHandoffOpening, AttachmentLocalTarget, Commands } from "../../backend/backend";
-import { createFakeBackend, fakePhone, ok } from "../../backend/fake";
+import { createFakeBackend, fakeFileDialog, fakePhone, ok } from "../../backend/fake";
 import { fakeShare } from "../../backend/fake/areas/share";
 import { toasts } from "../../ui";
 import { profileLink } from "../profile/rules";
@@ -258,5 +258,65 @@ describe("the photo picker", () => {
     releasePicked(backend, { ...first, handle: "/picked/1/IMG_0001.jpg" });
     await Promise.resolve();
     expect(share.released).toEqual(["picked-1"]);
+  });
+});
+
+describe("the Photos picker on a Mac (#1078)", () => {
+  test("the app on a Mac has it besides its open panel; Windows and Linux keep the panel; a browser has neither", async () => {
+    const mac = createFakeBackend({}, { fileDialog: fakeFileDialog(), computer: "macos" });
+    expect(await shareCapability(mac)).toEqual({ share: false, pickMedia: true, chooseFiles: true });
+    for (const computer of ["windows", "linux"] as const) {
+      const other = createFakeBackend({}, { fileDialog: fakeFileDialog(), computer });
+      expect(await shareCapability(other)).toEqual({ share: false, pickMedia: false, chooseFiles: true });
+      expect(await pickMedia(other, 3)).toBeNull();
+    }
+    expect(await shareCapability(createFakeBackend({}, { computer: "macos" }))).toEqual({
+      share: false,
+      pickMedia: false,
+      chooseFiles: false,
+    });
+  });
+
+  test("gives a photo and a video as the phone's picker does, by handles, and deletes only its copies", async () => {
+    const macPhotos = fakeShare({
+      picks: [
+        { handle: "picked-1", fileName: "IMG_0001.jpeg", mediaType: "image/jpeg", byteCount: 2_400_000 },
+        { handle: "picked-2", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
+      ],
+    });
+    const backend = createFakeBackend({}, { fileDialog: fakeFileDialog(), macPhotos });
+    const files = (await pickMedia(backend, 10)) ?? [];
+    expect(files.map(({ handle, name, type, size }) => [handle, name, type, size])).toEqual([
+      ["picked-1", "IMG_0001.jpeg", "image/jpeg", 2_400_000],
+      ["picked-2", "IMG_0002.mov", "video/quicktime", 180_000_000],
+    ]);
+    expect(files.every(isPicked)).toBe(true);
+    expect(macPhotos.limits).toEqual([10]);
+    const [first] = files;
+    if (!first) throw new Error("picked");
+    releasePicked(backend, first);
+    releasePicked(backend, { ...first, handle: "/tmp/picked/A/IMG_0001.jpeg" });
+    await Promise.resolve();
+    expect(macPhotos.released).toEqual(["picked-1"]);
+  });
+
+  test("says what was chosen as soon as it closes, before its copies are made; a phone's picker only answers", async () => {
+    const macPhotos = fakeShare({ copyMs: 50 });
+    const backend = createFakeBackend({}, { fileDialog: fakeFileDialog(), macPhotos });
+    const heard: { kinds: string[]; answered: boolean }[] = [];
+    let answered = false;
+    const picking = pickMedia(backend, 10, (kinds) => heard.push({ kinds, answered }));
+    const files = await picking;
+    answered = true;
+    expect(heard).toEqual([{ kinds: ["image", "video"], answered: false }]);
+    expect(files).toHaveLength(2);
+    // Nobody listens afterwards: a later pick tells only its own listener.
+    await pickMedia(backend, 10);
+    expect(heard).toHaveLength(1);
+
+    const { backend: own } = phone();
+    const told: unknown[] = [];
+    expect(await pickMedia(own, 10, (kinds) => told.push(kinds))).toHaveLength(2);
+    expect(told).toEqual([]);
   });
 });

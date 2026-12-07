@@ -40,6 +40,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             events::AppFocusChanged,
             events::CallAudioChanged,
             events::LinkOpened,
+            events::MediaPickChosen,
             events::ScenePhaseChanged,
             events::ShareReceived,
             crate::linking::device::CodeLinkChanged,

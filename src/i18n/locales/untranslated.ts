@@ -69,6 +69,8 @@ export const untranslated: Missing = {
   "app.crashed-hint": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "app.offline": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "app.starting": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "attach.adding-image": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "attach.adding-video": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.chooser-failed": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-title": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.contact-empty": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],

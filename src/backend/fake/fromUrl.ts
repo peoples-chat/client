@@ -11,7 +11,8 @@
 //                                          at first `full`; #1062)
 //   /?phone&save=denied                    one that refused adding to the photo library: Save to phone opens the share
 //                                          sheet (or `failed`: the library does not take it; at first it saves, #1063)
-//   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field
+//   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field;
+//                                          on a Mac (the default computer) Photos and videos opens the Photos picker (#1078)
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)

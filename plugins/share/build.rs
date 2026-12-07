@@ -8,4 +8,16 @@ fn main() {
         .android_path("android")
         .ios_path("ios")
         .build();
+    // A Mac (#1078) builds the Photos picker as its own Swift package (Package.swift): Tauri links Swift on iOS only.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        for watched in ["Package.swift", "macos"] {
+            println!("cargo:rerun-if-changed={watched}");
+        }
+        swift_rs::SwiftLinker::new(MACOS_MINIMUM)
+            .with_package("tauri-plugin-share-macos", ".")
+            .link();
+    }
 }
+
+/// The oldest macOS the Swift package builds for, as the radio plugin's; the picker checks for macOS 13 when it runs.
+const MACOS_MINIMUM: &str = "10.15";

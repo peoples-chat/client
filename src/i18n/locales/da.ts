@@ -176,6 +176,8 @@ export const da: Translation = {
   "app.starting": "Starter Marmot",
   "app.startup-failed": "Opstarten mislykkedes",
   "attach.add": "Vedhæft fil",
+  "attach.adding-image": "Tilføjer foto…",
+  "attach.adding-video": "Tilføjer video…",
   "attach.attachments": "Vedhæftede filer",
   "attach.cancelled": "Annulleret",
   "attach.chooser-failed": "Kunne ikke åbne filvælgeren",

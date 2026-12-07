@@ -16,6 +16,9 @@ use tauri::{
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_share);
 
+#[cfg(target_os = "macos")]
+mod macos;
+
 /// A file for the share sheet. It must stay where it is until `share` answers.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +77,62 @@ pub struct PickedMedia {
     pub files: Vec<Picked>,
     /// Picked, but they could not be read or copied.
     pub failed: u32,
+}
+
+/// What a photo or video the user chose is, before its copy is made: what the composer shows meanwhile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PickingKind {
+    Image,
+    Video,
+}
+
+/// What the Mac's picker tells about one call (macos.rs), in this order: what was chosen, as soon as the user pressed Add
+/// (none when they cancelled), and then its answer once the copies are made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Heard {
+    Chosen(Vec<PickingKind>),
+    Answered(bool, Option<String>),
+}
+
+/// Follows one call of the Mac's picker: `on_chosen` hears once what was chosen, while the copies are made, and the first
+/// answer is the answer. Anything after it is not heard (#1078: one pick is one answer). No answer at all is a failure.
+pub async fn follow_pick(
+    mut heard: tauri::async_runtime::Receiver<Heard>,
+    on_chosen: impl FnOnce(Vec<PickingKind>),
+) -> Result<PickedMedia, Error> {
+    let mut on_chosen = Some(on_chosen);
+    while let Some(message) = heard.recv().await {
+        match message {
+            Heard::Chosen(kinds) => {
+                if let Some(tell) = on_chosen.take().filter(|_| !kinds.is_empty()) {
+                    tell(kinds);
+                }
+            }
+            Heard::Answered(resolved, json) => {
+                return picked_from_answer(resolved, json.as_deref());
+            }
+        }
+    }
+    Err(Error::Native)
+}
+
+/// The files at `paths` as the Mac's picker hands what the user picked: what each is, told to `on_chosen`, then copies of
+/// them in the picker's folder, in its answer. Without the picker's window, so that the back end's tests can hand a known
+/// video through the same copies a pick makes (#1078).
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub async fn copy_as_picked(
+    paths: &[String],
+    on_chosen: impl FnOnce(Vec<PickingKind>),
+) -> Result<PickedMedia, Error> {
+    macos::copy_as_picked(paths, on_chosen).await
+}
+
+/// What the Mac's picker says was chosen: `["image", "video", …]`, in the order picked. Anything else is nothing.
+pub fn chosen_from(json: Option<&str>) -> Vec<PickingKind> {
+    json.and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default()
 }
 
 /// How much of the photo library the app may read, after the system asked the user the first time.
@@ -187,8 +246,13 @@ impl<R: Runtime> Share<R> {
         Ok(answer.completed)
     }
 
-    /// The photo library's picker, for photos and videos, at most `limit`. Empty when the user picked nothing.
-    pub async fn pick_media(&self, limit: u32) -> Result<PickedMedia, Error> {
+    /// The photo library's picker, for photos and videos, at most `limit`. Empty when the user picked nothing. A phone's
+    /// picker answers when it closes, so `_on_chosen` is not told.
+    pub async fn pick_media(
+        &self,
+        limit: u32,
+        _on_chosen: impl FnOnce(Vec<PickingKind>) + Send,
+    ) -> Result<PickedMedia, Error> {
         #[derive(Serialize)]
         struct Args {
             limit: u32,
@@ -263,14 +327,25 @@ impl<R: Runtime> Share<R> {
     }
 }
 
-/// A desktop system: no share sheet, and files are picked by the web view.
+/// A desktop system: no share sheet, and files are picked by the open panel. A Mac has the Photos picker (#1078).
 #[cfg(not(mobile))]
 impl<R: Runtime> Share<R> {
     pub async fn share(&self, _outbound: Outbound) -> Result<bool, Error> {
         Err(Error::Unsupported)
     }
 
-    pub async fn pick_media(&self, _limit: u32) -> Result<PickedMedia, Error> {
+    /// The Photos picker as on iOS, on macOS 13 and later; nothing on other computers. `on_chosen` hears what the user
+    /// chose as soon as the picker closes, while the copies are made (a video can take a while).
+    pub async fn pick_media(
+        &self,
+        limit: u32,
+        on_chosen: impl FnOnce(Vec<PickingKind>) + Send,
+    ) -> Result<PickedMedia, Error> {
+        #[cfg(target_os = "macos")]
+        if macos::can_pick_media() {
+            return macos::pick_media(limit.max(1), on_chosen).await;
+        }
+        let _ = (limit, on_chosen);
         Err(Error::Unsupported)
     }
 
@@ -292,6 +367,23 @@ impl<R: Runtime> Share<R> {
     ) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
+}
+
+/// The Mac's picker's answer (macos.rs), in the JSON the iOS plugin resolves with: resolved, `{files, failed}`. A refusal, or
+/// an answer of another shape, is a failure; the words of a refusal are dropped, as they can name a file.
+pub fn picked_from_answer(resolved: bool, json: Option<&str>) -> Result<PickedMedia, Error> {
+    if !resolved {
+        return Err(Error::Native);
+    }
+    serde_json::from_str(json.unwrap_or("null")).map_err(|_| Error::Native)
+}
+
+/// Whether the system's picker of photos and videos is here: on phones, and on macOS 13 and later.
+pub fn can_pick_media() -> bool {
+    #[cfg(target_os = "macos")]
+    return macos::can_pick_media();
+    #[cfg(not(target_os = "macos"))]
+    return cfg!(mobile);
 }
 
 pub trait ShareExt<R: Runtime> {

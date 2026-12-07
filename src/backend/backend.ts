@@ -373,6 +373,7 @@ export type {
   SendSummary,
   IncomingShare_Serialize as IncomingShare,
   PickedMediaFile,
+  PickingKind,
   PickOutcome,
   PhotoAccess,
   RecentMediaItem_Serialize as RecentMediaItem,

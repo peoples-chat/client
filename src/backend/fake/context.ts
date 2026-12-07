@@ -6,6 +6,7 @@ import type { FakeCallState } from "./areas/calls";
 import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
+import type { FakeShare } from "./areas/share";
 import type { FakeAttachmentState } from "./attachments";
 import type { FakeChat } from "./chats";
 import type { FakeConversationState } from "./conversations";
@@ -47,6 +48,8 @@ export interface FakeContext {
   computer: DesktopSystem;
   /** The app's open panel on a computer; `null` is a plain browser, which has the web view's file field. */
   fileDialog: FakeFileDialog | null;
+  /** The system's picker of photos and videos: the phone's, or the Photos picker of the app on a Mac (#1078); else `null`. */
+  photosPicker: FakeShare | null;
   /** The chats an account has at first. */
   seedChats(accountIdHex: string): FakeChat[];
 }

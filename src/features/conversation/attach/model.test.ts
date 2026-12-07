@@ -4,11 +4,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CommandError } from "../../../backend/backend";
 import { unwrap } from "../../../backend/call";
-import { createFakeBackend, type FakeBackend, fakePeople } from "../../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakeFileDialog, fakePeople } from "../../../backend/fake";
 import { FAKE_TRANSFER_STEP_MS } from "../../../backend/fake/areas/media_write";
 import { seedChats } from "../../../backend/fake/chats";
 import { toasts } from "../../../ui";
 import { qualityKey, setSendQuality } from "../../media/quality";
+import { asPickedFile, type PickedFile } from "../../share/pickMedia";
+import { fakeShare } from "../../../backend/fake/areas/share";
 import { createComposer, saveDelay } from "../composer/model";
 import { maxMessageLength } from "../composer/sizeLimit";
 import { createAttachments } from "./model";
@@ -30,8 +32,12 @@ async function settle(steps = 40) {
   for (let step = 0; step < steps; step += 1) await pass(FAKE_TRANSFER_STEP_MS);
 }
 
-async function open(title = "Weekend trip", before?: (backend: FakeBackend) => void) {
-  const backend = createFakeBackend();
+async function open(
+  title = "Weekend trip",
+  before?: (backend: FakeBackend) => void,
+  setup: Parameters<typeof createFakeBackend>[1] = {},
+) {
+  const backend = createFakeBackend({}, setup);
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self));
   const groupIdHex = groupOf(title);
   before?.(backend);
@@ -220,6 +226,81 @@ describe("removing", () => {
     await adding;
     expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["a.pdf"]);
     expect(backend.calls("stageDraftAttachment")).toHaveLength(1);
+  });
+});
+
+// #1078: the Mac's Photos picker tells what was chosen as it closes, and gives the copies later (a video takes a while).
+describe("what the Mac's picker is still copying", () => {
+  // The app on a Mac, whose picker gives a photo and a video (IMG_0001.jpg, IMG_0002.mov) by handles.
+  const onMac = (title?: string) =>
+    open(title, undefined, { fileDialog: fakeFileDialog(), computer: "macos", macPhotos: fakeShare() });
+  const photoAndVideo = async (backend: FakeBackend): Promise<PickedFile[]> => {
+    const answer = await unwrap(backend.commands.pickMedia(10));
+    return answer.type === "picked" ? answer.files.map(asPickedFile) : [];
+  };
+
+  test("shows a tile for each at once, which its file takes the place of", async () => {
+    const { attach, composer, backend } = await onMac();
+    const ids = attach.reserve(["image", "video"]);
+    expect(attach.state().staging.map(({ kind, copying, name }) => [kind, copying, name])).toEqual([
+      ["image", true, null],
+      ["video", true, null],
+    ]);
+    expect(attach.canSend()).toBe(false);
+    const adding = attach.add(await photoAndVideo(backend), "picked", ids);
+    await pass();
+    expect(attach.state().staging.map(({ name, copying }) => [name, copying])).toEqual([
+      ["IMG_0001.jpg", undefined],
+      ["IMG_0002.mov", undefined],
+    ]);
+    await settle();
+    await adding;
+    expect(attach.state().staging).toEqual([]);
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["IMG_0001.jpg", "IMG_0002.mov"]);
+  });
+
+  test("one pick is one tile each: the same answer a second time is not added", async () => {
+    const { attach, composer, backend } = await onMac();
+    const ids = attach.reserve(["video"]);
+    const [, video] = await photoAndVideo(backend);
+    // A second copy of the same video, as a second delivery would make it.
+    const picker = backend.photosPicker;
+    if (!video || !picker) throw new Error("a video");
+    picker.picks = [{ handle: "picked-3", fileName: video.name, mediaType: video.type, byteCount: video.size }];
+    const [again] = await photoAndVideo(backend);
+    if (!again) throw new Error("again");
+    const first = attach.add([video], "picked", ids);
+    const second = attach.add([again], "picked", ids);
+    await settle();
+    await Promise.all([first, second]);
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["IMG_0002.mov"]);
+    expect(backend.calls("stageDraftAttachment")).toHaveLength(1);
+    expect(backend.calls("releasePickedMedia")).toEqual([["picked-3"], ["picked-2"]]);
+  });
+
+  test("a tile taken out while its file is copied goes at once, and its file is deleted when it comes", async () => {
+    const { attach, composer, backend } = await onMac();
+    const ids = attach.reserve(["image", "video"]);
+    await attach.remove(ids[1] ?? "");
+    expect(attach.state().staging.map(({ kind }) => kind)).toEqual(["image"]);
+    const adding = attach.add(await photoAndVideo(backend), "picked", ids);
+    await settle();
+    await adding;
+    expect(composer.state().attachments.map(({ fileName }) => fileName)).toEqual(["IMG_0001.jpg"]);
+    expect(backend.calls("releasePickedMedia")).toContainEqual(["picked-2"]);
+  });
+
+  test("nothing came, or fewer than were chosen: the tiles go", async () => {
+    const { attach, composer, backend } = await onMac();
+    attach.unreserve(attach.reserve(["video"]));
+    expect(attach.state().staging).toEqual([]);
+    const ids = attach.reserve(["image", "video"]);
+    const [image] = await photoAndVideo(backend);
+    const adding = attach.add(image ? [image] : [], "picked", ids);
+    await settle();
+    await adding;
+    expect(attach.state().staging).toEqual([]);
+    expect(composer.state().attachments).toHaveLength(1);
   });
 });
 
