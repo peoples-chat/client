@@ -142,6 +142,17 @@ Photos picker, and `?dialog&computer=windows` only the open panel.
 
 Event: `shareReceived` (`{}`), on Android.
 
+## A video made smaller (Android, #1085)
+
+The back end, not the page, calls `Share::shrink_video(job, source, target, on_progress)` when a picked or shared video goes
+into a draft ([uploads](../../docs/uploads.md)), and `cancel_video_shrink(job)` when its transfer is cancelled. The native side
+(`VideoShrink.kt`) reads the size as shown and the bit rate (`MediaMetadataRetriever`), answers `kept` for one at most 1280 px
+on its long side and 2.692 Mbit/s, and otherwise encodes it with Media3's Transformer (`androidx.media3:media3-transformer`
+1.11.1, the Media3 White Noise Android plays video with) into 720p H.264 at 2.5 Mbit/s and AAC, writing no metadata but the
+rotation. Progress goes to a channel five times a second; `cancelled` when stopped; rejected when it could not be encoded,
+with the target deleted. iOS and computers answer `Unsupported`. `VideoShrinkPolicyTest` (JVM) checks the sizes and the
+rule; `VideoShrinkDeviceTest` (on a phone or emulator) encodes a generated 1080p clip.
+
 ## Not here
 
 - Saving a file that is no picture or film to a folder on a phone: it goes to the share sheet (Save to Files).

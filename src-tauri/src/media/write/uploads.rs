@@ -42,6 +42,8 @@ struct Transfer {
     control: Arc<MediaFileTransferControl>,
     phase: Phase,
     byte_counts: Vec<u64>,
+    /// A video the phone encodes before it is copied (#1085): how far its encode is, 0 to 1.
+    encoded: Option<f64>,
 }
 
 struct Kept {
@@ -75,6 +77,10 @@ impl Uploads {
             (Phase::Upload, counts) => limits::upload_fraction(processed_bytes, counts),
             (Phase::Copy, [count]) => limits::copy_fraction(processed_bytes, *count),
             (Phase::Copy, _) => None,
+        };
+        let fraction = match transfer.encoded {
+            Some(encoded) => Some(limits::encode_then_copy_fraction(encoded, fraction)),
+            None => fraction,
         };
         Some(TransferProgress {
             processed_bytes,
@@ -112,6 +118,7 @@ impl Uploads {
                 control: control.clone(),
                 phase,
                 byte_counts,
+                encoded: None,
             },
         );
         Ok(Transferring {
@@ -205,6 +212,25 @@ impl Transferring {
         }
     }
 
+    /// What hears how far a video's encode is: from then on the transfer's fraction counts the encode first, then the
+    /// copy. It only grows.
+    pub(crate) fn encode_reporter(&self) -> super::shrink::Reporter {
+        let (uploads, transfer_id) = (self.uploads.clone(), self.transfer_id.clone());
+        std::sync::Arc::new(move |fraction: f64| {
+            if let Some(transfer) = uploads.state().transfers.get_mut(&transfer_id) {
+                let fraction = fraction.clamp(0.0, 1.0);
+                transfer.encoded = Some(transfer.encoded.map_or(fraction, |was| was.max(fraction)));
+            }
+        })
+    }
+
+    /// The video went as it was: the fraction counts the copy alone again.
+    pub(crate) fn clear_encode(&self) {
+        if let Some(transfer) = self.uploads.state().transfers.get_mut(&self.transfer_id) {
+            transfer.encoded = None;
+        }
+    }
+
     /// MDK has no error of its own for a cancelled transfer: its control tells.
     pub(crate) fn was_cancelled(&self) -> bool {
         self.control.is_cancelled()
@@ -261,6 +287,44 @@ mod tests {
             uploads
                 .start("t".to_owned(), Phase::Upload, vec![1, 2])
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_video_s_encode_shows_on_its_copy_s_ring() {
+        let uploads = Uploads::default();
+        let copy = uploads
+            .start("v".to_owned(), Phase::Copy, Vec::new())
+            .expect("started");
+        assert_eq!(uploads.progress("v").and_then(|p| p.fraction), None);
+        let report = copy.encode_reporter();
+        report(0.5);
+        let half = uploads
+            .progress("v")
+            .and_then(|p| p.fraction)
+            .expect("a fraction");
+        assert!((half - 0.45).abs() < 1e-9, "{half}");
+        report(0.2);
+        let still = uploads
+            .progress("v")
+            .and_then(|p| p.fraction)
+            .expect("a fraction");
+        assert!((still - 0.45).abs() < 1e-9, "it only grows: {still}");
+        report(1.0);
+        copy.set_byte_counts(vec![100]);
+        let done = uploads
+            .progress("v")
+            .and_then(|p| p.fraction)
+            .expect("a fraction");
+        assert!((done - 0.9).abs() < 1e-9, "{done}");
+        copy.clear_encode();
+        assert_eq!(uploads.progress("v").and_then(|p| p.fraction), Some(0.0));
+        drop(copy);
+        report(0.7);
+        assert_eq!(
+            uploads.progress("v"),
+            None,
+            "a report after the end is dropped"
         );
     }
 
