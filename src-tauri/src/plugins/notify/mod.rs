@@ -139,6 +139,8 @@ pub struct LocalNotifications {
     process_poster: Arc<OnceLock<Arc<dyn ProcessPoster>>>,
     /// Set once MDK's notifications are followed: never twice, or each would show twice.
     following: Arc<OnceLock<()>>,
+    /// How many of MDK's notifications were handled. A push's try waits for one (White Noise's notification drain).
+    handled: Arc<tokio::sync::watch::Sender<u64>>,
 }
 
 impl LocalNotifications {
@@ -168,6 +170,12 @@ impl LocalNotifications {
         }
         tauri::async_runtime::spawn(follow(runtime, self.clone()));
         true
+    }
+
+    /// Follows how many of MDK's notifications were handled, from the start of the process.
+    #[cfg_attr(not(all(feature = "push", target_os = "android")), allow(dead_code))]
+    pub(crate) fn handled(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.handled.subscribe()
     }
 
     /// True for the first caller only, in the whole process.
@@ -335,6 +343,7 @@ async fn follow(runtime: AppRuntime, notifications: LocalNotifications) {
                         retry = RETRY_FIRST;
                         told = false;
                         deliver(&runtime, &notifications, update, false).await;
+                        notifications.handled.send_modify(|handled| *handled += 1);
                     }
                     Received::Failed(_) => {}
                     // The runtime stops: the phase changes at once.

@@ -13,6 +13,10 @@ pub const INBOX_RELAYS: [&str; 3] = [
     "wss://relay.peoples.chat",
 ];
 
+/// The relay a push server reads from when the build names none of the inbox relays: ours. White Noise takes the first
+/// of its seed relays, which here is one of White Noise's.
+pub const PUSH_RELAY_HINT: &str = "wss://relay.peoples.chat";
+
 /// The NIP-65 (kind 10002) list of a new account, and the default of a relay repair. The White Noise relays accept only
 /// the event kinds White Noise needs, so other Nostr clients need the general-purpose ones.
 pub const ACCOUNT_RELAYS: [&str; 6] = [

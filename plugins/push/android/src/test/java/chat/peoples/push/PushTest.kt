@@ -15,10 +15,6 @@ class PushTest {
             override fun onToken(token: String) {
                 seen += token
             }
-
-            override fun onWake() {
-                seen += "wake"
-            }
         }
 
     @After
@@ -43,20 +39,17 @@ class PushTest {
     fun whatComesBeforeTheAppListensIsKeptOnce() {
         PushEvents.token("old")
         PushEvents.token("new")
-        PushEvents.wake()
-        PushEvents.wake()
         PushEvents.listen(listener)
-        assertEquals(listOf("new", "wake"), seen)
+        assertEquals(listOf("new"), seen)
         PushEvents.listen(listener)
-        assertEquals(listOf("new", "wake"), seen)
+        assertEquals(listOf("new"), seen)
     }
 
     @Test
-    fun laterTokensAndWakesGoStraightThrough() {
+    fun laterTokensGoStraightThrough() {
         PushEvents.listen(listener)
         PushEvents.token(" ")
         PushEvents.token("rotated")
-        PushEvents.wake()
-        assertEquals(listOf("rotated", "wake"), seen)
+        assertEquals(listOf("rotated"), seen)
     }
 }

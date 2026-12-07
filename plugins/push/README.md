@@ -7,6 +7,7 @@ empty: it only tells the app to fetch from its relays. MDK encrypts the token an
 | --- | --- |
 | `plugins/push/src/lib.rs` | `Push`: what the back end calls. On a desktop system everything answers `Unsupported` |
 | `plugins/push/ios`, `plugins/push/android` | Permission, token, rotation; on Android also the wake |
+| `src-tauri/src/push/wake/` | Android: what a push starts, and its tries ([below](#a-push-on-android)) |
 | `src-tauri/src/push/flow.rs` | The rules: when to register, turn on, turn off, take back |
 | `src-tauri/src/push/native.rs` | The flow over the plugin and the real runtime, and what starts it |
 | `src-tauri/src/push/calls.rs` | The calls to the runtime that need no push |
@@ -22,15 +23,17 @@ The page cannot call the plugin, and never sees a token.
 
 There is no push server, so the app is built without all this. [docs/push.md](../../docs/push.md) says what that build has
 instead, and **what must be fixed first**. With the feature but without a server push is off: nothing is asked, no token is made,
-and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build with one:
+and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build with one (`npm run build:android` does the
+first four when both settings are in its environment, and refuses a build that has only one; see
+[docs/push.md](../../docs/push.md#builds-with-push)):
 
 | What | Where |
 | --- | --- |
 | `--features push` | The Rust build |
 | `PC_PUSH_SERVER_PUBKEY_HEX` | Environment of the Rust build: the server's public key, 64 hex characters. Anything else is as good as none |
-| `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else the first of them is used |
+| `PC_PUSH_RELAY_HINT` | The same: the relay the server reads. One of `INBOX_RELAYS`, or else `wss://relay.peoples.chat` is used |
 | `google-services.json` | Android: in `src-tauri/gen/android/app/`. Not committed |
-| `aps-environment` | iOS: an entitlement in `project.yml`, once the app id has the push capability. Signing fails before that |
+| `aps-environment` | iOS: an entitlement in `project.yml`, `development` in debug builds and `production` in release builds. In every build, as in White Noise; a phone build is signed only for an app id with the push capability |
 
 ## Rules
 
@@ -47,7 +50,29 @@ and `setNativePushEnabled(…, true)` fails with `pushNotConfigured`. To build w
   signed out and signs in again keeps its choices about local notifications, and its push stays off. One that was removed and is
   added again counts as new.
 - FCM makes and renews tokens by itself only while an account uses push.
-- A wake on Android catches up the accounts if the runtime runs.
+- A wake on Android: see below.
+
+## A push on Android
+
+Translated from White Noise's `PushWakeRecoveryCoordinator`, `PushWakeRecoveryScheduler`, `PushWakeRecoveryWorker`,
+`PushWakeAttemptBudget` and the push wake parts of `PushTokenStore`, `PushWakeRecoveryController` and
+`NotificationStreamForegroundService`. The decisions are Rust's (`src-tauri/src/push/wake/`, tested there); Kotlin carries
+them out (`PushWake.kt`, `PushWakeWorker.kt`, and the background plugin's `ConnectionService`).
+
+- A push is written down first, "a wake is owed" (`push-wake.json` in the app's data folder), then handed on, in this order:
+  1. the runtime of this process runs and an activity is on screen or a foreground service keeps the process: it tries
+     at once, on its own thread;
+  2. else, for a push Firebase delivered with high priority, the background connection's service starts once (type
+     `remoteMessaging`, a wake lock of 30 s): one try, then it ends unless the user keeps the connection;
+  3. else, or when Android refuses that start, a WorkManager job, with a network, expedited from Android 12 on for a
+     high-priority push. One job waits at a time; it retries after 30 s, doubling.
+  Pushes Firebase dropped (`onDeletedMessages`) ask for a job only.
+- A try starts the runtime once, catches every account up (`catch_up_accounts`), and waits up to 10 s for the
+  notifications that brings; they are shown as always, from the process's own state ([background](../background/README.md)).
+- Four tries for the app, the service and the job together, 30, 60, 120 and 240 s apart. Then nothing more until a push
+  comes after the last pause. Pushes that come meanwhile are one catch-up: a try clears the wake it saw, and a newer one
+  gets a new job.
+- Nothing of a push is read but the priority it was delivered with.
 
 ## Commands
 

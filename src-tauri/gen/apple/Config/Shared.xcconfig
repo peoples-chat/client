@@ -9,3 +9,10 @@ PC_DISPLAY_NAME = peoples.chat
 // to the app's bundle id. Xcode fills in AppIdentifierPrefix.
 APP_GROUP_IDENTIFIER = group.dk.alexandra.peoples.chat
 KEYCHAIN_ACCESS_GROUP = $(AppIdentifierPrefix)dk.alexandra.peoples.chat
+
+// APNs' environment, for the entitlement aps-environment: a debug build gets sandbox tokens, a release build (TestFlight,
+// the App Store) production ones, and the push server must use the same (docs/push.md). White Noise sets APS_ENVIRONMENT
+// per configuration; one file serves both here, so the configuration's name picks the value.
+APS_ENVIRONMENT_debug = development
+APS_ENVIRONMENT_release = production
+APS_ENVIRONMENT = $(APS_ENVIRONMENT_$(CONFIGURATION))

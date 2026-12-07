@@ -54,8 +54,6 @@ pub enum DeviceEvent {
     Token { token: String },
     /// The system gave no token.
     TokenFailed,
-    /// A push arrived, or FCM dropped some. Android only: on iOS the notification extension gets them.
-    Wake,
 }
 
 /// A token names this device to the push service, so it is not for logs.
@@ -64,7 +62,6 @@ impl fmt::Debug for DeviceEvent {
         formatter.write_str(match self {
             Self::Token { .. } => "Token",
             Self::TokenFailed => "TokenFailed",
-            Self::Wake => "Wake",
         })
     }
 }

@@ -7,7 +7,7 @@ use std::net::IpAddr;
 
 use tauri::Url;
 
-use crate::runtime::deployment::INBOX_RELAYS;
+use crate::runtime::deployment::{INBOX_RELAYS, PUSH_RELAY_HINT};
 
 const MAX_RELAY_URL_BYTES: usize = 2048;
 
@@ -19,7 +19,7 @@ pub struct PushServerConfig {
 }
 
 impl PushServerConfig {
-    /// What the build was given. There is no push server yet, so builds have none.
+    /// What the build was given. `scripts/build.ts` sets both, with the feature `push`; other builds have none.
     pub(super) fn of_build() -> Option<Self> {
         Self::from_raw(
             option_env!("PC_PUSH_SERVER_PUBKEY_HEX"),
@@ -35,7 +35,7 @@ impl PushServerConfig {
         }
         Some(Self {
             server_pubkey_hex: pubkey,
-            relay_hint: allowed_relay_hint(relay_hint, &INBOX_RELAYS, INBOX_RELAYS[0]),
+            relay_hint: allowed_relay_hint(relay_hint, &INBOX_RELAYS, PUSH_RELAY_HINT),
         })
     }
 }
@@ -139,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hint_that_is_missing_malformed_or_not_ours_is_the_first_relay() {
+    fn a_hint_that_is_missing_malformed_or_not_ours_is_our_relay() {
         for hint in [
             None,
             Some("   "),
@@ -151,7 +151,16 @@ mod tests {
             Some("wss://unknown.example"),
         ] {
             let config = PushServerConfig::from_raw(Some(PUBKEY), hint).expect("a config");
-            assert_eq!(config.relay_hint, INBOX_RELAYS[0], "{hint:?}");
+            assert_eq!(config.relay_hint, "wss://relay.peoples.chat", "{hint:?}");
+        }
+    }
+
+    #[test]
+    fn the_default_hint_is_an_inbox_relay_and_each_inbox_relay_may_be_the_hint() {
+        assert!(INBOX_RELAYS.contains(&PUSH_RELAY_HINT));
+        for relay in INBOX_RELAYS {
+            let config = PushServerConfig::from_raw(Some(PUBKEY), Some(relay)).expect("a config");
+            assert_eq!(config.relay_hint, relay);
         }
     }
 

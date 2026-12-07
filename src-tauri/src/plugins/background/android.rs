@@ -81,6 +81,28 @@ fn open_vault() {
     let _ = android_native_keyring_store::Store::new();
 }
 
+/// What a process without an activity needs before its runtime starts: the keystore's context, the one runtime owner, the
+/// network, and the notifications. The service and a push's job both start from here. None when it could not be done.
+pub(crate) fn prepare_process(
+    env: &mut JNIEnv<'_>,
+    context: &JObject<'_>,
+    data_dir: &JString<'_>,
+) -> Option<crate::runtime::AppRuntime> {
+    if !give_context(env, context) {
+        return None;
+    }
+    let data_dir = env.get_string(data_dir).map(String::from).ok()?;
+    crate::executor::install();
+    let owner =
+        process::owner(|| RuntimeOwner::new(launch::host_at(Some(PathBuf::from(data_dir)))));
+    process::follow_network(owner.clone());
+    // The notifications, without the page: shown from the process's own state, as White Noise's service has its
+    // presenter started (`ensureNotificationRuntimeStarted`). A page in this process later takes them over.
+    crate::plugins::notify::android::attach(env, context);
+    crate::plugins::notify::LocalNotifications::process().follow_once(owner.clone());
+    Some(owner)
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_chat_peoples_background_BackgroundNative_startRuntime<'local>(
     mut env: JNIEnv<'local>,
@@ -89,20 +111,9 @@ pub extern "system" fn Java_chat_peoples_background_BackgroundNative_startRuntim
     data_dir: JString<'local>,
 ) -> jint {
     guarded(NOT_TRIED, || {
-        if !give_context(&mut env, &context) {
-            return NOT_TRIED;
-        }
-        let Ok(data_dir) = env.get_string(&data_dir).map(String::from) else {
+        let Some(owner) = prepare_process(&mut env, &context, &data_dir) else {
             return NOT_TRIED;
         };
-        crate::executor::install();
-        let owner =
-            process::owner(|| RuntimeOwner::new(launch::host_at(Some(PathBuf::from(data_dir)))));
-        process::follow_network(owner.clone());
-        // The notifications, without the page: shown from the process's own state, as White Noise's service has its
-        // presenter started (`ensureNotificationRuntimeStarted`). A page in this process later takes them over.
-        crate::plugins::notify::android::attach(&mut env, &context);
-        crate::plugins::notify::LocalNotifications::process().follow_once(owner.clone());
         let outcome = tauri::async_runtime::block_on(supervisor::supervise(
             RetryPolicy::default(),
             process::wanted,

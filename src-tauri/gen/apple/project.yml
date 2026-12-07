@@ -102,6 +102,9 @@ targets:
     entitlements:
       path: peoples-chat_iOS/peoples-chat_iOS.entitlements
       properties:
+        # APNs' sandbox or production, by configuration (Config/Shared.xcconfig), as whitenoise-ios.entitlements has it.
+        # Only a build with the feature push asks for a token (docs/push.md); a phone build needs an app id with Push.
+        aps-environment: $(APS_ENVIRONMENT)
         com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
         keychain-access-groups: [$(KEYCHAIN_ACCESS_GROUP)]
     scheme:

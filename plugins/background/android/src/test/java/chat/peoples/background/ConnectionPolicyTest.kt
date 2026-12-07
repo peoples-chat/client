@@ -22,6 +22,7 @@ class ConnectionPolicyTest {
     fun onlyTheStartAfterARestartIsSpecialUse() {
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE, ConnectionPolicy.serviceType(StartTrigger.SystemWake))
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, ConnectionPolicy.serviceType(StartTrigger.UserToggle))
+        assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING, ConnectionPolicy.serviceType(StartTrigger.PushWake))
     }
 
     @Test
@@ -31,12 +32,22 @@ class ConnectionPolicyTest {
         assertEquals(StartTrigger.UserToggle, ConnectionPolicy.trigger(ACTION_START, null))
         assertEquals(StartTrigger.SystemWake, ConnectionPolicy.trigger(null, null))
         assertEquals(StartTrigger.SystemWake, ConnectionPolicy.trigger(ACTION_START, "something else"))
+        assertEquals(StartTrigger.PushWake, ConnectionPolicy.trigger(ACTION_START, "push_wake"))
     }
 
     @Test
     fun aRefusedStartTurnsTheChoiceOffOnlyWhenTheUserMadeIt() {
         assertTrue(ConnectionPolicy.reconcilesRejection(StartTrigger.UserToggle))
         assertFalse(ConnectionPolicy.reconcilesRejection(StartTrigger.SystemWake))
+        assertFalse(ConnectionPolicy.reconcilesRejection(StartTrigger.PushWake))
+    }
+
+    @Test
+    fun aPushWakeEndsTheServiceUnlessTheUserKeepsItConnected() {
+        assertTrue(ConnectionPolicy.stopsAfterPushWake(enabled = false, userStartPending = false))
+        assertFalse(ConnectionPolicy.stopsAfterPushWake(enabled = true, userStartPending = false))
+        assertFalse(ConnectionPolicy.stopsAfterPushWake(enabled = false, userStartPending = true))
+        assertEquals(30_000L, PUSH_WAKE_LOCK_MS)
     }
 
     @Test

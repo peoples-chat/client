@@ -93,6 +93,19 @@ until the app is removed (`adb uninstall dk.alexandra.peoples.chat`), and removi
 
 They need an Apple team to sign with. `npm run dev:ios` runs the app on a simulator.
 
+### Push
+
+Both commands build without push by default. `npm run build:android` builds with it when `PC_PUSH_SERVER_PUBKEY_HEX`
+and `PC_PUSH_RELAY_HINT` are set and `src-tauri/gen/android/app/google-services.json` is there, and refuses to build with
+only one of them; `npm run build:macos` refuses either. [push.md](../push.md#builds-with-push) has the rules.
+
+A proposal for the workflow, not installed (`.github/` is guarded): once the server exists, variables
+`PC_PUSH_SERVER_PUBKEY_HEX` and `PC_PUSH_RELAY_HINT` (not confidential: every app holds them) and a secret
+`GOOGLE_SERVICES_JSON`. `build-android` on a tag writes the secret to `src-tauri/gen/android/app/google-services.json` and
+adds `--features push` when both variables are set; `build-ios-appstore` adds `--features push` with them in its
+environment, and its profile `IOS_MOBILE_PROVISION` must then come from an app id with the push capability. The iOS
+project has `aps-environment` in every build, so that holds for its profile even without the feature.
+
 ### Windows and Linux
 
 They build on their own system; [desktop.md](desktop.md) says how, with the packages each needs, and

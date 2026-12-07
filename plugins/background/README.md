@@ -78,6 +78,8 @@ it read then for the life of the process.
 
 ## What is not here
 
-- Push wakes (FCM) and the one-shot start for a push registration: push is not in the app yet ([docs/push.md](../../docs/push.md)).
+- The one-shot start for a push registration (White Noise's `syncNativePushRegistration`). A push wake does start the
+  service once, with the trigger `push_wake`, in a build with push: see [push](../push/README.md#a-push-on-android). The
+  try itself is the push plugin's, found by its name, so this plugin needs nothing of push.
 - Dictation, voice notes and read-aloud sharing the service: the app has none of them.
 - The diagnostics and traces White Noise records for its recoveries.

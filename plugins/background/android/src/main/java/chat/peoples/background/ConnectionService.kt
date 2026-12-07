@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -22,6 +23,7 @@ class ConnectionService : Service() {
     private var bootstrap: Thread? = null
     private var latestStartId = 0
     private var pendingUserOwnedStart = false
+    private var pendingPushWake = false
     private var promoted = false
 
     override fun onCreate() {
@@ -37,6 +39,8 @@ class ConnectionService : Service() {
         val trigger = ConnectionPolicy.trigger(intent)
         latestStartId = startId
         if (trigger == StartTrigger.UserToggle) pendingUserOwnedStart = true
+        // A start under way takes it up once the runtime runs.
+        if (trigger == StartTrigger.PushWake) pendingPushWake = true
         // Android 14 refuses a foreground start from a context it does not allow, and a missing grant throws: either is
         // fatal if it leaves onStartCommand. The next allowed start (the app coming back) tries again.
         val startedForeground = runCatching { promote(trigger) }.isSuccess
@@ -45,6 +49,12 @@ class ConnectionService : Service() {
                 if (ConnectionPolicy.reconcilesRejection(trigger) && ConnectionPreferences.isEnabled(applicationContext)) {
                     ConnectionPreferences.setEnabled(applicationContext, false)
                     BackgroundEvents.send("startRejected")
+                }
+                // The push stays owed: a job takes it over (White Noise's recordPendingPushWakeCatchUpAfterStop).
+                if (trigger == StartTrigger.PushWake) {
+                    pendingPushWake = false
+                    val appContext = applicationContext
+                    Thread { PushWakeHandOff.call(appContext, "schedule") }.start()
                 }
                 release(startId)
                 return START_NOT_STICKY
@@ -65,6 +75,14 @@ class ConnectionService : Service() {
     ) {
         val enabled = ConnectionPreferences.isEnabled(applicationContext)
         BackgroundNative.setWanted(enabled)
+        if (initialTrigger == StartTrigger.PushWake) {
+            runPushWake()
+            val stop = main.ask { ConnectionPolicy.stopsAfterPushWake(enabled, pendingUserOwnedStart) }
+            if (stop) {
+                main.post { release(latestStartId) }
+                return
+            }
+        }
         val stickyRestartShouldStop = ConnectionPolicy.shouldStopStickyRestart(hasIntent, initialTrigger, enabled)
         val cancelledUserToggle = initialTrigger == StartTrigger.UserToggle && !enabled
         if (stickyRestartShouldStop || cancelledUserToggle) {
@@ -97,7 +115,11 @@ class ConnectionService : Service() {
                 }
             when (action) {
                 Next.Continue -> continue
-                Next.Finish -> return
+                Next.Finish -> {
+                    // A push that came while the runtime started.
+                    if (main.ask { pendingPushWake }) runPushWake()
+                    return
+                }
                 Next.Stop -> {
                     main.post { release(latestStartId) }
                     return
@@ -107,6 +129,29 @@ class ConnectionService : Service() {
     }
 
     private enum class Next { Continue, Finish, Stop }
+
+    /**
+     * One try at what a push owes, under a wake lock of 30 s; what is still owed afterwards goes to a job. The try is the
+     * push plugin's: it starts the runtime once and catches every account up.
+     */
+    private fun runPushWake() {
+        main.ask { pendingPushWake = false }
+        val wakeLock =
+            runCatching {
+                getSystemService(PowerManager::class.java)
+                    ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:push-wake")
+                    ?.apply {
+                        setReferenceCounted(false)
+                        acquire(PUSH_WAKE_LOCK_MS)
+                    }
+            }.getOrNull()
+        try {
+            PushWakeHandOff.call(applicationContext, "serviceAttempt")
+        } finally {
+            runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+        }
+        PushWakeHandOff.call(applicationContext, "schedule")
+    }
 
     private fun promote(trigger: StartTrigger) {
         ServiceCompat.startForeground(
@@ -156,6 +201,22 @@ class ConnectionService : Service() {
                 appContext.stopService(Intent(appContext, ConnectionService::class.java))
             }.isSuccess
     }
+}
+
+/**
+ * The push plugin's side of a push wake, found by its name: a build without push has no such class, and starts the
+ * service with no push wake either. Its functions take the context and answer a Boolean.
+ */
+internal object PushWakeHandOff {
+    private const val CLASS = "chat.peoples.push.PushWake"
+
+    fun call(
+        context: Context,
+        function: String,
+    ): Boolean =
+        runCatching {
+            Class.forName(CLASS).getMethod(function, Context::class.java).invoke(null, context) as Boolean
+        }.getOrDefault(false)
 }
 
 /** Runs `work` on the main thread and waits for its answer. */

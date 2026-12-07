@@ -13,12 +13,17 @@ import {
   containsDevUrl,
   debugKey,
   devUrl,
+  GOOGLE_SERVICES,
+  googleServicesPackages,
+  isRelayHint,
   makeDebugKeyArgs,
   newestBuildTools,
   NO_DEV_URL,
   OUTPUT,
   planAndroid,
   planMacos,
+  planPush,
+  pushRelays,
   signSteps,
 } from "../scripts/build";
 import type { System } from "../scripts/dev";
@@ -72,7 +77,7 @@ describe("macOS", () => {
     expect(build.tauri).not.toContain("--debug");
     expect(build.tauri).not.toContain("dev");
     // No Finder scripting, which fails without a person at the screen.
-    expect(build.env).toEqual({ CI: "true" });
+    expect(build.env).toEqual({ CI: "true", PC_PUSH_SERVER_PUBKEY_HEX: "", PC_PUSH_RELAY_HINT: "" });
   });
 
   it("is signed ad hoc, without a team", () => {
@@ -106,7 +111,13 @@ describe("Android", () => {
   });
 
   it("is built with the SDK, NDK and Java of the development setup", () => {
-    expect(build.env).toEqual({ ANDROID_HOME: "/sdk", NDK_HOME: "/sdk/ndk/29.0.1", JAVA_HOME: "/jdk" });
+    expect(build.env).toEqual({
+      ANDROID_HOME: "/sdk",
+      NDK_HOME: "/sdk/ndk/29.0.1",
+      JAVA_HOME: "/jdk",
+      PC_PUSH_SERVER_PUBKEY_HEX: "",
+      PC_PUSH_RELAY_HINT: "",
+    });
     expect(() => planAndroid(computer({ missing: ["/sdk"] }), version)).toThrow("Android SDK");
   });
 
@@ -127,6 +138,86 @@ describe("Android", () => {
   it("uses the newest build tools", () => {
     expect(newestBuildTools(["34.0.0", "36.1.0", "9.0.0", "36.0.0", "37.0.0-rc1", ".DS_Store"])).toBe("36.1.0");
     expect(newestBuildTools([])).toBeUndefined();
+  });
+});
+
+describe("push (#1088)", () => {
+  const KEY = "73a4996bd18de19f6ac5f6ad42f5f2671eba6e5b739ea9695f07b00b0693fc04";
+  const RELAY = "wss://relay.peoples.chat";
+  const firebase = (...packages: string[]) =>
+    JSON.stringify({ client: packages.map((name) => ({ client_info: { android_client_info: { package_name: name } } })) });
+  /** This checkout, with the given settings and, unless `file` is null, Firebase's file. */
+  const phone = (env: Record<string, string | undefined>, file: string | null = firebase(conf.identifier)) =>
+    computer({
+      root,
+      env: { ANDROID_HOME: "/sdk", JAVA_HOME: "/jdk", ...env },
+      exists: (path) => (path.endsWith("google-services.json") ? file !== null : !path.includes("missing")),
+      read: (path) => (path.endsWith("google-services.json") ? file! : path.endsWith(".rs") ? read(path) : 'ndkVersion = "29.0.1"'),
+    });
+  const tauriArgs = (env: Record<string, string | undefined>, file?: string | null) => planAndroid(phone(env, file), version).tauri;
+
+  it("is left out by default: no feature, and no server for cargo even if the build machine has one in its environment", () => {
+    for (const build of [planAndroid(phone({}), version), planMacos(phone({}), version)]) {
+      expect(build.tauri).not.toContain("--features");
+      expect(build.tauri.join(" ")).not.toContain("push");
+      expect(build.env).toMatchObject({ PC_PUSH_SERVER_PUBKEY_HEX: "", PC_PUSH_RELAY_HINT: "" });
+    }
+    // Blank counts as unset, as in White Noise's PushServerConfig.
+    expect(planPush(phone({ PC_PUSH_SERVER_PUBKEY_HEX: "  ", PC_PUSH_RELAY_HINT: "" }), "android").tauri).toEqual([]);
+  });
+
+  it("is in an Android build given both, with the feature, the key in lower case and the relay", () => {
+    const build = planAndroid(phone({ PC_PUSH_SERVER_PUBKEY_HEX: ` ${KEY.toUpperCase()} `, PC_PUSH_RELAY_HINT: RELAY }), version);
+    expect(build.tauri.slice(-2)).toEqual(["--features", "push"]);
+    expect(build.env).toMatchObject({ PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: RELAY });
+  });
+
+  it("fails a build that has one without the other", () => {
+    expect(() => tauriArgs({ PC_PUSH_SERVER_PUBKEY_HEX: KEY })).toThrow("PC_PUSH_RELAY_HINT is not set");
+    expect(() => tauriArgs({ PC_PUSH_RELAY_HINT: RELAY })).toThrow("PC_PUSH_SERVER_PUBKEY_HEX is not set");
+  });
+
+  it("fails a key that is not 64 hexadecimal characters", () => {
+    for (const key of ["a".repeat(63), "a".repeat(65), "g".repeat(64), `npub1${"a".repeat(59)}`]) {
+      expect(() => tauriArgs({ PC_PUSH_SERVER_PUBKEY_HEX: key, PC_PUSH_RELAY_HINT: RELAY }), key).toThrow("64 hexadecimal");
+    }
+  });
+
+  it("fails a relay that is not wss, or that the app would replace with another", () => {
+    for (const relay of ["ws://relay.peoples.chat", "https://relay.peoples.chat", "relay.peoples.chat", "wss://user@relay.peoples.chat", "wss://relay.peoples.chat#x"]) {
+      expect(() => tauriArgs({ PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: relay }), relay).toThrow("wss://");
+    }
+    expect(() => tauriArgs({ PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: "wss://relay.example" })).toThrow("one of the app's relays");
+    for (const relay of pushRelays(root)) {
+      expect(tauriArgs({ PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: `${relay.toUpperCase()}/` })).toContain("push");
+    }
+  });
+
+  it("knows the relays the app accepts, and our own is among them", () => {
+    expect(pushRelays(root)).toEqual(["wss://relay.us.whitenoise.chat", "wss://relay.eu.whitenoise.chat", RELAY]);
+    expect(read("src-tauri/src/runtime/deployment.rs")).toContain(`pub const PUSH_RELAY_HINT: &str = "${RELAY}";`);
+    expect(isRelayHint("wss://relay.example/nostr?x=1")).toBe(true);
+    expect(isRelayHint("not a url")).toBe(false);
+  });
+
+  it("needs Firebase's file with an Android client for the app, as White Noise's production packaging does", () => {
+    const both = { PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: RELAY };
+    expect(GOOGLE_SERVICES).toBe("src-tauri/gen/android/app/google-services.json");
+    expect(() => tauriArgs(both, null)).toThrow(`needs ${GOOGLE_SERVICES}`);
+    expect(() => tauriArgs(both, firebase("dev.example.other"))).toThrow(`no Android client for ${conf.identifier}`);
+    expect(() => tauriArgs(both, "{")).toThrow("is not JSON");
+    expect(tauriArgs(both, firebase("dev.example.other", conf.identifier))).toContain("push");
+    expect(googleServicesPackages("{}")).toEqual([]);
+  });
+
+  it("is never in the macOS build, which says so instead of leaving it out unnoticed", () => {
+    expect(() => planMacos(phone({ PC_PUSH_SERVER_PUBKEY_HEX: KEY, PC_PUSH_RELAY_HINT: RELAY }), version)).toThrow("macOS build has no push");
+    expect(() => planMacos(phone({ PC_PUSH_RELAY_HINT: RELAY }), version)).toThrow("PC_PUSH_RELAY_HINT is set");
+  });
+
+  it("keeps Firebase's file out of git, where the Gradle project finds it", () => {
+    expect(execFileSync("git", ["check-ignore", GOOGLE_SERVICES], { encoding: "utf8" }).trim()).toBe(GOOGLE_SERVICES);
+    expect(read("src-tauri/gen/android/app/build.gradle.kts")).toContain('if (file("google-services.json").exists())');
   });
 });
 
