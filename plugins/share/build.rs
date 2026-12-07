@@ -13,10 +13,21 @@ fn main() {
         for watched in ["Package.swift", "macos", "ios/Sources/Shrink"] {
             println!("cargo:rerun-if-changed={watched}");
         }
-        swift_rs::SwiftLinker::new(MACOS_MINIMUM)
-            .with_package("tauri-plugin-share-macos", ".")
-            .link();
+        link_swift();
     }
+}
+
+/// swift-rs is a build dependency on a Mac only (Cargo.toml): a macOS target is always built on one.
+#[cfg(target_os = "macos")]
+fn link_swift() {
+    swift_rs::SwiftLinker::new(MACOS_MINIMUM)
+        .with_package("tauri-plugin-share-macos", ".")
+        .link();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn link_swift() {
+    panic!("a macOS target is built on a Mac");
 }
 
 /// The oldest macOS the Swift package builds for, as the radio plugin's; the picker checks for macOS 13 when it runs.
