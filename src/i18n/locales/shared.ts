@@ -66,6 +66,7 @@ export const shared: Shared = {
   "messages.sticker": ["de","es","it"],
   "newGroup.description": ["fr"],
   "newGroup.admin": ["de"],
+  "notifications.native-push": ["da","de","es","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "notifications.chat-title": ["fr"],
   "notifications.chat-summary-mentionsOnly": ["fr"],
   "notificationText.sticker": ["de","es","it"],

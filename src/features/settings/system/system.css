@@ -365,6 +365,17 @@
   font-size: var(--text-subtitle);
 }
 
+/* Push (#1089): why Push is not offered, under Delivery's choices; the developer rows' buttons, one under the other. */
+.system-hint.system-hint-after {
+  margin: 4px 0 8px;
+}
+
+.system-actions.system-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .system-none {
   min-height: var(--size-row);
   padding: 5px var(--gutter-row);

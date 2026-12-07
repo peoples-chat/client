@@ -3,8 +3,9 @@
 // NotificationSettingsViewModel.swift, NotificationPreviewRows.swift and NotificationPreviewModeLabels.swift;
 // whitenoise-android/.../state/NotificationDeliveryController.kt (the background connection, on Android);
 // whitenoise-ios/Shared/NotificationPreviewStore.swift and MutedChatMentionsStore.swift. Layout: m-notifications
-// The account's choice of notifications on this device, and the device's choices for every account. This build has no push
-// (docs/push.md), so Native Push and its developer rows are not offered. The device's choices live in the back end's
+// The account's choice of notifications on this device, and the device's choices for every account. Only a build with push
+// (docs/push.md) offers push: Native Push and its developer rows on an iPhone, Delivery on Android (#1089, src/features/push).
+// Without it neither is shown, and Android keeps the background connection's switch. The device's choices live in the back end's
 // preferences file, which the notifications and the wake collector read: the page only shows and changes them. On a
 // phone the system's permission comes first: a button that asks while it was never asked, the way to the system's
 // settings once it was refused (docs/notifications.md, "Asking to notify").
@@ -22,9 +23,11 @@ import { notifyErrorMessage } from "../../notifications/text";
 import { pushErrorCode, pushErrorMessage } from "../../push/push";
 import { Button, Icon, ListRow, LoadingState, RadioGroup, SectionHeading, SwitchRow } from "../../../ui";
 import { KeepConnectedRow } from "../../background/KeepConnectedRow";
+import { DeliveryChoice } from "../../push/DeliveryChoice";
+import { type ActionGate, NativePushDeveloperRows, NativePushRow, useNativePush } from "../../push/NativePush";
 import { CallNotificationsSetting } from "../../calls/CallNotificationsSetting";
 import { RadioInRangeSetting } from "../../radio/RadioSwitches";
-import { type PreviewMode, previewExample, previewModes } from "./rules";
+import { developerMode, type PreviewMode, previewExample, previewModes } from "./rules";
 import { RetryRow } from "./Subpage";
 import "./system.css";
 
@@ -40,12 +43,26 @@ const neverChosen: NotificationPreferences = { previewMode: "generic", mentionsB
 
 export function NotificationsPage() {
   const { activeAccountRef, accounts } = useSession();
+  const signedIn = accounts.filter((account) => !account.signedOut).map((account) => account.accountRef);
   return (
-    <Notifications key={activeAccountRef ?? ""} accountRef={activeAccountRef} manyProfiles={accounts.length >= 2} />
+    <Notifications
+      key={activeAccountRef ?? ""}
+      accountRef={activeAccountRef}
+      accountRefs={signedIn}
+      manyProfiles={accounts.length >= 2}
+    />
   );
 }
 
-function Notifications({ accountRef, manyProfiles }: { accountRef: string | null; manyProfiles: boolean }) {
+function Notifications({
+  accountRef,
+  accountRefs,
+  manyProfiles,
+}: {
+  accountRef: string | null;
+  accountRefs: readonly string[];
+  manyProfiles: boolean;
+}) {
   const t = useT();
   const { commands } = useBackend();
   // m-notifications: "Show in notifications" is a row with the choice in force; the choices open under it.
@@ -67,6 +84,21 @@ function Notifications({ accountRef, manyProfiles }: { accountRef: string | null
       current.current = false;
     };
   }, []);
+  // One action at a time, push's included (White Noise's `runSaving`); a ref, so that a second tap at once waits too.
+  const running = useRef(false);
+  const gate: ActionGate = {
+    busy: saving,
+    begin: () => {
+      if (running.current) return false;
+      running.current = true;
+      setSaving(true);
+      return true;
+    },
+    end: () => {
+      running.current = false;
+      if (current.current) setSaving(false);
+    },
+  };
 
   /** What the system says now. A permission given in the system's settings takes back the refusal shown here. */
   const readPermission = useCallback(async () => {
@@ -118,8 +150,7 @@ function Notifications({ accountRef, manyProfiles }: { accountRef: string | null
 
   /** Turning them on asks the system first, on phones; what it answered is read again either way. */
   async function setLocal(enabled: boolean) {
-    if (accountRef === null || saving) return;
-    setSaving(true);
+    if (accountRef === null || !gate.begin()) return;
     setActionError(null);
     try {
       const saved = await answered(commands.setLocalNotificationsEnabled(accountRef, enabled));
@@ -128,9 +159,13 @@ function Notifications({ accountRef, manyProfiles }: { accountRef: string | null
       if (current.current) setActionError(error);
     } finally {
       await readPermission();
-      if (current.current) setSaving(false);
+      gate.end();
     }
   }
+
+  const push = useNativePush({ accountRef, settings, onSettings: setSettings, permission, readPermission, gate });
+  const nativePush = push.offered && system === "ios";
+  const delivery = push.offered && system === "android";
 
   function openSystemSettings() {
     void commands.openNotificationSettings();
@@ -234,8 +269,22 @@ function Notifications({ accountRef, manyProfiles }: { accountRef: string | null
           {pushErrorMessage(actionError, "apns")}
         </p>
       )}
-      {/* Android only; elsewhere it shows nothing (whitenoise-android NotificationDeliveryController.kt). */}
-      <KeepConnectedRow accountRef={accountRef} />
+      {nativePush && <NativePushRow push={push} settings={settings} gate={gate} />}
+      {/* Android only; elsewhere it shows nothing (whitenoise-android NotificationDeliveryController.kt). With push, the
+          background connection is Delivery's "Local notifications". */}
+      {delivery ? (
+        <DeliveryChoice
+          accountRef={accountRef}
+          accountRefs={accountRefs}
+          settings={settings}
+          onSettings={setSettings}
+          status={push.status}
+          permission={permission}
+          gate={gate}
+        />
+      ) : (
+        <KeepConnectedRow accountRef={accountRef} />
+      )}
 
       {manyProfiles && <SectionHeading>{t("systemSettings.all-profiles")}</SectionHeading>}
       <ListRow
@@ -296,6 +345,8 @@ function Notifications({ accountRef, manyProfiles }: { accountRef: string | null
 
       {/* m-notifications (1.8.8): the radio's own notice, the account's choice (#1046). */}
       <RadioInRangeSetting />
+
+      {nativePush && developerMode(accountRef) && <NativePushDeveloperRows push={push} gate={gate} />}
     </div>
   );
 }

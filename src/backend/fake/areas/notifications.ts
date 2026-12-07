@@ -10,28 +10,80 @@ import type {
   NotificationSettings,
   NotifyError,
   PushError,
+  PushErrorCode,
+  PushPlatform,
+  PushRegistration,
   PushStatus,
+  PushUnavailable,
 } from "../../backend";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 
 const refused = (error: NotifyError): { status: "error"; error: NotifyError } => ({ status: "error", error });
 
 /**
- * Push as a build without the feature `push`. Screens for a build with it override `pushStatus` and the commands. On a
- * phone the system's permission is the phone's (`fakePhone({ notificationPermission })`), and turning local
- * notifications on asks it first, as src-tauri/src/push/off.rs; a computer asks nothing.
+ * Push as a build without the feature `push` (src-tauri/src/push/off.rs), unless the phone is given a build with it
+ * (`fakePhone({ push: fakePush() })`), which answers as src-tauri/src/push/flow.rs. On a phone the system's permission is
+ * the phone's (`fakePhone({ notificationPermission })`), and turning notifications or push on asks it first; a computer
+ * asks nothing.
  */
-export const notifications = (({ accounts, subscriptions, runtime, phone }: FakeContext) => {
+export const notifications = (({ accounts, subscriptions, runtime, phone, emit }: FakeContext) => {
   const choices = new Map<string, { local: boolean; native: boolean }>();
-  const unavailable: { status: "error"; error: PushError } = { status: "error", error: { code: "pushUnavailable" } };
+  const pushError = (code: PushErrorCode): { status: "error"; error: PushError } => ({ status: "error", error: { code } });
   const unknown = (accountRef: string) => fail({ code: "UnknownAccount", accountRef });
+  const build = phone?.push ?? null;
+  const platform: PushPlatform = phone?.system === "android" ? "fcm" : "apns";
+  // The device's token, and the accounts registered with it, by label.
+  const token = { received: false, failed: false };
+  const registrations = new Map<string, PushRegistration>();
+  const unavailableNow = (): PushUnavailable | null => {
+    if (!phone) return "unsupported";
+    if (!build) return "notConfigured";
+    // The first that is missing, as flow.rs `unavailable`.
+    if (platform === "fcm" && !build.playServices) return "googlePlayServices";
+    return platform === "fcm" && !build.firebase ? "firebase" : null;
+  };
   const status = (): PushStatus => ({
-    platform: "apns",
-    unavailable: "notConfigured",
+    platform,
+    unavailable: unavailableNow(),
     permission: phone?.notificationPermission ?? "notDetermined",
-    tokenReceived: false,
-    tokenFailed: false,
+    tokenReceived: token.received,
+    tokenFailed: token.failed,
   });
+
+  /** The system asks once; afterwards the answer stands. */
+  const allowed = () => {
+    if (!phone) return true;
+    if (phone.notificationPermission === "notDetermined") phone.notificationPermission = phone.notificationAnswer;
+    return phone.notificationPermission === "granted";
+  };
+  /** Asks the system for a token, which comes, or does not, as the build says. */
+  const register = () => {
+    token.failed = false;
+    if (build?.token === "gives") token.received = true;
+    if (build?.token === "fails") token.failed = true;
+    emit("pushStatusChanged", {});
+  };
+  const upsert = (label: string, accountIdHex: string): PushRegistration => {
+    const now = Date.now();
+    const registration: PushRegistration = {
+      accountRef: label,
+      accountIdHex,
+      platform,
+      tokenFingerprint: platform === "fcm" ? "fcm:4f1c9a0b7e2d" : "apns:9d3e51c07ab2",
+      serverPubkeyHex: "7e".repeat(32),
+      relayHint: "wss://relay.peoples.chat",
+      createdAtMs: registrations.get(label)?.createdAtMs ?? now,
+      updatedAtMs: now,
+      lastSharedAtMs: null,
+    };
+    registrations.set(label, registration);
+    return registration;
+  };
+  /** The registration of an account whose push is on: none without a token. */
+  const syncAccount = (label: string, accountIdHex: string) => {
+    if (!token.received) return pushError("missingPushToken");
+    return ok(upsert(label, accountIdHex));
+  };
 
   const choose = (accountRef: string, change: Partial<{ local: boolean; native: boolean }> = {}) => {
     const account = accounts.find(accountRef);
@@ -81,21 +133,54 @@ export const notifications = (({ accounts, subscriptions, runtime, phone }: Fake
   return {
     notificationSettings: async (accountRef: string) => choose(accountRef),
     setLocalNotificationsEnabled: async (accountRef: string, enabled: boolean) => {
-      if (enabled && phone) {
-        // The system asks once; afterwards the answer stands.
-        if (phone.notificationPermission === "notDetermined") phone.notificationPermission = phone.notificationAnswer;
-        if (phone.notificationPermission !== "granted") {
-          return { status: "error" as const, error: { code: "permissionDenied" } satisfies PushError };
-        }
-      }
+      if (enabled && !allowed()) return pushError("permissionDenied");
       return choose(accountRef, { local: enabled });
     },
     pushStatus: async () => ok(status()),
-    setNativePushEnabled: async () => unavailable,
-    pushRegistration: async () => unavailable,
-    syncPushRegistration: async () => unavailable,
-    requestPushToken: async () => unavailable,
-    refreshPushToken: async () => unavailable,
+    // flow.rs `set_native`: on, it asks for the permission and a token first. APNs brings its token when it likes, so
+    // push is on without one; FCM's must come, or push stays off. Off takes the registration back.
+    setNativePushEnabled: async (accountRef: string, enabled: boolean) => {
+      if (!build) return pushError("pushUnavailable");
+      const account = accounts.find(accountRef);
+      if (!account) return unknown(accountRef);
+      if (!enabled) {
+        registrations.delete(account.label);
+        return choose(accountRef, { native: false });
+      }
+      if (unavailableNow() !== null) return pushError("pushUnavailable");
+      if (!allowed()) return pushError("permissionDenied");
+      register();
+      if (platform === "fcm" && !token.received) return pushError(token.failed ? "pushTokenFailed" : "pushTokenTimedOut");
+      if (token.received) upsert(account.label, account.accountIdHex);
+      return choose(accountRef, { native: true });
+    },
+    pushRegistration: async (accountRef: string) => {
+      if (!build) return pushError("pushUnavailable");
+      const account = accounts.find(accountRef);
+      if (!account) return unknown(accountRef);
+      return ok(registrations.get(account.label) ?? null);
+    },
+    syncPushRegistration: async (accountRef: string) => {
+      if (!build) return pushError("pushUnavailable");
+      const account = accounts.find(accountRef);
+      if (!account) return unknown(accountRef);
+      return syncAccount(account.label, account.accountIdHex);
+    },
+    requestPushToken: async () => {
+      if (!build) return pushError("pushUnavailable");
+      if (!allowed()) return pushError("permissionDenied");
+      register();
+      return ok(null);
+    },
+    // flow.rs `refresh_token`: forgets the token and waits for a new one.
+    refreshPushToken: async () => {
+      if (!build) return pushError("pushUnavailable");
+      if (phone?.notificationPermission !== "granted") return pushError("permissionDenied");
+      token.received = false;
+      register();
+      if (token.received) return ok(null);
+      return pushError(token.failed ? "pushTokenFailed" : "pushTokenTimedOut");
+    },
 
     chatNotifyMode: async (scopeId: string, groupIdHex: string) => inChat(scopeId, groupIdHex, false, state),
     setChatNotifyMode: async (scopeId: string, groupIdHex: string, mode: ChatNotifyMode) =>

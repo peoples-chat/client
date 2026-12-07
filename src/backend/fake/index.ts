@@ -44,7 +44,7 @@ export {
 } from "./areas/calls";
 export { fakeCostlyKey, fakeKeyPassword, fakeOpenedKey, fakeProtectedKey } from "./areas/key_export";
 export { fakeFileDialog } from "./areas/media_write";
-export { fakePhone } from "./areas/phone";
+export { fakePhone, fakePush } from "./areas/phone";
 export { FAKE_OTHER_PORT, FAKE_RADIO_PORT, fakeRadio } from "./areas/radio";
 export { fail, ok } from "./context";
 export { fakeLinkCode, fakeLinkedDevice, fakeSignIn } from "./devices";

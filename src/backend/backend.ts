@@ -321,6 +321,7 @@ export type {
   PushPlatform,
   PushRegistration_Serialize as PushRegistration,
   PushStatus_Serialize as PushStatus,
+  PushUnavailable,
   AirtimeView_Serialize as AirtimeView,
   ChatReachView_Serialize as ChatReachView,
   MessageRadio_Serialize as MessageRadio,

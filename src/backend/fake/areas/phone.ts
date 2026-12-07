@@ -41,7 +41,26 @@ export interface FakePhone {
   notificationAnswer: "granted" | "denied";
   /** Its share sheet and photo picker. */
   share: FakeShare;
+  /** A build with push (notifications.ts); `null`, as every build until there is a server, has none. */
+  push: FakePush | null;
 }
+
+/** A build with push on this phone (#1089): what the device has, and how the system answers a request for a token. */
+export interface FakePush {
+  /** An Android phone's Google Play services; an iPhone needs none. */
+  playServices: boolean;
+  /** Whether Firebase started on an Android phone (its `google-services.json` is in the build). */
+  firebase: boolean;
+  /** Whether the system gives a token when asked, never answers, or says it failed. */
+  token: "gives" | "never" | "fails";
+}
+
+export const fakePush = (changes: Partial<FakePush> = {}): FakePush => ({
+  playServices: true,
+  firebase: true,
+  token: "gives",
+  ...changes,
+});
 
 export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   system: "ios",
@@ -58,6 +77,7 @@ export const fakePhone = (changes: Partial<FakePhone> = {}): FakePhone => ({
   notificationPermission: "notDetermined",
   notificationAnswer: "granted",
   share: fakeShare(),
+  push: null,
   ...changes,
 });
 

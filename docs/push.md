@@ -16,7 +16,8 @@ server ([Builds with push](#builds-with-push)).
 | A new account here | The user is asked; the account's local notifications follow the answer ([notifications.md](notifications.md#asking-to-notify)) | As in the README |
 | Signing out, removing an account | Takes no push back: no build that could register was released | Takes push back first |
 
-No screen offers push. `npm run verify` checks that the default build does not have the plugin in its dependency tree
+Without the feature no screen offers push: the settings show push only when `pushStatus()` names neither `notConfigured`
+nor `unsupported` ([The settings](#the-settings)). `npm run verify` checks that the default build does not have the plugin in its dependency tree
 (`src/push-plugin.test.ts`). Rust tests link the plugin, so that the code behind the feature keeps compiling and its tests keep
 running. What only the feature compiles (`push::launch` in `lib.rs`, and the commands over the real flow) is checked with
 
@@ -67,7 +68,21 @@ The relay a build names when it is given none of ours is `wss://relay.peoples.ch
 `deployment.rs`). White Noise takes the first of its seed relays, which for us is one of White Noise's.
 
 With the feature and no key, the app starts as without it: `pushStatus()` says `notConfigured`, no token is asked for, and
-no screen offers push (the switches come with card 3). Run on the iOS simulator for #1088.
+no screen offers push. Run on the iOS simulator for #1088.
+
+## The settings
+
+Card 3 of [push-plan.md](push-plan.md#4-the-cards) (#1089), in Notifications (`src/features/push/`), only in a build with
+push (`buildHasPush`):
+
+| | What it offers | From White Noise |
+| --- | --- | --- |
+| iPhone | "Native Push", the profile's switch under "Notify me about messages". While it is on and the token, the server or the profile's registration is missing: "Native Push setup is incomplete." with "Try Again", which asks for a token, or registers the profile once there is one. With developer tools on, a "Developer" section: the token (received or not), the push server, the token's fingerprint, and Request, Refresh and Sync | `whitenoise-ios/Settings/NotificationSettingsView.swift`, `NotificationSettingsViewModel.swift` |
+| Android | "Delivery", for every profile on the device: "Push notifications" (FCM) or "Local notifications" (the background connection, which replaces the "Keep connected" switch). Push is not offered without Google Play services or Firebase, and says why. Choosing Push registers every profile whose notifications are on before the connection stops; choosing Local starts the connection before any profile leaves push. A choice that fails leaves what was there | `whitenoise-android/ui/settings/NotificationsScreen.kt`, `state/NotificationDeliveryControllerModeSelection.kt`, `state/NativePushDelivery.kt` |
+
+The browser build shows each state with the fake back end: `?phone&pushBuild` (also `pushBuild=no-token`,
+`pushBuild=token-fails`, `pushBuild=no-play`, `pushBuild=no-firebase`; `src/backend/fake/fromUrl.ts`). Tests: `src/features/push/settings.test.tsx`, `delivery.test.ts`,
+`tests/browser/push-settings.spec.ts`.
 
 ## Before the feature is switched on
 
