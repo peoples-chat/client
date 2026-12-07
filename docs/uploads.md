@@ -89,6 +89,8 @@ source is a copy the photo picker made or another app shared, by the handle `pic
 (`{ type: "chosen", handle }`, up to 512 MiB), or bytes from the web view: a paste, a drop, a recording (`{ type: "bytes",
 base64 }`, up to 50 MiB). The kind comes from `mediaType`, else from the name's extension.
 
+On a Mac with macOS 13 or later, Photos and Videos opens the Photos picker instead (#1078, see
+[share](../plugins/share/README.md)); Files keeps the open panel, and Windows and Linux use it for both.
 The open panel (`src-tauri/src/media/write/chosen.rs`) is the Mac's `.fileImporter`: several files; Photos and Videos offers
 pictures and films (`jpg`, `jpeg`, `png`, `gif`, `webp`, `heic`, `heif`, `bmp`, `tif`, `tiff`, `svg`, `mov`, `mp4`, `m4v`),
 Files those and sound (`m4a`, `mp3`, `wav`, `aac`) and the documents above. The back end opens it and keeps each regular file

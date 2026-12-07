@@ -686,6 +686,199 @@ async fn a_sent_video_carries_its_size() {
     assert_eq!(reference["dim"], "720x1280");
 }
 
+/// #1078, Brian's third fault: the same video picked twice (two copies of the picker, two handles), one tile removed, and
+/// the message sent with the other. Each attachment keeps its own body in MDK's store, so removing one leaves the other
+/// whole, and the send goes out with one video.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_video_picked_twice_one_removed_the_other_is_sent() {
+    use crate::commands::messages::save_message_draft_inputs_if_revision;
+    use crate::media::write::video_dim::sample::{UPRIGHT, video};
+    use crate::messages::MessageDraftAttachmentInput;
+    let (_server, kit) = MediaServer::kit().await;
+    let staging = tempfile::tempdir().expect("dir");
+    let picked = tempfile::tempdir().expect("dir");
+    let copies = PickedFiles::default();
+    let body = video(0, UPRIGHT, 1280, 720);
+    let source = picked.path().join("IMG_0003.MOV");
+    std::fs::write(&source, &body).expect("write");
+    let mut handles = Vec::new();
+    for folder in ["A", "B"] {
+        // On a Mac, the picker's own copies (PhotosPicker.swift), as two picks of the same video make them.
+        #[cfg(target_os = "macos")]
+        let handle = {
+            let _ = folder;
+            let mut told = None;
+            let paths = [source.to_string_lossy().into_owned()];
+            let media = tauri_plugin_share::copy_as_picked(&paths, |kinds| told = Some(kinds))
+                .await
+                .expect("copied");
+            assert_eq!(
+                told,
+                Some(vec![tauri_plugin_share::PickingKind::Video]),
+                "told before the copy"
+            );
+            assert_eq!(media.failed, 0);
+            assert_eq!(media.files.len(), 1, "one pick, one file");
+            let file = &media.files[0];
+            assert_eq!(
+                (
+                    file.file_name.as_str(),
+                    file.media_type.as_str(),
+                    file.byte_count
+                ),
+                ("IMG_0003.mov", "video/quicktime", body.len() as u64)
+            );
+            copies.keep(media.files).remove(0).handle
+        };
+        // Elsewhere, what the picker writes: a folder of its own with the same name and bytes.
+        #[cfg(not(target_os = "macos"))]
+        let handle = {
+            let dir = picked.path().join(folder);
+            std::fs::create_dir_all(&dir).expect("dir");
+            let path = dir.join("IMG_0003.MOV");
+            std::fs::write(&path, &body).expect("write");
+            pick(&copies, &path)
+        };
+        let path = copies.path(&handle).expect("kept");
+        assert_eq!(std::fs::read(&path).expect("the copy"), body);
+        handles.push((handle, path));
+    }
+    assert_ne!(
+        handles[0].1, handles[1].1,
+        "each pick has a copy of its own"
+    );
+    let (mut revision, _) = current_draft(&kit).await;
+    for ((handle, path), id) in handles.iter().zip(["v1", "v2"]) {
+        let request = json!({
+            "attachmentId": id,
+            "source": { "type": "picked", "handle": handle },
+            "fileName": "IMG_0003.MOV",
+            "mediaType": "video/quicktime",
+            "durationSeconds": null,
+        });
+        let staged = stage_picked(&kit, staging.path(), &copies, revision, request, id)
+            .await
+            .expect("staged");
+        assert_eq!(staged["type"], "staged", "{staged}");
+        revision = serde_json::from_value(staged["draft"]["revision"].clone()).expect("revision");
+        // As the page does once a file is in: the picker's copy is deleted.
+        assert!(copies.release(handle));
+        assert!(!path.exists());
+    }
+
+    let removed = save_message_draft_inputs_if_revision(
+        kit.id(),
+        revision,
+        "With a video".to_owned(),
+        None,
+        vec![MessageDraftAttachmentInput::Removed {
+            id: "v1".to_owned(),
+        }],
+        kit.app.state(),
+        kit.app.state(),
+    )
+    .await
+    .expect("removed");
+    let shown = json(&removed);
+    let left = shown["draft"]["mediaAttachments"]
+        .as_array()
+        .expect("attachments");
+    assert_eq!(left.len(), 1, "{shown}");
+    assert_eq!(left[0]["id"], "v2");
+
+    let uploaded = tokio::time::timeout(
+        Duration::from_secs(60),
+        upload(&kit, removed.revision, &["v2"], "up-v"),
+    )
+    .await
+    .expect("in time")
+    .expect("uploaded");
+    assert_eq!(uploaded["type"], "uploaded", "{uploaded}");
+    assert_eq!(uploaded["attachments"][0]["mediaType"], "video/quicktime");
+    send(&kit, removed.revision, &uploaded["uploadId"], "token-v")
+        .await
+        .expect("sent");
+    let (_, draft) = current_draft(&kit).await;
+    assert_eq!(
+        draft["draft"],
+        Value::Null,
+        "the draft went with the message"
+    );
+}
+
+/// A media server that refuses every upload as too large, as soon as it has the request's head.
+async fn refusing_server() -> (String, tokio::task::JoinHandle<()>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("an address"));
+    let task = tokio::spawn(async move {
+        while let Ok((mut client, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut buffer = [0; 4096];
+                while !contains(&head, b"\r\n\r\n") {
+                    match client.read(&mut buffer).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(read) => head.extend_from_slice(&buffer[..read]),
+                    }
+                }
+                let _ = client
+                    .write_all(b"HTTP/1.1 413 Payload Too Large\r\nX-Reason: too large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                    .await;
+                let _ = client.shutdown().await;
+            });
+        }
+    });
+    (url, task)
+}
+
+/// #1078, Brian's third fault: a send the media server refuses fails as soon as it answers, not after a wait, and the draft
+/// keeps the picked video to try again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_the_media_server_refuses_fails_at_once_and_stays_in_the_draft() {
+    use crate::media::write::video_dim::sample::{UPRIGHT, video};
+    let (url, server) = refusing_server().await;
+    let kit = Kit::with_media_servers(0, vec![url]).await;
+    let staging = tempfile::tempdir().expect("dir");
+    let picked = tempfile::tempdir().expect("dir");
+    let path = picked.path().join("IMG_0004.MOV");
+    std::fs::write(&path, video(0, UPRIGHT, 1920, 1080)).expect("write");
+    let copies = PickedFiles::default();
+    let request = json!({
+        "attachmentId": "m1",
+        "source": { "type": "picked", "handle": pick(&copies, &path) },
+        "fileName": "IMG_0004.MOV",
+        "durationSeconds": null,
+    });
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_picked(&kit, staging.path(), &copies, first, request, "copy-m")
+        .await
+        .expect("staged");
+    let revision: U64Text =
+        serde_json::from_value(staged["draft"]["revision"].clone()).expect("a revision");
+
+    let started = std::time::Instant::now();
+    let refused = tokio::time::timeout(
+        Duration::from_secs(20),
+        upload(&kit, revision, &["m1"], "up-m"),
+    )
+    .await
+    .expect("an answer, not a wait");
+    let error = json(refused.expect_err("refused"));
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(error["code"].is_string(), "{error}");
+    let (_, draft) = current_draft(&kit).await;
+    assert_eq!(
+        draft["draft"]["mediaAttachments"][0]["id"], "m1",
+        "the video stays, to try again"
+    );
+    server.abort();
+}
+
 /// A media server that takes the request and never answers.
 async fn silent_server() -> (String, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");

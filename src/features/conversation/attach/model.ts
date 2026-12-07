@@ -43,6 +43,8 @@ export interface Staging {
   progress: number | null;
   /** What it may take of the message's bound. */
   cost: number;
+  /** The Mac's picker is still copying it (`reserve`): it has no name yet. */
+  copying?: true;
 }
 
 /** A file that was refused. It stays beside the others until it is dismissed, files are added again, or the message is sent. */
@@ -142,6 +144,8 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
   const transfers = new Map<string, Transfer<unknown>>();
   /** Taken out before their turn came. */
   const withdrawn = new Set<string>();
+  /** The tiles of what the Mac's picker is still copying (#1078), by id: `add` takes their place. */
+  const reserved = new Set<string>();
   let limits: Promise<MediaUploadLimits> | null = null;
 
   function set(change: Partial<AttachState>) {
@@ -223,14 +227,45 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
     },
 
     /**
-     * Adds files in this order. What does not fit is refused at once, the rest is read and added one after the other, and
-     * refused by the back end as it says. The refusals of earlier files are dismissed.
+     * Tiles for what the Mac's picker is still copying (#1078), shown as soon as it closes; a video's copy can take a while.
+     * `add` takes their place when the files come, or `unreserve` takes them away. Answers their ids, in the order picked.
      */
-    async add(files: readonly AddedFile[], origin: Origin): Promise<void> {
+    reserve(kinds: readonly MediaKind[]): string[] {
+      const items = kinds.map(
+        (kind): Staging => ({ id: crypto.randomUUID(), name: null, kind, progress: null, cost: 0, copying: true }),
+      );
+      for (const { id } of items) reserved.add(id);
+      set({ staging: [...state.staging, ...items] });
+      return items.map(({ id }) => id);
+    },
+
+    /** Takes the tiles `reserve` gave away: nothing came, or it is not wanted. */
+    unreserve(ids: readonly string[]) {
+      for (const id of ids) reserved.delete(id);
+      const gone = new Set(ids);
+      if (state.staging.some(({ id }) => gone.has(id))) set({ staging: state.staging.filter(({ id }) => !gone.has(id)) });
+    },
+
+    /**
+     * Adds files in this order. What does not fit is refused at once, the rest is read and added one after the other, and
+     * refused by the back end as it says. The refusals of earlier files are dismissed. `replacing`: the tiles `reserve` gave
+     * for them, in the same order; a file whose tile was taken out meanwhile is not added.
+     */
+    async add(given: readonly AddedFile[], origin: Origin, replacing: readonly string[] = []): Promise<void> {
+      // A tile is taken once: the same answer a second time is not added again.
+      const unwanted = new Set(replacing.flatMap((id, index) => (reserved.has(id) ? [] : [index])));
+      for (const id of replacing) reserved.delete(id);
+      const files = given.filter((file, index) => {
+        if (!unwanted.has(index)) return true;
+        release(file);
+        return false;
+      });
       if (files.length === 0) {
         for (const file of files) release(file);
+        this.unreserve(replacing);
         return;
       }
+      const placeholders = new Set(replacing);
       const known = await uploadLimits();
       const candidates: Candidate[] = files.map((file) => ({
         name: nameOf(file, origin),
@@ -257,7 +292,8 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
         const cost = budgetCost(candidate, known);
         return [file, { id: crypto.randomUUID(), name: candidate.name, kind, progress: null, cost }];
       });
-      set({ rejections, staging: [...state.staging, ...items.map(([, item]) => item)] });
+      const staging = state.staging.filter(({ id }) => !placeholders.has(id));
+      set({ rejections, staging: [...staging, ...items.map(([, item]) => item)] });
       // Sound goes alone: the text goes, as for a voice note.
       if (items.some(([, item]) => item.kind === "audio")) composer.setText("");
       await Promise.all(items.map(([file, item]) => stage(file, origin, item)));
@@ -265,6 +301,11 @@ export function createAttachments({ backend, scopeId, groupIdHex, composer, outg
 
     /** Takes an attachment out of the draft; one still on its way in is cancelled. */
     async remove(id: string): Promise<void> {
+      // What the picker is still copying: its tile goes now, and its file when it comes.
+      if (reserved.has(id)) {
+        this.unreserve([id]);
+        return;
+      }
       const staging = state.staging.find((item) => item.id === id);
       if (staging) {
         withdrawn.add(id);

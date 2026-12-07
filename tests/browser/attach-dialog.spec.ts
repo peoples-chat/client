@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The + of the app on a computer (#969): Photos and Videos and Files open the system's open panel through the back end, and the
-// chosen files go into the tray and out with the message. Over the fake (`?dialog`), at both widths, light and dark.
+// chosen files go into the tray and out with the message. On a Mac (#1078) Photos and Videos opens the Photos picker instead,
+// as on a phone. Over the fake (`?dialog`, a Mac at first), at both widths, light and dark.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
-const shot = (page: Page, name: string, { project }: TestInfo) =>
-  page.screenshot({ path: `evidence/969/${name}-${project.name}.png` });
+const shot = (page: Page, name: string, { project }: TestInfo, issue = 969) =>
+  page.screenshot({ path: `evidence/${issue}/${name}-${project.name}.png` });
 
 test.use({ timezoneId: "UTC" });
 
@@ -51,8 +52,8 @@ test("the app on a computer offers Photos and Videos and Files; a phone its came
   await expect(await options(page, testInfo)).toHaveText(["File"]);
 });
 
-test("photos, a video and a PDF from the panel go into the tray and are sent", async ({ page }, testInfo) => {
-  await open(page, "&dialog");
+test("photos, a video and a PDF from the panel go into the tray and are sent (Windows and Linux)", async ({ page }, testInfo) => {
+  await open(page, "&dialog&computer=windows");
   await choose(page, testInfo, "photosAndVideos");
   await expect(tiles(page)).toHaveCount(2);
   await choose(page, testInfo, "files");
@@ -83,4 +84,56 @@ test("photos, a video and a PDF from the panel go into the tray and are sent", a
   await expect(last).toContainText("The harbour, the ferry and the plan");
   await expect(last.getByTestId("bubble-media")).toHaveText("📎 3");
   await shot(page, "sent", testInfo);
+});
+
+test("on a Mac, Photos and Videos opens the Photos picker; a photo and a video go into the tray and are sent", async ({
+  page,
+}, testInfo) => {
+  await open(page, "&dialog");
+  await expect(await options(page, testInfo)).toHaveText(["Photos and videos", "File"]);
+  await shot(page, "menu", testInfo, 1078);
+  await page.keyboard.press("Escape");
+
+  // The picker copies what was chosen after it closes, which takes a while for a video: a tile for each shows at once.
+  await page.evaluate(() => {
+    if (window.fake.photosPicker) window.fake.photosPicker.copyMs = 3000;
+  });
+  await choose(page, testInfo, "photosAndVideos");
+  const loading = page.getByTestId("attach-staging");
+  await expect(loading).toHaveCount(2);
+  await expect(loading.nth(0)).toHaveAttribute("data-kind", "image");
+  await expect(loading.nth(0)).toContainText("Adding photo…");
+  await expect(loading.nth(1)).toHaveAttribute("data-kind", "video");
+  await expect(loading.nth(1)).toContainText("Adding video…");
+  await expect(page.getByTestId("composer-send")).toBeDisabled();
+  await shot(page, "loading", testInfo, 1078);
+  // Meanwhile the picker does not open again: one pick, one tile each.
+  await choose(page, testInfo, "photosAndVideos");
+  await expect(tiles(page)).toHaveCount(2, { timeout: 10_000 });
+  await expect(loading).toHaveCount(0);
+  expect(await page.evaluate(() => window.fake.calls("pickMedia"))).toHaveLength(1);
+  await expect(tiles(page).nth(0)).toHaveAttribute("data-kind", "image");
+  await expect(tiles(page).nth(1)).toHaveAttribute("data-kind", "video");
+  // The Photos picker, not the open panel, for the room the message has (10 attachments); the files went in by handles.
+  expect(await page.evaluate(() => window.fake.calls("pickMedia"))).toEqual([[10]]);
+  expect(await page.evaluate(() => window.fake.calls("chooseAttachmentFiles"))).toEqual([]);
+  const sources = await page.evaluate(() => window.fake.calls("stageDraftAttachment").map(([, , request]) => request.source));
+  expect(sources).toEqual([
+    { type: "picked", handle: "picked-1" },
+    { type: "picked", handle: "picked-2" },
+  ]);
+
+  // Files keeps the open panel.
+  await choose(page, testInfo, "files");
+  await expect(tiles(page)).toHaveCount(3);
+  expect(await page.evaluate(() => window.fake.calls("chooseAttachmentFiles"))).toEqual([["files", "Files"]]);
+  await shot(page, "tray", testInfo, 1078);
+
+  await page.getByTestId("composer-text").fill("The harbour and the ferry");
+  await page.getByTestId("composer-send").click();
+  await expect(page.getByTestId("attach-tray")).toHaveCount(0);
+  const last = page.getByTestId("bubble").last();
+  await expect(last).toContainText("The harbour and the ferry");
+  await expect(last.getByTestId("bubble-media")).toHaveText("📎 3");
+  await shot(page, "sent", testInfo, 1078);
 });

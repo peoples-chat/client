@@ -5,6 +5,9 @@
 // whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift and Core/AttachmentRejection.swift
 export const attach = {
   add: "Add attachment",
+  // A photo or video from the Mac's Photos picker on its way in (#1078).
+  "adding-image": "Adding photo…",
+  "adding-video": "Adding video…",
   attachments: "Attachments",
   cancelled: "Cancelled",
   "chooser-failed": "Couldn’t open the file picker",

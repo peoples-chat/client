@@ -22,6 +22,31 @@ pub struct LinkOpened {}
 #[serde(rename_all = "camelCase")]
 pub struct ShareReceived {}
 
+/// What a photo or video chosen in the photo picker is, before its copy is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum PickingKind {
+    Image,
+    Video,
+}
+
+impl From<tauri_plugin_share::PickingKind> for PickingKind {
+    fn from(kind: tauri_plugin_share::PickingKind) -> Self {
+        match kind {
+            tauri_plugin_share::PickingKind::Image => Self::Image,
+            tauri_plugin_share::PickingKind::Video => Self::Video,
+        }
+    }
+}
+
+/// The Mac's Photos picker closed with these chosen, in the order picked, and is copying them (#1078): a video can take a
+/// while. `pickMedia` answers with the files once they are copied, or with fewer when some could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, Event)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaPickChosen {
+    pub kinds: Vec<PickingKind>,
+}
+
 /// The app came or went, on a phone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type, Event)]
 #[serde(rename_all = "camelCase")]

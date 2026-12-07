@@ -1142,7 +1142,10 @@ export const commands = {
 	searchMessages: (scopeId: U64Text, groupIdsHex: string[], words: string[], options?: InvokeOptions) => typedError<MessageSearchHit[], OpenError>(__TAURI_INVOKE("search_messages", { scopeId, groupIdsHex, words }, options)),
 	/**  Every message of one chat that has every word, in order, oldest first. As `search_messages` otherwise. */
 	conversationSearchMatches: (scopeId: U64Text, groupIdHex: string, words: string[], options?: InvokeOptions) => typedError<ConversationSearchMatch[], OpenError>(__TAURI_INVOKE("conversation_search_matches", { scopeId, groupIdHex, words }, options)),
-	/**  What the system offers: a share sheet and a photo picker on phones, neither on a desktop system. */
+	/**
+	 *  What the system offers: a share sheet and a photo picker on phones; the open panel on a computer, and on a Mac with
+	 *  macOS 13 or later the Photos picker besides (#1078).
+	 */
 	shareCapability: (options?: InvokeOptions) => __TAURI_INVOKE<ShareCapability>("share_capability", undefined, options),
 	/**
 	 *  Opens the share sheet with text, attachment copies, or both, and answers when it is gone. The copies are named by the
@@ -1157,7 +1160,8 @@ export const commands = {
 	saveToPhotos: (lease: string, options?: InvokeOptions) => __TAURI_INVOKE<SaveToPhotosOutcome>("save_to_photos", { lease }, options),
 	/**
 	 *  The system's picker of photos and videos, for at most `limit` (at least one). Each is copied into the app; release it
-	 *  with `releasePickedMedia` once it is in a draft or not wanted.
+	 *  with `releasePickedMedia` once it is in a draft or not wanted. On a Mac, `mediaPickChosen` tells what was chosen as soon
+	 *  as the picker closes, while the copies are made.
 	 */
 	pickMedia: (limit: number, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_media", { limit }, options)),
 	/**
@@ -1260,6 +1264,7 @@ export const events = {
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
 	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
+	mediaPickChosen: makeEvent<MediaPickChosen, MediaPickChosen>("media-pick-chosen"),
 	menuCommandChosen: makeEvent<MenuCommandChosen, MenuCommandChosen>("menu-command-chosen"),
 	messagesExpired: makeEvent<MessagesExpired, MessagesExpired>("messages-expired"),
 	notificationOpened: makeEvent<NotificationOpened, NotificationOpened>("notification-opened"),
@@ -5398,6 +5403,14 @@ export type MediaLocator = {
 	value: string,
 };
 
+/**
+ *  The Mac's Photos picker closed with these chosen, in the order picked, and is copying them (#1078): a video can take a
+ *  while. `pickMedia` answers with the files once they are copied, or with fewer when some could not be read.
+ */
+export type MediaPickChosen = {
+	kinds: PickingKind[],
+};
+
 export type MediaQuality = "standard" | "high";
 
 export type MediaServer = {
@@ -6485,6 +6498,9 @@ export type PickedMediaFile = {
 	mediaType: string,
 	byteCount: number,
 };
+
+/**  What a photo or video chosen in the photo picker is, before its copy is made. */
+export type PickingKind = "image" | "video";
 
 export type PollOptionResult = {
 	id: string,

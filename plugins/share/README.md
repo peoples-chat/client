@@ -5,15 +5,18 @@ videos for the attach sheet, its photo library to save to, and on Android what o
 
 | Where | What it holds |
 | --- | --- |
-| `plugins/share/src/lib.rs` | `Share`: what the back end calls. On a desktop system everything answers `Unsupported` |
+| `plugins/share/src/lib.rs` | `Share`: what the back end calls. On a computer everything answers `Unsupported`, but the Mac's picker |
 | `plugins/share/ios`, `plugins/share/android` | The native sides. The page cannot call them |
+| `plugins/share/Package.swift`, `macos/Picker/PhotosPicker.swift` | The Mac's Photos picker (#1078), a Swift package that `build.rs` builds and links for macOS only, with the iOS picker's configuration and copies |
+| `plugins/share/src/macos.rs` | Rust's side of it: one C function; what was chosen as it closes, then its answer in the iOS plugin's JSON (`follow_pick`). `copy_as_picked` hands files through the same copies, for tests |
 | `src-tauri/src/plugins/share.rs` | What a share must have and the type it names; the picked copies |
 | `src-tauri/src/commands/share.rs` | The commands |
 | `src/features/share/shareOut.ts` | An attachment or a text to the sheet, and what the user is told |
 | `src/features/share/pickMedia.ts` | The picker, and its files as the composer takes them |
 | `src/features/share/useShareCapability.ts`, `useShareText.ts` | Whether there is a sheet and a picker; a text to the sheet |
 
-`?phone` or `?phone=android` in the address of the browser build gives the fake both; a computer has neither.
+`?phone` or `?phone=android` in the address of the browser build gives the fake both; a computer has neither, but `?dialog` (the app on a Mac) has the
+Photos picker, and `?dialog&computer=windows` only the open panel.
 
 ## Sharing out
 
@@ -60,11 +63,22 @@ videos for the attach sheet, its photo library to save to, and on Android what o
 
 ## The photo picker
 
-- Photos and Videos in the composer's + opens the phone's own picker where there is one, else the web view's file field (as
-  before). It needs no permission: the system shows the library, and the app gets only what was picked.
-- It is opened for the room the message has left (10 attachments in all), at least one, in the order picked. iOS:
-  `PHPickerViewController` (images and videos, `compatible`: a HEIC picture comes as JPEG). Android: the photo picker
-  (`PickVisualMedia`), which falls back to the system's document picker before Android 13.
+- Photos and Videos in the composer's + opens the phone's own picker where there is one, and the Photos picker on a Mac with
+  macOS 13 or later (#1078); else the computer's open panel (Windows, Linux, older Macs) or the web view's file field. Files
+  keeps the open panel on every computer. It needs no permission: the system shows the library, and the app gets only what was
+  picked. The Mac's picker runs out of process too, so the App Store sandbox needs no Photos entitlement for it.
+- It is opened for the room the message has left (10 attachments in all), at least one, in the order picked. iOS and macOS:
+  `PHPickerViewController` (images and videos, `compatible`: a HEIC picture comes as JPEG; a film as itself); on a Mac a sheet
+  on the app's window, with Cancel and Add. Android: the photo picker (`PickVisualMedia`), which falls back to the system's
+  document picker before Android 13.
+- The Mac's copies go into `<bundle id>/picked/<uuid>/<name>` in the user's temporary folder (other apps of the user share it
+  outside the sandbox); what an earlier run left is deleted before the first pick of the next.
+- The Mac's picker closes first and copies afterwards, which takes a while for a video (`compatible` can convert it). As it
+  closes it tells what was chosen (`mediaPickChosen`, `{ kinds: ["image" | "video"] }`), and the composer shows a tile for
+  each ("Adding photo…", "Adding video…") until the files come; one taken out meanwhile is deleted when it comes. It answers
+  once: the picker acts on the first Add or Cancel it is told, and does not open again until its copies are answered; the
+  composer does not ask for it again meanwhile, and takes each tile's file once (#1078: a video arrived twice). A phone's
+  picker answers as it closes, without the event.
 - Each is copied into the app's caches (`picked/<uuid>/<name>`). The page gets a handle for it (`picked-<n>`), not its path,
   and it goes into the draft by that handle (`{ type: "picked", handle }`), so it is not read into the page and can be as large
   as any file (512 MiB) instead of the 50 MiB the web view carries. A handle the back end did not give is refused (#934). The
@@ -117,10 +131,10 @@ videos for the attach sheet, its photo library to save to, and on Android what o
 
 | Command | What it does |
 | --- | --- |
-| `shareCapability()` | `{ share, pickMedia }`: both on phones, neither on a computer |
+| `shareCapability()` | `{ share, pickMedia, chooseFiles }`: the sheet and the picker on phones; the open panel on a computer, and the Photos picker besides on macOS 13 and later |
 | `shareOut({ text, leases, title })` | The sheet: `shared` (`completed`), `noTarget`, `unsupported` (also blank text and no lease), `failed`, `notLent` (a lease the back end did not lend; nothing shared) |
 | `saveToPhotos(lease)` | A lent picture or film into the photo library: `saved`, `denied` (refused, or Android 9 and older), `unsupported` (a computer, or a type the library does not show), `failed`, `notLent` |
-| `pickMedia(limit)` | `picked` (`files`: `{ handle, fileName, mediaType, byteCount }`, `failed`), `unsupported` or `failed`. No files: the user cancelled |
+| `pickMedia(limit)` | `picked` (`files`: `{ handle, fileName, mediaType, byteCount }`, `failed`), `unsupported` or `failed`. No files: the user cancelled. On a Mac, the event `mediaPickChosen` comes first, as the picker closes |
 | `recentMedia()` | The newest 20 photos and videos: `recent` (`access`: `full`, `limited` or `denied`; `items`: `{ token, video, durationMs, thumbnail }`), `unsupported` (a computer) or `failed`. Asks for the library the first time |
 | `pickRecentMedia(token)` | One of them copied into the app, as `pickMedia` answers; `failed` for a token not of the newest listing |
 | `releasePickedMedia(handle)` | Deletes a picked copy. False when it is none of the picker's |

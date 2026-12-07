@@ -8,10 +8,12 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime, State};
-use tauri_plugin_share::{Error, OutboundFile, ShareExt};
+use tauri_plugin_share::{Error, OutboundFile, PickedMedia, ShareExt};
+use tauri_specta::Event;
 
 use crate::{
     error::CommandError,
+    events::MediaPickChosen,
     media::read::handoff::Handoffs,
     plugins::share::{
         IncomingShare, IncomingShares, PhotoAccess, PickedFiles, PickedMediaFile, RECENT_LIMIT,
@@ -77,14 +79,54 @@ pub enum PickOutcome {
 }
 crate::ipc::redact!(PickOutcome);
 
-/// What the system offers: a share sheet and a photo picker on phones, neither on a desktop system.
+/// What the system offers: a share sheet and a photo picker on phones; the open panel on a computer, and on a Mac with
+/// macOS 13 or later the Photos picker besides (#1078).
 #[tauri::command]
 #[specta::specta]
 pub fn share_capability() -> ShareCapability {
-    ShareCapability {
-        share: cfg!(mobile),
-        pick_media: cfg!(mobile),
-        choose_files: cfg!(desktop),
+    capability_of(this_system())
+}
+
+/// The kinds of system, as far as sharing and picking go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum System {
+    /// iOS and Android.
+    Phone,
+    /// `photos_picker`: macOS 13 or later, which has `PHPickerViewController`.
+    Mac { photos_picker: bool },
+    /// Windows and Linux.
+    OtherComputer,
+}
+
+fn this_system() -> System {
+    if cfg!(mobile) {
+        System::Phone
+    } else if cfg!(target_os = "macos") {
+        System::Mac {
+            photos_picker: tauri_plugin_share::can_pick_media(),
+        }
+    } else {
+        System::OtherComputer
+    }
+}
+
+fn capability_of(system: System) -> ShareCapability {
+    match system {
+        System::Phone => ShareCapability {
+            share: true,
+            pick_media: true,
+            choose_files: false,
+        },
+        System::Mac { photos_picker } => ShareCapability {
+            share: false,
+            pick_media: photos_picker,
+            choose_files: true,
+        },
+        System::OtherComputer => ShareCapability {
+            share: false,
+            pick_media: false,
+            choose_files: true,
+        },
     }
 }
 
@@ -205,7 +247,8 @@ fn saved(answer: Result<(), Error>) -> SaveToPhotosOutcome {
 }
 
 /// The system's picker of photos and videos, for at most `limit` (at least one). Each is copied into the app; release it
-/// with `releasePickedMedia` once it is in a draft or not wanted.
+/// with `releasePickedMedia` once it is in a draft or not wanted. On a Mac, `mediaPickChosen` tells what was chosen as soon
+/// as the picker closes, while the copies are made.
 #[tauri::command]
 #[specta::specta]
 pub async fn pick_media(
@@ -213,14 +256,31 @@ pub async fn pick_media(
     app: AppHandle,
     picked: State<'_, PickedFiles>,
 ) -> Result<PickOutcome, CommandError> {
-    Ok(match app.share().pick_media(limit.max(1)).await {
+    let chosen = |kinds: Vec<tauri_plugin_share::PickingKind>| {
+        let _ = chosen_event(kinds).emit(&app);
+    };
+    Ok(pick_outcome(
+        app.share().pick_media(limit.max(1), chosen).await,
+        &picked,
+    ))
+}
+
+fn chosen_event(kinds: Vec<tauri_plugin_share::PickingKind>) -> MediaPickChosen {
+    MediaPickChosen {
+        kinds: kinds.into_iter().map(Into::into).collect(),
+    }
+}
+
+/// What the picker answered, for the page: each copy by a handle of its own, in the order picked.
+fn pick_outcome(answer: Result<PickedMedia, Error>, picked: &PickedFiles) -> PickOutcome {
+    match answer {
         Ok(media) => PickOutcome::Picked {
             files: picked.keep(media.files),
             failed: media.failed,
         },
         Err(Error::Unsupported) => PickOutcome::Unsupported,
         Err(_) => PickOutcome::Failed,
-    })
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
@@ -332,14 +392,259 @@ mod tests {
     }
 
     #[test]
-    fn a_desktop_system_has_no_share_sheet_or_photo_picker_but_its_open_panel() {
+    fn phones_have_the_sheet_and_the_picker_and_computers_the_open_panel() {
         assert_eq!(
-            share_capability(),
+            capability_of(System::Phone),
+            ShareCapability {
+                share: true,
+                pick_media: true,
+                choose_files: false,
+            }
+        );
+        assert_eq!(
+            capability_of(System::Mac {
+                photos_picker: true
+            }),
+            ShareCapability {
+                share: false,
+                pick_media: true,
+                choose_files: true,
+            },
+            "a Mac has the Photos picker besides Files"
+        );
+        assert_eq!(
+            capability_of(System::Mac {
+                photos_picker: false
+            }),
             ShareCapability {
                 share: false,
                 pick_media: false,
                 choose_files: true,
+            },
+            "before macOS 13: the open panel for both"
+        );
+        assert_eq!(
+            capability_of(System::OtherComputer),
+            ShareCapability {
+                share: false,
+                pick_media: false,
+                choose_files: true,
+            },
+            "Windows and Linux keep the open panel"
+        );
+    }
+
+    /// The Mac's Photos picker answers in the iOS plugin's JSON (plugins/share/macos/Picker/PhotosPicker.swift).
+    #[test]
+    fn the_macs_photos_picker_answer_is_read_as_the_phones() {
+        use tauri_plugin_share::{Picked, picked_from_answer};
+        let json = r#"{"files":[
+            {"path":"/tmp/chat.peoples/picked/A/IMG_0001.jpeg","fileName":"IMG_0001.jpeg","mediaType":"image/jpeg","byteCount":2400000},
+            {"path":"/tmp/chat.peoples/picked/B/IMG_0002.mov","fileName":"IMG_0002.mov","mediaType":"video/quicktime","byteCount":180000000}
+        ],"failed":1}"#;
+        let media = picked_from_answer(true, Some(json)).expect("picked");
+        assert_eq!(
+            media.files,
+            vec![
+                Picked {
+                    path: "/tmp/chat.peoples/picked/A/IMG_0001.jpeg".into(),
+                    file_name: "IMG_0001.jpeg".into(),
+                    media_type: "image/jpeg".into(),
+                    byte_count: 2_400_000,
+                },
+                Picked {
+                    path: "/tmp/chat.peoples/picked/B/IMG_0002.mov".into(),
+                    file_name: "IMG_0002.mov".into(),
+                    media_type: "video/quicktime".into(),
+                    byte_count: 180_000_000,
+                },
+            ],
+            "in the order picked"
+        );
+        assert_eq!(media.failed, 1);
+        assert_eq!(
+            picked_from_answer(true, Some(r#"{"files":[],"failed":0}"#)),
+            Ok(PickedMedia::default()),
+            "cancelled: nothing picked"
+        );
+
+        // It did not open (no window, a picker open already), or answered in another shape: a failure.
+        for (resolved, json) in [
+            (
+                false,
+                Some(r#"{"message":"no window to show the picker in"}"#),
+            ),
+            (false, None),
+            (true, None),
+            (true, Some("not json")),
+            (true, Some(r#"{"files":[{"path":"/x"}],"failed":0}"#)),
+        ] {
+            assert_eq!(
+                picked_from_answer(resolved, json),
+                Err(Error::Native),
+                "{resolved} {json:?}"
+            );
+        }
+    }
+
+    /// #1078, Brian's first and second faults: what was chosen is told once, as soon as the picker closes, and one pick is
+    /// one answer however often the picker answers.
+    #[tokio::test]
+    async fn one_pick_tells_what_was_chosen_at_once_and_answers_once() {
+        use std::sync::{Arc, Mutex};
+        use tauri_plugin_share::{Heard, PickingKind, chosen_from, follow_pick};
+
+        let answer = r#"{"files":[{"path":"/tmp/chat.peoples/picked/A/IMG_0003.mov","fileName":"IMG_0003.mov","mediaType":"video/quicktime","byteCount":90000000}],"failed":0}"#;
+        let (sender, heard) = tauri::async_runtime::channel(8);
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let follow = tokio::spawn({
+            let told = told.clone();
+            follow_pick(heard, move |kinds| told.lock().expect("told").push(kinds))
+        });
+        sender
+            .send(Heard::Chosen(chosen_from(Some(r#"["video"]"#))))
+            .await
+            .expect("sent");
+        // Told before the copy is answered.
+        for _ in 0..100 {
+            if !told.lock().expect("told").is_empty() {
+                break;
             }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        assert_eq!(*told.lock().expect("told"), vec![vec![PickingKind::Video]]);
+        assert!(!follow.is_finished(), "the copy is still on its way");
+        // The picker answering a second time, or telling again, changes nothing.
+        for message in [
+            Heard::Answered(true, Some(answer.to_owned())),
+            Heard::Chosen(vec![PickingKind::Video]),
+            Heard::Answered(true, Some(answer.to_owned())),
+        ] {
+            let _ = sender.send(message).await;
+        }
+        let media = follow.await.expect("joined").expect("picked");
+        assert_eq!(media.files.len(), 1, "one pick, one file");
+        assert_eq!(told.lock().expect("told").len(), 1, "told once");
+
+        // Cancelled: nothing is told, nothing is picked.
+        let (sender, heard) = tauri::async_runtime::channel(8);
+        sender.send(Heard::Chosen(vec![])).await.expect("sent");
+        sender
+            .send(Heard::Answered(
+                true,
+                Some(r#"{"files":[],"failed":0}"#.to_owned()),
+            ))
+            .await
+            .expect("sent");
+        let cancelled = follow_pick(heard, |_| panic!("nothing was chosen")).await;
+        assert_eq!(cancelled, Ok(PickedMedia::default()));
+
+        // The picker went without an answer: a failure, not a wait.
+        let (sender, heard) = tauri::async_runtime::channel::<Heard>(1);
+        drop(sender);
+        assert_eq!(follow_pick(heard, |_| {}).await, Err(Error::Native));
+
+        // What was chosen, read from the Swift JSON; anything else is nothing.
+        assert_eq!(
+            chosen_from(Some(r#"["image","video"]"#)),
+            [PickingKind::Image, PickingKind::Video]
+        );
+        assert_eq!(chosen_from(Some("[\"sound\"]")), []);
+        assert_eq!(chosen_from(None), []);
+        assert_eq!(
+            chosen_event(vec![PickingKind::Image, PickingKind::Video]),
+            MediaPickChosen {
+                kinds: vec![
+                    crate::events::PickingKind::Image,
+                    crate::events::PickingKind::Video
+                ]
+            }
+        );
+    }
+
+    #[test]
+    fn this_computer_has_no_share_sheet_but_its_open_panel_and_on_a_mac_the_photos_picker() {
+        let capability = share_capability();
+        assert!(!capability.share);
+        assert!(capability.choose_files);
+        // The Macs this is built and tested on run macOS 13 or later; Windows and Linux have no picker.
+        assert_eq!(capability.pick_media, cfg!(target_os = "macos"));
+        assert_eq!(
+            this_system(),
+            if cfg!(target_os = "macos") {
+                System::Mac {
+                    photos_picker: true,
+                }
+            } else {
+                System::OtherComputer
+            }
+        );
+    }
+
+    #[test]
+    fn what_the_picker_answered_reaches_the_page_by_handles() {
+        let files = PickedFiles::default();
+        let media = PickedMedia {
+            files: vec![
+                tauri_plugin_share::Picked {
+                    path: "/tmp/picked/A/IMG_0001.jpeg".into(),
+                    file_name: "IMG_0001.jpeg".into(),
+                    media_type: "image/jpeg".into(),
+                    byte_count: 2_400_000,
+                },
+                tauri_plugin_share::Picked {
+                    path: "/tmp/picked/B/IMG_0002.mov".into(),
+                    file_name: "IMG_0002.mov".into(),
+                    media_type: "video/quicktime".into(),
+                    byte_count: 180_000_000,
+                },
+            ],
+            failed: 1,
+        };
+        let PickOutcome::Picked {
+            files: given,
+            failed,
+        } = pick_outcome(Ok(media), &files)
+        else {
+            panic!("picked");
+        };
+        assert_eq!(failed, 1);
+        assert_eq!(
+            given
+                .iter()
+                .map(|file| (
+                    file.file_name.as_str(),
+                    file.media_type.as_str(),
+                    file.byte_count
+                ))
+                .collect::<Vec<_>>(),
+            [
+                ("IMG_0001.jpeg", "image/jpeg", 2_400_000),
+                ("IMG_0002.mov", "video/quicktime", 180_000_000)
+            ],
+            "in the order picked"
+        );
+        assert!(given.iter().all(|file| !file.handle.contains('/')));
+        assert_eq!(
+            files.path(&given[1].handle),
+            Some("/tmp/picked/B/IMG_0002.mov".into())
+        );
+
+        assert_eq!(
+            pick_outcome(Ok(PickedMedia::default()), &files),
+            PickOutcome::Picked {
+                files: vec![],
+                failed: 0
+            },
+            "cancelled"
+        );
+        assert_eq!(
+            pick_outcome(Err(Error::Unsupported), &files),
+            PickOutcome::Unsupported
+        );
+        assert_eq!(
+            pick_outcome(Err(Error::Native), &files),
+            PickOutcome::Failed
         );
     }
 

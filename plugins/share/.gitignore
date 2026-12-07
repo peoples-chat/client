@@ -6,6 +6,8 @@
 /ios/.tauri
 /ios/.build
 /ios/Package.resolved
+/.build
+/.swiftpm
 /android/.tauri
 /android/.gradle
 /android/build

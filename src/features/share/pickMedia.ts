@@ -5,7 +5,7 @@
 // The phone's photo picker: photos and videos as files the app copied, which go into a draft by the handle the back end gave
 // them, so they are not read into the page and may be as large as any file (512 MiB) instead of the 50 MiB the web view
 // carries. The page never learns or names a path.
-import type { Backend, PickedMediaFile, PickOutcome } from "../../backend/backend";
+import type { Backend, PickedMediaFile, PickingKind, PickOutcome, Unlisten } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
 import { t } from "../../i18n";
 import { toasts } from "../../ui";
@@ -32,14 +32,23 @@ export const asPickedFile = ({ handle, fileName, mediaType, byteCount }: PickedM
 
 /**
  * Opens the picker for at most `limit`. The files in the order picked, none when the user cancelled; null when there is no
- * picker or it failed, which the user is told. What was picked but could not be read is told too.
+ * picker or it failed, which the user is told. What was picked but could not be read is told too. `onChosen` hears what
+ * the Mac's picker was closed with, while it copies them (#1078); a phone's picker answers at once.
  */
-export async function pickMedia(backend: Backend, limit: number): Promise<PickedFile[] | null> {
+export async function pickMedia(
+  backend: Backend,
+  limit: number,
+  onChosen?: (kinds: PickingKind[]) => void,
+): Promise<PickedFile[] | null> {
   let answer: PickOutcome;
+  let stop: Unlisten | null = null;
   try {
+    if (onChosen) stop = await backend.listen("mediaPickChosen", ({ kinds }) => onChosen(kinds)).catch(() => null);
     answer = await unwrap(backend.commands.pickMedia(Math.max(1, Math.floor(limit))));
   } catch {
     answer = { type: "failed" };
+  } finally {
+    stop?.();
   }
   if (answer.type !== "picked") {
     if (answer.type === "failed") toasts.error({ title: t("share.picker-failed") });

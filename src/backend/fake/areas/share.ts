@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A computer has no share sheet and no photo picker; the fake phone (`phone`) has both, and keeps what it was given. As the
+// A computer has no share sheet; the fake phone (`phone`) has one and a photo picker, and keeps what it was given. As the
 // back end, it shares only copies it lent (by their handoff lease), and knows picked copies by the handles it gave. The app on
-// a computer has its open panel (`fileDialog`, in media_write.ts); a plain browser has the web view's file field.
+// a computer has its open panel (`fileDialog`, in media_write.ts), and on a Mac the Photos picker besides (#1078); a plain
+// browser has the web view's file field.
 import type {
   IncomingShare,
   PhotoAccess,
   PickedMediaFile,
+  PickingKind,
   PickOutcome,
   RecentMediaItem,
   RecentOutcome,
@@ -116,6 +118,11 @@ export interface FakeShare {
   incoming: IncomingShare | null;
   /** The photo library the attach sheet's strip reads. */
   library: FakeLibrary;
+  /**
+   * The Mac's picker (#1078): it tells what was chosen (`mediaPickChosen`) as it closes, and answers this many milliseconds
+   * later, once its copies are made. Null: a phone's, which only answers.
+   */
+  copyMs: number | null;
 }
 
 export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
@@ -132,14 +139,20 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   released: [],
   incoming: null,
   library: fakeLibrary(),
+  copyMs: null,
   ...changes,
 });
 
 /** As the back end, the strip has at most 20. */
 const recentLimit = 20;
 
-export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
+/** What the composer shows for a pick while it is copied. */
+const kindOf = ({ mediaType, fileName }: PickedMediaFile): PickingKind =>
+  mediaType.startsWith("video/") || /\.(mov|mp4|m4v)$/i.test(fileName) ? "video" : "image";
+
+export const share = (({ phone, attachments, fileDialog, photosPicker, emit }: FakeContext) => {
   const own = phone?.share ?? null;
+  const picker = photosPicker;
   const given = attachments.picked;
   // The library ids behind the tokens of the newest listing, as the back end keeps them.
   let offered = new Map<string, FakeLibraryItem>();
@@ -173,7 +186,7 @@ export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
       const file = { handle, fileName: item.fileName, mediaType: item.mediaType, byteCount: item.byteCount };
       return ok<PickOutcome>({ type: "picked", files: [file], failed: 0 });
     },
-    shareCapability: async () => ({ share: own !== null, pickMedia: own !== null, chooseFiles: fileDialog !== null }),
+    shareCapability: async () => ({ share: own !== null, pickMedia: picker !== null, chooseFiles: fileDialog !== null }),
     shareOut: async (request: ShareRequest): Promise<ShareOutcome> => {
       const files = request.leases.map((lease) => attachments.lent.get(lease));
       if (!files.every((file) => file !== undefined)) return { type: "notLent" };
@@ -191,12 +204,16 @@ export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
       return own.photosAnswer;
     },
     pickMedia: async (limit: number) => {
-      if (!own) return ok<PickOutcome>({ type: "unsupported" });
+      if (!picker) return ok<PickOutcome>({ type: "unsupported" });
       const most = Math.max(1, limit);
-      own.limits.push(most);
-      const files = own.picks.slice(0, most);
+      picker.limits.push(most);
+      const files = picker.picks.slice(0, most);
+      if (picker.copyMs !== null && files.length + picker.unreadable > 0) {
+        emit("mediaPickChosen", { kinds: files.map(kindOf) });
+        await new Promise((done) => setTimeout(done, picker.copyMs ?? 0));
+      }
       for (const { handle } of files) given.add(handle);
-      return ok<PickOutcome>({ type: "picked", files, failed: own.unreadable });
+      return ok<PickOutcome>({ type: "picked", files, failed: picker.unreadable });
     },
     takeIncomingShare: async () => {
       const incoming = own?.incoming ?? null;
@@ -205,8 +222,9 @@ export const share = (({ phone, attachments, fileDialog }: FakeContext) => {
       return incoming;
     },
     releasePickedMedia: async (handle: string) => {
-      if (!own || !given.delete(handle)) return false;
-      own.released.push(handle);
+      const keeper = own ?? picker;
+      if (!keeper || !given.delete(handle)) return false;
+      keeper.released.push(handle);
       return true;
     },
   };

@@ -9,8 +9,13 @@ links = "tauri-plugin-share"
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
+# Builds and links the Photos picker's Swift package on a Mac (Package.swift, #1078): Tauri does it for iOS only. The version
+# the radio plugin and Tauri use already.
+swift-rs = { version = "1", features = ["build"] }
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+# The Mac's picker answers in JSON, as Tauri's mobile plugins do (src/macos.rs). In the lockfile.
+serde_json = "1"
 tauri = { version = "2", features = [] }
 thiserror = "2"

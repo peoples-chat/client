@@ -109,9 +109,15 @@ function AttachmentTile({
 
 function StagingTile({ item, onCancel }: { item: Staging; onCancel: () => void }) {
   const t = useT();
-  const name = rejectionName(item);
+  // What the Mac's picker is still copying has no name yet (#1078).
+  const name = item.copying ? t(item.kind === "video" ? "attach.adding-video" : "attach.adding-image") : rejectionName(item);
   return (
-    <li className="attach-tile attach-tile-utility attach-tile-staging" data-testid="attach-staging" aria-busy="true">
+    <li
+      className="attach-tile attach-tile-utility attach-tile-staging"
+      data-testid="attach-staging"
+      data-kind={item.copying ? item.kind : undefined}
+      aria-busy="true"
+    >
       <span className="attach-file">
         <Spinner />
         <span className="attach-name">{name}</span>
