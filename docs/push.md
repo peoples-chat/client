@@ -2,6 +2,7 @@
 
 There is no push server, so the app is built without push. The code, described in [its README](../plugins/push/README.md),
 is behind the Cargo feature `push` of `src-tauri`, which is off by default and which no build turns on.
+[push-plan.md](push-plan.md) is the plan for turning it on: the server, the cards, and what Brian must provide.
 
 | | Without the feature | With it |
 | --- | --- | --- |
