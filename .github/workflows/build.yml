@@ -60,8 +60,8 @@ jobs:
         env:
           PUBLISH: ${{ vars.PUBLISH_RELEASES == 'true' }}
           STORE_API: ${{ secrets.APPLE_ASC_KEY_ID != '' && secrets.APPLE_ASC_ISSUER_ID != '' && secrets.APPLE_ASC_KEY_P8_BASE64 != '' }}
-          SIGNING: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 != '' && secrets.APPLE_DIST_CERT_PASSWORD != '' && vars.APPLE_TEAM_ID != '' }}
-          MACOS: ${{ secrets.APPLE_INSTALLER_CERT_P12_BASE64 != '' && secrets.APPLE_INSTALLER_CERT_PASSWORD != '' && secrets.APPLE_MACOS_PROFILE_BASE64 != '' && vars.APPLE_SIGNING_IDENTITY != '' && vars.APPLE_INSTALLER_IDENTITY != '' }}
+          SIGNING: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 != '' && secrets.APPLE_DIST_CERT_PASSWORD != '' && (vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) != '' }}
+          MACOS: ${{ secrets.APPLE_INSTALLER_CERT_P12_BASE64 != '' && secrets.APPLE_INSTALLER_CERT_PASSWORD != '' && secrets.APPLE_MACOS_PROFILE_BASE64 != '' && (vars.APPLE_SIGNING_IDENTITY || secrets.APPLE_SIGNING_IDENTITY) != '' && (vars.APPLE_INSTALLER_IDENTITY || secrets.APPLE_INSTALLER_IDENTITY) != '' }}
           MACOS_ENTITLEMENTS: ${{ hashFiles('src-tauri/entitlements.plist') != '' }}
           IOS: ${{ secrets.APPLE_IOS_PROFILE_BASE64 != '' }}
           ANDROID_SIGNING: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
@@ -253,8 +253,8 @@ jobs:
       - name: Sign app with entitlements and create .pkg
         env:
           MACOS_PROVISION_PROFILE: ${{ secrets.APPLE_MACOS_PROFILE_BASE64 }}
-          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
-          APPLE_INSTALLER_IDENTITY: ${{ vars.APPLE_INSTALLER_IDENTITY }}
+          APPLE_SIGNING_IDENTITY: ${{ (vars.APPLE_SIGNING_IDENTITY || secrets.APPLE_SIGNING_IDENTITY) }}
+          APPLE_INSTALLER_IDENTITY: ${{ (vars.APPLE_INSTALLER_IDENTITY || secrets.APPLE_INSTALLER_IDENTITY) }}
         run: |
           app="$RUNNER_TEMP/appstore/peoples.chat.app"
           entitlements="src-tauri/entitlements.plist"
@@ -420,7 +420,7 @@ jobs:
 
       - name: Configure manual code signing
         env:
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ (vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) }}
           PP_NAME: ${{ steps.profile.outputs.name }}
         run: |
           node scripts/ios-signing.ts
@@ -429,7 +429,7 @@ jobs:
 
       - name: Build iOS app for App Store
         env:
-          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_DEVELOPMENT_TEAM: ${{ (vars.APPLE_TEAM_ID || secrets.APPLE_TEAM_ID) }}
         run: npm run tauri -- ios build --ci --export-method app-store-connect --config '{"build":{"devUrl":null}}'
 
       - name: Find the IPA
