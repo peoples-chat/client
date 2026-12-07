@@ -163,8 +163,28 @@ docs/                   One file per area
 ## Releases
 
 `.github/workflows/build.yml` builds macOS (Apple silicon and Intel), Windows, Linux and Android on every push to
-`main`, and a `v*` tag makes a release. `npm run version -- X.Y.Z` sets the version everywhere, and the `/release`
-skill in Claude Code walks through the rest. The desktop builds are unsigned for now.
+`main`. A `v*` tag builds a release.
+
+To release, type `/release` in [Claude Code](https://claude.com/claude-code). The skill
+
+1. suggests the next version (patch, minor or major) and drafts the changelog entry from the commits since the last
+   release, for you to accept or edit;
+2. makes the branch `release/vX.Y.Z` from `origin/main`, sets the version in every file, writes `CHANGELOG.md` and
+   `RELEASE_NOTES.txt`, and runs the checks;
+3. asks before it pushes the branch, which you have reviewed and merged into `main`;
+4. asks again before it tags the merged commit and pushes the tag.
+
+A tag alone is not enough: CI refuses a tag that is not the version in the files. By hand, the same steps are
+
+```sh
+npm run version -- 0.1.6             # on a release branch; then the changelog, and merge it into main
+npm run version -- --check v0.1.6    # on the merged commit
+git tag v0.1.6
+git push origin v0.1.6
+```
+
+The tag builds every platform. A public GitHub release and the store uploads follow only when the repository variable
+`PUBLISH_RELEASES` is `true`. The desktop builds are unsigned for now.
 [docs/release/README.md](docs/release/README.md) has the jobs, the secrets and how to install a build by hand.
 
 ## Documentation
