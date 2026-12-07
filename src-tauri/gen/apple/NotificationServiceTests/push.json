@@ -1,0 +1,10 @@
+{
+  "Simulator Target Bundle": "dk.alexandra.peoples.chat",
+  "aps": {
+    "alert": {
+      "title": "peoples.chat",
+      "body": "New encrypted message"
+    },
+    "mutable-content": 1
+  }
+}

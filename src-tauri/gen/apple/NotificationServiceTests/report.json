@@ -1,0 +1,89 @@
+{
+  "outcome": "decorated",
+  "primary": {
+    "presentation": {
+      "identifier": "key-g1-m2",
+      "threadIdentifier": "conv-g1",
+      "title": {
+        "key": "groupName",
+        "name": "Climbers"
+      },
+      "body": {
+        "key": "senderSaid",
+        "sender": {
+          "kind": "name",
+          "text": "Alice"
+        },
+        "preview": {
+          "kind": "text",
+          "text": "see you at the wall"
+        }
+      },
+      "route": {
+        "accountRef": "me",
+        "groupIdHex": "g1",
+        "notificationKey": "key-g1-m2",
+        "messageIdHex": "m2"
+      },
+      "timestamp": 2,
+      "isMention": false,
+      "accountIdHex": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "category": "message",
+      "senderName": {
+        "kind": "name",
+        "text": "Alice"
+      },
+      "senderAccountIdHex": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "senderPictureUrl": "https://example.com/alice.png",
+      "isGroupConversation": true
+    },
+    "title": "Climbers",
+    "body": "Alice: see you at the wall"
+  },
+  "additional": [
+    {
+      "presentation": {
+        "identifier": "key-g2-m1",
+        "threadIdentifier": "conv-g2",
+        "title": {
+          "key": "groupName",
+          "name": "Climbers"
+        },
+        "body": {
+          "key": "senderSaid",
+          "sender": {
+            "kind": "name",
+            "text": "Alice"
+          },
+          "preview": {
+            "kind": "text",
+            "text": "see you at the wall"
+          }
+        },
+        "route": {
+          "accountRef": "me",
+          "groupIdHex": "g2",
+          "notificationKey": "key-g2-m1",
+          "messageIdHex": "m1"
+        },
+        "timestamp": 1,
+        "isMention": false,
+        "accountIdHex": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+        "category": "message",
+        "senderName": {
+          "kind": "name",
+          "text": "Alice"
+        },
+        "senderAccountIdHex": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "senderPictureUrl": "https://example.com/alice.png",
+        "isGroupConversation": true
+      },
+      "title": "Climbers",
+      "body": "Alice: see you at the wall"
+    }
+  ],
+  "quiet": false,
+  "applicationBadgeCount": 3,
+  "fallbackTitle": "peoples.chat",
+  "fallbackBody": "New encrypted message"
+}

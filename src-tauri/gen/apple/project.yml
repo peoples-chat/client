@@ -3,6 +3,7 @@
 # whitenoise-ios.xcodeproj/project.pbxproj; the rest is Tauri's XcodeGen template.
 # The source of peoples-chat.xcodeproj, Info.plist and the entitlements: change it here, then run
 # `npm run tauri -- ios init --ci` (tauri.conf.json names this file as the template; README.md has the steps after it).
+# A build with push uses project.push.yml, this project with the notification extension (#1092): change both.
 name: peoples-chat
 options:
   bundleIdPrefix: dk.alexandra.peoples.chat

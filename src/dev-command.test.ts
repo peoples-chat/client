@@ -285,6 +285,8 @@ describe.skipIf(process.platform === "win32")("what Tauri started", () => {
     cpSync("scripts/with-tools.ts", join(root, "scripts/with-tools.ts"));
     // with-tools.ts prepares the call engine (#1048); PC_WEBRTC_SKIP (below) keeps it from doing that here.
     cpSync("scripts/webrtc-engine.ts", join(root, "scripts/webrtc-engine.ts"));
+    // And checks the iOS project against the features (#1092); there is none here, so it lets Tauri start.
+    cpSync("scripts/ios-push.ts", join(root, "scripts/ios-push.ts"));
     mkdirSync(join(root, "node_modules/@tauri-apps/cli"), { recursive: true });
     const file = (name: string, text: string) => writeFileSync(join(root, name), text);
     file("package.json", '{ "type": "module" }');

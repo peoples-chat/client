@@ -23,14 +23,23 @@ describe("the version", () => {
     "src-tauri/Cargo.toml",
     "src-tauri/Cargo.lock",
     "src-tauri/gen/apple/project.yml",
+    "src-tauri/gen/apple/project.push.yml",
     "src-tauri/gen/apple/peoples-chat_iOS/Info.plist",
+    "src-tauri/gen/apple/NotificationService/Info.plist",
   ];
-  // The files that carry the version twice.
-  const twice = ["package-lock.json", "src-tauri/gen/apple/project.yml", "src-tauri/gen/apple/peoples-chat_iOS/Info.plist"];
+  // The files that carry the version twice, and project.push.yml, which has the app's and the notification extension's.
+  const twice = [
+    "package-lock.json",
+    "src-tauri/gen/apple/project.yml",
+    "src-tauri/gen/apple/peoples-chat_iOS/Info.plist",
+    "src-tauri/gen/apple/NotificationService/Info.plist",
+  ];
+  const lines = (file: string) => (file === "src-tauri/gen/apple/project.push.yml" ? 4 : twice.includes(file) ? 2 : 1);
   let root: string;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "peoples-chat-version-"));
     mkdirSync(join(root, "src-tauri/gen/apple/peoples-chat_iOS"), { recursive: true });
+    mkdirSync(join(root, "src-tauri/gen/apple/NotificationService"), { recursive: true });
     for (const file of files) cpSync(file, join(root, file));
   });
   afterEach(() => rmSync(root, { recursive: true }));
@@ -49,7 +58,7 @@ describe("the version", () => {
       const after = read(join(root, file)).split("\n");
       const changed = after.filter((line, index) => line !== before[index]);
       expect(after.length).toBe(before.length);
-      expect(changed).toHaveLength(twice.includes(file) ? 2 : 1);
+      expect([file, changed.length]).toEqual([file, lines(file)]);
       for (const line of changed) expect(line.replace("98.76.54", old)).toBe(before[after.indexOf(line)]);
     }
     expect(JSON.parse(read(join(root, "package.json"))).dependencies).toEqual(JSON.parse(read("package.json")).dependencies);

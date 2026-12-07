@@ -16,6 +16,10 @@ server ([Builds with push](#builds-with-push)).
 | A new account here | The user is asked; the account's local notifications follow the answer ([notifications.md](notifications.md#asking-to-notify)) | As in the README |
 | Signing out, removing an account | Takes no push back: no build that could register was released | Takes push back first |
 
+The iPhone's notification extension (#1092, [notifications.md](notifications.md#the-notification-extension-1092)) is only
+in iOS builds with the feature: the default project has the app alone, so default and App Store builds sign one target
+as before ([Builds with push](#builds-with-push), iOS).
+
 Without the feature no screen offers push: the settings show push only when `pushStatus()` names neither `notConfigured`
 nor `unsupported` ([The settings](#the-settings)). `npm run verify` checks that the default build does not have the plugin in its dependency tree
 (`src/push-plugin.test.ts`). Rust tests link the plugin, so that the code behind the feature keeps compiling and its tests keep
@@ -26,7 +30,8 @@ npm run cargo -- clippy --manifest-path src-tauri/Cargo.toml --all-targets --fea
 npm run cargo -- test --manifest-path src-tauri/Cargo.toml --features push
 ```
 
-Phone builds take it as `npm run tauri -- ios build … --features push`.
+Phone builds take it as `npm run tauri -- ios build … --features push`, on iOS after generating the project with the
+notification extension ([Builds with push](#builds-with-push)).
 
 ## Builds with push
 
@@ -55,8 +60,22 @@ PC_PUSH_SERVER_PUBKEY_HEX=<the server's key> PC_PUSH_RELAY_HINT=wss://relay.peop
 **macOS**, `npm run build:macos`: never with push (White Noise's Mac app has none, and a desktop system has no push
 service). It refuses to build when either setting is set, rather than leave it out unnoticed.
 
-**iOS** has no build command here ([release/README.md](release/README.md)). A build with push is
-`npm run tauri -- ios build … --features push` with both settings in its environment; the app's own checks
+**iOS** has no build command here ([release/README.md](release/README.md)). A build with push first generates the Xcode
+project with the notification extension (#1092), then builds with the feature and both settings in its environment:
+
+```sh
+npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json
+PC_PUSH_SERVER_PUBKEY_HEX=<the server's key> PC_PUSH_RELAY_HINT=wss://relay.peoples.chat npm run tauri -- ios build … --features push
+npm run tauri -- ios init --ci   # the default project again
+```
+
+The first command makes the project from `src-tauri/gen/apple/project.push.yml` (`project.yml` with the extension
+embedded) and writes that template over `project.yml`; the last puts both back, as does `git checkout src-tauri/gen/apple`.
+`npm run tauri` refuses an iOS build, run or dev whose project does not fit its features: `--features push` with the default
+project, or the project with the extension without the feature (`scripts/ios-push.ts`). So the default and App Store builds
+(CI runs `ios init --ci` first) sign the app alone. A signed build with push also needs the extension's app id and
+profile (Brian's item 2 in [push-plan.md](push-plan.md#5-what-brian-must-provide)), and a second profile in the signing
+step, which signs the app's target only. The app's own checks
 (`config.rs`) then turn push off for a malformed key and take `wss://relay.peoples.chat` for a hint that is not one of ours,
 as White Noise's `NativePushServerConfig` does. The entitlement `aps-environment` is in `project.yml` for every build, as in
 `whitenoise-ios.entitlements`: `development` in a debug build (sandbox tokens, what Xcode installs) and `production` in a
