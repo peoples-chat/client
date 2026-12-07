@@ -33,6 +33,7 @@ export const FAKE_UPLOAD_LIMITS: MediaUploadLimits = {
   maxImageSourceBytes: 50 * MiB,
   maxImageAttachmentBytes: 10 * MiB,
   maxAttachmentBytes: 512 * MiB - TAG,
+  maxVideoSendBytes: 100 * MiB,
   maxInlineBytes: 50 * MiB,
   maxBatchCiphertextBytes: 900 * MiB,
   aeadTagBytes: TAG,
@@ -138,6 +139,7 @@ function prepare(request: DraftAttachmentRequest, size: number, now: number): Pr
   const supported = type !== undefined && (audio.includes(type) || video.includes(type) || Object.values(documents).includes(type));
   if (!supported) return { reason: "unsupportedAttachment" };
   if (size > FAKE_UPLOAD_LIMITS.maxAttachmentBytes) return { reason: "attachmentTooLarge" };
+  if (type.startsWith("video/") && size > FAKE_UPLOAD_LIMITS.maxVideoSendBytes) return { reason: "attachmentTooLarge" };
   const extension = extensionOf(name) ?? Object.entries(byExtension).find(([, known]) => known === type)?.[0] ?? "bin";
   const stem = type.startsWith("audio/") ? `audio-${now}` : `attachment-${now}`;
   return {
@@ -170,7 +172,8 @@ export const fakeFileDialog = (changes: Partial<FakeFileDialog> = {}): FakeFileD
   gives: {
     photosAndVideos: [
       { fileName: "Harbour.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
-      { fileName: "Ferry.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
+      // More than the web view carries, less than a video may be (#1083).
+      { fileName: "Ferry.mov", mediaType: "video/quicktime", byteCount: 80_000_000 },
     ],
     files: [{ fileName: "Plan.pdf", mediaType: "application/pdf", byteCount: 320_000 }],
   },

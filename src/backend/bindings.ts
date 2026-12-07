@@ -5438,6 +5438,7 @@ export type MediaUploadLimits = {
 	maxImageSourceBytes: number,
 	maxImageAttachmentBytes: number,
 	maxAttachmentBytes: number,
+	maxVideoSendBytes: number,
 	maxInlineBytes: number,
 	maxBatchCiphertextBytes: number,
 	aeadTagBytes: number,
