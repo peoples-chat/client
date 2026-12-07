@@ -24,13 +24,29 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Nothing to verify before the scaffold
+        with:
+          fetch-depth: 0
+      # A pull request that changes only the root documents (README.md, CHANGELOG.md, ...) or design/assets/ gets the
+      # TypeScript checks and unit tests, which read those files, and not the app's build (Brian, 2026-12-07: a README
+      # change should not need the whole build). Everything else, and every push to main, gets `npm run verify`.
+      - name: Nothing to verify before the scaffold, and how much to verify
         id: scaffold
-        run: if [ -f package.json ] && [ -f src-tauri/Cargo.toml ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.scaffold.outputs.ready == 'true'
+        run: |
+          [ -f package.json ] && [ -f src-tauri/Cargo.toml ] || exit 0
+          full=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files="$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD")"
+            if [ -n "$files" ] && ! grep -qvE '^[^/]+\.md$|^design/assets/' <<<"$files"; then full=false; fi
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "full verify: $full"
+      - if: steps.scaffold.outputs.full == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev clang
+          # A screen for the tests that open a real web view (src-tauri/tests/dispatch_stack.rs): the runner has none.
+          sudo apt-get install -y xvfb
           # Google's libwebrtc (calls) ships its own libc++, which needs clang 21 or later; Ubuntu 24.04 has clang 18.
           wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s 21
           echo "CC=clang-21" >> "$GITHUB_ENV"
@@ -40,13 +56,15 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-      - if: steps.scaffold.outputs.ready == 'true'
+      - if: steps.scaffold.outputs.full == 'true'
         run: rustup show
-      - if: steps.scaffold.outputs.ready == 'true'
+      - if: steps.scaffold.outputs.full == 'true'
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
       - if: steps.scaffold.outputs.ready == 'true'
         run: npm ci
-      - if: steps.scaffold.outputs.ready == 'true'
-        run: npm run verify
+      - if: steps.scaffold.outputs.full == 'true'
+        run: xvfb-run -a npm run verify
+      - if: steps.scaffold.outputs.ready == 'true' && steps.scaffold.outputs.full != 'true'
+        run: npm run check && npm run test
