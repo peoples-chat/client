@@ -44,8 +44,6 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
         PushEvents.listen(
             object : PushEvents.Listener {
                 override fun onToken(token: String) = events.send(event("token").apply { put("token", token) })
-
-                override fun onWake() = events.send(event("wake"))
             },
         )
         tokenFailed = { events.send(event("tokenFailed")) }

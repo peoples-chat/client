@@ -169,12 +169,6 @@ impl Calls for MarmotCalls {
         lease.runtime.clear_push_registration(account).await?;
         Ok(())
     }
-
-    async fn catch_up(&self) -> Result<(), PushError> {
-        let lease = self.lease()?;
-        lease.runtime.catch_up_accounts().await?;
-        Ok(())
-    }
 }
 
 /// Puts the flow in the app's hands. The runtime has to be there. It registers when the runtime runs, when the system

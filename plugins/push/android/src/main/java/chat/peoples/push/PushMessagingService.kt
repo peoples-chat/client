@@ -9,6 +9,7 @@ import com.google.firebase.messaging.RemoteMessage
 /**
  * Receives silent wake pushes and token rotations. A push is empty: it only tells the app to fetch from its relays.
  * Nothing here reads what a push carries, also not a text that a server puts in: the app writes its own notifications.
+ * Only the priority Firebase delivered it with counts: a high one may start the service.
  */
 class PushMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
@@ -16,11 +17,19 @@ class PushMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        PushEvents.wake()
+        dispatchWake(message.priority, deleted = false)
     }
 
     /** Firebase dropped pushes. That asks for a fetch like a push does, it is no list of missing messages. */
     override fun onDeletedMessages() {
-        PushEvents.wake()
+        dispatchWake(RemoteMessage.PRIORITY_UNKNOWN, deleted = true)
+    }
+
+    /** Written down and handed on before Firebase's callback returns. A failure must not end the process. */
+    private fun dispatchWake(
+        priority: Int,
+        deleted: Boolean,
+    ) {
+        runCatching { PushWake.receive(applicationContext, priority, deleted) }
     }
 }

@@ -14,6 +14,9 @@ mod off;
 #[cfg(any(test, feature = "push"))]
 mod restore;
 mod types;
+/// Android's only: on iOS the notification extension gets the push.
+#[cfg(any(test, all(feature = "push", target_os = "android")))]
+pub(crate) mod wake;
 
 #[cfg(any(test, feature = "push"))]
 pub use config::PushServerConfig;

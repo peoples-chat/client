@@ -23,6 +23,12 @@ pub(crate) fn owner(make: impl FnOnce() -> AppRuntime) -> AppRuntime {
     OWNER.get_or_init(make).clone()
 }
 
+/// The process's runtime owner, if one was made.
+#[cfg(all(feature = "push", target_os = "android"))]
+pub(crate) fn current() -> Option<AppRuntime> {
+    OWNER.get().cloned()
+}
+
 /// Whether the user wants the background connection. A start under way stops trying when it turns false.
 static WANTED: AtomicBool = AtomicBool::new(true);
 

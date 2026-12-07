@@ -32,6 +32,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.android.gms:play-services-base:18.11.1")
+    // The job a push leaves when no service may start: White Noise's, at its version.
+    implementation("androidx.work:work-runtime:2.12.0")
     implementation(project(":tauri-android"))
     testImplementation("junit:junit:4.13.2")
 }

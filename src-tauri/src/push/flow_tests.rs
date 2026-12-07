@@ -204,10 +204,6 @@ impl Calls for FakeCalls {
         self.change(account, |account| account.registered = false)?;
         Ok(())
     }
-
-    async fn catch_up(&self) -> Result<(), PushError> {
-        self.call("catch up".to_owned())
-    }
 }
 
 fn registration(account: &str, platform: PushPlatform, relay: &str) -> PushRegistration {
@@ -1000,28 +996,6 @@ async fn a_finished_sign_out_gives_nothing_back() {
         assert!(f.log().await.is_empty());
         assert!(!f.dir.path().join(super::super::restore::FILE).exists());
     }
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_wake_catches_up_once_for_those_that_come_together() {
-    let f = Fixture::new(PushPlatform::Fcm, &[]);
-    f.flow.device_event(DeviceEvent::Wake);
-    f.flow.device_event(DeviceEvent::Wake);
-    assert_eq!(f.log().await, ["catch up"]);
-    f.flow.device_event(DeviceEvent::Wake);
-    assert_eq!(f.log().await, ["catch up"]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_failed_catch_up_is_quiet_and_the_next_wake_tries_again() {
-    let f = Fixture::new(PushPlatform::Fcm, &[]);
-    f.fail("catch up");
-    f.flow.device_event(DeviceEvent::Wake);
-    assert_eq!(f.log().await, ["catch up"]);
-    f.mend();
-    f.flow.device_event(DeviceEvent::Wake);
-    assert_eq!(f.log().await, ["catch up"]);
-    assert_eq!(f.failures(), 0);
 }
 
 #[tokio::test(start_paused = true)]

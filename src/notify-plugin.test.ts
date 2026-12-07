@@ -158,9 +158,12 @@ describe("notifications without the page on Android", () => {
   });
 
   it("are followed from the service's start of the runtime, once for the process", () => {
+    // In `prepare_process`, which the service's start and a push's try (#1091) both go through.
     expect(service).toMatch(
-      /crate::plugins::notify::android::attach\(&mut env, &context\);\s+crate::plugins::notify::LocalNotifications::process\(\)\.follow_once\(owner\.clone\(\)\);/,
+      /crate::plugins::notify::android::attach\(env, context\);\s+crate::plugins::notify::LocalNotifications::process\(\)\.follow_once\(owner\.clone\(\)\);/,
     );
+    expect(service).toMatch(/BackgroundNative_startRuntime[\s\S]*?prepare_process\(&mut env, &context, &data_dir\)/);
+    expect(read("src-tauri/src/push/wake/android.rs")).toContain("background::android::prepare_process(");
     expect(read("src-tauri/src/lib.rs")).toContain(".manage(plugins::notify::LocalNotifications::process())");
     expect(backEnd).toContain("handle.state::<LocalNotifications>().follow_once(runtime);");
   });

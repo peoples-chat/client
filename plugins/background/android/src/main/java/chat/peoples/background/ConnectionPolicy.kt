@@ -12,12 +12,24 @@ internal const val EXTRA_START_TRIGGER = "chat.peoples.background.EXTRA_START_TR
 private const val START_TRIGGER_USER_TOGGLE = "user_toggle"
 private const val START_TRIGGER_SYSTEM_WAKE = "system_wake"
 
+// The push plugin starts the service with this, by the service's name (plugins/push, PushWake.kt).
+private const val START_TRIGGER_PUSH_WAKE = "push_wake"
+
+/**
+ * The push wake's wake lock: ten seconds for the notifications to come, five for the start, fifteen for the rest
+ * (White Noise's `pushWakeLockTimeoutMs`).
+ */
+internal const val PUSH_WAKE_LOCK_MS = 10_000L + 5_000L + 15_000L
+
 /** Who started the service. Only the user's own start may turn their choice off when Android refuses it. */
 internal enum class StartTrigger(
     val extraValue: String,
 ) {
     UserToggle(START_TRIGGER_USER_TOGGLE),
     SystemWake(START_TRIGGER_SYSTEM_WAKE),
+
+    /** A high-priority push, once: one try at what it owes, then the service ends unless the user keeps it connected. */
+    PushWake(START_TRIGGER_PUSH_WAKE),
 }
 
 internal object ConnectionPolicy {
@@ -38,7 +50,7 @@ internal object ConnectionPolicy {
     fun serviceType(trigger: StartTrigger): Int =
         when (trigger) {
             StartTrigger.SystemWake -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            StartTrigger.UserToggle -> ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
+            StartTrigger.UserToggle, StartTrigger.PushWake -> ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING
         }
 
     /** A start without a known trigger is the system's: a sticky restart has no intent at all. */
@@ -51,6 +63,7 @@ internal object ConnectionPolicy {
         when (extra) {
             START_TRIGGER_USER_TOGGLE -> StartTrigger.UserToggle
             START_TRIGGER_SYSTEM_WAKE -> StartTrigger.SystemWake
+            START_TRIGGER_PUSH_WAKE -> StartTrigger.PushWake
             null -> if (action == ACTION_START) StartTrigger.UserToggle else StartTrigger.SystemWake
             else -> StartTrigger.SystemWake
         }
@@ -61,6 +74,12 @@ internal object ConnectionPolicy {
         trigger: StartTrigger,
         enabled: Boolean,
     ): Boolean = !hasIntent && trigger == StartTrigger.SystemWake && !enabled
+
+    /** After a push's one try the service ends, unless the user keeps the connection or turned it on meanwhile. */
+    fun stopsAfterPushWake(
+        enabled: Boolean,
+        userStartPending: Boolean,
+    ): Boolean = !enabled && !userStartPending
 
     /** A refused start turns the choice off only when the user made it: a refused boot start must not. */
     fun reconcilesRejection(trigger: StartTrigger): Boolean = trigger == StartTrigger.UserToggle

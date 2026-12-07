@@ -88,7 +88,6 @@ pub trait Calls: Send + Sync + 'static {
         config: &PushServerConfig,
     ) -> impl Future<Output = Result<PushRegistration, PushError>> + Send;
     fn clear(&self, account: &str) -> impl Future<Output = Result<(), PushError>> + Send;
-    fn catch_up(&self) -> impl Future<Output = Result<(), PushError>> + Send;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,8 +119,6 @@ struct Inner<D, C> {
     /// Account exits under way.
     exits: AtomicUsize,
     failure_told: AtomicBool,
-    catching_up: AtomicBool,
-    catch_up_again: AtomicBool,
     /// The accounts on this device, signed out or not, once they were read.
     known: Mutex<Option<BTreeSet<String>>>,
 }
@@ -161,8 +158,6 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
                 sync: AtomicU64::new(0),
                 exits: AtomicUsize::new(0),
                 failure_told: AtomicBool::new(false),
-                catching_up: AtomicBool::new(false),
-                catch_up_again: AtomicBool::new(false),
                 known: Mutex::new(None),
             }),
         }
@@ -322,7 +317,6 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
                 self.inner.token.send_modify(|state| state.failed = true);
                 (self.inner.notify)(Notice::StatusChanged);
             }
-            DeviceEvent::Wake => self.catch_up(),
         }
     }
 
@@ -343,30 +337,6 @@ impl<D: Device, C: Calls> PushFlow<D, C> {
     /// Stops the sync before its next account, such as when the runtime closes.
     pub(super) fn cancel(&self) {
         self.inner.cancel();
-    }
-
-    /// Fetches what a push announced. Wakes that come meanwhile cause one more pass.
-    fn catch_up(&self) {
-        self.inner.catch_up_again.store(true, Ordering::SeqCst);
-        if self.inner.catching_up.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let inner = self.inner.clone();
-        tokio::spawn(async move {
-            loop {
-                while inner.catch_up_again.swap(false, Ordering::SeqCst) {
-                    // Best effort: the live subscriptions and the next start fetch as well.
-                    let _ = inner.calls.catch_up().await;
-                }
-                inner.catching_up.store(false, Ordering::SeqCst);
-                // A wake between the last look and the line above saw a pass that was about to end.
-                let more = inner.catch_up_again.load(Ordering::SeqCst)
-                    && !inner.catching_up.swap(true, Ordering::SeqCst);
-                if !more {
-                    return;
-                }
-            }
-        });
     }
 
     /// Takes push from an account that is about to be signed out or removed: MDK keeps the registration otherwise. Nothing
