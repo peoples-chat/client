@@ -13,10 +13,21 @@ fn main() {
         for watched in ["Package.swift", "ios/Sources", "macos"] {
             println!("cargo:rerun-if-changed={watched}");
         }
-        swift_rs::SwiftLinker::new(MACOS_MINIMUM)
-            .with_package("tauri-plugin-radio-macos", ".")
-            .link();
+        link_swift();
     }
+}
+
+/// swift-rs is a build dependency on a Mac only (Cargo.toml): a macOS target is always built on one.
+#[cfg(target_os = "macos")]
+fn link_swift() {
+    swift_rs::SwiftLinker::new(MACOS_MINIMUM)
+        .with_package("tauri-plugin-radio-macos", ".")
+        .link();
+}
+
+#[cfg(not(target_os = "macos"))]
+fn link_swift() {
+    panic!("a macOS target is built on a Mac");
 }
 
 /// The oldest macOS the Swift package builds for: CBManager.authorization is 10.15's.

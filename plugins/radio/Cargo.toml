@@ -9,6 +9,10 @@ links = "tauri-plugin-radio"
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }
+
+# Only where a Mac builds (2026-12-07): on Windows its build script failed to link swift-rs's Swift runtime calls
+# (v0.1.6). A macOS target is always built on a Mac, so the host decides.
+[target.'cfg(target_os = "macos")'.build-dependencies]
 # Builds and links the Swift package on a Mac (Package.swift, #1045): Tauri does it for iOS only. The version Tauri links for
 # iOS already; `build` brings serde_json, which the lockfile has.
 swift-rs = { version = "1", features = ["build"] }
