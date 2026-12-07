@@ -35,6 +35,7 @@ import { type UseCall, useCall } from "./useCall";
 import { type CallScreenShare, useCallScreen } from "./useCallScreen";
 import { type CallVideo, useCallVideo } from "./useCallVideo";
 import { ScreenPickerSheet, ScreenSharingBar, sourceLabel } from "./ScreenPicker";
+import { AddPeopleSheet } from "./AddPeopleSheet";
 
 /** How long a call that the other side ended, or that failed, stays on screen saying so. */
 export const ENDED_SHOWN_MS = 2_000;
@@ -161,6 +162,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
     onEnd: closing(call.end),
     onToggle: toggle,
     onMinimise: () => setState({ ...shown, minimised: true }),
+    onRingAgain: call.ringAgain,
   };
   if (machine.phase === "ringingIn") return <IncomingCall {...props} />;
   if (shown.minimised) return <CallBar {...props} onOpen={() => setState({ ...shown, minimised: false })} />;
@@ -214,6 +216,8 @@ interface ScreenProps {
   onEnd(): void;
   onToggle(name: keyof CallToggles): void;
   onMinimise(): void;
+  /** Ring again, from a group call's Add people (#1067): why it was refused, or null. */
+  onRingAgain(): Promise<unknown>;
 }
 
 /** The other person's chat row, for their name and picture; `undefined` until it is known. */
@@ -455,10 +459,25 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
  * Boards 1.7.4 (m-call-group) and 2.1.5 (d-call), a group call (#1013): Minimise, the group's name and how many are in
  * the call; a tile for each of the others, with their camera or their picture, and one for You; camera, Mute, Share
  * screen (where the screen can be shared, #1068), Speaker and Leave call. While nobody else is in it yet, the line under
- * the name says it rings or connects.
+ * the name says it rings or connects. Add people at the end of the header opens its sheet (#1067).
  */
-export function GroupCall({ machine, scopeId, participants, tone, error, video, screen, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+export function GroupCall({
+  machine,
+  scopeId,
+  participants,
+  tone,
+  error,
+  video,
+  screen,
+  toggles,
+  onEnd,
+  onToggle,
+  onMinimise,
+  onRingAgain,
+}: ScreenProps) {
   const t = useT();
+  const own = useActiveAccount();
+  const [addingPeople, setAddingPeople] = useState(false);
   const chat = usePeer(scopeId, machine);
   const name = nameOf(chat, t);
   const status = useStatus(machine);
@@ -530,6 +549,18 @@ export function GroupCall({ machine, scopeId, participants, tone, error, video, 
           </p>
         </div>
         <Encrypted />
+        {actions.includes("addPeople") && own && (
+          <button
+            type="button"
+            className="call-minimise call-add-people-button"
+            aria-label={t("calls.add-people")}
+            aria-haspopup="dialog"
+            data-testid="call-add-people"
+            onClick={() => setAddingPeople(true)}
+          >
+            <Icon name="user-plus" size={24} />
+          </button>
+        )}
       </header>
       {sharing && <ScreenSharingBar onStop={() => void screen.stop()} />}
       <main className="call-group-tiles" data-testid="call-tiles" data-count={count}>
@@ -555,6 +586,16 @@ export function GroupCall({ machine, scopeId, participants, tone, error, video, 
       <CameraErrorLine text={cameraError} />
       <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
       {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
+      {live && addingPeople && own && (
+        <AddPeopleSheet
+          scopeId={scopeId}
+          selfIdHex={own.accountIdHex}
+          groupIdHex={machine.call.groupIdHex}
+          participants={participants}
+          onRingAgain={onRingAgain}
+          onClose={() => setAddingPeople(false)}
+        />
+      )}
     </div>
   );
 }

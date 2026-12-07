@@ -105,4 +105,10 @@ export const calls = {
   "talking-many": "{names} are talking",
   join: "Join",
   full: "The call is full",
+  "add-people": "Add people",
+  "not-in-call": "Not in the call",
+  "everyone-in-call": "Everyone in the group is in the call.",
+  "ring-again": "Ring again",
+  "ring-again-hint": "Ring again rings everyone who is not in the call.",
+  "rang-again": "Ringing them again.",
 } as const;

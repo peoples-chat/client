@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use specta::Type;
 
-use super::signal::{Body, Candidate, Signal};
+use super::signal::{Body, Candidate, InCall, Signal};
 
 /// How long a call rings before it ends unanswered, on both sides, measured from the invite's `ts_ms`: Pika's offer
 /// timeout (rust/src/core/mod.rs, `CallOfferTimeout` after 30 s).
@@ -236,6 +236,8 @@ struct Entry {
     last_reason: Option<String>,
     /// When it rings out, by this device's clock.
     ring_deadline_ms: i64,
+    /// The `ts_ms` of the latest invite of the call sent or heard here: a "Ring again" (#1067) is a later one.
+    rung_at_ms: i64,
     /// When it ended, by this device's clock.
     ended_at_ms: Option<i64>,
 }
@@ -454,6 +456,21 @@ impl Effects {
     }
 }
 
+/// Those a "Ring again" names as in the call (#1067) whom `entry` does not have yet: members of its chat, not this
+/// account, with when they joined.
+fn add_in_call(entry: &mut Entry, me: &str, in_call: &[InCall]) {
+    for InCall { id, at } in in_call {
+        if same(id, me)
+            || entry.member(id).is_some()
+            || !entry.others.iter().any(|other| same(other, id))
+        {
+            continue;
+        }
+        entry.gone.retain(|gone| !same(gone, id));
+        entry.joined.push(Member::new(id, *at));
+    }
+}
+
 fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
@@ -609,10 +626,18 @@ impl Machine {
             gone: Vec::new(),
             last_reason: None,
             ring_deadline_ms: now_ms + RING_TIMEOUT_MS,
+            rung_at_ms: now_ms,
             ended_at_ms: None,
         };
         let group = entry.group();
-        let invite = entry.signal(Body::Invite { video, group }, now_ms);
+        let invite = entry.signal(
+            Body::Invite {
+                video,
+                group,
+                in_call: Vec::new(),
+            },
+            now_ms,
+        );
         let call = entry.view(&self.me);
         self.entries.push(entry);
         Ok((call, Effects::of(Some(invite), true)))
@@ -664,6 +689,53 @@ impl Machine {
             now_ms,
         );
         Ok(Effects::of(Some(reject), true))
+    }
+
+    /// "Ring again" in the "Add people" sheet of a group call (#1067): sends `call.invite` again under the call's id, so
+    /// that the members who are not in it ring again (those who declined, left or let it ring out, and members added to
+    /// the group since). The invite names everyone in the call. The call rings for another `RING_TIMEOUT_MS` from now.
+    /// Refused unless this account is in a group call (`wrongState`, `notFound`), when the call is full (`full`), or
+    /// when every other member is in it already (`wrongState`).
+    pub fn ring_again(&mut self, call_id: &str, now_ms: i64) -> Result<Effects, CallProblem> {
+        let me = self.me.clone();
+        let entry = self.live_call(call_id)?;
+        if !entry.group() || entry.joined_at_ms.is_none() {
+            return Err(CallProblem::WrongState);
+        }
+        let (admitted, _) = entry.admitted(&me);
+        if admitted.len() + 1 >= MAX_IN_CALL {
+            return Err(CallProblem::Full);
+        }
+        let nobody_out = entry.others.iter().all(|other| {
+            admitted
+                .iter()
+                .any(|&index| same(&entry.joined[index].account, other))
+        });
+        if nobody_out {
+            return Err(CallProblem::WrongState);
+        }
+        let mine = entry.joined_at_ms.unwrap_or(now_ms);
+        let mut in_call = vec![InCall {
+            id: me.clone(),
+            at: mine,
+        }];
+        in_call.extend(admitted.iter().map(|&index| InCall {
+            id: entry.joined[index].account.clone(),
+            at: entry.joined[index].joined_at_ms,
+        }));
+        // Those who said no may answer again, until it rings out once more.
+        entry.gone.clear();
+        entry.ring_deadline_ms = entry.ring_deadline_ms.max(now_ms + RING_TIMEOUT_MS);
+        entry.rung_at_ms = now_ms;
+        let invite = entry.signal(
+            Body::Invite {
+                video: entry.video,
+                group: true,
+                in_call,
+            },
+            now_ms,
+        );
+        Ok(Effects::of(Some(invite), false))
     }
 
     /// Hangs up a live call, in any state, and the others are told. A group call that others are still in goes on
@@ -814,13 +886,24 @@ impl Machine {
         if same(sender, &self.me) {
             return self.sent_by_own_device(group_id_hex, signal, now_ms);
         }
-        if let Body::Invite { video, .. } = signal.body {
+        if let Body::Invite { video, in_call, .. } = signal.body {
+            if self.find(&signal.call_id).is_some() {
+                return self.rung_again(
+                    group_id_hex,
+                    sender,
+                    &signal.call_id,
+                    signal.ts_ms,
+                    &in_call,
+                    now_ms,
+                );
+            }
             return self.invited(
                 group_id_hex,
                 sender,
                 signal.call_id,
                 signal.ts_ms,
                 video,
+                &in_call,
                 now_ms,
             );
         }
@@ -916,6 +999,54 @@ impl Machine {
         }
     }
 
+    /// An invite of a call this device knows: the same invite again, one of a call that ended here, or a "Ring again"
+    /// (#1067) from one who is in a group call. The last rings a group call that goes on without this account again, as
+    /// a call that rings here, while no other call is live; a call that still rings here rings on for the new invite's
+    /// time. Whom the invite names as in the call and this side had not heard join are in it from now on.
+    fn rung_again(
+        &mut self,
+        group_id_hex: &str,
+        sender: &str,
+        call_id: &str,
+        ts_ms: i64,
+        in_call: &[InCall],
+        now_ms: i64,
+    ) -> Effects {
+        let busy = self.live().is_some_and(|live| live.call_id != call_id);
+        let me = self.me.clone();
+        let Some(entry) = self.find(call_id) else {
+            return Effects::default();
+        };
+        if in_call.is_empty()
+            || ts_ms <= entry.rung_at_ms
+            || !entry.group()
+            || !same(&entry.group_id_hex, group_id_hex)
+            || !entry.others.iter().any(|other| same(other, sender))
+        {
+            return Effects::default();
+        }
+        let ring_deadline_ms = ts_ms.min(now_ms) + RING_TIMEOUT_MS;
+        let rings_again = match entry.state {
+            CallState::Joinable { .. } => !busy && ring_deadline_ms > now_ms,
+            CallState::Ringing => true,
+            _ => false,
+        };
+        if !rings_again {
+            return Effects::default();
+        }
+        entry.rung_at_ms = ts_ms;
+        add_in_call(entry, &me, in_call);
+        entry.ring_deadline_ms = entry.ring_deadline_ms.max(ring_deadline_ms);
+        if matches!(entry.state, CallState::Joinable { .. }) {
+            entry.state = CallState::Ringing;
+            entry.direction = CallDirection::Incoming;
+            entry.peer = sender.to_ascii_lowercase();
+            entry.ring_deadline_ms = ring_deadline_ms;
+        }
+        Effects::changed_only()
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn invited(
         &mut self,
         group_id_hex: &str,
@@ -923,12 +1054,9 @@ impl Machine {
         call_id: String,
         ts_ms: i64,
         video: bool,
+        in_call: &[InCall],
         now_ms: i64,
     ) -> Effects {
-        // The same invite again, or one of a call that ended here.
-        if self.find(&call_id).is_some() {
-            return Effects::default();
-        }
         let others = self.roster(group_id_hex, sender);
         if !others.iter().any(|other| same(other, sender)) {
             return Effects::default();
@@ -986,8 +1114,18 @@ impl Machine {
             gone: Vec::new(),
             last_reason: None,
             ring_deadline_ms,
+            rung_at_ms: ts_ms,
             ended_at_ms: None,
         };
+        // A "Ring again" of a call this device never heard of (#1067): a member added since its first invite. Who is in
+        // it is as the invite says; the one who rang joined when it says too.
+        if entry.group() && !in_call.is_empty() {
+            entry.joined.clear();
+            add_in_call(&mut entry, &self.me, in_call);
+            if entry.member(&peer).is_none() {
+                entry.joined.push(Member::new(&peer, ts_ms));
+            }
+        }
         let mut send = None;
         if accept_at_once {
             let joined_at = entry.join_time(now_ms);
@@ -1083,3 +1221,7 @@ mod tests;
 #[cfg(test)]
 #[path = "mesh_tests.rs"]
 mod mesh_tests;
+
+#[cfg(test)]
+#[path = "ring_again_tests.rs"]
+mod ring_again_tests;

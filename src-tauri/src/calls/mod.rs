@@ -1088,6 +1088,25 @@ impl CallService {
             .await
     }
 
+    /// "Ring again" (#1067): rings the members of a group call's chat who are not in it, members added since too, under
+    /// the call's id. The chat's members are read first, so that one added a moment ago rings. `Call` `wrongState` unless
+    /// this account is in a group call that someone is not in, `full` when four are in it.
+    pub async fn ring_again(&self, call_id: &str) -> Result<(), OpenError> {
+        let group = self
+            .inner
+            .machine()
+            .calls()
+            .into_iter()
+            .find(|call| call.call_id == call_id)
+            .map(|call| call.group_id_hex);
+        if let Some(group) = group {
+            self.inner.refresh_members(&group).await;
+        }
+        self.inner
+            .change_and_send(|machine| machine.ring_again(call_id, now_ms()))
+            .await
+    }
+
     /// Sends this side's offer, answer or late candidates of an accepted call.
     pub async fn send_call_signal(
         &self,

@@ -25,6 +25,7 @@ export function AddMembersSheet({
   error,
   onInvite,
   onClose,
+  aboveCalls = false,
 }: {
   scopeId: string;
   selfIdHex: string;
@@ -35,6 +36,8 @@ export function AddMembersSheet({
   /** True when somebody was added: the sheet closes then. */
   onInvite: (people: Person[]) => Promise<boolean>;
   onClose: () => void;
+  /** Over the call screen: Add members of a group call's Add people (#1067). */
+  aboveCalls?: boolean;
 }) {
   const t = useT();
   const { commands } = useBackend();
@@ -121,6 +124,7 @@ export function AddMembersSheet({
       subtitle={t("groupDetails.selected", { count: chosen.length })}
       dismissible={!inviting}
       onClose={onClose}
+      aboveCalls={aboveCalls}
       data-testid="add-members-sheet"
     >
       <div className="new-chat add-members" aria-busy={inviting}>

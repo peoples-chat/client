@@ -35,6 +35,7 @@ describe("docs/ui-decisions.md (#1064)", () => {
     [125, /Forget this radio/],
     [126, /hops/],
     [127, /radio for groups/i],
+    [128, /Add people/],
   ])("records departure %i with what was built, why, the design and a question", (n, title) => {
     const body = item(n);
     expect(body.split("\n")[0]).toMatch(title);

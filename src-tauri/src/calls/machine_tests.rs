@@ -72,6 +72,7 @@ fn ringing() -> Machine {
             Body::Invite {
                 video: true,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -92,7 +93,8 @@ fn offering() -> Machine {
         effects.send[0].signal.body,
         Body::Invite {
             video: false,
-            group: false
+            group: false,
+            in_call: Vec::new(),
         }
     );
     machine
@@ -221,6 +223,7 @@ fn an_invite_that_arrives_late_rings_only_for_what_is_left_of_its_time() {
             Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -240,6 +243,7 @@ fn an_invite_that_arrives_late_rings_only_for_what_is_left_of_its_time() {
             Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -272,6 +276,7 @@ fn an_invite_while_in_a_call_is_answered_busy_and_does_not_ring() {
             Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -352,6 +357,7 @@ fn an_invite_from_someone_not_in_the_chat_is_neither_glare_nor_busy() {
             Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -385,6 +391,7 @@ fn this_devices_own_signals_coming_back_change_nothing() {
         Body::Invite {
             video: false,
             group: false,
+            in_call: Vec::new(),
         },
     );
     assert_eq!(caller.received(CHAT, ME, invite, T), Effects::default());
@@ -403,6 +410,7 @@ fn this_devices_own_signals_coming_back_change_nothing() {
             Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         ),
         T,
@@ -440,6 +448,7 @@ fn the_same_invite_twice_rings_once_and_an_ended_call_never_again() {
         Body::Invite {
             video: true,
             group: false,
+            in_call: Vec::new(),
         },
     );
     assert_eq!(

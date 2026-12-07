@@ -99,7 +99,8 @@ pub fn call_lines<'a>(rows: impl IntoIterator<Item = SignalRow<'a>>) -> HashMap<
         let sender = row.sender.to_ascii_lowercase();
         let seen = calls.entry(call_id).or_default();
         match body {
-            Body::Invite { video, group } => {
+            // The first invite: a "Ring again" (#1067) under the same id comes later and changes nothing here.
+            Body::Invite { video, group, .. } => {
                 seen.invite.get_or_insert((sender, video, group));
             }
             Body::Accept => {

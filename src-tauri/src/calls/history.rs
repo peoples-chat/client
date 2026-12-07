@@ -132,8 +132,9 @@ pub fn entries(me: &str, signals: impl IntoIterator<Item = StoredSignal>) -> Vec
             call.others.push(sender.clone());
         }
         match body {
-            // The first invite counts: a second one with a known id is a duplicate (docs/calls.md).
-            Body::Invite { video, group } => {
+            // The first invite counts: a second one with a known id is a duplicate (docs/calls.md), or a "Ring again"
+            // (#1067). A member added after the first invite sees only the ring again: it stands for the call.
+            Body::Invite { video, group, .. } => {
                 if call.invite.as_ref().is_none_or(|(_, at, _, _)| ts_ms < *at) {
                     call.invite = Some((sender, ts_ms, video, group));
                 }

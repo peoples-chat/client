@@ -47,12 +47,12 @@ describe("group calls (#1013)", () => {
   it("show the group's buttons: camera, Mute, Speaker and Leave call", () => {
     const shown = run({ type: "started", call: groupCall({ type: "offering" }), atMs: 1_000 });
     expect(shown.phase === "ringingOut" && shown.call.group).toBe(true);
-    expect(actionsOf(shown)).toEqual(["minimise", "camera", "mute", "speaker", "end"]);
+    expect(actionsOf(shown)).toEqual(["minimise", "addPeople", "camera", "mute", "speaker", "end"]);
   });
 
   it("offer Share screen between Mute and Speaker once taken (2.1.5, #1068)", () => {
     const taken = run(list(1_000, groupCall({ type: "connecting" })));
-    expect(actionsOf(taken)).toEqual(["minimise", "camera", "mute", "screen", "speaker", "end"]);
+    expect(actionsOf(taken)).toEqual(["minimise", "addPeople", "camera", "mute", "screen", "speaker", "end"]);
   });
 
   it("are over for the screen once they go on without this account, by why", () => {
