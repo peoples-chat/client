@@ -267,7 +267,12 @@ describe("no dev server in a release build", () => {
     const builds = read(".github/workflows/build.yml").split("\n").filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
     expect(builds.length).toBe(6);
     for (const line of builds) {
-      const patched = line.includes(`--config '${JSON.stringify(NO_DEV_URL)}'`);
+      // One patch per build, which may carry more than this (the App Store build's oldest macOS): what counts is that it
+      // removes the dev server's address.
+      const patches = [...line.matchAll(/--config '([^']*)'/g)].map(
+        (match) => JSON.parse(match[1] ?? "null") as { build?: { devUrl?: unknown } } | null,
+      );
+      const patched = patches.length === 1 && patches[0]?.build?.devUrl === NO_DEV_URL.build.devUrl;
       expect([line.trim(), patched]).toEqual([line.trim(), !line.includes("--debug")]);
     }
   });
