@@ -151,6 +151,15 @@ pub fn copy_fraction(processed_bytes: u64, byte_count: u64) -> Option<f64> {
     (byte_count > 0).then(|| (processed_bytes as f64 / byte_count as f64).clamp(0.0, 1.0))
 }
 
+/// The part of the loading tile's ring a video's encode takes (#1085); the copy of the smaller file takes the rest.
+pub const ENCODE_SHARE: f64 = 0.9;
+
+/// How far a video that is encoded and then copied is, 0 to 1: its encode first, then its copy.
+pub fn encode_then_copy_fraction(encoded: f64, copied: Option<f64>) -> f64 {
+    let copied = copied.unwrap_or(0.0).clamp(0.0, 1.0);
+    ENCODE_SHARE * encoded.clamp(0.0, 1.0) + (1.0 - ENCODE_SHARE) * copied
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,5 +239,15 @@ mod tests {
         assert_eq!(upload_fraction(5, &[0]), None);
         assert_eq!(copy_fraction(50, 100), Some(0.5));
         assert_eq!(copy_fraction(5, 0), None);
+    }
+
+    #[test]
+    fn an_encode_fills_most_of_the_ring_and_the_copy_the_rest() {
+        assert_eq!(encode_then_copy_fraction(0.0, None), 0.0);
+        assert!((encode_then_copy_fraction(0.5, None) - 0.45).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, None) - 0.9).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, Some(0.5)) - 0.95).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, Some(1.0)) - 1.0).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(7.0, Some(-1.0)) - 0.9).abs() < 1e-9);
     }
 }

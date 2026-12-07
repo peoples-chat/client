@@ -12,6 +12,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use specta::Type;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_share::ShareExt;
 use tauri_specta::Event;
 
 use super::messages::for_user;
@@ -26,6 +27,7 @@ use crate::{
         flow, limits,
         outbox::{MdkCourier, Outbox, OutgoingMedia, OutgoingMediaChanged, send_draft},
         prepare::StagingDirectory,
+        shrink::{PluginShrinker, VideoShrinker},
     },
     messages::LocalSendAcceptance,
     plugins::share::PickedFiles,
@@ -74,12 +76,17 @@ pub async fn stage_draft_attachment(
         .unwrap_or_else(|_| std::env::temp_dir().join(STAGING_DIRECTORY));
     let staging = StagingDirectory(directory);
     let chosen = app.state::<ChosenFiles>();
+    // Only Android's share plugin encodes video (#1085); elsewhere a video goes as it was picked.
+    let shrinker = cfg!(target_os = "android").then(|| PluginShrinker(app.share()));
     flow::stage(
         scope,
         open,
         staging,
         &picked,
         &chosen,
+        shrinker
+            .as_ref()
+            .map(|shrinker| shrinker as &dyn VideoShrinker),
         revision,
         request,
         transfer_id,

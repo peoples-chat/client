@@ -109,11 +109,29 @@ cannot make the back end read, stage and send a file of its choosing.
 | Animated GIF (up to 10 MiB, 4096 px a side, 1000 frames, 32 M pixels together) | Its frames and their timing only, made at most as large as a picture, at most 10 MiB; otherwise it is a still picture |
 | Sound (`audio/aac`, `mp4`, `mpeg`, `wav`, `x-m4a`, `x-wav`) | As it is, with `durationSeconds` and `waveformSamples` made 36 heights between 0.05 and 1. Without levels, a standing shape |
 | Voice note (`voice: true`) | As it is, named `voice-<seconds>.m4a`, `audio/mp4` unless the recorder said another `audio/` type |
-| Video (`video/mp4`, `video/quicktime`) | As it is. `dim` is `WxH` of the first video track as it is shown: the size in its track header (`moov/trak/tkhd`) turned by the header's matrix, so a film recorded upright on a phone is `720x1280`, not `1280x720`. A side is rounded and must be 1 to 32 768 px, as in White Noise; otherwise, or when the file has no video track that can be read, there is no `dim`. Nothing is decoded: only the boxes on the way to the track headers are read, and the movie box at most 64 MiB |
+| Video (`video/mp4`, `video/quicktime`) | On Android a picked or shared one is made smaller first (below). Otherwise as it is. `dim` is `WxH` of the first video track as it is shown: the size in its track header (`moov/trak/tkhd`) turned by the header's matrix, so a film recorded upright on a phone is `720x1280`, not `1280x720`. A side is rounded and must be 1 to 32 768 px, as in White Noise; otherwise, or when the file has no video track that can be read, there is no `dim`. Nothing is decoded: only the boxes on the way to the track headers are read, and the movie box at most 64 MiB |
 | Document (PDF, text, CSV, JSON, Markdown, YAML, XML, HTML, Office, ZIP, vCard, RTF) | As it is, in its usual type (`text/x-yaml` is `application/yaml`) |
 
 A name keeps its last part, with only letters, digits, `.`, `_` and `-`, at most 120 characters, with an extension; without one
 it is `photo-`, `audio-`, `attachment-` or `voice-` and the time.
+
+### A video made smaller on Android (#1085)
+
+MDK encrypts a whole file and uploads it in one request, which a large film does not survive. So on Android a video picked
+(`{ type: "picked" }`: the photo picker, the recent strip, or another app's share) is encoded again before it goes into the
+draft, by Media3's Transformer in the share plugin (`plugins/share/android/.../VideoShrink.kt`, `src-tauri/src/media/write/shrink.rs`):
+
+- at most 1280 px on its long side as shown (720p), the aspect ratio kept, never larger than it was, both sides even;
+- H.264 at 2.5 Mbit/s and AAC sound, in MP4: the name ends in `.mp4`, the type is `video/mp4`;
+- no metadata but its rotation: the place, time and camera are not written.
+
+A film already at most 1280 px on its long side and at most 2.692 Mbit/s in all (2.5 for the picture, 192 kbit/s for the
+sound) goes as it is, as does one the encoder cannot read: the limits then decide. White Noise sends every film as it is; see
+the pull request's differences. iOS, the computers and bytes from the web view (a drop, a paste) are not encoded.
+
+The encode runs inside `stageDraftAttachment`'s transfer: `draftTransferProgress` counts it as the first 90 % of `fraction`
+and the copy into the draft as the rest, and `cancelDraftTransfer` stops the encoder (the command answers `cancelled`; the
+half-written file is deleted). The encoded file waits in `MediaUploads` until MDK has copied it.
 
 `refused` says why, and the screens show White Noise's sentence:
 

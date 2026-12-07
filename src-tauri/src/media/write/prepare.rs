@@ -507,6 +507,18 @@ impl StagingDirectory {
         Ok(staged)
     }
 
+    /// A new name in the directory for a file another writes, such as the phone's encoder (#1085). Nothing is there yet;
+    /// what is written there is removed when the answer is dropped.
+    pub fn reserve(&self, extension: &str) -> Result<StagedFile, AttachmentRefusal> {
+        std::fs::create_dir_all(&self.0).map_err(|_| AttachmentRefusal::SourceUnavailable)?;
+        self.remove_stale(std::time::SystemTime::now());
+        let path = self.0.join(format!("{:032x}.{extension}", rand_name()));
+        if path.exists() {
+            return Err(AttachmentRefusal::SourceUnavailable);
+        }
+        Ok(StagedFile(path))
+    }
+
     pub fn remove_stale(&self, now: std::time::SystemTime) {
         let Ok(children) = std::fs::read_dir(&self.0) else {
             return;

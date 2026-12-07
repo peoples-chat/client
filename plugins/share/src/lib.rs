@@ -176,6 +176,18 @@ pub struct RecentMedia {
     pub items: Vec<RecentAsset>,
 }
 
+/// What `shrink_video` did with a video (#1085).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoShrink {
+    /// It is at most 1280 pixels on its long side and about 2.5 Mbit/s already: nothing was written; send it as it is.
+    Kept,
+    /// The target holds it at most 1280 pixels on its long side, about 2.5 Mbit/s of H.264 and AAC, with no place in it.
+    Shrunk,
+    /// `cancel_video_shrink` stopped it; the target is gone.
+    Cancelled,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     #[error("only phones can do this")]
@@ -315,6 +327,59 @@ impl<R: Runtime> Share<R> {
         self.call("listenIncoming", Args { events }).await
     }
 
+    /// Makes the video at `source` smaller into `target` (Android only): 720p at about 2.5 Mbit/s, without its place.
+    /// `on_progress` hears 0 to 1 while it encodes. `job` names it for `cancel_video_shrink`. `Native` when it could not
+    /// be encoded; the target is then gone.
+    pub async fn shrink_video(
+        &self,
+        job: String,
+        source: String,
+        target: String,
+        on_progress: impl Fn(f64) + Send + Sync + 'static,
+    ) -> Result<VideoShrink, Error> {
+        if cfg!(not(target_os = "android")) {
+            return Err(Error::Unsupported);
+        }
+        #[derive(Serialize)]
+        struct Args {
+            job: String,
+            source: String,
+            target: String,
+            progress: tauri::ipc::Channel<serde::de::IgnoredAny>,
+        }
+        #[derive(Deserialize)]
+        struct Progress {
+            fraction: f64,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            outcome: VideoShrink,
+        }
+        let progress = tauri::ipc::Channel::new(move |body| {
+            if let Ok(Progress { fraction }) = body.deserialize::<Progress>() {
+                on_progress(fraction);
+            }
+            Ok(())
+        });
+        let args = Args {
+            job,
+            source,
+            target,
+            progress,
+        };
+        let answer: Answer = self.call("shrinkVideo", args).await?;
+        Ok(answer.outcome)
+    }
+
+    /// Stops the encode `job` names: its `shrink_video` answers `Cancelled`. One that is not under way is no error.
+    pub async fn cancel_video_shrink(&self, job: String) -> Result<(), Error> {
+        #[derive(Serialize)]
+        struct Args {
+            job: String,
+        }
+        self.call("cancelVideoShrink", Args { job }).await
+    }
+
     async fn call<T: serde::de::DeserializeOwned>(
         &self,
         command: &str,
@@ -365,6 +430,20 @@ impl<R: Runtime> Share<R> {
         &self,
         _on_share: impl Fn(Incoming) + Send + Sync + 'static,
     ) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn shrink_video(
+        &self,
+        _job: String,
+        _source: String,
+        _target: String,
+        _on_progress: impl Fn(f64) + Send + Sync + 'static,
+    ) -> Result<VideoShrink, Error> {
+        Err(Error::Unsupported)
+    }
+
+    pub async fn cancel_video_shrink(&self, _job: String) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
 }

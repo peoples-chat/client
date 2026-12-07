@@ -15,7 +15,13 @@ use crate::{
     commands::{
         media_read::attachment_history_page, media_write::*, messages::selected_message_draft,
     },
-    media::write::{DraftAttachmentRequest, chosen::ChosenFiles, flow, prepare::StagingDirectory},
+    media::write::{
+        DraftAttachmentRequest,
+        chosen::ChosenFiles,
+        flow,
+        prepare::StagingDirectory,
+        shrink::{ShrinkOutcome, VideoShrinker, tests::FakeShrinker},
+    },
     plugins::share::PickedFiles,
     runtime::OpenRuntime,
 };
@@ -111,6 +117,28 @@ async fn stage_from(
     request: Value,
     transfer: &str,
 ) -> Result<Value, OpenError> {
+    stage_encoding(
+        kit,
+        staging,
+        (picked, chosen),
+        None,
+        revision,
+        request,
+        transfer,
+    )
+    .await
+}
+
+/// As `stage_from`, with a phone's video encoder (#1085).
+async fn stage_encoding(
+    kit: &Kit,
+    staging: &Path,
+    (picked, chosen): (&PickedFiles, &ChosenFiles),
+    shrinker: Option<&dyn VideoShrinker>,
+    revision: U64Text,
+    request: Value,
+    transfer: &str,
+) -> Result<Value, OpenError> {
     let open = OpenRuntime::clone(&kit.owner.lease().expect("lease"));
     let revision = kit.scope.drafts().get(revision)?;
     let request = serde_json::from_value(request).expect("a request");
@@ -120,6 +148,7 @@ async fn stage_from(
         StagingDirectory(staging.to_owned()),
         picked,
         chosen,
+        shrinker,
         revision,
         request,
         transfer.to_owned(),
@@ -962,4 +991,194 @@ fn the_limits_are_given_as_white_noise_has_them() {
     assert_eq!(limits["maxImageSourceBytes"], 50 * 1024 * 1024);
     assert_eq!(limits["maxAttachmentBytes"], 512 * 1024 * 1024 - 16);
     assert_eq!(limits["maxBatchCiphertextBytes"], 900 * 1024 * 1024);
+}
+
+/// A picked video, as the picker or a share copies it.
+fn picked_video(copies: &PickedFiles, folder: &Path) -> (std::path::PathBuf, Value) {
+    let movie = folder.join("IMG_0001.MOV");
+    std::fs::write(&movie, b"\0\0\0\x14ftypqt  LARGE-ORIGINAL-VIDEO").expect("write");
+    let handle = pick(copies, &movie);
+    let request = json!({
+        "attachmentId": "m1",
+        "source": { "type": "picked", "handle": handle },
+        "fileName": "IMG_0001.MOV",
+        "mediaType": "video/quicktime",
+        "durationSeconds": null,
+    });
+    (movie, request)
+}
+
+fn staged_files(staging: &Path) -> usize {
+    std::fs::read_dir(staging).map_or(0, |entries| entries.count())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_video_goes_into_the_draft_as_the_phone_encoded_it() {
+    let kit = Kit::new(0).await;
+    let (staging, folder) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let copies = PickedFiles::default();
+    let (movie, request) = picked_video(&copies, folder.path());
+    let shrinker = FakeShrinker::new(ShrinkOutcome::Shrunk);
+    let (first, _) = current_draft(&kit).await;
+    let staged = stage_encoding(
+        &kit,
+        staging.path(),
+        (&copies, &ChosenFiles::default()),
+        Some(&shrinker),
+        first,
+        request,
+        "copy-video",
+    )
+    .await
+    .expect("staged");
+    let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
+    assert_eq!(attachment["fileName"], "IMG_0001.mp4");
+    assert_eq!(attachment["mediaType"], "video/mp4");
+    assert_eq!(attachment["plaintextSize"], shrinker.written.len());
+    assert_eq!(
+        *shrinker.jobs.lock().expect("jobs"),
+        vec!["copy-video".to_owned()]
+    );
+    assert_eq!(*shrinker.told.lock().expect("told"), vec![0.25, 0.5]);
+    assert!(movie.exists(), "the picked copy is the page's to release");
+    assert_eq!(
+        staged_files(staging.path()),
+        0,
+        "the encoded file is gone once MDK has it"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_that_is_small_already_or_cannot_be_encoded_goes_as_it_is() {
+    for outcome in [ShrinkOutcome::Kept, ShrinkOutcome::Failed] {
+        let kit = Kit::new(0).await;
+        let (staging, folder) = (
+            tempfile::tempdir().expect("dir"),
+            tempfile::tempdir().expect("dir"),
+        );
+        let copies = PickedFiles::default();
+        let (movie, request) = picked_video(&copies, folder.path());
+        let shrinker = FakeShrinker::new(outcome);
+        let (first, _) = current_draft(&kit).await;
+        let staged = stage_encoding(
+            &kit,
+            staging.path(),
+            (&copies, &ChosenFiles::default()),
+            Some(&shrinker),
+            first,
+            request,
+            "copy-video",
+        )
+        .await
+        .expect("staged");
+        let attachment = &staged["draft"]["draft"]["mediaAttachments"][0];
+        assert_eq!(attachment["fileName"], "IMG_0001.MOV", "{outcome:?}");
+        assert_eq!(attachment["mediaType"], "video/quicktime");
+        let size = std::fs::metadata(&movie).expect("the copy").len();
+        assert_eq!(attachment["plaintextSize"], size);
+        assert_eq!(staged_files(staging.path()), 0);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_picked_video_is_encoded() {
+    let kit = Kit::new(0).await;
+    let (staging, folder) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let copies = PickedFiles::default();
+    let shrinker = FakeShrinker::new(ShrinkOutcome::Shrunk);
+    let pdf = folder.path().join("Report.pdf");
+    std::fs::write(&pdf, b"%PDF-1.7 private").expect("write");
+    let document = json!({
+        "attachmentId": "d1",
+        "source": { "type": "picked", "handle": pick(&copies, &pdf) },
+        "fileName": "Report.pdf",
+        "mediaType": null,
+        "durationSeconds": null,
+    });
+    let pasted_video = json!({
+        "attachmentId": "b1",
+        "source": { "type": "bytes", "base64": STANDARD.encode(b"\0\0\0\x14ftypisomVIDEO") },
+        "fileName": "clip.mp4",
+        "mediaType": "video/mp4",
+        "durationSeconds": null,
+    });
+    for (request, transfer) in [(document, "copy-d"), (pasted_video, "copy-b")] {
+        let (current, _) = current_draft(&kit).await;
+        let staged = stage_encoding(
+            &kit,
+            staging.path(),
+            (&copies, &ChosenFiles::default()),
+            Some(&shrinker),
+            current,
+            request,
+            transfer,
+        )
+        .await
+        .expect("staged");
+        assert_eq!(staged["type"], "staged");
+    }
+    assert!(shrinker.jobs.lock().expect("jobs").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
+    let kit = Kit::new(0).await;
+    let (staging, folder) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let copies = PickedFiles::default();
+    let (_, request) = picked_video(&copies, folder.path());
+    let mut shrinker = FakeShrinker::new(ShrinkOutcome::Shrunk);
+    shrinker.hangs = true;
+    let (first, before) = current_draft(&kit).await;
+    let scope = kit.id();
+    let chosen = ChosenFiles::default();
+    let running = stage_encoding(
+        &kit,
+        staging.path(),
+        (&copies, &chosen),
+        Some(&shrinker),
+        first,
+        request,
+        "copy-video",
+    );
+    let watch = async {
+        let fraction = loop {
+            if let Some(progress) =
+                draft_transfer_progress(scope, "copy-video".to_owned(), kit.app.state())
+                    .await
+                    .expect("progress")
+                && let Some(fraction) = progress.fraction
+                && fraction > 0.0
+            {
+                break fraction;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        // Half encoded is 90 % of half the ring; the copy takes the rest.
+        assert!((fraction - 0.45).abs() < 1e-9, "{fraction}");
+        cancel_draft_transfer(scope, "copy-video".to_owned(), kit.app.state())
+            .await
+            .expect("cancel");
+    };
+    let (answer, ()) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(running, watch)
+    })
+    .await
+    .expect("in time");
+    assert_eq!(answer.expect("an answer"), json!({ "type": "cancelled" }));
+    assert!(
+        shrinker.cancelled.load(std::sync::atomic::Ordering::SeqCst),
+        "the encoder was stopped"
+    );
+    let (_, after) = current_draft(&kit).await;
+    assert_eq!(after["draft"], before["draft"], "nothing was added");
+    assert_eq!(staged_files(staging.path()), 0);
 }
