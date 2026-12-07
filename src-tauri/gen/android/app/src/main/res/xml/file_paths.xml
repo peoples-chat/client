@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <!-- Translated from whitenoise-android/app/src/main/res/xml/file_paths.xml -->
 <paths>
-    <!-- Where Tauri's web view puts a photo taken for a file field. Nothing else may be shared: no "." and no root path. -->
-    <external-files-path name="camera" path="Pictures/" />
+    <!-- Where a file field's photo or video goes when it opens the camera (CameraCapture.kt), in the private cache, as in
+         White Noise. Nothing else may be shared: no "." and no root path. -->
+    <cache-path name="camera" path="camera/" />
 </paths>

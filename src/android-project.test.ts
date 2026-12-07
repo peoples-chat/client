@@ -66,7 +66,7 @@ describe("identity", () => {
     // Headers name the source of a file, and may.
     const committed = tracked
       .filter((file) => /\.(xml|kts?|gradle|properties)$/.test(file) && existsSync(file))
-      .map((file) => read(file).replace(/<!--[\s\S]*?-->/g, ""));
+      .map((file) => read(file).replace(/<!--[\s\S]*?-->/g, "").replace(/^\/\/.*$/gm, ""));
     expect(committed.length).toBeGreaterThan(10);
     expect(committed.join("\n")).not.toMatch(/white ?noise|dev\.ipf/i);
   });
@@ -234,12 +234,12 @@ describe("components", () => {
       ["androidx.core.content.FileProvider", "false"],
     ]);
     const paths = [...xml(`${main}/res/xml/file_paths.xml`).children];
-    expect(paths.map((path) => [path.tagName, path.getAttribute("path")])).toEqual([["external-files-path", "Pictures/"]]);
+    // Only the camera's captures, in the private cache, as White Noise's camera/ (#1094).
+    expect(paths.map((path) => [path.tagName, path.getAttribute("path")])).toEqual([["cache-path", "camera/"]]);
   });
 
-  it("let the web view's file field take a photo with the camera (#1012)", () => {
-    // Tauri's RustWebChromeClient asks for CAMERA, then hands ACTION_IMAGE_CAPTURE a file of
-    // `<package>.fileprovider` in Pictures/ of the app's external files.
+  it("let the web view's file field take a photo with the camera (#1012, #1094)", () => {
+    // CameraChromeClient asks for CAMERA, then hands ACTION_IMAGE_CAPTURE a file of `<package>.fileprovider` in camera/.
     expect(names(manifest, "uses-permission")).toContain("android.permission.CAMERA");
     const provider = all(manifest, "provider")[0];
     expect(provider && attribute(provider, "authorities")).toBe("${applicationId}.fileprovider");
@@ -338,6 +338,74 @@ describe("build", () => {
     const kotlin = tracked.filter((file) => file.endsWith(".kt")).map(read).join("\n");
     expect(kotlin).not.toMatch(/initializeNdkContext|MarmotAndroid/);
     expect(kotlin).toContain("class MainActivity : TauriActivity()");
+  });
+});
+
+describe("Take photo opens the camera (#1094)", () => {
+  const capture = read(`${main}/java/${idPath}/CameraCapture.kt`);
+  const mainActivity = read(`${main}/java/${idPath}/MainActivity.kt`);
+  const unitTest = read(`${android}/app/src/test/java/${idPath}/CameraCaptureTest.kt`);
+  const client = capture.slice(capture.indexOf("class CameraChromeClient"));
+  const chooser = client.slice(client.indexOf("override fun onShowFileChooser"), client.indexOf("private fun declaresCamera"));
+
+  it("wraps Tauri's chrome client once Tauri has given it to the web view", () => {
+    const hook = mainActivity.slice(mainActivity.indexOf("override fun onWebViewCreate(webView: WebView)"));
+    expect(hook).toMatch(/webView\.post \{\s+val tauri = webView\.webChromeClient/);
+    expect(hook).toContain("webView.webChromeClient = CameraChromeClient(this, tauri)");
+    expect(hook).toContain("tauri !is CameraChromeClient");
+    // Captures of an earlier page are removed with it.
+    expect(hook).toContain("CameraCapture.clear(this)");
+  });
+
+  it("leaves everything but capture to Tauri's client: alerts, permissions, the console, the title, the picker", () => {
+    // What wry's RustWebChromeClient overrides, each handed on.
+    for (const method of [
+      "onShowCustomView",
+      "onHideCustomView",
+      "onPermissionRequest",
+      "onJsAlert",
+      "onJsConfirm",
+      "onJsPrompt",
+      "onGeolocationPermissionsShowPrompt",
+      "onConsoleMessage",
+      "onReceivedTitle",
+    ]) {
+      expect([method, new RegExp(`override fun ${method}\\([^)]*\\)[^=]*=\\s+tauri\\.${method}\\(`).test(client)]).toEqual([method, true]);
+    }
+    expect(client).toContain("override fun getDefaultVideoPoster(): Bitmap? = tauri.defaultVideoPoster");
+    // A field without `capture` ("Choose photo") gets Tauri's picker.
+    expect(chooser).toContain("?: return tauri.onShowFileChooser(webView, filePathCallback, fileChooserParams)");
+  });
+
+  it("opens the system camera into a private file, and hands back that file, or nothing when cancelled", () => {
+    expect(capture).toContain("Photo(MediaStore.ACTION_IMAGE_CAPTURE");
+    expect(capture).toContain("Video(MediaStore.ACTION_VIDEO_CAPTURE");
+    expect(chooser).toContain(".putExtra(MediaStore.EXTRA_OUTPUT, output)");
+    expect(chooser).toContain("Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION");
+    expect(chooser).toMatch(/result\?\.resultCode == Activity\.RESULT_OK && CameraCapture\.readable\(file\)/);
+    expect(chooser).toMatch(/filePathCallback\.onReceiveValue\(arrayOf<Uri\?>\(output\)\)\s+\} else \{\s+file\.delete\(\)\s+filePathCallback\.onReceiveValue\(null\)/);
+    expect(capture).toContain('File(context.cacheDir, FOLDER)');
+    expect(capture).toContain('const val FOLDER = "camera"');
+    expect(capture).toContain('"${context.packageName}.fileprovider"');
+  });
+
+  it("asks for the camera first, when the manifest declares it, and gives the page nothing when refused", () => {
+    expect(chooser).toMatch(
+      /if \(declaresCamera\(\) && !cameraGranted\(\)\) \{\s+activity\.requestPermissions\(arrayOf\(Manifest\.permission\.CAMERA\)\)/,
+    );
+    expect(chooser).toMatch(/if \(granted == true\) \{\s+capture\([^)]*\)\s+\} else \{\s+filePathCallback\.onReceiveValue\(null\)/);
+  });
+
+  it("unit-tests the page's own file fields: a photo for profile and chat camera, the picker without capture", async () => {
+    const { pickerAccept } = await import("./features/conversation/attach/options");
+    const profile = read("src/features/onboarding/ProfilePhotoField.tsx");
+    expect(profile).toMatch(/accept="image\/\*"\s+\/\/[^\n]*\s+capture="user"/);
+    expect(unitTest).toContain('private val profilePhoto = arrayOf("image/*")');
+    const chat = pickerAccept.camera.split(",").map((type) => `"${type}"`).join(", ");
+    expect(unitTest).toContain(`private val chatCamera = arrayOf(${chat})`);
+    for (const test of ["takePhotoOpensTheCameraForAPhoto", "choosePhotoStillOpensThePicker", "onlyAnOutputWithBytesGoesBackToThePage"]) {
+      expect(unitTest).toContain(`fun ${test}()`);
+    }
   });
 });
 
