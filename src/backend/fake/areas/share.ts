@@ -132,7 +132,7 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   photosAnswer: { type: "saved" },
   picks: [
     { handle: "picked-1", fileName: "IMG_0001.jpg", mediaType: "image/jpeg", byteCount: 2_400_000 },
-    { handle: "picked-2", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 180_000_000 },
+    { handle: "picked-2", fileName: "IMG_0002.mov", mediaType: "video/quicktime", byteCount: 80_000_000 },
   ],
   unreadable: 0,
   limits: [],

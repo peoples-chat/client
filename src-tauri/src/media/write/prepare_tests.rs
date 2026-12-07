@@ -232,6 +232,30 @@ fn pictures_that_cannot_be_used_are_refused() {
 }
 
 #[test]
+fn a_video_over_the_sending_limit_is_refused() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("long.mov");
+    let file = std::fs::File::create(&path).expect("create");
+    file.set_len(super::super::limits::MAX_VIDEO_SEND_BYTES + 1)
+        .expect("a sparse file");
+    let too_large = prepare(
+        Source::File(&path),
+        &described(Some("long.mov"), Some("video/quicktime")),
+        NOW,
+    );
+    assert_eq!(too_large, Err(AttachmentRefusal::AttachmentTooLarge));
+    file.set_len(super::super::limits::MAX_VIDEO_SEND_BYTES)
+        .expect("a sparse file");
+    let at_the_limit = prepare(
+        Source::File(&path),
+        &described(Some("long.mov"), Some("video/quicktime")),
+        NOW,
+    )
+    .expect("a video at the limit");
+    assert_eq!(at_the_limit.kind, MediaAttachmentKind::Video);
+}
+
+#[test]
 fn bytes_without_a_type_that_are_a_picture_are_re_encoded() {
     let png = encoded(&picture(10, 10, [1, 2, 3, 255]), ImageFormat::Png);
     let prepared = prepare(Source::Bytes(&png), &described(None, None), NOW).expect("prepared");

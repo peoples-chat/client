@@ -10,6 +10,7 @@ pub mod limits;
 pub mod outbox;
 pub mod prepare;
 pub mod quality;
+pub(crate) mod shrink;
 pub mod thumbhash;
 pub(crate) mod uploads;
 pub mod video_dim;

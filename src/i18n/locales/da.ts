@@ -212,6 +212,7 @@ export const da: Translation = {
   "attach.outgoing-failed-body": "En besked med vedhæftede filer kunne ikke sendes. Åbn chatten for at prøve igen eller slette den.",
   "attach.take-photo": "Tag et billede",
   "attach.too-large-limit": "Den vedhæftede fil er for stor til at sende. Grænsen er {limit}.",
+  "attach.video-too-large": "Videoen er for stor til at sende. En video må højst fylde {limit}.",
   "attach.unavailable": "Medier er ikke tilgængelige i denne gruppe",
   "attach.unreadable": "Den vedhæftede fil kunne ikke åbnes.",
   "attach.refused-attachment-too-large": "Den vedhæftede fil er for stor til at sende.",

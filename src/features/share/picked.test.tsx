@@ -14,6 +14,8 @@ import { createComposer } from "../conversation/composer/model";
 import { AttachButton } from "../conversation/attach/AttachButton";
 import { createAttachments } from "../conversation/attach/model";
 import { createOutgoing } from "../conversation/attach/outgoing";
+import { rejectionText } from "../conversation/attach/rejection";
+import { asPicked } from "./incoming";
 import { pickMedia } from "./pickMedia";
 
 const self = fakePeople[0]?.accountIdHex ?? "";
@@ -60,6 +62,26 @@ describe("files from the photo picker", () => {
     ]);
     expect(composer.state().attachments).toHaveLength(2);
     expect(share.released).toEqual(["picked-1", "picked-2"]);
+  });
+
+  test("a video too large to send is refused as it is picked or shared, said so, and its copy deleted (#1083)", async () => {
+    const { backend, share, composer, attach } = await open();
+    share.picks = [{ handle: "picked-1", fileName: "IMG_0003.MOV", mediaType: "video/quicktime", byteCount: 120_000_000 }];
+    const picked = (await pickMedia(backend, 1)) ?? [];
+    // The same from another app's share sheet, whose file may come without a type.
+    const shared = asPicked({ text: null, files: [{ handle: "shared-1", fileName: "Holiday.mp4", mediaType: "", byteCount: 120_000_000 }], failed: 0 });
+    const adding = attach.add([...picked, ...shared.files], "picked");
+    await pass();
+    expect(attach.state().staging).toEqual([]);
+    expect(attach.state().rejections.map((rejection) => [rejection.name, rejectionText(rejection)])).toEqual([
+      ["IMG_0003.MOV", "This video is too large to send. A video can be up to 100 MB."],
+      ["Holiday.mp4", "This video is too large to send. A video can be up to 100 MB."],
+    ]);
+    await settle();
+    await adding;
+    expect(backend.calls("stageDraftAttachment")).toEqual([]);
+    expect(composer.state().attachments).toEqual([]);
+    expect(backend.calls("releasePickedMedia")).toEqual([["picked-1"], ["shared-1"]]);
   });
 
   test("a handle the back end did not give, or released, adds nothing (#934)", async () => {

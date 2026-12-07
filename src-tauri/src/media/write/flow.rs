@@ -14,12 +14,14 @@ use specta::Type;
 
 use super::{
     chosen::{self, ChosenFiles},
+    kinds::MediaAttachmentKind,
     limits::{self, MAX_DRAFT_ATTACHMENT_BYTES, MAX_FILE_MEDIA_CIPHERTEXT_BYTES},
     prepare::{
-        self, AttachmentRefusal, AttachmentSource, Described, PreparedBytes, Source,
+        self, AttachmentRefusal, AttachmentSource, Described, PreparedBytes, Source, StagedFile,
         StagingDirectory,
     },
     quality::MediaQuality,
+    shrink::{self, ShrinkOutcome, VideoShrinker},
     uploads::Phase,
 };
 use crate::{
@@ -145,7 +147,7 @@ fn stopped() -> CommandError {
 
 /// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A file comes from
 /// `picked` or `chosen`, by the handle the back end gave (a chosen one is taken back first, whatever comes of it); no other
-/// file is read.
+/// file is read. A picked video goes through `shrinker` first where the phone has one (Android).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn stage(
     scope: Arc<AccountScope>,
@@ -153,6 +155,7 @@ pub(crate) async fn stage(
     staging: StagingDirectory,
     picked: &PickedFiles,
     chosen: &ChosenFiles,
+    shrinker: Option<&dyn VideoShrinker>,
     revision: app::MessageDraftRevision,
     request: DraftAttachmentRequest,
     transfer_id: String,
@@ -171,6 +174,7 @@ pub(crate) async fn stage(
     };
     let uploads = scope.attachments().uploads.clone();
     uploads.bind(&scope);
+    let job = transfer_id.clone();
     let transfer = uploads.start(transfer_id, Phase::Copy, Vec::new())?;
     let account = scope.account().account_ref.clone();
 
@@ -189,9 +193,49 @@ pub(crate) async fn stage(
     };
     let existing = draft_sizes(&open, &account, revision.group_id_hex(), None).await?;
 
+    // A picked or shared video is made smaller on the phone first (#1085); the limits below apply to what comes of it.
+    let (mut file_name, mut media_type) = (request.file_name.clone(), request.media_type.clone());
+    let mut encoded: Option<StagedFile> = None;
+    let given_type = media_type
+        .as_deref()
+        .filter(|value| !value.trim().is_empty());
+    if let (Some(shrinker), Some(source), AttachmentSource::Picked { .. }) =
+        (shrinker, &picked_path, &request.source)
+        && !request.voice
+        && MediaAttachmentKind::of_source(given_type, file_name.as_deref())
+            == MediaAttachmentKind::Video
+    {
+        let target = match staging.reserve("mp4") {
+            Ok(target) => target,
+            Err(refusal) => return refused(refusal),
+        };
+        let progress = transfer.encode_reporter();
+        let outcome = shrink::run(shrinker, &job, source, target.path(), progress, || {
+            transfer.was_cancelled()
+        })
+        .await;
+        match outcome {
+            ShrinkOutcome::Shrunk => {
+                file_name = Some(
+                    shrink::encoded_file_name(file_name.as_deref())
+                        .unwrap_or_else(|| "video.mp4".to_owned()),
+                );
+                media_type = Some("video/mp4".to_owned());
+                encoded = Some(target);
+            }
+            // Small already, or the encoder could not read it: it goes as it is, and the limits decide.
+            ShrinkOutcome::Kept | ShrinkOutcome::Failed => transfer.clear_encode(),
+            ShrinkOutcome::Cancelled => return Ok(DraftAttachmentStaging::Cancelled),
+        }
+    }
+    let picked_path = match &encoded {
+        Some(encoded) => Some(encoded.path().to_owned()),
+        None => picked_path,
+    };
+
     let described = Described {
-        file_name: request.file_name.clone(),
-        media_type: request.media_type.clone(),
+        file_name,
+        media_type,
         quality: request.quality,
         voice: request.voice,
         duration_seconds: request.duration_seconds,
@@ -262,6 +306,7 @@ pub(crate) async fn stage(
         .stage_message_draft_attachment_file(&account, revision, file, transfer.control())
         .await;
     drop(staged);
+    drop(encoded);
     match copied {
         Ok(selected) => Ok(DraftAttachmentStaging::Staged {
             draft: scope.drafts().selected(selected),

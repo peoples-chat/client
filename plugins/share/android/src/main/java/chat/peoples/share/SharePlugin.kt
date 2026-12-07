@@ -5,7 +5,7 @@
 // WNPhotoSourcePicker.swift (the system's photo picker, which needs no permission); saveToPhotos from
 // ui/conversation/media/MediaViewer.kt (the viewer's Save) and MediaStoreSave.kt (the gallery entry, pending until written).
 // The recent photos of the attach sheet (recentMedia, takeRecent) are the design's m-attach (#1062); White Noise reads no
-// photo library.
+// photo library. shrinkVideo (VideoShrink.kt) is peoples.chat's own (#1085): White Noise sends a video as it was picked.
 package chat.peoples.share
 
 import android.Manifest
@@ -136,6 +136,20 @@ internal class RecentArgs {
 @InvokeArg
 internal class TakeRecentArgs {
     var id: String = ""
+}
+
+@InvokeArg
+internal class ShrinkArgs {
+    /** The back end's name for it, to cancel it by. */
+    var job: String = ""
+    var source: String = ""
+    var target: String = ""
+    lateinit var progress: Channel
+}
+
+@InvokeArg
+internal class CancelShrinkArgs {
+    var job: String = ""
 }
 
 /** The library's pictures and videos from Android 13: all of them. */
@@ -624,6 +638,49 @@ class SharePlugin(
             if (file != null) files.put(file)
             invoke.resolve(JSObject().put("files", files).put("failed", if (file == null) 1 else 0))
         }.start()
+    }
+
+    /** The encodes under way, by the back end's name. */
+    private val shrinking = java.util.concurrent.ConcurrentHashMap<String, VideoShrinker>()
+
+    /**
+     * Makes a picked or shared video smaller before it goes into a draft (#1085): `kept` when it is small already (nothing
+     * written), `shrunk` when `target` holds the new file, `cancelled`; rejected when it could not be encoded. 0 to 1 goes
+     * to `progress` while it encodes.
+     */
+    @Command
+    fun shrinkVideo(invoke: Invoke) {
+        val args = invoke.parseArgs(ShrinkArgs::class.java)
+        if (args.job.isEmpty() || shrinking.containsKey(args.job)) {
+            invoke.reject("an encode needs a name of its own")
+            return
+        }
+        val events = args.progress
+        val shrinker =
+            VideoShrinker(
+                activity.applicationContext,
+                File(args.source),
+                File(args.target),
+                onProgress = { fraction -> events.send(JSObject().put("fraction", fraction)) },
+                onDone = { result ->
+                    shrinking.remove(args.job)
+                    when (result) {
+                        ShrinkResult.Kept -> invoke.resolve(JSObject().put("outcome", "kept"))
+                        ShrinkResult.Shrunk -> invoke.resolve(JSObject().put("outcome", "shrunk"))
+                        ShrinkResult.Cancelled -> invoke.resolve(JSObject().put("outcome", "cancelled"))
+                        is ShrinkResult.Failed -> invoke.reject(result.reason)
+                    }
+                },
+            )
+        shrinking[args.job] = shrinker
+        shrinker.start()
+    }
+
+    /** Stops an encode; its `shrinkVideo` answers `cancelled`. One that is not under way is no error. */
+    @Command
+    fun cancelVideoShrink(invoke: Invoke) {
+        shrinking[invoke.parseArgs(CancelShrinkArgs::class.java).job]?.cancel()
+        invoke.resolve()
     }
 
     private fun pickedRoot() = File(activity.cacheDir, "picked")

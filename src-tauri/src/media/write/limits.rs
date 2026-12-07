@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from whitenoise-ios/whitenoise-ios/Conversation/MediaFileUpload.swift (MediaUploadRoute,
-// MediaFileUploadLimit, MediaFileUploadProgress) and MessageMediaAttachment.swift (MediaDraftProcessor's limits)
+// MediaFileUploadLimit, MediaFileUploadProgress) and MessageMediaAttachment.swift (MediaDraftProcessor's limits);
+// MAX_VIDEO_SEND_BYTES is peoples.chat's own (#1083): White Noise has no limit of its own for a video.
 //! How large attachments may be, alone and together, and how far an upload is.
 
 use serde::Serialize;
@@ -18,6 +19,9 @@ pub const MAX_IMAGE_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_IMAGE_SOURCE_BYTES: u64 = 50 * 1024 * 1024;
 /// MDK's largest encrypted blob (512 MiB) less the tag.
 pub const MAX_ATTACHMENT_BYTES: u64 = 512 * 1024 * 1024 - AEAD_TAG_BYTES;
+/// A video as it is sent, after any shrinking: the public media servers take one upload of the whole encrypted file, and
+/// a larger one times out or is refused (#1083). Where video is not shrunk, the file as picked.
+pub const MAX_VIDEO_SEND_BYTES: u64 = 100 * 1024 * 1024;
 /// Bytes that come over the boundary rather than from a file: what White Noise keeps in a draft inline.
 pub const MAX_DRAFT_ATTACHMENT_BYTES: u64 = 50 * 1024 * 1024;
 /// From this size together a batch goes from files, as do videos and documents always.
@@ -37,6 +41,8 @@ pub struct MediaUploadLimits {
     #[specta(type = u32)]
     pub max_attachment_bytes: u64,
     #[specta(type = u32)]
+    pub max_video_send_bytes: u64,
+    #[specta(type = u32)]
     pub max_inline_bytes: u64,
     #[specta(type = u32)]
     pub max_batch_ciphertext_bytes: u64,
@@ -48,17 +54,19 @@ pub const LIMITS: MediaUploadLimits = MediaUploadLimits {
     max_image_source_bytes: MAX_IMAGE_SOURCE_BYTES,
     max_image_attachment_bytes: MAX_IMAGE_ATTACHMENT_BYTES,
     max_attachment_bytes: MAX_ATTACHMENT_BYTES,
+    max_video_send_bytes: MAX_VIDEO_SEND_BYTES,
     max_inline_bytes: MAX_DRAFT_ATTACHMENT_BYTES,
     max_batch_ciphertext_bytes: MAX_FILE_MEDIA_CIPHERTEXT_BYTES,
     aead_tag_bytes: AEAD_TAG_BYTES as u32,
 };
 
-/// The size a picked file may have before it is read: a picture its decoding limit, anything else the attachment limit.
+/// The size a picked file may have before it is read: a picture its decoding limit, a video the sending limit (nothing
+/// shrinks video yet), anything else the attachment limit.
 pub fn max_source_bytes(kind: MediaAttachmentKind) -> u64 {
-    if kind == MediaAttachmentKind::Image {
-        MAX_IMAGE_SOURCE_BYTES
-    } else {
-        MAX_ATTACHMENT_BYTES
+    match kind {
+        MediaAttachmentKind::Image => MAX_IMAGE_SOURCE_BYTES,
+        MediaAttachmentKind::Video => MAX_VIDEO_SEND_BYTES,
+        _ => MAX_ATTACHMENT_BYTES,
     }
 }
 
@@ -143,6 +151,15 @@ pub fn copy_fraction(processed_bytes: u64, byte_count: u64) -> Option<f64> {
     (byte_count > 0).then(|| (processed_bytes as f64 / byte_count as f64).clamp(0.0, 1.0))
 }
 
+/// The part of the loading tile's ring a video's encode takes (#1085); the copy of the smaller file takes the rest.
+pub const ENCODE_SHARE: f64 = 0.9;
+
+/// How far a video that is encoded and then copied is, 0 to 1: its encode first, then its copy.
+pub fn encode_then_copy_fraction(encoded: f64, copied: Option<f64>) -> f64 {
+    let copied = copied.unwrap_or(0.0).clamp(0.0, 1.0);
+    ENCODE_SHARE * encoded.clamp(0.0, 1.0) + (1.0 - ENCODE_SHARE) * copied
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,8 +170,16 @@ mod tests {
         assert_eq!(MAX_ATTACHMENT_BYTES, 536_870_896);
         assert_eq!(MAX_FILE_MEDIA_CIPHERTEXT_BYTES, 900 * 1024 * 1024);
         assert_eq!(max_source_bytes(Kind::Image), 50 * 1024 * 1024);
-        assert_eq!(max_source_bytes(Kind::Video), MAX_ATTACHMENT_BYTES);
+        assert_eq!(max_source_bytes(Kind::Document), MAX_ATTACHMENT_BYTES);
         assert_eq!(LIMITS.max_attachment_count, 10);
+    }
+
+    #[test]
+    fn a_video_may_be_100_mb_as_sent() {
+        assert_eq!(MAX_VIDEO_SEND_BYTES, 100 * 1024 * 1024);
+        assert_eq!(LIMITS.max_video_send_bytes, MAX_VIDEO_SEND_BYTES);
+        assert_eq!(max_source_bytes(Kind::Video), MAX_VIDEO_SEND_BYTES);
+        assert!(max_source_bytes(Kind::Audio) > MAX_VIDEO_SEND_BYTES);
     }
 
     #[test]
@@ -214,5 +239,15 @@ mod tests {
         assert_eq!(upload_fraction(5, &[0]), None);
         assert_eq!(copy_fraction(50, 100), Some(0.5));
         assert_eq!(copy_fraction(5, 0), None);
+    }
+
+    #[test]
+    fn an_encode_fills_most_of_the_ring_and_the_copy_the_rest() {
+        assert_eq!(encode_then_copy_fraction(0.0, None), 0.0);
+        assert!((encode_then_copy_fraction(0.5, None) - 0.45).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, None) - 0.9).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, Some(0.5)) - 0.95).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(1.0, Some(1.0)) - 1.0).abs() < 1e-9);
+        assert!((encode_then_copy_fraction(7.0, Some(-1.0)) - 0.9).abs() < 1e-9);
     }
 }

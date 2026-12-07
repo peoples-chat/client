@@ -219,7 +219,7 @@ describe("the photo picker", () => {
     const files = (await pickMedia(backend, 10)) ?? [];
     expect(files.map(({ name, type, size }) => [name, type, size])).toEqual([
       ["IMG_0001.jpg", "image/jpeg", 2_400_000],
-      ["IMG_0002.mov", "video/quicktime", 180_000_000],
+      ["IMG_0002.mov", "video/quicktime", 80_000_000],
     ]);
     expect(files.every(isPicked)).toBe(true);
     expect(await pickMedia(backend, 0)).toHaveLength(1);
