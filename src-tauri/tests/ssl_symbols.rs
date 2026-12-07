@@ -128,12 +128,14 @@ fn libwebrtc_and_openssl_define_no_symbol_in_common() {
         common.len(),
         &common[..common.len().min(20)]
     );
-    // Neither list is empty or unrenamed, so the check above was not vacuous.
-    assert!(
-        webrtc.contains("PC_BSSL_SSL_new"),
-        "{WEBRTC} is not the renamed engine"
-    );
-    assert!(webrtc.contains("PC_BSSL_EVP_EncryptInit_ex"));
+    // Neither list is empty or unrenamed, so the check above was not vacuous. LiveKit's Linux engine has BoringSSL's names
+    // with its own `LK_` already (LK_SSL_new); the Mac's has them bare. Ours goes in front of either (2026-12-07, CI).
+    let renamed = |name: &str| {
+        webrtc.contains(&format!("PC_BSSL_{name}"))
+            || webrtc.contains(&format!("PC_BSSL_LK_{name}"))
+    };
+    assert!(renamed("SSL_new"), "{WEBRTC} is not the renamed engine");
+    assert!(renamed("EVP_EncryptInit_ex"));
     assert!(
         openssl.contains("EVP_EncryptInit_ex"),
         "OpenSSL defines EVP_EncryptInit_ex"

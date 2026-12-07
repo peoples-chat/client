@@ -211,7 +211,7 @@ async fn the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected()
         media_is(&alice_calls, &call.call_id, MediaState::Connected).await;
         media_is(&bob_calls, &call.call_id, MediaState::Connected).await;
         assert!(
-            bob_calls.pictures().borrow().is_none(),
+            bob_calls.pictures().borrow().is_empty(),
             "nothing arrived yet"
         );
 
@@ -221,7 +221,7 @@ async fn the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected()
             .expect("a picture");
         let picture = tokio::time::timeout(std::time::Duration::from_secs(10), async {
             loop {
-                if let Some(picture) = seen.borrow_and_update().clone() {
+                if let Some(picture) = seen.borrow_and_update().get(alice.account()).cloned() {
                     return picture;
                 }
                 seen.changed().await.expect("Bob's pictures");
@@ -230,6 +230,7 @@ async fn the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected()
         .await
         .expect("Bob sees Alice's camera");
         assert_eq!(picture.call_id, call.call_id);
+        assert_eq!(picture.account_id_hex, alice.account());
         assert_eq!((picture.picture.width, picture.picture.height), (64, 48));
         let stats = bob_calls.media_stats(&call.call_id).await.expect("media");
         assert_eq!(stats.video_frames_received, 1);
@@ -265,7 +266,7 @@ async fn the_camera_s_pictures_reach_the_other_side_once_the_call_is_connected()
         // Once the call is over, its pictures are gone and no more are taken.
         alice_calls.end_call(&call.call_id).await.expect("hang up");
         wait_until("Bob's picture is gone", || {
-            bob_calls.pictures().borrow().is_none()
+            bob_calls.pictures().borrow().is_empty()
         })
         .await;
         assert!(refused_with(
@@ -374,7 +375,8 @@ async fn bob_sees(bob: &CallService, rgb: [u8; 3]) {
     let mut seen = bob.pictures();
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         loop {
-            if let Some(shown) = seen.borrow_and_update().clone() {
+            // In a call of two, the one other picture is Alice's.
+            if let Some(shown) = seen.borrow_and_update().values().next().cloned() {
                 let got = shown.picture.to_rgb();
                 if got[..3].iter().zip(rgb).all(|(g, w)| g.abs_diff(w) <= 8) {
                     return;
@@ -455,7 +457,13 @@ async fn a_shared_screen_goes_on_the_video_track_in_place_of_the_camera_until_it
         assert_eq!(screen.capturing(), Some(share.source.clone()));
         screen.send(Ok(screen_picture(2880, 1800, [200, 60, 30])));
         bob_sees(&bob_calls, [200, 60, 30]).await;
-        let shown = bob_calls.pictures().borrow().clone().expect("a picture");
+        let shown = bob_calls
+            .pictures()
+            .borrow()
+            .values()
+            .next()
+            .cloned()
+            .expect("a picture");
         assert_eq!(
             (shown.picture.width, shown.picture.height),
             (1152, 720),

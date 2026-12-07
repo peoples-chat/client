@@ -203,8 +203,8 @@ pub async fn send_call_picture(
         .map_err(|_| OpenError::SCOPE_CLOSED)?
 }
 
-/// The other side's camera in the call `call_id`, followed: its latest picture, at most 15 a second, as a JPEG. Nothing
-/// comes while its camera is off. The snapshot is always `null`.
+/// The others' cameras in the call `call_id`, followed: the latest picture of each, at most 15 a second each, as a JPEG
+/// that names whose it is. Nothing comes while their cameras are off. The snapshot is always `null`.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_call_pictures(
@@ -218,16 +218,10 @@ pub async fn open_call_pictures(
     let scope = session.scope(scope_id.into())?;
     let ticket = registry.ticket(scope.id())?;
     let calls = calls::service(&scope, &runtime);
-    let mut pictures = calls.pictures();
-    pictures.borrow_and_update();
     registry.open(
         ticket,
         Opening {
-            source: CallPictures {
-                pictures,
-                call_id,
-                last: None,
-            },
+            source: CallPictures::new(calls.pictures(), call_id),
             snapshot: None,
             commands: (),
             convert: |picture| picture,

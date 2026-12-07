@@ -29,7 +29,7 @@ export const terminalPhases = ["ended", "missed", "declined", "failed"] as const
 export type TerminalPhase = (typeof terminalPhases)[number];
 type LivePhase = Exclude<CallPhase, "idle" | TerminalPhase>;
 
-/** What the screens show of a call: who, which way, voice or video. */
+/** What the screens show of a call: who, which way, voice or video, and whether it is a group's (#1013). */
 export interface CallInfo {
   callId: string;
   groupIdHex: string;
@@ -37,7 +37,12 @@ export interface CallInfo {
   direction: CallDirection;
   video: boolean;
   invitedAtMs: number;
+  /** A group call: a mesh of up to `MAX_IN_CALL`, shown as tiles (boards 1.7.4 and 2.1.5). */
+  group: boolean;
 }
+
+/** As `MAX_IN_CALL` in src-tauri/src/calls/machine.rs: how many people can be in one call. */
+export const MAX_IN_CALL = 4;
 
 export type CallMachine =
   | { phase: "idle" }
@@ -72,14 +77,18 @@ export const isTerminal = (phase: CallPhase): phase is TerminalPhase =>
   (terminalPhases as readonly CallPhase[]).includes(phase);
 const isLive = (machine: CallMachine) => machine.phase !== "idle" && !isTerminal(machine.phase);
 
-const infoOf = ({ callId, groupIdHex, peerAccountIdHex, direction, video, invitedAtMs }: Call): CallInfo => ({
+const infoOf = ({ callId, groupIdHex, peerAccountIdHex, direction, video, invitedAtMs, group }: Call): CallInfo => ({
   callId,
   groupIdHex,
   peerAccountIdHex,
   direction,
   video,
   invitedAtMs,
+  group,
 });
+
+/** Whether a call of the list is one this account is in or that rings here: a group call that goes on without it is not. */
+const isLiveCall = ({ state }: Call) => state.type !== "ended" && state.type !== "joinable";
 
 /**
  * Where a call that is over goes, by the reason the back end gives (docs/calls.md, "Rules"), which way it went, and
@@ -98,9 +107,12 @@ export function terminalPhaseOf(reason: string, direction: CallDirection, taken:
       return direction === "incoming" && !taken ? "missed" : "ended";
     case "answered_elsewhere":
     case "glare":
+    // This account was removed from the group during the call.
+    case "removed":
       return "ended";
     default:
-      // `publish_failed`, `unsupported_group`, `media_failed`, and any reason a newer app may send.
+      // `publish_failed`, `unsupported_group`, `media_failed`, `full` (others joined first: the call has four people),
+      // and any reason a newer app may send.
       return "failed";
   }
 }
@@ -113,6 +125,7 @@ const livePhaseOf = (call: Call): Exclude<LivePhase, "connected"> | null => {
       return "ringingIn";
     case "connecting":
       return "connecting";
+    case "joinable":
     case "ended":
       return null;
   }
@@ -135,7 +148,9 @@ function follow(machine: CallMachine, call: Call, atMs: number): CallMachine {
   if (same && isTerminal(machine.phase)) return machine;
   const first = livePhaseOf(call) ?? (call.direction === "outgoing" ? "ringingOut" : "ringingIn");
   const current = same ? machine : { phase: first, call: infoOf(call) };
-  if (call.state.type === "ended") return end(current, call.state.reason, atMs);
+  // A group call that goes on without this account is over for the screen: it rang out, was declined or left. The
+  // chat's banner offers to join it again (CallBanner.tsx).
+  if (call.state.type === "ended" || call.state.type === "joinable") return end(current, call.state.reason, atMs);
   const phase = livePhaseOf(call);
   if (phase === null || current.phase === phase) return current;
   // The back end has no `connected`: the media engine says it, and a later list does not take it back.
@@ -148,7 +163,7 @@ export function reduce(machine: CallMachine, event: CallEvent): CallMachine {
     case "calls": {
       const following = machine.phase === "idle" ? undefined : machine.call.callId;
       const followed = event.calls.find(({ callId }) => callId === following);
-      const liveOther = event.calls.find(({ callId, state }) => callId !== following && state.type !== "ended");
+      const liveOther = event.calls.find((call) => call.callId !== following && isLiveCall(call));
       if (followed && isLive(machine)) {
         // Glare: this device's call gave way to the other person's, which it took at once.
         if (followed.state.type === "ended" && followed.state.reason === "glare" && liveOther) {
@@ -198,18 +213,23 @@ export type CallAction = "accept" | "decline" | "message" | "speaker" | "camera"
 
 /**
  * The buttons of each board, in their order: Decline, Message and Accept while it rings here (1.7.2); Speaker, Turn
- * camera on, Mute and End call, and Minimise in the header, from the moment the call is placed or taken (1.7.3); and
- * Share screen after Mute once it was taken (2.1.5, #1068), which the screen shows only where the screen can be shared.
+ * camera on, Mute and End call, and Minimise in the header, from the moment the call is placed or taken (1.7.3); in a
+ * group call camera, Mute, Speaker and Leave call (1.7.4, 2.1.5). Share screen after Mute once it was taken (2.1.5,
+ * #1068), which the screen shows only where the screen can be shared.
  */
 export function actionsOf(machine: CallMachine): readonly CallAction[] {
   switch (machine.phase) {
     case "ringingIn":
       return ["decline", "message", "accept"];
     case "ringingOut":
-      return ["minimise", "speaker", "camera", "mute", "end"];
+      return machine.call.group
+        ? ["minimise", "camera", "mute", "speaker", "end"]
+        : ["minimise", "speaker", "camera", "mute", "end"];
     case "connecting":
     case "connected":
-      return ["minimise", "speaker", "camera", "mute", "screen", "end"];
+      return machine.call.group
+        ? ["minimise", "camera", "mute", "screen", "speaker", "end"]
+        : ["minimise", "speaker", "camera", "mute", "screen", "end"];
     default:
       return [];
   }

@@ -402,7 +402,7 @@ they are local tasks without an issue. A task starts when the tasks it needs are
   <br>rust-core, M; needs #996
 - [x] **#1050** Calls on Android: start Google's libwebrtc with the app's context, and real audio on the Pixel
   <br>mobile, M; needs #1000 #1048
-- [ ] **#1013** Group calls up to four people as a mesh
+- [x] **#1013** Group calls up to four people as a mesh
   <br>rust-core, M; needs #996 #998; not now
 
 ## Research

@@ -37,8 +37,10 @@ export interface CallVideo {
   canSwitch: boolean;
   /** Switches between the front camera and the one at the back. */
   switchCamera(): void;
-  /** The other side's latest picture, while its camera is on. */
+  /** The other side's latest picture, while its camera is on; in a group call, the latest of anyone's. */
   remote: RemotePicture | null;
+  /** The latest picture of each of the others whose camera is on, by lowercase account id (a group call's tiles). */
+  remotes: ReadonlyMap<string, RemotePicture>;
   /** Why the camera did not start; cleared when it is turned on again. */
   error: CameraFailure | null;
 }
@@ -60,7 +62,8 @@ export function useCallVideo(scopeId: string, machine: CallMachine, cameraOn: bo
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [canSwitch, setCanSwitch] = useState(false);
   const [error, setError] = useState<CameraFailure | null>(null);
-  const [remote, setRemote] = useState<RemotePicture | null>(null);
+  const [remotes, setRemotes] = useState<ReadonlyMap<string, RemotePicture>>(noPictures);
+  const [latestFrom, setLatestFrom] = useState<string | null>(null);
   const failed = useLatest(onCameraFailed);
 
   // The back end sends pictures while the camera is on, and nothing (black) while it is off.
@@ -136,33 +139,51 @@ export function useCallVideo(scopeId: string, machine: CallMachine, cameraOn: bo
     };
   }, [backend, scopeId, callId, local, connected]);
 
-  // The other side's pictures, while the call has a connection; none for a while means its camera is off.
+  // The others' pictures, while the call has connections; none from someone for a while means their camera is off.
   useEffect(() => {
-    setRemote(null);
+    setRemotes(noPictures);
+    setLatestFrom(null);
     if (!media || callId === null) return;
-    let stale: ReturnType<typeof setTimeout> | undefined;
+    const stale = new Map<string, ReturnType<typeof setTimeout>>();
     const shown = (picture: CallPicture | null) => {
       if (!picture || picture.callId !== callId) return;
-      setRemote({ url: pictureUrl(picture.jpegBase64), width: picture.width, height: picture.height });
-      clearTimeout(stale);
-      stale = setTimeout(() => setRemote(null), PICTURE_STALE_MS);
+      const from = picture.accountIdHex.toLowerCase();
+      const next = { url: pictureUrl(picture.jpegBase64), width: picture.width, height: picture.height };
+      setRemotes((now) => new Map(now).set(from, next));
+      setLatestFrom(from);
+      clearTimeout(stale.get(from));
+      stale.set(
+        from,
+        setTimeout(() => {
+          stale.delete(from);
+          setRemotes((now) => {
+            const left = new Map(now);
+            left.delete(from);
+            return left;
+          });
+        }, PICTURE_STALE_MS),
+      );
     };
     const stop = followSubscription<CallPicture | null>(backend, (channel) => backend.commands.openCallPictures(scopeId, callId, channel), {
       onSnapshot: shown,
       onUpdate: shown,
     });
     return () => {
-      clearTimeout(stale);
+      for (const timer of stale.values()) clearTimeout(timer);
       stop();
     };
   }, [backend, scopeId, callId, media]);
 
+  const remote = (latestFrom !== null ? remotes.get(latestFrom) : undefined) ?? remotes.values().next().value ?? null;
   return {
     local: wanted ? local : null,
     facing,
     canSwitch: wanted && canSwitch,
     switchCamera: () => setFacing((now) => (now === "user" ? "environment" : "user")),
     remote,
+    remotes,
     error,
   };
 }
+
+const noPictures: ReadonlyMap<string, RemotePicture> = new Map();

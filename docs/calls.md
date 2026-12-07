@@ -5,7 +5,8 @@ is the crate in `calls-spike/`. **Signalling (#993) is in the app**: `src-tauri/
 [Signalling](#signalling-the-protocol-993) below. #995 (call screens) builds on both. **Media (#996) is in the app**
 with the cargo feature `calls-media`, **on in every build since #1048**: see [Media](#media-996), and
 [How the build separates BoringSSL from OpenSSL](#how-the-build-separates-boringssl-from-openssl-1048). **Two-person
-video (#998)** goes on the same connection: see [Video](#video-998).
+video (#998)** goes on the same connection: see [Video](#video-998). **Group calls of up to four (#1013)** are a mesh of
+such connections: see [Groups](#groups-1013).
 
 ## Decision (Brian, 2026-12-03)
 
@@ -243,13 +244,16 @@ envelope), `machine.rs` (the state machine, without I/O or clocks), `mod.rs` (MD
 
 | type | body | Sent by | When |
 |---|---|---|---|
-| `call.invite` | `{"video": false}` | caller | to ring. Pika's body holds MoQ session parameters instead; ours has no `video` there, so a Pika invite reads as an audio call. |
-| `call.accept` | `{}` | callee | the user took the call |
-| `call.reject` | `{"reason": "…"}` | callee | the call is refused: `declined`, `busy`, `unsupported_group` |
-| `call.end` | `{"reason": "…"}` | either | the call is over: `user_hangup`, `timeout` |
-| `call.offer` | `{"sdp": "…", "candidates": [{"mid", "mline", "candidate"}]}` | caller | after the accept, once ICE gathering is complete |
-| `call.answer` | the same | callee | after the offer, once gathering is complete |
-| `call.candidates` | `{"candidates": […]}` | either | at most once per side, after its offer or answer, for candidates found late |
+| `call.invite` | `{"video": false}`, and `"group": true` in a group (#1013) | caller | to ring. Pika's body holds MoQ session parameters instead; ours has no `video` there, so a Pika invite reads as an audio call. |
+| `call.accept` | `{}` | callee | the user took the call, or joined a group call |
+| `call.reject` | `{"reason": "…"}` | callee | the call is refused: `declined`, `busy` (`unsupported_group` from builds before the mesh) |
+| `call.end` | `{"reason": "…"}` | either | the call is over, or in a group this member left it: `user_hangup`, `timeout`, `full` |
+| `call.offer` | `{"to": "…", "sdp": "…", "candidates": [{"mid", "mline", "candidate"}]}` | the one of a pair who joined first | after the other's accept, once ICE gathering is complete |
+| `call.answer` | the same | the other one | after the offer, once gathering is complete |
+| `call.candidates` | `{"to": "…", "candidates": […]}` | either | at most once per side of a pair, after its offer or answer, for candidates found late |
+
+`to` names the member a media signal is for (lowercase hex), since every member of a group receives every signal
+(#1013). A call of two may leave it out, as builds before the mesh did; this app's media engine always sends it.
 
 `call.invite` to `call.end` and their reasons are Pika's. **`call.offer`, `call.answer` and `call.candidates` are ours**:
 Pika carries media over MoQ relays and has no SDP. Candidates are gathered first and travel with the SDP, then at most
@@ -282,9 +286,9 @@ end ── call.end {user_hangup} ─────────────▶  en
 
 - **One live call per account.** Starting one while another is live is refused (`Call`, problem `busy`), as Pika's
   "Already in a call".
-- **Two people only.** A call is in a chat of exactly two members; `startCall` elsewhere is refused (`notOneToOne`), and
-  an invite in a larger group is answered `call.reject {unsupported_group}` and rings nowhere, as Pika does. Groups up to
-  four come as a mesh (#1013).
+- **Two people, or a group of up to four in the call.** Pika refuses invites in groups (`unsupported_group`); since the
+  mesh (#1013) this app calls in every chat with someone else in it, and a group call is a mesh of up to four: see
+  [Groups](#groups-1013). `startCall` in a chat with nobody else is refused (`notOneToOne`).
 - **Ring timeout: 30 seconds**, Pika's offer timeout (`rust/src/core/mod.rs`, `CallOfferTimeout`), counted from the
   invite's `ts_ms` (or its arrival, if earlier). A call still `offering` or `ringing` then ends with `timeout` on each
   side, and each side sends `call.end {timeout}`, as Pika's `handle_call_offer_timeout`. An invite that arrives late
@@ -405,7 +409,7 @@ Boards 1.5.1 (m-chat), 2.1.1 (d-chats), 1.6.1 (m-contact) and 2.1.2 (d-details).
   take the details button's place, as m-chat draws it, and the title opens the details. Its details have the round
   buttons Voice and Video before Mute and Search (m-contact; the board's Message is the conversation itself). A press
   asks the account's call overlay to `startCall`; a refusal (another call is live) is a toast.
-- **Where it does not.** Groups (calls are between two people for now), a note to self, a chat with someone blocked, an
+- **Where it does not.** A note to self, a chat with someone blocked, an
   invitation not yet taken, a chat the user left or that is ending, and a build without a media engine.
   `callsAvailable()` says whether the build has one (`media::available`): every build with `calls-media`, Android's
   once the activity started the engine (#1050). This replaces the design audit's "where P1 found no WebRTC": since the decision of
@@ -526,7 +530,9 @@ be taken, and then fails at once ("Call failed"); `PC_WEBRTC_SKIP=1` then saves 
 - **The call's audio.** Before each call's factory, `CallEngine.beginCall()` checks `RECORD_AUDIO` (the call fails
   without it), takes the audio focus (`AUDIOFOCUS_GAIN_TRANSIENT`, `USAGE_VOICE_COMMUNICATION`, so music pauses) and
   sets `MODE_IN_COMMUNICATION` (the phone's own echo canceller, and the earpiece). When the call closes, or its session
-  goes, `endCall()` gives both back, once. #1000 (the phone call plugin) now reports each call to Telecom as a
+  goes, `endCall()` gives both back, once. A group call has a session for each other member (#1013): `beginCall()`
+  runs with the first and `endCall()` with the last, so one member leaving keeps the others' audio
+  (`engine_start_tests.rs` `a_group_call_holds_the_system_audio_until_its_last_session_closes`). #1000 (the phone call plugin) now reports each call to Telecom as a
   self-managed VoIP connection, which routes the speaker and Bluetooth; the engine's focus and mode stay for a call the
   system refused. The mode is the one Telecom sets for a VoIP connection; whether the second focus request is needed
   when Telecom holds the call is to be seen on the Pixel.
@@ -615,10 +621,11 @@ Each page reads the account's signals again (a few per call): there is no index 
   the call overlay places it and a refusal is its toast. `requestCall` resolves to whether the call was placed, so New
   call stays open after a refusal.
 - **Which rows offer a call** (`useCallBack`): the rules of the chats' own buttons (`offersCalls`): a chat of two one can
-  write in, with nobody blocked, in a build with a media engine. Without an engine (`callsAvailable()` false) there is no New call
-  either. Group chats' calls are rows ("Incoming group call"), without a call-back button and with Message only on their
-  page, since calls are between two people until the mesh (#1013). The row type's outcome is `CallLogOutcome`, beside the
-  chat line's `CallOutcome` (#997).
+  write in, with nobody blocked, or a group one can write in, in a build with a media engine. Without an engine
+  (`callsAvailable()` false) there is no New call either. Group chats' calls are rows ("Incoming group call"); since the mesh (#1013) they
+  have a call-back button, and Voice call and Video call on their page, as their chat. A group call's length runs from
+  its first accept to its last end (`history.rs`). The row type's outcome is `CallLogOutcome`, beside the chat line's
+  `CallOutcome` (#997).
 
 Tests: `history_tests.rs` (the rules and paging), `tests/calls.rs`
 `the_call_log_reads_every_chats_calls_from_the_stored_signals` (two chats, three installations over a relay),
@@ -706,6 +713,100 @@ the camera goes on sending.
   first offer and answer only; off again, nothing more arrives.
 - `src/features/calls/useCallVideo.test.tsx` and `tests/browser/call-video.spec.ts` (the browser's fake camera, two of
   them): the screens, the button, switching, refusal, an incoming video call, the other side's camera on and off.
+
+## Groups (#1013)
+
+A group call for up to four people as a mesh: each of them holds a direct connection to every other, set up exactly as
+a call of two, with the same signals and the group call's id; no forwarding server. The code is `calls/machine.rs`
+(who is in the call), `calls/mod.rs` (a connection per member), `calls/media.rs` (`connect` for one pair) and
+`calls/line.rs`; in the front end `CallScreen.tsx` (`GroupCall`), `CallBanner.tsx` and the fake's `areas/calls.ts`.
+Pika carries group calls over MoQ relays and White Noise has no calls, so there is nothing to translate here; the looks
+are boards 1.7.4 (m-call-group), 2.1.5 (d-call), 1.5.7 (m-group-chat) and 2.1.3 (d-group).
+
+### Who is in the call, and who offers
+
+- Everyone who rang or took the call is in it, each with the time they joined: the invite's `ts_ms` for the caller,
+  their `call.accept`'s for the others. **The first four** by (time, account id) are in the call
+  (`machine::MAX_IN_CALL`); one who joined later is not.
+- **Of each pair, the one who joined first offers**, the other answers. Both sides compare the same two values, so they
+  agree without another message, and a pair never offers both ways at once. A joiner's time is after everyone it
+  already knows to be in the call, whatever its own clock says (`join_time`), so a phone whose clock is behind does not
+  answer someone who answers it too.
+- Someone who joins late (after it stopped ringing for them, or after declining or leaving) sends `call.accept` too:
+  each of those in the call offers to them, and they answer each.
+- Media signals carry `to`: each member takes only those addressed to them, from someone in the call, in turn.
+- Every pair is a connection of its own on the engine (`MediaEngine::session(call, peer)`): three connections each for
+  four people. With the microphone, a call's connections share one libwebrtc factory, so that one audio device module
+  feeds them all the microphone and plays what they all send (`webrtc.rs`). Each connection's certificate is checked
+  against its member's SDP, as in a call of two. Mute and the camera apply to all of a call's connections.
+- The call's `media` is `connected` while any of its connections is, and `failed` when all of them failed; each
+  participant has the `media` of its own connection.
+
+### A fifth person
+
+The back end refuses `acceptCall` of a call that has four in it: `Call` `full`, "This call is full. Up to four people
+can be in a call." The banner says "The call is full" and its Join is off. Two who join at the same moment, before
+either hears the other, make five: the one who joined later sees that four were first, ends with `full`, and sends
+`call.end {full}` so that nobody waits for them; the others never connect with them.
+
+### Joining late, leaving, being removed
+
+- **`joinable`**: a group call that goes on without this account, which can still join it: it rang out here (`timeout`),
+  this account declined it (`declined`), or left it (`user_hangup`). It is not live (another call can ring), the call
+  screen treats it as over, and the chat shows **"Call in progress … Join"** with who is talking (first names, as the
+  boards: "Astrid and Mor are talking"). Join is `acceptCall`. It ends when the last of the others leaves.
+- **Leaving** (End call, "Leave call" in a group) sends `call.end {user_hangup}`: the others drop the leaver's
+  connection and go on. Whoever is left alone once nobody else can answer any more (everyone else declined or left, or
+  it stopped ringing) ends the call and says so with `call.end`, so that those it still rings for stop.
+- A member who rings out in a group sends nothing: the others are not waiting for them.
+- **Removed from the group mid-call**: the calls service follows the group's state changes (MDK's `GroupStateUpdated`,
+  epoch and state events) for every chat with a call, reads the roster again, and drops a removed member from the call
+  (their connection closes). The removed account's own call ends with `removed`.
+- Only members of the call's chat speak for it; an invite is read against the chat's roster as it is when it arrives.
+
+### The line in the chat
+
+A group call is over once everyone who was in it left: its line stands at the `call.end` that made it so (the caller's
+and each joiner's), answered when anyone took it, declined when the caller ended it because everyone declined, missed
+otherwise. The invite's `"group": true` tells the window so; a call of two keeps its line at its first end.
+
+### The screens
+
+- **The call** (`GroupCall`, boards 1.7.4 and 2.1.5): Minimise, the group's name and "3 people in the call" (or "Ringing…"
+  and "Connecting…" while nobody else is in it), "End-to-end encrypted" on a computer as d-call; a tile for each of the
+  others (their camera, or their picture) and You; camera, Mute, Speaker, Leave call. On a phone two columns, the last
+  tile across both when the count is odd; on a computer side by side. A group call starts with video, from the group's
+  one call button "Start a group call" (m-group-chat); the group's details have Voice and Video (m-group-details).
+- **The banner** (`CallBanner`, boards 1.5.7 and 2.1.3): under the chat's header, primary-soft, video icon, "Call in
+  progress", who is talking, Join.
+- **Pictures**: `openCallPictures` sends each member's latest picture in turn, at most 15 a second each, with
+  `accountIdHex`; the tiles show each member's own.
+- **The fake** plays `/?call=group` (two members join after 2 s, cameras on), `/?call=group-joinable` and
+  `/?call=group-full`, and `fake.calling.join` / `leave`.
+
+### Tests
+
+- `src-tauri/src/calls/mesh_tests.rs`: three, four and five machines passing each other's signals: one offer per pair,
+  media signals for their member only, a late joiner after it rang out, the fifth refused, two joining at once with the
+  later one out, leaving, declining and joining again, everyone declining, a caller left alone, a removed member, a
+  ringing call whose caller stopped, a joiner whose clock is behind.
+- `src-tauri/tests/call_mesh.rs` (three and four installations over a relay on this machine, fake engine, no public
+  relays): three connect each to each with three offers and three answers and no late candidates, hear each other, one
+  mutes, the caller leaves and the other two go on, the last leaving ends it for everyone; four with one who declines and
+  joins late (twelve connections), then one removed from the group mid-call, dropped by the others, whose own call ends.
+- `src-tauri/tests/call_media_webrtc.rs`, `a_group_call_of_three_installations_carries_audio_each_to_each`: the same on
+  Google's libwebrtc, each hears each of the others' tone.
+- `src-tauri/src/calls/line.rs`, `signal.rs`, `command_tests.rs` (each camera's turn), `src/features/calls/*.test.*`,
+  `src/backend/calls.test.ts`, and `tests/browser/call-group.spec.ts` (the screenshots in `evidence/1013/`).
+
+### Not done here
+
+- A crashed member who never sends `call.end` stays in the call for the others until they leave; signals of a call
+  older than a minute are not heard, so an app opened later does not see a call that is going on (no banner).
+- "Add people" (m-call-group, d-call) is not built: everyone in the group is rung already. A shared screen (#1068)
+  goes to each of the others' connections, as the camera does.
+- Larger groups through a forwarding server with SFrame (RFC 9605), as Brian decided on 2026-12-03, come later.
+- The removed member's line: they cannot send `call.end`, so a call they were in has no line until the others' ends.
 
 ## Sharing the screen (#1068)
 

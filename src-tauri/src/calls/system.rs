@@ -233,8 +233,10 @@ impl SystemCalls {
                     out.actions.push(Action::End(id.clone()));
                 }
             }
-            // Only a call the system holds: one that ended before it heard of it is not reported.
-            CallState::Ended { reason } if told.is_some() => {
+            // Only a call the system holds: one that ended before it heard of it is not reported. A group call that goes on
+            // without this account (it rang out, was declined, or this account left; #1013) ends on the system's screen
+            // too: joining it again is the app's banner.
+            CallState::Ended { reason } | CallState::Joinable { reason } if told.is_some() => {
                 self.told.remove(&id);
                 out.reports.push(Report::Ended {
                     call_id: id.clone(),
@@ -264,7 +266,7 @@ impl SystemCalls {
                 Some((CallState::Ringing, CallDirection::Incoming)) => {
                     out.actions.push(Action::Decline(call_id))
                 }
-                Some((CallState::Ended { .. }, _)) | None => {}
+                Some((CallState::Ended { .. } | CallState::Joinable { .. }, _)) | None => {}
                 Some(_) => out.actions.push(Action::End(call_id)),
             },
             SystemEvent::Muted { call_id, muted } => {

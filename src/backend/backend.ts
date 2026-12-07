@@ -47,6 +47,7 @@ export type {
   CallState,
   Candidate,
   MediaState,
+  Participant_Serialize as Participant,
   RemoteMedia_Serialize as RemoteMedia,
   ScreenShare,
   ScreenSource,

@@ -113,6 +113,7 @@ const ringingCall = (video = false): CallInfo => ({
   peerAccountIdHex: alice,
   direction: "incoming",
   video,
+  group: false,
   invitedAtMs: 1,
 });
 

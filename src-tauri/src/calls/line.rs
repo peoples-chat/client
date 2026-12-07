@@ -46,10 +46,41 @@ pub struct SignalRow<'a> {
 
 #[derive(Default)]
 struct Seen {
-    invite: Option<(String, bool)>,
+    /// Who rang, voice or video, and whether it is a group call.
+    invite: Option<(String, bool, bool)>,
     accepted_ms: Option<i64>,
+    /// Everyone who took it.
+    accepters: Vec<String>,
     /// The first `call.end` or `call.reject`: its row, its time, and the reason of a reject.
     over: Option<(usize, i64, Option<String>)>,
+    /// Every `call.end`: its row, its time, who sent it, and why.
+    ends: Vec<(usize, i64, String, String)>,
+}
+
+impl Seen {
+    /// A group call (#1013) is over once everyone who was in it left: the caller, and each who took it. Its line stands
+    /// at the `call.end` that made it so; it was answered when anyone took it, declined when the caller ended it because
+    /// everyone declined, and missed otherwise.
+    fn group_over(&self, caller: &str) -> Option<(usize, i64, Option<String>)> {
+        let mut left: Vec<&str> = Vec::new();
+        let everyone_left = |left: &[&str]| {
+            std::iter::once(caller)
+                .chain(self.accepters.iter().map(String::as_str))
+                .all(|joined| left.contains(&joined))
+        };
+        for (index, ts_ms, sender, _) in &self.ends {
+            left.push(sender);
+            if everyone_left(&left) {
+                let callers_reason = self
+                    .ends
+                    .iter()
+                    .find(|(_, _, sender, _)| sender == caller)
+                    .map(|(_, _, _, reason)| reason.clone());
+                return Some((*index, *ts_ms, callers_reason));
+            }
+        }
+        None
+    }
 }
 
 /// For each call in `rows` (oldest first) that is over and whose invite is among them: the index of the row that stands
@@ -65,20 +96,22 @@ pub fn call_lines<'a>(rows: impl IntoIterator<Item = SignalRow<'a>>) -> HashMap<
             ts_ms,
             body,
         } = signal;
+        let sender = row.sender.to_ascii_lowercase();
         let seen = calls.entry(call_id).or_default();
         match body {
-            Body::Invite { video } => {
-                seen.invite
-                    .get_or_insert_with(|| (row.sender.to_ascii_lowercase(), video));
+            Body::Invite { video, group } => {
+                seen.invite.get_or_insert((sender, video, group));
             }
             Body::Accept => {
                 seen.accepted_ms.get_or_insert(ts_ms);
+                seen.accepters.push(sender);
             }
             Body::Reject { reason } => {
                 seen.over.get_or_insert((row.index, ts_ms, Some(reason)));
             }
-            Body::End { .. } => {
+            Body::End { reason } => {
                 seen.over.get_or_insert((row.index, ts_ms, None));
+                seen.ends.push((row.index, ts_ms, sender, reason));
             }
             Body::Offer { .. } | Body::Answer { .. } | Body::Candidates { .. } => {}
         }
@@ -86,8 +119,12 @@ pub fn call_lines<'a>(rows: impl IntoIterator<Item = SignalRow<'a>>) -> HashMap<
     calls
         .into_iter()
         .filter_map(|(call_id, seen)| {
-            let (caller, video) = seen.invite?;
-            let (index, over_ms, rejected) = seen.over?;
+            let (caller, video, group) = seen.invite.clone()?;
+            let (index, over_ms, rejected) = if group {
+                seen.group_over(&caller)?
+            } else {
+                seen.over.clone()?
+            };
             // An invite in a group is refused without ringing: no line of a call that never was one.
             if rejected.as_deref() == Some("unsupported_group") {
                 return None;
@@ -218,6 +255,57 @@ mod tests {
         assert_eq!(
             found.get(&6).map(|line| line.outcome),
             Some(CallOutcome::Missed)
+        );
+    }
+
+    const CY: &str = "cc";
+    const GROUP_INVITE: &str = r#"{"video":false,"group":true}"#;
+    const HANGUP: &str = r#"{"reason":"user_hangup"}"#;
+
+    #[test]
+    fn a_group_call_is_one_line_once_everyone_who_was_in_it_left() {
+        let rows = [
+            (ANA, "g", "call.invite", 0, GROUP_INVITE),
+            (BO, "g", "call.accept", 1_000, "{}"),
+            (CY, "g", "call.accept", 2_000, "{}"),
+            // Ana leaves: Bo and Cy go on, and the call has no line yet.
+            (ANA, "g", "call.end", 60_000, HANGUP),
+            (CY, "g", "call.end", 90_000, HANGUP),
+            (BO, "g", "call.end", 121_000, HANGUP),
+        ];
+        assert!(lines(&rows[..4]).is_empty(), "still going on");
+        assert!(lines(&rows[..5]).is_empty(), "Bo is still in it");
+        let found = lines(&rows);
+        assert_eq!(
+            found.get(&5),
+            Some(&CallLine {
+                call_id: "g".into(),
+                caller: "aa".into(),
+                video: false,
+                outcome: CallOutcome::Answered,
+                duration_secs: Some(120),
+            })
+        );
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_group_call_nobody_took_is_missed_and_one_everyone_declined_declined() {
+        let found = lines(&[
+            (ANA, "nobody", "call.invite", 0, GROUP_INVITE),
+            // One declining does not end it: the caller still rings the others.
+            (BO, "nobody", "call.reject", 10, r#"{"reason":"declined"}"#),
+            (ANA, "nobody", "call.end", 30_000, r#"{"reason":"timeout"}"#),
+            (ANA, "all", "call.invite", 40_000, GROUP_INVITE),
+            (BO, "all", "call.reject", 40_010, r#"{"reason":"declined"}"#),
+            (CY, "all", "call.reject", 40_020, r#"{"reason":"declined"}"#),
+            (ANA, "all", "call.end", 40_030, r#"{"reason":"declined"}"#),
+        ]);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found.get(&2).map(|l| l.outcome), Some(CallOutcome::Missed));
+        assert_eq!(
+            found.get(&6).map(|l| l.outcome),
+            Some(CallOutcome::Declined)
         );
     }
 

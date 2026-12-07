@@ -15,7 +15,7 @@ use tokio::sync::watch;
 
 use super::sdp::{Fingerprint, fingerprint_matches};
 use super::video::I420;
-use super::{Call, CallDirection, CallList, CallSignal, CallState, Candidate};
+use super::{Call, CallList, CallSignal, CallState, Candidate, Participant};
 
 /// How long a call that was taken may take to connect, from the moment it was taken: offer, answer and the connection.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -77,16 +77,17 @@ pub trait MediaSession: Send + Sync {
     fn close(&self);
 }
 
-/// Makes the peer connections of calls.
+/// Makes the peer connections of calls: one for each of the others in a call (a mesh, #1013).
 pub trait MediaEngine: Send + Sync {
-    fn session(&self, call: &Call) -> Result<Arc<dyn MediaSession>, String>;
+    /// The connection with `peer`, an account id in hex, in `call`.
+    fn session(&self, call: &Call, peer: &str) -> Result<Arc<dyn MediaSession>, String>;
 }
 
 /// A build without an engine: every call that is taken fails as it connects.
 pub struct NoEngine;
 
 impl MediaEngine for NoEngine {
-    fn session(&self, _call: &Call) -> Result<Arc<dyn MediaSession>, String> {
+    fn session(&self, _call: &Call, _peer: &str) -> Result<Arc<dyn MediaSession>, String> {
         Err("this build has no call media engine (the feature `calls-media`)".to_owned())
     }
 }
@@ -132,28 +133,37 @@ pub fn default_engine() -> Arc<dyn MediaEngine> {
     }
 }
 
-/// The call `call_id` in the latest list, while it was taken and is not over.
-fn connecting(calls: &watch::Receiver<CallList>, call_id: &str) -> Result<Call, String> {
+/// One of the others in the call `call_id` of the latest list, while this account is in the call and they are too.
+fn participant(
+    calls: &watch::Receiver<CallList>,
+    call_id: &str,
+    peer: &str,
+) -> Result<Participant, String> {
     calls
         .borrow()
         .calls
         .iter()
         .find(|call| call.call_id == call_id && call.state == CallState::Connecting)
+        .ok_or_else(|| "the call is over".to_owned())?
+        .participants
+        .iter()
+        .find(|p| p.account_id_hex.eq_ignore_ascii_case(peer))
         .cloned()
-        .ok_or_else(|| "the call is over".to_owned())
+        .ok_or_else(|| "they left the call".to_owned())
 }
 
 /// Waits until the other side's offer or answer arrived, and answers it with its candidates.
 async fn remote_description(
     calls: &mut watch::Receiver<CallList>,
     call_id: &str,
+    peer: &str,
 ) -> Result<Description, String> {
     loop {
-        let call = connecting(calls, call_id)?;
-        if let Some(sdp) = call.remote.sdp {
+        let remote = participant(calls, call_id, peer)?.remote;
+        if let Some(sdp) = remote.sdp {
             return Ok(Description {
                 sdp,
-                candidates: call.remote.candidates,
+                candidates: remote.candidates,
             });
         }
         calls
@@ -163,12 +173,15 @@ async fn remote_description(
     }
 }
 
-/// Sets up the media of `call`, which was taken, over its chat: `send` publishes this side's signals, `calls` is the
-/// account's call list as it changes. Answers once the connection is up and its certificate is the one the other side's
-/// SDP announced; the reason when not. Without a time limit of its own: the caller sets one.
+/// Sets up the media between this account and `peer` in `call`, which this account is in, over its chat: when `offers`
+/// this side offers, else it answers. `send` publishes this side's signals (to `peer`), `calls` is the account's call
+/// list as it changes. Answers once the connection is up and its certificate is the one the other side's SDP announced;
+/// the reason when not. Without a time limit of its own: the caller sets one.
 pub async fn connect<S, F>(
     session: &dyn MediaSession,
     call: &Call,
+    peer: &str,
+    offers: bool,
     mut calls: watch::Receiver<CallList>,
     send: S,
 ) -> Result<(), String>
@@ -177,30 +190,30 @@ where
     F: Future<Output = Result<(), String>>,
 {
     let id = call.call_id.as_str();
-    let remote = match call.direction {
-        CallDirection::Outgoing => {
-            let offer = session.offer().await?;
-            send(CallSignal::Offer {
-                sdp: offer.sdp,
-                candidates: offer.candidates,
-            })
+    let to = Some(peer.to_owned());
+    let remote = if offers {
+        let offer = session.offer().await?;
+        send(CallSignal::Offer {
+            to: to.clone(),
+            sdp: offer.sdp,
+            candidates: offer.candidates,
+        })
+        .await?;
+        let remote = remote_description(&mut calls, id, peer).await?;
+        session
+            .accept_answer(&remote.sdp, &remote.candidates)
             .await?;
-            let remote = remote_description(&mut calls, id).await?;
-            session
-                .accept_answer(&remote.sdp, &remote.candidates)
-                .await?;
-            remote
-        }
-        CallDirection::Incoming => {
-            let remote = remote_description(&mut calls, id).await?;
-            let answer = session.answer(&remote.sdp, &remote.candidates).await?;
-            send(CallSignal::Answer {
-                sdp: answer.sdp,
-                candidates: answer.candidates,
-            })
-            .await?;
-            remote
-        }
+        remote
+    } else {
+        let remote = remote_description(&mut calls, id, peer).await?;
+        let answer = session.answer(&remote.sdp, &remote.candidates).await?;
+        send(CallSignal::Answer {
+            to,
+            sdp: answer.sdp,
+            candidates: answer.candidates,
+        })
+        .await?;
+        remote
     };
     // Candidates the other side sends late are added while the connection is made.
     let mut applied = remote.candidates.len();
@@ -211,7 +224,7 @@ where
             seen = &mut up => break seen?,
             changed = calls.changed() => {
                 changed.map_err(|_| "the calls stopped".to_owned())?;
-                let candidates = connecting(&calls, id)?.remote.candidates;
+                let candidates = participant(&calls, id, peer)?.remote.candidates;
                 if candidates.len() > applied {
                     session.add_candidates(&candidates[applied..]).await?;
                     applied = candidates.len();

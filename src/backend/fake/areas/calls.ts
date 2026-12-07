@@ -19,9 +19,11 @@ import type {
   CallSignal,
   ChannelId,
   MediaState,
+  Participant,
   ScreenShare,
   ScreenSource,
 } from "../../backend";
+import { fakePeople } from "../fixtures";
 import type { FakeChat } from "../chats";
 import { type FakeArea, type FakeContext, fail, ok } from "../context";
 import type { FakeConversationState } from "../conversations";
@@ -41,8 +43,22 @@ export const FAKE_CONNECT_MS = 1_000;
  * - `failed`: the same call, whose connection fails 1 s after the answer.
  * - `video`: a video call to that person, answered as `answered`; their camera is on once it connects.
  * - `incoming-video`: the other person calls with video; their camera is on once the call is taken and connects.
+ * - `group`: a group video call in the first group (#1013); two of its members join after 2 s, their cameras on, and it
+ *   connects 1 s later.
+ * - `group-joinable`: a call in the first group goes on without this account, two members in it: the chat's banner
+ *   offers to join (boards 1.5.7 and 2.1.3).
+ * - `group-full`: the same, with four members in it: the call is full.
  */
-export const fakeCallScenarios = ["incoming", "answered", "failed", "video", "incoming-video"] as const;
+export const fakeCallScenarios = [
+  "incoming",
+  "answered",
+  "failed",
+  "video",
+  "incoming-video",
+  "group",
+  "group-joinable",
+  "group-full",
+] as const;
 export type FakeCallScenario = (typeof fakeCallScenarios)[number];
 
 /** What a test does as the other person of the active account's calls. */
@@ -90,12 +106,19 @@ export interface FakeCallControl {
   endScreenShare(): void;
   /** The active account's live call, as a test that pressed a call button finds it. */
   liveCallId(): string | null;
+  /** A member joins the group call (`call.accept`); their camera is on with `camera`. */
+  join(callId: string, accountIdHex: string, options?: { camera?: boolean }): void;
+  /** A member leaves the group call (`call.end`). */
+  leave(callId: string, accountIdHex: string): void;
   /**
    * Calls the log has from before, as signals MDK kept would make them: of the active account, or of the first account
    * that opens when none is open yet.
    */
   log(entries: CallLogEntry[]): void;
 }
+
+/** As `MAX_IN_CALL` in src-tauri/src/calls/machine.rs. */
+export const FAKE_MAX_IN_CALL = 4;
 
 interface Entry {
   call: Call;
@@ -112,6 +135,8 @@ interface Entry {
   /** The other person's camera, and what sends its pictures while it is on. */
   peerCamera: boolean;
   peerTimer?: ReturnType<typeof setInterval>;
+  /** In a group call, the members whose cameras are on. */
+  cameras: Set<string>;
 }
 
 /** As `PICTURES_PER_SECOND` in src-tauri/src/calls/mod.rs. */
@@ -197,7 +222,8 @@ export function callLogPage(rows: readonly CallLogEntry[], query: CallLogQuery):
   return { entries, next };
 }
 
-const live = (call: Call) => call.state.type !== "ended";
+/** A call this account is in or that rings here: a group call going on without it is not one. */
+const live = (call: Call) => call.state.type !== "ended" && call.state.type !== "joinable";
 
 export type FakeCallState = ReturnType<typeof createFakeCalls>;
 
@@ -208,6 +234,8 @@ export function createFakeCalls(
   emit: FakeContext["emit"] = () => {},
   /** A phone: its call plugin moves the sound and says where it went. */
   phone = false,
+  /** The members of a group, this account among them; none for a group the fake does not know. */
+  membersOf: (accountIdHex: string, groupIdHex: string) => readonly string[] = () => [],
 ) {
   const byAccount = new Map<string, Entry[]>();
   const followers = new Map<string, string>();
@@ -284,21 +312,36 @@ export function createFakeCalls(
   };
   /** Whether pictures go between the two: the call was taken and its connection is up. */
   const flowing = ({ call }: Entry) => call.state.type === "connecting" && call.media === "connected";
-  /** The other person's camera sends a picture to each follower of the call, as `CallPictures` in Rust. */
+  /**
+   * The other person's camera, or in a group call each member's whose camera is on, sends a picture to each follower of
+   * the call, as `CallPictures` in Rust.
+   */
   const peerPicture = (entry: Entry) => {
-    if (!entry.peerCamera || !flowing(entry)) return;
-    const { callId } = entry.call;
-    for (const [subId, followed] of pictureFollowers) {
-      if (followed !== callId) continue;
-      subscriptions.sendUpdate(subId, {
-        latest: () => ({ callId, width: 480, height: 640, jpegBase64: fakePeerPicture((frame += 1)) }),
-      });
+    if (!flowing(entry)) return;
+    const { callId, group, participants, peerAccountIdHex } = entry.call;
+    const senders = group
+      ? participants.map(({ accountIdHex }) => accountIdHex).filter((id) => entry.cameras.has(id))
+      : entry.peerCamera
+        ? [peerAccountIdHex]
+        : [];
+    for (const accountIdHex of senders) {
+      for (const [subId, followed] of pictureFollowers) {
+        if (followed !== callId) continue;
+        subscriptions.sendUpdate(subId, {
+          latest: () => ({ callId, accountIdHex, width: 480, height: 640, jpegBase64: fakePeerPicture((frame += 1)) }),
+        });
+      }
     }
+  };
+  /** Sends the cameras' pictures while any camera of the call is on. */
+  const restartPictures = (entry: Entry) => {
+    clearInterval(entry.peerTimer);
+    const any = entry.peerCamera || entry.cameras.size > 0;
+    if (any && live(entry.call)) entry.peerTimer = setInterval(() => peerPicture(entry), 1000 / FAKE_PICTURES_PER_SECOND);
   };
   const setPeerCamera = (entry: Entry, on: boolean) => {
     entry.peerCamera = on;
-    clearInterval(entry.peerTimer);
-    if (on && live(entry.call)) entry.peerTimer = setInterval(() => peerPicture(entry), 1000 / FAKE_PICTURES_PER_SECOND);
+    restartPictures(entry);
   };
   /** The call of the active account, while it is live. */
   const liveEntry = (callId: string) => {
@@ -308,17 +351,37 @@ export function createFakeCalls(
     return entry && { accountIdHex, entry };
   };
 
-  /** Rings for 30 seconds, then ends with `timeout` on this side as on the other. */
+  /** A group call goes on without this account while others are in it, for `reason`; any other call ends. */
+  const leave = (accountIdHex: string, entry: Entry, reason: string) => {
+    if (!entry.call.group || entry.call.participants.length === 0) return end(accountIdHex, entry, reason);
+    entry.call = { ...entry.call, state: { type: "joinable", reason } };
+    clearInterval(entry.peerTimer);
+    changed(accountIdHex);
+  };
+
+  /** Rings for 30 seconds, then ends with `timeout` on this side as on the other; a group call goes on without it. */
   const ringOut = (accountIdHex: string, entry: Entry) => {
     setTimeout(() => {
-      if (entry.call.state.type === "offering" || entry.call.state.type === "ringing") end(accountIdHex, entry, "timeout");
+      if (entry.call.state.type === "offering") end(accountIdHex, entry, "timeout");
+      if (entry.call.state.type === "ringing") leave(accountIdHex, entry, "timeout");
     }, RING_TIMEOUT_MS);
   };
 
+  /** The call's media as a whole, as `Entry::view` in Rust: connected while one connection is, failed when all failed. */
+  const overall = (participants: readonly Participant[]): MediaState =>
+    participants.some(({ media }) => media === "connected")
+      ? "connected"
+      : participants.length > 0 && participants.every(({ media }) => media === "failed")
+        ? "failed"
+        : "waiting";
+
   /** As `Machine::set_media`: only a call that was taken and is not over says how its media went. */
   const setMedia = (accountIdHex: string, entry: Entry, media: MediaState) => {
-    if (entry.call.state.type !== "connecting" || entry.call.media === media) return;
-    entry.call = { ...entry.call, media };
+    if (entry.call.state.type !== "connecting") return;
+    const participants = entry.call.participants.map((participant) => ({ ...participant, media }));
+    const call = { ...entry.call, participants, media: entry.call.group ? overall(participants) : media };
+    if (call.media === entry.call.media && participants.every((p, i) => p.media === entry.call.participants[i]?.media)) return;
+    entry.call = call;
     changed(accountIdHex);
   };
 
@@ -327,6 +390,7 @@ export function createFakeCalls(
     entry.call = { ...entry.call, state: { type: "connecting" } };
     entry.answeredAtMs = Date.now();
     changed(accountIdHex);
+    restartPictures(entry);
     setTimeout(() => setMedia(accountIdHex, entry, entry.mediaFails ? "failed" : "connected"), FAKE_CONNECT_MS);
   };
 
@@ -342,6 +406,7 @@ export function createFakeCalls(
       camera: false,
       picturesSent: 0,
       peerCamera: false,
+      cameras: new Set(),
     };
     entriesOf(accountIdHex).push(entry);
     changed(accountIdHex);
@@ -349,7 +414,20 @@ export function createFakeCalls(
     return entry;
   };
 
-  const newCall = (groupIdHex: string, peerAccountIdHex: string, direction: Call["direction"], video: boolean): Call => ({
+  const participant = (accountIdHex: string, media: MediaState = "waiting"): Participant => ({
+    accountIdHex,
+    joinedAtMs: Date.now(),
+    remote: { sdp: null, candidates: [] },
+    media,
+  });
+
+  const newCall = (
+    groupIdHex: string,
+    peerAccountIdHex: string,
+    direction: Call["direction"],
+    video: boolean,
+    group = false,
+  ): Call => ({
     callId: crypto.randomUUID(),
     groupIdHex,
     peerAccountIdHex,
@@ -357,9 +435,27 @@ export function createFakeCalls(
     video,
     state: { type: direction === "outgoing" ? "offering" : "ringing" },
     invitedAtMs: Date.now(),
-    remote: { sdp: null, candidates: [] },
+    group,
+    // The other person of a call of two is in it from the invite, as the back end lists the caller.
+    participants: group || direction === "outgoing" ? [] : [participant(peerAccountIdHex)],
     media: "waiting",
   });
+
+  /**
+   * The other members of a group: those the fake knows, or else everybody else of the fake (the design's chats, whose
+   * groups the fake's groups do not know, or know by another chat's id).
+   */
+  const othersIn = (accountIdHex: string, groupIdHex: string) => {
+    const known = membersOf(accountIdHex, groupIdHex).filter((id) => id !== accountIdHex);
+    return known.length > 1 ? known : fakePeople.map((person) => person.accountIdHex).filter((id) => id !== accountIdHex);
+  };
+
+  /** The first of the account's groups it is a member of. */
+  const firstGroup = (accountIdHex: string) =>
+    seedChats(accountIdHex).find(
+      ({ row, presentation }) =>
+        !presentation.peerId && row.selfMembership === "member" && !row.pendingConfirmation && !row.archived,
+    )?.row.groupIdHex;
 
   /** The call `callId` of any account, over or not. */
   const anyEntry = (callId: string) =>
@@ -379,14 +475,44 @@ export function createFakeCalls(
       const accountIdHex = subscriptions.active()?.accountIdHex;
       if (accountIdHex === undefined || busy(accountIdHex)) return null;
       const group = groupIdHex ?? firstDirect(accountIdHex)?.groupIdHex;
-      const peer = group === undefined ? undefined : conversations.of(accountIdHex, group)?.presentation.peerId;
-      // An invite in a larger group rings nowhere, as Pika's `unsupported_group`.
-      if (group === undefined || !peer) return null;
-      return add(accountIdHex, newCall(group, peer, "incoming", video)).call.callId;
+      if (group === undefined) return null;
+      const peer = conversations.of(accountIdHex, group)?.presentation.peerId;
+      if (peer) return add(accountIdHex, newCall(group, peer, "incoming", video)).call.callId;
+      // A group call (#1013): its first other member rings, and is in it from the invite.
+      const [caller] = othersIn(accountIdHex, group);
+      if (caller === undefined) return null;
+      const call = newCall(group, caller, "incoming", video, true);
+      return add(accountIdHex, { ...call, participants: [participant(caller)] }).call.callId;
     },
     answer(callId) {
       const found = liveEntry(callId);
-      if (found?.entry.call.state.type === "offering") connect(found.accountIdHex, found.entry);
+      if (found?.entry.call.state.type !== "offering") return;
+      const { call } = found.entry;
+      if (!call.group) found.entry.call = { ...call, participants: [participant(call.peerAccountIdHex)] };
+      connect(found.accountIdHex, found.entry);
+    },
+    join(callId, accountIdHex, { camera = false } = {}) {
+      const account = subscriptions.active()?.accountIdHex;
+      const entry = account === undefined ? undefined : entriesOf(account).find(({ call }) => call.callId === callId);
+      if (account === undefined || !entry || entry.call.state.type === "ended") return;
+      if (entry.call.participants.some((p) => p.accountIdHex === accountIdHex)) return;
+      const media = entry.call.state.type === "connecting" ? "connected" : "waiting";
+      entry.call = { ...entry.call, participants: [...entry.call.participants, participant(accountIdHex, media)] };
+      if (camera) entry.cameras.add(accountIdHex);
+      if (entry.call.state.type === "offering") return connect(account, entry);
+      changed(account);
+      restartPictures(entry);
+    },
+    leave(callId, accountIdHex) {
+      const account = subscriptions.active()?.accountIdHex;
+      const entry = account === undefined ? undefined : entriesOf(account).find(({ call }) => call.callId === callId);
+      if (account === undefined || !entry || entry.call.state.type === "ended") return;
+      const participants = entry.call.participants.filter((p) => p.accountIdHex !== accountIdHex);
+      entry.cameras.delete(accountIdHex);
+      entry.call = { ...entry.call, participants };
+      // Nobody left to talk to: it is over, here as for those it rang.
+      if (participants.length === 0 && entry.call.state.type !== "offering") return end(account, entry, "user_hangup");
+      changed(account);
     },
     reject(callId, reason = "declined") {
       const found = liveEntry(callId);
@@ -413,6 +539,30 @@ export function createFakeCalls(
         const callId = control.ring({ video: true });
         if (callId !== null) control.peerCamera(callId, true);
         return callId;
+      }
+      if (scenario === "group" || scenario === "group-joinable" || scenario === "group-full") {
+        const group = firstGroup(accountIdHex);
+        if (group === undefined || busy(accountIdHex)) return null;
+        const others = othersIn(accountIdHex, group);
+        if (scenario === "group") {
+          const entry = add(accountIdHex, newCall(group, accountIdHex, "outgoing", true, true));
+          setTimeout(() => {
+            for (const id of others.slice(0, 2)) control.join(entry.call.callId, id, { camera: true });
+          }, FAKE_ANSWER_MS);
+          return entry.call.callId;
+        }
+        // A full call has four in it, also in a group of four: the fake's other people make up the number.
+        const everybody = fakePeople.map((person) => person.accountIdHex).filter((id) => id !== accountIdHex);
+        const pool = [...others, ...everybody.filter((id) => !others.includes(id))];
+        const talking = pool.slice(0, scenario === "group-full" ? FAKE_MAX_IN_CALL : 2);
+        const [caller = accountIdHex] = talking;
+        const call = newCall(group, caller, "incoming", true, true);
+        const entry = add(accountIdHex, {
+          ...call,
+          state: { type: "joinable", reason: "timeout" },
+          participants: talking.map((id) => participant(id)),
+        });
+        return entry.call.callId;
       }
       const direct = firstDirect(accountIdHex);
       if (!direct || busy(accountIdHex)) return null;
@@ -494,6 +644,7 @@ export function createFakeCalls(
     changed,
     busy,
     end,
+    leave,
     add,
     connect,
     newCall,
@@ -539,17 +690,22 @@ export const calls = ((context: FakeContext) => {
       return inChat<Call>(scopeId, groupIdHex, true, (accountIdHex, group, known) => {
         if (!known) return fail({ code: "UnknownGroup", groupIdHex: group });
         const peer = known.presentation.peerId;
-        if (!peer) return refuse("notOneToOne");
         if (fake.busy(accountIdHex)) return refuse("busy");
+        // A group calls too (#1013): who rang is this account.
+        if (!peer) return ok(fake.add(accountIdHex, fake.newCall(group, accountIdHex, "outgoing", video, true)).call);
         return ok(fake.add(accountIdHex, fake.newCall(group, peer, "outgoing", video)).call);
       });
     },
 
     async acceptCall(scopeId: string, callId: string) {
       return inScope<null>(scopeId, true, (accountIdHex) => {
-        const entry = liveCall(accountIdHex, callId);
+        // As `Machine::accept`: a call that rings here, or a group call that goes on without this account.
+        const entry = fake.entriesOf(accountIdHex).find(({ call }) => call.callId === callId && call.state.type !== "ended");
         if (!entry) return refuse("notFound");
-        if (entry.call.state.type !== "ringing") return refuse("wrongState");
+        const { state, participants } = entry.call;
+        if (state.type !== "ringing" && state.type !== "joinable") return refuse("wrongState");
+        if (state.type === "joinable" && fake.busy(accountIdHex)) return refuse("busy");
+        if (participants.length >= FAKE_MAX_IN_CALL) return refuse("full");
         fake.connect(accountIdHex, entry);
         return ok(null);
       });
@@ -560,7 +716,7 @@ export const calls = ((context: FakeContext) => {
         const entry = liveCall(accountIdHex, callId);
         if (!entry) return refuse("notFound");
         if (entry.call.state.type !== "ringing") return refuse("wrongState");
-        fake.end(accountIdHex, entry, "declined");
+        fake.leave(accountIdHex, entry, "declined");
         return ok(null);
       });
     },
@@ -569,7 +725,7 @@ export const calls = ((context: FakeContext) => {
       return inScope<null>(scopeId, true, (accountIdHex) => {
         const entry = liveCall(accountIdHex, callId);
         if (!entry) return refuse("notFound");
-        fake.end(accountIdHex, entry, "user_hangup");
+        fake.leave(accountIdHex, entry, "user_hangup");
         return ok(null);
       });
     },

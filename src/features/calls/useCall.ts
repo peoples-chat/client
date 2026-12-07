@@ -5,7 +5,7 @@
 // plugin through the back end (plugins/call/README.md).
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { unwrap } from "../../backend/call";
-import type { CallList, ScreenShare } from "../../backend/backend";
+import type { Call, CallList, Participant, ScreenShare } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { followSubscription } from "../../backend/subscription";
 import { useLatest } from "../../ui";
@@ -13,6 +13,8 @@ import { type CallEvent, type CallMachine, idle, isTerminal, reduce } from "./ma
 
 export interface UseCall {
   machine: CallMachine;
+  /** The others in the call shown, in the order they joined (a group call's tiles, #1013); none while idle. */
+  participants: readonly Participant[];
   /** What this device shares of its screen in the shown call (#1068); `null` while nothing. */
   screen: ScreenShare | null;
   /** Why the last action was refused (show it with `userFacingError`); cleared by the next one. */
@@ -33,6 +35,8 @@ export interface UseCall {
   /** Closes the screen of a call that is over. */
   dismiss(): void;
 }
+
+const noParticipants: readonly Participant[] = [];
 
 interface Scoped {
   scopeId: string | null;
@@ -60,6 +64,10 @@ export function useCall(scopeId: string | null): UseCall {
     [current],
   );
   const error = failure.callId === shownId(machine) ? failure.reason : null;
+  // The latest list, of this scope, for who is in the call shown.
+  const [latest, setLatest] = useState<{ scopeId: string | null; calls: readonly Call[] }>({ scopeId, calls: [] });
+  const shownCall = latest.scopeId === scopeId ? latest.calls.find(({ callId }) => callId === shownId(machine)) : undefined;
+  const participants = shownCall?.participants ?? noParticipants;
   // The back end's list says what is shared, and in which call; it stops there with the call or the window.
   const [shared, setShared] = useState<{ scopeId: string | null; screen: ScreenShare | null }>({ scopeId, screen: null });
   const screen =
@@ -81,8 +89,9 @@ export function useCall(scopeId: string | null): UseCall {
         media === "waiting" ? [] : [{ type: "media" as const, callId, status: media, atMs }],
       );
       dispatch({ type: "calls", calls, atMs }, ...media);
+      setLatest({ scopeId, calls });
       for (const call of calls) {
-        if (call.media !== "failed" || call.state.type === "ended" || ended.has(call.callId)) continue;
+        if (call.media !== "failed" || call.state.type !== "connecting" || ended.has(call.callId)) continue;
         ended.add(call.callId);
         void backend.commands.endCall(scopeId, call.callId).catch(() => {});
       }
@@ -109,6 +118,7 @@ export function useCall(scopeId: string | null): UseCall {
 
   return {
     machine,
+    participants,
     screen,
     error,
     async start(groupIdHex, video) {

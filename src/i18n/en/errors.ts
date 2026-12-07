@@ -132,6 +132,7 @@ export const errors = {
   // Android's microphone dialog, refused (#1050)
   "call-no-microphone": "Calls need the microphone. Allow it in the phone’s settings, then try again.",
   "call-bad-picture": "The camera’s picture couldn’t be sent.",
+  "call-full": "This call is full. Up to four people can be in a call.",
   "call-no-screen-access": "peoples.chat isn’t allowed to record the screen.",
   "call-screen-unavailable": "That screen or window can’t be shared. Try again.",
 

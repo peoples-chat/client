@@ -28,17 +28,21 @@ pub mod video;
 #[cfg(feature = "calls-media")]
 pub mod webrtc;
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use cgka_traits::GroupId;
+use cgka_traits::engine::GroupEvent;
 use marmot_app::MarmotAppEvent;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
-pub use machine::{Call, CallDirection, CallProblem, CallState, MediaState, RemoteMedia};
+pub use machine::{
+    Call, CallDirection, CallProblem, CallState, MediaState, Participant, RemoteMedia,
+};
 pub use media::{MediaEngine, MediaSession, MediaStats};
 pub use signal::Candidate;
 
@@ -59,22 +63,29 @@ pub fn is_call_signal(kind: u64) -> bool {
     kind == u64::from(signal::KIND)
 }
 
-/// What this side sends for the media: its offer or answer once gathering is complete, with every candidate found, and
-/// then at most once more the candidates found late. No trickle per candidate.
+/// What this side sends one of the others for the media: its offer or answer once gathering is complete, with every
+/// candidate found, and then at most once more the candidates found late. No trickle per candidate. `to` is the account
+/// it is for; in a call of two it may be left out.
 #[derive(Clone, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CallSignal {
-    /// The caller's, after the callee accepted.
+    /// From the one of a pair who joined first, once the other joined.
     Offer {
+        #[serde(default)]
+        to: Option<String>,
         sdp: String,
         candidates: Vec<Candidate>,
     },
-    /// The callee's, after the offer.
+    /// From the other one, after the offer.
     Answer {
+        #[serde(default)]
+        to: Option<String>,
         sdp: String,
         candidates: Vec<Candidate>,
     },
     Candidates {
+        #[serde(default)]
+        to: Option<String>,
         candidates: Vec<Candidate>,
     },
 }
@@ -83,9 +94,25 @@ redact!(CallSignal);
 impl From<CallSignal> for Body {
     fn from(value: CallSignal) -> Self {
         match value {
-            CallSignal::Offer { sdp, candidates } => Body::Offer { sdp, candidates },
-            CallSignal::Answer { sdp, candidates } => Body::Answer { sdp, candidates },
-            CallSignal::Candidates { candidates } => Body::Candidates { candidates },
+            CallSignal::Offer {
+                to,
+                sdp,
+                candidates,
+            } => Body::Offer {
+                to,
+                sdp,
+                candidates,
+            },
+            CallSignal::Answer {
+                to,
+                sdp,
+                candidates,
+            } => Body::Answer {
+                to,
+                sdp,
+                candidates,
+            },
+            CallSignal::Candidates { to, candidates } => Body::Candidates { to, candidates },
         }
     }
 }
@@ -121,30 +148,40 @@ struct Job {
     done: Option<oneshot::Sender<Result<(), OpenError>>>,
 }
 
-/// A call signal MDK received.
-struct Heard {
-    group_id_hex: String,
-    sender: String,
-    content: String,
+/// What MDK told the calls.
+enum Heard {
+    /// A call signal arrived.
+    Signal {
+        group_id_hex: String,
+        sender: String,
+        content: String,
+    },
+    /// The members of a chat may have changed: someone was added or removed, or this account was.
+    Members { group_id_hex: String },
 }
 
-/// A picture of the other side's camera, in a call.
+/// A picture of one of the others' camera, in a call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemotePicture {
     pub call_id: String,
+    pub account_id_hex: String,
     pub picture: Arc<video::I420>,
+    /// Counts the pictures from this account, so that a reader knows which it has seen.
+    pub seq: u64,
 }
 
-/// The peer connection of the call that was taken, and what sets it up.
-struct Running {
-    call_id: String,
+/// The latest picture of each of the others whose camera sent one, by account; empty while no call is connected.
+pub type RemotePictures = BTreeMap<String, RemotePicture>;
+
+/// The connection with one of the others in the call this account is in, and what sets it up.
+struct Leg {
     session: Option<Arc<dyn MediaSession>>,
     task: Option<JoinHandle<()>>,
-    /// Passes the other side's pictures on.
+    /// Passes their pictures on.
     pictures: Option<JoinHandle<()>>,
 }
 
-impl Running {
+impl Leg {
     fn stop(self) {
         for task in [self.task, self.pictures].into_iter().flatten() {
             task.abort();
@@ -152,6 +189,27 @@ impl Running {
         if let Some(session) = self.session {
             session.close();
         }
+    }
+}
+
+/// The connections of the call this account is in: one with each of the others (a mesh, #1013).
+struct Running {
+    call_id: String,
+    legs: HashMap<String, Leg>,
+}
+
+impl Running {
+    fn stop(self) {
+        for leg in self.legs.into_values() {
+            leg.stop();
+        }
+    }
+
+    fn sessions(&self) -> Vec<Arc<dyn MediaSession>> {
+        self.legs
+            .values()
+            .filter_map(|leg| leg.session.clone())
+            .collect()
     }
 }
 
@@ -171,8 +229,8 @@ struct Inner {
     muted: watch::Sender<Option<String>>,
     /// The live call whose camera is on, also before its connection is made.
     camera: Mutex<Option<String>>,
-    /// The latest picture of the other side's camera in the call that is connected; `None` without one.
-    pictures: watch::Sender<Option<RemotePicture>>,
+    /// The latest picture of each of the others' cameras in the call this account is in.
+    pictures: watch::Sender<RemotePictures>,
     /// Where pictures of the screen come from (#1068).
     capture: Mutex<Arc<dyn screen::ScreenCapture>>,
     /// The capture of the screen this device shares, while it does.
@@ -236,10 +294,10 @@ impl Inner {
     /// After sharing the screen, the video track carries the camera again if it is on, and nothing if it is off.
     fn restore_camera(&self, call_id: &str) {
         let wanted = self.camera().as_deref() == Some(call_id);
-        if let Some(session) = self.session_of(call_id)
-            && let Err(why) = session.set_camera(wanted)
-        {
-            log::warn!("the camera could not be put back after sharing the screen: {why}");
+        for session in self.sessions_of(call_id) {
+            if let Err(why) = session.set_camera(wanted) {
+                log::warn!("the camera could not be put back after sharing the screen: {why}");
+            }
         }
     }
 
@@ -259,14 +317,15 @@ impl Inner {
         self.camera.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn set_media(&self, call_id: &str, state: MediaState) {
+    fn set_media(&self, call_id: &str, peer: &str, state: MediaState) {
         let mut machine = self.machine();
-        if machine.set_media(call_id, state) {
+        if machine.set_media(call_id, peer, state) {
             self.apply(&machine, Effects::changed_only());
         }
     }
 
-    /// Follows the list: the call that was taken gets a peer connection, and one that is over lets go of it.
+    /// Follows the list: the call this account is in gets a connection with each of the others, one who leaves it lets
+    /// go of theirs, and a call that is over lets go of all.
     fn follow_media(self: &Arc<Self>, engine: &Arc<dyn MediaEngine>, list: &CallList) {
         let taken = list
             .calls
@@ -282,29 +341,69 @@ impl Inner {
         if let Some(running) = media.take() {
             if taken.is_some_and(|call| call.call_id == running.call_id) {
                 *media = Some(running);
-                return;
+            } else {
+                running.stop();
+                self.pictures.send_replace(RemotePictures::new());
             }
-            running.stop();
-            self.pictures.send_replace(None);
         }
         let Some(call) = taken.cloned() else {
             return;
         };
-        let session = match engine.session(&call) {
-            Ok(session) => session,
-            Err(why) => {
-                log::warn!("a call has no media: {why}");
-                *media = Some(Running {
-                    call_id: call.call_id.clone(),
-                    session: None,
-                    task: None,
-                    pictures: None,
-                });
-                drop(media);
-                self.set_media(&call.call_id, MediaState::Failed);
-                return;
+        let running = media.get_or_insert_with(|| Running {
+            call_id: call.call_id.clone(),
+            legs: HashMap::new(),
+        });
+        let gone: Vec<String> = running
+            .legs
+            .keys()
+            .filter(|peer| !call.participants.iter().any(|p| &p.account_id_hex == *peer))
+            .cloned()
+            .collect();
+        for peer in gone {
+            if let Some(leg) = running.legs.remove(&peer) {
+                leg.stop();
             }
-        };
+            self.pictures.send_modify(|pictures| {
+                pictures.remove(&peer);
+            });
+        }
+        let mut failed = Vec::new();
+        for participant in &call.participants {
+            let peer = participant.account_id_hex.clone();
+            if running.legs.contains_key(&peer) {
+                continue;
+            }
+            let Some(offers) = self.machine().offers_to(&call.call_id, &peer) else {
+                continue;
+            };
+            let leg = match engine.session(&call, &peer) {
+                Ok(session) => self.start_leg(&call, &peer, offers, session),
+                Err(why) => {
+                    log::warn!("a call has no media: {why}");
+                    failed.push(peer.clone());
+                    Leg {
+                        session: None,
+                        task: None,
+                        pictures: None,
+                    }
+                }
+            };
+            running.legs.insert(peer, leg);
+        }
+        drop(media);
+        for peer in failed {
+            self.set_media(&call.call_id, &peer, MediaState::Failed);
+        }
+    }
+
+    /// Sets up the connection with `peer` in `call` on `session`, and passes their pictures on.
+    fn start_leg(
+        self: &Arc<Self>,
+        call: &Call,
+        peer: &str,
+        offers: bool,
+        session: Arc<dyn MediaSession>,
+    ) -> Leg {
         if self.muted().as_deref() == Some(call.call_id.as_str()) {
             session.set_muted(true);
         }
@@ -317,7 +416,8 @@ impl Inner {
         let inner = Arc::clone(self);
         let calls = self.changes.subscribe();
         let connecting = Arc::clone(&session);
-        let call_id = call.call_id.clone();
+        let (call, peer) = (call.clone(), peer.to_owned());
+        let (id, account) = (call.call_id.clone(), peer.clone());
         let task = tokio::spawn(async move {
             let id = call.call_id.clone();
             let sender = Arc::clone(&inner);
@@ -332,49 +432,62 @@ impl Inner {
             };
             let went = tokio::time::timeout(
                 media::CONNECT_TIMEOUT,
-                media::connect(connecting.as_ref(), &call, calls, send),
+                media::connect(connecting.as_ref(), &call, &peer, offers, calls, send),
             )
             .await
             .unwrap_or_else(|_| Err("the connection took too long".to_owned()));
             if let Err(why) = went {
                 log::warn!("a call did not connect: {why}");
-                inner.set_media(&id, MediaState::Failed);
+                inner.set_media(&id, &peer, MediaState::Failed);
                 return;
             }
-            inner.set_media(&id, MediaState::Connected);
+            inner.set_media(&id, &peer, MediaState::Connected);
             connecting.lost().await;
             log::warn!("a call lost its connection");
-            inner.set_media(&id, MediaState::Failed);
+            inner.set_media(&id, &peer, MediaState::Failed);
         });
         let mut remote = session.remote_video();
-        let (inner, id) = (Arc::clone(self), call_id.clone());
+        let inner = Arc::clone(self);
         let pictures = tokio::spawn(async move {
+            let mut seq = 0;
             while remote.changed().await.is_ok() {
                 let latest = remote.borrow_and_update().clone();
                 if let Some(picture) = latest {
-                    inner.pictures.send_replace(Some(RemotePicture {
+                    seq += 1;
+                    let picture = RemotePicture {
                         call_id: id.clone(),
+                        account_id_hex: account.clone(),
                         picture,
-                    }));
+                        seq,
+                    };
+                    inner.pictures.send_modify(|pictures| {
+                        pictures.insert(account.clone(), picture);
+                    });
                 }
             }
         });
-        *media = Some(Running {
-            call_id,
+        Leg {
             session: Some(session),
             task: Some(task),
             pictures: Some(pictures),
-        });
+        }
     }
 
-    /// The session of the call `call_id`, while it has one.
-    fn session_of(&self, call_id: &str) -> Option<Arc<dyn MediaSession>> {
+    /// The connections of the call `call_id`, while it has them.
+    fn sessions_of(&self, call_id: &str) -> Vec<Arc<dyn MediaSession>> {
         match self.media().as_ref() {
-            Some(Running {
-                call_id: running,
-                session: Some(session),
-                ..
-            }) if running == call_id => Some(Arc::clone(session)),
+            Some(running) if running.call_id == call_id => running.sessions(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The connection with `peer` in the call `call_id`, while it has one.
+    fn session_with(&self, call_id: &str, peer: &str) -> Option<Arc<dyn MediaSession>> {
+        match self.media().as_ref() {
+            Some(running) if running.call_id == call_id => running
+                .legs
+                .get(&peer.to_ascii_lowercase())
+                .and_then(|leg| leg.session.clone()),
             _ => None,
         }
     }
@@ -454,37 +567,67 @@ impl Inner {
             .collect())
     }
 
-    async fn heard(&self, heard: Heard) {
-        let Some(signal) = Signal::parse(&heard.content) else {
-            return;
+    /// Whether this account is still a member of the chat: not removed, and not gone.
+    fn is_member(&self, group_id_hex: &str) -> bool {
+        let Ok(lease) = self.runtime.lease() else {
+            return true;
         };
-        // Calls are between two people for now, as in Pika: an invite in a group is refused (#1013 brings the mesh).
-        if let Body::Invite { .. } = signal.body {
-            let one_to_one = self
-                .others(&heard.group_id_hex)
-                .await
-                .is_ok_and(|others| others.len() == 1);
-            if !one_to_one {
-                let reject = Outgoing {
-                    group_id_hex: heard.group_id_hex,
-                    signal: Signal {
-                        call_id: signal.call_id,
-                        ts_ms: now_ms(),
-                        body: Body::Reject {
-                            reason: machine::reason::UNSUPPORTED_GROUP.to_owned(),
-                        },
-                    },
+        match lease.runtime.chat_list_row(&self.account_ref, group_id_hex) {
+            Ok(Some(row)) => row.self_membership == marmot_app::SelfMembership::Member,
+            Ok(None) => false,
+            // Not known now: nothing changes.
+            Err(_) => true,
+        }
+    }
+
+    /// Reads the chat's members again, and tells the machine.
+    async fn refresh_members(&self, group_id_hex: &str) {
+        let member = self.is_member(group_id_hex);
+        let others = if member {
+            match self.others(group_id_hex).await {
+                Ok(others) => others,
+                Err(error) => {
+                    log::warn!("the members of a chat with a call could not be read: {error:?}");
+                    return;
+                }
+            }
+        } else {
+            Vec::new()
+        };
+        let others: Vec<&str> = others.iter().map(String::as_str).collect();
+        let mut machine = self.machine();
+        let effects = machine.members(group_id_hex, &others, member, now_ms());
+        self.apply(&machine, effects);
+    }
+
+    async fn heard(&self, heard: Heard) {
+        match heard {
+            Heard::Signal {
+                group_id_hex,
+                sender,
+                content,
+            } => {
+                let Some(signal) = Signal::parse(&content) else {
+                    return;
                 };
-                let _ = self.jobs.send(Job {
-                    outgoing: reject,
-                    done: None,
+                // Who may answer an invite, and who speaks for the call: the chat's members as they are now.
+                if let Body::Invite { .. } = signal.body {
+                    self.refresh_members(&group_id_hex).await;
+                }
+                let mut machine = self.machine();
+                let effects = machine.received(&group_id_hex, &sender, signal, now_ms());
+                self.apply(&machine, effects);
+            }
+            Heard::Members { group_id_hex } => {
+                let concerned = self.machine().calls().iter().any(|call| {
+                    call.group_id_hex == group_id_hex
+                        && !matches!(call.state, CallState::Ended { .. })
                 });
-                return;
+                if concerned {
+                    self.refresh_members(&group_id_hex).await;
+                }
             }
         }
-        let mut machine = self.machine();
-        let effects = machine.received(&heard.group_id_hex, &heard.sender, signal, now_ms());
-        self.apply(&machine, effects);
     }
 
     fn tick(&self) {
@@ -541,7 +684,7 @@ impl CallService {
             media: Mutex::new(None),
             muted: watch::channel(None).0,
             camera: Mutex::new(None),
-            pictures: watch::channel(None).0,
+            pictures: watch::channel(RemotePictures::new()).0,
             capture: Mutex::new(screen::default_capture()),
             sharing: Mutex::new(None),
             screen_shown: Mutex::new(None),
@@ -553,6 +696,8 @@ impl CallService {
             if let Some(found) = call_signal(&event, &account) {
                 // Also one that rings nothing, such as an old invite MDK delivers after the app was away.
                 bump(&log);
+                let _ = heard.send(found);
+            } else if let Some(found) = members_changed(&event, &account) {
                 let _ = heard.send(found);
             }
         }));
@@ -625,7 +770,7 @@ impl CallService {
         if let Some(running) = self.inner.media().take() {
             running.stop();
         }
-        self.inner.pictures.send_replace(None);
+        self.inner.pictures.send_replace(RemotePictures::new());
         self.inner.end_sharing(None);
     }
 
@@ -671,10 +816,10 @@ impl CallService {
             };
             match picture {
                 Ok(picture) => {
-                    if let Some(session) = inner.session_of(&id)
-                        && let Err(why) = session.send_video(&picture)
-                    {
-                        log::warn!("a picture of the screen was not sent: {why}");
+                    for session in inner.sessions_of(&id) {
+                        if let Err(why) = session.send_video(&picture) {
+                            log::warn!("a picture of the screen was not sent: {why}");
+                        }
                     }
                 }
                 Err(why) => {
@@ -695,10 +840,10 @@ impl CallService {
             self.inner.end_sharing(Some(call_id));
             return Err(refused(CallProblem::NotFound));
         }
-        if let Some(session) = self.inner.session_of(call_id)
-            && let Err(why) = session.set_camera(true)
-        {
-            log::warn!("the video track could not carry the screen: {why}");
+        for session in self.inner.sessions_of(call_id) {
+            if let Err(why) = session.set_camera(true) {
+                log::warn!("the video track could not carry the screen: {why}");
+            }
         }
         let share = screen::ScreenShare {
             call_id: call_id.to_owned(),
@@ -749,13 +894,7 @@ impl CallService {
             *now = wanted;
             changed
         });
-        if let Some(Running {
-            call_id: running,
-            session: Some(session),
-            ..
-        }) = self.inner.media().as_ref()
-            && running == call_id
-        {
+        for session in self.inner.sessions_of(call_id) {
             session.set_muted(muted);
         }
         Ok(())
@@ -766,12 +905,12 @@ impl CallService {
         self.inner.muted.subscribe()
     }
 
-    /// Whether `call_id` is a call that is not over.
+    /// Whether `call_id` is a call this account is in or that rings here: not over, and not one it can only join.
     pub fn is_live(&self, call_id: &str) -> bool {
         self.inner.machine().is_live(call_id)
     }
 
-    /// Turns the camera of the live call `call_id` on (its pictures go to the other side) or off (nothing goes). A call
+    /// Turns the camera of the live call `call_id` on (its pictures go to the others) or off (nothing goes). A call
     /// that is not connected yet starts so; every call starts with it off.
     pub fn set_camera(&self, call_id: &str, on: bool) -> Result<(), OpenError> {
         if !self.inner.machine().is_live(call_id) {
@@ -782,17 +921,37 @@ impl CallService {
         if self.inner.sharing_call().as_deref() == Some(call_id) {
             return Ok(());
         }
-        if let Some(session) = self.inner.session_of(call_id)
-            && let Err(why) = session.set_camera(on)
-        {
-            log::warn!("the camera could not be turned on or off: {why}");
+        for session in self.inner.sessions_of(call_id) {
+            if let Err(why) = session.set_camera(on) {
+                log::warn!("the camera could not be turned on or off: {why}");
+            }
         }
         Ok(())
     }
 
-    /// What arrived so far on the connection of the call `call_id`, while it has one.
+    /// What arrived so far on the connections of the call `call_id`, while it has some: the frames of all of them, and
+    /// the loudest. `None` without a connection.
     pub async fn media_stats(&self, call_id: &str) -> Option<MediaStats> {
-        let session = self.inner.session_of(call_id)?;
+        let sessions = self.inner.sessions_of(call_id);
+        if sessions.is_empty() {
+            return None;
+        }
+        let mut total = MediaStats {
+            audio_level_dbfs: f64::NEG_INFINITY,
+            ..MediaStats::default()
+        };
+        for session in sessions {
+            let stats = session.stats().await;
+            total.audio_frames_received += stats.audio_frames_received;
+            total.video_frames_received += stats.video_frames_received;
+            total.audio_level_dbfs = total.audio_level_dbfs.max(stats.audio_level_dbfs);
+        }
+        Some(total)
+    }
+
+    /// What arrived so far from `peer` in the call `call_id`, while there is a connection with them.
+    pub async fn media_stats_from(&self, call_id: &str, peer: &str) -> Option<MediaStats> {
+        let session = self.inner.session_with(call_id, peer)?;
         Some(session.stats().await)
     }
 
@@ -811,16 +970,16 @@ impl CallService {
         if self.inner.sharing_call().as_deref() == Some(call_id) {
             return Ok(());
         }
-        if let Some(session) = self.inner.session_of(call_id)
-            && let Err(why) = session.send_video(&picture)
-        {
-            log::warn!("a picture of the camera was not sent: {why}");
+        for session in self.inner.sessions_of(call_id) {
+            if let Err(why) = session.send_video(&picture) {
+                log::warn!("a picture of the camera was not sent: {why}");
+            }
         }
         Ok(())
     }
 
-    /// The latest picture of the other side's camera, as it changes; `None` while no call is connected.
-    pub fn pictures(&self) -> watch::Receiver<Option<RemotePicture>> {
+    /// The latest picture of each of the others' cameras, as they change; empty while no call is connected.
+    pub fn pictures(&self) -> watch::Receiver<RemotePictures> {
         self.inner.pictures.subscribe()
     }
 
@@ -871,21 +1030,23 @@ impl CallService {
         Ok(page)
     }
 
-    /// Rings the other person of the direct chat `group_id_hex`. Answers once the invite was published; when it could
-    /// not be, the call has ended with `publish_failed`.
+    /// Rings the other members of the chat `group_id_hex`: the other person of a chat of two, or a group, where up to
+    /// `machine::MAX_IN_CALL` can be in the call. Answers once the invite was published; when it could not be, the call
+    /// has ended with `publish_failed`. `Call` `notOneToOne` in a chat without anyone else.
     pub async fn start_call(&self, group_id_hex: &str, video: bool) -> Result<Call, OpenError> {
         let group_id_hex = group_id_hex.to_ascii_lowercase();
         crate::ids::group_id_from_hex(&group_id_hex)?;
         let others = self.inner.others(&group_id_hex).await?;
-        let [peer] = others.as_slice() else {
+        if others.is_empty() {
             return Err(refused(CallProblem::NotOneToOne));
-        };
+        }
+        let others: Vec<&str> = others.iter().map(String::as_str).collect();
         let call_id = signal::new_call_id();
         let mut started = None;
         self.inner
             .change_and_send(|machine| {
                 let (call, effects) =
-                    machine.start(call_id.clone(), &group_id_hex, peer, video, now_ms())?;
+                    machine.start(call_id.clone(), &group_id_hex, &others, video, now_ms())?;
                 started = Some(call);
                 Ok(effects)
             })
@@ -893,7 +1054,8 @@ impl CallService {
         Ok(started.expect("a started call"))
     }
 
-    /// Takes a call that rings here. When the accept could not be published, the call rings on.
+    /// Takes a call that rings here, or joins a group call that goes on without this account. `Call` `full` when the call
+    /// has `machine::MAX_IN_CALL` people in it. When the accept could not be published, the call rings on.
     pub async fn accept_call(&self, call_id: &str) -> Result<(), OpenError> {
         let went = self
             .inner
@@ -957,11 +1119,34 @@ fn call_signal(event: &MarmotAppEvent, account: &str) -> Option<Heard> {
     if !received.account_id_hex.eq_ignore_ascii_case(account) || !is_call_signal(message.kind) {
         return None;
     }
-    Some(Heard {
+    Some(Heard::Signal {
         group_id_hex: hex::encode(message.group_id.as_slice()),
         sender: message.sender.to_ascii_lowercase(),
         content: message.plaintext.clone(),
     })
+}
+
+/// The chat whose members may have changed for `account`, if `event` says so: a commit came in, or the group's state
+/// changed (someone was added or removed, or this account was).
+fn members_changed(event: &MarmotAppEvent, account: &str) -> Option<Heard> {
+    let (event_account, group_id) = match event {
+        MarmotAppEvent::GroupStateUpdated {
+            account_id_hex,
+            group_id,
+            ..
+        } => (account_id_hex, group_id),
+        MarmotAppEvent::GroupEvent(raised) => match &raised.event {
+            GroupEvent::EpochChanged { group_id, .. }
+            | GroupEvent::GroupStateChanged { group_id, .. } => (&raised.account_id_hex, group_id),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    event_account
+        .eq_ignore_ascii_case(account)
+        .then(|| Heard::Members {
+            group_id_hex: hex::encode(group_id.as_slice()),
+        })
 }
 
 /// The scope's calls, once something asked for them.
@@ -1051,14 +1236,16 @@ impl SubscriptionSource for CallLogChanges {
     }
 }
 
-/// At most this many pictures a second go to the web view; the engine's others are left out.
+/// At most this many pictures a second of each of the others go to the web view; the engine's others are left out.
 pub const PICTURES_PER_SECOND: u64 = 15;
 
-/// A picture of the other side's camera, for the web view.
+/// A picture of one of the others' cameras, for the web view.
 #[derive(Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CallPicture {
     pub call_id: String,
+    /// Whose camera it is.
+    pub account_id_hex: String,
     pub width: u32,
     pub height: u32,
     /// The picture as a JPEG, in base64.
@@ -1066,12 +1253,48 @@ pub struct CallPicture {
 }
 redact!(CallPicture);
 
-/// The other side's camera in the call `call_id` as a subscription's source: its latest picture, at most
-/// `PICTURES_PER_SECOND` a second, as a JPEG. Quiet while the other side's camera is off.
+/// The others' cameras in the call `call_id` as a subscription's source: the latest picture of each, at most
+/// `PICTURES_PER_SECOND` a second each, as a JPEG, one of them after the other. Quiet while their cameras are off.
 pub(crate) struct CallPictures {
-    pub(crate) pictures: watch::Receiver<Option<RemotePicture>>,
+    pub(crate) pictures: watch::Receiver<RemotePictures>,
     pub(crate) call_id: String,
-    pub(crate) last: Option<tokio::time::Instant>,
+    /// Of each of the others, the last picture sent and when.
+    pub(crate) sent: HashMap<String, (u64, tokio::time::Instant)>,
+}
+
+impl CallPictures {
+    pub(crate) fn new(pictures: watch::Receiver<RemotePictures>, call_id: String) -> Self {
+        Self {
+            pictures,
+            call_id,
+            sent: HashMap::new(),
+        }
+    }
+
+    /// The picture to send now: a new one of the account that waited longest, or when the next one may go.
+    fn next(&self) -> Result<RemotePicture, Option<tokio::time::Instant>> {
+        let now = tokio::time::Instant::now();
+        let gap = Duration::from_millis(1000 / PICTURES_PER_SECOND);
+        let mut ready: Option<(Option<tokio::time::Instant>, &RemotePicture)> = None;
+        let mut later: Option<tokio::time::Instant> = None;
+        let pictures = self.pictures.borrow();
+        for picture in pictures.values() {
+            if picture.call_id != self.call_id {
+                continue;
+            }
+            let last = self.sent.get(&picture.account_id_hex);
+            if last.is_some_and(|(seq, _)| *seq >= picture.seq) {
+                continue;
+            }
+            let at = last.map(|(_, at)| *at);
+            match at.map(|at| at + gap) {
+                Some(next) if next > now => later = Some(later.map_or(next, |l| l.min(next))),
+                _ if ready.is_none_or(|(waited, _)| at < waited) => ready = Some((at, picture)),
+                _ => {}
+            }
+        }
+        ready.map(|(_, picture)| picture.clone()).ok_or(later)
+    }
 }
 
 impl SubscriptionSource for CallPictures {
@@ -1081,24 +1304,39 @@ impl SubscriptionSource for CallPictures {
     async fn recv(&mut self) -> Received<Option<CallPicture>> {
         use base64::Engine as _;
         loop {
-            if let Some(last) = self.last {
-                tokio::time::sleep_until(last + Duration::from_millis(1000 / PICTURES_PER_SECOND))
-                    .await;
-            }
-            if self.pictures.changed().await.is_err() {
-                return Received::Ended(None);
-            }
-            let latest = self.pictures.borrow_and_update().clone();
-            let Some(RemotePicture { call_id, picture }) = latest else {
-                continue;
+            // Seen before it is read: a picture that comes after this wakes the wait below.
+            self.pictures.borrow_and_update();
+            let RemotePicture {
+                call_id,
+                account_id_hex,
+                picture,
+                seq,
+            } = match self.next() {
+                Ok(picture) => picture,
+                Err(later) => {
+                    let changed = self.pictures.changed();
+                    match later {
+                        Some(at) => {
+                            tokio::select! {
+                                changed = changed => if changed.is_err() { return Received::Ended(None) },
+                                () = tokio::time::sleep_until(at) => {}
+                            }
+                        }
+                        None => {
+                            if changed.await.is_err() {
+                                return Received::Ended(None);
+                            }
+                        }
+                    }
+                    continue;
+                }
             };
-            if call_id != self.call_id {
-                continue;
-            }
-            self.last = Some(tokio::time::Instant::now());
+            self.sent
+                .insert(account_id_hex.clone(), (seq, tokio::time::Instant::now()));
             let encoded = tokio::task::spawn_blocking(move || {
                 picture.to_jpeg().map(|jpeg| CallPicture {
                     call_id,
+                    account_id_hex,
                     width: picture.width,
                     height: picture.height,
                     jpeg_base64: base64::engine::general_purpose::STANDARD.encode(jpeg),
@@ -1107,7 +1345,7 @@ impl SubscriptionSource for CallPictures {
             .await;
             match encoded {
                 Ok(Ok(picture)) => return Received::Item(Some(picture)),
-                Ok(Err(why)) => log::warn!("a picture of the other side was not shown: {why}"),
+                Ok(Err(why)) => log::warn!("a picture of the others was not shown: {why}"),
                 Err(_) => return Received::Ended(None),
             }
         }

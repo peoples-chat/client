@@ -42,8 +42,13 @@ describe("which chats offer calls", () => {
     expect(offersCalls({ ...offered, chat: chat("direct", peer.toUpperCase()) })).toBe(true);
   });
 
-  it("not a group, a note to self, or a chat not known yet", () => {
-    expect(offersCalls({ ...offered, chat: chat("group", null) })).toBe(false);
+  it("in a group too, since the mesh (#1013)", () => {
+    expect(offersCalls({ ...offered, chat: chat("group", null) })).toBe(true);
+    expect(offersCalls({ ...offered, chat: chat("group", null), canWrite: false })).toBe(false);
+    expect(offersCalls({ ...offered, chat: chat("group", null), available: false })).toBe(false);
+  });
+
+  it("not a note to self, or a chat not known yet", () => {
     expect(offersCalls({ ...offered, chat: chat("direct", own.toUpperCase()) })).toBe(false);
     expect(offersCalls({ ...offered, chat: chat("direct", null) })).toBe(false);
     expect(offersCalls({ ...offered, chat: undefined })).toBe(false);

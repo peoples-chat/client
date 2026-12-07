@@ -27,6 +27,9 @@ pub enum Body {
     /// The caller rings. Pika's body holds MoQ session parameters; ours says whether the call is a video call.
     Invite {
         video: bool,
+        /// Whether the chat has more than two members: a group call (#1013), whose line in the chat stands at its last
+        /// `call.end` rather than its first (`line.rs`). Not sent for a call of two, as before the mesh.
+        group: bool,
     },
     /// The callee took the call.
     Accept,
@@ -36,23 +39,38 @@ pub enum Body {
     End {
         reason: String,
     },
-    /// The caller's SDP, sent once gathering is complete, with every candidate it found.
+    /// The SDP of the member of a pair who joined first, sent once gathering is complete, with every candidate it found.
+    /// `to` names the member it is for, because every member of a group receives it (#1013); `None` from a build before
+    /// the mesh, which only called in chats of two.
     Offer {
+        to: Option<String>,
         sdp: String,
         candidates: Vec<Candidate>,
     },
-    /// The callee's SDP, likewise.
+    /// The other member's SDP, likewise.
     Answer {
+        to: Option<String>,
         sdp: String,
         candidates: Vec<Candidate>,
     },
     /// Candidates found after the offer or answer went out: at most one or two such messages, never one per candidate.
     Candidates {
+        to: Option<String>,
         candidates: Vec<Candidate>,
     },
 }
 
 impl Body {
+    /// The member a media signal is for; `None` for the other types, and from builds before the mesh.
+    pub fn to(&self) -> Option<&str> {
+        match self {
+            Body::Offer { to, .. } | Body::Answer { to, .. } | Body::Candidates { to, .. } => {
+                to.as_deref()
+            }
+            _ => None,
+        }
+    }
+
     pub fn message_type(&self) -> &'static str {
         match self {
             Body::Invite { .. } => "call.invite",
@@ -92,6 +110,8 @@ struct Envelope {
 struct InviteBody {
     #[serde(default)]
     video: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    group: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,6 +121,8 @@ struct ReasonBody {
 
 #[derive(Serialize, Deserialize)]
 struct SdpBody {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
     sdp: String,
     #[serde(default)]
     candidates: Vec<Candidate>,
@@ -108,6 +130,8 @@ struct SdpBody {
 
 #[derive(Serialize, Deserialize)]
 struct CandidatesBody {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
     candidates: Vec<Candidate>,
 }
 
@@ -118,16 +142,30 @@ fn value(body: impl Serialize) -> serde_json::Value {
 impl Signal {
     pub fn to_json(&self) -> String {
         let body = match &self.body {
-            Body::Invite { video } => value(InviteBody { video: *video }),
+            Body::Invite { video, group } => value(InviteBody {
+                video: *video,
+                group: *group,
+            }),
             Body::Accept => serde_json::json!({}),
             Body::Reject { reason } | Body::End { reason } => value(ReasonBody {
                 reason: reason.clone(),
             }),
-            Body::Offer { sdp, candidates } | Body::Answer { sdp, candidates } => value(SdpBody {
+            Body::Offer {
+                to,
+                sdp,
+                candidates,
+            }
+            | Body::Answer {
+                to,
+                sdp,
+                candidates,
+            } => value(SdpBody {
+                to: to.clone(),
                 sdp: sdp.clone(),
                 candidates: candidates.clone(),
             }),
-            Body::Candidates { candidates } => value(CandidatesBody {
+            Body::Candidates { to, candidates } => value(CandidatesBody {
+                to: to.clone(),
                 candidates: candidates.clone(),
             }),
         };
@@ -152,11 +190,12 @@ impl Signal {
         }
         let body = match env.message_type.as_str() {
             // Pika's invite has no `video`: an audio call, as far as this app can tell.
-            "call.invite" => Body::Invite {
-                video: serde_json::from_value::<InviteBody>(env.body)
-                    .map(|body| body.video)
-                    .unwrap_or(false),
-            },
+            "call.invite" => {
+                let (video, group) = serde_json::from_value::<InviteBody>(env.body)
+                    .map(|body| (body.video, body.group))
+                    .unwrap_or((false, false));
+                Body::Invite { video, group }
+            }
             "call.accept" => Body::Accept,
             "call.reject" => Body::Reject {
                 reason: serde_json::from_value::<ReasonBody>(env.body).ok()?.reason,
@@ -167,6 +206,7 @@ impl Signal {
             "call.offer" => {
                 let b: SdpBody = serde_json::from_value(env.body).ok()?;
                 Body::Offer {
+                    to: b.to,
                     sdp: b.sdp,
                     candidates: b.candidates,
                 }
@@ -174,15 +214,18 @@ impl Signal {
             "call.answer" => {
                 let b: SdpBody = serde_json::from_value(env.body).ok()?;
                 Body::Answer {
+                    to: b.to,
                     sdp: b.sdp,
                     candidates: b.candidates,
                 }
             }
-            "call.candidates" => Body::Candidates {
-                candidates: serde_json::from_value::<CandidatesBody>(env.body)
-                    .ok()?
-                    .candidates,
-            },
+            "call.candidates" => {
+                let b: CandidatesBody = serde_json::from_value(env.body).ok()?;
+                Body::Candidates {
+                    to: b.to,
+                    candidates: b.candidates,
+                }
+            }
             _ => return None,
         };
         Some(Signal {
@@ -228,6 +271,7 @@ mod tests {
             call_id: "c1".into(),
             ts_ms: 1_000,
             body: Body::Offer {
+                to: Some("bb".into()),
                 sdp: "v=0\r\n".into(),
                 candidates: vec![Candidate {
                     mid: "0".into(),
@@ -249,13 +293,49 @@ mod tests {
         assert!(json.get("from").is_none());
         assert_eq!(json["body"]["candidates"][0]["mid"], "0");
         assert_eq!(json["body"]["sdp"], "v=0\r\n");
+        assert_eq!(json["body"]["to"], "bb");
+    }
+
+    #[test]
+    fn a_media_signal_without_to_is_one_of_a_build_before_the_mesh() {
+        let old = r#"{"v":1,"ns":"pika.call","type":"call.answer","call_id":"c","ts_ms":1,"body":{"sdp":"v=0","candidates":[]}}"#;
+        let signal = Signal::parse(old).unwrap();
+        assert_eq!(signal.body.to(), None);
+        let json: serde_json::Value = serde_json::from_str(&signal.to_json()).unwrap();
+        assert!(json["body"].get("to").is_none(), "no `to` where none was");
+    }
+
+    #[test]
+    fn an_invite_says_group_only_for_a_group_call() {
+        let invite = |group| Signal {
+            call_id: "c".into(),
+            ts_ms: 1,
+            body: Body::Invite {
+                video: false,
+                group,
+            },
+        };
+        let two: serde_json::Value = serde_json::from_str(&invite(false).to_json()).unwrap();
+        assert_eq!(
+            two["body"],
+            serde_json::json!({ "video": false }),
+            "as before the mesh"
+        );
+        let group: serde_json::Value = serde_json::from_str(&invite(true).to_json()).unwrap();
+        assert_eq!(group["body"]["group"], true);
     }
 
     #[test]
     fn every_type_survives_a_round_trip() {
         let bodies = [
-            Body::Invite { video: true },
-            Body::Invite { video: false },
+            Body::Invite {
+                video: true,
+                group: false,
+            },
+            Body::Invite {
+                video: false,
+                group: true,
+            },
             Body::Accept,
             Body::Reject {
                 reason: "declined".into(),
@@ -265,10 +345,14 @@ mod tests {
             },
             offer().body,
             Body::Answer {
+                to: None,
                 sdp: "v=0\r\n".into(),
                 candidates: vec![],
             },
-            Body::Candidates { candidates: vec![] },
+            Body::Candidates {
+                to: Some("cc".into()),
+                candidates: vec![],
+            },
         ];
         for body in bodies {
             let signal = Signal {
@@ -295,7 +379,10 @@ mod tests {
         let invite = r#"{"v":1,"ns":"pika.call","type":"call.invite","call_id":"abc","ts_ms":42,"body":{"moq_url":"https://m","broadcast_base":"pika/calls/abc","relay_auth":"","tracks":[]}}"#;
         assert_eq!(
             Signal::parse(invite).unwrap().body,
-            Body::Invite { video: false }
+            Body::Invite {
+                video: false,
+                group: false
+            }
         );
     }
 

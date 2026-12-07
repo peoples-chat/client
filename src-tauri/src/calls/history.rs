@@ -100,7 +100,8 @@ pub struct StoredSignal {
 /// What is known of one call from its signals.
 #[derive(Default)]
 struct Gathered {
-    invite: Option<(String, i64, bool)>,
+    /// Who rang, when, voice or video, and whether it is a group call (#1013).
+    invite: Option<(String, i64, bool, bool)>,
     /// (sender, time) of every accept, reject and end.
     accepts: Vec<(String, i64)>,
     rejects: Vec<(String, i64, String)>,
@@ -132,9 +133,9 @@ pub fn entries(me: &str, signals: impl IntoIterator<Item = StoredSignal>) -> Vec
         }
         match body {
             // The first invite counts: a second one with a known id is a duplicate (docs/calls.md).
-            Body::Invite { video } => {
-                if call.invite.as_ref().is_none_or(|(_, at, _)| ts_ms < *at) {
-                    call.invite = Some((sender, ts_ms, video));
+            Body::Invite { video, group } => {
+                if call.invite.as_ref().is_none_or(|(_, at, _, _)| ts_ms < *at) {
+                    call.invite = Some((sender, ts_ms, video, group));
                 }
             }
             Body::Accept => call.accepts.push((sender, ts_ms)),
@@ -156,7 +157,7 @@ pub fn entries(me: &str, signals: impl IntoIterator<Item = StoredSignal>) -> Vec
 }
 
 fn entry(me: &str, group_id_hex: String, call_id: String, call: Gathered) -> Option<CallLogEntry> {
-    let (caller, started_at_ms, video) = call.invite?;
+    let (caller, started_at_ms, video, group) = call.invite?;
     let direction = if caller == me {
         CallDirection::Outgoing
     } else {
@@ -187,13 +188,10 @@ fn entry(me: &str, group_id_hex: String, call_id: String, call: Gathered) -> Opt
         (CallDirection::Incoming, None, _) => CallLogOutcome::Missed,
         (CallDirection::Outgoing, None, _) => CallLogOutcome::NotAnswered,
     };
+    // A call of two is over at its first end; a group call (#1013) goes on while anyone is in it, so at its last.
     let duration_secs = accepted.and_then(|from| {
-        let to = call
-            .ends
-            .iter()
-            .map(|(_, at)| *at)
-            .filter(|at| *at >= from)
-            .min()?;
+        let ends = call.ends.iter().map(|(_, at)| *at).filter(|at| *at >= from);
+        let to = if group { ends.max() } else { ends.min() }?;
         u32::try_from((to - from) / 1000).ok()
     });
     let peer_account_id_hex = match direction {

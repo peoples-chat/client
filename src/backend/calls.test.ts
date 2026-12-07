@@ -55,12 +55,44 @@ describe("calls over the fake", () => {
     expect(await commands.endCall(scopeId, call.callId)).toMatchObject({ error: { code: "Call", problem: "notFound" } });
   });
 
-  it("refuse a chat that is not between two people", async () => {
+  it("call a group too, a mesh of up to four (#1013): who rang is this account, and nobody is in it yet", async () => {
     const { commands, scopeId } = await active();
-    expect(await commands.startCall(scopeId, GROUP, false)).toEqual({
-      status: "error",
-      error: { code: "Call", problem: "notOneToOne" },
+    const call = await unwrap(commands.startCall(scopeId, GROUP, true));
+    expect(call).toMatchObject({ group: true, direction: "outgoing", participants: [], state: { type: "offering" } });
+  });
+
+  it("let a group call go on without this account once it leaves, and refuse a fifth person", async () => {
+    vi.useFakeTimers();
+    const { backend, scopeId } = await active();
+    let latest: CallList | undefined;
+    const channel = backend.channel((message: SubscriptionMessage<CallList>) => {
+      if (message.type === "update") {
+        latest = message.data;
+        void backend.commands.ackSubscription(message.subId);
+      }
     });
+    await unwrap(backend.commands.openCallChanges(scopeId, channel));
+    const callId = backend.calling.play("group") ?? "";
+    expect(callId).not.toBe("");
+    await vi.advanceTimersByTimeAsync(3_000);
+    const inCall = () => latest?.calls.find((call) => call.callId === callId);
+    expect(inCall()?.participants).toHaveLength(2);
+    expect(inCall()?.media).toBe("connected");
+    await unwrap(backend.commands.endCall(scopeId, callId));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inCall()?.state).toEqual({ type: "joinable", reason: "user_hangup" });
+    // Two more join: four are in it, and this account cannot join again.
+    const [, , , third, fourth] = fakePeople;
+    backend.calling.join(callId, third?.accountIdHex ?? "");
+    backend.calling.join(callId, fourth?.accountIdHex ?? "");
+    expect(await backend.commands.acceptCall(scopeId, callId)).toEqual({
+      status: "error",
+      error: { code: "Call", problem: "full" },
+    });
+    backend.calling.leave(callId, fourth?.accountIdHex ?? "");
+    await unwrap(backend.commands.acceptCall(scopeId, callId));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inCall()?.state).toEqual({ type: "connecting" });
   });
 
   it("ring out after 30 seconds unanswered", async () => {

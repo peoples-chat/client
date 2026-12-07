@@ -20,7 +20,7 @@ use std::time::Duration;
 use cgka_traits::GroupId;
 use peoples_chat_lib::calls::{
     Call, CallDirection, CallList, CallService, CallSignal, CallState, MediaEngine, MediaSession,
-    MediaState, RemoteMedia,
+    MediaState, Participant, RemoteMedia,
     media::connect,
     video::I420,
     webrtc::{AudioInput, Engine, Options},
@@ -40,16 +40,25 @@ fn engine() -> Arc<dyn MediaEngine> {
     }))
 }
 
+/// Who each side connects with: the other side.
+const PEER: &str = "bb";
+
 fn call(direction: CallDirection) -> Call {
     Call {
         call_id: "call-1".into(),
         group_id_hex: "aa".into(),
-        peer_account_id_hex: "bb".into(),
+        peer_account_id_hex: PEER.into(),
         direction,
         video: false,
         state: CallState::Connecting,
         invited_at_ms: 0,
-        remote: RemoteMedia::default(),
+        group: false,
+        participants: vec![Participant {
+            account_id_hex: PEER.into(),
+            joined_at_ms: 0,
+            remote: RemoteMedia::default(),
+            media: MediaState::Waiting,
+        }],
         media: MediaState::Waiting,
     }
 }
@@ -57,9 +66,14 @@ fn call(direction: CallDirection) -> Call {
 /// What a signal one side sends does to the other side's list, as the signalling would.
 fn deliver(to: &watch::Sender<CallList>, signal: CallSignal, forge: bool) {
     to.send_modify(|list| {
-        let remote = &mut list.calls[0].remote;
+        let remote = &mut list.calls[0].participants[0].remote;
         match signal {
-            CallSignal::Offer { sdp, candidates } | CallSignal::Answer { sdp, candidates } => {
+            CallSignal::Offer {
+                sdp, candidates, ..
+            }
+            | CallSignal::Answer {
+                sdp, candidates, ..
+            } => {
                 // A forged signal names another certificate than the one the connection will show.
                 let sdp = if forge {
                     sdp.lines()
@@ -79,7 +93,7 @@ fn deliver(to: &watch::Sender<CallList>, signal: CallSignal, forge: bool) {
                 remote.sdp = Some(sdp);
                 remote.candidates.extend(candidates);
             }
-            CallSignal::Candidates { candidates } => remote.candidates.extend(candidates),
+            CallSignal::Candidates { candidates, .. } => remote.candidates.extend(candidates),
         }
     });
 }
@@ -106,13 +120,19 @@ async fn call_between(
         .0,
     );
     let (outgoing, incoming) = (call(CallDirection::Outgoing), call(CallDirection::Incoming));
-    let caller = engine().session(&outgoing).expect("the caller's session");
-    let callee = engine().session(&incoming).expect("the callee's session");
+    let caller = engine()
+        .session(&outgoing, PEER)
+        .expect("the caller's session");
+    let callee = engine()
+        .session(&incoming, PEER)
+        .expect("the callee's session");
     let (a, b) = tokio::time::timeout(Duration::from_secs(30), async {
         tokio::join!(
             connect(
                 caller.as_ref(),
                 &outgoing,
+                PEER,
+                true,
                 caller_list.subscribe(),
                 |signal| {
                     deliver(&callee_list, signal, forge_offer);
@@ -122,6 +142,8 @@ async fn call_between(
             connect(
                 callee.as_ref(),
                 &incoming,
+                PEER,
+                false,
                 callee_list.subscribe(),
                 |signal| {
                     deliver(&caller_list, signal, false);
@@ -282,6 +304,101 @@ async fn an_offer_that_names_another_certificate_does_not_connect() {
     assert!(b.is_err(), "the callee refuses: {b:?}");
     caller.close();
     callee.close();
+}
+
+/// A group call of three installations (#1013): each connects with the other two on the engine, and hears both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_call_of_three_installations_carries_audio_each_to_each() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let carol = Client::with_account(&relay).await;
+        let group: GroupId = alice.create_group("Three", &[&bob, &carol]).await;
+        bob.accept_invite(&group).await;
+        carol.accept_invite(&group).await;
+        let calls_on = |client: &Client| {
+            CallService::start_with_media(
+                client.owner().clone(),
+                client.account(),
+                client.account(),
+                engine(),
+            )
+        };
+        let people = [
+            (&alice, calls_on(&alice)),
+            (&bob, calls_on(&bob)),
+            (&carol, calls_on(&carol)),
+        ];
+        let started = people[0]
+            .1
+            .start_call(&hex::encode(group.as_slice()), false)
+            .await
+            .expect("start the group call");
+        for (_, service) in &people[1..] {
+            wait_until("the call rings", || {
+                service
+                    .calls()
+                    .calls
+                    .iter()
+                    .any(|c| c.state == CallState::Ringing)
+            })
+            .await;
+            service
+                .accept_call(&started.call_id)
+                .await
+                .expect("take the call");
+        }
+        let all_up = |service: &CallService| {
+            service.calls().calls.iter().any(|c| {
+                c.call_id == started.call_id
+                    && c.participants.len() == 2
+                    && c.participants
+                        .iter()
+                        .all(|p| p.media != MediaState::Waiting)
+            })
+        };
+        for (_, service) in &people {
+            wait_until("both connections are up and checked", || all_up(service)).await;
+            let call = service
+                .calls()
+                .calls
+                .into_iter()
+                .find(|c| c.call_id == started.call_id)
+                .expect("the call");
+            assert!(
+                call.participants
+                    .iter()
+                    .all(|p| p.media == MediaState::Connected),
+                "every connection connected"
+            );
+        }
+        // Each hears each of the others' tone (-10 dBFS) over a second.
+        for (me, service) in &people {
+            for (other, _) in people
+                .iter()
+                .filter(|(other, _)| other.account() != me.account())
+            {
+                service
+                    .media_stats_from(&started.call_id, other.account())
+                    .await
+                    .expect("a connection");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let heard = service
+                    .media_stats_from(&started.call_id, other.account())
+                    .await
+                    .expect("a connection");
+                assert!(
+                    heard.audio_frames_received > 50 && heard.audio_level_dbfs > -30.0,
+                    "{} hears {} at {} dBFS",
+                    me.account(),
+                    other.account(),
+                    heard.audio_level_dbfs
+                );
+            }
+        }
+    })
+    .await;
 }
 
 /// Two installations, each with its own database (SQLCipher on OpenSSL) and the engine (BoringSSL, renamed) in one process:

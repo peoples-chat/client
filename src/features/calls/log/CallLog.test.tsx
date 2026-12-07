@@ -77,10 +77,10 @@ describe("the call log (1.7.1)", () => {
     expect(row("video-in").getByTestId("call-log-kind").textContent).toBe("Incoming");
     expect(row("group").getByTestId("call-log-name").textContent).toBe("Weekend trip");
     expect(row("group").getByTestId("call-log-kind").textContent).toBe("Incoming group call");
-    // Calls back in kind: a voice call with the handset, a video call with the camera; none in a group yet (#1013).
+    // Calls back in kind: a voice call with the handset, a video call with the camera; a group too, since the mesh (#1013).
     expect(screen.getByTestId("call-back-out").getAttribute("aria-label")).toBe("Call Ana");
     expect(screen.getByTestId("call-back-video-in").getAttribute("aria-label")).toBe("Call Ana");
-    expect(screen.queryByTestId("call-back-group")).toBeNull();
+    expect(screen.getByTestId("call-back-group").getAttribute("aria-label")).toBe("Call Weekend trip");
     expect(screen.getByRole("button", { name: "New call" })).toBeTruthy();
   });
 
@@ -144,7 +144,12 @@ describe("the call log (1.7.1)", () => {
     expect(await screen.findByTestId("call-back-out")).toBeTruthy();
     expect(await screen.findByTestId("call-details-voice")).toBeTruthy();
     act(() => backend.setBlockedUsers([ana.accountIdHex]));
-    await waitFor(() => expect(screen.queryAllByTestId(/^call-back-/)).toEqual([]));
+    // Ana's calls offer none; the group's still does (#1013), as its chat would.
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^call-back-/).map((button) => button.getAttribute("data-testid"))).toEqual([
+        "call-back-group",
+      ]),
+    );
     expect(screen.queryByTestId("call-details-voice")).toBeNull();
     expect(screen.queryByTestId("call-details-video")).toBeNull();
     // New call stays: it picks someone else.
@@ -181,14 +186,14 @@ describe("a call's page and the pane (2.1.6)", () => {
     expect(within(recent).queryByTestId("call-recent-group")).toBeNull();
   });
 
-  it("opens a row's chat in the pane; a group's has Message only", async () => {
-    await show(1280);
+  it("opens a row's chat in the pane; a group's has Voice, Video and Message, a group call since the mesh (#1013)", async () => {
+    const backend = await show(1280);
     fireEvent.click(await screen.findByTestId("call-log-open-group"));
     await waitFor(() => expect(screen.getByTestId("call-details").getAttribute("data-group")).toBe(GROUP));
     expect(screen.getByTestId("call-log-row-group").getAttribute("data-selected")).toBe("true");
-    expect(screen.queryByTestId("call-details-voice")).toBeNull();
-    expect(screen.queryByTestId("call-details-video")).toBeNull();
     expect(screen.getByTestId("call-details-message")).toBeTruthy();
+    fireEvent.click(await screen.findByTestId("call-details-video"));
+    await waitFor(() => expect(backend.calls("startCall")[0]?.slice(1)).toEqual([GROUP, true]));
   });
 
   it("places a voice or a video call, and Message opens the chat", async () => {

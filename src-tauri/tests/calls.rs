@@ -178,6 +178,7 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
         bob_calls.accept_call(&call.call_id).await.expect("accept");
         wait_for(&alice_calls, &call.call_id, CallState::Connecting).await;
         let offer = CallSignal::Offer {
+            to: None,
             sdp: "v=0 offer".into(),
             candidates: vec![candidate("candidate:1")],
         };
@@ -185,15 +186,14 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
             .send_call_signal(&call.call_id, offer)
             .await
             .expect("offer");
+        let remote = |calls: &CallService| calls.calls().calls[0].participants[0].remote.clone();
         wait_until("the offer arrives", || {
-            bob_calls.calls().calls[0].remote.sdp.as_deref() == Some("v=0 offer")
+            remote(&bob_calls).sdp.as_deref() == Some("v=0 offer")
         })
         .await;
-        assert_eq!(
-            bob_calls.calls().calls[0].remote.candidates,
-            [candidate("candidate:1")]
-        );
+        assert_eq!(remote(&bob_calls).candidates, [candidate("candidate:1")]);
         let answer = CallSignal::Answer {
+            to: None,
             sdp: "v=0 answer".into(),
             candidates: vec![candidate("candidate:2")],
         };
@@ -202,6 +202,7 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
             .await
             .expect("answer");
         let late = CallSignal::Candidates {
+            to: None,
             candidates: vec![candidate("candidate:3")],
         };
         bob_calls
@@ -213,13 +214,10 @@ async fn a_call_is_invited_accepted_negotiated_and_hung_up_and_never_shows_in_th
             CallProblem::WrongState
         );
         wait_until("the answer and the late candidates arrive", || {
-            alice_calls.calls().calls[0].remote.candidates.len() == 2
+            remote(&alice_calls).candidates.len() == 2
         })
         .await;
-        assert_eq!(
-            alice_calls.calls().calls[0].remote.sdp.as_deref(),
-            Some("v=0 answer")
-        );
+        assert_eq!(remote(&alice_calls).sdp.as_deref(), Some("v=0 answer"));
 
         alice_calls.end_call(&call.call_id).await.expect("hang up");
         assert_eq!(alice_calls.calls().calls[0].state, ended("user_hangup"));
@@ -445,7 +443,8 @@ async fn when_both_call_each_other_at_once_one_call_connects() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_group_of_three_has_no_calls_yet() {
+async fn a_call_in_a_group_of_three_rings_both_others() {
+    // Since the mesh (#1013) a group calls too; tests/call_mesh.rs connects such calls.
     scenario(async {
         let relay = TestRelay::start().await;
         let alice = Client::with_account(&relay).await;
@@ -454,29 +453,25 @@ async fn a_group_of_three_has_no_calls_yet() {
         let group = alice.create_group("Three", &[&bob, &carol]).await;
         bob.accept_invite(&group).await;
         carol.accept_invite(&group).await;
-        let bob_calls = calls_of(&bob);
-        assert_eq!(
-            refusal(bob_calls.start_call(&hex(&group), false).await),
-            CallProblem::NotOneToOne
+        let (alice_calls, carol_calls, bob_calls) =
+            (calls_of(&alice), calls_of(&carol), calls_of(&bob));
+        let call = bob_calls
+            .start_call(&hex(&group), false)
+            .await
+            .expect("a group call");
+        assert!(call.group);
+        for service in [&alice_calls, &carol_calls] {
+            let rings = ringing(service).await;
+            assert_eq!(rings.call_id, call.call_id);
+            assert!(rings.group);
+            assert_eq!(rings.peer_account_id_hex, bob.account(), "who rang");
+        }
+        // Nobody is refused: no `unsupported_group` goes out any more.
+        assert!(
+            signals(&bob, &group)
+                .iter()
+                .all(|signal| !matches!(signal.body, Body::Reject { .. }))
         );
-        // An invite from another app in the group is refused as Pika refuses it, and rings nowhere.
-        let invite = Signal {
-            call_id: "group-call".into(),
-            ts_ms: now_ms(),
-            body: Body::Invite { video: false },
-        };
-        send_raw(&alice, &group, &invite).await;
-        wait_until("Bob refuses the invite", || {
-            signals(&alice, &group).iter().any(|signal| {
-                signal.call_id == "group-call"
-                    && signal.body
-                        == Body::Reject {
-                            reason: "unsupported_group".into(),
-                        }
-            })
-        })
-        .await;
-        assert!(bob_calls.calls().calls.is_empty());
     })
     .await;
 }
@@ -492,13 +487,19 @@ async fn an_expired_invite_never_rings_and_a_fresh_one_does() {
         let old = Signal {
             call_id: "old".into(),
             ts_ms: now_ms() - 120_000,
-            body: Body::Invite { video: false },
+            body: Body::Invite {
+                video: false,
+                group: false,
+            },
         };
         send_raw(&alice, &group, &old).await;
         let fresh = Signal {
             call_id: "fresh".into(),
             ts_ms: now_ms(),
-            body: Body::Invite { video: false },
+            body: Body::Invite {
+                video: false,
+                group: false,
+            },
         };
         send_raw(&alice, &group, &fresh).await;
         let rings = ringing(&bob_calls).await;
@@ -632,7 +633,10 @@ async fn the_call_log_reads_every_chats_calls_from_the_stored_signals() {
         let old = Signal {
             call_id: "old".into(),
             ts_ms: now_ms() - 120_000,
-            body: Body::Invite { video: false },
+            body: Body::Invite {
+                video: false,
+                group: false,
+            },
         };
         send_raw(&alice, &with_bob, &old).await;
         wait_until("Bob's log changes", || *bob_log.borrow() > before).await;

@@ -27,6 +27,7 @@ import {
   SearchField,
   SectionHeading,
 } from "../../../ui";
+import { offersCalls, RoundCallButtons, useCallsAvailable, writableRow } from "../../calls/entry";
 import { MutePicker } from "../../chats/ChatMenu";
 import { RoundButton } from "../../chats/details/RoundButton";
 import { titleOf } from "../../chats/preview";
@@ -186,6 +187,7 @@ function Loaded({
   const { groupIdHex } = group;
   const management = snapshot.managementState;
   const chat = useChatRow(scope.scopeId, groupIdHex);
+  const callsAvailable = useCallsAvailable();
   const actions = useChatActions(scope.scopeId);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [advanced, setAdvanced] = useState(false);
@@ -251,6 +253,14 @@ function Loaded({
         </section>
 
         <div className="profile-buttons">
+          {/* m-group-details: Voice and Video before Mute and Search (#1013). */}
+          {offersCalls({
+            chat,
+            ownAccountIdHex: scope.accountIdHex,
+            available: callsAvailable,
+            blocked: false,
+            canWrite: chat !== undefined && writableRow(chat),
+          }) && <RoundCallButtons groupIdHex={groupIdHex} />}
           <RoundButton
             icon={muted ? "bell-off" : "bell"}
             label={t(muted ? "chatDetails.unmute" : "chatDetails.mute")}

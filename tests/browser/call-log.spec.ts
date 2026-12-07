@@ -49,7 +49,8 @@ test("the log as the board: rows, All and Missed, call-back buttons and New call
   const color = (id: string) => row(id).getByTestId("call-log-name").evaluate((element) => getComputedStyle(element).color);
   expect(await color("jonas-monday")).not.toBe(await color("sofie-monday"));
   await expect(page.getByTestId("call-back-astrid-today")).toHaveAccessibleName("Call Astrid Holm");
-  await expect(page.getByTestId("call-back-familien-yesterday")).toHaveCount(0);
+  // A group calls back too, since the mesh (#1013).
+  await expect(page.getByTestId("call-back-familien-yesterday")).toHaveAccessibleName("Call Familien");
   // The buttons are big enough to touch.
   const box = await page.getByTestId("call-back-astrid-today").boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -96,13 +97,15 @@ test("a call's page: Voice call, Video call, Message and the Recent calls (2.1.6
   await expect(page.getByTestId("shell")).toHaveAttribute("data-section", "chats");
 });
 
-test("a group's page has Message only", async ({ page }, testInfo) => {
+test("a group's page has Voice call, Video call and Message: a group call since the mesh (#1013)", async ({ page }, testInfo) => {
   await open(page, testInfo);
   await page.getByTestId("call-log-open-familien-yesterday").click();
   await expect(page.getByTestId("call-details-name")).toHaveText("Familien");
   await expect(page.getByTestId("call-details-message")).toBeVisible();
-  await expect(page.getByTestId("call-details-voice")).toHaveCount(0);
   await expect(page.getByTestId("call-recent-familien-yesterday")).toContainText("Incoming video call");
+  await page.getByTestId("call-details-video").click();
+  await expect(page.getByTestId("call-group")).toHaveAttribute("data-phase", "ringingOut");
+  await expect(page.getByTestId("call-name")).toHaveText("Familien");
 });
 
 test("calling back rings the person, and the call joins the log when it ends", async ({ page }, testInfo) => {
@@ -138,11 +141,14 @@ test("New call: the people picker, and a voice call to whoever is picked", async
   await expect(sheet.getByRole("heading", { name: "New call" })).toBeVisible();
   await fits(page);
   await shot(page, "new-call", testInfo);
-  // In the design's fake the first contact's chat is the group Familien: refused, and the picker stays.
+  // In the design's fake the first contact's chat is the group Familien: since the mesh (#1013) a group call starts there.
   await sheet.getByTestId(/^person-/).first().click();
-  await expect(page.getByText("Calls are between two people for now.")).toBeVisible();
-  await expect(sheet).toBeVisible();
+  await expect(page.getByTestId("call-group")).toHaveAttribute("data-phase", "ringingOut");
+  await expect(sheet).toHaveCount(0);
+  await page.getByTestId("call-end").click();
+  await expect(page.getByTestId("call-group")).toHaveCount(0);
   // The last one has no chat yet: it is started, and rung.
+  await page.getByTestId("new-call").click();
   await sheet.getByTestId(/^person-/).last().click();
   await expect(page.getByTestId("call-voice")).toHaveAttribute("data-phase", "ringingOut");
   await expect(sheet).toHaveCount(0);

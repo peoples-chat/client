@@ -2,7 +2,8 @@
 // Where a call starts (#997, design audit P6): the voice and video buttons of a chat of two's header (m-chat 1.5.1,
 // d-chats 2.1.1) and the Voice and Video round buttons of its details (m-contact 1.6.1, d-details 2.1.2). White Noise has
 // no calls; the rules are those of the back end's `startCall` (src-tauri/src/calls/machine.rs, Pika's call_control.rs at
-// dd226e2): two people only, one live call at a time. The call itself is the overlay's (CallScreen.tsx).
+// dd226e2): one live call at a time; a group's call is a mesh of up to four (#1013), started from its header (m-group-chat
+// 1.5.7) and details (m-group-details). The call itself is the overlay's (CallScreen.tsx).
 import { useEffect, useState } from "react";
 import type { PresentedChatRow } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
@@ -67,8 +68,9 @@ export function useCallsAvailable(): boolean {
 }
 
 /**
- * Whether the chat offers calls: a chat of two with someone else, that the user can write in, in a build that can make
- * calls. Not in a note to self, an invitation not yet accepted, a chat with someone blocked, or one the user left.
+ * Whether the chat offers calls: a chat of two with someone else, or a group (up to four in the call, a mesh: #1013),
+ * that the user can write in, in a build that can make calls. Not in a note to self, an invitation not yet accepted, a
+ * chat with someone blocked, or one the user left.
  */
 export function offersCalls({
   chat,
@@ -83,7 +85,8 @@ export function offersCalls({
   blocked: boolean;
   canWrite: boolean;
 }): boolean {
-  if (!available || !chat || !isDirect(chat) || blocked || !canWrite) return false;
+  if (!available || !chat || blocked || !canWrite) return false;
+  if (!isDirect(chat)) return true;
   const peer = chat.presentation.peerId;
   return peer !== null && peer !== undefined && peer.toLowerCase() !== ownAccountIdHex.toLowerCase();
 }
@@ -93,9 +96,19 @@ export function writableRow({ row }: PresentedChatRow): boolean {
   return row.selfMembership === "member" && !row.pendingConfirmation && !row.disbanding && !row.leaveRequestPending;
 }
 
-/** The header's buttons, video before voice (m-chat, d-chats). */
-export function HeaderCallButtons({ groupIdHex }: { groupIdHex: string }) {
+/** The header's buttons, video before voice (m-chat, d-chats); a group's one, "Start a group call" with video (m-group-chat). */
+export function HeaderCallButtons({ groupIdHex, group = false }: { groupIdHex: string; group?: boolean }) {
   const t = useT();
+  if (group) {
+    return (
+      <IconButton
+        icon="video"
+        label={t("calls.start-group")}
+        data-testid="chat-call-group"
+        onClick={() => requestCall({ groupIdHex, video: true })}
+      />
+    );
+  }
   return (
     <>
       <IconButton

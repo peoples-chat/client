@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::*;
 use crate::calls::fake_media::FakeMedia;
-use crate::calls::{CallDirection, CallState, MediaState, RemoteMedia};
+use crate::calls::{CallDirection, CallState, MediaState};
 
 /// What happened, in order: the engine's start, the system's audio, and factories.
 #[derive(Default)]
@@ -30,9 +30,9 @@ struct Factories {
 }
 
 impl MediaEngine for Factories {
-    fn session(&self, call: &Call) -> Result<Arc<dyn MediaSession>, String> {
+    fn session(&self, call: &Call, peer: &str) -> Result<Arc<dyn MediaSession>, String> {
         self.log.push("factory");
-        self.inner.session(call)
+        self.inner.session(call, peer)
     }
 }
 
@@ -64,9 +64,15 @@ fn call() -> Call {
         video: false,
         state: CallState::Connecting,
         invited_at_ms: 0,
-        remote: RemoteMedia::default(),
+        group: false,
+        participants: Vec::new(),
         media: MediaState::Waiting,
     }
+}
+
+/// The session with `bb`, the other one in a call of two.
+fn session(setup: &Setup) -> Result<Arc<dyn MediaSession>, String> {
+    setup.engine.session(&call(), "bb")
 }
 
 struct Setup {
@@ -115,17 +121,14 @@ fn started(setup: &Setup) -> bool {
 #[test]
 fn no_factory_is_made_before_the_engine_was_started() {
     let setup = setup(true, false);
-    assert_eq!(
-        setup.engine.session(&call()).err().as_deref(),
-        Some(NOT_STARTED)
-    );
+    assert_eq!(session(&setup).err().as_deref(), Some(NOT_STARTED));
     assert!(
         setup.log.take().is_empty(),
         "neither a factory nor the audio"
     );
 
     assert!(started(&setup));
-    let session = setup.engine.session(&call()).unwrap();
+    let session = session(&setup).unwrap();
     assert_eq!(setup.log.take(), ["start", "begin", "factory"]);
     drop(session);
 }
@@ -158,10 +161,7 @@ fn a_start_that_failed_is_not_tried_again_and_makes_no_factory() {
     assert!(!setup.start.start(|| false));
     assert!(!started(&setup), "not run again");
     assert!(!setup.start.started());
-    assert_eq!(
-        setup.engine.session(&call()).err().as_deref(),
-        Some(NOT_STARTED)
-    );
+    assert_eq!(session(&setup).err().as_deref(), Some(NOT_STARTED));
     assert!(setup.log.take().is_empty());
 }
 
@@ -170,7 +170,7 @@ fn a_call_holds_the_system_audio_until_it_closes_and_gives_it_back_once() {
     let setup = setup(true, false);
     started(&setup);
     setup.log.take();
-    let session = setup.engine.session(&call()).unwrap();
+    let session = session(&setup).unwrap();
     assert_eq!(setup.log.take(), ["begin", "factory"]);
     session.set_muted(true);
     let fake = &setup.network.sessions_of("call-1")[0];
@@ -188,7 +188,30 @@ fn a_call_that_is_dropped_without_closing_gives_the_audio_back() {
     let setup = setup(true, false);
     started(&setup);
     setup.log.take();
-    drop(setup.engine.session(&call()).unwrap());
+    drop(session(&setup).unwrap());
+    assert_eq!(setup.log.take(), ["begin", "factory", "end"]);
+}
+
+/// A group call (#1013) has a session for each other member: the audio is set up with the first and given back with
+/// the last, so one member leaving does not take the others' audio mode away.
+#[test]
+fn a_group_call_holds_the_system_audio_until_its_last_session_closes() {
+    let setup = setup(true, false);
+    started(&setup);
+    setup.log.take();
+    let mut group = call();
+    group.group = true;
+    let with_b = setup.engine.session(&group, "bb").unwrap();
+    let with_c = setup.engine.session(&group, "cc").unwrap();
+    let with_d = setup.engine.session(&group, "dd").unwrap();
+    assert_eq!(setup.log.take(), ["begin", "factory", "factory", "factory"]);
+    with_c.close();
+    drop(with_b);
+    assert!(setup.log.take().is_empty(), "D is still in the call");
+    with_d.close();
+    assert_eq!(setup.log.take(), ["end"]);
+    // The next call sets the audio up again.
+    drop(setup.engine.session(&group, "bb").unwrap());
     assert_eq!(setup.log.take(), ["begin", "factory", "end"]);
 }
 
@@ -197,7 +220,7 @@ fn a_refused_microphone_fails_the_call_before_any_factory() {
     let setup = setup(false, false);
     started(&setup);
     setup.log.take();
-    assert!(setup.engine.session(&call()).is_err());
+    assert!(session(&setup).is_err());
     assert_eq!(setup.log.take(), ["refused"]);
 }
 
@@ -206,6 +229,6 @@ fn a_factory_that_fails_gives_the_audio_back() {
     let setup = setup(true, true);
     started(&setup);
     setup.log.take();
-    assert!(setup.engine.session(&call()).is_err());
+    assert!(session(&setup).is_err());
     assert_eq!(setup.log.take(), ["begin", "factory", "end"]);
 }

@@ -514,3 +514,108 @@ body:has(.call-bar) .app {
     margin: 0 24px 12px;
   }
 }
+
+/*
+ * A group call (#1013): a tile for each of the others and one for You, as m-call-group and d-call. On a phone two
+ * columns, the last tile across both when the count is odd; on a computer side by side, as many as fit.
+ */
+.call-group-tiles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 250px);
+  align-content: start;
+  gap: 8px;
+  padding: 8px 10px 0;
+}
+
+.call-group-tiles[data-count="1"],
+.call-group-tiles[data-count="2"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.call-group-tiles .call-tile-group {
+  position: relative;
+  inset: auto;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+.call-group-tiles[data-count="3"] .call-tile-group:last-child {
+  grid-column: 1 / -1;
+}
+
+.call-group-tiles .call-tile-name {
+  left: 12px;
+  bottom: 10px;
+}
+
+.call-group-tiles .call-tile-avatar .ui-avatar {
+  transform: none;
+}
+
+/* The encryption note is in the header on a computer only (d-call); m-call-group has none. */
+.call-header-group .call-encrypted {
+  display: none;
+}
+
+@media (min-width: 700px) {
+  .call-group-tiles,
+  .call-group-tiles[data-count="1"],
+  .call-group-tiles[data-count="2"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    grid-auto-rows: minmax(0, 540px);
+    gap: 12px;
+    padding: 0 24px;
+  }
+
+  .call-group-tiles[data-count="3"] .call-tile-group:last-child {
+    grid-column: auto;
+  }
+
+  .call-header-group .call-encrypted {
+    display: flex;
+  }
+}
+
+/* "Call in progress … Join" over a group chat (boards 1.5.7 and 2.1.3, m-group-chat and d-group). */
+.call-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 16px;
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+  font-size: calc(0.9375 * var(--rem));
+}
+
+.call-banner-icon {
+  flex-shrink: 0;
+  color: var(--color-on-primary-soft);
+}
+
+.call-banner-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.call-banner-title {
+  font-weight: 700;
+}
+
+.call-banner-who {
+  font-size: calc(0.84375 * var(--rem));
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 700px) {
+  .call-banner {
+    padding: 8px 16px 8px 24px;
+  }
+}
