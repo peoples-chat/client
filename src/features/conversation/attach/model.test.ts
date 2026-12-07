@@ -124,6 +124,22 @@ describe("adding", () => {
     ]);
   });
 
+  test("a dropped video too large to send is refused at once, as a video, and nothing is staged (#1083)", async () => {
+    const { attach, composer, backend } = await open();
+    const film = new File(["moov"], "Long.mov", { type: "video/quicktime" });
+    Object.defineProperty(film, "size", { value: 120 * 1024 * 1024 });
+    const adding = attach.add([film], "dropped");
+    expect(attach.state().staging).toEqual([]);
+    await settle();
+    await adding;
+    expect(backend.calls("stageDraftAttachment")).toEqual([]);
+    expect(composer.state().attachments).toEqual([]);
+    // What a web view carries is less than what a video may be: that is the limit it is told.
+    expect(attach.state().rejections.map((item) => rejectionText(item))).toEqual([
+      "This video is too large to send. A video can be up to 50 MB.",
+    ]);
+  });
+
   // whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift (appendMediaDraft, addFileAttachments): one path for every
   // source. New sound takes the place of the earlier sound and of the text.
   test("a sound file takes the place of earlier sound and of the text, and keeps the rest", async () => {

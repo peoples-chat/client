@@ -51,6 +51,8 @@ export const attach = {
   /** The composer's camera button (m-chat). */
   "take-photo": "Take a photo",
   "too-large-limit": "That attachment is too large to send. The limit is {limit}.",
+  /** A video over the sending limit, refused as it is picked (#1083). */
+  "video-too-large": "This video is too large to send. A video can be up to {limit}.",
   unavailable: "Media is not available in this group",
   unreadable: "That attachment could not be opened.",
   "refused-attachment-too-large": "That attachment is too large to send.",

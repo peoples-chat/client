@@ -184,6 +184,28 @@ test("a refused file says why until it is dismissed, and the eleventh is refused
   await expect(refused).toContainText("You can send up to 10 attachments at once");
 });
 
+// On a Mac Photos and videos opens the Photos picker (#1078); on Windows and Linux the open panel.
+for (const computer of ["macos", "linux"]) {
+  test(`a video too large to send is refused when it is picked on ${computer}, said so, and nothing is staged (#1083)`, async ({
+    page,
+  }, testInfo) => {
+    await open(page, `&dialog=long-video&computer=${computer}`);
+    await plus(page).click();
+    if (isDesktop(testInfo)) await page.getByRole("menuitem", { name: "Photos and videos" }).click();
+    else await page.getByTestId("attach-option-photosAndVideos").click();
+    const refused = page.getByTestId("attach-rejected");
+    await expect(refused).toContainText("Long video.mov");
+    await expect(refused.getByRole("alert")).toHaveText("This video is too large to send. A video can be up to 100 MB.");
+    await expect(tiles(page)).toHaveCount(0);
+    await expect(page.getByTestId("attach-staging")).toHaveCount(0);
+    const staged = await page.evaluate(() =>
+      (window as unknown as { fake: { calls: (name: string) => unknown[] } }).fake.calls("stageDraftAttachment"),
+    );
+    expect(staged).toEqual([]);
+    if (computer === "macos") await page.screenshot({ path: `evidence/1083/video-too-large-${testInfo.project.name}.png` });
+  });
+}
+
 test("a picture pasted into the text is attached; text is pasted as text", async ({ page }, testInfo) => {
   await open(page);
   await text(page).fill("Look:");

@@ -13,6 +13,8 @@
 //                                          sheet (or `failed`: the library does not take it; at first it saves, #1063)
 //   /?dialog                               the app on a computer: + opens its open panel, not the web view's file field;
 //                                          on a Mac (the default computer) Photos and videos opens the Photos picker (#1078)
+//   /?dialog=long-video                    and Photos and videos (the Photos picker on a Mac, the open panel elsewhere)
+//                                          gives a 120 MB video, too large to send (#1083)
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
@@ -56,13 +58,19 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
         }),
       })
     : null;
-  const fileDialog = params.has("dialog") ? fakeFileDialog() : null;
+  const dialog = params.get("dialog");
+  if (dialog !== null && dialog !== "" && dialog !== "long-video") throw new Error(`There is no dialog=${dialog}`);
+  const longVideo = { fileName: "Long video.mov", mediaType: "video/quicktime", byteCount: 120_000_000 };
+  const fileDialog =
+    dialog === null ? null : dialog === "long-video" ? fakeFileDialog({ gives: { photosAndVideos: [longVideo], files: [] } }) : fakeFileDialog();
+  const macPhotos =
+    dialog === "long-video" ? fakeShare({ copyMs: 800, picks: [{ handle: "picked-long", ...longVideo }] }) : undefined;
   // A bare `?computer` (the browser tests' "a computer, not a phone") is the default Mac.
   const computer = params.get("computer") || "macos";
   if (!computers.includes(computer)) throw new Error(`There is no computer ${computer}`);
   const backend =
     given ??
-    createFakeBackend({}, { phone, fileDialog, computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
+    createFakeBackend({}, { phone, fileDialog, ...(macPhotos && { macPhotos }), computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");

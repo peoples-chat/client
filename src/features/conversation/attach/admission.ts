@@ -4,7 +4,17 @@
 // whitenoise-mac/whitenoise-mac/Core/AttachmentRejection.swift (the reasons and their sentences)
 // What is refused before a file is read: too many, too large, nothing in it, too much together.
 import type { MediaUploadLimits } from "../../../backend/backend";
-import { kindOf } from "../../media/rules";
+import { kindOf, safeExtension } from "../../media/rules";
+
+/** A film's names, for a file without a type: what the back end takes as one (`MOVIE_EXTENSIONS`). */
+const videoExtensions = new Set(["mov", "mp4", "m4v"]);
+
+/** Whether the back end will take this as a video: by its type, or by its name when it has none. */
+export function isVideo({ name, type }: Candidate): boolean {
+  if (kindOf(type, name ?? "") === "video") return true;
+  const extension = type.trim() === "" && name !== null ? safeExtension(name) : null;
+  return extension !== null && videoExtensions.has(extension.toLowerCase());
+}
 
 /** A file the user picked, pasted or dropped, before it is read. */
 export interface Candidate {
@@ -16,6 +26,8 @@ export interface Candidate {
 
 export type RejectionReason =
   | { type: "tooLarge"; limitBytes: number }
+  /** A video over `maxVideoSendBytes` (#1083): the media servers would not take it. */
+  | { type: "videoTooLarge"; limitBytes: number }
   | { type: "unreadable" }
   | { type: "limitReached"; maxCount: number }
   | { type: "exceedsBatchLimit" }
@@ -53,7 +65,10 @@ export function admit(
     if (remainingCount <= 0) return reject({ type: "limitReached", maxCount: limits.maxAttachmentCount });
     if (candidate.size <= 0) return reject({ type: "unreadable" });
     const cap = sourceCap(candidate, limits, inlineOnly);
-    if (candidate.size > cap) return reject({ type: "tooLarge", limitBytes: cap });
+    if (candidate.size > cap) {
+      // A video is said to be one, with the most it can be from where it came (#1083).
+      return reject({ type: isVideo(candidate) ? "videoTooLarge" : "tooLarge", limitBytes: cap });
+    }
     const cost = budgetCost(candidate, limits) + limits.aeadTagBytes;
     if (cost > remainingBudget) return reject({ type: "exceedsBatchLimit" });
     remainingCount -= 1;
@@ -63,9 +78,17 @@ export function admit(
   return admission;
 }
 
-/** The most a file of this kind may be (`MediaDraftProcessor.maxSourceBytes`). */
+/**
+ * The most a file of this kind may be (`MediaDraftProcessor.maxSourceBytes`). A video may be what can be sent (#1083): nothing
+ * shrinks video yet, so the limit is on the file as picked.
+ */
 export function sourceCap(candidate: Candidate, limits: MediaUploadLimits, inlineOnly: boolean): number {
-  const cap = kindOf(candidate.type, candidate.name ?? "") === "image" ? limits.maxImageSourceBytes : limits.maxAttachmentBytes;
+  const cap =
+    kindOf(candidate.type, candidate.name ?? "") === "image"
+      ? limits.maxImageSourceBytes
+      : isVideo(candidate)
+        ? Math.min(limits.maxAttachmentBytes, limits.maxVideoSendBytes)
+        : limits.maxAttachmentBytes;
   return inlineOnly ? Math.min(cap, limits.maxInlineBytes) : cap;
 }
 

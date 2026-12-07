@@ -93,6 +93,8 @@ describe("files from the computer's open panel", () => {
     await adding;
     expect(composer.state().attachments).toEqual([]);
     expect(attach.state().rejections.map(({ name }) => name)).toEqual(["Huge.mov"]);
+    expect(attach.state().rejections.map(({ reason }) => reason)).toEqual([{ type: "videoTooLarge", limitBytes: 100 * 1024 * 1024 }]);
+    expect(backend.calls("stageDraftAttachment")).toEqual([]);
     expect(dialog.released).toEqual(["chosen-1"]);
   });
 

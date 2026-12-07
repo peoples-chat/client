@@ -89,6 +89,7 @@ export const untranslated: Missing = {
   "attach.outgoing-failed-body": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.take-photo": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.too-large-limit": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "attach.video-too-large": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "attach.refused-exceeds-transfer-limit": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "background.keep-connected": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "background.keep-connected-detail": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
