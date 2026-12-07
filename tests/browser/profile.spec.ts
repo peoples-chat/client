@@ -320,6 +320,40 @@ test("the own photo is changed on the unchanged form: taken on a phone, chosen o
   await evidence("removed");
 });
 
+test("on a Mac the own photo comes from Photos or from Files (#1095)", async ({ page }, testInfo) => {
+  const evidence = (name: string) =>
+    page.screenshot({ path: `evidence/1095/${name}-${testInfo.project.name}.png`, animations: "disabled" });
+  await openOwn(page, testInfo, "pictures&dialog");
+  await page.getByTestId("photo").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Choose from Photos", "Choose from Files", "Remove photo"]);
+  await fits(page);
+  await evidence("profile-menu");
+
+  // Files: the open panel, as before.
+  await page.getByRole("menuitem", { name: "Choose from Files" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("confirm").click();
+  await (await chooser).setFiles([]);
+
+  // Photos: the picker's picture goes through the same crop as a file, and is published.
+  await page.getByTestId("photo").click();
+  await page.getByRole("menuitem", { name: "Choose from Photos" }).click();
+  await expect(page.getByTestId("public-photo")).toBeVisible();
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("crop-image")).toBeVisible();
+  await fits(page);
+  await evidence("profile-crop");
+  await page.getByTestId("crop-done").click();
+  await expect(page.getByTestId("own-profile").locator(".ui-avatar img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+  await evidence("profile-changed");
+});
+
+test("elsewhere the own photo menu is as it was (#1095)", async ({ page }, testInfo) => {
+  await openOwn(page, testInfo, "pictures&dialog&computer=windows");
+  await page.getByTestId("photo").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Choose a photo", "Remove photo"]);
+});
+
 test("the own code and link", async ({ page, context }, testInfo) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openSettings(page, testInfo);

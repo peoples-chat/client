@@ -6,6 +6,7 @@
 import type {
   IncomingShare,
   PhotoAccess,
+  PhotoPick,
   PickedMediaFile,
   PickingKind,
   PickOutcome,
@@ -123,6 +124,36 @@ export interface FakeShare {
    * later, once its copies are made. Null: a phone's, which only answers.
    */
   copyMs: number | null;
+  /**
+   * What the Mac's Photos picker answers when it is opened for a profile or group photo (`pickPhoto`, #1095): null is a
+   * picture of a scene, drawn when it is picked.
+   */
+  photo: PhotoPick | null;
+  /** How often it was opened for one. */
+  photoPicks: number;
+}
+
+/** The newest picture of the library, a PNG of 512 × 512 pixels; a 1 × 1 one where nothing can draw (jsdom). */
+async function scenePicture(): Promise<string> {
+  const tiny = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNo6OgCAAOKAcVa8E1sAAAAAElFTkSuQmCC";
+  try {
+    // jsdom has no drawing, and never loads an image: it is asked first.
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const context = canvas.getContext("2d");
+    if (!context) return tiny;
+    const image = new Image();
+    await new Promise((done, failed) => {
+      image.onload = done;
+      image.onerror = failed;
+      image.src = scene(0);
+    });
+    context.drawImage(image, 0, 0, 512, 512);
+    return canvas.toDataURL("image/png").split(",")[1] ?? tiny;
+  } catch {
+    return tiny;
+  }
 }
 
 export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
@@ -140,6 +171,8 @@ export const fakeShare = (changes: Partial<FakeShare> = {}): FakeShare => ({
   incoming: null,
   library: fakeLibrary(),
   copyMs: null,
+  photo: null,
+  photoPicks: 0,
   ...changes,
 });
 
@@ -186,7 +219,18 @@ export const share = (({ phone, attachments, fileDialog, photosPicker, emit }: F
       const file = { handle, fileName: item.fileName, mediaType: item.mediaType, byteCount: item.byteCount };
       return ok<PickOutcome>({ type: "picked", files: [file], failed: 0 });
     },
-    shareCapability: async () => ({ share: own !== null, pickMedia: picker !== null, chooseFiles: fileDialog !== null }),
+    shareCapability: async () => ({
+      share: own !== null,
+      pickMedia: picker !== null,
+      chooseFiles: fileDialog !== null,
+      // As the back end: only the Mac's Photos picker, not a phone's.
+      pickPhoto: own === null && picker !== null,
+    }),
+    pickPhoto: async (): Promise<PhotoPick> => {
+      if (own !== null || !picker) return { type: "unsupported" };
+      picker.photoPicks += 1;
+      return picker.photo ?? { type: "picked", fileName: "IMG_2400.png", mediaType: "image/png", data: await scenePicture() };
+    },
     shareOut: async (request: ShareRequest): Promise<ShareOutcome> => {
       const files = request.leases.map((lease) => attachments.lent.get(lease));
       if (!files.every((file) => file !== undefined)) return { type: "notLent" };

@@ -1083,6 +1083,8 @@ export const zhHant: Translation = {
   "onboarding.welcome": "歡迎使用 peoples.chat",
   "onboarding.agree-and-continue": "同意並繼續",
   "onboarding.your-profile": "你的個人資料",
+  "onboarding.choose-from-photos": "從「照片」選擇",
+  "onboarding.choose-from-files": "從「檔案」選擇",
   "onboarding.remove-photo": "移除照片",
   "onboarding.name": "名稱",
   "onboarding.about": "關於",

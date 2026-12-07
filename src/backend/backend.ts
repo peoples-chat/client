@@ -378,6 +378,7 @@ export type {
   PickingKind,
   PickOutcome,
   PhotoAccess,
+  PhotoPick,
   RecentMediaItem_Serialize as RecentMediaItem,
   RecentOutcome_Serialize as RecentOutcome,
   ChooseOutcome,

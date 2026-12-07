@@ -1077,6 +1077,8 @@ export const fi: Translation = {
   "notificationText.contact": "Yhteystieto",
   "onboarding.agree-and-continue": "Hyväksy ja jatka",
   "onboarding.your-profile": "Profiilisi",
+  "onboarding.choose-from-photos": "Valitse Kuvista",
+  "onboarding.choose-from-files": "Valitse Tiedostoista",
   "onboarding.remove-photo": "Poista kuva",
   "onboarding.name": "Nimi",
   "onboarding.about": "Tietoja",

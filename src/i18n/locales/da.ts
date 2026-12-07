@@ -1685,6 +1685,8 @@ export const da: Translation = {
   "onboarding.your-profile": "Din profil",
   "onboarding.choose-photo": "Vælg et billede",
   "onboarding.take-photo": "Tag et billede",
+  "onboarding.choose-from-photos": "Vælg fra Fotos",
+  "onboarding.choose-from-files": "Vælg fra Arkiver",
   "onboarding.change-photo": "Skift billede",
   "onboarding.remove-photo": "Fjern billede",
   "onboarding.name": "Navn",

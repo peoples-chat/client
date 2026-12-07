@@ -276,6 +276,11 @@ impl<R: Runtime> Share<R> {
         self.call("pickMedia", Args { limit }).await
     }
 
+    /// Only the Mac's (#1095): a phone's profile photo comes through the web view's file field, which offers the library.
+    pub async fn pick_photo(&self) -> Result<PickedMedia, Error> {
+        Err(Error::Unsupported)
+    }
+
     /// Adds a picture or a film to the photo library: on iOS with add-only access, which the system asks for the first time;
     /// on Android into MediaStore's Pictures or Movies, which needs no permission. `file` must stay until this answers.
     pub async fn save_to_photos(&self, file: OutboundFile) -> Result<(), Error> {
@@ -412,9 +417,18 @@ impl<R: Runtime> Share<R> {
     ) -> Result<PickedMedia, Error> {
         #[cfg(target_os = "macos")]
         if macos::can_pick_media() {
-            return macos::pick_media(limit.max(1), on_chosen).await;
+            return macos::pick_media(limit.max(1), false, on_chosen).await;
         }
         let _ = (limit, on_chosen);
+        Err(Error::Unsupported)
+    }
+
+    /// The Photos picker for one photo, without videos: a profile or group photo (#1095). macOS 13 and later only.
+    pub async fn pick_photo(&self) -> Result<PickedMedia, Error> {
+        #[cfg(target_os = "macos")]
+        if macos::can_pick_media() {
+            return macos::pick_media(1, true, |_| {}).await;
+        }
         Err(Error::Unsupported)
     }
 

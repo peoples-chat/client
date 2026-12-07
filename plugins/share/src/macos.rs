@@ -18,6 +18,7 @@ unsafe extern "C" {
     fn peoples_chat_share_can_pick_media() -> bool;
     fn peoples_chat_share_pick_media(
         limit: u32,
+        pictures_only: bool,
         chosen: Chosen,
         reply: Reply,
         context: *mut c_void,
@@ -52,17 +53,20 @@ pub(crate) fn can_pick_media() -> bool {
     unsafe { peoples_chat_share_can_pick_media() }
 }
 
-/// Opens the picker for at most `limit`, tells `on_chosen` what was chosen when it closes, and answers once what was
-/// picked is copied.
+/// Opens the picker for at most `limit`, photos only when `pictures_only` (#1095), tells `on_chosen` what was chosen when
+/// it closes, and answers once what was picked is copied.
 pub(crate) async fn pick_media(
     limit: u32,
+    pictures_only: bool,
     on_chosen: impl FnOnce(Vec<PickingKind>),
 ) -> Result<PickedMedia, Error> {
     let (sender, heard) = channel::<Heard>(2);
     let context = Box::into_raw(Box::new(sender)).cast::<c_void>();
     // SAFETY: `on_reply` takes back `context` once: Swift answers each call exactly once, also when it is let go of, and
     // calls `on_chosen` only before it answers.
-    unsafe { peoples_chat_share_pick_media(limit, on_chosen_kinds, on_reply, context) };
+    unsafe {
+        peoples_chat_share_pick_media(limit, pictures_only, on_chosen_kinds, on_reply, context)
+    };
     crate::follow_pick(heard, on_chosen).await
 }
 

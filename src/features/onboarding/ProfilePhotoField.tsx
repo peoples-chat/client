@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Components/WNPhotoMenu.swift, WNPhotoSourcePicker.swift and
 // PhotoSelectionFailureAlert.swift; Take photo after whitenoise-android/app/src/main/res/values/camera_strings.xml
+// On a Mac, Choose from Photos and Choose from Files as WNPhotoMenu.swift's chooseFromPhotos and chooseFromFiles (#1095)
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { useOptionalBackend } from "../../backend/context";
 import { type MessageKey, useT } from "../../i18n";
-import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, type MenuItem, Spinner } from "../../ui";
+import { Avatar, ConfirmDialog, IconButton, type IconName, Menu, type MenuItem, Spinner, toasts } from "../../ui";
+import { useShareCapability } from "../share/useShareCapability";
 import { CropEditor } from "./CropEditor";
 import {
   type CropSource,
@@ -15,8 +18,15 @@ import {
   photoFailure,
   photoMenu,
   photoUrl,
+  pickedPhotoFile,
 } from "./photo";
 import type { ProfilePhoto } from "./service";
+
+const sourceOf: Record<Exclude<PhotoMenuAction, "remove">, PhotoSource> = {
+  camera: "camera",
+  photos: "photos",
+  choose: "library",
+};
 
 const failureText: Record<PhotoFailure, MessageKey> = {
   tooLarge: "onboarding.photo-too-large",
@@ -59,6 +69,9 @@ export function ProfilePhotoField({
   onChange: (photo: ProfilePhoto | null) => void;
 }) {
   const t = useT();
+  const backend = useOptionalBackend();
+  // The Mac's Photos picker, besides the open panel (#1095). Elsewhere the file field is all: a phone's offers its photos.
+  const photos = useShareCapability().pickPhoto && backend !== null;
   const [source, setSource] = useState<CropSource | null>(null);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<{ kind: PhotoFailure; retry?: () => void } | null>(null);
@@ -83,16 +96,23 @@ export function ProfilePhotoField({
   // With the photo comes or goes the menu, and the button that had the focus with it.
   const hasPhoto = photo !== null || (published?.exists ?? false);
   const blocked = disabled || opening || busy !== undefined;
-  const hasMenu = hasPhoto || camera;
+  const hasMenu = hasPhoto || camera || photos;
   useEffect(() => {
     if (!refocus.current || source || blocked) return;
     refocus.current = false;
     controls.current?.querySelector<HTMLElement>(`button[aria-haspopup="${hasMenu ? "menu" : "dialog"}"]`)?.focus();
   }, [hasMenu, source, blocked]);
 
-  // The system's picker or camera opens only from the press itself, so the field is pressed in the same task.
-  const pick = (from: PhotoSource) => (from === "camera" ? cameraInput : input).current?.click();
-  const choose = () => pick("library");
+  // Where the last photo came from: Choose another goes back there.
+  const lastSource = useRef<PhotoSource>("library");
+  // The system's picker or camera opens only from the press itself, so the field is pressed in the same task. The Mac's
+  // Photos picker is the back end's, which needs no press.
+  const pick = (from: PhotoSource) => {
+    lastSource.current = from;
+    if (from === "photos") void fromPhotos();
+    else (from === "camera" ? cameraInput : input).current?.click();
+  };
+  const choose = () => pick(lastSource.current === "photos" && photos ? "photos" : "library");
   const ask = (from: PhotoSource) => (confirmsPublicUpload ? setConfirming(from) : pick(from));
 
   const open = async (file: File) => {
@@ -111,6 +131,29 @@ export function ProfilePhotoField({
     }
   };
 
+  // The picture the Photos picker gave goes through the same crop and checks as a file. While the picker is open, and
+  // while it copies a photo from iCloud, the field waits.
+  const fromPhotos = async () => {
+    if (!backend) return;
+    newest.current += 1;
+    const own = newest.current;
+    const isWanted = () => shown.current && own === newest.current;
+    setOpening(true);
+    let file: File | null = null;
+    try {
+      const answer = await backend.commands.pickPhoto();
+      if (!isWanted()) return;
+      if (answer.type === "picked") file = pickedPhotoFile(answer);
+      else if (answer.type === "tooLarge") setFailure({ kind: "tooLarge" });
+      else if (answer.type !== "cancelled") toasts.error({ title: t("share.picker-failed") });
+    } catch {
+      if (isWanted()) toasts.error({ title: t("share.picker-failed") });
+    } finally {
+      if (isWanted() && !file) setOpening(false);
+    }
+    if (file) await open(file);
+  };
+
   const picked = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     // The same file can be chosen again.
@@ -120,7 +163,10 @@ export function ProfilePhotoField({
 
   const menuItems: { [Id in PhotoMenuAction]: MenuItem<Id> } = {
     camera: { id: "camera", label: t("onboarding.take-photo"), icon: "camera" },
-    choose: { id: "choose", label: t("onboarding.choose-photo"), icon: "picture" },
+    photos: { id: "photos", label: t("onboarding.choose-from-photos"), icon: "picture" },
+    choose: photos
+      ? { id: "choose", label: t("onboarding.choose-from-files"), icon: "folder" }
+      : { id: "choose", label: t("onboarding.choose-photo"), icon: "picture" },
     remove: { id: "remove", label: t("onboarding.remove-photo"), icon: "trash", danger: true },
   };
 
@@ -155,8 +201,8 @@ export function ProfilePhotoField({
           <Menu
             label={label}
             icon="camera"
-            items={photoMenu({ camera, hasPhoto }).map((id) => menuItems[id])}
-            onSelect={(id) => (id === "remove" ? remove() : ask(id === "camera" ? "camera" : "library"))}
+            items={photoMenu({ camera, photos, hasPhoto }).map((id) => menuItems[id])}
+            onSelect={(id) => (id === "remove" ? remove() : ask(sourceOf[id]))}
             data-testid="photo"
           />
         ) : (

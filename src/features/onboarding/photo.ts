@@ -118,14 +118,41 @@ export const browserPhotos: PhotoTools = {
 
 export const photoUrl = (photo: ProfilePhoto) => `data:${photo.mediaType};base64,${photo.data}`;
 
-/** Where a new photo comes from: the photos and files, or the camera. */
-export type PhotoSource = "library" | "camera";
+/**
+ * Where a new photo comes from: the web view's file field (the files, and on a phone its photos too), the camera, or the
+ * Mac's Photos picker (#1095).
+ */
+export type PhotoSource = "library" | "camera" | "photos";
 
-export type PhotoMenuAction = "camera" | "choose" | "remove";
+export type PhotoMenuAction = "camera" | "photos" | "choose" | "remove";
 
-/** The rows of the photo menu, as `WNPhotoMenuAction.available`: the camera where there is one, Remove only for a photo. */
-export function photoMenu({ camera, hasPhoto }: { camera: boolean; hasPhoto: boolean }): PhotoMenuAction[] {
-  return [...(camera ? (["camera"] as const) : []), "choose", ...(hasPhoto ? (["remove"] as const) : [])];
+/**
+ * The rows of the photo menu, as `WNPhotoMenuAction.available`: the camera where there is one, Choose from Photos before
+ * Choose from Files where the app has a Photos picker of its own (the Mac's), Remove only for a photo.
+ */
+export function photoMenu({
+  camera,
+  photos = false,
+  hasPhoto,
+}: {
+  camera: boolean;
+  photos?: boolean;
+  hasPhoto: boolean;
+}): PhotoMenuAction[] {
+  return [
+    ...(camera ? (["camera"] as const) : []),
+    ...(photos ? (["photos"] as const) : []),
+    "choose",
+    ...(hasPhoto ? (["remove"] as const) : []),
+  ];
+}
+
+/** A picture the Mac's Photos picker gave in base64, as a file from the open panel is, for the same checks. */
+export function pickedPhotoFile({ fileName, mediaType, data }: { fileName: string; mediaType: string; data: string }): File {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let at = 0; at < text.length; at += 1) bytes[at] = text.charCodeAt(at);
+  return new File([bytes], fileName, { type: mediaType });
 }
 
 /** A phone or tablet: its web view's file field can open the camera. A computer's opens a panel of files only. */
