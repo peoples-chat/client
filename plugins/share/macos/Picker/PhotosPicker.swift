@@ -78,13 +78,15 @@ public func peoplesChatShareCanPickMedia() -> Bool {
   return false
 }
 
-/// Opens the Photos picker for at most `limit` (at least one) photos and videos, as a sheet on the app's window. `chosen`
+/// Opens the Photos picker for at most `limit` (at least one) photos and videos, or photos only when `picturesOnly` (a
+/// profile or group photo, #1095), as a sheet on the app's window. `chosen`
 /// hears what was chosen when the user pressed Add, before the copies are made; `reply` hears once, on any thread,
 /// `{"files": [{path, fileName, mediaType, byteCount}], "failed": n}` in the order picked (no files when the user cancelled),
 /// or a rejection when it did not open.
 @_cdecl("peoples_chat_share_pick_media")
 public func peoplesChatSharePickMedia(
-  _ limit: UInt32, _ chosen: @escaping ShareChosen, _ reply: @escaping ShareReply, _ context: UnsafeMutableRawPointer?
+  _ limit: UInt32, _ picturesOnly: Bool, _ chosen: @escaping ShareChosen, _ reply: @escaping ShareReply,
+  _ context: UnsafeMutableRawPointer?
 ) {
   let answer = Answer(reply: reply, chosen: chosen, context: context)
   DispatchQueue.main.async {
@@ -92,7 +94,7 @@ public func peoplesChatSharePickMedia(
       answer.reject("the Photos picker needs macOS 13")
       return
     }
-    Picking.open(limit: Int(limit), answer: answer)
+    Picking.open(limit: Int(limit), picturesOnly: picturesOnly, answer: answer)
   }
 }
 
@@ -114,7 +116,7 @@ private final class Picking: NSObject, PHPickerViewControllerDelegate {
     self.sheet = sheet
   }
 
-  static func open(limit: Int, answer: Answer) {
+  static func open(limit: Int, picturesOnly: Bool, answer: Answer) {
     guard current == nil else {
       answer.reject("a picker is open already")
       return
@@ -128,7 +130,7 @@ private final class Picking: NSObject, PHPickerViewControllerDelegate {
       try? FileManager.default.removeItem(at: Copies.root)
     }
     var configuration = PHPickerConfiguration()
-    configuration.filter = .any(of: [.images, .videos])
+    configuration.filter = picturesOnly ? .images : .any(of: [.images, .videos])
     configuration.selectionLimit = max(1, limit)
     configuration.selection = .ordered
     // Pictures as the system can convert them (HEIC becomes JPEG when that is asked for).

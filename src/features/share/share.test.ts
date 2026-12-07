@@ -207,7 +207,7 @@ describe("sharing a text", () => {
 
   test("a computer has no share sheet", async () => {
     const backend = createFakeBackend();
-    expect(await shareCapability(backend)).toEqual({ share: false, pickMedia: false, chooseFiles: false });
+    expect(await shareCapability(backend)).toEqual({ share: false, pickMedia: false, chooseFiles: false, pickPhoto: false });
     expect(await shareText(backend, "x")).toEqual({ type: "failed", failure: "failed" });
   });
 });
@@ -215,7 +215,7 @@ describe("sharing a text", () => {
 describe("the photo picker", () => {
   test("gives the files in the order picked, as many as are asked for, at least one", async () => {
     const { backend, share } = phone();
-    expect(await shareCapability(backend)).toEqual({ share: true, pickMedia: true, chooseFiles: false });
+    expect(await shareCapability(backend)).toEqual({ share: true, pickMedia: true, chooseFiles: false, pickPhoto: false });
     const files = (await pickMedia(backend, 10)) ?? [];
     expect(files.map(({ name, type, size }) => [name, type, size])).toEqual([
       ["IMG_0001.jpg", "image/jpeg", 2_400_000],
@@ -264,16 +264,17 @@ describe("the photo picker", () => {
 describe("the Photos picker on a Mac (#1078)", () => {
   test("the app on a Mac has it besides its open panel; Windows and Linux keep the panel; a browser has neither", async () => {
     const mac = createFakeBackend({}, { fileDialog: fakeFileDialog(), computer: "macos" });
-    expect(await shareCapability(mac)).toEqual({ share: false, pickMedia: true, chooseFiles: true });
+    expect(await shareCapability(mac)).toEqual({ share: false, pickMedia: true, chooseFiles: true, pickPhoto: true });
     for (const computer of ["windows", "linux"] as const) {
       const other = createFakeBackend({}, { fileDialog: fakeFileDialog(), computer });
-      expect(await shareCapability(other)).toEqual({ share: false, pickMedia: false, chooseFiles: true });
+      expect(await shareCapability(other)).toEqual({ share: false, pickMedia: false, chooseFiles: true, pickPhoto: false });
       expect(await pickMedia(other, 3)).toBeNull();
     }
     expect(await shareCapability(createFakeBackend({}, { computer: "macos" }))).toEqual({
       share: false,
       pickMedia: false,
       chooseFiles: false,
+      pickPhoto: false,
     });
   });
 

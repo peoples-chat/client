@@ -1083,6 +1083,8 @@ export const zhHans: Translation = {
   "onboarding.welcome": "欢迎使用 peoples.chat",
   "onboarding.agree-and-continue": "同意并继续",
   "onboarding.your-profile": "你的个人资料",
+  "onboarding.choose-from-photos": "从“照片”中选择",
+  "onboarding.choose-from-files": "从“文件”中选择",
   "onboarding.remove-photo": "移除照片",
   "onboarding.name": "名称",
   "onboarding.about": "关于",

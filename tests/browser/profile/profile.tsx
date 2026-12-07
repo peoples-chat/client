@@ -5,15 +5,16 @@
 //   ?empty           nobody has published a profile, and there are no groups
 //   ?pictures        pictures, as plain colours; without it there are initials, as the design draws them
 //   ?unverified      no address is verified
+//   ?dialog          the app on a Mac: its photo menu offers the Photos picker (#1095)
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
 import { useApp } from "../../../src/app/context";
 import { appScreens, type Screens } from "../../../src/app/screens";
 import "../../../src/app/theme/theme";
 import { BackendProvider } from "../../../src/backend/context";
-import { createFakeBackend, fakeAccount, fakePeople, ok } from "../../../src/backend/fake";
+import { createFakeBackend, fakeAccount, fakeFileDialog, fakePeople, ok } from "../../../src/backend/fake";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
-import type { Commands } from "../../../src/backend/backend";
+import type { Commands, DesktopSystem } from "../../../src/backend/backend";
 import { SignUpProvider } from "../../../src/features/onboarding/context";
 import { createFakeIdentityService } from "../../../src/features/onboarding/fakeService";
 import { createSignUp } from "../../../src/features/onboarding/signUp";
@@ -65,7 +66,11 @@ overrides.uploadProfileImage = async (accountRef, data, mediaType) => {
   return answer;
 };
 
-const backend = fakeBackendFromUrl(window.location.search, createFakeBackend(overrides));
+// `?dialog`: the app on a computer, a Mac unless `computer` says, with its open panel and on a Mac its Photos picker
+// (#1095), as fakeBackendFromUrl makes it.
+const computer = (params.get("computer") || "macos") as DesktopSystem;
+const onComputer = params.has("dialog") ? { fileDialog: fakeFileDialog(), computer } : {};
+const backend = fakeBackendFromUrl(window.location.search, createFakeBackend(overrides, onComputer));
 const avatarUrl = backend.avatarUrl;
 backend.avatarUrl = (path) =>
   uploaded !== null && path.endsWith("/uploaded.jpg") ? uploaded : params.has("pictures") ? avatarUrl(path) : "";

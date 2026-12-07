@@ -1083,6 +1083,8 @@ export const ru: Translation = {
   "onboarding.welcome": "Добро пожаловать в peoples.chat",
   "onboarding.agree-and-continue": "Принять и продолжить",
   "onboarding.your-profile": "Ваш профиль",
+  "onboarding.choose-from-photos": "Выбрать из Фото",
+  "onboarding.choose-from-files": "Выбрать из Файлов",
   "onboarding.remove-photo": "Удалить фото",
   "onboarding.name": "Имя",
   "onboarding.about": "Описание",

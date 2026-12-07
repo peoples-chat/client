@@ -1067,6 +1067,8 @@ export const tr: Translation = {
   "notificationText.contact": "Kişi",
   "onboarding.agree-and-continue": "Kabul Et ve Devam Et",
   "onboarding.your-profile": "Profilin",
+  "onboarding.choose-from-photos": "Fotoğraflar’dan seç",
+  "onboarding.choose-from-files": "Dosyalar’dan seç",
   "onboarding.remove-photo": "Fotoğrafı kaldır",
   "onboarding.name": "Ad",
   "onboarding.about": "Hakkında",

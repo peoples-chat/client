@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Backend, ShareCapability } from "../../backend/backend";
 import { useOptionalBackend } from "../../backend/context";
 
-const none: ShareCapability = { share: false, pickMedia: false, chooseFiles: false };
+const none: ShareCapability = { share: false, pickMedia: false, chooseFiles: false, pickPhoto: false };
 const asked = new WeakMap<Backend, Promise<ShareCapability>>();
 
 export function shareCapability(backend: Backend): Promise<ShareCapability> {

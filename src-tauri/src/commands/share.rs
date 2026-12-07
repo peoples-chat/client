@@ -32,7 +32,34 @@ pub struct ShareCapability {
     pub pick_media: bool,
     /// The computer's open panel for attachments, `chooseAttachmentFiles`, in place of the web view's file field.
     pub choose_files: bool,
+    /// `pickPhoto`: the Mac's Photos picker for a profile or group photo (#1095). A phone's comes from the web view's file
+    /// field, which offers its photo library already.
+    pub pick_photo: bool,
 }
+
+/// What `pickPhoto` gave: the picture's own bytes, for the page's crop and size checks, as a file's.
+#[derive(Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum PhotoPick {
+    /// `data` is the picture in base64; `mediaType` is empty when the system did not say.
+    #[serde(rename_all = "camelCase")]
+    Picked {
+        file_name: String,
+        media_type: String,
+        data: String,
+    },
+    /// The user closed the picker without one.
+    Cancelled,
+    /// Larger than any profile photo is read (`MAX_PHOTO_BYTES`): it is not read into the page.
+    TooLarge,
+    Unsupported,
+    Failed,
+}
+crate::ipc::redact!(PhotoPick);
+
+/// The page's `maximumEncodedBytes` (src/features/onboarding/cropper.ts), after White Noise's
+/// AvatarImageCropEditor.swift: a larger picture is refused before it is read.
+pub const MAX_PHOTO_BYTES: u64 = 25 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -116,16 +143,19 @@ fn capability_of(system: System) -> ShareCapability {
             share: true,
             pick_media: true,
             choose_files: false,
+            pick_photo: false,
         },
         System::Mac { photos_picker } => ShareCapability {
             share: false,
             pick_media: photos_picker,
             choose_files: true,
+            pick_photo: photos_picker,
         },
         System::OtherComputer => ShareCapability {
             share: false,
             pick_media: false,
             choose_files: true,
+            pick_photo: false,
         },
     }
 }
@@ -265,6 +295,81 @@ pub async fn pick_media(
     ))
 }
 
+/// The Mac's Photos picker for one photo, without videos, for a profile or group photo (#1095). Its copy is read and
+/// deleted here: the picture comes back as bytes, for the same crop and size checks a file from the open panel gets.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_photo(app: AppHandle) -> PhotoPick {
+    let answer = app.share().pick_photo().await;
+    tauri::async_runtime::spawn_blocking(move || photo_from(answer))
+        .await
+        .unwrap_or(PhotoPick::Failed)
+}
+
+/// The first picture of the picker's answer, read; every copy is deleted.
+fn photo_from(answer: Result<PickedMedia, Error>) -> PhotoPick {
+    let media = match answer {
+        Ok(media) => media,
+        Err(Error::Unsupported) => return PhotoPick::Unsupported,
+        Err(_) => return PhotoPick::Failed,
+    };
+    let mut files = media.files.into_iter();
+    let first = files.next();
+    for rest in files {
+        forget_copy(&rest.path);
+    }
+    let Some(file) = first else {
+        // Picked, but it could not be copied.
+        return if media.failed > 0 {
+            PhotoPick::Failed
+        } else {
+            PhotoPick::Cancelled
+        };
+    };
+    let pick = read_photo(&file);
+    forget_copy(&file.path);
+    pick
+}
+
+fn read_photo(file: &tauri_plugin_share::Picked) -> PhotoPick {
+    use base64::Engine as _;
+    use std::io::Read as _;
+    let Ok(opened) = std::fs::File::open(&file.path) else {
+        return PhotoPick::Failed;
+    };
+    // One byte more than allowed tells that it is too large, without reading the rest.
+    let mut bytes = Vec::new();
+    if opened
+        .take(MAX_PHOTO_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+    {
+        return PhotoPick::Failed;
+    }
+    if bytes.len() as u64 > MAX_PHOTO_BYTES {
+        return PhotoPick::TooLarge;
+    }
+    let media_type = if file.media_type.trim().is_empty() {
+        String::new()
+    } else {
+        normalized_media_type(&file.media_type)
+    };
+    PhotoPick::Picked {
+        file_name: file.file_name.clone(),
+        media_type,
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }
+}
+
+/// Deletes a picker's copy, and the folder it made for it when that is empty, as `releasePickedMedia` does.
+fn forget_copy(path: &str) {
+    let path = std::path::Path::new(path);
+    let _ = std::fs::remove_file(path);
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::remove_dir(folder);
+    }
+}
+
 fn chosen_event(kinds: Vec<tauri_plugin_share::PickingKind>) -> MediaPickChosen {
     MediaPickChosen {
         kinds: kinds.into_iter().map(Into::into).collect(),
@@ -375,12 +480,101 @@ pub fn take_incoming_share(incoming: State<'_, IncomingShares>) -> Option<Incomi
     incoming.take()
 }
 
-area_commands!($ share [share_capability, share_out, save_to_photos, pick_media, recent_media, pick_recent_media, release_picked_media, take_incoming_share]);
+area_commands!($ share [share_capability, share_out, save_to_photos, pick_media, pick_photo, recent_media, pick_recent_media, release_picked_media, take_incoming_share]);
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::media::read::handoff::AttachmentHandoff;
+
+    /// A picker's copy, in a folder of its own as the picker makes it.
+    fn copy_in(
+        root: &std::path::Path,
+        folder: &str,
+        name: &str,
+        bytes: &[u8],
+    ) -> tauri_plugin_share::Picked {
+        let folder = root.join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        tauri_plugin_share::Picked {
+            path: path.to_string_lossy().into_owned(),
+            file_name: name.into(),
+            media_type: "image/JPEG".into(),
+            byte_count: bytes.len() as u64,
+        }
+    }
+
+    #[test]
+    fn a_picked_photo_reaches_the_page_as_bytes_and_its_copy_is_deleted() {
+        use base64::Engine as _;
+        let root = tempfile::tempdir().unwrap();
+        let picked = copy_in(root.path(), "A", "IMG_0001.jpeg", b"\xff\xd8\xff picture");
+        let path = std::path::PathBuf::from(&picked.path);
+        let pick = photo_from(Ok(PickedMedia {
+            files: vec![picked],
+            failed: 0,
+        }));
+        assert!(
+            pick == PhotoPick::Picked {
+                file_name: "IMG_0001.jpeg".into(),
+                media_type: "image/jpeg".into(),
+                data: base64::engine::general_purpose::STANDARD.encode(b"\xff\xd8\xff picture"),
+            }
+        );
+        assert!(!path.exists(), "the copy is deleted");
+        assert!(!root.path().join("A").exists(), "and its folder");
+    }
+
+    #[test]
+    fn a_photo_larger_than_a_profile_photo_may_be_is_not_read() {
+        let root = tempfile::tempdir().unwrap();
+        let large = vec![0u8; usize::try_from(MAX_PHOTO_BYTES).unwrap() + 1];
+        let picked = copy_in(root.path(), "A", "IMG_0002.png", &large);
+        let path = std::path::PathBuf::from(&picked.path);
+        let pick = photo_from(Ok(PickedMedia {
+            files: vec![picked],
+            failed: 0,
+        }));
+        assert!(pick == PhotoPick::TooLarge);
+        assert!(!path.exists(), "the copy is deleted all the same");
+
+        let exactly = vec![0u8; usize::try_from(MAX_PHOTO_BYTES).unwrap()];
+        let picked = copy_in(root.path(), "B", "IMG_0003.png", &exactly);
+        assert!(matches!(
+            photo_from(Ok(PickedMedia {
+                files: vec![picked],
+                failed: 0
+            })),
+            PhotoPick::Picked { .. }
+        ));
+    }
+
+    #[test]
+    fn no_photo_is_cancelled_or_failed_and_only_a_mac_has_the_picker() {
+        let none = PickedMedia {
+            files: vec![],
+            failed: 0,
+        };
+        assert!(photo_from(Ok(none)) == PhotoPick::Cancelled);
+        let unreadable = PickedMedia {
+            files: vec![],
+            failed: 1,
+        };
+        assert!(photo_from(Ok(unreadable)) == PhotoPick::Failed);
+        assert!(photo_from(Err(Error::Unsupported)) == PhotoPick::Unsupported);
+        assert!(photo_from(Err(Error::Native)) == PhotoPick::Failed);
+        let root = tempfile::tempdir().unwrap();
+        let gone = copy_in(root.path(), "A", "IMG_0004.jpeg", b"x");
+        std::fs::remove_file(&gone.path).unwrap();
+        assert!(
+            photo_from(Ok(PickedMedia {
+                files: vec![gone],
+                failed: 0
+            })) == PhotoPick::Failed
+        );
+    }
 
     #[test]
     fn what_the_system_answered_is_told_as_it_was() {
@@ -399,7 +593,9 @@ mod tests {
                 share: true,
                 pick_media: true,
                 choose_files: false,
-            }
+                pick_photo: false,
+            },
+            "a phone's profile photo comes from the web view's file field, as before"
         );
         assert_eq!(
             capability_of(System::Mac {
@@ -409,8 +605,9 @@ mod tests {
                 share: false,
                 pick_media: true,
                 choose_files: true,
+                pick_photo: true,
             },
-            "a Mac has the Photos picker besides Files"
+            "a Mac has the Photos picker besides Files, for attachments and photos"
         );
         assert_eq!(
             capability_of(System::Mac {
@@ -420,6 +617,7 @@ mod tests {
                 share: false,
                 pick_media: false,
                 choose_files: true,
+                pick_photo: false,
             },
             "before macOS 13: the open panel for both"
         );
@@ -429,6 +627,7 @@ mod tests {
                 share: false,
                 pick_media: false,
                 choose_files: true,
+                pick_photo: false,
             },
             "Windows and Linux keep the open panel"
         );

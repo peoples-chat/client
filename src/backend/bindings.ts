@@ -1171,6 +1171,11 @@ export const commands = {
 	 */
 	pickMedia: (limit: number, options?: InvokeOptions) => typedError<PickOutcome, CommandError>(__TAURI_INVOKE("pick_media", { limit }, options)),
 	/**
+	 *  The Mac's Photos picker for one photo, without videos, for a profile or group photo (#1095). Its copy is read and
+	 *  deleted here: the picture comes back as bytes, for the same crop and size checks a file from the open panel gets.
+	 */
+	pickPhoto: (options?: InvokeOptions) => __TAURI_INVOKE<PhotoPick>("pick_photo", undefined, options),
+	/**
 	 *  The newest 20 photos and videos of the phone's library, for the attach sheet's strip (#1062). The first time, the system
 	 *  asks the user for access; with limited access only what the user chose is there. Each is named by a token, which
 	 *  `pickRecentMedia` takes until the next listing.
@@ -6562,6 +6567,15 @@ export type PhotoAccess = "full" |
 /**  Only what the user chose: the strip shows only that. */
 "limited" | "denied";
 
+/**  What `pickPhoto` gave: the picture's own bytes, for the page's crop and size checks, as a file's. */
+export type PhotoPick = 
+/**  `data` is the picture in base64; `mediaType` is empty when the system did not say. */
+{ type: "picked"; fileName: string; mediaType: string; data: string } | 
+/**  The user closed the picker without one. */
+{ type: "cancelled" } | 
+/**  Larger than any profile photo is read (`MAX_PHOTO_BYTES`): it is not read into the page. */
+{ type: "tooLarge" } | { type: "unsupported" } | { type: "failed" };
+
 export type PickOutcome = 
 /**  In the order picked; none when the user cancelled. `failed`: picked, but not readable. */
 { type: "picked"; files: PickedMediaFile[]; failed: number } | { type: "unsupported" } | { type: "failed" };
@@ -7722,6 +7736,11 @@ export type ShareCapability = {
 	pickMedia: boolean,
 	/**  The computer's open panel for attachments, `chooseAttachmentFiles`, in place of the web view's file field. */
 	chooseFiles: boolean,
+	/**
+	 *  `pickPhoto`: the Mac's Photos picker for a profile or group photo (#1095). A phone's comes from the web view's file
+	 *  field, which offers its photo library already.
+	 */
+	pickPhoto: boolean,
 };
 
 export type ShareOutcome = 

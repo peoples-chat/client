@@ -9,7 +9,7 @@ import { appScreens } from "../../../app/screens";
 import type { Session } from "../../../app/session";
 import type { Commands, KnownPerson, MemberRef } from "../../../backend/backend";
 import { BackendProvider } from "../../../backend/context";
-import { createFakeBackend, type FakeBackend, fakePeople, ok } from "../../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakeFileDialog, fakePeople, ok } from "../../../backend/fake";
 import { toasts } from "../../../ui";
 import { setDefaultTimerSeconds } from "../../chats/preferences";
 import { browserPhotos } from "../../onboarding/photo";
@@ -20,8 +20,8 @@ const [self, bo, cleo, dani, eli] = fakePeople as [MemberRef, MemberRef, MemberR
 let backend: FakeBackend;
 let session: Session;
 
-function show(overrides: Partial<Commands> = {}, before = () => {}) {
-  backend = createFakeBackend(overrides);
+function show(overrides: Partial<Commands> = {}, before = () => {}, options: Parameters<typeof createFakeBackend>[1] = {}) {
+  backend = createFakeBackend(overrides, options);
   before();
   const chats = {
     ...appScreens.sections.chats,
@@ -365,6 +365,25 @@ describe("setting up", () => {
     await gone();
     expect(asked()).toHaveLength(1);
     expect(asked()[0]?.[3].initialImage).toBeNull();
+  });
+
+  it("takes the group's photo from Photos on a Mac (#1095)", async () => {
+    const source = { url: "", width: 10, height: 10, image: document.createElement("canvas"), release: () => {} };
+    const opened = vi.spyOn(browserPhotos, "open").mockResolvedValue(source);
+    vi.spyOn(browserPhotos, "crop").mockResolvedValue(photo);
+    show({}, () => {}, { fileDialog: fakeFileDialog(), computer: "macos" });
+    await setUp(dani);
+    await waitFor(() => expect(screen.getByTestId("photo").getAttribute("aria-haspopup")).toBe("menu"));
+    await press("photo");
+    const rows = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+    expect(rows).toEqual(["Choose from Photos", "Choose from Files"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Choose from Photos" }));
+    await press("crop-done");
+    expect(opened.mock.calls[0]?.[0]).toBeInstanceOf(File);
+    await waitFor(() => expect(screen.queryByTestId("crop")).toBeNull());
+    await press("create-group");
+    await gone();
+    expect(asked()[0]?.[3].initialImage).toEqual({ ...photo, sourceUrl: null, thumbhash: null });
   });
 });
 

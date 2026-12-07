@@ -25,6 +25,9 @@ export const onboarding = {
   "your-profile": "Your profile",
   "choose-photo": "Choose a photo",
   "take-photo": "Take photo",
+  // The Mac's photo menu (#1095), as WNPhotoMenu.swift's.
+  "choose-from-photos": "Choose from Photos",
+  "choose-from-files": "Choose from Files",
   "change-photo": "Change photo",
   "remove-photo": "Remove photo",
   name: "Name",

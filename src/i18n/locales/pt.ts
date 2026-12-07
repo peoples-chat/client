@@ -1083,6 +1083,8 @@ export const pt: Translation = {
   "onboarding.welcome": "Boas-vindas ao peoples.chat",
   "onboarding.agree-and-continue": "Concordar e continuar",
   "onboarding.your-profile": "Seu perfil",
+  "onboarding.choose-from-photos": "Escolher em Fotos",
+  "onboarding.choose-from-files": "Escolher em Arquivos",
   "onboarding.remove-photo": "Remover foto",
   "onboarding.name": "Nome",
   "onboarding.about": "Sobre",
