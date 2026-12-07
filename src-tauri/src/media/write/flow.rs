@@ -147,7 +147,7 @@ fn stopped() -> CommandError {
 
 /// Prepares an attachment and adds it to the draft `revision` names. `transfer_id` follows and cancels it. A file comes from
 /// `picked` or `chosen`, by the handle the back end gave (a chosen one is taken back first, whatever comes of it); no other
-/// file is read. A picked video goes through `shrinker` first where the phone has one (Android).
+/// file is read. A video from a file goes through `shrinker` first where there is one (Android, a Mac, an iPhone).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn stage(
     scope: Arc<AccountScope>,
@@ -193,14 +193,14 @@ pub(crate) async fn stage(
     };
     let existing = draft_sizes(&open, &account, revision.group_id_hex(), None).await?;
 
-    // A picked or shared video is made smaller on the phone first (#1085); the limits below apply to what comes of it.
+    // A picked or shared video, or one of a computer's open panel, is made smaller first (Android #1085, Mac and iPhone
+    // #1084); the limits below apply to what comes of it. Bytes from the web view (a drop, a paste) are not.
     let (mut file_name, mut media_type) = (request.file_name.clone(), request.media_type.clone());
     let mut encoded: Option<StagedFile> = None;
     let given_type = media_type
         .as_deref()
         .filter(|value| !value.trim().is_empty());
-    if let (Some(shrinker), Some(source), AttachmentSource::Picked { .. }) =
-        (shrinker, &picked_path, &request.source)
+    if let (Some(shrinker), Some(source)) = (shrinker, &picked_path)
         && !request.voice
         && MediaAttachmentKind::of_source(given_type, file_name.as_deref())
             == MediaAttachmentKind::Video

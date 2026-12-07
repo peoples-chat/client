@@ -11,6 +11,8 @@ pub mod outbox;
 pub mod prepare;
 pub mod quality;
 pub(crate) mod shrink;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub(crate) mod shrink_apple;
 pub mod thumbhash;
 pub(crate) mod uploads;
 pub mod video_dim;

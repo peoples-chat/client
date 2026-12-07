@@ -15,6 +15,7 @@ encrypted store, encrypts and uploads it, and keeps the draft; nothing is kept b
 | `thumbhash.rs` | The small blurred picture sent beside a picture, and decoding one that came |
 | `waveform.rs` | The 36 heights of a sound's waveform |
 | `video_dim.rs` | A video's size as shown, from its MP4 or QuickTime track header |
+| `shrink.rs`, `shrink_apple.rs` | A video made at most 720p and about 2.5 Mbit/s first: when, its progress and cancel (#1085); AVFoundation's encoder (#1084) |
 | `limits.rs` | Sizes, alone and together; how far an upload is |
 | `uploads.rs` | An account's transfers and the uploads that wait for their send |
 | `flow.rs` | Into the draft, to the media servers, out with the draft |
@@ -109,7 +110,7 @@ cannot make the back end read, stage and send a file of its choosing.
 | Animated GIF (up to 10 MiB, 4096 px a side, 1000 frames, 32 M pixels together) | Its frames and their timing only, made at most as large as a picture, at most 10 MiB; otherwise it is a still picture |
 | Sound (`audio/aac`, `mp4`, `mpeg`, `wav`, `x-m4a`, `x-wav`) | As it is, with `durationSeconds` and `waveformSamples` made 36 heights between 0.05 and 1. Without levels, a standing shape |
 | Voice note (`voice: true`) | As it is, named `voice-<seconds>.m4a`, `audio/mp4` unless the recorder said another `audio/` type |
-| Video (`video/mp4`, `video/quicktime`) | On Android a picked or shared one is made smaller first (below). Otherwise as it is. `dim` is `WxH` of the first video track as it is shown: the size in its track header (`moov/trak/tkhd`) turned by the header's matrix, so a film recorded upright on a phone is `720x1280`, not `1280x720`. A side is rounded and must be 1 to 32 768 px, as in White Noise; otherwise, or when the file has no video track that can be read, there is no `dim`. Nothing is decoded: only the boxes on the way to the track headers are read, and the movie box at most 64 MiB |
+| Video (`video/mp4`, `video/quicktime`) | On Android, a Mac and an iPhone, made smaller first (below). Elsewhere as it is, up to 100 MiB (#1083). `dim` is `WxH` of the first video track as it is shown: the size in its track header (`moov/trak/tkhd`) turned by the header's matrix, so a film recorded upright on a phone is `720x1280`, not `1280x720`. A side is rounded and must be 1 to 32 768 px, as in White Noise; otherwise, or when the file has no video track that can be read, there is no `dim`. Nothing is decoded: only the boxes on the way to the track headers are read, and the movie box at most 64 MiB |
 | Document (PDF, text, CSV, JSON, Markdown, YAML, XML, HTML, Office, ZIP, vCard, RTF) | As it is, in its usual type (`text/x-yaml` is `application/yaml`) |
 
 A name keeps its last part, with only letters, digits, `.`, `_` and `-`, at most 120 characters, with an extension; without one
@@ -127,11 +128,27 @@ draft, by Media3's Transformer in the share plugin (`plugins/share/android/.../V
 
 A film already at most 1280 px on its long side and at most 2.692 Mbit/s in all (2.5 for the picture, 192 kbit/s for the
 sound) goes as it is, as does one the encoder cannot read: the limits then decide. White Noise sends every film as it is; see
-the pull request's differences. iOS, the computers and bytes from the web view (a drop, a paste) are not encoded.
+the pull request's differences. Windows, Linux and bytes from the web view (a drop, a paste) are not encoded; a Mac and an
+iPhone, below.
 
 The encode runs inside `stageDraftAttachment`'s transfer: `draftTransferProgress` counts it as the first 90 % of `fraction`
 and the copy into the draft as the rest, and `cancelDraftTransfer` stops the encoder (the command answers `cancelled`; the
 half-written file is deleted). The encoded file waits in `MediaUploads` until MDK has copied it.
+
+### A video made smaller on a Mac and an iPhone (#1084)
+
+The same, with AVFoundation (`plugins/share/ios/Sources/Shrink/VideoShrink.swift`, one file both systems build;
+`src-tauri/src/media/write/shrink_apple.rs`), for a picked video (the Photos picker, the recent strip) and one of the Mac's
+open panel (`{ type: "chosen" }`): at most 1280 px on its long side, H.264 (High, a key frame every 2 s, BT.709 colours) at
+2.5 Mbit/s and AAC at 128 kbit/s (mono stays mono, more becomes stereo), in MP4, the same 2.692 Mbit/s rule for one that is
+small already. Unlike Android, one that is small already is not sent as it is: its video and sound are copied as they are
+(no encode) into a new MP4, so that it too has only its first video and sound tracks, its rotation and no metadata, as White
+Noise's `MediaVideoMetadataStripper` makes every video. One AVFoundation cannot read goes as it is, as on Android.
+
+- There a video may be picked up to 512 MiB less 16 (`maxVideoSourceBytes`); what it becomes must be at most 100 MiB
+  (`maxVideoSendBytes`, #1083), else `attachmentTooLarge`. At 2.5 Mbit/s that is about 5 minutes; Brian's 1:49 1080p film of
+  120 MB comes out under 35 MB. Elsewhere `maxVideoSourceBytes` is `maxVideoSendBytes`.
+- Cancelling stops the encode at the next frame; the half-written file and the writer's own beside it are removed.
 
 `refused` says why, and the screens show White Noise's sentence:
 

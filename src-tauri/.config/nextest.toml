@@ -14,3 +14,12 @@ filter = 'binary(two_clients) | binary(plain_launch) | binary(radio_records) | b
 test-group = 'two-clients'
 # First, so that they do not queue at the end.
 priority = 50
+
+[test-groups.avfoundation]
+# The tests that make and shrink real films (#1084): the Mac's hardware encoders are few, and two at once can stall one.
+max-threads = 1
+
+[[profile.default.overrides]]
+filter = 'test(/shrink_apple::tests::/) | test(/a_1080p_video_goes_into_the_draft_made_720p_on_a_mac/)'
+test-group = 'avfoundation'
+priority = 40

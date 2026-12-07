@@ -10,7 +10,7 @@ fn main() {
         .build();
     // A Mac (#1078) builds the Photos picker as its own Swift package (Package.swift): Tauri links Swift on iOS only.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-        for watched in ["Package.swift", "macos"] {
+        for watched in ["Package.swift", "macos", "ios/Sources/Shrink"] {
             println!("cargo:rerun-if-changed={watched}");
         }
         swift_rs::SwiftLinker::new(MACOS_MINIMUM)
