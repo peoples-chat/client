@@ -32,6 +32,11 @@ export interface UseCall {
    * where it went with `callAudioChanged`. A computer's sound stays where its settings say.
    */
   setSpeaker(speaker: boolean): Promise<void>;
+  /**
+   * "Ring again" in a group call's "Add people" (#1067): the chat's members who are not in the call ring again, under
+   * the same call. Answers why it was refused, or null; the sheet says it, the call screen does not.
+   */
+  ringAgain(): Promise<unknown>;
   /** Closes the screen of a call that is over. */
   dismiss(): void;
 }
@@ -138,6 +143,16 @@ export function useCall(scopeId: string | null): UseCall {
     end: () => act((scope, callId) => unwrap(backend.commands.endCall(scope, callId))),
     setMuted: (muted) => act((scope, callId) => unwrap(backend.commands.setCallMuted(scope, callId, muted))),
     setSpeaker: (speaker) => act((scope, callId) => unwrap(backend.commands.setCallSpeaker(scope, callId, speaker))),
+    async ringAgain() {
+      const { current: shown } = current;
+      if (scopeId === null || shown.phase === "idle" || isTerminal(shown.phase)) return null;
+      try {
+        await unwrap(backend.commands.ringAgain(scopeId, shown.call.callId));
+        return null;
+      } catch (reason) {
+        return reason;
+      }
+    },
     dismiss: () => dispatch({ type: "dismissed" }),
   };
 }

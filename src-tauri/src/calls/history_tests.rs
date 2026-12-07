@@ -33,6 +33,7 @@ fn invite(group: &str, sender: &str, call_id: &str, ts_ms: i64, video: bool) -> 
         Body::Invite {
             video,
             group: false,
+            in_call: Vec::new(),
         },
     )
 }
@@ -48,6 +49,7 @@ fn a_group_call_lasts_from_the_first_accept_to_the_last_end() {
         Body::Invite {
             video: true,
             group: true,
+            in_call: Vec::new(),
         },
     );
     let row = only(vec![

@@ -562,6 +562,37 @@ body:has(.call-bar) .app {
   display: none;
 }
 
+/* "Add people" (#1067): at the end of the header, as m-call-group and d-call draw it. */
+.call-add-people-button {
+  flex-shrink: 0;
+}
+
+.call-add-people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.call-add-people-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px var(--gutter-row) 6px;
+}
+
+.call-add-people-footer .call-picker-hint {
+  padding: 0;
+}
+
+.call-add-people-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-secondary);
+}
+
 @media (min-width: 700px) {
   .call-group-tiles,
   .call-group-tiles[data-count="1"],

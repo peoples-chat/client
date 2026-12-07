@@ -1,6 +1,6 @@
 # UI decisions the agents made that should have gone to Brian
 
-These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **127 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
+These are the user-visible choices the workers made on their own while translating White Noise into peoples.chat. Most of them come up where White Noise and the design disagree, or where the design draws nothing. There are **128 items**. Each one says what was built, what White Noise and the design do, and asks one question. Duplicates across tasks are merged.
 Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer comments in `local/state.json`, `design/INVENTORY.md` and `design/WHITENOISE-MAP.md`. Screenshots are in the factory's `local/evidence/<task>/`. A name like `menu-*` means every width and theme of that screen.
 **How to answer:** give the item number with "keep", or "change to …". For example, "12 keep, 67 change to the design's reactions".
 
@@ -135,6 +135,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 125 | Radio | "Forget this radio" on the Radio page | Added, with the line on what the app never changes | 1031 |
 | 126 | Radio | Hops in Heard recently | Left out: "5 minutes ago" only | 1031 |
 | 127 | Radio | Radio for groups | Not built: direct chats only | 1028, 1032 |
+| 128 | Calls | "Add people" in a call of two | Only in group calls; a call of two has no such button | 1067 |
 
 ---
 
@@ -215,7 +216,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Built since #208:**
   - **Calls** (#992 to #1000, #1048, #1050; `docs/calls.md`): signalling over MLS, and media through Google's libwebrtc in the Rust core (STUN only, no TURN). The app has the incoming and voice call screens, two-person video, the call log, call buttons in chats, and the phone's own call screen (CallKit, ConnectionService). Group calls are #1013, not merged yet. Where calls depart from the design: items 119 to 121.
   - **Radio** (#1025 to #1033, #1042 to #1047; `docs/radio.md`): MeshCore over USB, and over Bluetooth on Android, iPhone and Mac. The app has the radio marks, the honey banner, the chat on radio, the Radio settings, both switches and the notifications. Where radio departs from the design: items 122 to 127.
-- **Still not built:** in calls, "Share screen", "Add people", call links and "Notify me about calls"; in radio, the "#dk" mesh channels, Meshtastic, hops and radio for groups (design audit of 2026-12-06, `calls-radio.md`).
+- **Still not built:** in calls, "Share screen", call links and "Notify me about calls"; in radio, the "#dk" mesh channels, Meshtastic, hops and radio for groups (design audit of 2026-12-06, `calls-radio.md`).
 - **Not built either:** guardian recovery and passphrase, invite links and "Bring your people", note to self, read receipts, typing indicators, link previews, encrypted backup and recovery words, "Keep muted chats archived", "Keep messages", chat colours and text size, group link and permissions, verify contact, message sound.
 - **White Noise:** has none of them.
 - **Design:** draws all of them (INVENTORY section 7).
@@ -1150,3 +1151,11 @@ White Noise has neither calls nor radio, so these items differ from the design o
 - **Design:** "Radio for this group" (`m-group-details`, 1.6.7) and a group on radio in 1.4.2 ("Familien"). The simplified board 5.3.y drops the row "until built".
 - **Question for Brian:** drop it from the boards (the audit's recommendation, P21), or ask for a proposal?
 - **Where:** #1028, #1032; `docs/radio.md`, "The design carried over".
+
+### 128. No "Add people" in a call of two
+- **Built:** "Add people" (the person-with-a-plus button at the end of the header) only in a group call, where it opens a sheet with the members who are not in the call, **Ring again**, and for an admin **Add members**. The call screen of a call of two (board 1.7.3) has no such button.
+- **Why:** a call is between the members of one chat, and its signals travel in that chat (`docs/calls.md`). A chat of two has nobody else to ring, and adding a third person would make a new group, which is a call link's question (item 119). The design audit of 2026-12-06 (`calls-radio.md`, P6) asked for exactly this, and for the record here.
+- **White Noise:** no calls.
+- **Design:** "Add people" on the group boards (`m-call-group` 1.7.4, `d-call` 2.1.5); the voice call board (`m-call-voice` 1.7.3) has none either.
+- **Question for Brian:** none, unless a call of two should grow into a group call; that would come with call links (P13).
+- **Where:** #1067, `src/features/calls/machine.ts` (`actionsOf`), `tests/browser/call-add-people.spec.ts`, `evidence/1067/`.

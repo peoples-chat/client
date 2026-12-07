@@ -209,13 +209,14 @@ export function formatDuration(ms: number): string {
   return hours > 0 ? `${hours}:${rest}` : rest;
 }
 
-export type CallAction = "accept" | "decline" | "message" | "speaker" | "camera" | "mute" | "screen" | "end" | "minimise";
+export type CallAction = "accept" | "decline" | "message" | "speaker" | "camera" | "mute" | "screen" | "end" | "minimise" | "addPeople";
 
 /**
  * The buttons of each board, in their order: Decline, Message and Accept while it rings here (1.7.2); Speaker, Turn
  * camera on, Mute and End call, and Minimise in the header, from the moment the call is placed or taken (1.7.3); in a
- * group call camera, Mute, Speaker and Leave call (1.7.4, 2.1.5). Share screen after Mute once it was taken (2.1.5,
- * #1068), which the screen shows only where the screen can be shared.
+ * group call camera, Mute, Speaker and Leave call (1.7.4, 2.1.5), and Add people in the header (#1067; a call of two
+ * has none). Share screen after Mute once it was taken (2.1.5, #1068), which the screen shows only where the screen can
+ * be shared.
  */
 export function actionsOf(machine: CallMachine): readonly CallAction[] {
   switch (machine.phase) {
@@ -223,12 +224,12 @@ export function actionsOf(machine: CallMachine): readonly CallAction[] {
       return ["decline", "message", "accept"];
     case "ringingOut":
       return machine.call.group
-        ? ["minimise", "camera", "mute", "speaker", "end"]
+        ? ["minimise", "addPeople", "camera", "mute", "speaker", "end"]
         : ["minimise", "speaker", "camera", "mute", "end"];
     case "connecting":
     case "connected":
       return machine.call.group
-        ? ["minimise", "camera", "mute", "screen", "speaker", "end"]
+        ? ["minimise", "addPeople", "camera", "mute", "screen", "speaker", "end"]
         : ["minimise", "speaker", "camera", "mute", "screen", "end"];
     default:
       return [];

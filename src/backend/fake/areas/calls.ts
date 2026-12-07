@@ -110,6 +110,8 @@ export interface FakeCallControl {
   join(callId: string, accountIdHex: string, options?: { camera?: boolean }): void;
   /** A member leaves the group call (`call.end`). */
   leave(callId: string, accountIdHex: string): void;
+  /** How many times this account rang the call again from "Add people" (`ringAgain`, #1067). */
+  rungAgain(callId: string): number;
   /**
    * Calls the log has from before, as signals MDK kept would make them: of the active account, or of the first account
    * that opens when none is open yet.
@@ -137,6 +139,8 @@ interface Entry {
   peerTimer?: ReturnType<typeof setInterval>;
   /** In a group call, the members whose cameras are on. */
   cameras: Set<string>;
+  /** How many times this account rang the call again (`ringAgain`, #1067). */
+  rungAgain: number;
 }
 
 /** As `PICTURES_PER_SECOND` in src-tauri/src/calls/mod.rs. */
@@ -407,6 +411,7 @@ export function createFakeCalls(
       picturesSent: 0,
       peerCamera: false,
       cameras: new Set(),
+      rungAgain: 0,
     };
     entriesOf(accountIdHex).push(entry);
     changed(accountIdHex);
@@ -586,6 +591,9 @@ export function createFakeCalls(
     picturesSent(callId) {
       return anyEntry(callId)?.picturesSent ?? 0;
     },
+    rungAgain(callId) {
+      return anyEntry(callId)?.rungAgain ?? 0;
+    },
     setAvailable(on) {
       available = on;
     },
@@ -648,6 +656,7 @@ export function createFakeCalls(
     add,
     connect,
     newCall,
+    othersIn,
     flowing,
     followPictures(subId: string, callId: string) {
       pictureFollowers.set(subId, callId);
@@ -726,6 +735,21 @@ export const calls = ((context: FakeContext) => {
         const entry = liveCall(accountIdHex, callId);
         if (!entry) return refuse("notFound");
         fake.leave(accountIdHex, entry, "user_hangup");
+        return ok(null);
+      });
+    },
+
+    async ringAgain(scopeId: string, callId: string) {
+      return inScope<null>(scopeId, true, (accountIdHex) => {
+        // As `Machine::ring_again` (#1067): this account is in a group call that a member of the chat is not in.
+        const entry = liveCall(accountIdHex, callId);
+        if (!entry) return refuse("notFound");
+        const { group, state, participants, groupIdHex } = entry.call;
+        if (!group || (state.type !== "connecting" && state.type !== "offering")) return refuse("wrongState");
+        if (participants.length + 1 >= FAKE_MAX_IN_CALL) return refuse("full");
+        const inCall = new Set(participants.map((p) => p.accountIdHex));
+        if (fake.othersIn(accountIdHex, groupIdHex).every((id) => inCall.has(id))) return refuse("wrongState");
+        entry.rungAgain += 1;
         return ok(null);
       });
     },

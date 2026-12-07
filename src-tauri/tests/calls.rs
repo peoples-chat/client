@@ -490,6 +490,7 @@ async fn an_expired_invite_never_rings_and_a_fresh_one_does() {
             body: Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         };
         send_raw(&alice, &group, &old).await;
@@ -499,6 +500,7 @@ async fn an_expired_invite_never_rings_and_a_fresh_one_does() {
             body: Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         };
         send_raw(&alice, &group, &fresh).await;
@@ -636,6 +638,7 @@ async fn the_call_log_reads_every_chats_calls_from_the_stored_signals() {
             body: Body::Invite {
                 video: false,
                 group: false,
+                in_call: Vec::new(),
             },
         };
         send_raw(&alice, &with_bob, &old).await;

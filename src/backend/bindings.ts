@@ -69,6 +69,12 @@ export const commands = {
 	/**  Hangs up a live call, ringing or not: it ends at once, and the other side hears `user_hangup`. */
 	endCall: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("end_call", { scopeId, callId }, options)),
 	/**
+	 *  "Ring again" in a group call's "Add people" (#1067): the chat's members who are not in the call ring again, under the
+	 *  same call. `Call` with `wrongState` unless this account is in a group call that a member is not in, `full` when four
+	 *  are in it, `notFound` for a call that is over.
+	 */
+	ringAgain: (scopeId: U64Text, callId: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("ring_again", { scopeId, callId }, options)),
+	/**
 	 *  Sends this side's offer (the caller) or answer (the callee) of an accepted call, each with every candidate gathered,
 	 *  and then at most once the candidates found late.
 	 */

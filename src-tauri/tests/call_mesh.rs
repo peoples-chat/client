@@ -388,3 +388,90 @@ async fn four_people_with_one_who_joins_late_and_one_removed_from_the_group() {
     })
     .await;
 }
+
+/// "Add people" (#1067): Carol declined and rings again; Dave, added to the group mid-call, cannot read the first invite,
+/// rings on the ring again, joins, and connects with everyone in the call.
+#[tokio::test(flavor = "multi_thread")]
+async fn ring_again_rings_one_who_declined_and_a_member_added_mid_call() {
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let alice = Client::with_account(&relay).await;
+        let bob = Client::with_account(&relay).await;
+        let carol = Client::with_account(&relay).await;
+        let dave = Client::with_account(&relay).await;
+        let group = group_of(&[&alice, &bob, &carol]).await;
+        let network = FakeMedia::network();
+        let (alice_calls, bob_calls, carol_calls, dave_calls) = (
+            calls_on(&alice, network.engine()),
+            calls_on(&bob, network.engine()),
+            calls_on(&carol, network.engine()),
+            calls_on(&dave, network.engine()),
+        );
+
+        let call = alice_calls
+            .start_call(&hex(&group), false)
+            .await
+            .expect("Alice starts a group call");
+        rings(&bob_calls, &call.call_id).await;
+        rings(&carol_calls, &call.call_id).await;
+        carol_calls
+            .decline_call(&call.call_id)
+            .await
+            .expect("Carol declines");
+        bob_calls
+            .accept_call(&call.call_id)
+            .await
+            .expect("Bob joins");
+        connected_with(&alice_calls, &call.call_id, &[&bob]).await;
+
+        // Alice, the admin, adds Dave to the group (#924).
+        alice
+            .lease()
+            .runtime
+            .invite_members_with_initial_admins(
+                alice.account(),
+                &group,
+                &[dave.account().to_owned()],
+                &[],
+                marmot_app::MemberResolutionPolicy::Partial,
+            )
+            .await
+            .expect("Alice adds Dave");
+        dave.accept_invite(&group).await;
+        assert!(
+            the_call(&dave_calls, &call.call_id).is_none(),
+            "Dave cannot read the first invite"
+        );
+
+        // Bob rings again: Carol and Dave ring, under the same call.
+        bob_calls
+            .ring_again(&call.call_id)
+            .await
+            .expect("Bob rings again");
+        rings(&carol_calls, &call.call_id).await;
+        rings(&dave_calls, &call.call_id).await;
+        let at_dave = the_call(&dave_calls, &call.call_id).unwrap();
+        assert!(at_dave.group);
+        assert_eq!(
+            at_dave.participants.len(),
+            2,
+            "Dave knows Alice and Bob are in it"
+        );
+
+        dave_calls
+            .accept_call(&call.call_id)
+            .await
+            .expect("Dave joins");
+        connected_with(&dave_calls, &call.call_id, &[&alice, &bob]).await;
+        connected_with(&alice_calls, &call.call_id, &[&bob, &dave]).await;
+        connected_with(&bob_calls, &call.call_id, &[&alice, &dave]).await;
+        hears(&dave_calls, &call.call_id, &[&alice, &bob]).await;
+        // Carol, rung again, takes it now: the fourth in the call.
+        carol_calls
+            .accept_call(&call.call_id)
+            .await
+            .expect("Carol joins after all");
+        connected_with(&carol_calls, &call.call_id, &[&alice, &bob, &dave]).await;
+    })
+    .await;
+}

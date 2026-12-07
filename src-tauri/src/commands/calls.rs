@@ -109,6 +109,21 @@ pub async fn end_call(
     calls.end_call(&call_id).await
 }
 
+/// "Ring again" in a group call's "Add people" (#1067): the chat's members who are not in the call ring again, under the
+/// same call. `Call` with `wrongState` unless this account is in a group call that a member is not in, `full` when four
+/// are in it, `notFound` for a call that is over.
+#[tauri::command]
+#[specta::specta]
+pub async fn ring_again(
+    scope_id: U64Text,
+    call_id: String,
+    runtime: State<'_, AppRuntime>,
+    session: State<'_, SessionState>,
+) -> Result<(), OpenError> {
+    let calls = service(scope_id, &runtime, &session)?;
+    calls.ring_again(&call_id).await
+}
+
 /// Sends this side's offer (the caller) or answer (the callee) of an accepted call, each with every candidate gathered,
 /// and then at most once the candidates found late.
 #[tauri::command]
@@ -397,6 +412,7 @@ area_commands!($ calls [
     accept_call,
     decline_call,
     end_call,
+    ring_again,
     send_call_signal,
     set_call_muted,
     set_call_speaker,

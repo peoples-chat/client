@@ -237,6 +237,39 @@ describe("a failed call", () => {
     expect(result.current.machine).toMatchObject({ phase: "ended", reason: "user_hangup" });
   });
 
+  it("rings a group call again from Add people, under the same call, and says why it was refused (#1067)", async () => {
+    const backend = createFakeBackend();
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
+    await settle();
+    await act(() => result.current.start(GROUP, true));
+    const callId = backend.calling.liveCallId() ?? "";
+    const [, bo, cleo, dani] = fakePeople;
+    act(() => backend.calling.join(callId, bo?.accountIdHex ?? ""));
+    await settle();
+    expect(await act(() => result.current.ringAgain())).toBeNull();
+    expect(backend.calling.rungAgain(callId)).toBe(1);
+    expect(backend.calls("ringAgain")).toEqual([[scopeId, callId]]);
+    // Everyone in the group is in the call: there is nobody to ring, and the call screen shows no error for it.
+    act(() => {
+      backend.calling.join(callId, cleo?.accountIdHex ?? "");
+      backend.calling.join(callId, dani?.accountIdHex ?? "");
+    });
+    await settle();
+    expect(await act(() => result.current.ringAgain())).toMatchObject({ answered: { code: "Call", problem: "full" } });
+    expect(result.current.error).toBeNull();
+    expect(backend.calling.rungAgain(callId)).toBe(1);
+  });
+
+  it("does not ring a call of two again", async () => {
+    const backend = createFakeBackend();
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
+    await settle();
+    await act(() => result.current.start(DIRECT, false));
+    expect(await act(() => result.current.ringAgain())).toMatchObject({ answered: { code: "Call", problem: "wrongState" } });
+  });
+
   it("says why an action was refused", async () => {
     const backend = createFakeBackend();
     const scopeId = await scope(backend);

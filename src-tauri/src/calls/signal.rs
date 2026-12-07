@@ -21,6 +21,15 @@ pub struct Candidate {
     pub candidate: String,
 }
 
+/// One who is in a group call, and when they joined: what a "Ring again" invite carries (#1067).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InCall {
+    /// Their account id, lowercase hex.
+    pub id: String,
+    /// When they joined, by their clock: as `Participant::joined_at_ms`.
+    pub at: i64,
+}
+
 /// What a signal says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
@@ -30,6 +39,10 @@ pub enum Body {
         /// Whether the chat has more than two members: a group call (#1013), whose line in the chat stands at its last
         /// `call.end` rather than its first (`line.rs`). Not sent for a call of two, as before the mesh.
         group: bool,
+        /// Empty in the invite that starts a call. In "Ring again" (#1067), which one who is in a group call sends under
+        /// its `call_id`: everyone in the call, the sender too, with when they joined. A member added to the group after
+        /// the first invite cannot read that one (MLS), and learns from this whom to answer once they join.
+        in_call: Vec<InCall>,
     },
     /// The callee took the call.
     Accept,
@@ -112,6 +125,8 @@ struct InviteBody {
     video: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     group: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    in_call: Vec<InCall>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -142,9 +157,14 @@ fn value(body: impl Serialize) -> serde_json::Value {
 impl Signal {
     pub fn to_json(&self) -> String {
         let body = match &self.body {
-            Body::Invite { video, group } => value(InviteBody {
+            Body::Invite {
+                video,
+                group,
+                in_call,
+            } => value(InviteBody {
                 video: *video,
                 group: *group,
+                in_call: in_call.clone(),
             }),
             Body::Accept => serde_json::json!({}),
             Body::Reject { reason } | Body::End { reason } => value(ReasonBody {
@@ -191,10 +211,14 @@ impl Signal {
         let body = match env.message_type.as_str() {
             // Pika's invite has no `video`: an audio call, as far as this app can tell.
             "call.invite" => {
-                let (video, group) = serde_json::from_value::<InviteBody>(env.body)
-                    .map(|body| (body.video, body.group))
-                    .unwrap_or((false, false));
-                Body::Invite { video, group }
+                let (video, group, in_call) = serde_json::from_value::<InviteBody>(env.body)
+                    .map(|body| (body.video, body.group, body.in_call))
+                    .unwrap_or((false, false, Vec::new()));
+                Body::Invite {
+                    video,
+                    group,
+                    in_call,
+                }
             }
             "call.accept" => Body::Accept,
             "call.reject" => Body::Reject {
@@ -313,6 +337,7 @@ mod tests {
             body: Body::Invite {
                 video: false,
                 group,
+                in_call: Vec::new(),
             },
         };
         let two: serde_json::Value = serde_json::from_str(&invite(false).to_json()).unwrap();
@@ -323,6 +348,32 @@ mod tests {
         );
         let group: serde_json::Value = serde_json::from_str(&invite(true).to_json()).unwrap();
         assert_eq!(group["body"]["group"], true);
+        assert!(
+            group["body"].get("in_call").is_none(),
+            "the first invite names nobody"
+        );
+    }
+
+    #[test]
+    fn a_ring_again_names_who_is_in_the_call_and_older_builds_still_read_it_as_an_invite() {
+        let again = Signal {
+            call_id: "c".into(),
+            ts_ms: 9,
+            body: Body::Invite {
+                video: false,
+                group: true,
+                in_call: vec![InCall {
+                    id: "aa".into(),
+                    at: 3,
+                }],
+            },
+        };
+        let json: serde_json::Value = serde_json::from_str(&again.to_json()).unwrap();
+        assert_eq!(json["type"], "call.invite");
+        assert_eq!(
+            json["body"],
+            serde_json::json!({ "video": false, "group": true, "in_call": [{ "id": "aa", "at": 3 }] })
+        );
     }
 
     #[test]
@@ -331,10 +382,26 @@ mod tests {
             Body::Invite {
                 video: true,
                 group: false,
+                in_call: Vec::new(),
             },
             Body::Invite {
                 video: false,
                 group: true,
+                in_call: Vec::new(),
+            },
+            Body::Invite {
+                video: true,
+                group: true,
+                in_call: vec![
+                    InCall {
+                        id: "aa".into(),
+                        at: 1,
+                    },
+                    InCall {
+                        id: "bb".into(),
+                        at: 2,
+                    },
+                ],
             },
             Body::Accept,
             Body::Reject {
@@ -381,7 +448,8 @@ mod tests {
             Signal::parse(invite).unwrap().body,
             Body::Invite {
                 video: false,
-                group: false
+                group: false,
+                in_call: Vec::new(),
             }
         );
     }

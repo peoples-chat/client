@@ -244,7 +244,7 @@ envelope), `machine.rs` (the state machine, without I/O or clocks), `mod.rs` (MD
 
 | type | body | Sent by | When |
 |---|---|---|---|
-| `call.invite` | `{"video": false}`, and `"group": true` in a group (#1013) | caller | to ring. Pika's body holds MoQ session parameters instead; ours has no `video` there, so a Pika invite reads as an audio call. |
+| `call.invite` | `{"video": false}`, and `"group": true` in a group (#1013); in a ring again also `"in_call": [{"id", "at"}]` (#1067) | caller; in a group also one in the call | to ring. Pika's body holds MoQ session parameters instead; ours has no `video` there, so a Pika invite reads as an audio call. A ring again ([Add people](#add-people-1067)) names everyone in the call and when they joined. |
 | `call.accept` | `{}` | callee | the user took the call, or joined a group call |
 | `call.reject` | `{"reason": "…"}` | callee | the call is refused: `declined`, `busy` (`unsupported_group` from builds before the mesh) |
 | `call.end` | `{"reason": "…"}` | either | the call is over, or in a group this member left it: `user_hangup`, `timeout`, `full` |
@@ -311,7 +311,8 @@ end ── call.end {user_hangup} ─────────────▶  en
   connects (it ends when the caller hangs up).
 - **Who speaks for a call.** Only the other person, in the call's chat. Signals of unknown calls, from anyone else, in
   another chat, or out of turn (an answer before the accept, an offer to the caller, a second SDP) are ignored.
-- **Duplicates.** A second invite with a known `call_id`, or one of a call that ended here, is ignored.
+- **Duplicates.** A second invite with a known `call_id`, or one of a call that ended here, is ignored; but a later
+  invite with `in_call` of a group call is a ring again ([Add people](#add-people-1067)).
 - **Publishing.** A call whose invite could not be published ends with `publish_failed`, as Pika's; an accept that could
   not be published leaves the call ringing. Signals go out one after another, in order.
 - **The fingerprint.** The MLS group authenticates the sender, so the DTLS fingerprint in the offer is trusted. Each
@@ -340,6 +341,7 @@ All name the scope, as every scoped command does. Refusals are `CommandError` `C
 | `acceptCall(scopeId, callId)` | Takes a call that rings here; `connecting` once the accept was published |
 | `declineCall(scopeId, callId)` | Declines a call that rings here: `ended` `declined` at once, then the caller is told |
 | `endCall(scopeId, callId)` | Hangs up a live call in any state: `ended` `user_hangup` at once, then the other side is told |
+| `ringAgain(scopeId, callId)` | In a group call this account is in: the invite again, so that the members not in it ring ([Add people](#add-people-1067)). `wrongState`, `full`, `notFound` |
 | `sendCallSignal(scopeId, callId, signal)` | `{type: "offer" \| "answer", sdp, candidates}` or `{type: "candidates", candidates}`, in turn |
 | `openCallChanges(scopeId, channel)` | The `callChanged` subscription: `{ calls }`, the live call and those that ended in the last minute, each with `remote` (the other side's SDP and candidates). Every update is the whole list. |
 
@@ -803,10 +805,50 @@ otherwise. The invite's `"group": true` tells the window so; a call of two keeps
 
 - A crashed member who never sends `call.end` stays in the call for the others until they leave; signals of a call
   older than a minute are not heard, so an app opened later does not see a call that is going on (no banner).
-- "Add people" (m-call-group, d-call) is not built: everyone in the group is rung already. A shared screen (#1068)
-  goes to each of the others' connections, as the camera does.
+- A shared screen (#1068) goes to each of the others' connections, as the camera does. "Add people" is
+  [below](#add-people-1067).
 - Larger groups through a forwarding server with SFrame (RFC 9605), as Brian decided on 2026-12-03, come later.
 - The removed member's line: they cannot send `call.end`, so a call they were in has no line until the others' ends.
+
+### Add people (#1067)
+
+Boards 1.7.4 (m-call-group) and 2.1.5 (d-call) have "Add people" at the end of the call's header; design audit P6. White
+Noise has no calls; the members, who may add more, and Add members are White Noise's (the group's details, #924).
+
+- **The sheet** (`src/features/calls/AddPeopleSheet.tsx`) lists the group's members who are not in the call: who
+  declined, let it ring out or left, and members added since. **Ring again** rings them; it is off while nobody is out
+  ("Everyone in the group is in the call.") and when four are in the call ("The call is full"). After it, "Ringing them
+  again." An admin also has **Add members**, the group's own sheet; whom it adds show in the list, and ring with Ring
+  again.
+- **A call of two has no Add people** (`actionsOf`): there is nobody else in its chat, and a third person would make a
+  new group, which is the call links' question. Recorded as item 128 of `docs/ui-decisions.md`.
+- **Ring again** (`ringAgain`, `Machine::ring_again`) sends `call.invite` again under the call's id, with `in_call`:
+  everyone in the call, the sender first, each with when they joined. The sender's call rings for another 30 s from
+  then, and whoever declined before may answer again, so a caller who is alone meanwhile keeps the call. The chat's
+  members are read first, so a member added a moment ago is rung. Refused unless this account is in a group call
+  (`wrongState`, also when everyone in the chat is in it), and when four are in it (`full`).
+- **Hearing a ring again** (`Machine::rung_again`): an invite of a call this device knows, sent later than the last
+  invite it heard, with `in_call`, from a member. A group call that goes on without this account (`joinable`) rings
+  again as an incoming call from the one who rang again; it rings for 30 s from the invite, then goes on without it as
+  before, and the chat's banner still offers Join. A call that still rings here rings on for the new invite's time. While
+  another call is live it does not ring, and nothing is sent. The same invite twice rings once; the first invite again,
+  without `in_call`, still changes nothing.
+- **A member added since the first invite** cannot read it: MLS gives a new member none of the group's earlier messages.
+  For them the ring again is the call's first invite, and `in_call` says who is in it and when each joined, so that they
+  take the offers of those in the call once they join, as one who joins late does. Until someone rings again, they do not
+  know of the call (no banner).
+- **The call log and the line** count the first invite only (`history.rs`, `line.rs`); for a member added since, the
+  ring again stands for it.
+- **Older builds** read the ring again as a duplicate invite and ignore it: `in_call` is an extra field of the invite,
+  not a new type.
+
+Tests: `src-tauri/src/calls/ring_again_tests.rs` (machines passing each other's signals: one who declined and one who
+rang out ring again and join; a caller alone keeps the call; a member added mid-call rings, joins and connects with
+each; one who lets it ring out can join through the banner; refusals; duplicates and a busy member),
+`src-tauri/tests/call_mesh.rs` `ring_again_rings_one_who_declined_and_a_member_added_mid_call` (four installations over
+a relay on this machine: Dave, added mid-call, rings on the ring again and connects with Alice and Bob; Carol, who
+declined, joins too), `signal.rs` (the wire shape), `src/features/calls/useCall.test.tsx`, `AddPeopleSheet.test.ts`,
+`machine.test.ts`, and `tests/browser/call-add-people.spec.ts` (screenshots in `evidence/1067/`).
 
 ## Sharing the screen (#1068)
 
