@@ -22,6 +22,14 @@ pub const MAX_ATTACHMENT_BYTES: u64 = 512 * 1024 * 1024 - AEAD_TAG_BYTES;
 /// A video as it is sent, after any shrinking: the public media servers take one upload of the whole encrypted file, and
 /// a larger one times out or is refused (#1083). Where video is not shrunk, the file as picked.
 pub const MAX_VIDEO_SEND_BYTES: u64 = 100 * 1024 * 1024;
+/// Whether a video is made smaller before it is sent (#1084): with AVFoundation, on a Mac and an iPhone.
+pub const VIDEO_SHRINKS: bool = cfg!(any(target_os = "macos", target_os = "ios"));
+/// A video as it is picked: where it is shrunk, any MDK can take, as the result is bounded; elsewhere what may be sent.
+pub const MAX_VIDEO_SOURCE_BYTES: u64 = if VIDEO_SHRINKS {
+    MAX_ATTACHMENT_BYTES
+} else {
+    MAX_VIDEO_SEND_BYTES
+};
 /// Bytes that come over the boundary rather than from a file: what White Noise keeps in a draft inline.
 pub const MAX_DRAFT_ATTACHMENT_BYTES: u64 = 50 * 1024 * 1024;
 /// From this size together a batch goes from files, as do videos and documents always.
@@ -42,6 +50,9 @@ pub struct MediaUploadLimits {
     pub max_attachment_bytes: u64,
     #[specta(type = u32)]
     pub max_video_send_bytes: u64,
+    /// A video as picked: larger than what is sent where it is shrunk first (#1084).
+    #[specta(type = u32)]
+    pub max_video_source_bytes: u64,
     #[specta(type = u32)]
     pub max_inline_bytes: u64,
     #[specta(type = u32)]
@@ -55,13 +66,14 @@ pub const LIMITS: MediaUploadLimits = MediaUploadLimits {
     max_image_attachment_bytes: MAX_IMAGE_ATTACHMENT_BYTES,
     max_attachment_bytes: MAX_ATTACHMENT_BYTES,
     max_video_send_bytes: MAX_VIDEO_SEND_BYTES,
+    max_video_source_bytes: MAX_VIDEO_SOURCE_BYTES,
     max_inline_bytes: MAX_DRAFT_ATTACHMENT_BYTES,
     max_batch_ciphertext_bytes: MAX_FILE_MEDIA_CIPHERTEXT_BYTES,
     aead_tag_bytes: AEAD_TAG_BYTES as u32,
 };
 
-/// The size a picked file may have before it is read: a picture its decoding limit, a video the sending limit (nothing
-/// shrinks video yet), anything else the attachment limit.
+/// The size a file may have as it is prepared: a picture its decoding limit, a video the sending limit (after any
+/// shrinking, which bounds the source by `MAX_VIDEO_SOURCE_BYTES`), anything else the attachment limit.
 pub fn max_source_bytes(kind: MediaAttachmentKind) -> u64 {
     match kind {
         MediaAttachmentKind::Image => MAX_IMAGE_SOURCE_BYTES,
@@ -180,6 +192,21 @@ mod tests {
         assert_eq!(LIMITS.max_video_send_bytes, MAX_VIDEO_SEND_BYTES);
         assert_eq!(max_source_bytes(Kind::Video), MAX_VIDEO_SEND_BYTES);
         assert!(max_source_bytes(Kind::Audio) > MAX_VIDEO_SEND_BYTES);
+    }
+
+    #[test]
+    fn a_video_that_is_shrunk_may_be_picked_larger() {
+        assert_eq!(LIMITS.max_video_source_bytes, MAX_VIDEO_SOURCE_BYTES);
+        let apple = cfg!(any(target_os = "macos", target_os = "ios"));
+        assert_eq!(VIDEO_SHRINKS, apple);
+        let expected = if apple {
+            MAX_ATTACHMENT_BYTES
+        } else {
+            MAX_VIDEO_SEND_BYTES
+        };
+        assert_eq!(MAX_VIDEO_SOURCE_BYTES, expected);
+        // What is sent stays bounded either way.
+        assert_eq!(max_source_bytes(Kind::Video), MAX_VIDEO_SEND_BYTES);
     }
 
     #[test]

@@ -115,6 +115,21 @@ describe("what is refused before it is read", () => {
     expect(admit([{ name: "a.m4a", type: "audio/mp4", size: 120 * MiB }], options).admitted).toEqual([0]);
   });
 
+  test("where a video is shrunk first (a Mac, an iPhone: #1084) it may be picked larger, up to what MDK takes", () => {
+    const shrinking = { ...limits, maxVideoSourceBytes: 512 * MiB - 16 };
+    const brians = { name: "IMG_0001.MOV", type: "video/quicktime", size: 120 * MiB };
+    expect(admit([brians], { ...options, limits: shrinking }).admitted).toEqual([0]);
+    expect(sourceCap(brians, shrinking, false)).toBe(512 * MiB - 16);
+    const huge = { name: "b.mov", type: "video/quicktime", size: 512 * MiB };
+    expect(admit([huge], { ...options, limits: shrinking }).rejected[0]?.reason).toEqual({
+      type: "videoTooLarge",
+      limitBytes: 512 * MiB - 16,
+    });
+    // Elsewhere, as the fake back end: the file as picked is what is sent.
+    expect(limits.maxVideoSourceBytes).toBe(limits.maxVideoSendBytes);
+    expect(admit([brians], options).rejected[0]?.reason.type).toBe("videoTooLarge");
+  });
+
   test("bytes from the web view are at most 50 MiB", () => {
     expect(sourceCap({ name: "a.mp4", type: "video/mp4", size: 1 }, limits, true)).toBe(50 * MiB);
     expect(sourceCap({ name: "a.mp4", type: "video/mp4", size: 1 }, limits, false)).toBe(100 * MiB);
