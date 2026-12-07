@@ -78,9 +78,14 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found = Vec::new();
         sources(&root, &mut found);
-        // The app's entry points, and this file.
-        let allowed =
-            ["lib.rs", "executor.rs", "plugins/background/android.rs"].map(|path| root.join(path));
+        // The app's entry points (the notification extension's is wake/ffi.rs), and this file.
+        let allowed = [
+            "lib.rs",
+            "executor.rs",
+            "plugins/background/android.rs",
+            "wake/ffi.rs",
+        ]
+        .map(|path| root.join(path));
         let setters: Vec<_> = found
             .into_iter()
             .filter(|path| !allowed.contains(path))

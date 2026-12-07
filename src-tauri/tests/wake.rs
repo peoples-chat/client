@@ -74,3 +74,79 @@ async fn a_wake_shows_a_message_that_came_while_the_app_was_closed_and_the_app_s
     })
     .await;
 }
+
+/// The other side of the notification extension's proof on a simulator (#1092, docs/notifications.md): the relay on
+/// this machine and Alice, steered through files in `.factory/wake-proof/`. It writes `relay` (the relay's address) and
+/// `alice` (her account); once `bob` holds the simulator's account (its npub, or its id in hex) it invites it to "Wake
+/// proof" and writes `group`.
+/// Then, for each file it finds: `send-<n>` sends its text and writes `sent-<n>`; `offline` and `online` cut and restore
+/// every connection to the relay; `stop` ends it.
+///
+/// `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test wake simulator_peer -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "the peer of a proof on a simulator, run by hand"]
+async fn simulator_peer() {
+    use std::{fs, path::Path, time::Instant};
+
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.factory/wake-proof");
+    fs::create_dir_all(&folder).expect("the proof's folder");
+    let file = |name: &str| folder.join(name);
+    let take = |name: &str| {
+        let text = fs::read_to_string(file(name)).ok()?;
+        fs::remove_file(file(name)).expect("take the file");
+        Some(text.trim().to_owned())
+    };
+    let relay = TestRelay::start().await;
+    fs::write(file("relay"), relay.url()).expect("write the relay");
+    let alice = Client::with_account(&relay).await;
+    fs::write(file("alice"), alice.account()).expect("write Alice");
+    println!("relay {} alice {}", relay.url(), alice.account());
+
+    let deadline = Instant::now() + Duration::from_secs(60 * 60);
+    let mut group = None;
+    while Instant::now() < deadline {
+        if group.is_none()
+            && let Some(bob) = take("bob")
+        {
+            // The npub the profile shows, or the id in hex.
+            let bob = nostr::prelude::PublicKey::parse(&bob)
+                .expect("Bob's npub or hex id")
+                .to_hex();
+            let created = alice
+                .lease()
+                .runtime
+                .create_group(alice.account(), "Wake proof", &[bob], None)
+                .await
+                .expect("create the group")
+                .operation
+                .expect("Bob can be invited");
+            fs::write(file("group"), hex::encode(created.as_slice())).expect("write the group");
+            println!("invited");
+            group = Some(created);
+        }
+        for entry in fs::read_dir(&folder).expect("the folder").flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let (Some(n), Some(group)) = (name.strip_prefix("send-"), group.as_ref()) {
+                let text = take(&name).unwrap_or_default();
+                alice.send(group, &text).await;
+                fs::write(file(&format!("sent-{n}")), &text).expect("write sent");
+                println!("sent {n}");
+            }
+        }
+        if take("offline").is_some() {
+            relay.set_offline(true);
+            fs::write(file("is-offline"), "").expect("write");
+            println!("offline");
+        }
+        if take("online").is_some() {
+            relay.set_offline(false);
+            let _ = fs::remove_file(file("is-offline"));
+            println!("online");
+        }
+        if take("stop").is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let _ = fs::remove_file(file("relay"));
+}

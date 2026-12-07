@@ -7,11 +7,15 @@ mod support;
 
 use std::{
     env,
+    ffi::{CStr, CString},
     hint::black_box,
     process::{Command, Output},
 };
 
-use peoples_chat_lib::executor::{self, STACK_SIZE};
+use peoples_chat_lib::{
+    executor::{self, STACK_SIZE},
+    wake::ffi::{pc_wake_collect, pc_wake_free},
+};
 use support::{Client, TestRelay, group_of_two, scenario};
 
 /// For the child: the stack size to use instead of the app's.
@@ -85,6 +89,37 @@ fn child_uses_the_whole_stack_of_tauris_threads() {
     });
 }
 
+/// For the wake's child: the folder it opens.
+const WAKE_FOLDER: &str = "PC_TEST_WAKE_FOLDER";
+/// The stack of a secondary thread of Apple's, the notification extension's `didReceive` runs on one.
+const APPLE_THREAD_STACK: usize = 512 * KIB;
+
+#[test]
+#[ignore = "run by a test below, in a process of its own"]
+fn child_collects_a_wake_on_a_small_thread() {
+    // As in the notification extension: nothing has used Tauri's runtime before, and the caller's thread is small.
+    let folder = env::var(WAKE_FOLDER).expect("the folder");
+    let answer = std::thread::Builder::new()
+        .stack_size(APPLE_THREAD_STACK)
+        .spawn(move || {
+            let folder = CString::new(folder).expect("a path");
+            // SAFETY: a NUL-ended path that outlives the call, and an answer freed once.
+            unsafe {
+                let pointer = pc_wake_collect(folder.as_ptr(), 300, 0);
+                let json = CStr::from_ptr(pointer).to_str().expect("UTF-8").to_owned();
+                pc_wake_free(pointer);
+                json
+            }
+        })
+        .expect("a thread")
+        .join()
+        .expect("the wake");
+    let report: serde_json::Value = serde_json::from_str(&answer).expect("JSON");
+    // An installation without accounts: MDK opened, started, collected nothing and closed.
+    assert_eq!(report["outcome"], "fallback", "{answer}");
+    assert_eq!(report["applicationBadgeCount"], 0, "{answer}");
+}
+
 fn child(test: &str, stack: Option<usize>) -> Output {
     let mut command = Command::new(env::current_exe().expect("this binary"));
     command
@@ -119,6 +154,27 @@ fn half_the_stack_is_enough() {
         "child_launches_and_uses_the_app",
         Some(STACK_SIZE / 2),
     ));
+}
+
+/// Review finding F6: the extension calls the wake collector from a thread of 512 KiB, and MDK's launch needs several
+/// times that in a debug build. The collector runs it on the app's runtime instead.
+#[test]
+fn the_wake_collector_runs_from_a_thread_of_apples_size() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut command = Command::new(env::current_exe().expect("this binary"));
+    command
+        .args([
+            "--exact",
+            "child_collects_a_wake_on_a_small_thread",
+            "--ignored",
+            "--nocapture",
+        ])
+        .env_remove("RUST_MIN_STACK")
+        .env_remove(STACK)
+        .env(WAKE_FOLDER, folder.path())
+        // Only a relay on this machine, where nothing answers: no public relay is asked anything.
+        .env("PEOPLES_CHAT_RELAY", "ws://127.0.0.1:9");
+    assert_passed(&command.output().expect("run this binary"));
 }
 
 #[test]

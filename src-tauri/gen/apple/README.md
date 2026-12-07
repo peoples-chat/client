@@ -45,3 +45,28 @@ The simulator accepts them as they are. A build for a phone needs a team that ha
 ([docs/push.md](../../../docs/push.md#builds-with-push)). A build for a phone needs an app id with the push capability.
 
 The app finds its shared folder through the `AppGroupIdentifier` key of its Info.plist, as White Noise does.
+
+## The notification extension
+
+`NotificationService/` is the target `NotificationService` (#1092): the app extension that turns a push into a readable
+notification, embedded in the app's `PlugIns` folder ([docs/notifications.md](../../../docs/notifications.md#the-notification-extension-1092)).
+Only a build with push has it. `project.push.yml` is `project.yml` with the extension added; the committed project is the
+default one, without it. A build with push generates the other first
+([docs/push.md](../../../docs/push.md#builds-with-push)):
+
+```sh
+npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json   # writes project.push.yml over project.yml too
+npm run tauri -- ios build --debug --target aarch64-sim --ci --features push
+npm run tauri -- ios init --ci                                                # back to the default project
+```
+
+`npm run tauri` refuses an iOS build whose project does not fit its features (`scripts/ios-push.ts`). A change to the
+app's target goes into both files; a test checks that they differ only by the extension.
+
+Its Info.plist and entitlements are made from `project.push.yml` like the app's; its entitlements are the App Group and
+the keychain group, under the same names. It links the same `libapp.a`, so in that project Tauri's "Build Rust Code" step
+is in the extension's target, which Xcode builds before the app. `NotificationServiceTests/` holds its Swift test and the
+payload for `xcrun simctl push`; it is not part of the project.
+
+A signed build with push needs a second app id, `dk.alexandra.peoples.chat.NotificationService`, with the App Group, and
+a provisioning profile for it beside the app's.

@@ -1,0 +1,212 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Translated from whitenoise-ios/Info.plist, whitenoise-ios/whitenoise-ios.entitlements and the target settings in
+# whitenoise-ios.xcodeproj/project.pbxproj, and the NotificationServiceExtension target and its entitlements there
+# (#1092); the rest is Tauri's XcodeGen template.
+# The project of a build with push: project.yml with the notification extension embedded, and Tauri's Rust step moved
+# into the extension. Keep the rest equal to project.yml (src/ios-project.test.ts checks it). Generate it with
+# `npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json`, which writes this file over project.yml
+# too; `npm run tauri -- ios init --ci` makes the default project again (README.md, docs/push.md).
+name: peoples-chat
+options:
+  bundleIdPrefix: dk.alexandra.peoples.chat
+  deploymentTarget:
+    iOS: 18.0
+# Tauri's `fileGroups: [../../src]` is left out: it lists every Rust file in the committed project, only for browsing.
+configs:
+  debug: debug
+  release: release
+settingGroups:
+  app:
+    base:
+      PRODUCT_NAME: peoples.chat
+      PRODUCT_BUNDLE_IDENTIFIER: dk.alexandra.peoples.chat
+targetTemplates:
+  app:
+    type: application
+    sources:
+      - path: Sources
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      groups: [app]
+targets:
+  peoples-chat_iOS:
+    type: application
+    platform: iOS
+    configFiles:
+      debug: Config/Shared.xcconfig
+      release: Config/Shared.xcconfig
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      # Exclude built static libs: regenerating with xcodegen after a build
+      # otherwise turns the per-configuration libapp.a copies into colliding
+      # resources ("Multiple commands produce …/libapp.a"). They are linked
+      # via LIBRARY_SEARCH_PATHS, never bundled as resources.
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: peoples-chat_iOS
+      - path: assets
+        buildPhase: resources
+        type: folder
+      - path: LaunchScreen.storyboard
+    info:
+      path: peoples-chat_iOS/Info.plist
+      properties:
+        # Read at run time to find the container the app and its extension share, as in Shared/AppContainerConfig.swift.
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        CFBundleDisplayName: $(PC_DISPLAY_NAME)
+        # The app's languages (src/i18n/language.ts). The web view then reports the system's language, and Settings
+        # offers each as the app's own.
+        CFBundleLocalizations: [en, da, de, es, fi, fr, it, pt, ru, tr, zh-Hans, zh-Hant]
+        # The links that open the app: ours, every Marmot app's, and Nostr's.
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: dk.alexandra.peoples.chat
+            CFBundleURLSchemes: [peopleschat, marmot, nostr]
+        # As whitenoise-ios/Info.plist: App Store Connect then asks no export-compliance question for each upload.
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.social-networking
+        LSRequiresIPhoneOS: true
+        # A MeshCore radio over Bluetooth (plugins/radio, #1044): asked for when the user first looks for radios.
+        NSBluetoothAlwaysUsageDescription: peoples.chat uses Bluetooth to connect to your MeshCore radio, so that short texts can go by radio while the internet is down.
+        # The camera and the microphone also for calls (#996, #998), which White Noise does not have.
+        NSCameraUsageDescription: peoples.chat uses the camera to scan profile QR codes, take your profile photo, take photos and videos for encrypted chats, and show you in encrypted video calls.
+        NSFaceIDUsageDescription: peoples.chat uses Face ID to unlock the app.
+        NSLocationWhenInUseUsageDescription: peoples.chat uses your location only when you choose to share it in an encrypted chat.
+        NSMicrophoneUsageDescription: peoples.chat uses the microphone to record encrypted voice messages and chat videos, and for encrypted calls.
+        # Add-only access, asked for at the first Save to phone in the media viewer (plugins/share, #1063); refused, the share
+        # sheet is offered instead.
+        NSPhotoLibraryAddUsageDescription: peoples.chat saves photos and videos to your photo library only when you choose Save to phone.
+        # The attach sheet's recent photos (plugins/share, #1062): asked for the first time the sheet is shown on a phone. With
+        # limited access iOS would otherwise offer to choose more photos at each launch; the user can do that in Settings.
+        NSPhotoLibraryUsageDescription: peoples.chat shows your newest photos and videos when you add an attachment, so you can send one with a tap. Nothing leaves your phone until you send it.
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        UIApplicationSupportsIndirectInputEvents: true
+        # audio: a call's sound while the app is in the background; CallKit holds the call (plugins/call, #1000).
+        # bluetooth-central: the paired radio's link in the background, and the relaunch for it (state restoration,
+        # plugins/radio, #1044).
+        UIBackgroundModes: [audio, bluetooth-central]
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleShortVersionString: 0.1.6
+        CFBundleVersion: "0.1.6"
+    entitlements:
+      path: peoples-chat_iOS/peoples-chat_iOS.entitlements
+      properties:
+        # APNs' sandbox or production, by configuration (Config/Shared.xcconfig), as whitenoise-ios.entitlements has it.
+        # Only a build with the feature push asks for a token (docs/push.md); a phone build needs an app id with Push.
+        aps-environment: $(APS_ENVIRONMENT)
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+        keychain-access-groups: [$(KEYCHAIN_ACCESS_GROUP)]
+    scheme:
+      environmentVariables:
+        RUST_BACKTRACE: full
+        RUST_LOG: info
+    settings:
+      base:
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+      groups: [app]
+    dependencies:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      # libwebrtc's H.264 and H.265 video codecs, for calls (#1077).
+      - sdk: VideoToolbox.framework
+      - sdk: WebKit.framework
+      # The notification extension (#1092), in the app's PlugIns folder. It is built first, and builds the Rust library
+      # both link: see its target.
+      - target: NotificationService
+        embed: true
+  # The notification extension, as whitenoise-ios's NotificationServiceExtension target: a push with mutable-content wakes
+  # it, it calls the Rust wake collector (pc_wake_collect, src-tauri/include/peoples_chat_wake.h) and replaces the alert
+  # (docs/notifications.md). It shares the App Group and the keychain group with the app, and nothing else.
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      debug: Config/Shared.xcconfig
+      release: Config/Shared.xcconfig
+    sources:
+      - path: NotificationService
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        CFBundleDisplayName: $(PC_DISPLAY_NAME)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+        CFBundleShortVersionString: 0.1.6
+        CFBundleVersion: "0.1.6"
+    entitlements:
+      path: NotificationService/NotificationService.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+        keychain-access-groups: [$(KEYCHAIN_ACCESS_GROUP)]
+    settings:
+      base:
+        PRODUCT_NAME: NotificationService
+        PRODUCT_BUNDLE_IDENTIFIER: dk.alexandra.peoples.chat.NotificationService
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: NotificationService/NotificationService-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(inherited) $(PROJECT_DIR)/../../include
+        # Xcode builds no extension without it. The Rust library has the app's code too, some of it not meant for
+        # extensions; the extension calls only the wake collector.
+        APPLICATION_EXTENSION_API_ONLY: true
+        # What the wake collector does not reach stays out of the extension.
+        DEAD_CODE_STRIPPING: true
+        # libwebrtc in the library is C++; the app gets the C++ library through its Objective-C++ main.mm, the
+        # extension, all Swift, by name.
+        OTHER_LDFLAGS: $(inherited) -lc++
+        ENABLE_BITCODE: false
+        ARCHS: [arm64]
+        VALID_ARCHS: arm64
+        LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+    # The app's own list: the library is the same.
+    dependencies:
+      - framework: libapp.a
+        embed: false
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework
+      - sdk: VideoToolbox.framework
+      - sdk: WebKit.framework
+    # Tauri's step that compiles Rust is here and not in the app's target: the app embeds the extension, so Xcode builds
+    # the extension first, and both link the library this makes. Two steps naming the same output would not build.
+    preBuildScripts:
+      # `npm run tauri` is the package.json script: it sets ODIN and RUST_MIN_STACK for MDK's build, from Xcode as well.
+      - script: |
+          npm run -- tauri ios xcode-script -v --platform "${PLATFORM_DISPLAY_NAME:?}" --sdk-root "${SDKROOT:?}" --framework-search-paths "${FRAMEWORK_SEARCH_PATHS:?}" --header-search-paths "${HEADER_SEARCH_PATHS:?}" --gcc-preprocessor-definitions "${GCC_PREPROCESSOR_DEFINITIONS:-}" --configuration "${CONFIGURATION:?}" ${FORCE_COLOR} ${ARCHS:?}
+        name: Build Rust Code
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
+          - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a

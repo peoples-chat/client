@@ -1,0 +1,3 @@
+{
+  "bundle": { "iOS": { "template": "src-tauri/gen/apple/project.push.yml" } }
+}

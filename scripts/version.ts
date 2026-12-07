@@ -13,9 +13,21 @@ const files = {
   "src-tauri/tauri.conf.json": [/^( {2}"version": ")([^"]*)(")/m],
   "src-tauri/Cargo.toml": [/^(\[package\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/m],
   "src-tauri/Cargo.lock": [/^(\[\[package\]\]\nname = "peoples-chat"\nversion = ")([^"]*)(")/m],
-  // The committed iOS project: Tauri generates it once from project.yml, and both files carry the version twice.
+  // The committed iOS project: Tauri generates it once from project.yml, and each Info.plist carries the version twice.
   "src-tauri/gen/apple/project.yml": [/^( {8}CFBundleShortVersionString: )(\S+)()$/m, /^( {8}CFBundleVersion: ")([^"]*)(")/m],
+  // The project of a build with push (#1092) has the app's first, then the notification extension's, which follows its
+  // principal class: the App Store refuses an extension whose version differs from its app's.
+  "src-tauri/gen/apple/project.push.yml": [
+    /^( {8}CFBundleShortVersionString: )(\S+)()$/m,
+    /^( {8}CFBundleVersion: ")([^"]*)(")/m,
+    /^( {10}NSExtensionPrincipalClass: .*\n {8}CFBundleShortVersionString: )(\S+)()$/m,
+    /^( {10}NSExtensionPrincipalClass: .*\n {8}CFBundleShortVersionString: \S+\n {8}CFBundleVersion: ")([^"]*)(")/m,
+  ],
   "src-tauri/gen/apple/peoples-chat_iOS/Info.plist": [
+    /(<key>CFBundleShortVersionString<\/key>\n\t<string>)([^<]*)(<\/string>)/,
+    /(<key>CFBundleVersion<\/key>\n\t<string>)([^<]*)(<\/string>)/,
+  ],
+  "src-tauri/gen/apple/NotificationService/Info.plist": [
     /(<key>CFBundleShortVersionString<\/key>\n\t<string>)([^<]*)(<\/string>)/,
     /(<key>CFBundleVersion<\/key>\n\t<string>)([^<]*)(<\/string>)/,
   ],

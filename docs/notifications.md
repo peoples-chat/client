@@ -69,7 +69,7 @@ Types for the next tasks, in `bindings.ts`: `NotificationPresentation`, `Notific
 
 ## The wake collector
 
-`pc_wake_collect(app_data_dir, max_wait_ms)` (see the header) opens the app's folder as the app would, but with
+`pc_wake_collect(app_data_dir, max_wait_ms, waited_ms)` (see the header) opens the app's folder as the app would, but with
 `CursorPersistence::Frozen`: a wake that had a fraction of a second must never move MDK's durable cursor past events it did
 not receive; the app's next catch-up fetches them again and deduplicates. It then calls
 `collect_notifications_after_wake` with what is left of the 18-second budget (8 s at most, 250 ms at least), reads the
@@ -77,9 +77,68 @@ device's choices once, each account's switch once, MDK's mute per chat, the chat
 gates, the badge only with six seconds left, decides, and closes the runtime whatever happened. While the app holds the
 folder it answers `runtimeOwnershipContention`; out of budget, `expired`. Both deliver the generic words.
 
+The 18 seconds count from the push: `waited_ms` is how long the extension had it before calling, so a wake that waited
+behind another has less, as White Noise measures from `didReceive`. The call blocks, but the work runs on the app's own
+Tokio runtime (`executor::install`, then a spawned task), whose threads have the stack MDK needs: the extension calls it
+from one of Apple's threads, with 512 KiB, where MDK's start would overflow (review finding F6; the test
+`plain_launch::the_wake_collector_runs_from_a_thread_of_apples_size` overflows without it).
+
 Rust callers use `wake::collect(WakeOptions)`. Tests: `src-tauri/src/wake/tests.rs` (decisions over fake reads, a real
 runtime on an empty folder, a held folder, an exhausted budget) and `src-tauri/tests/wake.rs` (two clients over a local
 relay: a message sent while the app is suspended is shown by the wake, and the app still receives it afterwards).
+
+## The notification extension (#1092)
+
+Card 7 of [push-plan.md](push-plan.md#4-the-cards). The target `NotificationService` in
+`src-tauri/gen/apple/project.push.yml`, the project of a build with push (bundle id
+`dk.alexandra.peoples.chat.NotificationService`, in the app's `PlugIns`), translated from White Noise iOS:
+
+| File in `src-tauri/gen/apple/NotificationService/` | What it does | White Noise source |
+| --- | --- | --- |
+| `NotificationService.swift` | The `UNNotificationServiceExtension`; the live environment: the App Group's folder (`peoples.chat` in the container, as the app), the call of `pc_wake_collect`, extras added to Notification Center, a log line per wake | `NotificationServiceExtension/NotificationService.swift`, `Shared/NotificationServiceWakeCoordinator.swift` (`.live`), `Shared/AppContainerConfig.swift` |
+| `NotificationServiceWakeCoordinator.swift` | One delivery per wake from any thread; wakes one after another; the 18-second watchdog for a wake still waiting; on `serviceExtensionTimeWillExpire` the prepared content or the generic words at once | `Shared/NotificationServiceWakeCoordinator.swift` |
+| `NotificationContentDecorator.swift` | The report onto the alert: words, sound, thread, category (Reply, Mark as read), the keys a tap reads, the badge; the generic words; a quiet delivery | `Shared/NotificationContentDecorator.swift` |
+| `WakeReport.swift` | The collector's JSON | |
+
+What happens: the push server sends a visible alert with the generic words and `mutable-content`
+(`NotificationServiceTests/push.json` is the same for `xcrun simctl push`). iOS starts the extension, which calls the
+collector with the App Group's folder and replaces the alert with the newest message, adds the rest without sound, or
+keeps the generic words without sound when everything was held back. Without a report (no App Group, a failure, the app
+holding the store) it keeps the generic words, marked `fallback`, which the app's `willPresent` hides while it is in front,
+since the app shows its own. The extension cannot drop an alert: an account with local notifications off still gets the
+generic words (White Noise's known limit). Its log line, `wake_finished outcome=… duration_ms=… notification_count=…`
+(subsystem `dk.alexandra.peoples.chat.NotificationService`), says nothing of a message.
+
+The extension links the same Rust library as the app, so the project builds Rust in the extension's target, which Xcode
+builds first (two steps naming one library would not build). Its entitlements are the App Group and the keychain group,
+nothing else, as White Noise's. It is only in builds with the feature `push`: the default project (`project.yml`) has the
+app alone, so default and App Store builds sign one target, and `npm run tauri` refuses an iOS build whose project does not
+fit its features ([push.md](push.md#builds-with-push)). White Noise's app always has its extension; it also always has push.
+
+Tests: `src/ios-project.test.ts` (the default project has no extension; the switch; `project.push.yml` is `project.yml`
+with the extension; the project XcodeGen makes from it: the target, its plist, entitlements and settings, the embedding,
+the one Rust step; the C call against the header, the keys the app's taps read, the App Group folder), `src/ios-notification-service.test.ts`
+(compiles the Swift above with `NotificationServiceTests/main.swift` on a Mac and runs it: decorated, fallback, quiet, no
+report, expiration while collecting, a wake expired while waiting, the time waited), fed `NotificationServiceTests/report.json`,
+which `wake::tests::the_extensions_swift_test_decodes_what_the_collector_answers` keeps equal to what Rust answers.
+
+**On a simulator.** A notification needs the user's permission, which only a tap on the system's question gives:
+`simctl privacy` has no notifications service (`grant all` does not cover it; tried on iOS 27.2, `evidence/1092/`). With a
+person at the simulator, after `npm run tauri -- ios init --ci --config src-tauri/tauri.ios-push.conf.json`:
+
+1. Start the other side, which runs a relay on this Mac and is Alice:
+   `npm run cargo -- test --manifest-path src-tauri/Cargo.toml --test wake simulator_peer -- --ignored --nocapture`.
+   It prints the relay's address and writes it to `.factory/wake-proof/relay`.
+2. Give the extension the relay too, which it reads from its environment in a debug build:
+   `xcrun simctl spawn <udid> launchctl setenv PEOPLES_CHAT_RELAY <relay>`.
+3. `npm run dev:ios -- --relay <relay> -- --features push` on that simulator; create an account, tap Allow, choose Settings > Notifications >
+   Sender and message, and write the account's npub (Settings > Profile > Profile key) to `.factory/wake-proof/bob`.
+   Alice invites it to "Wake proof":
+   accept, then close the app.
+4. Write a text to `.factory/wake-proof/send-1`, wait for `sent-1`, then
+   `xcrun simctl push <udid> dk.alexandra.peoples.chat src-tauri/gen/apple/NotificationServiceTests/push.json`: the
+   notification reads "Wake proof" and "Alice: <text>".
+5. Create `.factory/wake-proof/offline` and push again: "peoples.chat", "New encrypted message". `stop` ends Alice.
 
 ## Asking to notify
 

@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { join } from "node:path";
+import { checkIosProject } from "./ios-push.ts";
 import { buildTarget, engineEnv } from "./webrtc-engine.ts";
 
 const root = join(import.meta.dirname, "..");
@@ -37,6 +38,12 @@ const [command, ...args] = words;
 if (!command) {
   console.error("usage: node scripts/with-tools.ts [NAME=value] <command> [arguments]");
   process.exit(2);
+}
+// The notification extension is in an iOS build exactly when the feature push is (scripts/ios-push.ts, #1092).
+const misfit = checkIosProject(root, args);
+if (misfit) {
+  console.error(`with-tools: ${misfit}`);
+  process.exit(1);
 }
 // The call media engine with BoringSSL's symbols renamed (scripts/webrtc-engine.ts, docs/calls.md), for the target a
 // cargo command or Tauri's Xcode or Gradle script names, or for this machine. If it cannot be prepared, the build says
