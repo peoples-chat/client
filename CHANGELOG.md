@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.7] - 2026-12-07
+
+Group calls, and fixes for what testers found in 0.1.6.
+
+### Added
+- Group calls with up to four people: start one from a group, and add people to a call while it runs.
+- On the Mac, a profile or group photo can come from Photos as well as from a file.
+
+### Fixed
+- On iPhone, calling a contact no longer closes the app.
+- On Android, Take photo opens the camera, for a profile or group photo and in a chat, instead of the photo picker.
+- The Mac App Store build asks for macOS 12 or newer, as Apple wants of an app for Apple silicon only, so it can be
+  uploaded; the Windows build and the desktop downloads on GitHub are back.
+
+### Known limits
+- Calls and messages reach a closed app only after it is opened: push notifications are in progress, and release builds
+  do not carry them yet.
+- Calls have no relay (TURN) yet, so some networks cannot connect. Group calls connect everyone directly with everyone
+  else, which suits small groups.
+- The Windows app has no calls yet.
+
 ## [0.1.6] - 2026-12-07
 
 Videos that send, the first iPhone build, and a tidier app.
