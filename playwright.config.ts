@@ -32,7 +32,8 @@ export default defineConfig({
     })),
   ),
   webServer: {
-    command: `node node_modules/vite/bin/vite.js --port ${port} --strictPort`,
+    // On its own port: --bypass-lock keeps Vite from refusing while `npm run dev` serves the app from this folder.
+    command: `node node_modules/vite/bin/vite.js --port ${port} --strictPort --bypass-lock`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 180_000,
