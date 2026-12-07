@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Safety: blocking a person, and reporting a message to a group's admins, with what each side then shows. See docs/e2e.md.
 import { expect, test } from "./fixtures.ts";
-import { choose, chatRow, createAccount, createGroup, directChat, openChats, openSettings, row, sees, send } from "./steps.ts";
+import {
+  choose,
+  chatRow,
+  createAccount,
+  createGroup,
+  directChat,
+  openChats,
+  openMenu,
+  openSettings,
+  row,
+  sees,
+  send,
+} from "./steps.ts";
 
 test("blocking: the blocked person's messages are gone for who blocked, and come back with the unblock", async ({ alice, bob }) => {
   await directChat(alice, bob);
@@ -12,9 +24,19 @@ test("blocking: the blocked person's messages are gone for who blocked, and come
   await send(bob, "Who is this?");
   await sees(alice, "Who is this?");
 
-  await test.step("Bob blocks Alice from her message", async () => {
-    await choose(bob.page, row(bob.page, "Buy my coins"), "block");
+  await test.step("Bob blocks Alice from her details", async () => {
+    // A message's menu has no Block: it is in the person's details (5.2.s, #1058), as White Noise's ContactDetails.
+    await openMenu(bob.page, row(bob.page, "Buy my coins"));
+    await expect(bob.page.getByTestId("action-menu").getByTestId("action-block")).toHaveCount(0);
+    await bob.page.keyboard.press("Escape");
+    await expect(bob.page.getByTestId("action-menu")).toBeHidden();
+    await bob.page.getByTestId("open-details").click();
+    const details = bob.page.getByTestId("chat-details");
+    await details.getByTestId("block-toggle").click();
     await bob.page.getByTestId("block-dialog").getByTestId("block-confirm").click();
+    await expect(details.getByTestId("block-toggle")).toHaveText("Unblock");
+    await bob.page.getByTestId("details-close").click();
+    await expect(details).toHaveCount(0);
     await expect(bob.page.getByTestId("blocked-conversation")).toBeVisible();
     await expect(bob.page.getByTestId("composer-text")).toHaveCount(0);
     await expect(row(bob.page, "Buy my coins")).toHaveCount(0);
