@@ -1,0 +1,159 @@
+name: Verify signing secrets
+
+# Checks that the signing secrets stored in GitHub are usable, without building
+# or uploading anything. Runs when this file is pushed, or on demand.
+# (Brian, 2026-12-07: a quick check instead of waiting for a 40-minute release build to reach its upload step.)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/verify-signing.yml
+
+jobs:
+  apple:
+    name: Apple certificates, profiles and API key
+    runs-on: macos-latest
+    env:
+      DIST_P12: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+      DIST_PW: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+      INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_CERT_P12_BASE64 }}
+      INSTALLER_PW: ${{ secrets.APPLE_INSTALLER_CERT_PASSWORD }}
+      IOS_PROFILE: ${{ secrets.APPLE_IOS_PROFILE_BASE64 }}
+      MACOS_PROFILE: ${{ secrets.APPLE_MACOS_PROFILE_BASE64 }}
+      ASC_P8: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
+      ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+      BUNDLE_ID: dk.alexandra.peoples.chat
+      APP_GROUP: group.dk.alexandra.peoples.chat
+    steps:
+      - name: Check that every secret is set
+        run: |
+          set -euo pipefail
+          missing=0
+          for v in DIST_P12 DIST_PW INSTALLER_P12 INSTALLER_PW IOS_PROFILE MACOS_PROFILE ASC_P8 ASC_KEY_ID ASC_ISSUER_ID; do
+            if [ -z "${!v}" ]; then
+              echo "::error::The secret behind $v is empty or missing"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Decode files
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          echo "$DIST_P12"      | base64 --decode > dist.p12
+          echo "$INSTALLER_P12" | base64 --decode > installer.p12
+          echo "$IOS_PROFILE"   | base64 --decode > ios.mobileprovision
+          echo "$MACOS_PROFILE" | base64 --decode > macos.provisionprofile
+          echo "$ASC_P8"        | base64 --decode > asc.p8
+
+      - name: Import certificates (checks the .p12 files and their passwords)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/verify.keychain-db"
+          KC_PW="$(uuidgen)"
+          security create-keychain -p "$KC_PW" "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security list-keychains -d user -s "$KC"
+          security import dist.p12      -k "$KC" -P "$DIST_PW"      -f pkcs12 -A
+          security import installer.p12 -k "$KC" -P "$INSTALLER_PW" -f pkcs12 -A
+          security find-identity "$KC" | tee identities.txt
+          grep -q "Apple Distribution: " identities.txt \
+            || { echo "::error::No Apple Distribution identity (certificate + private key) found"; exit 1; }
+          grep -q "3rd Party Mac Developer Installer: " identities.txt \
+            || { echo "::error::No Mac Installer Distribution identity (certificate + private key) found"; exit 1; }
+
+      - name: Check provisioning profiles against the distribution certificate, the app id and the App Group
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          check_profile() {
+            local file="$1" label="$2" key="$3" sha appid
+            security cms -D -i "$file" > "$label.plist"
+            echo "----- $label profile -----"
+            /usr/libexec/PlistBuddy -c 'Print :Name' "$label.plist"
+            /usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$label.plist"
+            /usr/libexec/PlistBuddy -c 'Print :Entitlements' "$label.plist"
+            sha=$(/usr/libexec/PlistBuddy -c 'Print :DeveloperCertificates:0' "$label.plist" \
+              | openssl x509 -inform DER -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
+            grep -q "$sha" identities.txt \
+              || { echo "::error::The $label profile was not created with the certificate in APPLE_DIST_CERT_P12_BASE64"; exit 1; }
+            appid=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:$key" "$label.plist")
+            [[ "$appid" == *".$BUNDLE_ID" ]] \
+              || { echo "::error::The $label profile is for $appid, not $BUNDLE_ID"; exit 1; }
+            echo "OK: $label profile matches the distribution certificate and $BUNDLE_ID"
+          }
+          check_profile ios.mobileprovision iOS application-identifier
+          check_profile macos.provisionprofile macOS com.apple.application-identifier
+          # The iPhone app keeps its data in the App Group's container (src-tauri/src/plugins/lifecycle/app_group.rs).
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' iOS.plist | grep -q "$APP_GROUP" \
+            || { echo "::error::The iOS profile has no App Group $APP_GROUP: enable it on the app id and make the profile again"; exit 1; }
+          echo "OK: the iOS profile has the App Group $APP_GROUP"
+
+      - name: Call the App Store Connect API (checks key, key ID and issuer ID)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          ruby <<'RUBY'
+          require 'openssl'
+          require 'base64'
+          require 'json'
+          require 'net/http'
+
+          b64 = ->(s) { Base64.urlsafe_encode64(s, padding: false) }
+          key = OpenSSL::PKey.read(File.read('asc.p8'))
+          now = Time.now.to_i
+          header  = b64.({ alg: 'ES256', kid: ENV.fetch('ASC_KEY_ID'), typ: 'JWT' }.to_json)
+          payload = b64.({ iss: ENV.fetch('ASC_ISSUER_ID'), iat: now, exp: now + 600,
+                           aud: 'appstoreconnect-v1' }.to_json)
+          der = key.sign(OpenSSL::Digest.new('SHA256'), "#{header}.#{payload}")
+          r, s = OpenSSL::ASN1.decode(der).value.map { |i| i.value.to_s(2).rjust(32, "\x00".b) }
+          token = "#{header}.#{payload}.#{b64.(r + s)}"
+
+          uri = URI('https://api.appstoreconnect.apple.com/v1/apps?limit=200&fields[apps]=bundleId')
+          res = Net::HTTP.start(uri.host, 443, use_ssl: true) do |http|
+            http.get(uri.request_uri, 'Authorization' => "Bearer #{token}")
+          end
+          puts "App Store Connect API answered HTTP #{res.code}"
+          if res.code == '200'
+            ids = JSON.parse(res.body).fetch('data', []).map { |a| a.dig('attributes', 'bundleId') }
+            puts "Apps visible to this key: #{ids.join(', ')}"
+            unless ids.include?(ENV.fetch('BUNDLE_ID'))
+              puts "::error::The key works, but App Store Connect has no app #{ENV.fetch('BUNDLE_ID')} it can see"
+              exit 1
+            end
+          else
+            puts res.body
+            puts '::error::401 means the key, key ID or issuer ID is wrong; 403 means the role is too low'
+            exit 1
+          end
+          RUBY
+
+  android:
+    name: Android keystore and Play key file
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - name: Sign a dummy file with the upload key (checks keystore, alias and both passwords)
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_BASE64" | base64 --decode > upload.jks
+          keytool -list -keystore upload.jks -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS"
+          echo test > t.txt
+          jar cf t.jar t.txt
+          jarsigner -keystore upload.jks -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD t.jar "$KEY_ALIAS"
+          echo "OK: keystore, alias and passwords work"
+
+      - name: Check the Play service account file is a valid key file
+        run: |
+          set -euo pipefail
+          echo "$PLAY_JSON" | jq -e '.type == "service_account" and (.private_key | length > 0) and (.client_email | length > 0)' > /dev/null
+          echo "OK: PLAY_SERVICE_ACCOUNT_JSON is a well-formed service account key"
