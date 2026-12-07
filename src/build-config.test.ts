@@ -267,7 +267,9 @@ describe("no dev server in a release build", () => {
     const builds = read(".github/workflows/build.yml").split("\n").filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
     expect(builds.length).toBe(6);
     for (const line of builds) {
-      const patched = line.includes(`--config '${JSON.stringify(NO_DEV_URL)}'`);
+      // The patch may carry more than the dev server (the Mac App Store build also sets the minimum macOS).
+      const config = /--config '([^']*)'/.exec(line)?.[1];
+      const patched = config !== undefined && JSON.parse(config).build?.devUrl === null;
       expect([line.trim(), patched]).toEqual([line.trim(), !line.includes("--debug")]);
     }
   });
