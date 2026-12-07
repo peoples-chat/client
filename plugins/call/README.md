@@ -72,6 +72,14 @@ the account's calls start, so this works while the page is away:
   are not in iCloud's call history either. The `audio` background mode keeps a call's sound going in the background.
   While CallKit holds a call the runtime is not suspended in the background (#1065, `plugins/lifecycle/scene.rs`), so a
   call goes on when the app is left, and one that rings on a locked phone can be answered there.
+- **iOS queues:** `CallCenter` is `@MainActor`. The provider's delegate runs on main (`setDelegate(self, queue: nil)`),
+  but `CXCallController` calls its completions on a private queue, and `reportNewIncomingCall` promises none. Each of
+  those completions is a `@Sendable` closure from `CallCenter.onMain`, which goes to the main queue before it touches
+  state: a main-actor check on CallKit's queue traps (#1093). `src/call-plugin.test.ts` holds this. Nothing taps in the
+  factory's simulators, so a simulator build places one outgoing call through `reportOutgoing` at launch when
+  `PC_CALL_SELF_TEST` is set (`xcrun simctl spawn <device> launchctl setenv PC_CALL_SELF_TEST 1`, then launch the app),
+  and ends it three seconds later; a device build has no such code. The simulator's CallKit refuses the call
+  (`requesttransaction error 1`), but its completion still comes on CallKit's own queue.
 - **Android:** the connection's audio mode is VoIP. A Bluetooth headset is used as Telecom routes it. While a voice call on
   the earpiece is live, the proximity lock darkens the screen at the ear; not on the loudspeaker, a headset, or in a
   video call. The foreground service (`phoneCall`, with `microphone` once the app may record) keeps the call when the

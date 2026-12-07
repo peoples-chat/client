@@ -7,6 +7,7 @@ import AVFoundation
 import CallKit
 import Tauri
 import UIKit
+import WebKit
 
 struct ListenArgs: Decodable {
   let events: Channel
@@ -101,6 +102,16 @@ final class CallCenter: NSObject, CXProviderDelegate {
     return update
   }
 
+  /// A CallKit completion, run on the main queue. CXCallController calls its completions on a private queue of its own
+  /// (com.apple.callkit.callcontroller.completion), and Apple promises no queue for reportNewIncomingCall's. A closure
+  /// written in this @MainActor class takes its isolation, and the check of it (or an assumeIsolated in it) traps on
+  /// that queue (#1093). The closure handed to CallKit is @Sendable, so it has none, and goes to main first.
+  nonisolated static func onMain(
+    _ work: @escaping @MainActor @Sendable (Error?) -> Void
+  ) -> @Sendable (Error?) -> Void {
+    { error in DispatchQueue.main.async { MainActor.assumeIsolated { work(error) } } }
+  }
+
   // MARK: What the back end reports.
 
   func reportIncoming(_ args: IncomingArgs, done: @escaping (Bool) -> Void) {
@@ -108,9 +119,9 @@ final class CallCenter: NSObject, CXProviderDelegate {
     let uuid = UUID(uuidString: args.callId) ?? UUID()
     calls[args.callId] = Held(uuid: uuid, outgoing: false)
     audio.configure(video: args.video)
-    provider.reportNewIncomingCall(with: uuid, update: Self.update(name: args.caller, video: args.video)) {
-      error in
-      MainActor.assumeIsolated {
+    provider.reportNewIncomingCall(
+      with: uuid, update: Self.update(name: args.caller, video: args.video),
+      completion: Self.onMain { error in
         if let error {
           // Do Not Disturb, a blocked caller, or no CallKit (the simulator): the app's own screen rings alone.
           NSLog("peoples.chat call: the system did not take an incoming call: \(error.localizedDescription)")
@@ -120,8 +131,7 @@ final class CallCenter: NSObject, CXProviderDelegate {
         }
         self.audio.handOver(true)
         done(true)
-      }
-    }
+      })
   }
 
   func reportOutgoing(_ args: OutgoingArgs, done: @escaping (Bool) -> Void) {
@@ -131,8 +141,9 @@ final class CallCenter: NSObject, CXProviderDelegate {
     audio.configure(video: args.video)
     let start = CXStartCallAction(call: uuid, handle: CXHandle(type: .generic, value: args.callee))
     start.isVideo = args.video
-    controller.request(CXTransaction(action: start)) { error in
-      MainActor.assumeIsolated {
+    controller.request(
+      CXTransaction(action: start),
+      completion: Self.onMain { error in
         if let error {
           NSLog("peoples.chat call: the system did not take an outgoing call: \(error.localizedDescription)")
           self.calls[args.callId] = nil
@@ -142,17 +153,18 @@ final class CallCenter: NSObject, CXProviderDelegate {
         self.provider.reportCall(with: uuid, updated: Self.update(name: args.callee, video: args.video))
         self.audio.handOver(true)
         done(true)
-      }
-    }
+      })
   }
 
   /// Taken in the app: the system's incoming call screen gives way to the call.
   func reportAnswered(_ callId: String) {
     guard let held = calls[callId], !held.answered else { return }
     calls[callId]?.answered = true
-    controller.request(CXTransaction(action: CXAnswerCallAction(call: held.uuid))) { error in
-      if let error { NSLog("peoples.chat call: the system did not answer: \(error.localizedDescription)") }
-    }
+    controller.request(
+      CXTransaction(action: CXAnswerCallAction(call: held.uuid)),
+      completion: Self.onMain { error in
+        if let error { NSLog("peoples.chat call: the system did not answer: \(error.localizedDescription)") }
+      })
   }
 
   func reportConnecting(_ callId: String) {
@@ -182,9 +194,11 @@ final class CallCenter: NSObject, CXProviderDelegate {
   func setMuted(_ callId: String, _ muted: Bool) {
     guard let held = calls[callId], held.muted != muted else { return }
     calls[callId]?.muted = muted
-    controller.request(CXTransaction(action: CXSetMutedCallAction(call: held.uuid, muted: muted))) { error in
-      if let error { NSLog("peoples.chat call: the system did not mute: \(error.localizedDescription)") }
-    }
+    controller.request(
+      CXTransaction(action: CXSetMutedCallAction(call: held.uuid, muted: muted)),
+      completion: Self.onMain { error in
+        if let error { NSLog("peoples.chat call: the system did not mute: \(error.localizedDescription)") }
+      })
   }
 
   func setSpeaker(_ callId: String, _ speaker: Bool) {
@@ -258,6 +272,27 @@ final class CallCenter: NSObject, CXProviderDelegate {
 
 class CallPlugin: Plugin {
   @MainActor private lazy var center = CallCenter()
+
+  #if targetEnvironment(simulator)
+    /// Simulator builds only (swift-rs builds plugins in release, so DEBUG is never set), where nothing taps (#1093):
+    /// launched with PC_CALL_SELF_TEST set (`xcrun simctl spawn <device> launchctl setenv PC_CALL_SELF_TEST 1`, then
+    /// relaunch), the app tells CallKit of an outgoing call, as the back end does, and ends it three seconds after
+    /// CallKit answers. Tauri calls it on the main thread.
+    @objc override func load(webview: WKWebView) {
+      guard ProcessInfo.processInfo.environment["PC_CALL_SELF_TEST"] != nil else { return }
+      let callId = UUID().uuidString
+      NSLog("peoples.chat call: self-test: placing outgoing call \(callId)")
+      MainActor.assumeIsolated {
+        center.reportOutgoing(OutgoingArgs(callId: callId, callee: "Self-test", video: false)) { taken in
+          NSLog("peoples.chat call: self-test: CallKit took it: \(taken); on the main thread: \(Thread.isMainThread)")
+          DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            MainActor.assumeIsolated { self.center.reportEnded(callId, reason: "remoteEnded") }
+            NSLog("peoples.chat call: self-test: ended \(callId)")
+          }
+        }
+      }
+    }
+  #endif
 
   @objc func listen(_ invoke: Invoke) throws {
     let events = try invoke.parseArgs(ListenArgs.self).events
