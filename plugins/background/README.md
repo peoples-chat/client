@@ -57,6 +57,18 @@ belongs to its `WhiteNoiseApplication`:
 - The runtime is closed only when the process does end through Tauri, which on Android is only when the app itself asks
   to.
 
+## Notifications without the page
+
+A process the service started alone, after a restart of the phone or an update, shows notifications as White Noise's
+service does with `ensureNotificationRuntimeStarted`: from the process's own state. `startRuntime` gives the process's
+notifications (`plugins::notify::LocalNotifications::process`) a poster, Kotlin's `ProcessNotifications` found through
+the application's class loader, and starts following MDK's notifications once for the process. The rules are the same
+as with the page ([notify](../notify/README.md)); the chat on screen is none, so every chat whose rules allow it shows.
+When an activity opens in that process, Tauri manages the same notifications, finds them followed, and from then on
+shows them through the plugin; both post through one `Posting` in Kotlin, so the waiting ones the service scheduled are
+the page's to take away. What a process without the page cannot do: tell the user of a failure (nobody to tell), and
+carry out Reply and Mark as read, which still need the page (see [notify](../notify/README.md#reply-and-mark-as-read)).
+
 The keystore reads Android's context from `ndk_context`. Tao gives it when the first activity is created, and `ndk_context`
 ends the process if it is given twice. So the service gives it only where nobody has, and `MainActivity.onCreate` calls
 `BackgroundNative.handOverContext()` before Tauri's `onCreate`: what the service gave is taken back, and tao gives the same
@@ -68,8 +80,4 @@ it read then for the life of the process.
 
 - Push wakes (FCM) and the one-shot start for a push registration: push is not in the app yet ([docs/push.md](../../docs/push.md)).
 - Dictation, voice notes and read-aloud sharing the service: the app has none of them.
-- Showing notifications: the local notification plugin (#254) does that, from Tauri's state. So a process the service
-  started alone, after a restart or an update, keeps the relays connected but shows nothing until the app is opened
-  once; after that the process, and its notifications, outlive the activity. White Noise's service starts its
-  presenter on the process's app state (`ensureNotificationRuntimeStarted`): a task of its own.
 - The diagnostics and traces White Noise records for its recoveries.

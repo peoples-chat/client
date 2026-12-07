@@ -131,6 +131,8 @@ pub(crate) mod tests {
         pub(crate) outcome: ShrinkOutcome,
         /// What it writes into the target when it shrinks.
         pub(crate) written: Vec<u8>,
+        /// Then the target is made this long, without writing it (a sparse file).
+        pub(crate) length: Option<u64>,
         /// It runs until cancelled.
         pub(crate) hangs: bool,
         pub(crate) cancelled: AtomicBool,
@@ -144,6 +146,7 @@ pub(crate) mod tests {
             Self {
                 outcome,
                 written: b"SMALLER-VIDEO".to_vec(),
+                length: None,
                 hangs: false,
                 cancelled: AtomicBool::new(false),
                 jobs: Mutex::new(Vec::new()),
@@ -174,6 +177,13 @@ pub(crate) mod tests {
                 }
                 if self.outcome == ShrinkOutcome::Shrunk {
                     std::fs::write(target, &self.written).expect("write");
+                    if let Some(length) = self.length {
+                        std::fs::OpenOptions::new()
+                            .write(true)
+                            .open(target)
+                            .and_then(|file| file.set_len(length))
+                            .expect("lengthen");
+                    }
                 }
                 self.outcome
             })

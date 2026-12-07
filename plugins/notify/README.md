@@ -30,7 +30,14 @@ instead ([push](../push/README.md)).
 - **While the runtime runs** the back end follows MDK's notifications, and subscribes again after a failure, after one
   second and then twice as long each time, up to a minute. The first failure is told once, "Notifications unavailable", until
   an update comes again. On iOS the runtime is closed in the background, so the notification extension (task 54) shows
-  what comes then.
+  what comes then. **Once per process**: the notifications' state is the process's (`LocalNotifications::process`), and
+  whoever starts following first, the page or Android's background connection, follows for both.
+- **Without the page** (Android, a process the background connection started after a restart or an update, as White
+  Noise's service does with `ensureNotificationRuntimeStarted`): the same rules decide on the process's own runtime and
+  preferences, and the back end posts over JNI through `ProcessNotifications` (`android/…/Posting.kt`), with the
+  application's context. Nothing is on screen, so no chat is held back for that. A failure has nobody to be told to. The
+  actions are offered once a page in the process has given their words; an action while no page runs is refused as
+  below. See [background](../background/README.md#notifications-without-the-page).
 - **Which are shown** is decided as in [notifications.md](../../docs/notifications.md): not one's own messages, not an
   account whose local notifications are off, not an archived chat, not a muted one unless a mention breaks through, not
   the chat on screen while the app is in front. A switch or a chat list that cannot be read shows; a mute that cannot be
@@ -65,7 +72,8 @@ way. A message's notification has the category `dm_message_actions`, with the ac
   with a time trigger. In front, a notification shows as a banner with sound, unless it is quiet or a fallback.
   `setBadgeCount` runs on the same queue, which waits until the system has taken the count.
 - **Android.** A notification is posted under its id as tag, so a newer one replaces it; a delay is a handler on the main
-  thread. It is private on the lock screen, which shows the generic words. Channels, made at first use with high
+  thread. Posting is the process's (`Posting`), not the plugin's: the plugin and `ProcessNotifications` (the back end
+  without the page) share the waiting ones and the actions' words. It is private on the lock screen, which shows the generic words. Channels, made at first use with high
   importance: `messages_dm`, `messages_group`, `mentions`, `reactions_v2`, `invites_v2`, `group_membership_v1`. A tap
   opens the app with the action `chat.peoples.notify.OPEN_NOTIFICATION` and the route in its extras, read once on a cold
   start and on a new intent. Without the permission (Android 13 and later) or with notifications off nothing is posted,
@@ -159,6 +167,9 @@ markRead, openChatToTryAgain })`; the event `{ type: "action", id, kind: "reply"
 `src-tauri/src/plugins/notify/actions_tests.rs` (the actions' rules, MDK scripted), `src-tauri/tests/notification_actions.rs`
 (a reply on a frozen runtime while the app's is suspended, and Mark as read on the running one, over a relay on this
 machine), `src/notify-plugin.test.ts` (what the native halves promise, read as text),
-`src-tauri/src/plugins/notify/presenter_tests.rs` (the rules, without a phone), `LocalNotifications.test.tsx` (the page,
+`src-tauri/src/plugins/notify/presenter_tests.rs` (the rules, without a phone),
+`src-tauri/src/plugins/notify/process_tests.rs` (without the page: an invitation and a message over a relay shown by the
+process's poster, the rules, one follower per process), `android/src/test/…/PostingTest.kt` (the waiting ones, and the
+JNI signature both sides hold to), `LocalNotifications.test.tsx` (the page,
 with the fake back end: `fakePhone({ notificationRoutes })` holds taps, `notificationFocus` what the page said). The native
 sides were run on the iOS simulator: see the pull request.

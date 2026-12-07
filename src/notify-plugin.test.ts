@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const swift = read("plugins/notify/ios/Sources/NotifyPlugin.swift");
-const kotlin = read("plugins/notify/android/src/main/java/chat/peoples/notify/NotifyPlugin.kt");
+const plugin = read("plugins/notify/android/src/main/java/chat/peoples/notify/NotifyPlugin.kt");
+// Posting is the process's (#1090): the plugin and the back end without the page both post through it.
+const posting = read("plugins/notify/android/src/main/java/chat/peoples/notify/Posting.kt");
+const kotlin = `${plugin}\n${posting}`;
 const rust = read("plugins/notify/src/lib.rs");
 const backEnd = read("src-tauri/src/plugins/notify/mod.rs");
 
@@ -130,5 +133,35 @@ describe("a message notification's actions", () => {
       "if args.isActionFailure == true { userInfo[NotificationKeys.disposition] = NotificationKeys.actionFailure }",
     );
     expect(kotlin).toContain("if (args.isActionFailure) putString(Keys.DISPOSITION, Keys.ACTION_FAILURE)");
+  });
+});
+
+// The rules are tested in src-tauri/src/plugins/notify/process_tests.rs and the Kotlin PostingTest.kt.
+describe("notifications without the page on Android", () => {
+  const jni = read("src-tauri/src/plugins/notify/android.rs");
+  const service = read("src-tauri/src/plugins/background/android.rs");
+
+  it("are posted by the plugin and the back end through one Posting of the process", () => {
+    expect(plugin).toContain("Posting.show(context, args) { invoke.resolve() }");
+    expect(plugin).toContain("Posting.removePending(ids) { invoke.resolve() }");
+    expect(plugin).toContain("Posting.titles = args");
+    expect(posting).toMatch(/object ProcessNotifications \{[\s\S]*Posting\.show\(context, args\)/);
+    expect(read("plugins/notify/android/consumer-rules.pro")).toContain(
+      "-keep class chat.peoples.notify.ProcessNotifications { *; }",
+    );
+  });
+
+  it("are reached from the back end by the class the app's loader finds, and the method's signature", () => {
+    expect(jni).toContain('const CLASS: &str = "chat.peoples.notify.ProcessNotifications";');
+    expect(jni).toContain('"loadClass",');
+    expect(jni).toContain('env.call_static_method(class, "show", SHOW_SIGNATURE, &args)');
+  });
+
+  it("are followed from the service's start of the runtime, once for the process", () => {
+    expect(service).toMatch(
+      /crate::plugins::notify::android::attach\(&mut env, &context\);\s+crate::plugins::notify::LocalNotifications::process\(\)\.follow_once\(owner\.clone\(\)\);/,
+    );
+    expect(read("src-tauri/src/lib.rs")).toContain(".manage(plugins::notify::LocalNotifications::process())");
+    expect(backEnd).toContain("handle.state::<LocalNotifications>().follow_once(runtime);");
   });
 });

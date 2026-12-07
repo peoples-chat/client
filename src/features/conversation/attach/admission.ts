@@ -26,7 +26,7 @@ export interface Candidate {
 
 export type RejectionReason =
   | { type: "tooLarge"; limitBytes: number }
-  /** A video over `maxVideoSendBytes` (#1083): the media servers would not take it. */
+  /** A video over `maxVideoSourceBytes` (#1083, #1084): the media servers would not take it, or it is too large to shrink. */
   | { type: "videoTooLarge"; limitBytes: number }
   | { type: "unreadable" }
   | { type: "limitReached"; maxCount: number }
@@ -79,15 +79,16 @@ export function admit(
 }
 
 /**
- * The most a file of this kind may be (`MediaDraftProcessor.maxSourceBytes`). A video may be what can be sent (#1083): nothing
- * shrinks video yet, so the limit is on the file as picked.
+ * The most a file of this kind may be (`MediaDraftProcessor.maxSourceBytes`). A video may be what can be sent (#1083) where
+ * nothing shrinks it; a Mac and an iPhone shrink it first (#1084), so there it may be larger as picked, and the back end
+ * refuses what is still too large once it is shrunk.
  */
 export function sourceCap(candidate: Candidate, limits: MediaUploadLimits, inlineOnly: boolean): number {
   const cap =
     kindOf(candidate.type, candidate.name ?? "") === "image"
       ? limits.maxImageSourceBytes
       : isVideo(candidate)
-        ? Math.min(limits.maxAttachmentBytes, limits.maxVideoSendBytes)
+        ? Math.min(limits.maxAttachmentBytes, limits.maxVideoSourceBytes)
         : limits.maxAttachmentBytes;
   return inlineOnly ? Math.min(cap, limits.maxInlineBytes) : cap;
 }

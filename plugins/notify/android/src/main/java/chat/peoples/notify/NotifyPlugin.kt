@@ -10,23 +10,16 @@ package chat.peoples.notify
 
 import android.Manifest
 import android.app.Activity
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.RemoteInput
 import android.provider.Settings
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.IconCompat
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -111,8 +104,6 @@ internal object Keys {
     const val OPEN = "chat.peoples.notify.OPEN_NOTIFICATION"
 }
 
-/** Android keys a notification by a tag and a number: the tag is the id, the number always this. */
-private const val NOTIFICATION_NUMBER = 0
 /** Taps that came before the back end listened; the newest 32. */
 private const val MAX_PENDING_TAPS = 32
 
@@ -149,8 +140,6 @@ internal fun permissionOf(notificationsEnabled: Boolean, runtimePermission: Bool
 class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
     private val context: Context = activity.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    /** Notifications that wait for their delay, by id. */
-    private val pending = mutableMapOf<String, Runnable>()
     private val pendingTaps = ArrayDeque<JSObject>()
     /** Actions that came before the back end listened. On the main thread. */
     private val pendingActions = ArrayDeque<JSObject>()
@@ -159,8 +148,6 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
 
     companion object {
         @Volatile private var current: java.lang.ref.WeakReference<NotifyPlugin>? = null
-        /** The words of the actions; none until the back end gives them, and then no actions are offered. */
-        @Volatile private var titles: ActionTitlesArgs? = null
 
         /** The plugin of the running app, which hands actions to the back end. None while no page runs. */
         internal fun live(): NotifyPlugin? = current?.get()
@@ -191,7 +178,7 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun registerActions(invoke: Invoke) {
         val args = invoke.parseArgs(ActionTitlesArgs::class.java)
-        titles = args
+        Posting.titles = args
         ActionWords.save(context, args.openChatToTryAgain)
         invoke.resolve()
     }
@@ -248,39 +235,17 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Through the process's [Posting], which the back end also reaches without the page. */
     @Command
     fun show(invoke: Invoke) {
         val args = invoke.parseArgs(ShowArgs::class.java)
-        // Not allowed is not a failure: nothing is posted and nothing is said, as White Noise's decideNotificationPost
-        // answers no post when it cannot post. Only a real failure to post rejects.
-        if (!allowed()) {
-            invoke.resolve()
-            return
-        }
-        val notification = build(args)
-        main.post {
-            pending.remove(args.id)?.let(main::removeCallbacks)
-            if (args.delayMs <= 0) {
-                post(args.id, notification)
-            } else {
-                val later = Runnable {
-                    pending.remove(args.id)
-                    post(args.id, notification)
-                }
-                pending[args.id] = later
-                main.postDelayed(later, args.delayMs)
-            }
-            invoke.resolve()
-        }
+        if (!Posting.show(context, args) { invoke.resolve() }) invoke.reject("Android refused the notification")
     }
 
     @Command
     fun removePending(invoke: Invoke) {
         val ids = invoke.parseArgs(IdsArgs::class.java).ids
-        main.post {
-            for (id in ids) pending.remove(id)?.let(main::removeCallbacks)
-            invoke.resolve()
-        }
+        Posting.removePending(ids) { invoke.resolve() }
     }
 
     @Command
@@ -295,12 +260,7 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun removeAll(invoke: Invoke) {
-        main.post {
-            for (later in pending.values) main.removeCallbacks(later)
-            pending.clear()
-            NotificationManagerCompat.from(context).cancelAll()
-            invoke.resolve()
-        }
+        Posting.removeAll(context) { invoke.resolve() }
     }
 
     @Command
@@ -366,118 +326,7 @@ class NotifyPlugin(private val activity: Activity) : Plugin(activity) {
         )
     }
 
-    private fun allowed(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) return false
-        return NotificationManagerCompat.from(context).areNotificationsEnabled()
-    }
-
-    private fun post(id: String, notification: android.app.Notification) {
-        if (!allowed()) return
-        try {
-            NotificationManagerCompat.from(context).notify(id, NOTIFICATION_NUMBER, notification)
-        } catch (_: SecurityException) {
-            // The permission was taken back meanwhile.
-        }
-    }
-
-    private fun build(args: ShowArgs): android.app.Notification {
-        ensureChannel(args.channelId, args.channelName)
-        val extras = Bundle().apply {
-            putString(Keys.ACCOUNT_REF, args.route.accountRef)
-            putString(Keys.GROUP_ID_HEX, args.route.groupIdHex)
-            putString(Keys.NOTIFICATION_KEY, args.route.notificationKey)
-            args.route.messageIdHex?.let { putString(Keys.MESSAGE_ID_HEX, it) }
-            putString(Keys.IS_MENTION, if (args.isMention) "1" else "0")
-            putString(Keys.ACCOUNT_ID_HEX, args.accountIdHex)
-            if (args.isMessage) putString(Keys.CATEGORY, Keys.MESSAGE_CATEGORY)
-            if (args.isActionFailure) putString(Keys.DISPOSITION, Keys.ACTION_FAILURE)
-        }
-        // The lock screen shows the generic words, whatever the preview mode.
-        val public = NotificationCompat.Builder(context, args.channelId)
-            .setSmallIcon(icon())
-            .setContentTitle(args.publicTitle)
-            .setContentText(args.publicBody)
-            .build()
-        val builder = NotificationCompat.Builder(context, args.channelId)
-            .setSmallIcon(icon())
-            .setContentTitle(args.title)
-            .setContentText(args.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(args.body))
-            .setWhen(args.timestampMs)
-            .setShowWhen(true)
-            .setAutoCancel(true)
-            .setGroup(args.threadId)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(public)
-            .setContentIntent(tapIntent(args))
-            .addExtras(extras)
-        addActions(builder, args)
-        return builder.build()
-    }
-
-    /**
-     * Reply, with a text field, and Mark as read: only on a message's notification with its message, as White Noise's
-     * `targetFromUpdate`. Neither opens the app.
-     */
-    private fun addActions(builder: NotificationCompat.Builder, args: ShowArgs) {
-        val words = titles ?: return
-        if (!args.isMessage || args.route.messageIdHex.isNullOrEmpty()) return
-        val field = RemoteInput.Builder(NotificationActions.TEXT_REPLY).setLabel(words.placeholder).build()
-        val reply = NotificationCompat.Action.Builder(
-            null as IconCompat?,
-            words.reply,
-            NotificationActions.intent(context, NotificationActions.REPLY, args),
-        )
-            .addRemoteInput(field)
-            .setAllowGeneratedReplies(false)
-            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
-            .setShowsUserInterface(false)
-            .build()
-        val markRead = NotificationCompat.Action.Builder(
-            null as IconCompat?,
-            words.markRead,
-            NotificationActions.intent(context, NotificationActions.MARK_READ, args),
-        )
-            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
-            .setShowsUserInterface(false)
-            .build()
-        builder.addAction(reply).addAction(markRead)
-    }
-
-    /** Created on first use; a channel that exists keeps the user's choices, and only its name follows. */
-    private fun ensureChannel(id: String, name: String) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH)
-        channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
-        manager.createNotificationChannel(channel)
-    }
-
-    private fun icon(): Int {
-        val own = context.resources.getIdentifier("ic_notification", "drawable", context.packageName)
-        return if (own != 0) own else context.applicationInfo.icon
-    }
-
-    /** Opens the app at the chat. The request code is the id's, so one notification's tap does not replace another's. */
-    private fun tapIntent(args: ShowArgs): PendingIntent {
-        val open = (context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent())
-            .setAction(Keys.OPEN)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(Keys.ACCOUNT_REF, args.route.accountRef)
-            .putExtra(Keys.GROUP_ID_HEX, args.route.groupIdHex)
-            .putExtra(Keys.NOTIFICATION_KEY, args.route.notificationKey)
-        args.route.messageIdHex?.let { open.putExtra(Keys.MESSAGE_ID_HEX, it) }
-        return PendingIntent.getActivity(
-            context,
-            args.id.hashCode(),
-            open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    private fun allowed(): Boolean = Posting.allowed(context)
 
     /** A tap's intent, once: it is not read again when the activity is made again. */
     private fun consume(intent: Intent?) {

@@ -76,17 +76,26 @@ pub async fn stage_draft_attachment(
         .unwrap_or_else(|_| std::env::temp_dir().join(STAGING_DIRECTORY));
     let staging = StagingDirectory(directory);
     let chosen = app.state::<ChosenFiles>();
-    // Only Android's share plugin encodes video (#1085); elsewhere a video goes as it was picked.
-    let shrinker = cfg!(target_os = "android").then(|| PluginShrinker(app.share()));
+    // Android's share plugin encodes video (#1085), and AVFoundation on a Mac and an iPhone (#1084); on Windows and Linux
+    // a video goes as it was picked.
+    let android = cfg!(target_os = "android").then(|| PluginShrinker(app.share()));
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let apple = Some(crate::media::write::shrink_apple::AppleShrinker::default());
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let apple: Option<PluginShrinker<tauri::Wry>> = None;
+    let shrinker = android
+        .as_ref()
+        .map(|shrinker| shrinker as &dyn VideoShrinker)
+        .or(apple
+            .as_ref()
+            .map(|shrinker| shrinker as &dyn VideoShrinker));
     flow::stage(
         scope,
         open,
         staging,
         &picked,
         &chosen,
-        shrinker
-            .as_ref()
-            .map(|shrinker| shrinker as &dyn VideoShrinker),
+        shrinker,
         revision,
         request,
         transfer_id,

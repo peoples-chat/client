@@ -19,6 +19,10 @@ tauri::ios_plugin_binding!(init_plugin_share);
 #[cfg(target_os = "macos")]
 mod macos;
 
+/// A video made at most 720p and about 2.5 Mbit/s before it is sent, with AVFoundation (#1084).
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub mod shrink;
+
 /// A file for the share sheet. It must stay where it is until `share` answers.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

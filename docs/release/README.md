@@ -139,12 +139,11 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 
 | Secret | Jobs | What it is |
 | --- | --- | --- |
-| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Apple Distribution certificate (.p12) |
-| `KEYCHAIN_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Any password, for the temporary keychain |
-| `MAC_INSTALLER_CERTIFICATE`, `MAC_INSTALLER_CERTIFICATE_PASSWORD` | `build-macos-appstore` | Mac Installer Distribution certificate (.p12) |
-| `MACOS_PROVISION_PROFILE` | `build-macos-appstore` | Mac App Store profile of `dk.alexandra.peoples.chat` |
-| `IOS_MOBILE_PROVISION` | `build-ios-appstore` | iOS App Store profile of `dk.alexandra.peoples.chat` |
-| `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
+| `APPLE_DIST_CERT_P12_BASE64`, `APPLE_DIST_CERT_PASSWORD` | `build-macos-appstore`, `build-ios-appstore` | Apple Distribution certificate (.p12) |
+| `APPLE_INSTALLER_CERT_P12_BASE64`, `APPLE_INSTALLER_CERT_PASSWORD` | `build-macos-appstore` | Mac Installer Distribution certificate (.p12) |
+| `APPLE_MACOS_PROFILE_BASE64` | `build-macos-appstore` | Mac App Store profile of `dk.alexandra.peoples.chat` |
+| `APPLE_IOS_PROFILE_BASE64` | `build-ios-appstore` | iOS App Store profile of `dk.alexandra.peoples.chat` |
+| `APPLE_ASC_KEY_ID`, `APPLE_ASC_ISSUER_ID`, `APPLE_ASC_KEY_P8_BASE64` | `build-macos-appstore`, `build-ios-appstore` (upload steps only) | App Store Connect API key (.p8) |
 | `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | `build-android` (tag only) | Google Play upload key (.jks, base64), its passwords and alias |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `upload-play` | Google Cloud service account key (JSON, plain text) with release access to the app in the Play Console |
 

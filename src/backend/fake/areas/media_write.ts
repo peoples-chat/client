@@ -34,6 +34,8 @@ export const FAKE_UPLOAD_LIMITS: MediaUploadLimits = {
   maxImageAttachmentBytes: 10 * MiB,
   maxAttachmentBytes: 512 * MiB - TAG,
   maxVideoSendBytes: 100 * MiB,
+  // The fake shrinks no video, as a computer other than a Mac (#1084).
+  maxVideoSourceBytes: 100 * MiB,
   maxInlineBytes: 50 * MiB,
   maxBatchCiphertextBytes: 900 * MiB,
   aeadTagBytes: TAG,

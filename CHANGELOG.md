@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.1.6] - 2026-12-07
+
+Videos that send, the first iPhone build, and a tidier app.
+
+### Added
+- The first build for iPhone through the App Store (TestFlight).
+- On the Mac, attach photos and videos straight from Photos.
+- Videos are made smaller before they are sent (720p): on iPhone, Mac and Android. A video that is still too large is
+  refused when it is picked, with a message saying how large it may be.
+- Sending pictures, videos and files is instant: the composer is free at once, and the message waits in the chat with
+  its progress. If it fails it stays there, marked as not sent, with Retry and Delete, and you are told.
+- Message details in a message's menu: when it was sent and received, and for radio messages the number of hops.
+- Recent photos in the attach sheet, and saving pictures and videos to the phone's photo library.
+- Share your screen in a call from a computer.
+- On iPhone a live call carries on in the background and can be answered from the lock screen; call notifications
+  and a "Notify me about calls" setting.
+- Radio: the radio link and radio notifications work in the background on iPhone; pair a radio by USB cable on
+  Android; be told when a contact comes within range.
+- App lock and notification privacy on computers.
+- Settings: chat colour and text size, a notifications page with call and message sounds, privacy and chat
+  preferences, and your name and other servers.
+
+### Changed
+- Chat folders are gone. The chat list has a filter instead: All, Direct, Groups and Archived.
+- The profile page edits in place, and exporting your key is one tap away. The app says "profile" throughout.
+- Chat-list previews say what a location, contact or voice message is.
+
+### Fixed
+- The iOS build links the video framework the call engine needs.
+- Blocking a contact from a message's menu works again.
+- Tests that failed only now and then.
+
+### Known limits
+- Calls and messages reach a closed app only after it is opened: push notifications are in progress.
+- Calls have no relay (TURN) yet, so some networks cannot connect; group calls come in a later version.
+- The Windows app has no calls yet.
+- If an older peoples.chat (0.1.0 to 0.1.3, app id `chat.peoples.app`) is still installed, remove it: it does not
+  know calls and shows them as unsupported events.
+
 ## [0.1.5] - 2026-12-06
 
 Calls, radios over Bluetooth, and Danish.

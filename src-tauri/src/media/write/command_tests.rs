@@ -19,6 +19,7 @@ use crate::{
         DraftAttachmentRequest,
         chosen::ChosenFiles,
         flow,
+        limits::MAX_VIDEO_SEND_BYTES,
         prepare::StagingDirectory,
         shrink::{ShrinkOutcome, VideoShrinker, tests::FakeShrinker},
     },
@@ -1051,6 +1052,41 @@ async fn a_picked_video_goes_into_the_draft_as_the_phone_encoded_it() {
     );
 }
 
+/// #1083 after #1084: the limit is on what the encoder made. A video still over 100 MiB once it is shrunk is refused, and
+/// nothing of it is left.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_video_still_too_large_once_shrunk_is_refused() {
+    let kit = Kit::new(0).await;
+    let (staging, folder) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let copies = PickedFiles::default();
+    let (_movie, request) = picked_video(&copies, folder.path());
+    let mut shrinker = FakeShrinker::new(ShrinkOutcome::Shrunk);
+    shrinker.length = Some(MAX_VIDEO_SEND_BYTES + 1);
+    let (first, _) = current_draft(&kit).await;
+    let refused = stage_encoding(
+        &kit,
+        staging.path(),
+        (&copies, &ChosenFiles::default()),
+        Some(&shrinker),
+        first,
+        request,
+        "copy-large",
+    )
+    .await
+    .expect("an answer");
+    assert_eq!(refused["type"], "refused", "{refused}");
+    assert_eq!(refused["refusal"]["reason"], "attachmentTooLarge");
+    assert_eq!(
+        shrinker.jobs.lock().expect("jobs").len(),
+        1,
+        "it was encoded"
+    );
+    assert_eq!(staged_files(staging.path()), 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_video_that_is_small_already_or_cannot_be_encoded_goes_as_it_is() {
     for outcome in [ShrinkOutcome::Kept, ShrinkOutcome::Failed] {
@@ -1180,5 +1216,98 @@ async fn an_encode_shows_on_the_loading_tile_and_its_cancel_stops_it() {
     );
     let (_, after) = current_draft(&kit).await;
     assert_eq!(after["draft"], before["draft"], "nothing was added");
+    assert_eq!(staged_files(staging.path()), 0);
+}
+
+#[test]
+fn a_video_may_be_picked_larger_where_it_is_shrunk() {
+    let limits = json(media_upload_limits());
+    assert_eq!(limits["maxVideoSendBytes"], 100 * 1024 * 1024);
+    let expected: u64 = if cfg!(any(target_os = "macos", target_os = "ios")) {
+        512 * 1024 * 1024 - 16
+    } else {
+        100 * 1024 * 1024
+    };
+    assert_eq!(limits["maxVideoSourceBytes"], expected);
+}
+
+/// #1084: a real 1080p video, picked on a Mac (the Photos picker's copy) or chosen in its open panel, goes into the draft
+/// made 720p by AVFoundation, as MP4 under its own name with `.mp4`, smaller than it was, with the size it is shown at.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_1080p_video_goes_into_the_draft_made_720p_on_a_mac() {
+    use crate::media::write::shrink_apple::AppleShrinker;
+    use tauri_plugin_share::shrink::sample::{Sample, write_sample_video};
+    let (_server, kit) = MediaServer::kit().await;
+    let (staging, folder) = (
+        tempfile::tempdir().expect("dir"),
+        tempfile::tempdir().expect("dir"),
+    );
+    let mut paths = Vec::new();
+    for name in ["IMG_0004.MOV", "From-Files.mov"] {
+        let path = folder.path().join(name);
+        let sample = Sample {
+            path: path.to_string_lossy().into_owned(),
+            width: 1920,
+            height: 1080,
+            seconds: 2.0,
+            frame_rate: 30,
+            bit_rate: 9_000_000,
+            codec: "hevc".to_owned(),
+            location: Some("+55.67594+012.56553+010.000/".to_owned()),
+            upright: false,
+        };
+        assert!(write_sample_video(&sample).await, "the sample was written");
+        paths.push(path);
+    }
+    let source = std::fs::metadata(&paths[0]).expect("source").len();
+    let copies = PickedFiles::default();
+    let chosen = ChosenFiles::default();
+    let (files, _) = chosen.keep(vec![paths[1].clone()]);
+    let requests = [
+        json!({
+            "attachmentId": "v1",
+            "source": { "type": "picked", "handle": pick(&copies, &paths[0]) },
+            "fileName": "IMG_0004.MOV",
+            "mediaType": "video/quicktime",
+            "durationSeconds": null,
+        }),
+        json!({
+            "attachmentId": "v2",
+            "source": { "type": "chosen", "handle": files[0].handle },
+            "fileName": "From-Files.mov",
+            "mediaType": "video/quicktime",
+            "durationSeconds": null,
+        }),
+    ];
+    let shrinker = AppleShrinker::default();
+    let mut staged = Value::Null;
+    for (request, transfer) in requests.into_iter().zip(["shrink-1", "shrink-2"]) {
+        let (current, _) = current_draft(&kit).await;
+        staged = stage_encoding(
+            &kit,
+            staging.path(),
+            (&copies, &chosen),
+            Some(&shrinker),
+            current,
+            request,
+            transfer,
+        )
+        .await
+        .expect("staged");
+        assert_eq!(staged["type"], "staged", "{staged}");
+    }
+    let attachments = staged["draft"]["draft"]["mediaAttachments"]
+        .as_array()
+        .expect("attachments");
+    assert_eq!(attachments.len(), 2);
+    for (attachment, name) in attachments.iter().zip(["IMG_0004.mp4", "From-Files.mp4"]) {
+        assert_eq!(attachment["mediaType"], "video/mp4", "{attachment}");
+        assert_eq!(attachment["fileName"], name);
+        assert_eq!(attachment["dim"], "1280x720");
+        let size = attachment["plaintextSize"].as_u64().expect("size");
+        assert!(size * 2 < source, "{size} of {source}");
+    }
+    // Nothing of ours is left once MDK has its copies.
     assert_eq!(staged_files(staging.path()), 0);
 }

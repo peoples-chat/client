@@ -9,6 +9,7 @@ videos for the attach sheet, its photo library to save to, and on Android what o
 | `plugins/share/ios`, `plugins/share/android` | The native sides. The page cannot call them |
 | `plugins/share/Package.swift`, `macos/Picker/PhotosPicker.swift` | The Mac's Photos picker (#1078), a Swift package that `build.rs` builds and links for macOS only, with the iOS picker's configuration and copies |
 | `plugins/share/src/macos.rs` | Rust's side of it: one C function; what was chosen as it closes, then its answer in the iOS plugin's JSON (`follow_pick`). `copy_as_picked` hands files through the same copies, for tests |
+| `plugins/share/ios/Sources/Shrink/VideoShrink.swift`, `src/shrink.rs` | A video made at most 720p and about 2.5 Mbit/s with AVFoundation before it is staged (#1084, see [uploads](../../docs/uploads.md)): one Swift file that both packages build, and one C function for Rust. `macos/Picker/SampleVideos.swift` makes and looks at films for the back end's tests |
 | `src-tauri/src/plugins/share.rs` | What a share must have and the type it names; the picked copies |
 | `src-tauri/src/commands/share.rs` | The commands |
 | `src/features/share/shareOut.ts` | An attachment or a text to the sheet, and what the user is told |
@@ -150,7 +151,8 @@ into a draft ([uploads](../../docs/uploads.md)), and `cancel_video_shrink(job)` 
 on its long side and 2.692 Mbit/s, and otherwise encodes it with Media3's Transformer (`androidx.media3:media3-transformer`
 1.11.1, the Media3 White Noise Android plays video with) into 720p H.264 at 2.5 Mbit/s and AAC, writing no metadata but the
 rotation. Progress goes to a channel five times a second; `cancelled` when stopped; rejected when it could not be encoded,
-with the target deleted. iOS and computers answer `Unsupported`. `VideoShrinkPolicyTest` (JVM) checks the sizes and the
+with the target deleted. iOS and computers answer `Unsupported`: a Mac and an iPhone encode with AVFoundation through
+`shrink::shrink_video` instead (#1084, the table above). `VideoShrinkPolicyTest` (JVM) checks the sizes and the
 rule; `VideoShrinkDeviceTest` (on a phone or emulator) encodes a generated 1080p clip.
 
 ## Not here
