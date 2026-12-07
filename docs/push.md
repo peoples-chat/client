@@ -37,11 +37,20 @@ function, and in none of ten without it. That the plugin is the cause is thereby
 delegate answers to. UIKit owned that delegate (tao gives its class by name) and lets go of it. `delegate` is not a strong
 reference, so after `install` returns nothing holds the object, and UIKit's next use of it reads freed memory.
 
-All of this must be done, in one task:
+Since #1086 the plugin never sets the delegate. Tao declares its delegate class, `AppDelegate`, in `EventLoop::new`, and
+Tauri sets plugins up in `Builder::build`, which creates the Swift plugin at once because there is no webview yet: both come
+before tao calls `UIApplicationMain`, and so before UIKit makes the delegate and asks what it answers to. `initPlugin` adds
+the two callbacks to that class then (`RemoteNotificationCallbacks.add`), and `listen` only says where they go; a callback
+that comes before `listen` is kept for it. `src/push-plugin.test.ts` checks that the Swift sets no delegate, that the
+callbacks are added in `initPlugin`, and that tao still names its class `AppDelegate` and declares it before
+`UIApplicationMain`.
 
-1. The plugin does not set the app delegate, or keeps a strong reference to it for as long as the process lives. Not setting it
-   is better: the two callbacks have to be there before UIKit first asks, or reach the plugin some other way.
-2. That task includes a run in a simulator with the newest iOS, with the feature on: create an account, type in its name
+What was to be done, in one task:
+
+1. ~~The plugin does not set the app delegate, or keeps a strong reference to it for as long as the process lives. Not setting
+   it is better: the two callbacks have to be there before UIKit first asks, or reach the plugin some other way.~~ Done in
+   #1086, as above.
+2. ~~That task includes a run in a simulator with the newest iOS, with the feature on: create an account, type in its name
    field, in the chat search and in settings, send the app to the background and come back, ten times, without a crash. Once
-   more on the oldest supported iOS.
+   more on the oldest supported iOS.~~ Done in #1086: ten of ten on iOS 27.2 and one on iOS 18.0, the oldest the app supports.
 3. There is a push server, and the rest of what "Turning it on" in the README names is in place.
