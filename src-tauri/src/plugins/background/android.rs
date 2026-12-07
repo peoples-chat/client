@@ -99,6 +99,10 @@ pub extern "system" fn Java_chat_peoples_background_BackgroundNative_startRuntim
         let owner =
             process::owner(|| RuntimeOwner::new(launch::host_at(Some(PathBuf::from(data_dir)))));
         process::follow_network(owner.clone());
+        // The notifications, without the page: shown from the process's own state, as White Noise's service has its
+        // presenter started (`ensureNotificationRuntimeStarted`). A page in this process later takes them over.
+        crate::plugins::notify::android::attach(&mut env, &context);
+        crate::plugins::notify::LocalNotifications::process().follow_once(owner.clone());
         let outcome = tauri::async_runtime::block_on(supervisor::supervise(
             RetryPolicy::default(),
             process::wanted,

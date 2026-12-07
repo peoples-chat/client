@@ -6,6 +6,8 @@
 //! and a tap opens its chat. See plugins/notify/README.md.
 
 pub mod actions;
+#[cfg(target_os = "android")]
+pub(crate) mod android;
 pub(crate) mod badge;
 pub mod presenter;
 
@@ -19,7 +21,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notify::{ActionContext, NativeEvent, NotifyExt};
+use tauri_plugin_notify::{ActionContext, LocalNotification, NativeEvent, NotifyExt};
 use tauri_specta::Event;
 
 use crate::{
@@ -76,17 +78,103 @@ pub struct NotificationProblem {
     pub kind: NotificationProblemKind,
 }
 
-/// What the notifications keep while the app runs. Until `launch` on a phone, the phone is told nothing: so on a desktop
-/// system, and in tests.
+/// Shows a notification without the page: in an Android process the background connection started, before any
+/// activity (`android::attach`), as White Noise's service shows them from the process's own state.
+pub trait ProcessPoster: Send + Sync {
+    /// False when the phone refused it. Not being allowed to notify is no refusal: nothing is shown, and that is all.
+    fn show(&self, notification: LocalNotification) -> bool;
+}
+
+/// The JNI signature of Kotlin's `ProcessNotifications.show` (plugins/notify/android, `Posting.kt`): the context, then
+/// `LocalNotification`'s fields in its order. `PostingTest.theSignatureRustCallsIsTheMethods` holds Kotlin to it.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) const PROCESS_SHOW_SIGNATURE: &str = "(Landroid/content/Context;Ljava/lang/String;\
+Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;\
+Ljava/lang/String;Ljava/lang/String;ZZZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
+
+/// Where a notification of this process goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sink {
+    /// The plugin, once Tauri runs: with the page, and after it in the same process.
+    Page,
+    /// The process's poster, before Tauri runs in it.
+    Process,
+    /// Neither: a desktop system, the tests, a phone before `launch`. Nothing is decided, nothing shown.
+    Nowhere,
+}
+
+impl Sink {
+    /// The page's plugin when there is one; both post to the same place, under the same ids.
+    pub fn choose(page: bool, process: bool) -> Self {
+        match (page, process) {
+            (true, _) => Self::Page,
+            (false, true) => Self::Process,
+            (false, false) => Self::Nowhere,
+        }
+    }
+}
+
+/// What became of one of MDK's notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Shown(Sink),
+    /// The rules hold it back: one's own, local notifications off, archived, muted, the chat on screen.
+    HeldBack,
+    /// The phone refused it.
+    Failed(Sink),
+    /// No way to show it in this process.
+    Nowhere,
+}
+
+/// What the notifications keep while the app runs. Until `launch` on a phone, or a process poster on Android, the phone
+/// is told nothing: so on a desktop system, and in tests. One per process (`process`): the page and Android's
+/// background connection share it, so one follower serves both, and what one schedules the other can take away.
 #[derive(Clone, Default)]
 pub struct LocalNotifications {
     presenter: Arc<Mutex<Presenter>>,
     app: Arc<OnceLock<AppHandle>>,
     /// One action at a time, as White Noise's queue: two would open and close runtimes over the same folder at once.
     actions: Arc<tokio::sync::Mutex<()>>,
+    /// How a process without the page shows them.
+    process_poster: Arc<OnceLock<Arc<dyn ProcessPoster>>>,
+    /// Set once MDK's notifications are followed: never twice, or each would show twice.
+    following: Arc<OnceLock<()>>,
 }
 
 impl LocalNotifications {
+    /// The process's: Tauri's setup manages it, and Android's background connection uses it before Tauri starts.
+    pub(crate) fn process() -> Self {
+        static PROCESS: OnceLock<LocalNotifications> = OnceLock::new();
+        PROCESS.get_or_init(Self::default).clone()
+    }
+
+    /// How a process without the page shows them. The first one stays.
+    pub fn attach_process_poster(&self, poster: Arc<dyn ProcessPoster>) -> bool {
+        self.process_poster.set(poster).is_ok()
+    }
+
+    pub fn sink(&self) -> Sink {
+        Sink::choose(
+            self.app.get().is_some(),
+            self.process_poster.get().is_some(),
+        )
+    }
+
+    /// Follows MDK's notifications while `runtime` runs, from now on, for the life of the process: whoever starts it
+    /// first, the page or Android's background connection. False when it is followed already.
+    pub fn follow_once(&self, runtime: AppRuntime) -> bool {
+        if !self.claim_following() {
+            return false;
+        }
+        tauri::async_runtime::spawn(follow(runtime, self.clone()));
+        true
+    }
+
+    /// True for the first caller only, in the whole process.
+    fn claim_following(&self) -> bool {
+        self.following.set(()).is_ok()
+    }
+
     pub(crate) fn presenter(&self) -> MutexGuard<'_, Presenter> {
         self.presenter
             .lock()
@@ -216,13 +304,14 @@ pub(crate) fn launch(app: &AppHandle) {
             .await;
         // Without it a tap opens the app but not the chat.
         let _ = handle.notify().listen(on_event).await;
-        follow(handle).await;
+        // On Android the background connection may follow them already, in this process, from before the page.
+        let runtime = handle.state::<AppRuntime>().inner().clone();
+        handle.state::<LocalNotifications>().follow_once(runtime);
     });
 }
 
 /// Subscribes while the runtime runs, and again after a failure, waiting longer each time.
-async fn follow(app: AppHandle) {
-    let runtime = app.state::<AppRuntime>().inner().clone();
+async fn follow(runtime: AppRuntime, notifications: LocalNotifications) {
     let mut states = runtime.subscribe();
     let mut retry = RETRY_FIRST;
     let mut told = false;
@@ -245,7 +334,7 @@ async fn follow(app: AppHandle) {
                     Received::Item(update) => {
                         retry = RETRY_FIRST;
                         told = false;
-                        present(&app, update, false).await;
+                        deliver(&runtime, &notifications, update, false).await;
                     }
                     Received::Failed(_) => {}
                     // The runtime stops: the phase changes at once.
@@ -254,12 +343,16 @@ async fn follow(app: AppHandle) {
                 }
             },
         };
-        if failed && !told {
+        // Told on the page; without one, there is nobody to tell.
+        if failed
+            && !told
+            && let Some(app) = notifications.app.get()
+        {
             told = true;
             let _ = NotificationProblem {
                 kind: NotificationProblemKind::Unavailable,
             }
-            .emit(&app);
+            .emit(app);
         }
         tokio::select! {
             () = tokio::time::sleep(retry) => {}
@@ -273,10 +366,12 @@ async fn follow(app: AppHandle) {
 /// nothing on a computer, whose notifications are the desktop integration's.
 #[cfg_attr(desktop, allow(dead_code))]
 pub(crate) async fn radio_text(app: AppHandle, update: marmot_app::NotificationUpdate) {
-    if app.state::<LocalNotifications>().app.get().is_none() {
+    let notifications = app.state::<LocalNotifications>().inner().clone();
+    if notifications.app.get().is_none() {
         return;
     }
-    present(&app, update, true).await;
+    let runtime = app.state::<AppRuntime>().inner().clone();
+    deliver(&runtime, &notifications, update, true).await;
 }
 
 /// A missed call (design audit P3), decided as MDK's messages are, with the account's "Notify me about calls".
@@ -321,19 +416,31 @@ pub(crate) async fn missed_call(
     }
 }
 
-async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate, by_radio: bool) {
-    let Ok(lease) = app.state::<AppRuntime>().lease() else {
-        return;
+/// Decides about one of MDK's notifications on the process's own state (the runtime, the preferences file, the
+/// presenter), and shows it where this process can: through the page's plugin, or without the page through the
+/// process's poster. Only the page is told of a failure.
+pub(crate) async fn deliver(
+    runtime: &AppRuntime,
+    notifications: &LocalNotifications,
+    update: marmot_app::NotificationUpdate,
+    by_radio: bool,
+) -> Delivery {
+    let sink = notifications.sink();
+    if sink == Sink::Nowhere {
+        return Delivery::Nowhere;
+    }
+    let Ok(lease) = runtime.lease() else {
+        return Delivery::HeldBack;
     };
     let open = crate::runtime::OpenRuntime::clone(&lease);
     drop(lease);
-    let preferences = crate::notify::state::store(app.state::<AppRuntime>().inner())
+    let preferences = crate::notify::state::store(runtime)
         .map_or(PreferencesSnapshot(None), |store| store.snapshot());
-    let notifications = app.state::<LocalNotifications>().inner().clone();
+    let deciding = notifications.clone();
     // MDK's reads touch storage.
     let decided = tokio::task::spawn_blocking(move || {
         let reads = StorageReads::new(&open);
-        let mut presenter = notifications.presenter();
+        let mut presenter = deciding.presenter();
         if by_radio {
             presenter.present_by_radio(&update, &preferences, &reads, now_ms())
         } else {
@@ -342,14 +449,33 @@ async fn present(app: &AppHandle, update: marmot_app::NotificationUpdate, by_rad
     })
     .await;
     let Ok(Some(notification)) = decided else {
-        return;
+        return Delivery::HeldBack;
     };
-    if app.notify().show(notification).await.is_err() {
+    let shown = match (
+        sink,
+        notifications.app.get(),
+        notifications.process_poster.get(),
+    ) {
+        (Sink::Page, Some(app), _) => app.notify().show(notification).await.is_ok(),
+        (Sink::Process, _, Some(poster)) => {
+            // JNI, and the thread attached to Java for it: not on the runtime's workers.
+            let poster = Arc::clone(poster);
+            tokio::task::spawn_blocking(move || poster.show(notification))
+                .await
+                .unwrap_or(false)
+        }
+        _ => false,
+    };
+    if shown {
+        return Delivery::Shown(sink);
+    }
+    if let Some(app) = notifications.app.get() {
         let _ = NotificationProblem {
             kind: NotificationProblemKind::Failed,
         }
         .emit(app);
     }
+    Delivery::Failed(sink)
 }
 
 /// Carries out one action of a notification, after those before it, and gives the system its time back.
@@ -583,6 +709,10 @@ fn now_ms() -> i64 {
             i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
         })
 }
+
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod process_tests;
 
 #[cfg(test)]
 mod tests {

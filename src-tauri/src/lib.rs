@@ -82,9 +82,10 @@ pub fn run() {
         .manage(plugins::share::RecentOffers::default())
         // Before the setup: a link that starts the app can come first.
         .manage(plugins::phone::OpenedLink::default())
-        // Before the setup too: a tap can start the app.
+        // Before the setup too: a tap can start the app. The process's: on Android the background connection may have
+        // shown notifications with it before there was a page.
         .plugin(tauri_plugin_notify::init())
-        .manage(plugins::notify::LocalNotifications::default());
+        .manage(plugins::notify::LocalNotifications::process());
     // MeshCore radios over Bluetooth on phones and Macs (docs/radio.md): Android (#1043), iOS (#1044) and macOS (#1045).
     #[cfg(any(mobile, target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_radio::init());
