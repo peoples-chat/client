@@ -150,7 +150,8 @@ test("in the design's shape (#984)", async ({ page }, testInfo) => {
   page.on("pageerror", (error) => errors.push(error.message));
   await open(page);
   await expect(page.getByTestId("group-details-count")).toHaveText("4 members");
-  await expect(page.locator(".group-details .profile-round")).toHaveText(["Unmute", "Search"]);
+  // Voice and Video first, now that groups have calls (m-group-details, #1013).
+  await expect(page.locator(".group-details .profile-round")).toHaveText(["Voice", "Video", "Unmute", "Search"]);
   await expect(page.getByTestId("group-details-edit")).toBeVisible();
   await expect(page.getByTestId("group-details-media")).toHaveText("Media, links and files");
   await fits(page);

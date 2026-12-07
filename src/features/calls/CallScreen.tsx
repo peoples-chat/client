@@ -5,7 +5,7 @@
 // dd226e2); the looks are the design's.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useActiveAccount, useActiveScopeId, useApp } from "../../app/context";
-import type { PresentedChatRow } from "../../backend/backend";
+import type { Participant, PresentedChatRow } from "../../backend/backend";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { type MessageKey, type Translate, t as translate, useT, userFacingError } from "../../i18n";
@@ -29,6 +29,7 @@ import {
   isTerminal,
 } from "./machine";
 import { callCameraMessage } from "./camera";
+import { useCallNames } from "./people";
 import { appTone, type CallTone, useCallSounds } from "./sounds";
 import { type UseCall, useCall } from "./useCall";
 import { type CallScreenShare, useCallScreen } from "./useCallScreen";
@@ -149,6 +150,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   const props: ScreenProps = {
     machine,
     scopeId,
+    participants: call.participants,
     tone,
     error: call.error,
     video,
@@ -162,6 +164,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   };
   if (machine.phase === "ringingIn") return <IncomingCall {...props} />;
   if (shown.minimised) return <CallBar {...props} onOpen={() => setState({ ...shown, minimised: false })} />;
+  if (machine.call.group) return <GroupCall {...props} />;
   return <VoiceCall {...props} />;
 }
 
@@ -198,6 +201,8 @@ type Shown = Exclude<CallMachine, { phase: "idle" }>;
 interface ScreenProps {
   machine: Shown;
   scopeId: string;
+  /** The others in the call, in the order they joined. */
+  participants: readonly Participant[];
   /** The tone the app plays now. */
   tone: CallTone | null;
   error: unknown;
@@ -446,6 +451,114 @@ export function VoiceCall({ machine, scopeId, tone, error, video, screen, toggle
   );
 }
 
+/**
+ * Boards 1.7.4 (m-call-group) and 2.1.5 (d-call), a group call (#1013): Minimise, the group's name and how many are in
+ * the call; a tile for each of the others, with their camera or their picture, and one for You; camera, Mute, Share
+ * screen (where the screen can be shared, #1068), Speaker and Leave call. While nobody else is in it yet, the line under
+ * the name says it rings or connects.
+ */
+export function GroupCall({ machine, scopeId, participants, tone, error, video, screen, toggles, onEnd, onToggle, onMinimise }: ScreenProps) {
+  const t = useT();
+  const chat = usePeer(scopeId, machine);
+  const name = nameOf(chat, t);
+  const status = useStatus(machine);
+  const ref = useFocusOnOpen<HTMLDivElement>();
+  const live = !isTerminal(machine.phase);
+  const actions = actionsOf(machine).filter((action) => action !== "screen" || screen.available);
+  const sharing = live ? screen.sharing : null;
+  const nameOfPerson = useCallNames(participants.map(({ accountIdHex }) => accountIdHex));
+  const toggle = (action: CallAction & keyof CallToggles, label: MessageKey, icon: IconName) => (
+    <RoundButton
+      key={action}
+      action={action}
+      label={t(label)}
+      icon={icon}
+      size={60}
+      tone="surface"
+      pressed={toggles[action]}
+      onClick={() => onToggle(action)}
+    />
+  );
+  const buttons: Partial<Record<CallAction, ReactNode>> = {
+    camera: toggle("camera", toggles.camera ? "calls.camera-off" : "calls.camera-on", "video"),
+    mute: toggle("mute", "calls.mute", "mic"),
+    screen: (
+      <RoundButton
+        key="screen"
+        action="screen"
+        label={t(sharing ? "calls.stop-sharing" : "calls.share-screen")}
+        icon="screen-share"
+        size={60}
+        tone="surface"
+        pressed={sharing !== null}
+        onClick={() => (sharing ? void screen.stop() : screen.choose())}
+      />
+    ),
+    speaker: toggle("speaker", "calls.speaker", "speaker"),
+    end: <RoundButton key="end" action="end" label={t("calls.leave")} icon="call-end" size={60} tone="danger" onClick={onEnd} />,
+  };
+  // How many are in it, this account too, once anyone else is; before that, and once it is over, how far it got.
+  const line =
+    live && participants.length > 0 ? t("calls.people-in-call", { count: String(participants.length + 1) }) : status.text;
+  const cameraError = video.error && live ? t(callCameraMessage[video.error]) : null;
+  const count = participants.length + 1;
+  return (
+    <div
+      ref={ref}
+      className="call-screen call-screen-video call-screen-group"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("calls.call-with", { name })}
+      tabIndex={-1}
+      data-testid="call-group"
+      data-call-id={machine.call.callId}
+      data-phase={machine.phase}
+      data-tone={tone ?? undefined}
+    >
+      <header className="call-header call-header-video call-header-group">
+        {actions.includes("minimise") && (
+          <button type="button" className="call-minimise" aria-label={t("calls.minimise")} data-testid="call-minimise" onClick={onMinimise}>
+            <Icon name="chevron-down" size={24} />
+          </button>
+        )}
+        <div className="call-heading">
+          <h1 className="call-title" data-testid="call-name">
+            {name}
+          </h1>
+          <p className="call-status" role="timer" aria-live="off" data-testid="call-status">
+            {line}
+          </p>
+        </div>
+        <Encrypted />
+      </header>
+      {sharing && <ScreenSharingBar onStop={() => void screen.stop()} />}
+      <main className="call-group-tiles" data-testid="call-tiles" data-count={count}>
+        {participants.map(({ accountIdHex }) => {
+          const picture = video.remotes.get(accountIdHex.toLowerCase());
+          const person = nameOfPerson(accountIdHex);
+          return (
+            <div key={accountIdHex} className="call-tile call-tile-group" data-testid="call-tile-participant" data-account={accountIdHex}>
+              {picture ? (
+                <img className="call-picture" src={picture.url} alt="" data-testid="call-remote-video" />
+              ) : (
+                <span className="call-tile-avatar">
+                  <PersonAvatar accountIdHex={accountIdHex} name={person} size={64} />
+                </span>
+              )}
+              <span className="call-tile-name">{person}</span>
+            </div>
+          );
+        })}
+        <SelfTile video={video} sharing={sharing === null ? null : sourceLabel(sharing.source, screen.sources, t)} group />
+      </main>
+      <ErrorLine error={error} />
+      <CameraErrorLine text={cameraError} />
+      <footer className="call-footer">{actions.map((action) => buttons[action] ?? null)}</footer>
+      {live && screen.picker.status !== "closed" && <ScreenPickerSheet screen={screen} />}
+    </div>
+  );
+}
+
 function CameraErrorLine({ text }: { text: string | null }) {
   return text ? (
     <p className="call-error" role="alert" data-testid="call-camera-error">
@@ -458,7 +571,7 @@ function CameraErrorLine({ text }: { text: string | null }) {
  * This device's tile: the camera's picture (mirrored for the front camera, as a mirror), or the own picture while off.
  * While the screen is shared (`sharing` names what), it says so: the screen goes out in place of the camera.
  */
-function SelfTile({ video, sharing }: { video: CallVideo; sharing: string | null }) {
+function SelfTile({ video, sharing, group = false }: { video: CallVideo; sharing: string | null; group?: boolean }) {
   const t = useT();
   const own = useActiveAccount();
   const ref = useRef<HTMLVideoElement>(null);
@@ -470,7 +583,11 @@ function SelfTile({ video, sharing }: { video: CallVideo; sharing: string | null
   }, [video.local]);
   if (sharing !== null) {
     return (
-      <div className="call-tile call-tile-self call-tile-sharing" data-testid="call-tile-self" data-sharing="true">
+      <div
+        className={group ? "call-tile call-tile-group call-tile-sharing" : "call-tile call-tile-self call-tile-sharing"}
+        data-testid="call-tile-self"
+        data-sharing="true"
+      >
         <span className="call-tile-shared">
           <Icon name="screen-share" size={32} />
           <span className="call-tile-shared-name" data-testid="call-shared-source">
@@ -482,7 +599,7 @@ function SelfTile({ video, sharing }: { video: CallVideo; sharing: string | null
     );
   }
   return (
-    <div className="call-tile call-tile-self" data-testid="call-tile-self">
+    <div className={group ? "call-tile call-tile-group" : "call-tile call-tile-self"} data-testid="call-tile-self">
       {video.local ? (
         <video
           ref={ref}

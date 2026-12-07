@@ -206,11 +206,35 @@ describe("a failed call", () => {
     const scopeId = await scope(backend);
     const { result } = render(backend, scopeId);
     await settle();
-    await act(() => result.current.start(GROUP, false));
+    backend.fail("startCall", { code: "Call", problem: "busy" });
+    await act(() => result.current.start(DIRECT, false));
     expect(result.current.machine.phase).toBe("idle");
-    expect(result.current.error).toMatchObject({ answered: { code: "Call", problem: "notOneToOne" } });
+    expect(result.current.error).toMatchObject({ answered: { code: "Call", problem: "busy" } });
     await act(() => result.current.start(DIRECT, false));
     expect(result.current.error).toBeNull();
+  });
+
+  it("follows a group call and who is in it (#1013)", async () => {
+    const backend = createFakeBackend();
+    const scopeId = await scope(backend);
+    const { result } = render(backend, scopeId);
+    await settle();
+    await act(() => result.current.start(GROUP, true));
+    expect(result.current.machine).toMatchObject({ phase: "ringingOut", call: { group: true } });
+    expect(result.current.participants).toEqual([]);
+    const callId = backend.calling.liveCallId() ?? "";
+    const [, bo, cleo] = fakePeople;
+    act(() => {
+      backend.calling.join(callId, bo?.accountIdHex ?? "");
+      backend.calling.join(callId, cleo?.accountIdHex ?? "");
+    });
+    await settle();
+    expect(result.current.participants.map(({ accountIdHex }) => accountIdHex)).toEqual([bo?.accountIdHex, cleo?.accountIdHex]);
+    expect(result.current.machine.phase).toBe("connecting");
+    await act(() => result.current.end());
+    await settle();
+    // It goes on without this account: the screen is done with it, and the banner offers it (CallBanner.tsx).
+    expect(result.current.machine).toMatchObject({ phase: "ended", reason: "user_hangup" });
   });
 
   it("says why an action was refused", async () => {

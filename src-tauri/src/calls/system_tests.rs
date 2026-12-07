@@ -2,7 +2,7 @@
 //! What the phone's own call screen is told as calls ring, are taken, connect and end, and what its buttons do.
 
 use super::*;
-use crate::calls::RemoteMedia;
+use crate::calls::{Participant, RemoteMedia};
 
 const PEER: &str = "bb";
 
@@ -15,7 +15,13 @@ fn call(id: &str, direction: CallDirection, state: CallState, media: MediaState)
         video: false,
         state,
         invited_at_ms: 0,
-        remote: RemoteMedia::default(),
+        group: false,
+        participants: vec![Participant {
+            account_id_hex: PEER.to_owned(),
+            joined_at_ms: 0,
+            remote: RemoteMedia::default(),
+            media,
+        }],
         media,
     }
 }
@@ -383,6 +389,58 @@ fn end_on_the_system_screen_declines_a_ringing_call_and_hangs_up_any_other() {
     let over = ended("c", CallDirection::Incoming, reason::DECLINED);
     assert_eq!(system.heard(end("c"), &list(vec![over])).actions, vec![]);
     assert_eq!(system.heard(end("c"), &list(vec![])).actions, vec![]);
+    // A group call this account is not in (#1013): nothing to hang up.
+    let joinable = joinable("c", reason::USER_HANGUP);
+    assert_eq!(
+        system.heard(end("c"), &list(vec![joinable])).actions,
+        vec![]
+    );
+}
+
+fn joinable(id: &str, why: &str) -> Call {
+    let mut call = call(
+        id,
+        CallDirection::Incoming,
+        CallState::Joinable {
+            reason: why.to_owned(),
+        },
+        MediaState::Waiting,
+    );
+    call.group = true;
+    call
+}
+
+#[test]
+fn a_group_call_this_account_left_or_let_ring_out_ends_on_the_system_screen_and_stays_joinable_in_the_app()
+ {
+    let mut system = SystemCalls::default();
+    let up = connecting("left", CallDirection::Incoming, MediaState::Connected);
+    reports(&mut system, vec![ringing("rang"), up]);
+    assert_eq!(
+        reports(
+            &mut system,
+            vec![
+                joinable("rang", reason::TIMEOUT),
+                joinable("left", reason::USER_HANGUP)
+            ]
+        ),
+        vec![
+            Report::Ended {
+                call_id: "rang".into(),
+                reason: EndReason::Unanswered
+            },
+            Report::Ended {
+                call_id: "left".into(),
+                reason: EndReason::RemoteEnded
+            }
+        ]
+    );
+    assert!(!system.holds("rang") && !system.holds("left"));
+    // One the system never held is not reported.
+    assert_eq!(
+        reports(&mut system, vec![joinable("other", reason::DECLINED)]),
+        vec![]
+    );
 }
 
 #[test]

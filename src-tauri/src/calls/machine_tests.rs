@@ -42,6 +42,7 @@ fn ended(reason: &str) -> CallState {
 
 fn sdp() -> Body {
     Body::Offer {
+        to: None,
         sdp: "v=0".into(),
         candidates: vec![Candidate {
             mid: "0".into(),
@@ -53,6 +54,7 @@ fn sdp() -> Body {
 
 fn answer() -> Body {
     Body::Answer {
+        to: None,
         sdp: "v=0 answer".into(),
         candidates: vec![],
     }
@@ -61,7 +63,19 @@ fn answer() -> Body {
 /// A call that rings here, invited by PEER at T.
 fn ringing() -> Machine {
     let mut machine = Machine::new(ME);
-    let effects = machine.received(CHAT, PEER, signal("c1", T, Body::Invite { video: true }), T);
+    let effects = machine.received(
+        CHAT,
+        PEER,
+        signal(
+            "c1",
+            T,
+            Body::Invite {
+                video: true,
+                group: false,
+            },
+        ),
+        T,
+    );
     assert!(effects.changed && effects.send.is_empty());
     machine
 }
@@ -69,12 +83,18 @@ fn ringing() -> Machine {
 /// An outgoing call to PEER, started at T.
 fn offering() -> Machine {
     let mut machine = Machine::new(ME);
-    let (call, effects) = machine.start("c1".into(), CHAT, PEER, false, T).unwrap();
+    let (call, effects) = machine.start("c1".into(), CHAT, &[PEER], false, T).unwrap();
     assert_eq!(call.state, CallState::Offering);
     assert_eq!(call.direction, CallDirection::Outgoing);
     assert_eq!(types(&effects), ["call.invite"]);
     assert_eq!(effects.send[0].group_id_hex, CHAT);
-    assert_eq!(effects.send[0].signal.body, Body::Invite { video: false });
+    assert_eq!(
+        effects.send[0].signal.body,
+        Body::Invite {
+            video: false,
+            group: false
+        }
+    );
     machine
 }
 
@@ -105,7 +125,7 @@ fn a_call_is_invited_accepted_negotiated_and_hung_up() {
             .received(CHAT, PEER, offer.send[0].signal.clone(), T + 4)
             .changed
     );
-    let remote = &callee.calls()[0].remote;
+    let remote = &callee.calls()[0].participants[0].remote;
     assert_eq!(remote.sdp.as_deref(), Some("v=0"));
     assert_eq!(remote.candidates.len(), 1);
 
@@ -115,9 +135,13 @@ fn a_call_is_invited_accepted_negotiated_and_hung_up() {
             .received(CHAT, PEER, answered.send[0].signal.clone(), T + 6)
             .changed
     );
-    assert_eq!(caller.calls()[0].remote.sdp.as_deref(), Some("v=0 answer"));
+    assert_eq!(
+        caller.calls()[0].participants[0].remote.sdp.as_deref(),
+        Some("v=0 answer")
+    );
 
     let late = Body::Candidates {
+        to: None,
         candidates: vec![Candidate {
             mid: "0".into(),
             mline: 0,
@@ -130,7 +154,7 @@ fn a_call_is_invited_accepted_negotiated_and_hung_up() {
             .received(CHAT, PEER, late.send[0].signal.clone(), T + 8)
             .changed
     );
-    assert_eq!(callee.calls()[0].remote.candidates.len(), 2);
+    assert_eq!(callee.calls()[0].participants[0].remote.candidates.len(), 2);
 
     let end = caller.hang_up("c1", T + 9).unwrap();
     assert_eq!(types(&end), ["call.end"]);
@@ -191,7 +215,14 @@ fn an_invite_that_arrives_late_rings_only_for_what_is_left_of_its_time() {
     machine.received(
         CHAT,
         PEER,
-        signal("c1", sent, Body::Invite { video: false }),
+        signal(
+            "c1",
+            sent,
+            Body::Invite {
+                video: false,
+                group: false,
+            },
+        ),
         T,
     );
     assert_eq!(state(&machine, "c1"), CallState::Ringing);
@@ -203,7 +234,14 @@ fn an_invite_that_arrives_late_rings_only_for_what_is_left_of_its_time() {
     let effects = machine.received(
         CHAT,
         PEER,
-        signal("c2", T - 31_000, Body::Invite { video: false }),
+        signal(
+            "c2",
+            T - 31_000,
+            Body::Invite {
+                video: false,
+                group: false,
+            },
+        ),
         T,
     );
     assert_eq!(effects, Effects::default());
@@ -228,7 +266,14 @@ fn an_invite_while_in_a_call_is_answered_busy_and_does_not_ring() {
     let effects = machine.received(
         "0303",
         OTHER,
-        signal("c2", T, Body::Invite { video: false }),
+        signal(
+            "c2",
+            T,
+            Body::Invite {
+                video: false,
+                group: false,
+            },
+        ),
         T,
     );
     assert!(!effects.changed);
@@ -260,21 +305,23 @@ fn a_call_cannot_start_while_another_is_live() {
     let mut machine = ringing();
     assert_eq!(
         machine
-            .start("c2".into(), CHAT, PEER, false, T)
+            .start("c2".into(), CHAT, &[PEER], false, T)
             .unwrap_err(),
         CallProblem::Busy
     );
     machine.decline("c1", T).unwrap();
-    assert!(machine.start("c2".into(), CHAT, PEER, false, T).is_ok());
+    assert!(machine.start("c2".into(), CHAT, &[PEER], false, T).is_ok());
 }
 
 #[test]
 fn when_both_call_at_once_the_call_whose_id_sorts_first_goes_on() {
     // Alice calls with "a-call", Bob with "b-call", and each invite arrives while the other's own rings.
     let mut alice = Machine::new(ME);
-    let (_, alice_invite) = alice.start("a-call".into(), CHAT, PEER, false, T).unwrap();
+    let (_, alice_invite) = alice
+        .start("a-call".into(), CHAT, &[PEER], false, T)
+        .unwrap();
     let mut bob = Machine::new(PEER);
-    let (_, bob_invite) = bob.start("b-call".into(), CHAT, ME, false, T).unwrap();
+    let (_, bob_invite) = bob.start("b-call".into(), CHAT, &[ME], false, T).unwrap();
 
     // Alice's call sorts first: she ignores Bob's invite and keeps ringing.
     let at_alice = alice.received(CHAT, PEER, bob_invite.send[0].signal.clone(), T + 1);
@@ -294,16 +341,24 @@ fn when_both_call_at_once_the_call_whose_id_sorts_first_goes_on() {
 }
 
 #[test]
-fn an_invite_from_someone_else_during_an_outgoing_call_is_busy_not_glare() {
+fn an_invite_from_someone_not_in_the_chat_is_neither_glare_nor_busy() {
     let mut machine = offering();
     let effects = machine.received(
         CHAT,
         OTHER,
-        signal("a", T, Body::Invite { video: false }),
+        signal(
+            "a",
+            T,
+            Body::Invite {
+                video: false,
+                group: false,
+            },
+        ),
         T,
     );
-    assert_eq!(types(&effects), ["call.reject"]);
+    assert_eq!(effects, Effects::default());
     assert_eq!(state(&machine, "c1"), CallState::Offering);
+    assert_eq!(machine.calls().len(), 1);
 }
 
 #[test]
@@ -324,7 +379,14 @@ fn a_call_answered_on_another_device_stops_ringing_here() {
 #[test]
 fn this_devices_own_signals_coming_back_change_nothing() {
     let mut caller = offering();
-    let invite = signal("c1", T, Body::Invite { video: false });
+    let invite = signal(
+        "c1",
+        T,
+        Body::Invite {
+            video: false,
+            group: false,
+        },
+    );
     assert_eq!(caller.received(CHAT, ME, invite, T), Effects::default());
     let mut callee = ringing();
     let accept = callee.accept("c1", T).unwrap().send[0].signal.clone();
@@ -332,7 +394,19 @@ fn this_devices_own_signals_coming_back_change_nothing() {
     assert_eq!(state(&callee, "c1"), CallState::Connecting);
     // An invite from another device of the account to someone else does not ring here.
     let mut machine = Machine::new(ME);
-    machine.received(CHAT, ME, signal("x", T, Body::Invite { video: false }), T);
+    machine.received(
+        CHAT,
+        ME,
+        signal(
+            "x",
+            T,
+            Body::Invite {
+                video: false,
+                group: false,
+            },
+        ),
+        T,
+    );
     assert!(machine.calls().is_empty());
 }
 
@@ -360,7 +434,14 @@ fn only_the_other_person_in_the_calls_chat_speaks_for_it() {
 #[test]
 fn the_same_invite_twice_rings_once_and_an_ended_call_never_again() {
     let mut machine = ringing();
-    let again = signal("c1", T, Body::Invite { video: true });
+    let again = signal(
+        "c1",
+        T,
+        Body::Invite {
+            video: true,
+            group: false,
+        },
+    );
     assert_eq!(
         machine.received(CHAT, PEER, again.clone(), T + 1),
         Effects::default()
@@ -388,7 +469,10 @@ fn media_signals_keep_their_turn() {
         caller.media("c1", answer(), T).unwrap_err(),
         CallProblem::WrongState
     );
-    let candidates = || Body::Candidates { candidates: vec![] };
+    let candidates = || Body::Candidates {
+        to: None,
+        candidates: vec![],
+    };
     assert_eq!(
         caller.media("c1", candidates(), T).unwrap_err(),
         CallProblem::WrongState
@@ -432,7 +516,10 @@ fn received_media_signals_out_of_turn_are_ignored() {
         caller.received(CHAT, PEER, signal("c1", T, sdp()), T),
         Effects::default()
     );
-    let candidates = Body::Candidates { candidates: vec![] };
+    let candidates = Body::Candidates {
+        to: None,
+        candidates: vec![],
+    };
     assert_eq!(
         caller.received(CHAT, PEER, signal("c1", T, candidates), T),
         Effects::default()
@@ -500,14 +587,24 @@ fn ended_calls_leave_the_list_after_a_minute() {
 #[test]
 fn the_media_state_is_kept_for_a_call_that_was_taken_only() {
     let mut callee = ringing();
-    assert!(!callee.set_media("c1", MediaState::Connected), "not taken");
+    assert!(
+        !callee.set_media("c1", PEER, MediaState::Connected),
+        "not taken"
+    );
     callee.accept("c1", T).unwrap();
-    assert!(callee.set_media("c1", MediaState::Connected));
-    assert!(!callee.set_media("c1", MediaState::Connected), "no change");
+    assert!(
+        !callee.set_media("c1", OTHER, MediaState::Connected),
+        "not in it"
+    );
+    assert!(callee.set_media("c1", PEER, MediaState::Connected));
+    assert!(
+        !callee.set_media("c1", PEER, MediaState::Connected),
+        "no change"
+    );
     assert_eq!(callee.calls()[0].media, MediaState::Connected);
     // A later list of the signalling does not take it back, and a call that is over keeps it.
     callee.hang_up("c1", T).unwrap();
-    assert!(!callee.set_media("c1", MediaState::Failed));
+    assert!(!callee.set_media("c1", PEER, MediaState::Failed));
     assert_eq!(callee.calls()[0].media, MediaState::Connected);
     assert!(!callee.is_live("c1"));
 }
@@ -526,7 +623,13 @@ fn the_call_travels_to_the_front_end_in_camel_case() {
             "video": true,
             "state": { "type": "ringing" },
             "invitedAtMs": T,
-            "remote": { "sdp": null, "candidates": [] },
+            "group": false,
+            "participants": [{
+                "accountIdHex": PEER,
+                "joinedAtMs": T,
+                "remote": { "sdp": null, "candidates": [] },
+                "media": "waiting",
+            }],
             "media": "waiting",
         })
     );

@@ -97,4 +97,12 @@ export const calls = {
   "line-declined-video": "Declined video call",
   "line-refused-voice": "Voice call declined",
   "line-refused-video": "Video call declined",
+  "start-group": "Start a group call",
+  leave: "Leave call",
+  "people-in-call": "{count} people in the call",
+  "in-progress": "Call in progress",
+  "talking-one": "{name} is talking",
+  "talking-many": "{names} are talking",
+  join: "Join",
+  full: "The call is full",
 } as const;

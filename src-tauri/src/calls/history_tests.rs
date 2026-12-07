@@ -25,7 +25,41 @@ fn signal(group: &str, sender: &str, call_id: &str, ts_ms: i64, body: Body) -> S
 }
 
 fn invite(group: &str, sender: &str, call_id: &str, ts_ms: i64, video: bool) -> StoredSignal {
-    signal(group, sender, call_id, ts_ms, Body::Invite { video })
+    signal(
+        group,
+        sender,
+        call_id,
+        ts_ms,
+        Body::Invite {
+            video,
+            group: false,
+        },
+    )
+}
+
+#[test]
+fn a_group_call_lasts_from_the_first_accept_to_the_last_end() {
+    // #1013: Ana leaving first does not end it; the call goes on until the last one in it leaves.
+    let group_invite = signal(
+        DIRECT,
+        ME,
+        "g1",
+        1_000,
+        Body::Invite {
+            video: true,
+            group: true,
+        },
+    );
+    let row = only(vec![
+        group_invite,
+        accept(ANA, "g1", 2_000),
+        accept("cc", "g1", 3_000),
+        end(ANA, "g1", 32_000, "user_hangup"),
+        end(ME, "g1", 62_000, "user_hangup"),
+        end("cc", "g1", 92_000, "user_hangup"),
+    ]);
+    assert_eq!(row.outcome, CallLogOutcome::Answered);
+    assert_eq!(row.duration_secs, Some(90));
 }
 
 fn accept(sender: &str, call_id: &str, ts_ms: i64) -> StoredSignal {
@@ -59,6 +93,7 @@ fn an_outgoing_call_that_was_answered_has_its_length_from_the_accept_to_the_end(
             "k1",
             5_000,
             Body::Offer {
+                to: None,
                 sdp: "v=0".into(),
                 candidates: vec![],
             },

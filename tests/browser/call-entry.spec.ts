@@ -75,11 +75,17 @@ test("a chat of two: video, then voice, then Search, and the details beside on a
   await shot(page, "chat-header", testInfo);
 });
 
-test("a group and a build without a call engine have no call buttons", async ({ page }, testInfo) => {
+test("a group has one call button, Start a group call (m-group-chat, #1013); a build without a call engine has none", async ({
+  page,
+}, testInfo) => {
   await openChat(page, "Familien");
   await expect(page.getByTestId("composer-text")).toBeVisible();
+  await expect(page.getByTestId("chat-call-group")).toHaveAccessibleName("Start a group call");
   await expect(page.getByTestId("chat-call-voice")).toHaveCount(0);
   await expect(page.getByTestId("chat-call-video")).toHaveCount(0);
+  // A group keeps its details button beside the call, on a phone too.
+  await expect(page.getByTestId("open-group-details")).toBeVisible();
+  await fits(page);
 
   await openChat(page, "Ana", "?calls=none", "/");
   await expect(page.getByTestId("composer-text")).toBeVisible();
@@ -101,6 +107,8 @@ test("the voice button rings Astrid; once answered and hung up, the chat has the
   expect(await page.evaluate(() => (window as unknown as WithFake).fake.calls("startCall").map((args) => args[2]))).toEqual([
     false,
   ]);
+  // The call's length comes from the page's clock: paused, so that a slow machine adds no real seconds to it.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await page.evaluate(() => {
     const { calling } = (window as unknown as WithFake).fake;
     calling.answer(calling.liveCallId() ?? "");

@@ -72,7 +72,7 @@ export const commands = {
 	 *  Sends this side's offer (the caller) or answer (the callee) of an accepted call, each with every candidate gathered,
 	 *  and then at most once the candidates found late.
 	 */
-	sendCallSignal: (scopeId: U64Text, callId: string, signal: CallSignal, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_signal", { scopeId, callId, signal }, options)),
+	sendCallSignal: (scopeId: U64Text, callId: string, signal: CallSignal_Deserialize, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_signal", { scopeId, callId, signal }, options)),
 	/**
 	 *  Turns the microphone of a live call off (the other side hears silence) or on again: `Call` with `notFound` for a call
 	 *  that is over.
@@ -96,8 +96,8 @@ export const commands = {
 	 */
 	sendCallPicture: (scopeId: U64Text, callId: string, jpegBase64: string, options?: InvokeOptions) => typedError<null, OpenError>(__TAURI_INVOKE("send_call_picture", { scopeId, callId, jpegBase64 }, options)),
 	/**
-	 *  The other side's camera in the call `call_id`, followed: its latest picture, at most 15 a second, as a JPEG. Nothing
-	 *  comes while its camera is off. The snapshot is always `null`.
+	 *  The others' cameras in the call `call_id`, followed: the latest picture of each, at most 15 a second each, as a JPEG
+	 *  that names whose it is. Nothing comes while their cameras are off. The snapshot is always `null`.
 	 */
 	openCallPictures: (scopeId: U64Text, callId: string, channel: ChannelId, options?: InvokeOptions) => typedError<OpenedSubscription<CallPicture | null>, OpenError>(__TAURI_INVOKE("open_call_pictures", { scopeId, callId, channel }, options)),
 	/**
@@ -2240,9 +2240,11 @@ export type CallOutcome =
 /**  Nobody took it: it rang out, the caller stopped, or the callee was in another call. */
 "missed";
 
-/**  A picture of the other side's camera, for the web view. */
+/**  A picture of one of the others' cameras, for the web view. */
 export type CallPicture = {
 	callId: string,
+	/**  Whose camera it is. */
+	accountIdHex: string,
 	width: number,
 	height: number,
 	/**  The picture as a JPEG, in base64. */
@@ -2260,7 +2262,7 @@ export type CallProblem =
  *  second `call.candidates`, and the like.
  */
 "wrongState" | 
-/**  Calls are between two people for now; groups come with the mesh (#1013). */
+/**  No longer sent since the mesh (#1013): every chat can call. Kept for the front end's words. */
 "notOneToOne" | 
 /**
  *  The user refused the microphone when the call was placed or taken (Android's dialog, #1050). A call that rings
@@ -2269,6 +2271,8 @@ export type CallProblem =
 "noMicrophone" | 
 /**  A picture of the camera that is not a JPEG, or larger than 1280×720 (`video::I420::from_jpeg`). */
 "badPicture" | 
+/**  The group call has `MAX_IN_CALL` people in it already. */
+"full" | 
 /**
  *  The system does not let the app record the screen: on macOS it is not allowed under Privacy & Security, Screen &
  *  System Audio Recording (#1068).
@@ -2278,23 +2282,48 @@ export type CallProblem =
 "screenUnavailable";
 
 /**
- *  What this side sends for the media: its offer or answer once gathering is complete, with every candidate found, and
- *  then at most once more the candidates found late. No trickle per candidate.
+ *  What this side sends one of the others for the media: its offer or answer once gathering is complete, with every
+ *  candidate found, and then at most once more the candidates found late. No trickle per candidate. `to` is the account
+ *  it is for; in a call of two it may be left out.
  */
-export type CallSignal = 
-/**  The caller's, after the callee accepted. */
-{ type: "offer"; sdp: string; candidates: Candidate[] } | 
-/**  The callee's, after the offer. */
-{ type: "answer"; sdp: string; candidates: Candidate[] } | { type: "candidates"; candidates: Candidate[] };
+export type CallSignal = CallSignal_Serialize | CallSignal_Deserialize;
+
+/**
+ *  What this side sends one of the others for the media: its offer or answer once gathering is complete, with every
+ *  candidate found, and then at most once more the candidates found late. No trickle per candidate. `to` is the account
+ *  it is for; in a call of two it may be left out.
+ */
+export type CallSignal_Deserialize = 
+/**  From the one of a pair who joined first, once the other joined. */
+{ type: "offer"; to?: string | null; sdp: string; candidates: Candidate[] } | 
+/**  From the other one, after the offer. */
+{ type: "answer"; to?: string | null; sdp: string; candidates: Candidate[] } | { type: "candidates"; to?: string | null; candidates: Candidate[] };
+
+/**
+ *  What this side sends one of the others for the media: its offer or answer once gathering is complete, with every
+ *  candidate found, and then at most once more the candidates found late. No trickle per candidate. `to` is the account
+ *  it is for; in a call of two it may be left out.
+ */
+export type CallSignal_Serialize = 
+/**  From the one of a pair who joined first, once the other joined. */
+{ type: "offer"; to: string | null; sdp: string; candidates: Candidate[] } | 
+/**  From the other one, after the offer. */
+{ type: "answer"; to: string | null; sdp: string; candidates: Candidate[] } | { type: "candidates"; to: string | null; candidates: Candidate[] };
 
 /**  Pika's `CallStatus`, without `Active`: that is the media engine's to say (#995). */
 export type CallState = 
-/**  Outgoing: the invite went out, and the callee has not answered. */
+/**  Outgoing: the invite went out, and nobody has answered. */
 { type: "offering" } | 
 /**  Incoming: it rings here. */
 { type: "ringing" } | 
-/**  Accepted: offer, answer and candidates go between the two. */
+/**  This account is in the call: offers, answers and candidates go between it and each of the others. */
 { type: "connecting" } | 
+/**
+ *  A group call that goes on without this account, which can still join it ("Call in progress", boards 1.5.7 and
+ *  2.1.3). `reason` says why it is not in it: it rang out (`timeout`), was declined (`declined`), or this account
+ *  left (`user_hangup`). Not live: another call can ring, and it ends when the last of the others leaves.
+ */
+{ type: "joinable"; reason: string } | 
 /**  Over. `reason` as `call.end` and `call.reject` carry it, or one of the reasons this device notes. */
 { type: "ended"; reason: string };
 
@@ -2302,14 +2331,24 @@ export type CallState =
 export type Call_Deserialize = {
 	callId: string,
 	groupIdHex: string,
-	/**  The other person. */
+	/**  In a chat of two the other person; in a group, who rang (this account, for its own call). */
 	peerAccountIdHex: string,
 	direction: CallDirection,
 	video: boolean,
 	state: CallState,
 	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
 	invitedAtMs: number,
-	remote: RemoteMedia_Deserialize,
+	/**  Whether the chat has more than two members: a group call, in a mesh of up to `MAX_IN_CALL`. */
+	group: boolean,
+	/**
+	 *  The others in the call, in the order they joined: the first `MAX_IN_CALL` to join, this account among them while
+	 *  it is in it (one who joined later is not in it). Also while it rings here, or goes on without this account.
+	 */
+	participants: Participant_Deserialize[],
+	/**
+	 *  The call's media as a whole: `connected` while a connection with one of the others is up, `failed` when every
+	 *  connection failed, `waiting` otherwise.
+	 */
 	media: MediaState,
 };
 
@@ -2317,14 +2356,24 @@ export type Call_Deserialize = {
 export type Call_Serialize = {
 	callId: string,
 	groupIdHex: string,
-	/**  The other person. */
+	/**  In a chat of two the other person; in a group, who rang (this account, for its own call). */
 	peerAccountIdHex: string,
 	direction: CallDirection,
 	video: boolean,
 	state: CallState,
 	/**  When the invite was sent, in milliseconds since the Unix epoch, by the caller's clock. */
 	invitedAtMs: number,
-	remote: RemoteMedia_Serialize,
+	/**  Whether the chat has more than two members: a group call, in a mesh of up to `MAX_IN_CALL`. */
+	group: boolean,
+	/**
+	 *  The others in the call, in the order they joined: the first `MAX_IN_CALL` to join, this account among them while
+	 *  it is in it (one who joined later is not in it). Also while it rings here, or goes on without this account.
+	 */
+	participants: Participant_Serialize[],
+	/**
+	 *  The call's media as a whole: `connected` while a connection with one of the others is up, `failed` when every
+	 *  connection failed, `waiting` otherwise.
+	 */
 	media: MediaState,
 };
 
@@ -5423,7 +5472,7 @@ export type MediaServer = {
 	profilePictures: boolean,
 };
 
-/**  How far the media engine got with a call that was taken (docs/calls.md, "Media"). Pika's `Active` is `connected`. */
+/**  How far the media engine got with a connection (docs/calls.md, "Media"). Pika's `Active` is `connected`. */
 export type MediaState = 
 /**  Not taken yet, or offer, answer and candidates are on their way. */
 "waiting" | 
@@ -6418,6 +6467,27 @@ export type OversizedArtifact =
 /**  Any other transport event. */
 "other";
 
+/**  One of the others in a call: who joined, and the media of this account's connection with them. */
+export type Participant = Participant_Serialize | Participant_Deserialize;
+
+/**  One of the others in a call: who joined, and the media of this account's connection with them. */
+export type Participant_Deserialize = {
+	accountIdHex: string,
+	/**  When they joined, by their clock: the invite's `ts_ms` for the caller, their `call.accept`'s for the others. */
+	joinedAtMs: number,
+	remote: RemoteMedia_Deserialize,
+	media: MediaState,
+};
+
+/**  One of the others in a call: who joined, and the media of this account's connection with them. */
+export type Participant_Serialize = {
+	accountIdHex: string,
+	/**  When they joined, by their clock: the invite's `ts_ms` for the caller, their `call.accept`'s for the others. */
+	joinedAtMs: number,
+	remote: RemoteMedia_Serialize,
+	media: MediaState,
+};
+
 /**  An invitation that is still owed to somebody who was added. MDK goes on sending it. */
 export type PendingWelcomeDelivery = PendingWelcomeDelivery_Serialize | PendingWelcomeDelivery_Deserialize;
 
@@ -7152,22 +7222,22 @@ export type RemoteGifLoad =
 /**  The network failed: asking again may work. */
 { type: "failed" };
 
-/**  What the other side sent for the media, once there is something. */
+/**  What one of the others sent this account for the media of their pair, once there is something. */
 export type RemoteMedia = RemoteMedia_Serialize | RemoteMedia_Deserialize;
 
-/**  What the other side sent for the media, once there is something. */
+/**  What one of the others sent this account for the media of their pair, once there is something. */
 export type RemoteMedia_Deserialize = {
-	/**  The other side's offer (on the callee) or answer (on the caller). */
+	/**  Their offer (when they joined first) or answer. */
 	sdp?: string | null,
-	/**  Every candidate the other side sent, with its SDP or after. */
+	/**  Every candidate they sent, with their SDP or after. */
 	candidates: Candidate[],
 };
 
-/**  What the other side sent for the media, once there is something. */
+/**  What one of the others sent this account for the media of their pair, once there is something. */
 export type RemoteMedia_Serialize = {
-	/**  The other side's offer (on the callee) or answer (on the caller). */
+	/**  Their offer (when they joined first) or answer. */
 	sdp: string | null,
-	/**  Every candidate the other side sent, with its SDP or after. */
+	/**  Every candidate they sent, with their SDP or after. */
 	candidates: Candidate[],
 };
 

@@ -17,6 +17,7 @@ fn a_media_signal_comes_from_the_front_end_tagged_by_type() {
     assert_eq!(
         offer,
         CallSignal::Offer {
+            to: None,
             sdp: "v=0".into(),
             candidates: vec![Candidate {
                 mid: "0".into(),
@@ -25,9 +26,17 @@ fn a_media_signal_comes_from_the_front_end_tagged_by_type() {
             }],
         }
     );
+    // In a group call it names the member it is for (#1013).
     let late: CallSignal =
-        serde_json::from_value(json!({ "type": "candidates", "candidates": [] })).unwrap();
-    assert_eq!(late, CallSignal::Candidates { candidates: vec![] });
+        serde_json::from_value(json!({ "type": "candidates", "to": "bb", "candidates": [] }))
+            .unwrap();
+    assert_eq!(
+        late,
+        CallSignal::Candidates {
+            to: Some("bb".into()),
+            candidates: vec![]
+        }
+    );
     assert_eq!(
         format!("{offer:?}"),
         "CallSignal { .. }",
@@ -149,17 +158,17 @@ async fn the_other_side_s_pictures_reach_the_web_view_as_jpegs_of_their_call_at_
     use crate::calls::{CallPicture, CallPictures, RemotePicture, video::I420};
     use crate::subscriptions::{Received, SubscriptionSource};
 
-    let (pictures, receiver) = watch::channel(None);
-    let mut source = CallPictures {
-        pictures: receiver,
-        call_id: "this".into(),
-        last: None,
-    };
+    let (pictures, receiver) = watch::channel(crate::calls::RemotePictures::new());
+    let mut source = CallPictures::new(receiver, "this".into());
+    let seq = std::sync::atomic::AtomicU64::new(0);
     let picture = |call_id: &str| {
-        Some(RemotePicture {
+        let picture = RemotePicture {
             call_id: call_id.into(),
+            account_id_hex: "bb".into(),
             picture: Arc::new(I420::from_rgb(16, 8, &[200, 30, 30].repeat(16 * 8))),
-        })
+            seq: seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1,
+        };
+        [("bb".to_owned(), picture)].into_iter().collect()
     };
     let received = |item: Received<Option<CallPicture>>| match item {
         Received::Item(Some(picture)) => picture,
@@ -180,6 +189,7 @@ async fn the_other_side_s_pictures_reach_the_web_view_as_jpegs_of_their_call_at_
         (first.call_id.as_str(), first.width, first.height),
         ("this", 16, 8)
     );
+    assert_eq!(first.account_id_hex, "bb", "whose camera it is");
     let jpeg = base64::engine::general_purpose::STANDARD
         .decode(&first.jpeg_base64)
         .unwrap();
@@ -196,6 +206,65 @@ async fn the_other_side_s_pictures_reach_the_web_view_as_jpegs_of_their_call_at_
         start.elapsed() >= Duration::from_millis(1000 / crate::calls::PICTURES_PER_SECOND),
         "the next picture waits for its turn"
     );
+}
+
+/// In a group call (#1013) each of the others' cameras gets its turn: a camera that sends often does not crowd out
+/// another, and each goes at most 15 times a second.
+#[tokio::test]
+async fn in_a_group_call_each_camera_reaches_the_web_view_in_turn() {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use tokio::sync::watch;
+
+    use crate::calls::{CallPictures, RemotePicture, RemotePictures, video::I420};
+    use crate::subscriptions::{Received, SubscriptionSource};
+
+    let picture = |account: &str, seq: u64| RemotePicture {
+        call_id: "this".into(),
+        account_id_hex: account.into(),
+        picture: Arc::new(I420::from_rgb(8, 8, &[30, 200, 30].repeat(64))),
+        seq,
+    };
+    let (pictures, receiver) = watch::channel(RemotePictures::new());
+    let mut source = CallPictures::new(receiver, "this".into());
+    pictures.send_modify(|all| {
+        all.insert("bb".into(), picture("bb", 1));
+        all.insert("cc".into(), picture("cc", 1));
+    });
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        match source.recv().await {
+            Received::Item(Some(picture)) => seen.push(picture.account_id_hex),
+            _ => panic!("a picture"),
+        }
+    }
+    seen.sort();
+    assert_eq!(seen, ["bb", "cc"], "one of each");
+    // B sends another at once, and C one a moment later: each arrives once its turn came.
+    pictures.send_modify(|all| {
+        all.insert("bb".into(), picture("bb", 2));
+    });
+    tokio::time::sleep(Duration::from_millis(
+        1000 / crate::calls::PICTURES_PER_SECOND + 10,
+    ))
+    .await;
+    pictures.send_modify(|all| {
+        all.insert("cc".into(), picture("cc", 2));
+    });
+    let next = |item: Received<_>| match item {
+        Received::Item(Some(picture)) => {
+            let picture: crate::calls::CallPicture = picture;
+            picture.account_id_hex
+        }
+        _ => panic!("a picture"),
+    };
+    let mut both = vec![next(source.recv().await), next(source.recv().await)];
+    both.sort();
+    assert_eq!(both, ["bb", "cc"]);
+    // Nothing new: nothing comes.
+    let quiet = tokio::time::timeout(Duration::from_millis(150), source.recv()).await;
+    assert!(quiet.is_err());
 }
 
 /// The app offers calls where the build has a media engine (#997): every build with `calls-media`, Android's too once

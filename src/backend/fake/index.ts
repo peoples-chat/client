@@ -140,7 +140,14 @@ export function createFakeBackend(
   const storage = createFakeStorage(subscriptions);
   const remoteSigners = createFakeRemoteSigners();
   const radio = createFakeRadio(subscriptions, phone, conversations, emit, computer);
-  const calling = createFakeCalls(subscriptions, conversations, seedChats, emit, phone !== null);
+  const calling = createFakeCalls(
+    subscriptions,
+    conversations,
+    seedChats,
+    emit,
+    phone !== null,
+    (accountIdHex, groupIdHex) => groups.of(accountIdHex).find((group) => group.groupIdHex === groupIdHex)?.memberIds ?? [],
+  );
 
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);

@@ -1096,7 +1096,7 @@ describe("in the design's shape", () => {
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
       .map((element) => element.dataset.testid);
 
-  it("has, in order, the count, Mute and Search, the three rows, Add members before the members, Group admin, Advanced, and Leave group last", async () => {
+  it("has, in order, the count, Voice, Video, Mute and Search, the three rows, Add members before the members, Group admin, Advanced, and Leave group last", async () => {
     await show(neighbours);
     const page = await details();
     const wanted = [
@@ -1116,7 +1116,13 @@ describe("in the design's shape", () => {
       "group-leave",
     ];
     expect(order(wanted)).toEqual(wanted);
-    expect([...page.querySelectorAll(".profile-round")].map((round) => round.textContent)).toEqual(["Unmute", "Search"]);
+    // m-group-details: Voice and Video, a group call (#1013), before Mute and Search.
+    expect([...page.querySelectorAll(".profile-round")].map((round) => round.textContent)).toEqual([
+      "Voice",
+      "Video",
+      "Unmute",
+      "Search",
+    ]);
     expect(screen.getByTestId("group-details-media").textContent).toBe("Media, links and files");
     expect(within(screen.getByTestId("group-admin")).getByRole("heading").textContent).toBe("Group admin");
     expect(screen.getByTestId("open-reports").textContent).toBe("Reports");

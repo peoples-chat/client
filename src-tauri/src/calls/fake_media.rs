@@ -92,7 +92,7 @@ impl FakeMedia {
 }
 
 impl MediaEngine for FakeMedia {
-    fn session(&self, call: &Call) -> Result<Arc<dyn MediaSession>, String> {
+    fn session(&self, call: &Call, peer: &str) -> Result<Arc<dyn MediaSession>, String> {
         if self.refuse {
             return Err("no microphone".to_owned());
         }
@@ -102,6 +102,7 @@ impl MediaEngine for FakeMedia {
         let session = Arc::new(FakeSession {
             network: Arc::downgrade(&self.network),
             call_id: call.call_id.clone(),
+            peer: peer.to_owned(),
             announced: self.forged.clone().unwrap_or_else(|| fingerprint.clone()),
             fingerprint,
             address: address.clone(),
@@ -134,6 +135,8 @@ struct State {
 pub struct FakeSession {
     network: std::sync::Weak<Network>,
     pub call_id: String,
+    /// Who it connects with.
+    pub peer: String,
     fingerprint: String,
     announced: String,
     address: String,

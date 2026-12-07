@@ -24,14 +24,61 @@ const call = (state: CallState, overrides: Partial<Call> = {}): Call => ({
   video: false,
   state,
   invitedAtMs: 1_000,
-  remote: { sdp: null, candidates: [] },
+  group: false,
+  participants: [],
   media: "waiting",
   ...overrides,
 });
 const incoming = (state: CallState, overrides: Partial<Call> = {}) => call(state, { direction: "incoming", ...overrides });
 const list = (atMs: number, ...calls: Call[]): CallEvent => ({ type: "calls", calls, atMs });
 const run = (...events: CallEvent[]) => events.reduce(reduce, idle);
-const info = { callId: "a", groupIdHex: GROUP, peerAccountIdHex: "b".repeat(64), video: false, invitedAtMs: 1_000 };
+const info = {
+  callId: "a",
+  groupIdHex: GROUP,
+  peerAccountIdHex: "b".repeat(64),
+  video: false,
+  invitedAtMs: 1_000,
+  group: false,
+};
+
+describe("group calls (#1013)", () => {
+  const groupCall = (state: CallState, overrides: Partial<Call> = {}) => call(state, { group: true, ...overrides });
+
+  it("show the group's buttons: camera, Mute, Speaker and Leave call", () => {
+    const shown = run({ type: "started", call: groupCall({ type: "offering" }), atMs: 1_000 });
+    expect(shown.phase === "ringingOut" && shown.call.group).toBe(true);
+    expect(actionsOf(shown)).toEqual(["minimise", "camera", "mute", "speaker", "end"]);
+  });
+
+  it("offer Share screen between Mute and Speaker once taken (2.1.5, #1068)", () => {
+    const taken = run(list(1_000, groupCall({ type: "connecting" })));
+    expect(actionsOf(taken)).toEqual(["minimise", "camera", "mute", "screen", "speaker", "end"]);
+  });
+
+  it("are over for the screen once they go on without this account, by why", () => {
+    const ringing = run(list(1_000, groupCall({ type: "ringing" }, { direction: "incoming" })));
+    expect(ringing.phase).toBe("ringingIn");
+    const rangOut = reduce(ringing, list(31_000, groupCall({ type: "joinable", reason: "timeout" }, { direction: "incoming" })));
+    expect(rangOut).toMatchObject({ phase: "missed", reason: "timeout" });
+    const left = run(
+      list(1_000, groupCall({ type: "connecting" })),
+      list(9_000, groupCall({ type: "joinable", reason: "user_hangup" })),
+    );
+    expect(left).toMatchObject({ phase: "ended", reason: "user_hangup" });
+  });
+
+  it("do not take the screen while they go on without this account, and do once it joins", () => {
+    const joinable = groupCall({ type: "joinable", reason: "declined" }, { direction: "incoming" });
+    expect(run(list(1_000, joinable))).toEqual(idle);
+    const joined = run(list(1_000, joinable), list(2_000, { ...joinable, state: { type: "connecting" } }));
+    expect(joined.phase).toBe("connecting");
+  });
+
+  it("say why this account is out of one: the call is full, or it was removed from the group", () => {
+    expect(terminalPhaseOf("full", "incoming", true)).toBe("failed");
+    expect(terminalPhaseOf("removed", "incoming", true)).toBe("ended");
+  });
+});
 
 describe("the call machine", () => {
   it("is idle without a live call", () => {

@@ -2,8 +2,8 @@
 // From the calls spike (#992, calls-spike/src/engine.rs `Peer`), which docs/calls.md measured on macOS and the iOS
 // simulator. White Noise has no calls; Pika carries media over MoQ.
 //! The media engine: Google's libwebrtc through LiveKit's `libwebrtc` crate, only with the feature `calls-media`. One
-//! peer connection per call, with audio and a video track that carries the camera's pictures while the web view sends
-//! them (#998). Each side gathers every candidate before it sends its
+//! peer connection with each of the others in a call (a mesh in a group call, #1013), with audio and a video track that
+//! carries the camera's pictures while the web view sends them (#998). Each side gathers every candidate before it sends its
 //! description (no trickle per candidate), and the certificate on the connection is read from the engine's statistics
 //! for `media::connect` to check against the other side's SDP.
 
@@ -69,8 +69,17 @@ pub struct Options {
 /// and, while the call uses them, the microphone and the loudspeaker), which goes with the call. A factory that had a
 /// call before did not play out the next one: its receive streams got RTP but were never pulled from, and the second
 /// call heard nothing (`a_second_call_on_the_same_engine_carries_audio_as_the_first`, #1048).
+///
+/// With the microphone, the connections of one call, one with each of the others in a group call (#1013), share their
+/// call's factory: one audio device module feeds them all the microphone and plays what they all send, as WebRTC means
+/// several connections of one factory to work, rather than one module per connection opening the microphone again.
+/// With the tone each connection keeps a factory of its own: tests run both ends of a call in one process, and those
+/// must not share one.
 pub struct Engine {
     options: Options,
+    /// The factory of the latest call, by its id: its connections, and only they, share it. Held by them only, so that
+    /// it goes with the call.
+    factory: Mutex<Option<(String, std::sync::Weak<PeerConnectionFactory>)>>,
 }
 
 // iOS: the object scripts/webrtc-engine.ts joins libwebrtc's Objective-C categories into (`CATEGORIES_ANCHOR`). Referring
@@ -85,13 +94,33 @@ impl Engine {
     pub fn new(options: Options) -> Self {
         #[cfg(target_os = "ios")]
         std::hint::black_box(&raw const PC_WEBRTC_OBJC_CATEGORIES);
-        Self { options }
+        Self {
+            options,
+            factory: Mutex::new(None),
+        }
+    }
+
+    /// The factory of the call `call_id`: the one its first connection started, or a new one for a new call.
+    fn factory_of(&self, call_id: &str) -> Result<Arc<PeerConnectionFactory>, String> {
+        let mut current = lock(&self.factory);
+        if let Some((id, factory)) = current.as_ref()
+            && id == call_id
+            && let Some(factory) = factory.upgrade()
+        {
+            return Ok(factory);
+        }
+        let factory = Arc::new(new_factory()?);
+        *current = Some((call_id.to_owned(), Arc::downgrade(&factory)));
+        Ok(factory)
     }
 }
 
 impl MediaEngine for Engine {
-    fn session(&self, _call: &Call) -> Result<Arc<dyn MediaSession>, String> {
-        let factory = new_factory()?;
+    fn session(&self, call: &Call, _peer: &str) -> Result<Arc<dyn MediaSession>, String> {
+        let factory = match self.options.audio {
+            AudioInput::Device => self.factory_of(&call.call_id)?,
+            AudioInput::Tone => Arc::new(new_factory()?),
+        };
         Ok(Arc::new(Session::new(&factory, &self.options)?))
     }
 }
@@ -137,7 +166,7 @@ const VIDEO_RESOLUTION: VideoResolution = VideoResolution {
 };
 
 struct Session {
-    factory: PeerConnectionFactory,
+    factory: Arc<PeerConnectionFactory>,
     pc: PeerConnection,
     candidates: Arc<Mutex<Vec<Candidate>>>,
     gathered: watch::Receiver<bool>,
@@ -183,7 +212,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Session {
-    fn new(factory: &PeerConnectionFactory, options: &Options) -> Result<Session, String> {
+    fn new(factory: &Arc<PeerConnectionFactory>, options: &Options) -> Result<Session, String> {
         let mut config = RtcConfiguration::default();
         config.continual_gathering_policy = ContinualGatheringPolicy::GatherOnce;
         config.ice_servers = options
@@ -297,7 +326,7 @@ impl Session {
             return Err(e.to_string());
         }
         Ok(Session {
-            factory: factory.clone(),
+            factory: Arc::clone(factory),
             pc,
             candidates,
             gathered,

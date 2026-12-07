@@ -7,7 +7,7 @@
 //! order is tested on every machine.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use tokio::sync::watch;
@@ -49,11 +49,37 @@ impl EngineStart {
     }
 }
 
-/// An engine that makes no factory before it was started, and holds the system's audio for each call.
+/// The system's audio, held while any session lives: a group call (#1013) has one session for each other member, and
+/// the audio is set up with the first and given back with the last, not when one member leaves.
+struct AudioHolds {
+    audio: Arc<dyn CallAudio>,
+    held: Mutex<usize>,
+}
+
+impl AudioHolds {
+    fn hold(&self) -> Result<(), String> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if *held == 0 {
+            self.audio.begin()?;
+        }
+        *held += 1;
+        Ok(())
+    }
+
+    fn release(&self) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        *held = held.saturating_sub(1);
+        if *held == 0 {
+            self.audio.end();
+        }
+    }
+}
+
+/// An engine that makes no factory before it was started, and holds the system's audio while a call has sessions.
 pub struct StartedEngine {
     start: &'static EngineStart,
     inner: Arc<dyn MediaEngine>,
-    audio: Arc<dyn CallAudio>,
+    audio: Arc<AudioHolds>,
 }
 
 impl StartedEngine {
@@ -65,42 +91,45 @@ impl StartedEngine {
         Self {
             start,
             inner,
-            audio,
+            audio: Arc::new(AudioHolds {
+                audio,
+                held: Mutex::new(0),
+            }),
         }
     }
 }
 
 impl MediaEngine for StartedEngine {
-    fn session(&self, call: &Call) -> Result<Arc<dyn MediaSession>, String> {
+    fn session(&self, call: &Call, peer: &str) -> Result<Arc<dyn MediaSession>, String> {
         if !self.start.started() {
             return Err(NOT_STARTED.to_owned());
         }
-        self.audio.begin()?;
-        match self.inner.session(call) {
+        self.audio.hold()?;
+        match self.inner.session(call, peer) {
             Ok(inner) => Ok(Arc::new(AudioSession {
                 inner,
                 audio: Arc::clone(&self.audio),
                 ended: AtomicBool::new(false),
             })),
             Err(why) => {
-                self.audio.end();
+                self.audio.release();
                 Err(why)
             }
         }
     }
 }
 
-/// A call's session that gives the system's audio back when it closes, or at the latest when it goes.
+/// A call's session that gives its hold on the system's audio back when it closes, or at the latest when it goes.
 struct AudioSession {
     inner: Arc<dyn MediaSession>,
-    audio: Arc<dyn CallAudio>,
+    audio: Arc<AudioHolds>,
     ended: AtomicBool,
 }
 
 impl AudioSession {
     fn end(&self) {
         if !self.ended.swap(true, Ordering::AcqRel) {
-            self.audio.end();
+            self.audio.release();
         }
     }
 }

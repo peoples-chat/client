@@ -13,6 +13,7 @@ import { useBackendEvent } from "../../backend/hooks";
 import { useT } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { useLayout } from "../../shell/layout";
+import { CallBanner } from "../calls/CallBanner";
 import { HeaderCallButtons, offersCalls, useCallsAvailable } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
@@ -265,7 +266,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
 
   // In the composer's place, the first that applies (composerArea).
   const { peerId } = chat.presentation;
-  // Voice and video before Search and Details, in a chat of two that can be written in (m-chat, d-chats; #997).
+  // Voice and video before Search and Details, in a chat of two that can be written in (m-chat, d-chats; #997); a group's
+  // "Start a group call" (m-group-chat; #1013).
   const calls = offersCalls({
     chat,
     ownAccountIdHex: accountIdHex,
@@ -328,10 +330,11 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       <PaneHeader
         actions={
           <>
-            {calls && <HeaderCallButtons groupIdHex={groupIdHex} />}
+            {calls && <HeaderCallButtons groupIdHex={groupIdHex} group={group} />}
             <ConversationSearchButton search={search} />
             {/* m-chat: on a phone the calls take the details button's place; the title opens the details. */}
-            {!(calls && columns === 1) && <GroupDetailsButton chat={chat} />}
+            {/* A group keeps its details button beside "Start a group call" (#1013): its title does not open them. */}
+            {!(calls && columns === 1 && !group) && <GroupDetailsButton chat={chat} />}
           </>
         }
       >
@@ -344,6 +347,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       </PaneHeader>
       <ConversationSearchBar search={search} state={searching} container={container} />
       {status.banners}
+      {/* m-group-chat, d-group: a call that goes on here without this account (#1013). */}
+      {group && calls && <CallBanner scopeId={scopeId} groupIdHex={groupIdHex} />}
       <div ref={area} className="conversation attach-drop-target" data-testid="conversation" {...attachments.dropTarget}>
         {invitation.prompt ?? thread ?? (
           <Timeline

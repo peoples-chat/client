@@ -46,7 +46,8 @@ impl MissedCalls {
                 CallState::Ringing => {
                     self.ringing.insert(call.call_id.clone());
                 }
-                CallState::Ended { reason } => {
+                // A group call that rang out here goes on without this account (#1013): missed all the same.
+                CallState::Ended { reason } | CallState::Joinable { reason } => {
                     if self.ringing.remove(&call.call_id) && is_missed_reason(reason) {
                         missed.push(MissedCall {
                             call_id: call.call_id.clone(),
@@ -73,7 +74,7 @@ impl MissedCalls {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calls::{Call, MediaState, RemoteMedia};
+    use crate::calls::{Call, MediaState};
 
     fn call(id: &str, direction: CallDirection, state: CallState) -> Call {
         Call {
@@ -84,9 +85,47 @@ mod tests {
             video: true,
             state,
             invited_at_ms: 1_000,
-            remote: RemoteMedia::default(),
+            group: false,
+            participants: Vec::new(),
             media: MediaState::Waiting,
         }
+    }
+
+    #[test]
+    fn a_group_call_that_rang_out_here_is_missed_once_and_one_declined_is_not() {
+        let joinable = |why: &str| CallState::Joinable { reason: why.into() };
+        let mut missed = MissedCalls::default();
+        missed.follow(&list(vec![call(
+            "c1",
+            CallDirection::Incoming,
+            CallState::Ringing,
+        )]));
+        let rang_out = list(vec![call(
+            "c1",
+            CallDirection::Incoming,
+            joinable(reason::TIMEOUT),
+        )]);
+        assert_eq!(missed.follow(&rang_out).len(), 1);
+        // It ends later, when the last of the others leaves: not told again.
+        let over = list(vec![call(
+            "c1",
+            CallDirection::Incoming,
+            ended(reason::USER_HANGUP),
+        )]);
+        assert!(missed.follow(&over).is_empty());
+
+        let mut missed = MissedCalls::default();
+        missed.follow(&list(vec![call(
+            "c2",
+            CallDirection::Incoming,
+            CallState::Ringing,
+        )]));
+        let declined = list(vec![call(
+            "c2",
+            CallDirection::Incoming,
+            joinable(reason::DECLINED),
+        )]);
+        assert!(missed.follow(&declined).is_empty());
     }
 
     fn list(calls: Vec<Call>) -> CallList {
