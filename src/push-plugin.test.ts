@@ -62,6 +62,40 @@ describe("on iOS", () => {
     expect(swift).toContain('String(format: "%02x", $0)');
   });
 
+  it("never sets or replaces the app's delegate, which UIKit lets go of when it is set again", () => {
+    const code = (swift + callbacks).replace(/^\s*\/\/.*$/gm, "");
+    expect(code).not.toMatch(/\.delegate\s*=|setDelegate|object_setClass|class_replaceMethod/);
+    expect(code).not.toMatch(/UIApplication\.shared\.delegate/);
+  });
+
+  it("adds the callbacks when Tauri creates the plugin, before UIKit makes the delegate", () => {
+    expect(swift).toMatch(/func initPlugin\(\) -> Plugin \{[^}]*RemoteNotificationCallbacks\.add\(\)[^}]*return PushPlugin\(\)/);
+    expect(callbacks).toContain('static let delegateClassName = "AppDelegate"');
+    expect(callbacks).toMatch(/class_addMethod\(type, selector/);
+    // Tauri runs a plugin's setup in `Builder::build`, which registers the Swift plugin at once when there is no webview yet.
+    expect(rust).toMatch(/\.setup\(\|app, _api\| \{[\s\S]*register_ios_plugin\(init_plugin_push\)/);
+  });
+
+  it("finds tao's delegate class by its name, declared before tao calls UIApplicationMain", () => {
+    const metadata = JSON.parse(
+      execFileSync(
+        "cargo",
+        ["metadata", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--format-version", "1", "--filter-platform", "aarch64-apple-ios"],
+        { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
+      ),
+    ) as { packages: { name: string; manifest_path: string }[] };
+    const tao = metadata.packages.find((entry) => entry.name === "tao");
+    expect(tao).toBeDefined();
+    const ios = (name: string) => read(tao!.manifest_path.replace(/Cargo\.toml$/, `src/platform_impl/ios/${name}`));
+    expect(ios("view.rs")).toMatch(/ClassDecl::new\(\s*CStr::from_bytes_with_nul\(b"AppDelegate\\0"\)/);
+    const eventLoop = ios("event_loop.rs");
+    expect(eventLoop).toMatch(/UIApplicationMain\([^;]*"AppDelegate"/);
+    // The class is declared in `EventLoop::new`, which Tauri calls before it sets plugins up; UIKit makes the delegate later.
+    const created = eventLoop.indexOf("create_delegate_class()");
+    expect(created).toBeGreaterThan(-1);
+    expect(created).toBeLessThan(eventLoop.indexOf("UIApplicationMain("));
+  });
+
   it("asks for alerts, badges and sounds, as White Noise does", () => {
     expect(swift).toContain("requestAuthorization(options: [.alert, .badge, .sound])");
   });

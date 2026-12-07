@@ -195,6 +195,8 @@ impl<R: Runtime> PushExt<R> for AppHandle<R> {
     }
 }
 
+/// On iOS the Swift plugin is made in this setup, which Tauri runs in `Builder::build`, before UIKit makes the app's delegate:
+/// it adds the token callbacks to the delegate's class then (`RemoteNotificationCallbacks.swift`).
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("push")
         .setup(|app, _api| {

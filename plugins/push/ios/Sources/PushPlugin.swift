@@ -13,15 +13,15 @@ class PushPlugin: Plugin {
   @objc func listen(_ invoke: Invoke) throws {
     let events = try invoke.parseArgs(ListenArgs.self).events
     DispatchQueue.main.async {
-      RemoteNotificationCallbacks.install(
-        onToken: { token in
+      RemoteNotificationCallbacks.listen { event in
+        switch event {
+        case .token(let token):
           let hex = token.map { String(format: "%02x", $0) }.joined()
           events.send(["type": "token", "token": hex] as JSObject)
-        },
-        onFailure: {
+        case .failed:
           events.send(["type": "tokenFailed"] as JSObject)
         }
-      )
+      }
       invoke.resolve()
     }
   }
@@ -66,5 +66,7 @@ class PushPlugin: Plugin {
 
 @_cdecl("init_plugin_push")
 func initPlugin() -> Plugin {
+  // Tauri calls this while the app is built, before UIKit makes the app's delegate.
+  RemoteNotificationCallbacks.add()
   return PushPlugin()
 }
