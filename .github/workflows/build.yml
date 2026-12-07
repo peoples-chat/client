@@ -214,7 +214,8 @@ jobs:
       - name: Build Tauri app (Apple Silicon)
         env:
           CI: "true"
-        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign --config '{"build":{"devUrl":null}}'
+        # Apple Silicon only, so App Store Connect wants macOS 12 or newer as the minimum (error 90869, v0.1.6).
+        run: npm run tauri -- build --target aarch64-apple-darwin --bundles app --no-sign --config '{"build":{"devUrl":null},"bundle":{"macOS":{"minimumSystemVersion":"12.0"}}}'
 
       - name: Import Apple certificates
         env:
