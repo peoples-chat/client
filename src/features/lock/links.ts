@@ -12,7 +12,8 @@ export type AppLink =
   | { kind: "malformedChat" };
 
 const appSchemes = ["marmot", "peopleschat"];
-const webHost = "on.peoples.chat";
+/** Where the profile page is, for people without the app (docs/invite-links.md). */
+export const webHost = "on.peoples.chat";
 const maxLength = 4096;
 /** MDK accepts chosen group ids of 1 to 255 bytes; created groups use 16. */
 const maxGroupIdBytes = 255;

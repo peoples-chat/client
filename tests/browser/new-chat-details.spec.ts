@@ -81,7 +81,7 @@ test("New chat: the close header on a phone, contacts followed first, and the in
   // The computer's row copies the link; the phone's shares it, copied here for want of a share sheet.
   await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
   await expect(page.getByTestId("toast")).toContainText("Link copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^marmot:\/\/profile\/npub1/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}$/);
 });
 
 test("New chat before anyone is a contact (5.2.5)", async ({ page }, testInfo) => {

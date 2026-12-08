@@ -19,7 +19,7 @@ import {
 import { followSubscription } from "../../backend/subscription";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { contactsFirst, identityPages } from "./contacts";
-import { browseState, type Distinction, identifierShape, profileName, usableName } from "./identity";
+import { browseState, type Distinction, identifierShape, profileName, referenceText, usableName } from "./identity";
 
 export interface Person {
   accountIdHex: string;
@@ -125,7 +125,7 @@ function useIdentifier(text: string): { classified: Classified; retry: () => voi
   const { commands } = useBackend();
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{ key: string; answer: RecipientResolution }>();
-  const trimmed = text.trim();
+  const trimmed = referenceText(text);
   const shape = identifierShape(trimmed);
   const key = JSON.stringify([trimmed, attempt]);
 

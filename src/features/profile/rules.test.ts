@@ -21,6 +21,7 @@ import {
   storedNickname,
   storeNickname,
 } from "./nicknames";
+import { parseLink, scannedProfile } from "../lock/links";
 import { formatBits, qrModules, qrPath, quietZone, versionBits } from "./qrCode";
 import {
   canFollow,
@@ -241,8 +242,9 @@ describe("the code", () => {
   });
 
   it("says the link, and any other text it has room for", () => {
-    expect(link).toMatch(/^marmot:\/\/profile\/npub1[a-z0-9]{58}$/);
-    expect(qrModules(link)).toHaveLength(37);
+    expect(link).toBe(`https://on.peoples.chat/${npubOf(id("1"))}`);
+    expect(link).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}$/);
+    expect(qrModules(link)).toHaveLength(41);
     for (const text of ["a", "Ærø", "x".repeat(14), "x".repeat(15), "x".repeat(42), "x".repeat(62), link, "x".repeat(106)]) {
       const grid = qrModules(text);
       expect(grid && readBack(grid)).toBe(text);
@@ -289,6 +291,19 @@ describe("the code", () => {
     expect(scanned(qrModules(link) ?? [])).toBe(link);
   });
 
+  it("is the web link, which the app reads as the profile again, as written and as scanned (#1114)", () => {
+    const npub = npubOf(id("1"));
+    expect(parseLink(link)).toEqual({ kind: "profile", npub });
+    expect(scannedProfile(link)).toBe(npub);
+    const read = scanned(qrModules(link) ?? []);
+    expect(read).toBe(link);
+    expect(scannedProfile(read ?? "")).toBe(npub);
+    for (const digit of "0123456789abcdef") {
+      const other = npubOf(id(digit));
+      expect(scannedProfile(profileLink(other)), other).toBe(other);
+    }
+  });
+
   it("is none for text that is too long", () => {
     expect(qrModules("x".repeat(181))).toBeNull();
     expect(qrPath("x".repeat(181))).toBeNull();
@@ -296,7 +311,7 @@ describe("the code", () => {
 
   it("has white around it", () => {
     const code = qrPath(link);
-    expect(code?.size).toBe(37 + 2 * quietZone);
+    expect(code?.size).toBe(41 + 2 * quietZone);
     expect(code?.path.startsWith(`M${quietZone} ${quietZone}h1`)).toBe(true);
   });
 });

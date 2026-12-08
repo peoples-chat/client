@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ShareAndConnectView.swift (the code and the link of a
-// profile, `marmot://profile/<npub>`), drawn as the "Share contact" row of 5.3.29 (s-m-contact-block: "Copy Astrid's address or
+// profile; here `https://on.peoples.chat/<npub>`), drawn as the "Share contact" row of 5.3.29 (s-m-contact-block: "Copy Astrid's address or
 // show the code") with the sheet of 5.1.u (the code, Share link, Copy link)
 // Somebody's contact, to pass on outside the app: their code to scan and their link.
 import { useState } from "react";
