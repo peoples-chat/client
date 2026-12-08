@@ -7,7 +7,6 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 | [.github/workflows/build.yml](../../.github/workflows/build.yml) | installed |
 | [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
-| [symbols.patch](symbols.patch) | `git apply docs/release/symbols.patch`: `.github/workflows/build.yml` keeps every release's symbols (#1098, see [Symbols](#symbols)) |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.
@@ -144,22 +143,23 @@ release profile of `src-tauri/Cargo.toml` builds with function names and lines (
 | Linux (`.deb`, `.AppImage`) | `scripts/symbols.ts split`, Tauri's `beforeBundleCommand`, with `objcopy` (cargo builds with `STRIP=none` and `SPLIT_DEBUGINFO=off`) | `peoples-chat.debug` (the binary links to it by `.gnu_debuglink`) | no store |
 | Windows | nothing to strip: MSVC never puts symbols in the `.exe` (cargo is told not to strip, or MSVC writes no `.pdb`) | `*.pdb` | no store |
 
-With [symbols.patch](symbols.patch) installed, every build job uploads them as an artifact
-`symbols-<version>-<build>`, where `<build>` is the Rust target, or `macos-appstore` (kept 90 days, GitHub's longest by
-default). Android keeps them for release builds (tags); the debug APK of other runs is not stripped.
+Every build job uploads them as an artifact `symbols-<version>-<build>`, where `<build>` is the Rust target, or
+`macos-appstore` (kept 90 days, GitHub's longest by default). The stable release job also attaches each one to the GitHub
+release as `symbols-<version>-<build>.zip`, so the symbols of a release are kept as long as the release (Brian,
+2026-12-08). Android keeps them for release builds (tags); the debug APK of other runs is not stripped.
 
 To read a crash report (a macOS or iOS `.ips`, from Console, the device's Analytics Data or Xcode's Organizer, or an
 Android tombstone or the `DEBUG` lines of `adb logcat`):
 
 ```sh
-npm run symbolicate -- crash.ips --version 0.1.8               # finds the artifact with gh (GH_REPO=owner/repo outside a clone)
+npm run symbolicate -- crash.ips --version 0.1.9               # the release's symbols zip, else the run's artifact (gh; GH_REPO=owner/repo outside a clone)
 npm run symbolicate -- tombstone_03 --symbols dist-app/peoples.chat_0.1.8_arm64-symbols   # a local build's
 ```
 
 It looks up the frames of the app's own binary (`peoples-chat` on macOS, `peoples.chat` on iOS,
 `libpeoples_chat_lib.so` on Android) and prints every thread, the crashed one first, with function, file and line. It
-picks the artifact whose binary has the report's UUID or build id, newest first, so a report of any run of that version
-works. macOS frames are named with `atos`, Android's with the NDK's `llvm-symbolizer`. Windows and Linux have no crash
+looks in the release's `symbols-*.zip` first, then picks the artifact whose binary has the report's UUID or build id,
+newest first, so a report of any run of that version works. macOS frames are named with `atos`, Android's with the NDK's `llvm-symbolizer`. Windows and Linux have no crash
 report format of their own here: their symbol files are kept for a debugger.
 
 ## The version

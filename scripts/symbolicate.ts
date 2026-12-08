@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Ours, no White Noise source (#1098). Names the frames of a crash report of a release build:
-//   npm run symbolicate -- <report> --version X.Y.Z            fetches the run's symbols artifact (`gh`)
+//   npm run symbolicate -- <report> --version X.Y.Z            fetches the release's symbols zip, else the run's artifact (`gh`)
 //   npm run symbolicate -- <report> --symbols <folder>         uses symbols that are here (dist-app/*-symbols)
 // A report is a macOS or iOS .ips (JSON, macOS 12 and iOS 15 or later) or an Android tombstone (or logcat's copy of
 // one). Only the frames of the app's own binary are looked up; the others keep what the report says.
@@ -192,9 +192,30 @@ function gh(args: string[]): Buffer {
   return stdout;
 }
 
-/** Downloads the artifacts that may hold the symbols, newest first, until one has the binary's id. */
+/** The release's copy of an artifact: `symbols-<version>-<build>.zip`, attached to the GitHub release `v<version>` by
+ * the workflow's release job, and kept as long as the release. Undefined when the release has none. */
+function releaseSymbols(name: string, version: string, folder: string): string | undefined {
+  mkdirSync(folder, { recursive: true });
+  const download = spawnSync("gh", ["release", "download", `v${version}`, "--pattern", `${name}.zip`, "--dir", folder]);
+  if (download.status !== 0) return undefined;
+  const unzip = spawnSync("unzip", ["-q", "-o", `${name}.zip`], { cwd: folder });
+  if (unzip.status !== 0) throw new DevError(`the release asset ${name}.zip could not be unpacked`);
+  rmSync(join(folder, `${name}.zip`));
+  return folder;
+}
+
+/** Looks for the symbols in the release's assets first, then in the run artifacts (kept 90 days), newest first, until
+ * one has the binary's id. */
 function fetchSymbols(report: Report, version: string, work: string): string | undefined {
   const { id, arch } = report.binary!;
+  for (const name of artifactNames(report.platform, arch, version)) {
+    const fromRelease = releaseSymbols(name, version, join(work, `release-${name}`));
+    const released = fromRelease && symbolFiles(fromRelease).get(id);
+    if (released) {
+      console.error(`symbolicate: symbols from ${name}.zip of the release v${version}`);
+      return released;
+    }
+  }
   for (const name of artifactNames(report.platform, arch, version)) {
     const list = JSON.parse(gh(["api", `repos/{owner}/{repo}/actions/artifacts?name=${name}&per_page=100`]).toString()) as {
       artifacts: { id: number; expired: boolean; created_at: string }[];
@@ -238,7 +259,7 @@ function main() {
   try {
     const file = options.symbols ? symbolFiles(options.symbols).get(report.binary.id) : fetchSymbols(report, options.version!, work);
     if (!file) {
-      throw new DevError(`no symbols for ${BINARIES[report.platform]} ${report.binary.id} in ${options.symbols ?? `the artifacts of ${options.version}`}`);
+      throw new DevError(`no symbols for ${BINARIES[report.platform]} ${report.binary.id} in ${options.symbols ?? `the release or the artifacts of ${options.version}`}`);
     }
     const ours = BINARIES[report.platform];
     const addresses = [...new Set(report.threads.flatMap(({ frames }) => frames.filter(({ image }) => image === ours).map(({ address }) => address)))];

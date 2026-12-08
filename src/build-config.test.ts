@@ -338,12 +338,22 @@ describe("no dev server in a release build", () => {
   });
 
   it("leaves it out of every release build of the CI workflow too, and only debug builds keep it", () => {
-    const builds = read(".github/workflows/build.yml").split("\n").filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
+    const workflow = read(".github/workflows/build.yml").split("\n");
+    const builds = workflow.filter((line) => /npm run tauri -- (\w+ )?build /.test(line));
     expect(builds.length).toBe(6);
+    // The desktop build passes its patch in `$config` (#1098: Linux adds the symbols split); each value it may take.
+    const assigned = workflow
+      .map((line) => /^\s*config=(?:'([^']*)'|"((?:[^"\\]|\\.)*)")\s*$/.exec(line))
+      .filter((match) => match !== null)
+      .map((match) => match[1] ?? (match[2] ?? "").replace(/\\"/g, '"'));
+    expect(assigned.length).toBe(2);
+    const removesDevUrl = (config: string) => JSON.parse(config).build?.devUrl === null;
     for (const line of builds) {
       // The patch may carry more than the dev server (the Mac App Store build also sets the minimum macOS).
       const config = /--config '([^']*)'/.exec(line)?.[1];
-      const patched = config !== undefined && JSON.parse(config).build?.devUrl === null;
+      const patched = line.includes('--config "$config"')
+        ? assigned.every(removesDevUrl)
+        : config !== undefined && removesDevUrl(config);
       expect([line.trim(), patched]).toEqual([line.trim(), !line.includes("--debug")]);
     }
   });

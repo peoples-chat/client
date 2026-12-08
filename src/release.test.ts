@@ -118,23 +118,8 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-/** build.yml with docs/release/symbols.patch applied: the proposal of #1098, for the foreman to install. */
-function patchedWorkflow(): string {
-  const root = mkdtempSync(join(tmpdir(), "peoples-chat-workflow-"));
-  try {
-    mkdirSync(join(root, ".github/workflows"), { recursive: true });
-    cpSync(".github/workflows/build.yml", join(root, ".github/workflows/build.yml"));
-    execFileSync("git", ["apply", join(process.cwd(), "docs/release/symbols.patch")], { cwd: root });
-    return read(join(root, ".github/workflows/build.yml"));
-  } finally {
-    rmSync(root, { recursive: true });
-  }
-}
-
-const proposals = [
-  ["build.yml", read(".github/workflows/build.yml"), false],
-  ["build.yml with symbols.patch", patchedWorkflow(), true],
-] as const;
+// The installed workflow keeps every release's symbols (#1098, applied by the foreman on 2026-12-08).
+const proposals = [["build.yml", read(".github/workflows/build.yml"), true]] as const;
 
 describe.each(proposals)("%s", (_, source, withSymbols) => {
   const workflow = parse(source) as Workflow;
@@ -326,19 +311,14 @@ describe.each(proposals)("%s", (_, source, withSymbols) => {
     // The upload comes after the build it keeps the symbols of.
     const names = job("build-android").steps.map(({ name }) => name);
     expect(names.indexOf("Upload symbols")).toBeGreaterThan(names.indexOf("Build Android app (APK and App Bundle)"));
+    // The stable release carries them as symbols-<version>-<build>.zip, kept as long as the release (Brian, 2026-12-08).
+    const release = job("release-stable").steps;
+    const download = release.find(({ name }) => name === "Download symbols artifacts") as Step & { with?: Record<string, unknown> };
+    expect(download?.with).toEqual({ path: "artifacts-symbols", pattern: "symbols-*", "merge-multiple": false });
+    const create = release.find(({ name }) => name === "Create stable release")?.run ?? "";
+    expect(create).toContain('(cd artifacts-symbols && zip -qr "$RUNNER_TEMP/$name.zip" "$name")');
+    expect(create.indexOf('files+=("$RUNNER_TEMP/$name.zip")')).toBeLessThan(create.indexOf("gh release upload"));
   });
-});
-
-it("the symbols proposal changes only what #1098 needs, and applies to the installed workflow", () => {
-  const patch = read("docs/release/symbols.patch");
-  expect(patch.startsWith("diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml\n")).toBe(true);
-  // Nothing removed but the two lines of the desktop build it rewrites.
-  const removed = patch.split("\n").filter((line) => line.startsWith("-") && !line.startsWith("---"));
-  expect(removed.sort()).toEqual([
-    `-          npm run tauri -- build --target "$TARGET" --no-sign --config '{"build":{"devUrl":null}}' "\${cargo[@]}"`,
-    "-          # The null removes the dev server's address from the configuration Tauri builds into the app (scripts/build.ts).",
-  ].sort());
-  expect(read("docs/release/README.md")).toContain("[symbols.patch](symbols.patch)");
 });
 
 it("the release skill asks before it commits, pushes or tags, and uses the version script", () => {
