@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "build:macos": "node scripts/build.ts macos",
     "build:android": "node scripts/build.ts android",
+    "symbolicate": "node scripts/symbolicate.ts",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/test-browser.ts",

@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { BUNDLE_SYMBOLS } from "../scripts/build";
 import { exportOptions, signProject } from "../scripts/ios-signing";
+import { artifactNames } from "../scripts/symbolicate";
 import { identifier } from "../scripts/tauri-config";
 import { setNotes, token } from "../scripts/testflight-notes";
 import { checkTag, isVersion, main, readVersion, readVersions, writeVersion } from "../scripts/version";
@@ -116,8 +118,25 @@ interface Workflow {
   jobs: Record<string, Job>;
 }
 
-describe("build.yml", () => {
-  const source = read(".github/workflows/build.yml");
+/** build.yml with docs/release/symbols.patch applied: the proposal of #1098, for the foreman to install. */
+function patchedWorkflow(): string {
+  const root = mkdtempSync(join(tmpdir(), "peoples-chat-workflow-"));
+  try {
+    mkdirSync(join(root, ".github/workflows"), { recursive: true });
+    cpSync(".github/workflows/build.yml", join(root, ".github/workflows/build.yml"));
+    execFileSync("git", ["apply", join(process.cwd(), "docs/release/symbols.patch")], { cwd: root });
+    return read(join(root, ".github/workflows/build.yml"));
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}
+
+const proposals = [
+  ["build.yml", read(".github/workflows/build.yml"), false],
+  ["build.yml with symbols.patch", patchedWorkflow(), true],
+] as const;
+
+describe.each(proposals)("%s", (_, source, withSymbols) => {
   const workflow = parse(source) as Workflow;
   const jobs = workflow.jobs;
   const job = (name: string) => jobs[name] as Job;
@@ -152,17 +171,25 @@ describe("build.yml", () => {
   it("builds OpenSSL with Strawberry Perl on Windows, and leaves Perl alone elsewhere", () => {
     // The step's own script, with an `npm` that prints what it was given.
     const step = job("build-desktop").steps.find(({ name }) => name === "Build Tauri app");
-    const npm = 'npm() { echo "$* perl=${OPENSSL_SRC_PERL-unset}"; }\n';
+    const npm =
+      'npm() { echo "$* perl=${OPENSSL_SRC_PERL-unset} strip=${CARGO_PROFILE_RELEASE_STRIP-unset}${CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO+ split=$CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO}"; }\n';
     const env = { ...process.env, TARGET: "the-target" } as NodeJS.ProcessEnv;
     delete env.OPENSSL_SRC_PERL;
+    delete env.CARGO_PROFILE_RELEASE_STRIP;
+    delete env.CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO;
     const run = (os: string) =>
       execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", `${npm}${step?.run}`], {
         encoding: "utf8",
         env: { ...env, RUNNER_OS: os },
       }).trim();
-    const build = 'run tauri -- build --target the-target --no-sign --config {"build":{"devUrl":null}}';
-    expect(run("Windows")).toBe(`${build} -- --no-default-features perl=C:\\Strawberry\\perl\\bin\\perl.exe`);
-    for (const os of ["macOS", "Linux"]) expect(run(os)).toBe(`${build} perl=unset`);
+    const build = (config = '{"build":{"devUrl":null}}') => `run tauri -- build --target the-target --no-sign --config ${config}`;
+    // With symbols (#1098): cargo strips only the macOS app (and makes its .dSYM: the profile's packed split); Linux keeps
+    // them in the binary, not a .dwp, and splits them off before the bundler packs it.
+    const strip = (os: string) => (withSymbols && os !== "macOS" ? "none" : "unset") + (withSymbols && os === "Linux" ? " split=off" : "");
+    const split = '{"build":{"devUrl":null,"beforeBundleCommand":"node scripts/symbols.ts split the-target"}}';
+    expect(run("Windows")).toBe(`${build()} -- --no-default-features perl=C:\\Strawberry\\perl\\bin\\perl.exe strip=${strip("Windows")}`);
+    expect(run("macOS")).toBe(`${build()} perl=unset strip=unset`);
+    expect(run("Linux")).toBe(`${build(withSymbols ? split : undefined)} perl=unset strip=${strip("Linux")}`);
     expect(read("docs/release/README.md")).toContain("`OPENSSL_SRC_PERL`");
   });
 
@@ -260,6 +287,58 @@ describe("build.yml", () => {
       expect(spawnSync("bash", ["-n", path], { encoding: "utf8" }).stderr).toBe("");
     }
   });
+
+  it.runIf(withSymbols)("keeps every release build's symbols as an artifact named with the version (#1098)", () => {
+    const uploads = steps.filter(({ name }) => name === "Upload symbols") as (Step & { job: string; with?: Record<string, string> })[];
+    const artifact = (build: string) => `symbols-\${{ needs.config.outputs.version }}-${build}`;
+    expect(uploads.map(({ job, with: options }) => [job, options?.name, options?.path])).toEqual([
+      ["build-desktop", artifact("${{ matrix.target }}"), "src-tauri/target/${{ matrix.target }}/release/${{ matrix.symbols }}"],
+      ["build-macos-appstore", artifact("macos-appstore"), "src-tauri/target/aarch64-apple-darwin/release/peoples-chat.dSYM"],
+      ["build-ios-appstore", artifact("aarch64-apple-ios"), "src-tauri/gen/apple/build/*.xcarchive/dSYMs"],
+      ["build-android", artifact("aarch64-linux-android"), "src-tauri/target/aarch64-linux-android/release/libpeoples_chat_lib.so"],
+    ]);
+    for (const { with: options } of uploads) {
+      expect(options?.["if-no-files-found"]).toBe("error");
+      expect(options?.["retention-days"]).toBe(90);
+    }
+    // Android keeps them for a release build: a tag's.
+    expect(uploads.at(-1)?.if).toBe("startsWith(github.ref, 'refs/tags/v')");
+    // What each desktop build keeps: rustc's .dSYM, the Linux split's .debug, MSVC's .pdb.
+    const matrix = job("build-desktop").strategy?.matrix.include as { target: string; symbols: string }[];
+    expect(matrix.map(({ target, symbols }) => [target, symbols])).toEqual([
+      ["aarch64-apple-darwin", "peoples-chat.dSYM"],
+      ["x86_64-apple-darwin", "peoples-chat.dSYM"],
+      ["x86_64-unknown-linux-gnu", "peoples-chat.debug"],
+      ["x86_64-pc-windows-msvc", "*.pdb"],
+    ]);
+    // The version comes from the version script, and the symbolicate script asks for the same names.
+    expect(job("config").steps.find(({ name }) => name === "Look for secrets and variables")?.run).toContain('echo "version=$(node scripts/version.ts)"');
+    expect((jobs.config as Job & { outputs: Record<string, string> }).outputs.version).toBe("${{ steps.config.outputs.version }}");
+    expect(artifactNames("macos", "arm64", "1.2.3")).toEqual(["symbols-1.2.3-aarch64-apple-darwin", "symbols-1.2.3-macos-appstore"]);
+    expect(artifactNames("macos", "x86_64", "1.2.3")).toEqual(["symbols-1.2.3-x86_64-apple-darwin"]);
+    expect(artifactNames("ios", "arm64", "1.2.3")).toEqual(["symbols-1.2.3-aarch64-apple-ios"]);
+    expect(artifactNames("android", "arm64", "1.2.3")).toEqual(["symbols-1.2.3-aarch64-linux-android"]);
+    // App Store Connect gets the iOS symbols in the IPA; Google Play gets Android's in the App Bundle.
+    expect(job("build-ios-appstore").steps.find(({ name }) => name === "Find the IPA")?.run).toContain(`grep -q 'Symbols/.*\\.symbols$'`);
+    const check = job("build-android").steps.find(({ name }) => name === "Check the symbols");
+    expect(check?.run).toContain(BUNDLE_SYMBOLS);
+    expect(check?.if).toBe("startsWith(github.ref, 'refs/tags/v')");
+    // The upload comes after the build it keeps the symbols of.
+    const names = job("build-android").steps.map(({ name }) => name);
+    expect(names.indexOf("Upload symbols")).toBeGreaterThan(names.indexOf("Build Android app (APK and App Bundle)"));
+  });
+});
+
+it("the symbols proposal changes only what #1098 needs, and applies to the installed workflow", () => {
+  const patch = read("docs/release/symbols.patch");
+  expect(patch.startsWith("diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml\n")).toBe(true);
+  // Nothing removed but the two lines of the desktop build it rewrites.
+  const removed = patch.split("\n").filter((line) => line.startsWith("-") && !line.startsWith("---"));
+  expect(removed.sort()).toEqual([
+    `-          npm run tauri -- build --target "$TARGET" --no-sign --config '{"build":{"devUrl":null}}' "\${cargo[@]}"`,
+    "-          # The null removes the dev server's address from the configuration Tauri builds into the app (scripts/build.ts).",
+  ].sort());
+  expect(read("docs/release/README.md")).toContain("[symbols.patch](symbols.patch)");
 });
 
 it("the release skill asks before it commits, pushes or tags, and uses the version script", () => {

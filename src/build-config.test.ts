@@ -10,6 +10,7 @@ import { build as viteBuild } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   AD_HOC,
+  BUNDLE_SYMBOLS,
   containsDevUrl,
   debugKey,
   devUrl,
@@ -87,7 +88,11 @@ describe("macOS", () => {
   });
 
   it("has the version in its file names", () => {
-    expect(build.named).toEqual({ app: `peoples.chat_${version}_aarch64.app`, dmg: `peoples.chat_${version}_aarch64.dmg` });
+    expect(build.named).toEqual({
+      app: `peoples.chat_${version}_aarch64.app`,
+      dmg: `peoples.chat_${version}_aarch64.dmg`,
+      symbols: `peoples.chat_${version}_aarch64-symbols`,
+    });
     expect(build.made.dmg).toBe(`src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/peoples.chat_${version}_aarch64.dmg`);
     expect(build.made.app).toBe(`src-tauri/target/aarch64-apple-darwin/release/bundle/macos/${conf.productName}.app`);
   });
@@ -103,11 +108,13 @@ describe("macOS", () => {
 describe("Android", () => {
   const build = planAndroid(computer(), version);
 
-  it("is a release APK for arm64", () => {
-    expect(build.tauri.slice(0, 6)).toEqual(["android", "build", "--ci", "--apk", "--target", "aarch64"]);
+  it("is a release APK and App Bundle for arm64", () => {
+    expect(build.tauri.slice(0, 7)).toEqual(["android", "build", "--ci", "--apk", "--aab", "--target", "aarch64"]);
     expect(build.tauri).not.toContain("--debug");
     expect(build.made.apk).toBe("src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk");
     expect(build.named.apk).toBe(`peoples.chat_${version}_arm64.apk`);
+    expect(build.made.aab).toBe("src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab");
+    expect(build.named.aab).toBe(`peoples.chat_${version}_arm64.aab`);
   });
 
   it("is built with the SDK, NDK and Java of the development setup", () => {
@@ -241,6 +248,73 @@ describe("identifiers and version", () => {
     expect(version).toBe(JSON.parse(read("package.json")).version);
     expect(conf.version).toBe(version);
     expect(read("src-tauri/gen/android/app/build.gradle.kts")).toContain('versionName = tauriProperties.getProperty("tauri.android.versionName"');
+  });
+});
+
+describe("no symbol tables in a release build (#1098)", () => {
+  /** The lines of one `[section]` of a TOML or the block of a Gradle `getByName("...")`, as text. */
+  const tomlSection = (text: string, name: string) => text.split(`\n[${name}]\n`)[1]!.split("\n[")[0]!;
+  const gradle = read("src-tauri/gen/android/app/build.gradle.kts");
+  const buildType = (name: string) => gradle.split(`getByName("${name}") {`)[1]!.split(/\n {8}}\n/)[0]!;
+  const buildTask = read("src-tauri/gen/android/buildSrc/src/main/java/chat/peoples/app/kotlin/BuildTask.kt");
+
+  it("strips the release binaries cargo links, and builds them with names and lines to keep beside them", () => {
+    const release = tomlSection(read("src-tauri/Cargo.toml"), "profile.release");
+    expect(release).toMatch(/^strip = "symbols"$/m);
+    expect(release).toMatch(/^debug = "line-tables-only"$/m);
+    // On macOS rustc makes the .dSYM only when packed: cargo's default there, unpacked, left the stripped 0.1.7 build of
+    // #1098 without one, and its symbols nowhere.
+    expect(release).toMatch(/^split-debuginfo = "packed"$/m);
+    // What was there stays, and nothing else changes how the app is optimised.
+    expect(release).toMatch(/^lto = "thin"$/m);
+    expect(release).toMatch(/^codegen-units = 1$/m);
+    expect(release).not.toMatch(/^(opt-level|panic) =/m);
+  });
+
+  it("leaves Android's symbols to Gradle, which gives the table to Google Play and then strips the library", () => {
+    // Cargo keeps the symbols of an Android release library, and only of a release (a debug build strips nothing)...
+    // In the library, where Gradle looks, not in a .dwp beside it.
+    expect(buildTask).toMatch(
+      /if \(release\) \{\s+args\("--release"\)\s+(\/\/.*\s+)*environment\("CARGO_PROFILE_RELEASE_STRIP", "none"\)\s+environment\("CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO", "off"\)\s+\}/,
+    );
+    expect(buildTask.match(/CARGO_PROFILE_RELEASE_(STRIP|SPLIT_DEBUGINFO)/g)).toHaveLength(2);
+    // ...so that the App Bundle carries the table in BUNDLE-METADATA for Play's crash reports...
+    expect(buildType("release")).toMatch(/ndk \{\s+debugSymbolLevel = "SYMBOL_TABLE"\s+\}/);
+    expect(BUNDLE_SYMBOLS).toBe("BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/libpeoples_chat_lib.so.sym");
+    // ...and Gradle strips every release library: none is kept whole. Only the debug variant keeps its symbols: a
+    // `packaging` block in a build type is the android block's, and kept them in every build (the 0.1.7 library).
+    expect(gradle).not.toMatch(/^\s*packaging\s*\{/m);
+    expect(gradle.match(/keepDebugSymbols/g)).toHaveLength(1);
+    expect(gradle).toMatch(
+      /onVariants\(selector\(\)\.withBuildType\("debug"\)\) \{ variant ->\s+variant\.packaging\.jniLibs\.keepDebugSymbols\.addAll\(\s+listOf\("\*\/arm64-v8a\/\*\.so", "\*\/armeabi-v7a\/\*\.so", "\*\/x86\/\*\.so", "\*\/x86_64\/\*\.so"\),/,
+    );
+  });
+
+  it("gives the ELF binaries a build id, by which tombstones, Google Play and symbolicate find their symbols", () => {
+    const buildScript = read("src-tauri/build.rs");
+    expect(buildScript).toContain('"android" => println!("cargo:rustc-link-arg-cdylib=-Wl,--build-id=sha1")');
+    expect(buildScript).toContain('"linux" => println!("cargo:rustc-link-arg-bins=-Wl,--build-id=sha1")');
+    expect(buildScript).toMatch(/build_id\(&os\);\s+tauri_build::build\(\);/);
+  });
+
+  it("has the local builds keep the symbols beside the app, and check them", () => {
+    const macos = planMacos(computer(), version);
+    expect(macos.made.symbols).toBe("src-tauri/target/aarch64-apple-darwin/release/peoples-chat.dSYM");
+    expect(macos.named.symbols).toBe(`peoples.chat_${version}_aarch64-symbols`);
+    const android = planAndroid(computer(), version);
+    expect(android.made.symbols).toBe("src-tauri/target/aarch64-linux-android/release/libpeoples_chat_lib.so");
+    expect(android.named.symbols).toBe(`peoples.chat_${version}_arm64-symbols`);
+    // build:android refuses an APK whose library kept its symbol table, an App Bundle without Play's symbols, and
+    // symbols of another build; build:macos symbols of another build.
+    const script = read("scripts/build.ts");
+    expect(script).toContain("if (hasSymbolTable(library.stdout)) throw new DevError(");
+    expect(script).toContain("if (!listing.includes(BUNDLE_SYMBOLS)) throw new DevError(");
+    expect(script).toContain("elfBuildId(kept) !== elfBuildId(library.stdout)");
+    expect(script).toContain("ids.arm64 !== wanted.arm64");
+    // Cargo's .dSYM is a link into deps/, and its DWARF file has rustc's name for the crate: the copy takes what it
+    // points to, and the check whatever file is there (the 0.1.8 build of #1098 copied a dangling link).
+    expect(script).toContain("{ recursive: true, dereference: true }");
+    expect(script).toMatch(/const \[name\] = existsSync\(folder\) \? readdirSync\(folder\) : \[\];/);
   });
 });
 
