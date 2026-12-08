@@ -1,0 +1,205 @@
+# Invite links on `on.peoples.chat`: decisions, what is built, what is open (#1111)
+
+The plan for sharing a person by link and QR code on `https://on.peoples.chat/`, brought into this repository and
+updated to the app as it is on 8 December 2026. It is a plan: nothing here is built by this document.
+
+**In short**
+
+- **Decided (Brian, 28 November 2026):** links and one QR code on `https://on.peoples.chat/npub1…`. With the app, the
+  link opens the person's profile with "Add to contacts" and "Message". Without it, a web page with the photo, name and
+  key, "Get peoples.chat", "Open in White Noise" and "Open in Nostr". No server that holds identities, no short links,
+  no handles issued by the project, and White Noise's relays so that White Noise finds our users.
+- **Built in the app:** it reads `on.peoples.chat` links, `marmot://`, `peopleschat://` and `nostr:` links, scanned
+  codes and pasted keys; opens a person's profile from them; adds contacts without a chat; resolves `name@domain`; and
+  uses White Noise's relays with `relay.peoples.chat` added.
+- **Not built:** anything on `on.peoples.chat` itself. The domain has no hosting, so the app still shares and shows
+  `marmot://profile/<npub>`, as White Noise does, and not the web link. The page, the web link in the QR code, app and
+  universal links, and the privacy note wait for it.
+- **Where the page lives:** a standalone Bunny edge script in the website repository (`peoples-chat-www`), as spike
+  #177 recommends and as Brian's first choice says, once a ten-minute test on Bunny passes. Brian provides the DNS
+  record and the Bunny account.
+
+## Sources
+
+| What | Where |
+| --- | --- |
+| The research and Brian's decisions | `docs/spikes/155-invite-links.md` at commit `8a3379f6` ("Record the invite-link decisions in the #155 spike (#162) (#170)"), in the old app's history. Brian's answers are the comments on GitHub issue #162 of 28 November 2026, linked from that file |
+| The Bunny spike | `docs/spikes/177-bunny-page.md` and the proof script `docs/spikes/177-bunny-page/profile-page.ts`, at commit `c37572e0` ("Spike #177: can a Bunny script render the profile page? (#180)") |
+| The task list | `docs/tasks/178.md`, the parent card #178 |
+| The website | `peoples-chat-www` at `8e1ea4c7f71dbb28bbca31ca5c6f78c1917492ec` (24 November 2026), the commit both spikes read. It has one edge script, `ops/edge/signup.ts`, and no profile page or `.well-known` files |
+| The app | This repository at `5bbc94ec` (8 December 2026). Paths below are relative to it |
+| White Noise | `~/factory/repos/marmot-protocol/whitenoise-*`, as named in each translated file's header |
+
+Read the old spikes with `git show 8a3379f6:docs/spikes/155-invite-links.md` and
+`git show c37572e0:docs/spikes/177-bunny-page.md` in a checkout that has the old history. The research in #155 was
+written before the decisions and describes a links service with short links and handles, which was not chosen: where it
+differs from the decisions, the decisions win.
+
+## Brian's decisions
+
+Copied word for word from the "Decisions" section of `docs/spikes/155-invite-links.md` at `8a3379f6`. Text in
+quotation marks is Brian's own wording; the rest is that spike's record of Brian's answer.
+
+Brian answered the ten questions on 28 November 2026 in
+[#162](https://github.com/peoples-chat/client/issues/162). Some points stayed open, and Brian then asked for
+[suggestions](https://github.com/peoples-chat/client/issues/162#issuecomment-7244630920).
+
+- **Brian** marks what Brian answered.
+- **Recommendation** marks a point Brian left unanswered, which the issue says means "take the recommendation".
+- **Suggested** marks a proposal made while writing this section. Brian has not said it. Merging this document accepts
+  it; to change one, say so on the pull request.
+
+| Question | Decision | Comment (28 November 2026) |
+| --- | --- | --- |
+| **1. Domain** | **Brian:** `on.peoples.chat` | [answer 1](https://github.com/peoples-chat/client/issues/162#issuecomment-7238983481) |
+| **2. A service that holds identities** | **Brian:** no. "We should not rely on persistent servers beyond relays", and interoperate with White Noise and other Marmot apps as closely as possible. So there is no links service and no registry, and "who runs it" falls away | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292) |
+| **3. QR code** | **Brian:** one code, the web link `https://on.peoples.chat/npub1…`, and no second code for White Noise. With the app, the link opens the person's profile with "Add to contacts" and "Message". Without it, the browser shows the profile page with a button to get peoples.chat, "Open in White Noise" and an easy copy of the identifier | [answer 3](https://github.com/peoples-chat/client/issues/162#issuecomment-7236811512) |
+| **4. Short links** | **Brian:** "Short keys are probably a bad idea". None are made | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292) |
+| **5. Handles** | **Brian:** no handles that the project issues. A profile has its name and public key, and may have a verified Nostr address and a free-form short name of at least 4 characters. The short name is not validated, unless it is an email address: then it is validated by a link sent to it. These are meant for looking people up. Brian doubted that a 90-day wait or taking a name back can be enforced: **Suggested:** drop both, since short names are not unique | [answers 2 and 4](https://github.com/peoples-chat/client/issues/162#issuecomment-7238979292), [answer 5](https://github.com/peoples-chat/client/issues/162#issuecomment-7239025896) |
+| **6. The page** | **Brian:** a page nice enough to want to identify with, ideally customisable, with no persistent servers besides relays. It has the photo, name, npub, "Open in Nostr" with room for more apps, and a button to get peoples.chat. **Recommendation:** also the about text, and search engines don't index it | [answer 6](https://github.com/peoples-chat/client/issues/162#issuecomment-7239143589) |
+| **7. Group links** | **Brian:** the page shows nothing that isn't public, so not a group's name or picture. **Recommendation:** the admin's app adds the person by itself | [answer 7](https://github.com/peoples-chat/client/issues/162#issuecomment-7239150858) |
+| **8. White Noise** | **Brian:** the same relays as White Noise, and the same account relays and inbox relays, so that White Noise finds our users. Said for [#90](https://github.com/peoples-chat/client/issues/90#issuecomment-7211680932) on 27 November too: with our own relay added to the lists, and the interface explaining the difference. This settles the choice in #76. **Recommendation:** ask White Noise to read profile links on our host | [answer 8](https://github.com/peoples-chat/client/issues/162#issuecomment-7239168211) |
+| **9. Where the code lives** | **Brian:** ideally Bunny scripting, in the website repository. Otherwise a repository of its own, TypeScript and React, on a Hetzner VPS | [answer 9](https://github.com/peoples-chat/client/issues/162#issuecomment-7239202985) |
+| **10. Legal review** | **Brian:** Brian reviews | [answer 10](https://github.com/peoples-chat/client/issues/162#issuecomment-7239206911) |
+
+### The suggestions for the open points
+
+Also copied word for word from that section, without its links to the spike's own headings. Brian has not answered
+them; they were accepted when the spike merged.
+
+- **Where the page runs.** A Bunny script, if task 22 shows that it can read relays. Otherwise Brian's second choice,
+  the Hetzner VPS. Either way it renders pages, keeps them in memory for some minutes and stores nothing, so it is not a
+  server that anyone's data depends on. Key links and QR codes keep working in the app when it is down.
+- **Email short names.** One more Bunny script with a mail provider, and no database. The link in the email carries
+  what it needs, signed by the script. On the click, the script signs a statement that this key controls this address,
+  and publishes it to relays. The app and the page show an email short name only with that statement. The app says
+  before sending that the address becomes public. The script and the mail provider see the address in passing. This is
+  untested, and other apps won't read the statement: task 23 settles the format.
+- **Finding people by name or short name.** First by link, QR code, npub and verified Nostr address (`name@domain`).
+  Then a spike on searching relays (NIP-50), which no source read here confirms for our relays (task 24).
+- **Customising the page.** The user's choices as a signed event on relays and the images on a Blossom server, which
+  the page reads. No server of ours stores them. Untested, and after the first page (task 26).
+- **"Add to contacts" and "Message".** "Add to contacts" saves the person on the device without starting a chat, and
+  publishes no list. "Message" opens the chat, or starts it. The app has no contact without a chat today (task 27).
+- **Group links.** `https://on.peoples.chat/npub1…#<token>` with the admin's key, so that no record is needed. The page
+  shows the admin's public profile, and the token never reaches it (task 19).
+
+The task numbers are those of the follow-up table in the #155 spike; `docs/tasks/178.md` lists them.
+
+## What the app does today
+
+The app was rebuilt from White Noise after the spikes, so the old app's work on #173 to #176 and #186 to #189 does not
+carry over as code. This is what the current app has, by part of the plan.
+
+### Links it reads: `src/features/lock/links.ts`
+
+- `parseLink` takes a link, a scanned code or a pasted text, all untrusted, of at most 4096 bytes, and returns a
+  profile, a chat, a malformed chat or nothing.
+- **Read:** `https://on.peoples.chat/npub1…` and `/nprofile1…` with nothing after the key; `marmot://profile/<key>`,
+  `marmot://<key>` and `marmot://chat/<group id hex>` (White Noise's forms); the same with `peopleschat://`;
+  `nostr:npub1…` and `nostr:nprofile1…`; a bare key. An `nprofile`'s relay hints are dropped: the app looks the person
+  up on its own relays.
+- **Not read:** an `on.peoples.chat` link with a `#<token>` is read as the profile, and the token is ignored: there are
+  no personal or group invitation tokens in the app (see [Invitations](#invitations)).
+- Tests: `src/features/lock/links.test.ts`, after White Noise's `ChatLinkTest.kt` and `DeepLinkTests.swift`.
+
+### Links that open the app
+
+- **Phones:** the schemes `peopleschat`, `marmot` and `nostr` (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`,
+  `src-tauri/gen/apple/peoples-chat_iOS/Info.plist`). Android also has a verified `https` App Link filter for
+  `on.peoples.chat` (`android:autoVerify="true"`, paths `/npub1…` and `/nprofile1…`, added in #257), which only
+  verifies once `assetlinks.json` is served from the domain. iOS still has no `applinks:` entitlement: it needs the
+  `apple-app-site-association` file on the domain first.
+- **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `src-tauri/src/desktop/links.rs`),
+  through the deep-link and single-instance plugins.
+- **What a link opens:** `src/features/lock/OpenedLinks.tsx`, after White Noise's `InboundLinkEffect.kt` and
+  `AppState+Routing.swift`. It waits until someone is signed in and the app is unlocked. A profile link opens the
+  person's profile sheet (`src/features/profile/ProfileSheet.tsx`) with Message and Follow, which the chat's details
+  call "Add to contacts". A chat link opens the chat on the account that has it, or asks which account.
+
+### Sharing: `src/features/profile/`
+
+- `profileLink` in `rules.ts` makes `marmot://profile/<npub>`, "the same link from every app of the network", as White
+  Noise's `ShareAndConnectView.swift` does.
+- `ShareProfile.tsx` shows the own code and link; `share.ts` sends the link and a picture of the code to the system's
+  share sheet, or the clipboard. `ShareContact.tsx` does the same for someone else's profile (#1007).
+- New chat offers "Share my invite link" on a phone and "Copy my invite link" on a computer, and "Invite to
+  peoples.chat" sends "Let's chat on peoples.chat — private, secure messaging. Get it and share your profile QR with
+  me." (`src/features/people/NewChat.tsx`, `src/i18n/en/people.ts`; `docs/ui-decisions.md` 48 and 49).
+- **So nothing shares `https://on.peoples.chat/…` yet.** Decision 3 asks for it, but until the domain answers, such a
+  link reaches nothing for someone without the app, and White Noise's scanner does not read it.
+
+### Scanning: `src/features/lock/scanner/`
+
+- `Scanner.tsx` and `reader.ts`, after White Noise's `ShareAndConnectView.swift` (Connect) and `QRScannerView.swift`,
+  take any code that `scannedProfile` reads as a person: the web link, White Noise's link, `nostr:` and a bare key.
+  Chat codes are refused. The profile opens over the camera.
+- So the app already scans the code that decision 3 asks for, before it shows one.
+
+### Invitations
+
+- The app has no personal invitation links (the old `…#<token>` of #95 and #188) and no group links. "Invitations" in
+  the app are MLS welcomes to a group (`src/features/groups/requests/Invitation.tsx`), as in White Noise.
+- Group links wait for the group-link spike (task 19).
+
+### Contacts without a chat
+
+- "Contacts" are the people the account follows, as in White Noise: `src/features/people/contacts.ts` lists followed
+  people with no chat; `FollowRow` in `src/features/profile/ProfileSheet.tsx` adds and removes them.
+- **This differs from the suggestion above.** The suggestion says "Add to contacts" publishes no list. White Noise's
+  follows are a published list, and the app says so under the row: "Others can see your contacts."
+  (`src/i18n/en/chatDetails.ts`). The app follows White Noise here.
+
+### Names and relays
+
+- `name@domain` (NIP-05) of any domain: the search field of New chat finds a person by it
+  (`src/features/people/usePeople.ts`), and a profile shows a verified address (`src/features/profile/useProfile.ts`).
+  The own profile can set one (`OwnProfilePage.tsx`). Task 1 is covered; the free-form short name of task 13 is not.
+- White Noise's account relays and inbox relays with `wss://relay.peoples.chat` added, as decision 8 asks:
+  `ACCOUNT_RELAYS` and `INBOX_RELAYS` in `src-tauri/src/runtime/deployment.rs`.
+
+## What is still open
+
+| Part | State | Needs |
+| --- | --- | --- |
+| **Hosting for `on.peoples.chat`** (task 2) | Nothing. The website has no `/i`, no profile page and no `.well-known` files | The test on Bunny, then a standalone script with its pull zone, the hostname, access log off, and a deploy script. Brian: the DNS record and the Bunny account |
+| **The profile page** (task 3) | A proof script only, never run on Bunny (#177) | `/npub1…` and `/nprofile1…`: photo (served from the same host), name, about text, npub with Copy; Open Graph tags; `noindex`; plain-text profile fields; signature checks; "Open in peoples.chat", "Get peoples.chat", "Open in White Noise" (`marmot://profile/<npub>`), "Open in Nostr" with room for more apps |
+| **The QR code and shared link with the web link** (task 7) | The app shows and shares `marmot://profile/<npub>`; it already reads the web link | Change `profileLink` in `src/features/profile/rules.ts` to `https://on.peoples.chat/<npub>` once the page is live. This departs from White Noise, whose scanner reads only its own forms: write it under Differences then |
+| **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: schemes only | Android: only `assetlinks.json` with the signing certificate's SHA-256 (from the Play Console with Play App Signing). iOS: `applinks:on.peoples.chat` and `apple-app-site-association` with the team ID. Both files are served by the page's script from two variables, `ANDROID_CERT_SHA256` and `APPLE_TEAM_ID`, and answer 404 until set. Then a check on a phone that a link opens the app and the part after `#` arrives |
+| **The privacy note** (task 16) | None for the page | What the page sees: the visitor's network address and which key was looked at, in passing; it stores nothing. Who to contact for a report. Brian reviews (decision 10) |
+| **The spec's services list** (task 17) | | The profile page added as a service that holds no identities |
+| **Later** | | Names on the profile (13), email short names (23, 25), search by name (24), customising the page (26), group links (19), links that survive an install on Android (20), the macOS app and universal links (15), writing to White Noise about our links (18, needs Brian's OK) |
+
+## Where the page's code should live
+
+**In the website repository, `peoples-chat-www`, as a standalone Bunny edge script:** `ops/edge/profile-page.ts` with
+`ops/bin/profile-page-deploy`, beside the sign-up script (`ops/edge/signup.ts`, `ops/bin/signup-deploy`). This is
+Brian's first choice (decision 9) and what spike #177 found:
+
+- A standalone script is the origin of its own pull zone, so a page is rendered once per point of presence and cache
+  period, and the pull zone takes the custom hostname `on.peoples.chat`.
+- Its limits (30 s of CPU, 128 MB, 50 subrequests) are far from what a page needs: 5 to 8 relay connections and one
+  photo. The proof took 0.4 to 0.5 s for an uncached page from Denmark. The cost is Bunny's $0.22 monthly minimum.
+- The same script answers `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`.
+- **The one thing not known:** whether a Bunny script can open a WebSocket out to a relay. Bunny documents only
+  WebSockets into a script; it documents outbound `node:tls`, over which a small WebSocket client works. The test on
+  Bunny settles it in one request: paste the proof script into a new standalone script and open
+  `https://<zone>.b-cdn.net/npub1…`.
+- **If that fails both ways:** Brian's second choice, a repository of its own in TypeScript and React on a Hetzner
+  VPS. The proof's `handle(req: Request): Promise<Response>` runs under Deno or Node there almost unchanged.
+
+**Not this repository.** The page is a web page on another host, deployed with the website's tools and Bunny
+credentials, and none of it runs in the app. What this repository changes is the app's side: `profileLink`, the
+iOS `applinks:` entitlement, and tests for them. The Android `https` filter is already in place.
+
+## What Brian must provide
+
+1. **The Bunny account** for the test on Bunny and the script: access to create a standalone script and its pull zone,
+   and a deploy key if deploying from GitHub.
+2. **DNS:** a `CNAME` from `on.peoples.chat` to the pull zone's `b-cdn.net` name.
+3. **The Android signing certificate's SHA-256** (`ANDROID_CERT_SHA256`), from the Play Console once the app uses Play
+   App Signing.
+4. **The Apple team ID** (`APPLE_TEAM_ID`) and the associated-domains capability on the app's identifier (#61).
+5. **The privacy note's review** (decision 10).
+6. **Leave to write to White Noise** about reading `https://on.peoples.chat/<npub>` (task 18), since it is outside our
+   repository.
