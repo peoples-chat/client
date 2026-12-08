@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.8] - 2026-12-08
+
+The Mac app on TestFlight.
+
+### Fixed
+- The Mac App Store build is signed with its application identifier, so TestFlight takes it; 0.1.7's Mac build was
+  uploaded but could not be tested.
+
+### Known limits
+- As in 0.1.7: push notifications are not in release builds yet, calls have no relay (TURN), and the Windows app has no
+  calls.
+
 ## [0.1.7] - 2026-12-07
 
 Group calls, and fixes for what testers found in 0.1.6.
