@@ -186,6 +186,17 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+# Shipped without symbols, kept beside it so that crash reports can be read (#1098, docs/release/README.md, "Symbols"):
+# function names and lines, no variables. On macOS `packed` has rustc put them in a .dSYM before it strips the app;
+# cargo's default there, `unpacked`, leaves them in the object files and the stripped app without them. Three builds
+# override `strip` to "none" (CARGO_PROFILE_RELEASE_STRIP), where something later does it: Android (Gradle gives Google
+# Play the symbols and strips the library: gen/android/buildSrc/.../BuildTask.kt), Linux (scripts/symbols.ts moves them
+# to a .debug file before the bundler packs the app) and Windows (MSVC writes no .pdb when told to strip). Android and
+# Linux also set `split-debuginfo` to "off" (CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO), as `packed` would move their
+# symbols to a .dwp; on Windows `packed` is the .pdb. The iOS library is static: Xcode strips the app and makes the .dSYM.
+debug = "line-tables-only"
+split-debuginfo = "packed"
+strip = "symbols"
 
 [dev-dependencies]
 # MDK's own tests use this too: in a test process that asks for it, databases skip SQLCipher's memory locking and the full

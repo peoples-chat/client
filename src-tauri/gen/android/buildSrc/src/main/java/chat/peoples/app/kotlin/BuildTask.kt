@@ -68,6 +68,10 @@ abstract class BuildTask : DefaultTask() {
             }
             if (release) {
                 args("--release")
+                // The library keeps its symbols: Gradle gives them to Google Play (debugSymbolLevel in
+                // app/build.gradle.kts) and then strips it for the app (#1098). In the library itself, not in a .dwp.
+                environment("CARGO_PROFILE_RELEASE_STRIP", "none")
+                environment("CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO", "off")
             }
             args(listOf("--target", target))
         }.assertNormalExitValue()

@@ -7,6 +7,7 @@ Proposals for the foreman to install. The first two follow [eddie.chat](https://
 | [.github/workflows/build.yml](../../.github/workflows/build.yml) | installed |
 | [.claude/skills/release/SKILL.md](../../.claude/skills/release/SKILL.md) | installed |
 | [rust-tests.md](rust-tests.md) | A line of `scripts/verify.sh`, and a step of CI |
+| [symbols.patch](symbols.patch) | `git apply docs/release/symbols.patch`: `.github/workflows/build.yml` keeps every release's symbols (#1098, see [Symbols](#symbols)) |
 
 `src/release.test.ts` parses the workflow and checks the rules below. Installing it is a copy; when it changes there,
 change it here too, or point the test at the installed file.
@@ -27,8 +28,12 @@ What it needs, once: Xcode, Node (`.node-version`), rustup, and for Android, And
 rustup target add aarch64-apple-darwin aarch64-linux-android
 npm install
 npm run build:macos     # dist-app/peoples.chat_<version>_aarch64.dmg and .app
-npm run build:android   # dist-app/peoples.chat_<version>_arm64.apk
+npm run build:android   # dist-app/peoples.chat_<version>_arm64.apk and .aab
 ```
+
+Each also writes a `-symbols` folder (`peoples.chat_<version>_aarch64-symbols`, `peoples.chat_<version>_arm64-symbols`)
+with what the stripped app lacks, and checks that it belongs to the app it built: `npm run symbolicate -- <report>
+--symbols <folder>` reads a crash report of that app (see [Symbols](#symbols)).
 
 Each installs the Odin compiler into `.tools/` first (`scripts/setup.sh`, which does nothing when it is there). The first
 build of each takes a long while: MDK, SQLCipher and OpenSSL are compiled in release mode. The Android build finds the
@@ -124,6 +129,38 @@ They build on their own system; [desktop.md](desktop.md) says how, with the pack
 
 The `--config` removes the dev server's address, which Tauri would otherwise build into the app with the rest of
 `tauri.conf.json`; every release build in [build.yml](../../.github/workflows/build.yml) has it. Unsigned: SmartScreen warns on Windows. The `build-desktop` job of [build.yml](../../.github/workflows/build.yml) runs the same on GitHub's runners.
+
+## Symbols
+
+Release builds ship without symbol tables, and keep them outside the app so that crash reports can be read (#1098). The
+release profile of `src-tauri/Cargo.toml` builds with function names and lines (`debug = "line-tables-only"`) and strips
+(`strip = "symbols"`); where the symbols go depends on the platform:
+
+| Build | Stripped by | Symbols | Given to the store |
+| --- | --- | --- | --- |
+| macOS (`.app`, `.dmg`, Mac App Store `.pkg`) | cargo, after rustc made the `.dSYM` (`split-debuginfo = "packed"`: cargo's default on macOS, `unpacked`, makes none) | `peoples-chat.dSYM` | No: a `.pkg` cannot carry them. Xcode's Organizer reads App Store crashes with the `.dSYM` from the artifact |
+| iOS (IPA) | Xcode, when it archives | the archive's `.dSYM`s (Xcode's `dwarf-with-dsym` for Release; the Rust library brings its line tables) | Yes: the export puts them in the IPA's `Symbols/`, which TestFlight takes; the workflow checks it |
+| Android (APK, AAB) | Gradle (cargo is told `CARGO_PROFILE_RELEASE_STRIP=none` and `CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=off` by `gen/android/buildSrc/.../BuildTask.kt`) | cargo's unstripped `libpeoples_chat_lib.so` | Yes: `debugSymbolLevel = "SYMBOL_TABLE"` puts the symbol table in the AAB's `BUNDLE-METADATA` for Google Play |
+| Linux (`.deb`, `.AppImage`) | `scripts/symbols.ts split`, Tauri's `beforeBundleCommand`, with `objcopy` (cargo builds with `STRIP=none` and `SPLIT_DEBUGINFO=off`) | `peoples-chat.debug` (the binary links to it by `.gnu_debuglink`) | no store |
+| Windows | nothing to strip: MSVC never puts symbols in the `.exe` (cargo is told not to strip, or MSVC writes no `.pdb`) | `*.pdb` | no store |
+
+With [symbols.patch](symbols.patch) installed, every build job uploads them as an artifact
+`symbols-<version>-<build>`, where `<build>` is the Rust target, or `macos-appstore` (kept 90 days, GitHub's longest by
+default). Android keeps them for release builds (tags); the debug APK of other runs is not stripped.
+
+To read a crash report (a macOS or iOS `.ips`, from Console, the device's Analytics Data or Xcode's Organizer, or an
+Android tombstone or the `DEBUG` lines of `adb logcat`):
+
+```sh
+npm run symbolicate -- crash.ips --version 0.1.8               # finds the artifact with gh (GH_REPO=owner/repo outside a clone)
+npm run symbolicate -- tombstone_03 --symbols dist-app/peoples.chat_0.1.8_arm64-symbols   # a local build's
+```
+
+It looks up the frames of the app's own binary (`peoples-chat` on macOS, `peoples.chat` on iOS,
+`libpeoples_chat_lib.so` on Android) and prints every thread, the crashed one first, with function, file and line. It
+picks the artifact whose binary has the report's UUID or build id, newest first, so a report of any run of that version
+works. macOS frames are named with `atos`, Android's with the NDK's `llvm-symbolizer`. Windows and Linux have no crash
+report format of their own here: their symbol files are kept for a debugger.
 
 ## The version
 

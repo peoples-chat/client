@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The push checks are translated from whitenoise-android/app/build.gradle.kts; the rest is ours.
 // Release builds to install by hand, with the front end inside the app: `node scripts/build.ts macos|android`.
-// macOS: `.app` and `.dmg` for Apple silicon, ad-hoc signed. Android: an arm64 APK, signed with the debug key.
-// Both go to dist-app/, with the version in the name. See docs/release/README.md.
+// macOS: `.app` and `.dmg` for Apple silicon, ad-hoc signed. Android: an arm64 APK, signed with the debug key, and the
+// App Bundle. Each without symbols, which go to a `-symbols` folder beside them (#1098).
+// All go to dist-app/, with the version in the name. See docs/release/README.md.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { androidTools, checkCommon, checkTarget, DevError, type System, thisComputer } from "./dev.ts";
+import { elfBuildId, hasSymbolTable, machoUuids } from "./symbols.ts";
 import { identifier } from "./tauri-config.ts";
 import { readVersion } from "./version.ts";
 
 export const OUTPUT = "dist-app";
 const PRODUCT = "peoples.chat";
+/** The Rust part of the Android app. */
+export const ANDROID_LIBRARY = "libpeoples_chat_lib.so";
 
 /** The address `tauri dev` serves the front end from: a release build must not contain it. */
 export function devUrl(root: string): string {
@@ -143,8 +147,13 @@ export function planMacos(system: System, version: string): Build {
     // Otherwise the bundler asks Finder by AppleScript to arrange the .dmg's window, which times out when nobody is at the
     // screen or the terminal may not control Finder. The .dmg then has the app and the link to Applications, unarranged.
     env: { CI: "true", ...push.env },
-    made: { app: `${bundle}/macos/${PRODUCT}.app`, dmg: `${bundle}/dmg/${PRODUCT}_${version}_aarch64.dmg` },
-    named: { app: `${PRODUCT}_${version}_aarch64.app`, dmg: `${PRODUCT}_${version}_aarch64.dmg` },
+    // The app is stripped; rustc left its symbols in the .dSYM beside the binary (#1098).
+    made: {
+      app: `${bundle}/macos/${PRODUCT}.app`,
+      dmg: `${bundle}/dmg/${PRODUCT}_${version}_aarch64.dmg`,
+      symbols: `src-tauri/target/${target}/release/peoples-chat.dSYM`,
+    },
+    named: { app: `${PRODUCT}_${version}_aarch64.app`, dmg: `${PRODUCT}_${version}_aarch64.dmg`, symbols: `${PRODUCT}_${version}_aarch64-symbols` },
   };
 }
 
@@ -154,10 +163,16 @@ export function planAndroid(system: System, version: string): Build {
   checkTarget(system, "aarch64-linux-android");
   const push = planPush(system, "android");
   return {
-    tauri: ["android", "build", "--ci", "--apk", "--target", "aarch64", "--config", JSON.stringify(NO_DEV_URL), ...push.tauri],
+    // The App Bundle too, as Google Play gets it: it carries the library's symbols (BUNDLE-METADATA), the APK does not.
+    tauri: ["android", "build", "--ci", "--apk", "--aab", "--target", "aarch64", "--config", JSON.stringify(NO_DEV_URL), ...push.tauri],
     env: { ...env, ...push.env },
-    made: { apk: "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk" },
-    named: { apk: `${PRODUCT}_${version}_arm64.apk` },
+    made: {
+      apk: "src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk",
+      aab: "src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab",
+      // Cargo's library, before Gradle strips it for the app: the symbols (#1098).
+      symbols: `src-tauri/target/aarch64-linux-android/release/${ANDROID_LIBRARY}`,
+    },
+    named: { apk: `${PRODUCT}_${version}_arm64.apk`, aab: `${PRODUCT}_${version}_arm64.aab`, symbols: `${PRODUCT}_${version}_arm64-symbols` },
   };
 }
 
@@ -268,8 +283,29 @@ function macos(system: System, version: string): string[] {
   const lacking = missingBundleKeys(signed.trim() ? plistJsonOf(system.root, signed) : {}, plistJson(system.root, MACOS_ENTITLEMENTS));
   if (lacking.length > 0) throw new DevError(`${app} is signed without ${lacking.join(", ")} of ${MACOS_ENTITLEMENTS}`);
   run({ program: "hdiutil", args: ["verify", dmg] }, system.root);
-  return [app, dmg];
+  const symbols = keepSymbols(system.root, build);
+  // Cargo's peoples-chat.dSYM is a link to rustc's deps/peoples_chat-<hash>.dSYM, whose DWARF file has that name.
+  const folder = join(symbols, "peoples-chat.dSYM/Contents/Resources/DWARF");
+  const [name] = existsSync(folder) ? readdirSync(folder) : [];
+  if (!name) throw new DevError(`${symbols} has no .dSYM with a DWARF file`);
+  const dwarf = join(folder, name);
+  const [ids, wanted] = [machoUuids(readFileSync(dwarf)), machoUuids(readFileSync(join(app, "Contents/MacOS/peoples-chat")))];
+  if (!wanted.arm64 || ids.arm64 !== wanted.arm64) throw new DevError(`${symbols} holds the symbols of another build than ${app}`);
+  return [app, dmg, symbols];
 }
+
+/** Copies the build's symbols to their folder in dist-app/, which `npm run symbolicate -- --symbols` reads. */
+function keepSymbols(root: string, build: Build): string {
+  const folder = join(root, OUTPUT, build.named.symbols!);
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
+  // The contents, not the link cargo makes to them (macOS's .dSYM).
+  cpSync(join(root, build.made.symbols!), join(folder, basename(build.made.symbols!)), { recursive: true, dereference: true });
+  return folder;
+}
+
+/** Where Gradle puts a library's symbol table in the App Bundle, for Google Play. */
+export const BUNDLE_SYMBOLS = `BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/${ANDROID_LIBRARY}.sym`;
 
 function android(system: System, version: string): string[] {
   const build = planAndroid(system, version);
@@ -281,9 +317,10 @@ function android(system: System, version: string): string[] {
   tauri(system.root, build);
 
   const unsigned = join(system.root, build.made.apk!);
-  const library = spawnSync("unzip", ["-p", unsigned, "lib/arm64-v8a/libpeoples_chat_lib.so"], { maxBuffer: 1024 * 1024 * 1024 });
+  const library = spawnSync("unzip", ["-p", unsigned, `lib/arm64-v8a/${ANDROID_LIBRARY}`], { maxBuffer: 1024 * 1024 * 1024 });
   if (library.status !== 0 || library.stdout.length === 0) throw new DevError(`${unsigned} has no arm64 library`);
   if (containsDevUrl(library.stdout, devUrl(system.root))) throw new DevError(`the APK's library contains ${devUrl(system.root)}`);
+  if (hasSymbolTable(library.stdout)) throw new DevError("the APK's library has its symbol table: Gradle did not strip it");
 
   const { store } = debugKey(system.home);
   if (!existsSync(store)) {
@@ -299,7 +336,17 @@ function android(system: System, version: string): string[] {
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
-  return [signed];
+  const bundle = join(system.root, OUTPUT, build.named.aab!);
+  cpSync(join(system.root, build.made.aab!), bundle);
+  const listing = run({ program: "unzip", args: ["-l", bundle] }, system.root);
+  if (!listing.includes(BUNDLE_SYMBOLS)) throw new DevError(`${bundle} has no ${BUNDLE_SYMBOLS}: Google Play would get no symbols`);
+  const symbols = keepSymbols(system.root, build);
+  const kept = readFileSync(join(symbols, ANDROID_LIBRARY));
+  if (!hasSymbolTable(kept)) throw new DevError(`${symbols} has a library without its symbol table`);
+  if (!elfBuildId(kept) || elfBuildId(kept) !== elfBuildId(library.stdout)) {
+    throw new DevError(`${symbols} holds the symbols of another build than ${signed}`);
+  }
+  return [signed, bundle, symbols];
 }
 
 async function main() {

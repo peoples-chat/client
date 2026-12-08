@@ -63,16 +63,17 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {
-                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
+            // Its libraries keep their symbols: see androidComponents below. A `packaging` block here would be the
+            // android block's, for every build type, and kept them in the release too (#1098: 118 MB, not stripped).
         }
         getByName("release") {
             if (uploadKeystore != null) {
                 signingConfig = signingConfigs.getByName("upload")
+            }
+            // The App Bundle carries the Rust library's symbol table (BUNDLE-METADATA), so that Google Play shows crashes
+            // with function names; the library in the app is stripped, as every release library is (#1098).
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
             optimization {
                enable = true
@@ -91,6 +92,15 @@ android {
     }
     buildFeatures {
         buildConfig = true
+    }
+}
+
+// Only the debug build keeps its libraries' symbols, for the debugger; Gradle strips the release's (#1098).
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.packaging.jniLibs.keepDebugSymbols.addAll(
+            listOf("*/arm64-v8a/*.so", "*/armeabi-v7a/*.so", "*/x86/*.so", "*/x86_64/*.so"),
+        )
     }
 }
 

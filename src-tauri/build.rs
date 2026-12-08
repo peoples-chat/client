@@ -19,7 +19,19 @@ fn main() {
         }
         renamed_engine();
     }
+    build_id(&os);
     tauri_build::build();
+}
+
+/// A GNU build id in the ELF binaries (#1098): a tombstone names the library by it, Google Play matches the symbols of
+/// the App Bundle to a crash by it, and `npm run symbolicate` finds the symbol file by it. Rust's links for Android
+/// have none without this; Linux's linker usually adds one, which this makes sure of.
+fn build_id(os: &str) {
+    match os {
+        "android" => println!("cargo:rustc-link-arg-cdylib=-Wl,--build-id=sha1"),
+        "linux" => println!("cargo:rustc-link-arg-bins=-Wl,--build-id=sha1"),
+        _ => {}
+    }
 }
 
 /// The engine webrtc-sys links must be the copy with BoringSSL's symbols renamed (scripts/webrtc-engine.ts,
