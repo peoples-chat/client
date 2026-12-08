@@ -112,6 +112,16 @@ describe("the Mac App Store build's entitlements", () => {
       expect(notes).toContain(`| \`${key}\` |`);
     }
   });
+
+  it("are signed with the application and team identifiers of the profile, which TestFlight wants (ITMS-90886, 0.1.7)", () => {
+    // The file has neither: the release job takes them from the provisioning profile it embeds, and checks the signature.
+    expect(granted["com.apple.application-identifier"]).toBeUndefined();
+    const workflow = read(".github/workflows/build.yml");
+    expect(workflow).toContain(`PlistBuddy -c "Add :com.apple.application-identifier string $app_id" "$entitlements"`);
+    expect(workflow).toContain(`PlistBuddy -c "Add :com.apple.developer.team-identifier string $team_id" "$entitlements"`);
+    expect(workflow).toContain(`--entitlements "$entitlements" "$app"`);
+    expect(workflow).toContain(`grep -q "<string>$app_id</string>"`);
+  });
 });
 
 const entitlementsDocument = new DOMParser().parseFromString(read(MACOS_ENTITLEMENTS), "application/xml");

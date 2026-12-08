@@ -258,13 +258,23 @@ jobs:
           APPLE_INSTALLER_IDENTITY: ${{ (vars.APPLE_INSTALLER_IDENTITY || secrets.APPLE_INSTALLER_IDENTITY) }}
         run: |
           app="$RUNNER_TEMP/appstore/peoples.chat.app"
-          entitlements="src-tauri/entitlements.plist"
+          entitlements="$RUNNER_TEMP/appstore/entitlements.plist"
           mkdir -p "$RUNNER_TEMP/appstore"
           ditto src-tauri/target/aarch64-apple-darwin/release/bundle/macos/peoples.chat.app "$app"
 
           # Embed provisioning profile in app bundle
           printf '%s' "$MACOS_PROVISION_PROFILE" | base64 --decode > "$RUNNER_TEMP/appstore/embedded.provisionprofile"
           cp "$RUNNER_TEMP/appstore/embedded.provisionprofile" "$app/Contents/embedded.provisionprofile"
+
+          # The app's entitlements, plus the app and team identifiers its profile names: TestFlight refuses a bundle whose
+          # signature lacks the application identifier its profile has (ITMS-90886, 0.1.7). Xcode adds them; we sign by hand.
+          security cms -D -i "$RUNNER_TEMP/appstore/embedded.provisionprofile" > "$RUNNER_TEMP/appstore/profile.plist"
+          app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$RUNNER_TEMP/appstore/profile.plist")
+          team_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$RUNNER_TEMP/appstore/profile.plist")
+          [[ "$app_id" == "$team_id.dk.alexandra.peoples.chat" ]] || { echo "::error::The macOS profile is for $app_id"; exit 1; }
+          cp src-tauri/entitlements.plist "$entitlements"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $app_id" "$entitlements"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team_id" "$entitlements"
 
           # Sign any helper binaries or frameworks, innermost first
           if [[ -d "$app/Contents/Frameworks" ]]; then
@@ -277,6 +287,8 @@ jobs:
           # Sign the app bundle, with its main binary
           codesign --force --options runtime --sign "$APPLE_SIGNING_IDENTITY" --entitlements "$entitlements" "$app"
           codesign --verify --deep --strict "$app"
+          codesign -d --entitlements - --xml "$app" | grep -q "<string>$app_id</string>" \
+            || { echo "::error::The signed app does not carry the application identifier $app_id"; exit 1; }
 
           # Create signed installer package
           xcrun productbuild --sign "$APPLE_INSTALLER_IDENTITY" --component "$app" /Applications "$RUNNER_TEMP/peoples.chat.pkg"
