@@ -5,6 +5,7 @@
 // Pure rules of the lists of people.
 import type { UserProfile } from "../../backend/backend";
 import { personName } from "../chats/text";
+import { parseLink } from "../lock/links";
 import { short } from "../settings/account/rules";
 
 const isKey = (text: string) => /^[0-9a-f]{64}$/i.test(text);
@@ -64,12 +65,19 @@ export function secondLines<T>(
   });
 }
 
+/** The text to look up: the key of our web link to a profile (#1114), which Rust does not read; other text as it is. */
+export function referenceText(text: string): string {
+  const trimmed = text.trim();
+  const link = /^https:/i.test(trimmed) ? parseLink(trimmed) : null;
+  return link?.kind === "profile" ? link.npub : trimmed;
+}
+
 /**
  * What a text looks like. Rust says what it is; but a key or an address is not searched for meanwhile, and an address, which
  * asks a server, waits for the typing to stop.
  */
 export function identifierShape(text: string): "reference" | "address" | null {
-  const trimmed = text.trim();
+  const trimmed = referenceText(text);
   if (isKey(trimmed) || /^(nostr:|marmot:\/\/|npub1|nprofile1)/i.test(trimmed)) return "reference";
   return /^[^@]+@[^@]+\.[^@]+$/.test(trimmed) ? "address" : null;
 }

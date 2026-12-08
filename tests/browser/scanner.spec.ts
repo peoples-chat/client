@@ -3,6 +3,7 @@
 import { chromium, expect, type Page, test as base, type TestInfo } from "@playwright/test";
 import { systemChrome } from "../../playwright.config";
 import { fakePeople } from "../../src/backend/fake/fixtures";
+import { profileLink } from "../../src/features/profile/rules";
 import { film } from "./lock/camera";
 
 /** A page of a browser whose camera sees that code. Each code needs a browser of its own. */
@@ -96,6 +97,17 @@ test("a message to who was scanned leaves the scanner", async ({ sees }, testInf
   for (const sheet of ["scanner", "profile-sheet", "new-chat-sheet", "share-profile"]) {
     await expect(page.getByTestId(sheet)).toBeHidden();
   }
+});
+
+test("the code the app shows, the web link, opens that profile in the app (#1114)", async ({ sees }, testInfo) => {
+  const person = fakePeople[3];
+  const page = await sees(profileLink(person?.npub ?? ""));
+  await openScanner(page, testInfo);
+  const sheet = page.getByTestId("profile-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId("profile-name")).toHaveText("Dani Roe");
+  await fits(page);
+  await page.screenshot({ path: `evidence/1114/scan-own-code-${testInfo.project.name}.png`, animations: "disabled" });
 });
 
 test("another code gets a hint, and the camera stays on", async ({ sees }, testInfo) => {

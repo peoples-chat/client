@@ -3,6 +3,8 @@
 // word, points at files of the app that exist, and covers what is open, where the page lives and what Brian provides.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { fakePeople } from "./backend/fake/fixtures";
+import { profileLink } from "./features/profile/rules";
 
 const doc = readFileSync("docs/invite-links.md", "utf8");
 const headings = doc.split("\n").filter((line) => line.startsWith("## "));
@@ -67,10 +69,22 @@ describe("the invite-links plan", () => {
 
   it("says what the app shares and reads today, as the code does", () => {
     const rules = readFileSync("src/features/profile/rules.ts", "utf8");
-    expect(rules).toContain("`marmot://profile/${encodeURIComponent(npub)}`");
-    expect(doc).toContain("`profileLink` in `rules.ts` makes `marmot://profile/<npub>`");
+    expect(rules).toContain("`https://${webHost}/${encodeURIComponent(npub)}`");
+    expect(doc).toContain("`profileLink` in `rules.ts` makes `https://on.peoples.chat/<npub>` (#1114)");
+    expect(doc).not.toContain("still shares");
     const links = readFileSync("src/features/lock/links.ts", "utf8");
     expect(links).toContain('const webHost = "on.peoples.chat"');
+  });
+
+  it("shares a link that the system hands to the app on Android, and to the page elsewhere (#1114)", () => {
+    const link = new URL(profileLink(fakePeople[0]?.npub ?? ""));
+    const manifest = readFileSync("src-tauri/gen/android/app/src/main/AndroidManifest.xml", "utf8");
+    const filter = /<intent-filter android:autoVerify="true">[\s\S]*?<\/intent-filter>/.exec(manifest)?.[0] ?? "";
+    expect(filter).toContain(`android:scheme="${link.protocol.slice(0, -1)}"`);
+    expect(filter).toContain(`android:host="${link.host}"`);
+    expect(link.pathname.startsWith("/npub1")).toBe(true);
+    expect(filter).toContain('android:pathPrefix="/npub1"');
+    expect(link.search + link.hash).toBe("");
   });
 
   it("says what the phones' link entries are, as the manifest and the iOS files are", () => {

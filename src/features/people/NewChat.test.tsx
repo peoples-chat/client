@@ -310,6 +310,15 @@ describe("an identifier", () => {
     expect(screen.queryByRole("img", { name: "Verified address" })).toBeNull();
   });
 
+  it("that is the shared web link names that person, and Rust is asked for the key (#1114)", async () => {
+    show();
+    await open();
+    await type(`https://on.peoples.chat/${bo.npub}`);
+    await waitFor(async () => expect((await person(bo)).textContent).toContain("Bo Marsh"));
+    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+    expect(backend.calls("openUserSearch")).toEqual([]);
+  });
+
   it("that is an address is verified when the profile declares it", async () => {
     show();
     await open();

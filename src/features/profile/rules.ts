@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/Shared/ContentSanitizer.swift (profileAddress), Shared/DeepLink.swift (url),
+// Translated from White Noise: whitenoise-ios/Shared/ContentSanitizer.swift (profileAddress), Shared/DeepLink.swift (url, on our web address),
 // whitenoise-ios/whitenoise-ios/Settings/ProfileEditView.swift (ProfileEditFormFields, ProfileEditMetadataDraft,
 // ProfileEditFieldSeeding, ProfileEditDraftSnapshot.swift), Settings/ProfileEditViewModel.swift (SaveFailure), Profile/ProfileIdentityHeader.swift (how an
 // address is shortened) and Profile/ProfileFollowModel.swift (canFollow)
 import { commandErrorOf, type UserProfile } from "../../backend/backend";
 import { displayName, imageUrl, isNonPublicHost, multilineText } from "../onboarding/sanitize";
 import { singleLine } from "../chats/text";
+import { webHost } from "../lock/links";
 
 /** A well-formed Nostr address (NIP-05) on a public host, as `profile_address` in src-tauri/src/people/address.rs. */
 export function profileAddress(raw: string | null | undefined): string | null {
@@ -27,8 +28,12 @@ export function profileAddress(raw: string | null | undefined): string | null {
 export const shortAddress = (address: string) =>
   address.length > 38 ? `${address.slice(0, 18)}…${address.slice(-19)}` : address;
 
-/** The same link from every app of the network. */
-export const profileLink = (npub: string) => `marmot://profile/${encodeURIComponent(npub)}`;
+/**
+ * The link of the code and of Share and Copy: the web link of decision 3 in docs/invite-links.md, which a camera without
+ * the app opens as the profile page, and the app opens as the profile. White Noise's `marmot://profile/<npub>` is read,
+ * not made.
+ */
+export const profileLink = (npub: string) => `https://${webHost}/${encodeURIComponent(npub)}`;
 
 export function canFollow(accountIdHex: string, localAccountIds: readonly string[]): boolean {
   if (!/^[0-9a-f]{64}$/i.test(accountIdHex)) return false;

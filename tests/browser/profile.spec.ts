@@ -5,7 +5,7 @@ import { fakePeople } from "../../src/backend/fake/fixtures";
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/242/${name}-${project.name}.png`, animations: "disabled" });
-const link = `marmot://profile/${fakePeople[0]?.npub}`;
+const link = `https://on.peoples.chat/${fakePeople[0]?.npub}`;
 
 /** Nothing sticks out of the screen, or of the sheet that is open. */
 async function fits(page: Page) {
@@ -365,6 +365,8 @@ test("the own code and link", async ({ page, context }, testInfo) => {
   await expect(code).toBeVisible();
   await fits(page);
   await shot(page, "share", testInfo);
+  // The code with the web link (#1114).
+  await page.screenshot({ path: `evidence/1114/own-code-${testInfo.project.name}.png`, animations: "disabled" });
 
   // A reader that is not ours reads it, where the browser has one.
   const read = await code.evaluate(async (svg) => {
@@ -430,7 +432,7 @@ test("New chat leads to the own code and link", async ({ page, context }, testIn
   // A phone shares its link (here: copied, as there is no share sheet); a computer copies it (d-new-chat).
   await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
   await expect(page.getByTestId("toast")).toContainText("Link copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^marmot:\/\/profile\/npub1/);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}$/);
   await shot(page, "new-chat", testInfo);
   if (!isDesktop(testInfo)) return;
   await page.getByTestId("new-chat-show-code").click();

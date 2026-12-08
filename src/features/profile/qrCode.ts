@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Core/QRCode.swift, which has the system draw the code: the same
 // symbol (bytes, error correction M, a quiet zone of four modules), made here after ISO/IEC 18004.
-// Versions 1 to 9: up to 180 bytes. A link to a profile has 80; a password-protected key (NIP-49) has 162.
+// Versions 1 to 9: up to 180 bytes. A link to a profile has 87; a password-protected key (NIP-49) has 162.
 
 /** Modules of white around the symbol. */
 export const quietZone = 4;

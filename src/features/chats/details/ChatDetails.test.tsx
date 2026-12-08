@@ -364,7 +364,7 @@ describe("Share contact (5.3.29)", () => {
     expect(sheet.getByTestId("qr-code")).toBeTruthy();
     // Their link, not one's own; and no picture, whose card would say "Message me here".
     await act(async () => fireEvent.click(sheet.getByTestId("copy-own-link")));
-    await waitFor(() => expect(copied).toEqual([`marmot://profile/${bo.npub}`]));
+    await waitFor(() => expect(copied).toEqual([`https://on.peoples.chat/${bo.npub}`]));
     expect(sheet.queryByTestId("share-picture")).toBeNull();
   });
 });

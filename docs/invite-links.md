@@ -12,9 +12,10 @@ updated to the app as it is on 8 December 2026. It is a plan: nothing here is bu
 - **Built in the app:** it reads `on.peoples.chat` links, `marmot://`, `peopleschat://` and `nostr:` links, scanned
   codes and pasted keys; opens a person's profile from them; adds contacts without a chat; resolves `name@domain`; and
   uses White Noise's relays with `relay.peoples.chat` added.
-- **Not built:** anything on `on.peoples.chat` itself. The domain has no hosting, so the app still shares and shows
-  `marmot://profile/<npub>`, as White Noise does, and not the web link. The page, the web link in the QR code, app and
-  universal links, and the privacy note wait for it.
+- **Shared since #1114:** the app's QR code, Share and Copy carry the web link `https://on.peoples.chat/<npub>`, as
+  decision 3 asks, and no longer White Noise's `marmot://profile/<npub>`.
+- **Not built:** anything on `on.peoples.chat` itself. Until the domain serves the page, the web link reaches nothing
+  for someone without the app. The page, app and universal links, and the privacy note wait for it.
 - **Where the page lives:** a standalone Bunny edge script in the website repository (`peoples-chat-www`), as spike
   #177 recommends and as Brian's first choice says, once a ten-minute test on Bunny passes. Brian provides the DNS
   record and the Bunny account.
@@ -119,22 +120,22 @@ carry over as code. This is what the current app has, by part of the plan.
 
 ### Sharing: `src/features/profile/`
 
-- `profileLink` in `rules.ts` makes `marmot://profile/<npub>`, "the same link from every app of the network", as White
-  Noise's `ShareAndConnectView.swift` does.
+- `profileLink` in `rules.ts` makes `https://on.peoples.chat/<npub>` (#1114), the web link of decision 3, where White
+  Noise's `ShareAndConnectView.swift` makes `marmot://profile/<npub>`.
 - `ShareProfile.tsx` shows the own code and link; `share.ts` sends the link and a picture of the code to the system's
   share sheet, or the clipboard. `ShareContact.tsx` does the same for someone else's profile (#1007).
 - New chat offers "Share my invite link" on a phone and "Copy my invite link" on a computer, and "Invite to
   peoples.chat" sends "Let's chat on peoples.chat — private, secure messaging. Get it and share your profile QR with
   me." (`src/features/people/NewChat.tsx`, `src/i18n/en/people.ts`; `docs/ui-decisions.md` 48 and 49).
-- **So nothing shares `https://on.peoples.chat/…` yet.** Decision 3 asks for it, but until the domain answers, such a
-  link reaches nothing for someone without the app, and White Noise's scanner does not read it.
+- **So everything shares `https://on.peoples.chat/…`.** Until the domain answers, the link reaches nothing for someone
+  without the app, and White Noise's scanner does not read it.
 
 ### Scanning: `src/features/lock/scanner/`
 
 - `Scanner.tsx` and `reader.ts`, after White Noise's `ShareAndConnectView.swift` (Connect) and `QRScannerView.swift`,
   take any code that `scannedProfile` reads as a person: the web link, White Noise's link, `nostr:` and a bare key.
   Chat codes are refused. The profile opens over the camera.
-- So the app already scans the code that decision 3 asks for, before it shows one.
+- So the app scans the code it shows.
 
 ### Invitations
 
@@ -164,7 +165,7 @@ carry over as code. This is what the current app has, by part of the plan.
 | --- | --- | --- |
 | **Hosting for `on.peoples.chat`** (task 2) | Nothing. The website has no `/i`, no profile page and no `.well-known` files | The test on Bunny, then a standalone script with its pull zone, the hostname, access log off, and a deploy script. Brian: the DNS record and the Bunny account |
 | **The profile page** (task 3) | A proof script only, never run on Bunny (#177) | `/npub1…` and `/nprofile1…`: photo (served from the same host), name, about text, npub with Copy; Open Graph tags; `noindex`; plain-text profile fields; signature checks; "Open in peoples.chat", "Get peoples.chat", "Open in White Noise" (`marmot://profile/<npub>`), "Open in Nostr" with room for more apps |
-| **The QR code and shared link with the web link** (task 7) | The app shows and shares `marmot://profile/<npub>`; it already reads the web link | Change `profileLink` in `src/features/profile/rules.ts` to `https://on.peoples.chat/<npub>` once the page is live. This departs from White Noise, whose scanner reads only its own forms: write it under Differences then |
+| **The QR code and shared link with the web link** (task 7) | Done in #1114: `profileLink` in `src/features/profile/rules.ts` makes `https://on.peoples.chat/<npub>`, and the app reads it back | Nothing in the app. A camera without the app reaches the profile once the page is live. This departs from White Noise, whose scanner reads only its own forms |
 | **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: schemes only | Android: only `assetlinks.json` with the signing certificate's SHA-256 (from the Play Console with Play App Signing). iOS: `applinks:on.peoples.chat` and `apple-app-site-association` with the team ID. Both files are served by the page's script from two variables, `ANDROID_CERT_SHA256` and `APPLE_TEAM_ID`, and answer 404 until set. Then a check on a phone that a link opens the app and the part after `#` arrives |
 | **The privacy note** (task 16) | None for the page | What the page sees: the visitor's network address and which key was looked at, in passing; it stores nothing. Who to contact for a report. Brian reviews (decision 10) |
 | **The spec's services list** (task 17) | | The profile page added as a service that holds no identities |
