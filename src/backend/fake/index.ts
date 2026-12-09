@@ -28,6 +28,7 @@ import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
 import { createFakeRemoteSigners, type FakeRemoteSigners } from "./remoteSigners";
 import { createFakeCalls, type FakeCallControl } from "./areas/calls";
+import { createFakeInvites, type FakeInviteControl } from "./areas/invites";
 import { createFakeRadio, type FakeRadioControl } from "./areas/radio";
 import { type FakeShare, fakeShare } from "./areas/share";
 import { createFakeRuntime } from "./runtime";
@@ -97,6 +98,8 @@ export interface FakeBackend
   radio: FakeRadioControl;
   /** The other person of the active account's calls, and the media that is not there yet (areas/calls.ts). */
   calling: FakeCallControl;
+  /** Somebody opening one of the active account's invite links (areas/invites.ts). */
+  inviting: FakeInviteControl;
 }
 
 type Call = (...args: unknown[]) => Promise<unknown>;
@@ -149,6 +152,8 @@ export function createFakeBackend(
     (accountIdHex, groupIdHex) => groups.of(accountIdHex).find((group) => group.groupIdHex === groupIdHex)?.memberIds ?? [],
   );
 
+  const invites = createFakeInvites(emit, accounts, groups, () => subscriptions.active()?.accountIdHex);
+
   function failNext(name: CommandName, times: number, answer: () => unknown) {
     failures.set(name, [...(failures.get(name) ?? []), { answer, times }]);
   }
@@ -185,6 +190,7 @@ export function createFakeBackend(
     storage,
     radio,
     calling,
+    invites,
     installs,
     outgoing,
     phone,
@@ -271,6 +277,7 @@ export function createFakeBackend(
     setDiagnosticsConsent: safety.setDiagnosticsConsent,
     radio: radio.control,
     calling: calling.control,
+    inviting: invites.control,
     setRelayStatus: network.setRelayStatus,
     unpublishRelayList: network.unpublishRelayList,
     setPushServer: network.setPushServer,

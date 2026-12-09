@@ -220,6 +220,17 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 - Kind 9910 is filtered as kind 10 is (section 7), with tests for each row of that table.
 - The interface: Bring your people, Invite one person, and the joiner's line (the design's `m-invite` and `invite-*`).
 
+**Built in #391** (the back end; no screen): `src-tauri/src/invites/` and `src-tauri/src/commands/invites.rs`.
+
+| What | Where |
+| --- | --- |
+| The file and its states | `invites/store.rs`: `invites.json` beside MDK's folder, per account; an account's invites go when it is removed |
+| The token, the link, the message | `invites/token.rs`: 22 characters of base64url, `{"v":1,"token":…}`, kind 9910 |
+| Commands | `makeInvite(scopeId, forName)` answers the invite with its `link`; `invites(scopeId)` the newest first, each `open`, `used`, `off` or `expired`; `turnOffInvite(scopeId, token)` (`inviteSpent` for a used one); `sendInviteToken(scopeId, groupIdHex, token)` after `startDirectConversation`, once per chat (it answers false when the account sent one there before) |
+| Accepting | `invites/accept.rs`: the first token message of the chat's other person counts; `invites::follow` checks every request of every account when a runtime opens, then each token message as it arrives, and tells `inviteJoined` (`accountIdHex`, `groupIdHex`, `joinerAccountIdHex`, `forName`). Accepting is tried again for 20 seconds while MDK answers `AccountWorkerBusy`, as it does for a few seconds after a start. The message's time is its `recorded_at` (the sender's signed time), so that a token sent in time counts when the app opens later |
+| Hidden | The conversation window leaves kind 9910 out (`conversation/window.rs`); MDK leaves it out of the preview, the unread count and notifications, which `tests/invites.rs` asserts |
+| The fake back end | `src/backend/fake/areas/invites.ts`; `backend.inviting.join(token, joinerIdHex)` makes somebody join, as the Rust side does when their token arrives, and `backend.inviting.age(token, ms)` ages an invite |
+
 ## 10. Sources
 
 | What | Where |

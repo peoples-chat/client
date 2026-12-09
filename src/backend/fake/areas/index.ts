@@ -14,6 +14,7 @@ import { emoji } from "./emoji";
 import { forward } from "./forward";
 import { group_lifecycle } from "./group_lifecycle";
 import { groups } from "./groups";
+import { invites } from "./invites";
 import { key_export } from "./key_export";
 import { lifecycle } from "./lifecycle";
 import { link_previews } from "./link_previews";
@@ -52,6 +53,7 @@ const areas = {
   forward,
   group_lifecycle,
   groups,
+  invites,
   key_export,
   lifecycle,
   link_previews,

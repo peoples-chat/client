@@ -25,6 +25,7 @@ pub mod executor;
 pub mod forward;
 pub mod groups;
 pub mod ids;
+pub mod invites;
 pub mod ipc;
 pub mod key_export;
 pub mod link_previews;
@@ -139,6 +140,7 @@ pub fn run() {
             push::leave_out(app.handle());
             mutations::sweep::launch(app.handle());
             groups::lifecycle::events::launch(app.handle());
+            invites::launch(app.handle());
             devices::events::launch(app.handle());
             desktop::launch(app.handle());
             nip46::launch(app.handle());

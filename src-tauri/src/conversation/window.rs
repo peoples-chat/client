@@ -544,10 +544,12 @@ impl ConversationDiff {
                     content: &message.plaintext,
                 }),
         );
+        // Nor are invite tokens (docs/invite-protocol.md, section 7), on either side.
         let visible: Vec<usize> = (0..page.messages.len())
             .filter(|&index| {
-                !crate::calls::is_call_signal(page.messages[index].kind)
-                    || call_lines.contains_key(&index)
+                let kind = page.messages[index].kind;
+                !crate::invites::is_token_message(kind)
+                    && (!crate::calls::is_call_signal(kind) || call_lines.contains_key(&index))
             })
             .collect();
         let times: Vec<u64> = visible
