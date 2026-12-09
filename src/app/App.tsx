@@ -4,6 +4,7 @@
 // whitenoise-mac/whitenoise-mac/Views/TopNoticeViews.swift (OfflineNoticeBand)
 import { useEffect } from "react";
 import { answeredError } from "../backend/backend";
+import { InviteJoinedNotices } from "../features/invites/InviteJoinedNotices";
 import { useNicknameAccounts } from "../features/profile/nicknames";
 import { radioConnected, useRadioLive } from "../features/radio/live";
 import { usePushNotices } from "../features/push/push";
@@ -85,6 +86,7 @@ function Root({ screens }: { screens: Screens }) {
             <Shell key={state.activeAccountRef} screens={screens} />
             <PendingProfile screens={screens} />
             <GroupNotices />
+            <InviteJoinedNotices />
           </>
         )}
       </div>

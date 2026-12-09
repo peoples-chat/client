@@ -27,6 +27,8 @@ interface FakeInvite {
 
 /** What a test, or a screen in the browser, does with the invites of the fake (`backend.invites`). */
 export interface FakeInviteControl {
+  /** Makes a link of the active account, as `makeInvite` does, and answers its token; null without an active account. */
+  invite(forName: string | null): string | null;
   /**
    * Somebody opens the active account's invite link `token` and the app accepts their request, as the Rust side does
    * when their token arrives: the invite is used, the chat of two is there, and `inviteJoined` is told. False, and
@@ -87,6 +89,10 @@ export function createFakeInvites(
   }
 
   const control: FakeInviteControl = {
+    invite(forName) {
+      const accountIdHex = activeAccount();
+      return accountIdHex === undefined ? null : make(accountIdHex, forName).token;
+    },
     join(token, joinerIdHex) {
       const accountIdHex = activeAccount();
       const invite = accountIdHex === undefined ? undefined : of(accountIdHex).find((one) => one.token === token);
@@ -116,21 +122,23 @@ export function createFakeInvites(
     },
   };
 
+  function make(accountIdHex: string, forName: string | null): Invite {
+    const invite: FakeInvite = {
+      token: randomToken(),
+      forName: forName?.trim() || null,
+      madeAtMs: Date.now(),
+      state: "open",
+      usedBy: null,
+      groupIdHex: null,
+    };
+    of(accountIdHex).push(invite);
+    return shown(accountIdHex, invite);
+  }
+
   return {
     control,
     list: (accountIdHex) => [...of(accountIdHex)].reverse().map((invite) => shown(accountIdHex, invite)),
-    make(accountIdHex, forName) {
-      const invite: FakeInvite = {
-        token: randomToken(),
-        forName: forName?.trim() || null,
-        madeAtMs: Date.now(),
-        state: "open",
-        usedBy: null,
-        groupIdHex: null,
-      };
-      of(accountIdHex).push(invite);
-      return shown(accountIdHex, invite);
-    },
+    make,
     turnOff(accountIdHex, token) {
       const invite = of(accountIdHex).find((one) => one.token === token);
       if (!invite) return failed("inviteUnknown");

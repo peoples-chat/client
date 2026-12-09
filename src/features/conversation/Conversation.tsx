@@ -23,6 +23,7 @@ import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHisto
 import { useEmoji } from "../emoji/useEmoji";
 import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
 import { useGroupStatus } from "../groups/lifecycle/GroupStatusCard";
+import { useJoinedConversation } from "../invites/JoinedConversation";
 import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
 import { useLocation } from "../location/useLocation";
@@ -135,6 +136,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex: opening });
   useConversationAvatars(scopeId, open.state.window?.header, open.state.window?.identities);
   const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
+  // Somebody joined it by an invite link (UI spec P0, card 5).
+  const joined = useJoinedConversation({ accountIdHex, chat, composing, onSent: showLatest });
   const status = useGroupStatus(scope, chat, open.state.window?.header.epoch ?? null);
   const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });
   const blockList = useBlockList(scopeId);
@@ -289,6 +292,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   else {
     footer = (
       <>
+        {joined.replies}
         <Composer
           ref={composer}
           composing={composing}
@@ -377,9 +381,19 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
             onVisible={invitation.pending ? undefined : composing.onVisible}
             start={
               <>
+                {joined.lines}
                 {noteToSelf && <NoteToSelfLine />}
                 <TimerLine seconds={retentionSeconds} />
               </>
+            }
+            // In place of "No messages yet": the chat was just joined, and the quick replies are below.
+            empty={
+              joined.lines && !invitation.pending ? (
+                <>
+                  {joined.lines}
+                  <TimerLine seconds={retentionSeconds} />
+                </>
+              ) : undefined
             }
           />
         )}

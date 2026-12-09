@@ -229,7 +229,16 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | Commands | `makeInvite(scopeId, forName)` answers the invite with its `link`; `invites(scopeId)` the newest first, each `open`, `used`, `off` or `expired`; `turnOffInvite(scopeId, token)` (`inviteSpent` for a used one); `sendInviteToken(scopeId, groupIdHex, token)` after `startDirectConversation`, once per chat (it answers false when the account sent one there before) |
 | Accepting | `invites/accept.rs`: the first token message of the chat's other person counts; `invites::follow` checks every request of every account when a runtime opens, then each token message as it arrives, and tells `inviteJoined` (`accountIdHex`, `groupIdHex`, `joinerAccountIdHex`, `forName`). Accepting is tried again for 20 seconds while MDK answers `AccountWorkerBusy`, as it does for a few seconds after a start. The message's time is its `recorded_at` (the sender's signed time), so that a token sent in time counts when the app opens later |
 | Hidden | The conversation window leaves kind 9910 out (`conversation/window.rs`); MDK leaves it out of the preview, the unread count and notifications, which `tests/invites.rs` asserts |
-| The fake back end | `src/backend/fake/areas/invites.ts`; `backend.inviting.join(token, joinerIdHex)` makes somebody join, as the Rust side does when their token arrives, and `backend.inviting.age(token, ms)` ages an invite |
+| The fake back end | `src/backend/fake/areas/invites.ts`; `backend.inviting.invite(forName)` makes a link of the active account and answers its token, `backend.inviting.join(token, joinerIdHex)` makes somebody join, as the Rust side does when their token arrives, and `backend.inviting.age(token, ms)` ages an invite |
+
+**Built in #394** (the inviter's side of somebody joining; boards 7.1.9 and 7.1.10): `src/features/invites/`.
+
+| What | Where |
+| --- | --- |
+| Toast and notification | `InviteJoinedNotices.tsx`: on `inviteJoined`, "Mor joined from your invite" as a toast and, on a computer, as a notification ("Say hello."); none while the account's notifications are off, and "Someone" while previews are generic. The joiner is named by the nickname, then whom the invite was for, then their profile on this device |
+| Which chats were joined | `joined.ts`: kept on the device (`invites.joinedChats`), from `inviteJoined` (new) and from the used invites `invites(scopeId)` answers when the account's chats open (not new) |
+| The list | `chats/ChatRow.tsx`: "Joined from your invite. Say hello." while nothing was written, and "New" until the chat is opened (an unread count goes first) |
+| The chat | `JoinedConversation.tsx`: "Mor joined from your invite link" above "Messages and calls here are end-to-end encrypted" at its start; "Hi Mor!" and "You made it" above the field until the account sends anything. The replies are `conversation/composer/QuickReplies.tsx`, for the invited side too (#398) |
 
 ## 10. Sources
 

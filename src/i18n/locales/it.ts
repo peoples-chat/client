@@ -852,6 +852,7 @@ export const it: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "La lettura di uno stato precedente di questo gruppo gli ha impedito di tornare allo stato attuale. Riavvia l’app per ripristinarlo; riprovare qui non può risolverlo.",
   "help.app": "App",
   "help.version": "Versione",
+  "invites.someone": "Qualcuno",
   "linkPreviews.show": "Mostra anteprime dei link",
   "location.card": "Posizione",
   "location.send": "Invia questa posizione",

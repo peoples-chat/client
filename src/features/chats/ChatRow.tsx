@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Chats/ChatRow.swift and Components/ChatInviteBadge.swift,
 // drawn as the rows of m-chats and d-chats; the pictures from whitenoise-mac/whitenoise-mac/Core/WorkspaceState+ChatList.swift
-// (applyChatRows: the picture MDK keeps for the row, else the address the presentation names)
+// (applyChatRows: the picture MDK keeps for the row, else the address the presentation names). A chat somebody joined by an
+// invite link says so and is marked "New" until opened: UI spec P0 card 5 (board 7.1.9), which White Noise has not.
 import { useCallback, useEffect } from "react";
 import { useActiveScopeId } from "../../app/context";
 import { avatarStore, useAvatarSrc } from "../../backend/avatars";
@@ -13,6 +14,7 @@ import { useT } from "../../i18n";
 import { useLayout } from "../../shell/layout";
 import { Avatar, Badge, Icon, Spinner, UnreadBadge } from "../../ui";
 import { publicKeyOf } from "../conversation/messages/bech32";
+import { joinedPreview, useJoinedChat } from "../invites/joined";
 import { profileName, usableName } from "../people/identity";
 import { nicknameOf, useNicknames } from "../profile/nicknames";
 import { RadioMark, useChatRadio } from "../radio/marks";
@@ -62,9 +64,17 @@ function useChatAvatarSrc(chat: PresentedChatRow): string | null {
   return useAvatarSrc(scopeId, asset, pictureUrl);
 }
 
-function RowBadge({ chat }: { chat: PresentedChatRow }) {
+function RowBadge({ chat, fresh = false }: { chat: PresentedChatRow; fresh?: boolean }) {
   const t = useT();
   const badge = badgeOf(chat);
+  // Somebody joined by an invite link and the chat was not opened yet (7.1.9). What they wrote counts first.
+  if (!badge && fresh) {
+    return (
+      <span className="chat-row-new" data-testid="chat-row-new">
+        <Badge text={t("invites.new")} />
+      </span>
+    );
+  }
   if (!badge) return null;
   // The design's small label in place of the unread count (5.2.1), where White Noise has a +.
   if (badge.kind === "invitation") return <Badge text={t("chats.request")} emphasis="neutral" />;
@@ -84,7 +94,13 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
   // m-chats-radio: the user's last message waits for a relay while there is none.
   const waits =
     radio.offline && lastMessage?.deliveryState === "pending" && lastMessage.sender === context.ownAccountIdHex;
-  const preview: Preview = waits ? { prefix: null, text: t("radio.row-waits"), icon: "clock" } : previewOf(chat, context);
+  const joined = useJoinedChat(context.ownAccountIdHex, chat.row.groupIdHex);
+  const joinedLine = joinedPreview(chat, joined, t);
+  const preview: Preview = waits
+    ? { prefix: null, text: t("radio.row-waits"), icon: "clock" }
+    : joinedLine !== null
+      ? { prefix: null, text: joinedLine, icon: null }
+      : previewOf(chat, context);
   return (
     <>
       <ChatAvatar chat={chat} size={columns === 1 ? 52 : 48} />
@@ -118,7 +134,7 @@ export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; conte
             </span>
           )}
           {radio.marked && <RadioMark />}
-          <RowBadge chat={chat} />
+          <RowBadge chat={chat} fresh={joined?.fresh} />
           {busy && (
             <span className="chat-row-mark" role="img" aria-label={t("chats.updating")}>
               <Spinner size={18} />

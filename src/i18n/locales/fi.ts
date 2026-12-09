@@ -849,6 +849,7 @@ export const fi: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Ryhmän aiemman tilan lukemisen jälkeen ryhmä ei pystynyt palaamaan nykyiseen tilaansa. Palauta se käynnistämällä sovellus uudelleen; uudelleenyritys tässä ei korjaa tilannetta.",
   "help.app": "Sovellus",
   "help.version": "Versio",
+  "invites.someone": "Joku",
   "linkPreviews.show": "Näytä linkkien esikatselut",
   "location.card": "Sijainti",
   "location.send": "Lähetä tämä sijainti",

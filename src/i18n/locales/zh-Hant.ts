@@ -852,6 +852,7 @@ export const zhHant: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "讀取此群組的較早狀態後，它無法回到目前狀態。請重新啟動應用程式以還原；在此重試無法解決。",
   "help.app": "App",
   "help.version": "版本",
+  "invites.someone": "有人",
   "linkPreviews.show": "顯示連結預覽",
   "location.card": "地點",
   "location.send": "發送此位置",

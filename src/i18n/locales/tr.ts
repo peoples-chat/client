@@ -839,6 +839,7 @@ export const tr: Translation = {
   "groupLifecycle.reason-rewindRestoreFailed-guidance": "Bu grubun önceki durumunun okunması, grubun mevcut durumuna dönmesini engelledi. Geri yüklemek için uygulamayı yeniden başlatın; burada yeniden denemek bunu düzeltemez.",
   "help.app": "Uygulama",
   "help.version": "Sürüm",
+  "invites.someone": "Biri",
   "linkPreviews.show": "Bağlantı önizlemelerini göster",
   "location.card": "Konum",
   "location.send": "Bu konumu gönder",
