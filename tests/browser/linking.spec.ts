@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The linking screens of #1019 (docs/device-linking-protocol.md, flows A and B, worded as section 9): Link to my other device
+// The linking screens of #1019 (docs/device-linking-protocol.md, flows A and B, worded as section 9): I have my other device here
 // on the new device (boards 1.1.2, 1.1.4, 2.1.10) and Link a new device on the old one (board 1.9.2), at both widths, light
 // and dark. On a phone the browser's camera sees a film of the other device's code (tests/browser/lock/camera.ts).
 import { chromium, expect, type Page, test as base, type TestInfo } from "@playwright/test";
@@ -83,7 +83,7 @@ async function openLinkNewDevice(page: Page, testInfo: TestInfo) {
   return sheet;
 }
 
-test.describe("the new device: Link to my other device", () => {
+test.describe("the new device: I have my other device here", () => {
   test("Welcome back offers it first, worded for the code", async ({ page }, testInfo) => {
     await openLink(page, testInfo);
     await expect(page.getByTestId("way-link")).toContainText("One device shows a code and the other scans it.");

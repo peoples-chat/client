@@ -24,7 +24,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 14 | Onboarding | Terms step | Built, switched off | 214 |
 | 15 | Onboarding | Suggested name | Filled in (WN) | 214 |
 | 16 | Onboarding | Texts, footer button, desktop layout | Design's texts; centred welcome; card form | 214 |
-| 17 | Onboarding | "Welcome back" ways in | Key form only | 216 |
+| 17 | Onboarding | "Welcome back" ways in | Chooser: other device, then key (guardians wait) | 216, 414 |
 | 18 | Onboarding | Sign-in checks screens | Mac's screens in place | 216 |
 | 19 | Onboarding | "This device" notice | Shown (Mac) | 216 |
 | 20 | Onboarding | Discarding relay changes; editor as screens | "Discard Changes" button; screens | 216, 217 |
@@ -55,7 +55,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 45 | Chat list | Small row texts | "Removed from this chat"; "Someone has invited you" | 219, 231 |
 | 46 | New chat | Tap on a person | Straight to the chat | 228 |
 | 47 | New chat | Second line of a person row | Design: name only; address or chat count for two of one name | 228, 231, 981 |
-| 48 | New chat | Search field and rows above people | Design's place and placeholder | 228 |
+| 48 | New chat | Search field and rows above people | Design's place; "Search by name" | 228, 414 |
 | 49 | New chat | Invitation text | No address named | 228 |
 | 50 | New chat | Directory search (Open Ranking) | Off | 202 |
 | 51 | New chat | Opening an archived chat; outdated app | iOS: stays archived; Mac's outdated text | 228 |
@@ -261,11 +261,16 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #214, `profile-low-phone-light.png`, `welcome-desktop-light.png`, `profile-desktop-light.png`.
 
 ### 17. "Welcome back": the ways into an existing account
-- **Built:** only the key form, under the design's title "Welcome back". The revised chooser (link, guardians, profile key) is built and opens once there is a second real way in (#1002); until then the key form opens directly, as the board's note says.
+- **Built:** the revised chooser under "Welcome back": "I have my other device here", then "Use my profile key"
+  (guardians between them once #354 builds them). See the #414 note below.
 - **White Noise:** opens the key form directly (`ImportIdentityView.swift`).
 - **Design:** a chooser: link a device, recover with guardians, enter the key (`m-welcome-back`).
-- **Question for Brian:** keep the key form only, or add "Link to my other device" here once linking from a new device works?
+- **Question for Brian:** settled by the UI spec (U17, card #414): the chooser, with the link first.
 - **Where:** #216, `key-empty-*`.
+- **Changed in #414 (UI spec U17):** the line "Built: only the key form" was out of date. Since linking from a new
+  device works (#1019), "I already have a profile" opens the chooser in the board's order: "I have my other device here"
+  first, then guardians (once #354 builds them), "Use my profile key" last (`WelcomeBack.tsx`). Without a way beside
+  the key it still opens the key form directly, as White Noise does. Evidence: `evidence/414/`.
 
 ### 18. Sign-in check and relay screens (not in the design)
 - **Built:** the Mac's screens shown in place, using the cards and form of `m-profile-create`. Relay editor and search are full screens with Back, not sheets. A relay row shows the address alone. A footer with many actions scrolls in a low window.
@@ -494,7 +499,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
   `evidence/981/`.
 
 ### 48. Search field and rows above the people
-- **Built:** the design's: field on top, "Name, link or name@domain", with iOS's paste button. Rows above: as the design, each shown only once it leads somewhere.
+- **Built:** the design's: field on top, "Search by name" (until #414 "Name, link or name@domain"), with iOS's paste button. Rows above: as the design, each shown only once it leads somewhere.
 - **White Noise:** iOS field at the bottom, "Name or npub"; rows New Group and Scan QR Code.
 - **Design:** as built, plus invite link and own code on desktop.
 - **Question for Brian:** keep?
@@ -504,6 +509,9 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
   replaces the list under the rows (5.2.5): "Find people by name, scan their code, or send them your link." On a
   computer "Copy my invite link" copies the link; on a phone "Share my invite link" opens the share sheet. The phone's
   page has the close header (m-new-chat). Evidence: `evidence/991/`.
+- **Changed in #414 (UI spec U12):** the field says "Search by name" in New chat, New call and the contact picker. A
+  pasted invite link, key (npub) or name@domain still finds the person. With directory search off (decision 50), a
+  name finds only the people the app already knows.
 
 ### 49. Invitation text
 - **Built:** "Get it and share your profile QR with me." with no address.

@@ -95,14 +95,14 @@ export const onboarding = {
   "welcome-back": "Welcome back",
   "ways-in": "Choose how to get your profile onto this phone.",
   "ways-in-computer": "Choose how to get your profile onto this computer.",
-  "way-link": "Link to my other device",
+  "way-link": "I have my other device here",
   "way-link-text": "One device shows a code and the other scans it. Your chats come along.",
   "way-guardians": "Recover with guardians",
   "way-guardians-text": "Three of the people you chose can bring your profile back.",
-  "way-key": "Enter my profile key",
+  "way-key": "Use my profile key",
   "way-key-text": "No other device at hand? You get your profile, without your earlier chats.",
 
-  // Link to my other device: the new device's side of a link by code (docs/device-linking-protocol.md, section 9), on the
+  // I have my other device here: the new device's side of a link by code (docs/device-linking-protocol.md, section 9), on the
   // boards 1.1.4 (m-link-new) and 2.1.10 (d-link). "Settings → Devices" is "Settings → Linked devices", as the app says it.
   "link-phone": "Link this phone",
   "link-computer": "Link this computer",

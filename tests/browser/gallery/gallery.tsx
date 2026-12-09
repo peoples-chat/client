@@ -180,7 +180,7 @@ function Gallery() {
       {shown === "dialog" && (
         <Dialog title="New chat" onClose={close} data-testid="dialog">
           <div style={{ padding: "4px 18px 6px", display: "flex" }}>
-            <SearchField prompt="Name, link or name@domain" query={query} onChange={setQuery} />
+            <SearchField prompt="Search by name" query={query} onChange={setQuery} />
           </div>
           <ListRow icon="users" iconTone="accent" label="New group" chevron onClick={close} />
           <ListRow icon="qr-code" iconTone="accent" label="Show my QR code" chevron onClick={close} />

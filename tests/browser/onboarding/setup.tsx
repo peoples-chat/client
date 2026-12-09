@@ -6,7 +6,7 @@
 //   ?fail=beginOnboarding:AccountSetupRecoveryRequired the next call answers with that error
 //   ?phone=android&camera=denied an Android phone (or `ios`), and what its system says about the camera
 //   ?ways=link,guardians    those ways in beside the key, so that Welcome back is the chooser
-//   ?link                   Link to my other device, as the app has it (#1019). Tests reach the fake as `window.fake` and
+//   ?link                   I have my other device here, as the app has it (#1019). Tests reach the fake as `window.fake` and
 //                           the timing of its other device as `window.linkTiming`
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";

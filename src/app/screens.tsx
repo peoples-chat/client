@@ -142,7 +142,7 @@ function Version() {
   );
 }
 
-/** With "Link to my other device" beside the key (docs/device-linking-protocol.md). */
+/** With "I have my other device here" beside the key (docs/device-linking-protocol.md). */
 function AppOnboarding() {
   return <Onboarding linksDevices />;
 }

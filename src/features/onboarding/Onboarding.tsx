@@ -31,7 +31,7 @@ export interface OnboardingProps {
    */
   otherWaysIn?: OtherWayIn[];
   /**
-   * "Link to my other device" (docs/device-linking-protocol.md): a way in beside the key, so that "I already have a
+   * "I have my other device here" (docs/device-linking-protocol.md): a way in beside the key, so that "I already have a
    * profile" opens the chooser. The app has it; tests of the key alone go without.
    */
   linksDevices?: boolean;

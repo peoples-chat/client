@@ -233,6 +233,22 @@ describe("New call", () => {
     expect(await screen.findByTestId("call-voice")).toBeTruthy();
   });
 
+  it("says Search by name, and a link or an address still finds the person, who is rung (#414, U12)", async () => {
+    const backend = await show(390);
+    fireEvent.click(await screen.findByTestId("new-call"));
+    const sheet = await screen.findByTestId("new-call-sheet");
+    const field = (await within(sheet).findByTestId("new-call-search")) as HTMLInputElement;
+    expect(field.placeholder).toBe("Search by name");
+    fireEvent.change(field, { target: { value: "bo@example.com" } });
+    await waitFor(() => expect(backend.calls("resolveRecipient")).toEqual([["bo@example.com"]]));
+    fireEvent.change(field, { target: { value: `https://on.peoples.chat/${ana.npub}` } });
+    await waitFor(() => expect(backend.calls("resolveRecipient").at(-1)).toEqual([ana.npub]));
+    await waitFor(() => expect(within(sheet).queryByRole("list", { name: "Contacts" })).toBeNull());
+    fireEvent.click(await within(sheet).findByTestId(`person-${ana.accountIdHex}`));
+    await waitFor(() => expect(backend.calls("startCall")).toHaveLength(1));
+    expect(backend.calls("openUserSearch")).toEqual([]);
+  });
+
   it("gives a chat it creates the device's default timer (m-privacy, #1055)", async () => {
     setDefaultTimerSeconds(3600);
     const backend = await show(390);

@@ -47,7 +47,8 @@ export const people = {
   "scan-qr-code": "Scan a QR code",
   "search-failed": "Search couldn’t be completed.",
   "search-incomplete": "Some search results may be missing.",
-  "search-prompt": "Name, link or name@domain",
+  // The words say what most people type; a pasted link, key or name@domain still finds the person (#414).
+  "search-prompt": "Search by name",
   searching: "Searching your network…",
   self: "You can't add yourself to a chat.",
   "share-link": "Share my invite link",
