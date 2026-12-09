@@ -183,6 +183,22 @@ describe("flow A on the old device: a phone scans", () => {
     await waitFor(() => expect(backend.calls("approveCodeLink")).toEqual([[reason]]));
   });
 
+  // U33 took the name field and the switches out of the approval by emoji; a link by scanning had none, and still asks.
+  it("still asks for the warning and the device's own unlock, and nothing else (U33, 6.6)", async () => {
+    const { sheet } = await openSheet(fakePhone());
+    expect(within(sheet).getByTestId("link-warning")).toBeTruthy();
+    await begin(sheet);
+    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id });
+    await within(sheet).findByTestId("link-approve");
+    expect(within(sheet).queryAllByRole("textbox")).toEqual([]);
+    expect(within(sheet).queryAllByRole("switch")).toEqual([]);
+    // Nothing is approved until the user approves, and then only with the system's unlock and its reason.
+    expect(backend.calls("approveCodeLink")).toEqual([]);
+    fireEvent.click(within(sheet).getByTestId("link-approve"));
+    await waitFor(() => expect(backend.calls("approveCodeLink")).toEqual([[reason]]));
+    expect(backend.calls("linkDevice")).toEqual([]);
+  });
+
   it("does not link when the owner was not proven, and says so", async () => {
     const { sheet } = await openSheet(fakePhone(), { approveCodeLink: async () => ok(false) });
     await begin(sheet);

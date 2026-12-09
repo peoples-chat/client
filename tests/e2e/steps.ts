@@ -358,11 +358,14 @@ export async function linkByComparing(
   const onNew = (await added.page.getByTestId("emoji-code").textContent())?.trim();
   expect(onNew).toBeTruthy();
   await expect(sheet.getByTestId("emoji-code")).toHaveText(onNew ?? "");
-  await sheet.getByTestId("new-device-name").fill(name);
+  // One button, no name and no switches (U33): the new device names itself once it is linked.
   await shot("3-approve", old);
   await sheet.getByTestId("link-device").click();
   await added.page.getByTestId("they-match").click();
   await expect(added.page.getByTestId("link-done")).toBeVisible();
+  await added.page.getByTestId("own-name").fill(name);
+  await added.page.getByTestId("save-own-name").click();
+  await expect(added.page.getByTestId("name-saved")).toBeVisible();
   await added.page.getByTestId("link-done").click();
   await expect(sheet.getByTestId("approve-done")).toBeVisible();
   await sheet.getByTestId("approve-done").click();
