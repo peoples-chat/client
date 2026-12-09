@@ -33,6 +33,10 @@ export function useInviteDialog() {
       const next = start();
       if (copy) void copyInviteLink(next);
     },
+    /** Shows an invite that is out once more, with its own link (#396). */
+    show(invite: Invite) {
+      setMaking(Promise.resolve(invite));
+    },
     dialog: making && (
       <InviteDialog making={making} invites={invites} onRetry={() => void start()} onClose={() => setMaking(null)} />
     ),

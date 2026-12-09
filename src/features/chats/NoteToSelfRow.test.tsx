@@ -82,8 +82,8 @@ describe("the note to self in the list", () => {
       other = created?.groupIdHex ?? "";
     });
     const otherRow = await screen.findByTestId(`chat-${other}`);
-    // A group with somebody else is not the note: the usual hint, and the first steps go.
-    await waitFor(() => expect(screen.queryByTestId("first-invite")).toBeNull());
+    // A group with somebody else is not the note: the usual hint, and "Get set up" goes (#396).
+    await waitFor(() => expect(screen.queryByTestId("get-set-up")).toBeNull());
     expect(within(otherRow).getByTestId("row-preview-text").textContent).toBe("No messages yet");
 
     fireEvent.contextMenu(await screen.findByTestId(`chat-${id}`));

@@ -172,39 +172,6 @@ export function useChatSearch(scopeId: string, text: string): { search: ChatSear
 
 export const searchRows = SEARCH_WINDOW_ROWS;
 
-const presenceQueries = (["chats", "archived", "left"] as const).map((view) => unfilteredQuery(view));
-
-/** Whether the account has any chat at all, in whatever view. `null` while it is not known. */
-export function useHasChats(scopeId: string): boolean | null {
-  const backend = useBackend();
-  const [known, setKnown] = useState<{ scopeId: string; some: readonly (boolean | null)[] }>();
-
-  useEffect(() => {
-    let some: readonly (boolean | null)[] = presenceQueries.map(() => null);
-    const windows = presenceQueries.map((query, index) =>
-      followChatList(
-        backend,
-        scopeId,
-        query,
-        {
-          onChange({ rows }) {
-            some = some.map((before, place) => (place === index ? rows.length > 0 : before));
-            setKnown({ scopeId, some });
-          },
-        },
-        1,
-      ),
-    );
-    return () => {
-      for (const window of windows) window.stop();
-    };
-  }, [backend, scopeId]);
-
-  if (known?.scopeId !== scopeId) return null;
-  if (known.some.includes(true)) return true;
-  return known.some.includes(null) ? null : false;
-}
-
 /**
  * One chat's row, kept up to date while it is in the list's views. The row the list drew is there at once. `undefined` while
  * it is not known.

@@ -98,7 +98,7 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
     names: ["sendCallSignal"],
   },
   {
-    why: "#391 builds one-time invites in the back end only (docs/invite-protocol.md); #393 makes and turns them off, #394 shows inviteJoined; the other cards of #389 use the rest",
+    why: "#391 builds one-time invites in the back end only (docs/invite-protocol.md); #393 makes and turns them off; #394 shows inviteJoined and #396's card hears it; the other cards of #389 use the rest",
     names: ["sendInviteToken"],
   },
 ];

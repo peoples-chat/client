@@ -127,6 +127,8 @@ function createNoteStore(commands: Commands, scopeId: string, ownAccountIdHex: s
       };
     },
     is: (groupIdHex: string) => known.get(groupIdHex.toLowerCase()) === true,
+    /** Whether its members were read: `is` answers for good. */
+    knows: (groupIdHex: string) => known.has(groupIdHex.toLowerCase()),
     /** Asks once for each of `groupIdsHex` not known yet, together with those asked for in the same moment. */
     check(groupIdsHex: readonly string[]) {
       const ids = groupIdsHex.map((id) => id.toLowerCase()).filter((id) => !known.has(id) && !asking.has(id));

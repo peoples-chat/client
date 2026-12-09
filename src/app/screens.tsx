@@ -9,7 +9,8 @@ import { CallLogList, NewCallButton } from "../features/calls/log/CallLog";
 import { ChatList } from "../features/chats/ChatList";
 import { ChatDetailsSlot } from "../features/chats/details/ChatDetails";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
-import type { FirstSteps } from "../features/chats/FirstRun";
+import type { FirstSteps, PaneSteps } from "../features/chats/FirstRun";
+import { runMenuCommand } from "../features/desktop/menu";
 import { devicesPage } from "../features/devices/DeviceBanner";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
@@ -60,29 +61,51 @@ export interface Screens {
 
 export { ChatsEmptyPane };
 
+/** The linked devices, in the settings. */
+function useOpenDevices() {
+  const { navigation } = useApp();
+  return () => {
+    navigation.showSection("settings");
+    navigation.select(devicesPage);
+  };
+}
+
 /**
- * The chats with the first steps of a new account (m-chats-first): "Invite" makes a new invite link, for the share sheet
- * on a phone and in "Invite people" on a computer (#393), and "Link your computer", on a phone only, opens the linked
- * devices.
+ * The chats with the first steps of a new profile (#396): "Invite" makes a new invite link, for the share sheet on a phone
+ * and in "Invite people" on a computer (#393); "Share again" hands on the link that is out; "Add someone who is here" opens
+ * New chat; and "Use peoples.chat on your computer", on a phone only, opens the linked devices.
  */
 function Chats({ collapsed }: { collapsed: boolean }) {
-  const { navigation } = useApp();
   const phone = usePhoneSystem() !== null;
   const oneColumn = useLayout().columns === 1;
   const invites = useInvites();
   const inviting = useInviteDialog();
+  const openDevices = useOpenDevices();
   const firstSteps: FirstSteps = {
     invite: () => (oneColumn ? void invites.share(null) : inviting.open()),
-    ...(phone && {
-      linkDevice: () => {
-        navigation.showSection("settings");
-        navigation.select(devicesPage);
-      },
-    }),
+    shareAgain: (invite) => (oneColumn ? void invites.shareAgain(invite) : inviting.show(invite)),
+    addSomeone: () => void runMenuCommand("newChat"),
+    ...(phone && { linkDevice: openDevices }),
   };
   return (
     <>
       <ChatList collapsed={collapsed} firstSteps={firstSteps} />
+      {inviting.dialog}
+    </>
+  );
+}
+
+/**
+ * A computer's pane with no chat open (7.1.12): while the note to self is the only chat, "Copy my invite link" and "Show
+ * my code" open "Invite people" with a new link (#393), the first copying it too, and "Link my phone" the linked devices.
+ */
+function NoChatOpenPane() {
+  const inviting = useInviteDialog();
+  const openDevices = useOpenDevices();
+  const steps: PaneSteps = { copyLink: () => inviting.open(true), showCode: () => inviting.open(), linkPhone: openDevices };
+  return (
+    <>
+      <NoChatOpen steps={steps} />
       {inviting.dialog}
     </>
   );
@@ -137,7 +160,7 @@ export const appScreens: Screens = {
     </>
   ),
   sections: {
-    chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: ChatDetailsSlot, EmptyPane: NoChatOpen, collapsible: true },
+    chats: { List: Chats, ListActions: NewChatActionsButton, Pane: ChatPane, Details: ChatDetailsSlot, EmptyPane: NoChatOpenPane, collapsible: true },
     calls: { List: CallLogList, ListActions: NewCallButton, Pane: CallDetailsPane, EmptyPane: CallsEmptyPane },
     settings: { List: () => <SettingsHome footer={<Version />} />, Pane: SettingsPane, EmptyPane: SettingsEmptyPane },
   },

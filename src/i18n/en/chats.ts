@@ -33,11 +33,27 @@ export const chats = {
   "filter-groups": "Groups",
   "filter-unread": "Unread",
   filters: "Filter chats",
+  "empty-all-archived": "All your chats are archived",
+  "empty-all-archived-hint": "Find them under Archived.",
+  // The one card about people, until a profile has three chats besides its note to self (#396, boards 7.1.7 and 7.2.4)
   "first-invite": "Bring your people",
   "first-invite-action": "Invite",
-  "first-invite-hint": "A messenger is only as good as the people on it. Invite a few now.",
-  "first-link": "Link your computer",
-  "first-link-hint": "Use peoples.chat on a bigger screen",
+  "first-invite-hint": "Invite the people you talk to most. Each one gets a link and lands in a chat with you.",
+  "people-out": "Your invite is out",
+  "people-out-hint": {
+    one: "Whoever opens it lands here. {count} day left.",
+    other: "Whoever opens it lands here. {count} days left.",
+  },
+  "people-out-action": "Share again",
+  "people-more": "Bring more of your people",
+  "people-more-hint": "Send a link to the next one.",
+  // While the note to self is the only chat (#396)
+  "get-set-up": "Get set up",
+  "first-add": "Add someone who is here",
+  "first-link": "Use peoples.chat on your computer",
+  // A computer's pane while the note to self is the only chat (#396, board 7.1.12); "people.copy-link" beside them
+  "pane-show-code": "Show my code",
+  "pane-link-phone": "Link my phone",
   invitation: "Chat invitation",
   // Under the title of an open chat (whitenoise-ios/whitenoise-ios/Conversation/ConversationView.swift,
   // ConversationChromePresentation and conversationHeaderSecondary)

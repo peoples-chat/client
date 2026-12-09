@@ -42,7 +42,7 @@ test("the first steps of a new profile lead to an invite link and the linked dev
   // Its one chat is its note to self (#395): the first steps stay beside it.
   await expect(page.getByText("Note to self")).toHaveCount(1);
   await expect(page.getByText("No chats yet")).toHaveCount(0);
-  // "Link your computer" is for a phone; a computer is the bigger screen it talks of.
+  // "Use peoples.chat on your computer" is for a phone (#396).
   await expect(page.getByTestId("first-link")).toHaveCount(desktop ? 0 : 1);
   await fits(page);
   await shot(page, "first-run", testInfo);
