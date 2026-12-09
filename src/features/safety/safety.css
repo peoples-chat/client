@@ -228,13 +228,13 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  background: var(--color-radio-soft);
+  background: var(--color-notice-soft);
   font-size: var(--text-subtitle);
 }
 
 .history-notice > .ui-icon {
   flex-shrink: 0;
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
 }
 
 .history-notice-text {

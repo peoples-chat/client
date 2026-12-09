@@ -449,6 +449,32 @@ describe("an identifier", () => {
     expect(screen.queryByTestId("share-invite")).toBeNull();
   });
 
+  it("is still found under a field that says Search by name: a pasted link and a pasted address (#414, U12)", async () => {
+    const clipboard = { text: "" };
+    vi.stubGlobal("navigator", { clipboard: { readText: async () => clipboard.text } });
+    show();
+    await open();
+    const field = (await screen.findByTestId("people-search")) as HTMLInputElement;
+    expect(field.placeholder).toBe("Search by name");
+    expect(screen.getByLabelText("Search by name")).toBe(field);
+
+    clipboard.text = `https://on.peoples.chat/${bo.npub}`;
+    fireEvent.click(screen.getByRole("button", { name: "Paste" }));
+    await waitFor(() => expect(field.value).toBe(`https://on.peoples.chat/${bo.npub}`));
+    await waitFor(async () => expect((await person(bo)).textContent).toBe("BMBo Marsh"));
+    expect(backend.calls("resolveRecipient")).toEqual([[bo.npub]]);
+
+    // Paste is offered on an empty field.
+    await type("");
+    clipboard.text = "bo@example.com";
+    fireEvent.click(await screen.findByRole("button", { name: "Paste" }));
+    await waitFor(() => expect(field.value).toBe("bo@example.com"));
+    await screen.findByRole("img", { name: "Verified address" });
+    expect((await person(bo)).textContent).toContain("Bo Marsh");
+    expect(backend.calls("resolveRecipient").at(-1)).toEqual(["bo@example.com"]);
+    expect(backend.calls("openUserSearch")).toEqual([]);
+  });
+
   it("is pasted", async () => {
     vi.stubGlobal("navigator", { clipboard: { readText: async () => ` ${bo.npub}\n` } });
     show();

@@ -228,7 +228,23 @@ describe("avatar", () => {
   it("hashes a key with FNV-1a, so that every device picks the same tone", () => {
     const hashes = { "": 0xcbf29ce484222325n, a: 0xaf63dc4c8601ec8cn, foobar: 0x85944171f73967e8n };
     for (const [key, hash] of Object.entries(hashes)) expect(paletteIndex(key, 9)).toBe(Number(hash % 9n));
-    expect(new Set(Array.from({ length: 50 }, (_, i) => personTone(`key${i}`)))).toEqual(new Set(["green", "neutral", "honey"]));
+    expect(new Set(Array.from({ length: 50 }, (_, i) => personTone(`key${i}`)))).toEqual(new Set(["green", "neutral", "blue"]));
+  });
+
+  // UI spec U15: honey means radio, so a person's avatar is never honey; a radio's is.
+  it("draws no person in honey", () => {
+    const { container } = render(
+      <>
+        {Array.from({ length: 30 }, (_, i) => (
+          <Avatar key={i} name={`Person ${i}`} publicKey={`key${i}`} />
+        ))}
+        <Avatar name="/dev/ttyUSB0" tone="radio" icon="radio" />
+      </>,
+    );
+    const tones = [...container.querySelectorAll(".ui-avatar")].map((avatar) => avatar.className);
+    expect(tones.slice(0, 30).some((tone) => tone.includes("ui-avatar-blue"))).toBe(true);
+    expect(tones.slice(0, 30).filter((tone) => /honey|radio/.test(tone))).toEqual([]);
+    expect(tones[30]).toContain("ui-avatar-radio");
   });
 
   it("keeps the initials when the picture breaks, and tries a new one", () => {

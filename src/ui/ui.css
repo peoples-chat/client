@@ -644,12 +644,13 @@ button.ui-row-selected:active:not(:disabled) {
   font-weight: 700;
 }
 
+/* A notice, neutral with its icon (UI spec 5.4): honey is for the radio alone. */
 .ui-card-warning {
-  background: var(--color-radio-soft);
+  background: var(--color-notice-soft);
 }
 
 .ui-card-warning > .ui-icon {
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
 }
 
 .ui-card-success {
@@ -693,7 +694,13 @@ button.ui-row-selected:active:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
-.ui-avatar-honey {
+.ui-avatar-blue {
+  background: var(--color-blue-soft);
+  color: var(--color-sender-blue);
+}
+
+/* A radio itself, as on the pairing page. */
+.ui-avatar-radio {
   background: var(--color-radio-soft);
   color: var(--color-radio-text);
 }
@@ -980,7 +987,7 @@ button.ui-row-selected:active:not(:disabled) {
 }
 
 .ui-toast-warning {
-  --tint: var(--color-radio-text);
+  --tint: var(--color-notice-text);
 }
 
 .ui-toast-error {

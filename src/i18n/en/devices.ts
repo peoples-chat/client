@@ -247,7 +247,7 @@ export const devices = {
   "code-two-answers-old": "Two devices scanned this code. Make sure nobody else can see your screen, then try again.",
   "code-two-answers-new": "Two devices scanned the same code, so nothing was shared. Try again.",
   "code-same-role-old": "That code is from a device that already has your profile.",
-  "code-same-role-old-text": "On the new device, choose I already have a profile → Link to my other device.",
+  "code-same-role-old-text": "On the new device, choose I already have a profile → I have my other device here.",
   "code-same-role-new": "That code is from another new device.",
   "code-same-role-new-text": "Open Settings → Linked devices → Link a new device on the device you already use.",
   "code-not-a-code": "That isn’t a code for linking.",

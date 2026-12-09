@@ -148,6 +148,18 @@ describe("Contact in +", () => {
     expect(screen.getByRole("dialog", { name: "Share a contact" }).textContent).toContain("1 selected");
   });
 
+  it("says Search by name, and a link or an address still chooses the person (#414, U12)", async () => {
+    await show(ana);
+    const picker = await openPicker();
+    const field = picker.getByTestId("contact-picker-search") as HTMLInputElement;
+    expect(field.placeholder).toBe("Search by name");
+    fireEvent.change(field, { target: { value: `https://on.peoples.chat/${dani.npub}` } });
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Share a contact" }).textContent).toContain("1 selected"));
+    await waitFor(() => expect(field.value).toBe(""));
+    fireEvent.change(field, { target: { value: "bo@example.com" } });
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Share a contact" }).textContent).toContain("2 selected"));
+  });
+
   // #1059: through the composer's queue, as a shared location: a refused one stays as a failed bubble to try again.
   it("keeps one that could not be sent as a failed bubble, sends nothing twice, and tries it again on request", async () => {
     await show(ana);

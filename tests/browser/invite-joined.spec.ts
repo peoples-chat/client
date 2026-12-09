@@ -51,7 +51,10 @@ test("the inviter is told at once, and the first message is one tap", async ({ p
   await shot(page, "1-joined-list", info);
 
   // 7.1.10: the line above the encryption line, and the quick replies above the message field.
-  await page.getByTestId("toast").evaluate((toast) => toast.remove());
+  // Hidden, not removed: React removes the toast itself when it expires, and throws if the node is already gone.
+  await page.getByTestId("toast").evaluate((toast) => {
+    toast.style.display = "none";
+  });
   await row.click();
   const conversation = page.getByTestId("conversation");
   await expect(conversation.getByTestId("invite-joined-line")).toHaveText("Mor joined from your invite link");

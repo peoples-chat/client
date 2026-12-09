@@ -59,7 +59,7 @@
 }
 
 .system-footer-warning {
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
 }
 
 .system-error,

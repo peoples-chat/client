@@ -172,12 +172,13 @@
   --swipe: var(--color-primary);
 }
 
+/* Neutral: honey means radio (UI spec U15). */
 .chat-swipe-pin {
-  --swipe: var(--color-radio);
+  --swipe: var(--color-notice);
 }
 
 .chat-swipe-pin span {
-  color: var(--color-on-radio);
+  color: var(--color-on-notice);
 }
 
 .chat-swipe-mute {

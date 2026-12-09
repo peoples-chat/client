@@ -151,8 +151,8 @@
   gap: 12px;
   padding: 16px;
   border-radius: 18px;
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  background: var(--color-notice-soft);
+  color: var(--color-notice-text);
 }
 
 .link-warning > svg {

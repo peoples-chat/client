@@ -44,7 +44,7 @@ const shows = (person: Person, type: string) => expect(person.page.getByTestId(`
 const ended = (person: Person, reason: string) =>
   expect(person.page.getByTestId(`link-ended-${reason}`)).toBeVisible({ timeout: 120_000 });
 
-/** New device: Welcome → I already have a profile → Link to my other device. It shows its code at once (flow A). */
+/** New device: Welcome → I already have a profile → I have my other device here. It shows its code at once (flow A). */
 async function openLinkOnNewDevice(person: Person) {
   await person.page.getByTestId("sign-in").click();
   await person.page.getByTestId("way-link").click();

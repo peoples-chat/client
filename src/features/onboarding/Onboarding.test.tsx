@@ -198,13 +198,13 @@ describe("welcome back (#1002, board 1.1.2)", () => {
       "way-key",
     ]);
     expect(screen.getByTestId("way-link").textContent).toBe(
-      "Link to my other deviceOne device shows a code and the other scans it. Your chats come along.",
+      "I have my other device hereOne device shows a code and the other scans it. Your chats come along.",
     );
     expect(screen.getByTestId("way-guardians").textContent).toBe(
       "Recover with guardiansThree of the people you chose can bring your profile back.",
     );
     expect(screen.getByTestId("way-key").textContent).toBe(
-      "Enter my profile keyNo other device at hand? You get your profile, without your earlier chats.",
+      "Use my profile keyNo other device at hand? You get your profile, without your earlier chats.",
     );
     expect(chooser.textContent).not.toMatch(/account/i);
 

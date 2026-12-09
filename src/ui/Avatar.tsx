@@ -5,10 +5,13 @@ import { useState } from "react";
 import { classes } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
-/** The design's tones for people; `self` is one's own tile in a call, `dashed` an invitation not taken up yet. */
-export type AvatarTone = "green" | "neutral" | "honey" | "self" | "dashed";
+/**
+ * The tones for people; `self` is one's own tile in a call, `dashed` an invitation not taken up yet, `radio` a radio. The
+ * design's third tone for people was honey; it is blue, as honey means radio (UI spec U15).
+ */
+export type AvatarTone = "green" | "neutral" | "blue" | "radio" | "self" | "dashed";
 
-const peopleTones = ["green", "neutral", "honey"] as const;
+const peopleTones = ["green", "neutral", "blue"] as const;
 
 /** Which of `count` colours a public key has: FNV-1a over its UTF-8 bytes, the same on every device. */
 export function paletteIndex(publicKey: string, count: number): number {

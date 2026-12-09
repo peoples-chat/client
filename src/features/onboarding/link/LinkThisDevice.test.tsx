@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The new device's side of a link by code (docs/device-linking-protocol.md, flows A and B), with the words of section 9
-// and the cases of section 7, over the fake back end: Welcome back → Link to my other device.
+// and the cases of section 7, over the fake back end: Welcome back → I have my other device here.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConnectedApp } from "../../../app/ConnectedApp";
@@ -41,7 +41,7 @@ function signedInAsAnna() {
   say({ type: "linking", accountIdHex });
 }
 
-/** A new install on a computer (no camera), or on a phone, at Link to my other device. */
+/** A new install on a computer (no camera), or on a phone, at I have my other device here. */
 async function openLink(on: "computer" | "phone" = "computer") {
   backend = createFakeBackend({}, { phone: on === "phone" ? fakePhone({ system: "ios" }) : null });
   backend.setAccounts([]);
@@ -50,7 +50,7 @@ async function openLink(on: "computer" | "phone" = "computer") {
   // Welcome back is the chooser now: the link first, the key last (board 1.1.2).
   const chooser = await shown("welcome-back");
   expect(within(chooser).getAllByRole("button").map((button) => button.dataset.testid)).toContain("way-link");
-  expect(within(chooser).getByTestId("way-link").textContent).toContain("Link to my other device");
+  expect(within(chooser).getByTestId("way-link").textContent).toContain("I have my other device here");
   await press("way-link");
   return shown("link-this-device");
 }

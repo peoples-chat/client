@@ -90,7 +90,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
   font-weight: 600;
 }
 .quarantined-reason .ui-icon {
@@ -103,7 +103,7 @@
 }
 .quarantined-status {
   margin: 0;
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
   font-size: var(--text-caption);
 }
 .quarantined-status-failed {
