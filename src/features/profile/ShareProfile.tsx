@@ -20,28 +20,14 @@ import { useShareText } from "../share/useShareText";
 import { Identity } from "./Identity";
 import "./profile.css";
 import { qrPath } from "./qrCode";
+import { QrCode } from "./QrImage";
 import { profileAddress, profileLink } from "./rules";
 import { copyProfileLink, shareProfileLink, shareProfilePicture } from "./share";
+import { useInviteDialog } from "./InviteDialog";
+import { useInvites } from "./useInvites";
 import { useProfile } from "./useProfile";
 
-/** Black on white in both themes, so that every camera reads it. */
-export function QrCode({ text, label }: { text: string; label: string }) {
-  const code = qrPath(text);
-  if (!code) return null;
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      className="qr-code"
-      viewBox={`0 0 ${code.size} ${code.size}`}
-      shapeRendering="crispEdges"
-      data-testid="qr-code"
-    >
-      <rect width={code.size} height={code.size} fill="#ffffff" />
-      <path d={code.path} fill="#000000" />
-    </svg>
-  );
-}
+export { QrCode };
 
 /** Of m-profile: a small code, which opens the large one, and the link. */
 export function CodeAndLink({ npub, onOpen }: { npub: string; onOpen: () => void }) {
@@ -185,12 +171,14 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
   // New chat is closed by being another one.
   const [visit, setVisit] = useState(0);
   const scanner = useScanner(() => setVisit((count) => count + 1));
-  const native = useShareText();
+  const invites = useInvites();
+  const inviting = useInviteDialog();
+  // A new one-time invite each time (#393): to the share sheet on a phone; on a computer copied, and shown with its code.
   const sharing = npub
     ? {
         showCode: () => setShowing(true),
-        shareLink: () => void shareProfileLink(npub, native),
-        copyLink: () => void copyProfileLink(npub),
+        shareLink: () => void invites.share(null),
+        copyLink: () => inviting.open(true),
       }
     : {};
   return (
@@ -198,6 +186,7 @@ export function NewChatWithSharing({ Flow }: { Flow?: ComponentType<NewChatSheet
       <NewChatButton key={visit} Flow={Flow} actions={{ ...sharing, scan: scanner?.open }} />
       {scanner?.scanner}
       {showing && <ShareProfileSheet onClose={() => setShowing(false)} />}
+      {inviting.dialog}
     </>
   );
 }

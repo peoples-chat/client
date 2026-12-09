@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The chat list of a new account in the app as main.tsx starts it (m-chats-first, #973): "Invite" shows the own code,
-// and on a phone "Link your computer" opens the linked devices. White Noise has no such screen.
+// The chat list of a new account in the app as main.tsx starts it (m-chats-first, #973): "Invite" shares a new invite
+// link (#393), and on a phone "Link your computer" opens the linked devices. White Noise has no such screen.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
 const shot = (page: Page, name: string, { project }: TestInfo) =>
   page.screenshot({ path: `evidence/973/${name}-${project.name}.png`, animations: "disabled" });
+const invited = (page: Page, name: string, { project }: TestInfo) =>
+  page.screenshot({ path: `evidence/393/${name}-${project.name}.png`, animations: "disabled" });
+/** A one-time invite link (docs/invite-protocol.md). */
+const inviteLink = /^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/;
 
 function watch(page: Page): string[] {
   const errors: string[] = [];
@@ -31,7 +35,7 @@ async function newProfile(page: Page, search: string) {
   await expect(page.getByTestId("first-invite")).toBeVisible();
 }
 
-test("the first steps of a new profile lead to the own code and the linked devices", async ({ page }, testInfo) => {
+test("the first steps of a new profile lead to an invite link and the linked devices", async ({ page }, testInfo) => {
   const errors = watch(page);
   const desktop = isDesktop(testInfo);
   await newProfile(page, desktop ? "" : "&phone");
@@ -43,13 +47,23 @@ test("the first steps of a new profile lead to the own code and the linked devic
   await fits(page);
   await shot(page, "first-run", testInfo);
 
+  // A new one-time invite (#393): "Invite people" on a computer; on a phone the system's share sheet.
   await page.getByTestId("first-invite-action").click();
-  const share = page.getByTestId("share-profile");
-  await expect(share).toBeVisible();
-  await expect(share.getByText("Nora Vind")).toBeVisible();
-  await shot(page, "invite-own-code", testInfo);
-  await page.keyboard.press("Escape");
-  await expect(share).toHaveCount(0);
+  if (desktop) {
+    const dialog = page.getByTestId("invite-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("invite-link")).toHaveAttribute("title", inviteLink);
+    await expect(dialog.getByTestId("qr-code")).toBeVisible();
+    await fits(page);
+    await invited(page, "invite-dialog", testInfo);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  } else {
+    // `&phone` has the fake's share sheet, which takes it without a word; the words are tested in invites.test.tsx.
+    await expect(page.getByTestId("first-invite-action")).toBeEnabled();
+    await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
+    await expect(page.getByTestId("toast")).toHaveCount(0);
+  }
   await expect(page.getByTestId("first-invite")).toBeVisible();
 
   if (!desktop) {

@@ -17,7 +17,6 @@ import {
   LoadingState,
   SearchField,
   Sheet,
-  toasts,
 } from "../../ui";
 import { chatListTime } from "../chats/relativeTime";
 import { groupName } from "../chats/text";
@@ -30,6 +29,7 @@ import { PersonAvatar } from "./PersonAvatar";
 import { type Chooser, type ConversationChoice, type DirectChat, type StartPrompt, useDirectChat } from "./useDirectChat";
 import { usePeople } from "./usePeople";
 import { useMenuCommand, useNewChatSheet } from "../desktop/menu";
+import { useInvites } from "../profile/useInvites";
 
 /** What the rows above the people lead to. A row without its feature is not shown. */
 export interface NewChatActions {
@@ -207,6 +207,7 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
     card.current?.focus();
     card.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
+  const { share } = useInvites();
   const invites = prompt.kind === "invite";
   const { name } = prompt.person;
   const detail = prompt.kind === "error" ? prompt.message : cantGetMessages(name);
@@ -233,8 +234,9 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
       <p id={`${id}-detail`}>{detail}</p>
       <div className="start-prompt-actions">
         {invites && (
-          <Button size="compact" icon="share" data-testid="share-invite" onClick={() => void shareInvite(t("people.invite-message"))}>
-            {t("people.invite-action")}
+          // A new one-time invite for them, with "Hi <name>, …" (#393). White Noise shares a fixed text.
+          <Button size="compact" icon="share" data-testid="share-invite" onClick={() => void share(name)}>
+            {name ? t("people.invite-named", { name }) : t("people.invite-action")}
           </Button>
         )}
         <Button size="compact" emphasis="secondary" data-testid="retry-start" onClick={chat.retry}>
@@ -243,24 +245,6 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
       </div>
     </section>
   );
-
-  /** With the system's share sheet, or the clipboard where there is none. */
-  async function shareInvite(text: string) {
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ text });
-        return;
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      toasts.success({ title: t("people.invite-copied") });
-    } catch {
-      toasts.error({ title: t("people.invite-share-failed") });
-    }
-  }
 }
 
 /** Every chat of two with the person, also archived ones: which to go on with, or a new one. */

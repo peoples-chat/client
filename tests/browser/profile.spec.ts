@@ -423,18 +423,23 @@ test("the picture to share", async ({ page }, testInfo) => {
   await page.locator("img").screenshot({ path: `evidence/242/share-picture-${testInfo.project.name}.png` });
 });
 
-test("New chat leads to the own code and link", async ({ page, context }, testInfo) => {
+test("New chat leads to an invite link and the own code", async ({ page, context }, testInfo) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   // The browser's own share sheet cannot be pressed here.
   await page.addInitScript(() => Object.defineProperty(navigator, "share", { value: undefined }));
   await goto(page);
   await page.getByTestId("new-chat").click();
-  // A phone shares its link (here: copied, as there is no share sheet); a computer copies it (d-new-chat).
+  // A new one-time invite (#393): a phone shares it (here: copied, as there is no share sheet); a computer copies it
+  // (d-new-chat) and shows it in "Invite people".
   await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
-  await expect(page.getByTestId("toast")).toContainText("Link copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}$/);
-  await shot(page, "new-chat", testInfo);
+  await expect(page.getByTestId("toast")).toContainText(isDesktop(testInfo) ? "Invite link copied" : "Invite copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+    /^(I am on peoples\.chat now\. Tap to chat with me: )?https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/,
+  );
+  await page.screenshot({ path: `evidence/393/new-chat-${testInfo.project.name}.png`, animations: "disabled" });
   if (!isDesktop(testInfo)) return;
+  await page.getByTestId("invite-done").click();
+  await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
   await page.getByTestId("new-chat-show-code").click();
   await expect(page.getByTestId("share-profile")).toBeVisible();
 });

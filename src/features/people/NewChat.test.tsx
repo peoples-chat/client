@@ -532,15 +532,26 @@ describe("a chat that could not be started", () => {
     expect(backend.calls("startDirectConversation")).toHaveLength(2);
   });
 
-  it("names the person, and shares the invitation", async () => {
-    const share = vi.fn(async () => {});
+  it("names the person, and shares a new invite link for them with their name in the text (#393)", async () => {
+    const share = vi.fn(async (_: ShareData) => {});
     vi.stubGlobal("navigator", { share });
     show({ before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
     await open();
     await choose(dani);
     await screen.findByText("Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
+    expect(screen.getByTestId("share-invite").textContent).toBe("Invite Dani Roe");
     press("share-invite");
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: expect.stringContaining("Let's chat on peoples.chat") }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    const link = /^Hi Dani Roe, I am on peoples\.chat now\. Tap to chat with me: (https:\/\/on\.peoples\.chat\/npub1\w+#[\w-]{22})$/;
+    const first = share.mock.calls[0]?.[0].text?.match(link)?.[1];
+    expect(first).toBeDefined();
+    // The invite is noted as Dani's, and another press makes another.
+    expect(backend.calls("makeInvite").map(([, forName]) => forName)).toEqual(["Dani Roe"]);
+    press("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    const second = share.mock.calls[1]?.[0].text?.match(link)?.[1];
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
     expect(toasts.active()).toBeNull();
   });
 
