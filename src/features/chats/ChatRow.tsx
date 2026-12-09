@@ -30,11 +30,15 @@ import {
 } from "./preview";
 import { chatListTime } from "./relativeTime";
 import { personName } from "./text";
+import { useIsNoteToSelf } from "./useNoteToSelf";
 
 export function ChatAvatar({ chat, size }: { chat: PresentedChatRow; size: number }) {
   const t = useT();
   const title = titleOf(chat, t);
   const src = useChatAvatarSrc(chat);
+  const note = useIsNoteToSelf(chat);
+  // The note to self has the bookmark (m-chats-first, 7.1.8), whatever picture another app gave the group.
+  if (note) return <Avatar name={title} icon="bookmark" tone="green" size={size} />;
   // Without a picture a group has the group's icon, as the design draws it; a person their initials.
   return chat.row.conversationKind === "group" ? (
     <Avatar name={title} icon="users" size={size} src={src} />
@@ -71,6 +75,8 @@ function RowBadge({ chat }: { chat: PresentedChatRow }) {
 export function ChatRow({ chat, context, busy }: { chat: PresentedChatRow; context: RowContext; busy: boolean }) {
   const { t, now, locale } = context;
   const { columns } = useLayout();
+  // Its title and its hint are read once it is known to be the note to self.
+  useIsNoteToSelf(chat);
   const status = statusOf(chat, t);
   const radio = useChatRadio(chat);
   const message = shownMessage(chat, now);

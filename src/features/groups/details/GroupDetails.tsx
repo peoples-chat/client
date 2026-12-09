@@ -30,6 +30,7 @@ import {
 import { offersCalls, RoundCallButtons, useCallsAvailable, writableRow } from "../../calls/entry";
 import { MutePicker } from "../../chats/ChatMenu";
 import { RoundButton } from "../../chats/details/RoundButton";
+import { isNoteToSelf } from "../../chats/noteToSelf";
 import { titleOf } from "../../chats/preview";
 import { useChatActions } from "../../chats/useChatActions";
 import { type ChatScope, useChatRow, useChatScope } from "../../chats/useChats";
@@ -201,8 +202,18 @@ function Loaded({
     refresh: model.refresh,
     showSteppedDown: model.showSteppedDown,
   });
+  // The account alone, by that name (#395): no calls, no Add members, no Leave.
+  const noteToSelf = isNoteToSelf(
+    group.name,
+    members.map(({ memberIdHex }) => memberIdHex),
+    scope.accountIdHex,
+  );
   // As the list and the conversation call it; the group's own name until the row is there.
-  const title = chat ? titleOf(chat, t) : (normalizedName(group.name) || t("chats.unnamed-group"));
+  const title = noteToSelf
+    ? t("chats.note-to-self")
+    : chat
+      ? titleOf(chat, t)
+      : normalizedName(group.name) || t("chats.unnamed-group");
   const imageSrc = avatarSrc(backend, scope.scopeId, chat?.avatarAsset ?? null);
   const description = group.description.trim();
   const edit = () => setDialog({ type: "edit" });
@@ -217,7 +228,8 @@ function Loaded({
 
   // One "Group admin" section (5.3.19): Reports, Stop being an admin and End group, for whom they are offered.
   const reviewsReports = management.isSelfAdmin && !isDisbandingOrDisbanded(group, management);
-  const stepsDown = showsSelfDemote(group, management);
+  // Nobody else could be the note to self's admin: no row that can never be used.
+  const stepsDown = !noteToSelf && showsSelfDemote(group, management);
   const adminHeading = useId();
 
   return (
@@ -225,7 +237,9 @@ function Loaded({
       <Header onEdit={isAdmin ? edit : undefined} busy={busy} />
       <div className="group-details" aria-busy={busy} data-testid="group-details">
         <section className="group-details-identity" aria-labelledby="group-details-name">
-          {isAdmin && imageSrc === null ? (
+          {noteToSelf ? (
+            <Avatar name={title} icon="bookmark" tone="green" size={84} />
+          ) : isAdmin && imageSrc === null ? (
             <button
               type="button"
               className="group-details-avatar"
@@ -256,6 +270,7 @@ function Loaded({
           {/* m-group-details: Voice and Video before Mute and Search (#1013). */}
           {offersCalls({
             chat,
+            noteToSelf,
             ownAccountIdHex: scope.accountIdHex,
             available: callsAvailable,
             blocked: false,
@@ -289,7 +304,7 @@ function Loaded({
           snapshot={snapshot}
           busy={busy}
           all={detailsBeside}
-          onAdd={canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
+          onAdd={!noteToSelf && canInviteMembers(group, management) ? () => setDialog({ type: "add" }) : null}
           onAction={(member, action) => {
             if (action === "remove") setDialog({ type: "remove", member });
             else if (action === "selfDemote") setDialog({ type: "selfDemote" });
@@ -334,7 +349,7 @@ function Loaded({
         />
         {advanced && <CopyRow label={t("groupDetails.group-id")} value={groupIdHex} display={shortId(groupIdHex)} />}
 
-        <LeaveSection lifecycle={lifecycle} />
+        <LeaveSection lifecycle={lifecycle} offersLeave={!noteToSelf} />
 
         {model.actionError !== null && dialog?.type !== "edit" && dialog?.type !== "add" && (
           <p className="group-details-error" role="alert" data-testid="group-details-error">

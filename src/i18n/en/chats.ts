@@ -75,6 +75,10 @@ export const chats = {
   "no-messages": "No messages yet",
   "no-results": "No Results",
   "no-results-hint": "Check the spelling or try a different search.",
+  // The chat a new profile has with itself (#395, board 7.1.8)
+  "note-to-self": "Note to self",
+  "note-to-self-empty": "Write yourself a note, a link or a photo",
+  "note-to-self-line": "Only you can see this chat. It is on all your linked devices.",
   "notifications-failed": "Couldn't update notifications",
   photo: "Photo",
   photos: { one: "{count} photo", other: "{count} photos" },

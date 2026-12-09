@@ -623,3 +623,94 @@ describe("the sign-up of the app", () => {
     expect(signUp.presents()).toBe(false);
   });
 });
+
+// #395: a new profile has its note to self from the start. The service keeps the one it made (noteToSelf.test.ts).
+describe("the note to self", () => {
+  const notes = () => service.calls.filter(({ name }) => name === "makeNoteToSelf").map(({ args }) => args[0]);
+  const alice = { name: "Alice", displayName: "Alice", about: null, picture: null, banner: null, nip05: null, lud16: null };
+  const keep = (stage: SignUpDraft["stage"]) =>
+    createSignUpDraftStore().save({ ...newDraft(), stage, accountRef: "aa", accountIdHex: "aa", displayName: "Alice" });
+
+  it("is made once at sign-up, for the new account, before the app opens", async () => {
+    const gate = service.hold("makeNoteToSelf");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    const submitted = model.submit(signal(), enter);
+    await gate.reached;
+    expect(entered).toEqual([]);
+    gate.release();
+    await submitted;
+    const { accountRef, accountIdHex } = identity();
+    expect(notes()).toEqual([{ accountRef, accountIdHex, signedOut: false }]);
+    expect(entered).toHaveLength(1);
+    expect([...service.notesToSelf]).toEqual([accountIdHex]);
+  });
+
+  it("comes after the profile with a photo was published", async () => {
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    model.acceptPhoto(photo);
+    await model.submit(signal(), enter);
+    const steps = service.calls.map(({ name }) => name).filter((name) => name === "publishProfile" || name === "makeNoteToSelf");
+    expect(steps).toEqual(["publishProfile", "makeNoteToSelf"]);
+  });
+
+  it("that failed is the setup's, and Try again makes it with the same identity", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    service.fail("makeNoteToSelf");
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), enter);
+    expect(model.state()).toMatchObject({ phase: "setupFailed", failure: "setup", finished: false });
+    expect(entered).toEqual([]);
+    await model.submit(signal(), enter);
+    expect(service.count("createIdentity")).toBe(1);
+    expect(service.notesToSelf.size).toBe(1);
+    expect(entered).toHaveLength(1);
+  });
+
+  it("is not asked for again when only opening the app failed", async () => {
+    const model = newModel();
+    model.edit({ displayName: "Alice" });
+    await model.submit(signal(), () => Promise.reject(new Error("offline")));
+    await model.submit(signal(), enter);
+    expect(notes()).toHaveLength(1);
+  });
+
+  it("is made when a sign-up is resumed after a restart", async () => {
+    service.accounts = [fakeAccount("aa")];
+    keep("setup");
+    const signUp = createSignUp({ service, photos });
+    await signUp.accounts(service.source).load();
+    signUp.open();
+    await signUp.model().submit(signal(), enter);
+    expect([...service.notesToSelf]).toEqual(["aa"]);
+    expect(service.count("createIdentity")).toBe(0);
+  });
+
+  it("is made for a published sign-up the app found cut short, and not for a finished one", async () => {
+    for (const stage of ["publishing", "completed"] as const) {
+      service.accounts = [fakeAccount("aa")];
+      service.profiles.set("aa", alice);
+      keep(stage);
+      await createSignUp({ service, photos }).accounts(service.source).load();
+    }
+    expect(notes()).toHaveLength(1);
+    expect([...service.notesToSelf]).toEqual(["aa"]);
+  });
+
+  it("that cannot be made then leaves the form, whose Continue makes it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    service.accounts = [fakeAccount("aa")];
+    service.profiles.set("aa", alice);
+    service.fail("makeNoteToSelf");
+    keep("publishing");
+    const signUp = createSignUp({ service, photos });
+    expect(await signUp.accounts(service.source).load()).toEqual([]);
+    expect(signUp.presents()).toBe(true);
+    signUp.open();
+    await signUp.model().submit(signal(), enter);
+    expect([...service.notesToSelf]).toEqual(["aa"]);
+    expect(entered).toHaveLength(1);
+  });
+});

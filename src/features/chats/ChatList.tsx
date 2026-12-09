@@ -37,6 +37,7 @@ import { ChatRows } from "./ChatRows";
 import "./chats.css";
 import { type FirstSteps, FirstRun } from "./FirstRun";
 import { useWarmPeerProfiles } from "./peerProfiles";
+import { useNotesToSelf } from "./useNoteToSelf";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
@@ -205,12 +206,22 @@ function WindowOf({
   useWarmPeerProfiles(list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
+  const notes = useNotesToSelf(list?.rows ?? []);
 
   if (!list) {
     if (error === undefined) return <LoadingState />;
     return <ErrorState title={t("chats.load-failed")} message={userFacingError(error)} onRetry={chats.retry} />;
   }
   const empty = list.rows.length === 0 && !list.hasMoreBefore && !list.hasMoreAfter;
+  // A new profile's first steps stay beside its note to self (m-chats-first, #395): it has no other chat yet.
+  const firstDay =
+    filter === "all" &&
+    !found &&
+    !collapsed &&
+    !list.hasMoreBefore &&
+    !list.hasMoreAfter &&
+    list.rows.length > 0 &&
+    list.rows.every(({ row }) => notes.has(row.groupIdHex));
   return (
     <>
       {empty ? (
@@ -224,7 +235,7 @@ function WindowOf({
           list={list}
           window={chats}
           label={t(archived ? "chats.archived" : "chats.title")}
-          heading={found ? <ChatMatchesHeading /> : undefined}
+          heading={found ? <ChatMatchesHeading /> : firstDay ? <FirstRun invite={firstSteps.invite} /> : undefined}
           renderRow={rowActions.render}
           onScroll={rowActions.closeSwipe}
           notice={
@@ -236,6 +247,7 @@ function WindowOf({
                 </p>
               )}
               {found && !list.hasMoreAfter && found.messages(false)}
+              {firstDay && <FirstRun linkDevice={firstSteps.linkDevice} />}
             </>
           }
         />
@@ -286,6 +298,9 @@ function useRowActions({
   const moreButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const find = (id: string) => rows.find(({ row }) => row.groupIdHex === id);
+  // The note to self is not left (#395).
+  const notes = useNotesToSelf(rows);
+  const options = (chat: PresentedChatRow) => ({ noteToSelf: notes.has(chat.row.groupIdHex) });
   const act = (chat: PresentedChatRow, action: ChatAction) => {
     const id = chat.row.groupIdHex;
     if (action === "mute") setMuting({ id, title: titleOf(chat, t) });
@@ -299,7 +314,7 @@ function useRowActions({
     const working = busy.has(id);
     const selected = items.chats === id;
     const showMenu = (at: { x: number; y: number }) => {
-      if (working || menuActions(chat).length === 0) return;
+      if (working || menuActions(chat, options(chat)).length === 0) return;
       setSwiped(null);
       setMenu({ id, at });
     };
@@ -313,7 +328,7 @@ function useRowActions({
     return (
       <SwipeRow
         leading={leadingActions(chat)}
-        trailing={trailingActions(chat)}
+        trailing={trailingActions(chat, options(chat))}
         open={swiped?.id === id ? swiped.side : null}
         disabled={working || collapsed || !phone}
         onOpen={(side) => setSwiped(side && { id, side })}
@@ -367,7 +382,7 @@ function useRowActions({
   const target = menu && find(menu.id);
   const shared = target && {
     title: titleOf(target, t),
-    actions: menuActions(target),
+    actions: menuActions(target, options(target)),
     onAction: (action: ChatAction) => act(target, action),
     onClose: () => setMenu(null),
   };

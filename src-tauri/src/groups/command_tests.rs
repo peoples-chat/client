@@ -361,6 +361,39 @@ async fn a_group_is_created_with_those_who_can_be_added() {
     );
 }
 
+/// The note to self a new profile gets (#395): a group with nobody else in it, named "Note to self". The app knows it by
+/// that name and by its one member, the account, as `src/features/chats/noteToSelf.ts` reads them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_of_the_account_alone_is_made_and_pinned() {
+    let kit = Kit::new().await;
+    let me = kit.account().await;
+    let scope = kit.activate(&me).await;
+    let result = kit.create(scope, "Note to self", &[], json!({})).await;
+    let result = result.expect("create");
+    assert!(result.member_outcomes.is_empty());
+    let created = result.created.expect("a group without other members");
+    assert_eq!(created.chat_list_row.group_name, "Note to self");
+    assert_eq!(
+        created.chat_list_row.conversation_kind,
+        crate::chats::ChatConversationKind::Group
+    );
+    let page = |ids: Vec<String>| group_member_ids_page(scope, ids, kit.runtime(), kit.session());
+    let ids = page(vec![created.group_id_hex.clone()])
+        .await
+        .expect("read");
+    assert_eq!(ids[0].member_ids_hex, [me.account_id_hex.as_str()]);
+
+    let (runtime, session) = (kit.runtime(), kit.session());
+    let pinned = crate::commands::chats::set_chat_pinned(
+        scope,
+        created.group_id_hex.clone(),
+        true,
+        runtime,
+        session,
+    );
+    pinned.await.expect("pin");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn nothing_is_created_when_nobody_can_be_added() {
     let kit = Kit::new().await;

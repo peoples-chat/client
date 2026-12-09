@@ -191,6 +191,22 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     }
   }
 
+  /**
+   * The new profile's note to self (#395), then the app. A sign-up that is resumed asks again; the service keeps the one
+   * it made. A failure is the setup's, and Try again makes it.
+   */
+  async function noteAndFinish(
+    account: IdentityAccount,
+    signal: AbortSignal,
+    enter: (account: IdentityAccount) => Promise<void>,
+  ) {
+    set({ phase: "finishingSetup" });
+    signal.throwIfAborted();
+    await service.makeNoteToSelf(account);
+    signal.throwIfAborted();
+    return finish(account, enter);
+  }
+
   async function createAndFinish(signal: AbortSignal, enter: (account: IdentityAccount) => Promise<void>) {
     const retry = identity !== null || state.draft.baselineAccountIds !== null;
     const publicationMayHaveCompleted = state.draft.stage === "publishing";
@@ -216,6 +232,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       existingProfile = created.profile;
     }
     const account = identity;
+    // "completed" is noted after the note to self was made.
     if (state.draft.stage === "completed") return finish(account, enter);
 
     set({ phase: "finishingSetup" });
@@ -225,16 +242,16 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     signal.throwIfAborted();
     if (publicationMayHaveCompleted) {
       const profile = await service.loadProfile(account.accountIdHex);
-      if (profile && matchesPublishedProfile(state.draft, profile)) return finish(account, enter);
+      if (profile && matchesPublishedProfile(state.draft, profile)) return noteAndFinish(account, signal, enter);
     }
     const published = existingProfile !== null && matchesPublishedProfile(state.draft, existingProfile);
     // The name and the text went out with the identity's creation.
-    if (!state.photo && uploadedPhotoUrl === null && published) return finish(account, enter);
+    if (!state.photo && uploadedPhotoUrl === null && published) return noteAndFinish(account, signal, enter);
 
     set({ phase: "savingProfile" });
     await savePendingProfile(account, signal);
     signal.throwIfAborted();
-    return finish(account, enter);
+    return noteAndFinish(account, signal, enter);
   }
 
   const model = {

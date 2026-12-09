@@ -50,6 +50,8 @@ export interface IdentityService {
   uploadPhoto(accountRef: string, photo: ProfilePhoto): Promise<string>;
   publishProfile(accountRef: string, profile: ProfileMetadata): Promise<void>;
   readiness(accountRef: string): Promise<SetupReadiness>;
+  /** Its note to self, pinned (#395). Once: one there already is kept. */
+  makeNoteToSelf(account: IdentityAccount): Promise<void>;
 }
 
 export type SetupReadiness = "initializing" | "localReady" | "publishing" | "networkReady" | "recoveryRequired";

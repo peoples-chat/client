@@ -55,7 +55,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "chatNotificationSettings",
       "forgetGroupLocal",
       "existingDirectConversation",
-      "groupMemberIdsPage",
       "attachmentDownloadPolicy",
       "setAttachmentDownloadPolicy",
       "runOnboarding",

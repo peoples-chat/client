@@ -4,6 +4,7 @@
 // (createIdentityForProfileSetup, waitForIdentityProfileSetup, removeUnfinishedSignUpAccount)
 import type { AccountItem, Backend } from "../../backend/backend";
 import { unwrap } from "../../backend/call";
+import { makeNoteToSelf } from "../chats/noteToSelf";
 import { type IdentityAccount, type IdentityService, waitForReadiness } from "./service";
 
 /** Named as the session's source names it. */
@@ -41,5 +42,10 @@ export function createIdentityService({ commands }: Backend): IdentityService {
       await unwrap(commands.publishUserProfile(accountRef, profile));
     },
     readiness,
+    async makeNoteToSelf({ accountRef, accountIdHex }) {
+      // The new account's scope, which the app opens with it next.
+      const { scopeId } = await unwrap(commands.activateAccountScope(accountRef));
+      await makeNoteToSelf(commands, scopeId, accountIdHex);
+    },
   };
 }

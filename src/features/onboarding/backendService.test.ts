@@ -40,6 +40,18 @@ describe("the sign-up's service", () => {
     expect(await service.listAccounts()).toContainEqual(created.account);
   });
 
+  it("makes the note to self in the new account's scope, once (#395)", async () => {
+    const { backend, service } = open();
+    await service.makeNoteToSelf(account);
+    await service.makeNoteToSelf(account);
+    expect(backend.calls("activateAccountScope")).toEqual([["ava"], ["ava"]]);
+    expect(backend.calls("createGroup").map(([, name, members]) => [name, members])).toEqual([["Note to self", []]]);
+    const [[scopeId, groupIdHex, pinned] = []] = backend.calls("setChatPinned");
+    expect(pinned).toBe(true);
+    const chat = await backend.commands.presentedChatListRow(scopeId as string, groupIdHex as string);
+    expect(chat).toMatchObject({ status: "ok", data: { row: { groupName: "Note to self", pinned: true } } });
+  });
+
   it("waits until the account can be invited", async () => {
     const answers = ["localReady", "publishing", "networkReady"] as const;
     let asked = 0;

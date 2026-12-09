@@ -133,7 +133,8 @@ export function EndGroupRow({ lifecycle }: { lifecycle: GroupLifecycle }) {
 }
 
 /** The foot of a group's details: where ending it stands, a leave that cannot finish, and the one Leave group row. */
-export function LeaveSection({ lifecycle }: { lifecycle: GroupLifecycle }) {
+/** `offersLeave`: false for the note to self, which is not left (#395). */
+export function LeaveSection({ lifecycle, offersLeave = true }: { lifecycle: GroupLifecycle; offersLeave?: boolean }) {
   const t = useT();
   const { snapshot, ending, progress, disband, flow, cancelLeave, action, footer, inFlight } = lifecycle;
   const state = snapshot.managementState;
@@ -157,7 +158,7 @@ export function LeaveSection({ lifecycle }: { lifecycle: GroupLifecycle }) {
           />
         </div>
       )}
-      {action === "leave" && (
+      {action === "leave" && offersLeave && (
         <ListRow
           icon="arrow-up-right"
           danger
@@ -181,7 +182,7 @@ export function LeaveSection({ lifecycle }: { lifecycle: GroupLifecycle }) {
           data-testid="group-remove-local"
         />
       )}
-      {footer.map((text) => (
+      {(offersLeave ? footer : []).map((text) => (
         <p key={text} className="lifecycle-note" data-testid="group-lifecycle-note">
           {text}
         </p>

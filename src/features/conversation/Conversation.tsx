@@ -17,6 +17,7 @@ import { CallBanner } from "../calls/CallBanner";
 import { HeaderCallButtons, offersCalls, useCallsAvailable } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
+import { useIsNoteToSelf } from "../chats/useNoteToSelf";
 import type { ChatScope } from "../chats/useChats";
 import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHistory";
 import { useEmoji } from "../emoji/useEmoji";
@@ -49,6 +50,7 @@ import { useComposer } from "./composer/useComposer";
 import "./conversation.css";
 import { headerSecondary, memberSubtitle } from "./header";
 import { useMessageActions } from "./messages/actions";
+import { NoteToSelfLine } from "./NoteToSelfLine";
 import { TimerLine } from "./TimerLine";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
@@ -105,6 +107,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const { scopeId, accountIdHex } = scope;
   const { groupIdHex } = chat.row;
   const group = !isDirect(chat);
+  // Only the account is in it: no calls, and a line that says so (#395).
+  const noteToSelf = useIsNoteToSelf(chat);
   const { navigation } = useApp();
   const { messageTarget } = useNavigation();
   const { columns } = useLayout();
@@ -270,6 +274,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   // "Start a group call" (m-group-chat; #1013).
   const calls = offersCalls({
     chat,
+    noteToSelf,
     ownAccountIdHex: accountIdHex,
     available: callsAvailable,
     blocked: !group && !!peerId && blockList.list.isBlocked(peerId),
@@ -370,7 +375,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
               </>
             )}
             onVisible={invitation.pending ? undefined : composing.onVisible}
-            start={<TimerLine seconds={retentionSeconds} />}
+            start={
+              <>
+                {noteToSelf && <NoteToSelfLine />}
+                <TimerLine seconds={retentionSeconds} />
+              </>
+            }
           />
         )}
         {radio.offline && !invitation.pending && (

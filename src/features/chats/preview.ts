@@ -14,6 +14,7 @@ import { parseLocation } from "../location/location";
 import { isRemoteGifText } from "../media/giphy";
 import { nicknameOf } from "../profile/nicknames";
 import { groupSystemText } from "./groupSystem";
+import { isKnownNoteToSelf } from "./noteToSelf";
 import { groupName, personName, previewLine, singleLine } from "./text";
 
 export interface RowContext {
@@ -77,6 +78,8 @@ export function titleOf(chat: PresentedChatRow, t: Translate): string {
   const { title, titleSource } = chat.presentation;
   const nickname = nicknamed(chat);
   if (nickname !== null) return nickname;
+  // Stored in English; shown in the reader's language (#395).
+  if (isKnownNoteToSelf(chat)) return t("chats.note-to-self");
   switch (title.type) {
     case "literal":
       if (titleSource === "peerFallback") return t("chats.unknown-user");
@@ -160,7 +163,9 @@ export function previewOf(chat: PresentedChatRow, context: RowContext): Preview 
   }
   if (isExpired(chat, now)) return plain(t("chats.message-expired"));
   const message = row.lastMessage;
-  if (preview.type === "empty" || !message) return plain(t("chats.no-messages"));
+  if (preview.type === "empty" || !message) {
+    return plain(t(isKnownNoteToSelf(chat) ? "chats.note-to-self-empty" : "chats.no-messages"));
+  }
 
   const blocked = showsBlockedPeer(chat, context.blockedAccountIds);
   const shared = blocked ? null : sharedThing(message);

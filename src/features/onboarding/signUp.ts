@@ -53,6 +53,19 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
     for (const listener of [...listeners]) listener();
   }
 
+  /**
+   * The note to self comes after the profile, so a sign-up cut short once that was published may not have it yet (#395).
+   * One that cannot be made now leaves the form, whose Continue makes it.
+   */
+  async function madeNote(account: IdentityAccount): Promise<boolean> {
+    try {
+      await service.makeNoteToSelf(account);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function restoreDraft(accounts: IdentityAccount[]) {
     let saved: SignUpDraft | null = null;
     try {
@@ -69,7 +82,10 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
         profile = await service.loadProfile(account.accountIdHex);
         const readiness = await service.readiness(account.accountRef);
         const published = profile !== null && matchesPublishedProfile(draft, profile);
-        if (readiness === "networkReady" && (draft.stage === "completed" || (draft.stage === "publishing" && published))) {
+        if (
+          readiness === "networkReady" &&
+          (draft.stage === "completed" || (draft.stage === "publishing" && published && (await madeNote(account))))
+        ) {
           // It was published just before the app could note that it is finished.
           store.clear(draft.id);
           model.configure(store);

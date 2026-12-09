@@ -14,6 +14,8 @@ export interface FakeIdentityService extends IdentityService {
   /** The same accounts, for the session. */
   source: AccountsSource;
   profiles: Map<string, ProfileMetadata>;
+  /** The accounts that have their note to self: a set, as making it is once however often it is asked for. */
+  notesToSelf: Set<string>;
   readinessState: SetupReadiness;
   /** False: it answers as when it resumed an earlier setup, with a profile of its own. */
   keepsInitialProfile: boolean;
@@ -51,6 +53,7 @@ export function createFakeIdentityService(): FakeIdentityService {
     accounts: [],
     source: { load: async () => [...fake.accounts] },
     profiles: new Map(),
+    notesToSelf: new Set(),
     readinessState: "networkReady",
     keepsInitialProfile: true,
     calls: [],
@@ -93,6 +96,10 @@ export function createFakeIdentityService(): FakeIdentityService {
       }),
     readiness: (accountRef) => run("readiness", [accountRef], () => fake.readinessState),
     waitForSetup: (accountRef, { signal }) => waitForReadiness(() => fake.readiness(accountRef), { signal }),
+    makeNoteToSelf: (account) =>
+      run("makeNoteToSelf", [account], () => {
+        fake.notesToSelf.add(account.accountIdHex);
+      }),
     uploadPhoto: (accountRef, photo) => run("uploadPhoto", [accountRef, photo], () => "https://example.com/avatar.jpg"),
     publishProfile: (accountRef, profile) =>
       run("publishProfile", [accountRef, profile], () => {

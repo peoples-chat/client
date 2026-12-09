@@ -35,7 +35,9 @@ test("the first steps of a new profile lead to the own code and the linked devic
   const errors = watch(page);
   const desktop = isDesktop(testInfo);
   await newProfile(page, desktop ? "" : "&phone");
-  await expect(page.getByText("No chats yet")).toHaveCount(1);
+  // Its one chat is its note to self (#395): the first steps stay beside it.
+  await expect(page.getByText("Note to self")).toHaveCount(1);
+  await expect(page.getByText("No chats yet")).toHaveCount(0);
   // "Link your computer" is for a phone; a computer is the bigger screen it talks of.
   await expect(page.getByTestId("first-link")).toHaveCount(desktop ? 0 : 1);
   await fits(page);
