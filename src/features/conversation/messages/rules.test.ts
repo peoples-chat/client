@@ -21,6 +21,7 @@ import {
   messageKind,
   nameOf,
   needsReader,
+  newestOwnMessage,
   quoteOf,
   readsSource,
   showsFooter,
@@ -209,6 +210,35 @@ describe("the delivery state", () => {
     expect(shows({ edit: { editCount: 1, latestEditMessageIdHex: "02", editedAt: 1 } })).toBe(true);
     expect(shows({}, "sending")).toBe(true);
     expect(shows({}, "failed")).toBe(true);
+  });
+});
+
+describe("the user's newest message (U10)", () => {
+  const message = (messageIdHex: string, change: Partial<TimelineMessageRecord> = {}) => ({
+    timeline: row({ messageIdHex, ...change }),
+  });
+  const mine = { direction: "sent", sender: self } as const;
+
+  it("is the last text or poll of theirs, also after others' messages and lines of the group", () => {
+    const shown = [
+      message("01", mine),
+      message("02", { ...mine, kind: 1068 }),
+      message("03"),
+      message("04", { ...mine, kind: 1210 }),
+      message("05", { ...mine, kind: 7 }),
+    ];
+    expect(newestOwnMessage(shown, self, false)).toBe("02");
+  });
+
+  it("is one from another device of the account, and never a deleted one", () => {
+    expect(newestOwnMessage([message("01", mine), message("02", { sender: self })], self, false)).toBe("02");
+    expect(newestOwnMessage([message("01", mine), message("02", { ...mine, deleted: true })], self, false)).toBe("01");
+  });
+
+  it("is none while newer messages are to load, or without one of theirs", () => {
+    expect(newestOwnMessage([message("01", mine)], self, true)).toBeNull();
+    expect(newestOwnMessage([message("01")], self, false)).toBeNull();
+    expect(newestOwnMessage([], self, false)).toBeNull();
   });
 });
 

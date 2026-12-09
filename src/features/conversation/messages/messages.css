@@ -567,6 +567,14 @@ button.message-chip::before {
   flex-shrink: 0;
 }
 
+/* "Sent" under the user's newest message (U10): the time's size, muted, at the bubble's end. */
+.message-status {
+  margin: 2px 4px 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  text-align: end;
+}
+
 .message-radio-note {
   margin: 2px 4px 0;
   color: var(--color-text-muted);

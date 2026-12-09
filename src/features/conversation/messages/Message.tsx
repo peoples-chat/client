@@ -64,6 +64,8 @@ export interface MessageProps extends TimelineRow {
   loaded?: LoadedMessage;
   /** No relay can be reached: a message of the user's that waits for one says so (m-chat-radio, #1032). */
   offline?: boolean;
+  /** The user's newest message in the chat (`newestOwnMessage`): once it went out, "Sent" is under it (U10). */
+  newest?: boolean;
 }
 
 export function Message(props: MessageProps) {
@@ -138,6 +140,7 @@ function Bubble({
   parts,
   loaded,
   offline = false,
+  newest = false,
 }: MessageProps & { kind: BubbleKind }) {
   const t = useT();
   const { timeline: row } = message;
@@ -163,6 +166,9 @@ function Bubble({
   // The notice takes the place of the time, but not of what else is said there.
   const saysTime = footer && (!onFailed || row.edit !== null || row.hasReports);
   const emoji = standaloneEmoji(kind, row, quote !== null, markdown);
+  // In a word under the user's newest message once it went out (U10). One that waits keeps its clock, a failed one its
+  // notice, and one that went by radio its radio line (m-chat-radio).
+  const saysSent = newest && mine && state === "sent" && radio === null && !row.deleted;
   const footerView = (
     <Footer
       row={row}
@@ -221,6 +227,11 @@ function Bubble({
           onShow={actions.showReactions && (() => actions.showReactions?.(row.messageIdHex))}
           onToggle={actions.toggleReaction && ((emoji) => actions.toggleReaction?.(row.messageIdHex, emoji))}
         />
+      )}
+      {saysSent && (
+        <p className="message-status" data-testid="message-sent">
+          {t("messages.sent")}
+        </p>
       )}
       {onFailed && (
         <button type="button" className="message-failed" data-testid="failed-notice" onClick={() => onFailed(row.messageIdHex)}>

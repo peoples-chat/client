@@ -95,6 +95,25 @@ export function deliveryState(row: TimelineMessageRecord, own: string | null): D
   return row.sourceMessageIdHex === null && !row.recipientConfirmed ? "sending" : "sent";
 }
 
+/**
+ * The user's newest message in what is shown, which says in a word how it went (UI spec U10, decision 56): a text or a poll
+ * of theirs, from this device or another, that is not deleted. `null` while newer messages are still to load.
+ */
+export function newestOwnMessage(
+  messages: readonly Pick<ConversationMessage, "timeline">[],
+  own: string | null,
+  hasMoreAfter: boolean,
+): string | null {
+  if (hasMoreAfter) return null;
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const row = messages[index]?.timeline;
+    if (!row) continue;
+    const kind = messageKind(row);
+    if ((kind === "chat" || kind === "poll") && !row.deleted && isMine(row, own)) return row.messageIdHex;
+  }
+  return null;
+}
+
 /** The time is below the last message of a run, and below one there is something to say of. */
 export function showsFooter(row: TimelineMessageRecord, state: DeliveryState, { endsCluster }: ClusterPosition): boolean {
   return (

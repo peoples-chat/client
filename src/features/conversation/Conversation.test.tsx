@@ -143,6 +143,42 @@ describe("an open chat", () => {
   });
 });
 
+describe("Sent under the user's newest message (U10)", () => {
+  const sentWords = () => within(screen.getByTestId("conversation")).queryAllByTestId("message-sent");
+  const rowSaying = (text: string) => screen.getByText(text).closest<HTMLElement>("[data-testid='timeline-row']");
+  const send = (text: string) => {
+    fireEvent.change(screen.getByTestId("composer-text"), { target: { value: text } });
+    fireEvent.click(screen.getByTestId("composer-send"));
+  };
+
+  for (const [where, group] of [["a chat of two", direct], ["a group", club]] as const) {
+    it(`is once in ${where}, under the newest message that went out, and stays under a reply`, async () => {
+      await show();
+      await open(group);
+      send("first of mine");
+      await said("first of mine");
+      send("second of mine");
+      await waitFor(() => expect(sentWords()).toHaveLength(1));
+      expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent").textContent).toBe("Sent");
+      act(() => void backend.receiveMessage(group, "an answer"));
+      await said("an answer");
+      expect(sentWords()).toHaveLength(1);
+      expect(within(rowSaying("second of mine") ?? document.body).getByTestId("message-sent")).toBeTruthy();
+    });
+  }
+
+  it("is not on an older one while the newest failed: that keeps its mark", async () => {
+    await show();
+    await open(direct);
+    send("went out");
+    await waitFor(() => expect(sentWords()).toHaveLength(1));
+    act(() => backend.failNextSend());
+    send("did not");
+    await waitFor(() => expect(within(rowSaying("did not") ?? document.body).getByTestId("failed-notice")).toBeTruthy());
+    expect(sentWords()).toHaveLength(0);
+  });
+});
+
 describe("messages that expire or are pruned", () => {
   /** The id of a message of the open chat, by its text. */
   async function idOf(group: string, text: string) {

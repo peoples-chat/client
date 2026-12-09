@@ -54,7 +54,7 @@ import { useMessageActions } from "./messages/actions";
 import { NoteToSelfLine } from "./NoteToSelfLine";
 import { TimerLine } from "./TimerLine";
 import { Message } from "./messages/Message";
-import { loadedIn } from "./messages/rules";
+import { loadedIn, newestOwnMessage } from "./messages/rules";
 import { usePreviewPart } from "./previews/usePreviewPart";
 import { ThreadComposer, ThreadView } from "./threads/ThreadView";
 import { useThreads } from "./threads/useThreads";
@@ -243,9 +243,14 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   }, [shown]);
 
   const loaded = loadedIn(shown);
+  const newest = useMemo(
+    () => newestOwnMessage(shown ?? [], accountIdHex, visible.state.window?.hasMoreAfter ?? false),
+    [shown, accountIdHex, visible.state.window?.hasMoreAfter],
+  );
   const message = (row: TimelineRow) => (
     <Message
       {...row}
+      newest={row.message.timeline.messageIdHex === newest}
       ownAccountIdHex={accountIdHex}
       group={group}
       offline={radio.offline}
