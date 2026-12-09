@@ -8,8 +8,9 @@ import { useBackend } from "../../backend/context";
 import { profilePictureSrc } from "../../backend/people";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, Button, CheckboxRow, EmptyState, Icon, type IconName, ListRow, LoadingState, SectionHeading, Spinner } from "../../ui";
+import { useInvites } from "../profile/useInvites";
 import { PersonRadioMark } from "../radio/marks";
-import { personLines, secondLines } from "./identity";
+import { nameToInvite, personLines, secondLines } from "./identity";
 import type { People, Person } from "./usePeople";
 
 interface RowProps {
@@ -91,6 +92,29 @@ function Note({ icon, children, onRetry, id }: { icon?: IconName; children: Reac
         </Button>
       )}
     </div>
+  );
+}
+
+/** Where a dead end leads instead (#401): a new invite for the person, and, where there is one, the scanner. */
+export interface Inviting {
+  scan?: () => void;
+}
+
+/** "Invite Mikkel" makes an invite for Mikkel and shares it with "Hi Mikkel, …" (#393); "Scan their code". */
+export function InviteButtons({ name, scan }: Inviting & { name: string | null }) {
+  const t = useT();
+  const { share } = useInvites();
+  return (
+    <>
+      <Button size="compact" icon="share" data-testid="share-invite" onClick={() => void share(name)}>
+        {name ? t("people.invite-named", { name }) : t("people.invite-action")}
+      </Button>
+      {scan && (
+        <Button size="compact" emphasis="secondary" icon="qr-code" data-testid="scan-their-code" onClick={scan}>
+          {t("people.scan-their-code")}
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -181,14 +205,18 @@ function SearchStatus({ search: { state, retry } }: { search: People["search"] }
   return null;
 }
 
-/** `query` is what `people` was made for; `emptyHint` says how to find the first person. */
+/**
+ * `query` is what `people` was made for; `emptyHint` says how to find the first person. With `invite`, a name that finds
+ * nobody, and an empty list, end in an invite (7.6.2).
+ */
 export function PeopleList({
   people,
   query,
   emptyHint,
   excludedMessage,
+  invite,
   ...row
-}: RowProps & { people: People; query: string; emptyHint: string }) {
+}: RowProps & { people: People; query: string; emptyHint: string; invite?: Inviting }) {
   const t = useT();
   const heading = useId();
   if (people.mode === "resolve") {
@@ -213,12 +241,39 @@ export function PeopleList({
     // Drawn as 5.2.5: one line in place of the list, under the rows that lead to somebody.
     case "noPeople":
       list = (
-        <p className="people-empty-line" role="status" data-testid="people-empty">
-          {emptyHint}
-        </p>
+        <>
+          <p className="people-empty-line" role="status" data-testid="people-empty">
+            {emptyHint}
+          </p>
+          {invite && (
+            <div className="people-invite-actions people-empty-invite">
+              <InviteButtons name={null} {...invite} />
+            </div>
+          )}
+        </>
       );
       break;
-    case "noMatches":
+    case "noMatches": {
+      // A key, link or address keeps its line: there is no name to carry. After a failed search nobody is known missing.
+      const name = nameToInvite(query);
+      if (invite && name !== null && !people.search.state.didFail) {
+        list = (
+          <div className="people-empty" data-testid="people-not-here">
+            <EmptyState
+              icon="user-plus"
+              title={t("people.not-here-yet", { name })}
+              action={
+                <div className="people-invite-actions">
+                  <InviteButtons name={name} {...invite} />
+                </div>
+              }
+            >
+              {t("people.not-here-yet-hint", { name })}
+            </EmptyState>
+          </div>
+        );
+        break;
+      }
       list = (
         <div role="status" className="people-empty">
           <EmptyState icon="search" title={t("people.no-results", { query: query.trim() })}>
@@ -226,6 +281,7 @@ export function PeopleList({
           </EmptyState>
         </div>
       );
+    }
   }
   return (
     <>

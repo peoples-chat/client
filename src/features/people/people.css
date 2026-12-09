@@ -86,6 +86,19 @@
   overflow-wrap: anywhere;
 }
 
+/* 7.6.2: "Invite Mikkel" and "Scan their code", under a dead end (#401). */
+.people-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.people-empty-invite {
+  justify-content: flex-start;
+  padding: 0 var(--gutter-row) 16px;
+}
+
 .start-prompt {
   margin: 4px 16px 12px;
   padding: 4px 4px 14px 16px;

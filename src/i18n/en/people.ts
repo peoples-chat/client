@@ -35,6 +35,10 @@ export const people = {
   "invite-turned-off": "Link turned off",
   "invite-turn-off-failed": "Couldn't turn the link off",
   "invite-spent": "Someone has joined with this link already",
+  // 7.6.2: a name that finds nobody ends in an invite for them (#401).
+  "not-here-yet": "{name} is not here yet",
+  "not-here-yet-hint": "Send {name} your invite link. The moment they join, you land in a chat together.",
+  "scan-their-code": "Scan their code",
   "new-chat": "New chat",
   "new-group": "New group",
   "no-results": "No Results for “{query}”",

@@ -76,8 +76,11 @@ test("searching", async ({ page }, testInfo) => {
   await expect(page.getByTestId("people-searching")).toHaveCount(0);
   await fits(page);
   await shot(page, "search", testInfo);
+  // A name that finds nobody ends in an invite (#401); a key keeps its line.
   await search(page).fill("nobody like that");
-  await expect(page.getByText("No Results for “nobody like that”")).toBeVisible();
+  await expect(page.getByTestId("people-not-here")).toContainText("nobody like that is not here yet");
+  await search(page).fill("npub1zzz");
+  await expect(page.getByText("No Results for “npub1zzz”")).toBeVisible();
   await fits(page);
   await shot(page, "search-none", testInfo);
 });
