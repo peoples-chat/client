@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./Icon";
 interface ChoiceProps<Value extends string> {
   label: string;
   value: Value;
-  options: { value: Value; label: string }[];
+  options: { value: Value; label: string; testId?: string }[];
   onChange: (value: Value) => void;
 }
 
@@ -20,6 +20,7 @@ function choice(kind: "segments" | "chips") {
             key={option.value}
             type="button"
             aria-pressed={option.value === value}
+            data-testid={option.testId}
             onClick={() => onChange(option.value)}
           >
             <span>{option.label}</span>

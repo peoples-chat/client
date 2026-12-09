@@ -22,7 +22,8 @@ import { imageUrl } from "../onboarding/sanitize";
 import { nameOf } from "../settings/account/rules";
 import { useAccounts } from "../settings/account/useAccounts";
 import "./profile.css";
-import { CodeAndLink, ShareProfileSheet } from "./ShareProfile";
+import { AddSomeoneHereSheet } from "./AddSomeoneHere";
+import { CodeAndLink } from "./ShareProfile";
 import { useProfileEditor } from "./useProfileEditor";
 
 export function OwnProfilePage() {
@@ -177,7 +178,7 @@ function EditableProfile({ account, editor }: ProfileProps) {
       </form>
       <PhotoDialogs editor={editor} />
       {account.npub && <CodeAndLink npub={account.npub} onOpen={() => setSharing(true)} />}
-      {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
+      {sharing && <AddSomeoneHereSheet mode="profile" onClose={() => setSharing(false)} />}
     </div>
   );
 }

@@ -1409,6 +1409,7 @@ export const fi: Translation = {
   "profile.share-picture": "Jaa profiilikuva",
   "profile.picture-failed": "Profiilikuvaa ei voitu valmistella",
   "profile.picture-failed-message": "Yritä jakaa uudelleen.",
+  "profile.scan-tab": "Skannaa",
   "relaySetup.suggest": "Ehdota korjausta",
   "relaySetup.edit-relays": "Muokkaa releitä",
   "relaySetup.edit-inbox": "Muokkaa saapuvien viestien releitä",

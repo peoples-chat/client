@@ -1420,6 +1420,7 @@ export const zhHans: Translation = {
   "profile.picture-failed": "无法准备个人资料图片",
   "profile.picture-failed-message": "请尝试重新分享。",
   "profile.card-title": "你在用 peoples.chat 吗？在这里给我发消息。",
+  "profile.scan-tab": "扫描",
   "relaySetup.suggest": "建议修复方案",
   "relaySetup.edit-relays": "编辑中继",
   "relaySetup.edit-inbox": "编辑收件箱中继",

@@ -244,7 +244,7 @@ test("New chat with the scanner", async ({ page }, testInfo) => {
   test.skip(isDesktop(testInfo), "A phone's row");
   await goto(page);
   await page.getByTestId("new-chat").click();
-  await expect(page.getByTestId("new-chat-scan")).toBeVisible();
+  await expect(page.getByTestId("new-chat-add-here")).toBeVisible();
   await fits(page);
   await shot(page, "new-chat", testInfo);
 });

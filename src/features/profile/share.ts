@@ -12,9 +12,10 @@ import { profileLink } from "./rules";
 
 const wasCancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
-export async function copyProfileLink(npub: string) {
+/** The own profile link, or an invite link. */
+export async function copyLink(link: string) {
   try {
-    await navigator.clipboard.writeText(profileLink(npub));
+    await navigator.clipboard.writeText(link);
     toasts.success({ title: t("profile.link-copied") });
   } catch {
     toasts.error({ title: t("profile.share-failed") });
@@ -22,21 +23,26 @@ export async function copyProfileLink(npub: string) {
 }
 
 /** `native`: the system's share sheet, where the app has one (Android's web view has no `navigator.share`). */
-export async function shareProfileLink(npub: string, native?: (text: string) => Promise<ShareResult>) {
+export async function shareLink(link: string, native?: (text: string) => Promise<ShareResult>) {
   if (native) {
-    reportShare(await native(profileLink(npub)));
+    reportShare(await native(link));
     return;
   }
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({ text: profileLink(npub) });
+      await navigator.share({ text: link });
       return;
     } catch (error) {
       if (wasCancelled(error)) return;
     }
   }
-  await copyProfileLink(npub);
+  await copyLink(link);
 }
+
+export const copyProfileLink = (npub: string) => copyLink(profileLink(npub));
+
+export const shareProfileLink = (npub: string, native?: (text: string) => Promise<ShareResult>) =>
+  shareLink(profileLink(npub), native);
 
 /**
  * What goes with a one-time invite link (#393): "I am on peoples.chat now. Tap to chat with me:", with "Hi Mikkel, " before

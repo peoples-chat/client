@@ -33,8 +33,10 @@ import { useMenuCommand, useNewChatSheet } from "../desktop/menu";
 /** What the rows above the people lead to. A row without its feature is not shown. */
 export interface NewChatActions {
   newGroup?: () => void;
+  /** "Add someone who is here": the own code with an invite, and on a phone the scanner. */
+  addHere?: () => void;
+  /** That screen on its Scan tab: "Scan their code" beside an invite, on a phone (#401). */
   scan?: () => void;
-  showCode?: () => void;
   /** On a phone: the system's share sheet. */
   shareLink?: () => void;
   /** On a computer: the clipboard (d-new-chat's "Copy my invite link"). */
@@ -176,10 +178,7 @@ function QuickActions({ actions, disabled }: { actions: NewChatActions; disabled
   const phone = useLayout().columns === 1;
   const rows: { id: string; icon: IconName; label: string; run?: () => void }[] = [
     { id: "new-group", icon: "users", label: t("people.new-group"), run: actions.newGroup },
-    // A phone has a camera to scan with; a computer shows its code to one.
-    phone
-      ? { id: "scan", icon: "qr-code", label: t("people.scan-qr-code"), run: actions.scan }
-      : { id: "show-code", icon: "qr-code", label: t("people.show-qr-code"), run: actions.showCode },
+    { id: "add-here", icon: "qr-code", label: t("profile.add-here"), run: actions.addHere },
     phone
       ? { id: "share-link", icon: "link", label: t("people.share-link"), run: actions.shareLink }
       : { id: "copy-link", icon: "link", label: t("people.copy-link"), run: actions.copyLink },

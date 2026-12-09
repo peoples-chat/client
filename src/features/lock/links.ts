@@ -6,7 +6,8 @@
 import { profileNpub } from "../conversation/messages/bech32";
 
 export type AppLink =
-  | { kind: "profile"; npub: string }
+  /** `token`: the one-time invite of an `on.peoples.chat` link, its `#` part (docs/invite-protocol.md, section 2). */
+  | { kind: "profile"; npub: string; token?: string }
   | { kind: "chat"; groupIdHex: string }
   /** It names a chat, but none that can be. It never opens another one. */
   | { kind: "malformedChat" };
@@ -15,6 +16,8 @@ const appSchemes = ["marmot", "peopleschat"];
 /** Where the profile page is, for people without the app (docs/invite-links.md). */
 export const webHost = "on.peoples.chat";
 const maxLength = 4096;
+/** An invite's token: 22 characters of unpadded base64url, and nothing else. */
+const inviteToken = /^[A-Za-z0-9_-]{22}$/;
 /** MDK accepts chosen group ids of 1 to 255 bytes; created groups use 16. */
 const maxGroupIdBytes = 255;
 
@@ -64,12 +67,18 @@ function appLink(rest: string): AppLink | null {
   return others.length === 0 ? profile(first) : null;
 }
 
-/** `https://on.peoples.chat/npub1…` or `/nprofile1…`, and nothing else there. */
+/**
+ * `https://on.peoples.chat/npub1…` or `/nprofile1…`, and nothing else there. A `#` part that is a token is the invite's;
+ * any other is ignored, and the link is the profile's.
+ */
 function webLink(rest: string): AppLink | null {
   const { segments, plain } = route(rest);
   const [host, reference, ...more] = segments;
   if (!plain || host?.toLowerCase() !== webHost || more.length > 0) return null;
-  return reference && /^(npub1|nprofile1)/i.test(reference) ? profile(reference) : null;
+  const link = reference && /^(npub1|nprofile1)/i.test(reference) ? profile(reference) : null;
+  const hash = rest.indexOf("#");
+  const token = hash < 0 ? "" : rest.slice(hash + 1);
+  return link?.kind === "profile" && inviteToken.test(token) ? { ...link, token } : link;
 }
 
 /** What a link or a scanned or pasted text names; `null` when it is nothing of ours. */
@@ -84,10 +93,17 @@ export function parseLink(raw: string): AppLink | null {
   return scheme === "" ? profile(text) : null;
 }
 
-/** Who a scanned code names. Codes of chats are for those who are in them already. */
-export function scannedProfile(raw: string): string | null {
+export type PersonLink = Extract<AppLink, { kind: "profile" }>;
+
+/** Who a scanned code names, with the invite it holds. Codes of chats are for those who are in them already. */
+export function scannedPerson(raw: string): PersonLink | null {
   const link = parseLink(raw);
-  return link?.kind === "profile" ? link.npub : null;
+  return link?.kind === "profile" ? link : null;
+}
+
+/** Who a scanned code names. */
+export function scannedProfile(raw: string): string | null {
+  return scannedPerson(raw)?.npub ?? null;
 }
 
 export type ChatDestination =

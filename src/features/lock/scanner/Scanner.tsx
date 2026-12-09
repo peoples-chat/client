@@ -1,62 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Settings/ShareAndConnectView.swift (the Connect side),
-// Profile/QRScannerUnavailableView.swift, and the target of whitenoise-android's ui/qr/QrScannerChrome.kt. A sheet of the
-// design's
-// Scans somebody's code, and shows their profile over the camera. Closing it goes on scanning.
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+// Profile/QRScannerUnavailableView.swift, and the target of whitenoise-android's ui/qr/QrScannerChrome.kt. The Scan tab
+// of "Add someone who is here"
+// Scans somebody's code, and shows their profile over the camera, or opens the chat an invite leads to. Closing the
+// profile goes on scanning.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigation } from "../../../app/context";
 import { useBackend } from "../../../backend/context";
 import { useBackendEvent } from "../../../backend/hooks";
 import { useT } from "../../../i18n";
-import { Button, EmptyState, Icon, LoadingState, Sheet } from "../../../ui";
+import { Button, EmptyState, Icon, LoadingState } from "../../../ui";
 import { ProfileSheet } from "../../profile/ProfileSheet";
-import { scannedProfile } from "../links";
+import { useOpenPerson } from "../../people/joinInvite";
+import { scannedPerson } from "../links";
 import "../lock.css";
-import { usePhoneSystem } from "../phoneSystem";
 import { CameraError, type CameraFailure, closeCamera, failureMessage, openCamera, recoveryOf, watchCamera } from "./camera";
 import { readFrames } from "./frames";
 import { createReader } from "./reader";
 
 /**
- * Opens the scanner; `null` where there is none: a computer shows its own code instead. `onLeft` runs when what was scanned
- * led to a chat: what the scanner was opened from is not to stay over it.
+ * Runs `onLeft` once what was scanned led to a chat, or elsewhere: what the scanner is in is not to stay over it.
  */
-export function useScanner(onLeft?: () => void): { open: () => void; scanner: ReactNode } | null {
-  const system = usePhoneSystem();
-  const [scanning, setScanning] = useState(false);
-  const close = useCallback(() => setScanning(false), []);
-  const leave = () => {
-    close();
-    onLeft?.();
-  };
-  if (!system) return null;
-  return {
-    open: () => setScanning(true),
-    scanner: scanning && <ScannerSheet onClose={close} onLeft={leave} />,
-  };
-}
-
-/** Beside the own code: the other side of it. */
-export function ScanButton({ onLeft }: { onLeft?: () => void }) {
-  const t = useT();
-  const scanner = useScanner(onLeft);
-  if (!scanner) return null;
-  return (
-    <>
-      <Button icon="camera" emphasis="secondary" data-testid="scan-code" onClick={scanner.open}>
-        {t("lock.scan")}
-      </Button>
-      {scanner.scanner}
-    </>
-  );
-}
-
-export function ScannerSheet({ onClose, onLeft }: { onClose: () => void; onLeft: () => void }) {
-  const t = useT();
+export function useLeaveOnChat(onLeft: () => void) {
   const { items, section, pendingChat } = useNavigation();
-  const [profile, setProfile] = useState<string | null>(null);
-
-  // The profile led to a chat.
   const place = `${section}/${items.chats}/${pendingChat?.groupIdHex ?? ""}`;
   const [openedAt] = useState(place);
   const left = useRef(onLeft);
@@ -66,18 +32,34 @@ export function ScannerSheet({ onClose, onLeft }: { onClose: () => void; onLeft:
   useEffect(() => {
     if (place !== openedAt) left.current();
   }, [place, openedAt]);
+}
 
+/**
+ * The camera, and the profile of whom it read over it. A code with an invite starts the chat instead, and opens it: what
+ * the scanner is in then leaves (docs/invite-protocol.md, section 5).
+ */
+export function ProfileScanner() {
+  const t = useT();
+  const [profile, setProfile] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const person = useOpenPerson(setProfile);
+  const scan = (payload: string) => {
+    const link = scannedPerson(payload);
+    if (!link) return;
+    setJoining(true);
+    void person.open(link).finally(() => setJoining(false));
+  };
   return (
-    <Sheet title={t("lock.scan")} onClose={onClose} data-testid="scanner">
+    <>
       <CodeScanner
-        paused={profile !== null}
-        validate={(payload) => scannedProfile(payload) !== null}
-        onScan={(payload) => setProfile(scannedProfile(payload))}
+        paused={profile !== null || joining}
+        validate={(payload) => scannedPerson(payload) !== null}
+        onScan={scan}
         hint={t("lock.scan-hint")}
         invalidHint={t("lock.not-a-profile")}
       />
       {profile !== null && <ProfileSheet npub={profile} onClose={() => setProfile(null)} />}
-    </Sheet>
+    </>
   );
 }
 

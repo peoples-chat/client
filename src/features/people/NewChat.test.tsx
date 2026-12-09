@@ -131,7 +131,7 @@ describe("the people", () => {
   });
 
   it("are one line in place of the list before anyone is a contact, under the rows (5.2.5)", async () => {
-    const actions = { newGroup: vi.fn(), scan: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn(), showCode: vi.fn() };
+    const actions = { newGroup: vi.fn(), addHere: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn() };
     show({ overrides: { knownPeople: async () => ok([]) }, actions });
     await open();
     const line = await screen.findByTestId("people-empty");
@@ -737,27 +737,30 @@ describe("the sheet", () => {
     show();
     await open();
     await person(bo);
-    for (const id of ["new-group", "scan", "show-code", "share-link", "copy-link"]) {
+    for (const id of ["new-group", "add-here", "share-link", "copy-link"]) {
       expect(screen.queryByTestId(`new-chat-${id}`)).toBeNull();
     }
     cleanup();
-    const actions = { newGroup: vi.fn(), scan: vi.fn(), showCode: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn() };
+    const actions = { newGroup: vi.fn(), addHere: vi.fn(), shareLink: vi.fn(), copyLink: vi.fn() };
     show({ actions });
     await open();
     // A computer copies its link (d-new-chat); it does not share it.
-    for (const id of ["new-group", "show-code", "copy-link"]) await pressed(`new-chat-${id}`);
+    for (const id of ["new-group", "add-here", "copy-link"]) await pressed(`new-chat-${id}`);
+    expect(screen.getByTestId("new-chat-add-here").textContent).toContain("Add someone who is here");
     expect(screen.getByTestId("new-chat-copy-link").textContent).toContain("Copy my invite link");
-    expect(screen.queryByTestId("new-chat-scan")).toBeNull();
     expect(screen.queryByTestId("new-chat-share-link")).toBeNull();
     cleanup();
     window.innerWidth = 390;
     show({ actions });
     await open();
-    await pressed("new-chat-scan");
+    await pressed("new-chat-add-here");
     await pressed("new-chat-share-link");
     expect(screen.getByTestId("new-chat-share-link").textContent).toContain("Share my invite link");
     expect(screen.queryByTestId("new-chat-copy-link")).toBeNull();
-    for (const action of Object.values(actions)) expect(action).toHaveBeenCalledTimes(1);
+    expect(actions.newGroup).toHaveBeenCalledTimes(1);
+    expect(actions.addHere).toHaveBeenCalledTimes(2);
+    expect(actions.shareLink).toHaveBeenCalledTimes(1);
+    expect(actions.copyLink).toHaveBeenCalledTimes(1);
   });
 
   it("says that the account could not be opened", async () => {

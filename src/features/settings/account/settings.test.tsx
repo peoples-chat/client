@@ -154,7 +154,7 @@ describe("the home", () => {
     paneBack();
     expect(screen.getByTestId("settings-home")).toBeTruthy();
     press("open-share");
-    expect(await screen.findByTestId("share-profile")).toBeTruthy();
+    expect(await screen.findByTestId("add-here")).toBeTruthy();
   });
 });
 

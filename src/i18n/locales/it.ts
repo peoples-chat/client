@@ -1420,6 +1420,7 @@ export const it: Translation = {
   "profile.picture-failed": "Impossibile preparare l’immagine del profilo",
   "profile.picture-failed-message": "Prova a condividere di nuovo.",
   "profile.card-title": "Sei su peoples.chat? Scrivimi qui.",
+  "profile.scan-tab": "Scansione",
   "relaySetup.suggest": "Suggerisci una correzione",
   "relaySetup.edit-relays": "Modifica relay",
   "relaySetup.edit-inbox": "Modifica relay della posta in arrivo",

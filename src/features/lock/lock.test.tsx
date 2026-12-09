@@ -369,6 +369,35 @@ describe("a link that opened the app", () => {
     expect(await screen.findByTestId("profile-sheet")).toBeTruthy();
   });
 
+  // docs/invite-protocol.md, section 5: an invite link starts the chat, sends its token there, and opens it.
+  const token = "AbCdEfGhIjKlMnOpQrSt-_";
+
+  it("to a person with an invite starts the chat with them, sends the token, and opens it", async () => {
+    const { backend } = visit(`https://on.peoples.chat/${person?.npub}#${token}`);
+    await waitFor(() => expect(backend.calls("sendInviteToken")).toHaveLength(1));
+    const [[scopeId, memberRef]] = backend.calls("startDirectConversation") as [[string, string, number]];
+    expect(memberRef).toBe(person?.npub);
+    const started = (await backend.commands.startDirectConversation(scopeId, memberRef, 0)) as { data: string };
+    expect(backend.calls("sendInviteToken")[0]).toEqual([scopeId, started.data, token]);
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')).toBeTruthy());
+    expect(screen.queryByTestId("profile-sheet")).toBeNull();
+  });
+
+  it("to a person with an invite shows the profile when the chat cannot be started", async () => {
+    const { backend } = visit(`https://on.peoples.chat/${person?.npub}#${token}`, {
+      startDirectConversation: async () => ({ status: "error", error: { code: "StorageBusy" } }) as never,
+    });
+    expect(await screen.findByTestId("profile-sheet")).toBeTruthy();
+    expect(toasts.active()?.style).toBe("error");
+    expect(backend.calls("sendInviteToken")).toEqual([]);
+  });
+
+  it("to the own invite shows the own profile, and starts nothing", async () => {
+    const { backend } = visit(`https://on.peoples.chat/${fakePeople[0]?.npub}#${token}`);
+    expect(await screen.findByTestId("profile-sheet")).toBeTruthy();
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+  });
+
   it("is heard of while the app runs", async () => {
     const phone = fakePhone();
     const { backend } = open(phone);
@@ -439,8 +468,9 @@ describe("the scanner", () => {
     window.innerWidth = 390;
     const kit = open(phone);
     fireEvent.click(await screen.findByTestId("new-chat"));
-    fireEvent.click(await screen.findByTestId("new-chat-scan"));
-    await screen.findByTestId("scanner");
+    fireEvent.click(await screen.findByTestId("new-chat-add-here"));
+    fireEvent.click(await screen.findByTestId("add-here-scan"));
+    await screen.findByTestId("add-here-scanner");
     return kit;
   }
 
@@ -448,8 +478,9 @@ describe("the scanner", () => {
     window.innerWidth = 390;
     open(null);
     fireEvent.click(await screen.findByTestId("new-chat"));
-    await screen.findByTestId("new-chat-share-link");
-    expect(screen.queryByTestId("new-chat-scan")).toBeNull();
+    fireEvent.click(await screen.findByTestId("new-chat-add-here"));
+    await screen.findByTestId("invite-code");
+    expect(screen.queryByTestId("add-here-scan")).toBeNull();
   });
 
   it("says that the camera is being prepared", async () => {
@@ -506,7 +537,7 @@ describe("the scanner", () => {
     await openScanner(fakePhone({ camera: "granted" }));
     await act(async () => {});
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByTestId("scanner")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("add-here-scanner")).toBeNull());
     const stop = vi.fn();
     answer({ getTracks: () => [{ stop }] } as unknown as MediaStream);
     await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
@@ -517,7 +548,7 @@ describe("the scanner", () => {
     open(fakePhone());
     fireEvent.click(await screen.findByTestId("rail-profile"));
     fireEvent.click(await screen.findByTestId("open-share"));
-    fireEvent.click(await screen.findByTestId("scan-code"));
-    expect(await screen.findByTestId("scanner")).toBeTruthy();
+    fireEvent.click(await screen.findByTestId("add-here-scan"));
+    expect(await screen.findByTestId("add-here-scanner")).toBeTruthy();
   });
 });

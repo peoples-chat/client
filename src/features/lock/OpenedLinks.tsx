@@ -9,6 +9,7 @@ import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, useT, userFacingError } from "../../i18n";
 import { ListRow, Sheet, toasts } from "../../ui";
+import { useOpenPerson } from "../people/joinInvite";
 import { appLockOf } from "./appLock";
 import { chatDestination, parseLink } from "./links";
 
@@ -40,11 +41,14 @@ export function OpenedLinks() {
   useEffect(take, [take]);
   useBackendEvent("linkOpened", take);
 
-  const ready = link !== null && phase.kind === "ready" && !locked;
+  // A link with an invite starts the chat and opens it (docs/invite-protocol.md, section 5).
+  const person = useOpenPerson(navigation.presentProfile);
+  const ready = link !== null && phase.kind === "ready" && !locked && person.ready;
+  const openPerson = person.open;
   useEffect(() => {
     if (!ready || link === null) return;
     const parsed = parseLink(link);
-    if (parsed?.kind === "profile") navigation.presentProfile(parsed.npub);
+    if (parsed?.kind === "profile") void openPerson(parsed);
     if (parsed === null) toasts.error({ title: translate("lock.link-unsupported") });
     if (parsed?.kind === "malformedChat") toasts.error({ title: translate("lock.chat-link-invalid") });
     if (parsed?.kind !== "chat") {
@@ -72,7 +76,7 @@ export function OpenedLinks() {
     return () => {
       current = false;
     };
-  }, [ready, link, backend, navigation, presentChat, activeAccountRef]);
+  }, [ready, link, backend, openPerson, presentChat, activeAccountRef]);
 
   if (!choice) return null;
   return (

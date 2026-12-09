@@ -212,6 +212,24 @@
   flex: 1;
 }
 
+/* "Add someone who is here" (#392): My code and Scan, at the form's gutter. */
+.add-here-tabs {
+  padding: 4px var(--gutter-form) 8px;
+}
+
+.add-here .own-code .profile-line {
+  text-align: center;
+}
+
+/* No code to read: the tile is not the code's white. */
+.own-code-tile-empty {
+  background: var(--color-surface-muted);
+}
+
+.own-code-tile-empty .own-code-unavailable {
+  color: var(--color-text-muted);
+}
+
 .code-and-link {
   padding: 14px;
   border-radius: var(--radius-card);

@@ -1396,6 +1396,7 @@ export const tr: Translation = {
   "profile.share-picture": "Profil resmini paylaş",
   "profile.picture-failed": "Profil resmi hazırlanamadı",
   "profile.picture-failed-message": "Lütfen tekrar paylaşmayı deneyin.",
+  "profile.scan-tab": "Tara",
   "relaySetup.suggest": "Düzeltme Öner",
   "relaySetup.edit-relays": "Röleleri Düzenle",
   "relaySetup.edit-inbox": "Gelen Kutusu Rölelerini Düzenle",

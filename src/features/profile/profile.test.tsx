@@ -869,23 +869,29 @@ describe("the own code and link", () => {
     await press("copy-link");
     await waitFor(() => expect(copied).toEqual([link]));
     await press("show-code");
-    const sheet = await shown("share-profile");
+    // "Your code" is "Add someone who is here" with the profile link, which is kept and passed on.
+    const sheet = await shown("add-here");
+    expect(within(sheet).getByRole("heading", { name: "Add someone who is here" })).toBeTruthy();
     expect(within(sheet).getByRole("img", { name: "Profile QR code" })).toBeTruthy();
     expect(within(sheet).getByTestId("profile-name").textContent).toBe("Ava Lind");
     expect(within(sheet).getByText("Scan to connect.")).toBeTruthy();
+    expect(within(sheet).queryByTestId("invite-code")).toBeNull();
+    expect(within(sheet).getByTestId("share-picture")).toBeTruthy();
   });
 
   it("open from the settings, and from New chat", async () => {
     show();
     await press("rail-profile");
     await press("open-share");
-    await shown("share-profile");
+    await shown("add-here");
+    expect(screen.queryByTestId("invite-code")).toBeNull();
     fireEvent.keyDown(document, { key: "Escape" });
-    await absent("share-profile");
+    await absent("add-here");
     await press("rail-chats");
     await press("new-chat");
-    await press("new-chat-show-code");
-    await shown("share-profile");
+    await press("new-chat-add-here");
+    await shown("add-here");
+    await shown("invite-code");
   });
 
   it("are shared with the system's sheet, and copied where there is none", async () => {
@@ -910,7 +916,7 @@ describe("the own code and link", () => {
     await edit({}, { npub: null });
     expect(screen.queryByTestId("code-and-link")).toBeNull();
     await press("open-share");
-    await shown("share-profile");
+    await shown("add-here");
     expect(screen.queryByTestId("qr-code")).toBeNull();
     expect(screen.queryByTestId("share-own-link")).toBeNull();
   });
