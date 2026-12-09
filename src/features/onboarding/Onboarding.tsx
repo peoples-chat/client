@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/WelcomeView.swift. The welcome of an invite link
+// (UI spec P0, card 9) is ours: White Noise has no invite links.
 import { type ComponentType, useState } from "react";
 import { useApp, useSession } from "../../app/context";
 import { deviceStorage } from "../../app/session";
@@ -8,7 +9,7 @@ import { useT } from "../../i18n";
 import { BackButton, Button, Logo } from "../../ui";
 import { deviceLinksOf } from "../devices/useDeviceLinks";
 import { CreateProfile } from "./CreateProfile";
-import { useOptionalSignIn, useSignUp } from "./context";
+import { useOptionalSignIn, useSignUp, useSignUpModel } from "./context";
 import { LinkThisDevice } from "./link/LinkThisDevice";
 import "./onboarding.css";
 import type { IdentityAccount } from "./service";
@@ -61,6 +62,10 @@ export function Onboarding({
     return signIn?.setup() && !addingProfile ? "signIn" : "welcome";
   });
   const [accepted, setAccepted] = useState(() => deviceStorage().getItem(acceptedTermsKey) !== null);
+  const { state: signUpState } = useSignUpModel();
+  // Not for another profile beside those there are, whose links open at once.
+  const invite = addingProfile ? null : (signUpState.draft.invite ?? null);
+  const toAgree = addingProfile || accepted ? null : terms;
 
   const enter = async (account: IdentityAccount) => {
     if (addingProfile) {
@@ -101,7 +106,24 @@ export function Onboarding({
   if (route === "signIn" && SignIn) {
     return <SignIn enter={enter} onClose={() => setRoute(chooses ? "waysIn" : "welcome")} />;
   }
-  if (route === "signUp") {
+  // An invite link opened before there was a profile (UI spec P0, card 9): its welcome is the sign-up, in place of both,
+  // once there is nothing to agree to.
+  if (invite && !toAgree && (route === "welcome" || route === "signUp")) {
+    return (
+      <CreateProfile
+        enter={enter}
+        invite={invite}
+        // After a draft that could not be restored was discarded.
+        onClose={() => {
+          signUp.close();
+          setRoute("welcome");
+        }}
+        onSignIn={SignIn && (() => setRoute(chooses ? "waysIn" : "signIn"))}
+      />
+    );
+  }
+  // With an invite, the terms are agreed to on Welcome first.
+  if (route === "signUp" && !(invite && toAgree)) {
     return (
       <CreateProfile
         enter={enter}
@@ -115,7 +137,7 @@ export function Onboarding({
   return (
     <Welcome
       keyMissing={addingProfile ? [] : keyMissing}
-      terms={addingProfile || accepted ? null : terms}
+      terms={toAgree}
       onAccept={() => {
         deviceStorage().setItem(acceptedTermsKey, "true");
         setAccepted(true);

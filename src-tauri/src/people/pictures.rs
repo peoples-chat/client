@@ -5,6 +5,8 @@
 //!
 //! `avatar://localhost/<scope>/asset/<revision>/<reference>` is a picture MDK keeps, and
 //! `avatar://localhost/<scope>/picture/<address>` one that a profile names. The path is percent-encoded as a whole.
+//! `avatar://localhost/welcome/picture/<address>` is one that a profile names while no account's scope is open: the
+//! inviter's picture on the welcome of somebody who opened an invite link before having a profile (UI spec P0, card 9).
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -189,21 +191,32 @@ enum Wanted {
     Picture(String),
 }
 
-/// The scope and what is wanted, in the path of an address.
-fn parse(path: &str) -> Option<(U64Text, Wanted)> {
+/// Who asks: an account's scope, or the welcome before there is any.
+#[derive(Debug, PartialEq, Eq)]
+enum Asker {
+    Scope(U64Text),
+    /// Only a picture that a profile names, and only while no scope is open.
+    Welcome,
+}
+
+/// Who asks and what is wanted, in the path of an address.
+fn parse(path: &str) -> Option<(Asker, Wanted)> {
     let path = percent_encoding::percent_decode_str(path.strip_prefix('/')?)
         .decode_utf8()
         .ok()?;
     let (scope, rest) = path.split_once('/')?;
-    let scope = U64Text(scope.parse().ok()?);
+    let asker = match scope {
+        "welcome" => Asker::Welcome,
+        _ => Asker::Scope(U64Text(scope.parse().ok()?)),
+    };
     let (kind, rest) = rest.split_once('/')?;
     let wanted = match kind {
         // The revision is there so that a newer picture has another address.
-        "asset" => Wanted::Asset(rest.split_once('/')?.1.to_owned()),
+        "asset" if asker != Asker::Welcome => Wanted::Asset(rest.split_once('/')?.1.to_owned()),
         "picture" => Wanted::Picture(rest.to_owned()),
         _ => return None,
     };
-    Some((scope, wanted))
+    Some((asker, wanted))
 }
 
 /// Answers the web view. Whatever is wrong is "not found", so that nothing can be told from it.
@@ -229,8 +242,13 @@ async fn read(
     session: &SessionState,
     people: &People,
 ) -> Option<(String, Vec<u8>)> {
-    let (scope_id, wanted) = parse(path)?;
-    let scope = session.scope(scope_id.into()).ok()?;
+    let (asker, wanted) = parse(path)?;
+    let scope = match asker {
+        Asker::Scope(scope_id) => Some(session.scope(scope_id.into()).ok()?),
+        // Once an account is open, its scope asks.
+        Asker::Welcome if session.active_scope().is_none() => None,
+        Asker::Welcome => return None,
+    };
     let reference = match wanted {
         Wanted::Picture(address) => {
             let picture = people.pictures.picture(&people.transport, &address).await?;
@@ -238,6 +256,7 @@ async fn read(
         }
         Wanted::Asset(reference) => AvatarAssetRef::from_opaque(&reference).ok()?,
     };
+    let scope = scope?;
     let lease = runtime.lease().ok()?;
     let read = lease
         .runtime
@@ -312,14 +331,27 @@ pub(crate) mod tests {
         };
         assert_eq!(
             encoded("7/asset/3/a:b/c?d"),
-            Some((U64Text(7), Wanted::Asset("a:b/c?d".into())))
+            Some((Asker::Scope(U64Text(7)), Wanted::Asset("a:b/c?d".into())))
         );
         let address = "https://cdn.example/a%20b.png?x=1";
         assert_eq!(
             encoded(&format!("7/picture/{address}")),
-            Some((U64Text(7), Wanted::Picture(address.into())))
+            Some((Asker::Scope(U64Text(7)), Wanted::Picture(address.into())))
         );
-        for bad in ["", "7", "7/asset/3", "x/picture/a", "7/other/a"] {
+        // Before any account: a picture that a profile names, and nothing that MDK keeps.
+        assert_eq!(
+            encoded(&format!("welcome/picture/{address}")),
+            Some((Asker::Welcome, Wanted::Picture(address.into())))
+        );
+        for bad in [
+            "",
+            "7",
+            "7/asset/3",
+            "x/picture/a",
+            "7/other/a",
+            "welcome",
+            "welcome/asset/3/a",
+        ] {
             assert_eq!(encoded(bad), None, "{bad}");
         }
     }

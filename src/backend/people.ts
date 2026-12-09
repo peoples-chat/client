@@ -147,3 +147,8 @@ export function avatarSrc(backend: Backend, scopeId: string, asset: AvatarAsset 
 export function profilePictureSrc(backend: Backend, scopeId: string, pictureUrl: string | null): string | null {
   return pictureUrl === null ? null : backend.avatarUrl(`${scopeId}/picture/${pictureUrl}`);
 }
+
+/** The same before any account is open: the inviter's picture on the welcome of an invite link (UI spec P0, card 9). */
+export function welcomePictureSrc(backend: Backend, pictureUrl: string | null): string | null {
+  return pictureUrl === null ? null : backend.avatarUrl(`welcome/picture/${pictureUrl}`);
+}

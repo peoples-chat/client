@@ -81,6 +81,18 @@ function webLink(rest: string): AppLink | null {
   return link?.kind === "profile" && inviteToken.test(token) ? { ...link, token } : link;
 }
 
+/** The invite a link carries: whose it is and its token. Null for any other link. */
+export function inviteOf(raw: string): Invite | null {
+  const link = parseLink(raw);
+  return link?.kind === "profile" && link.token !== undefined ? { npub: link.npub, token: link.token } : null;
+}
+
+/** A one-time invite link, read (docs/invite-protocol.md). The token is a secret: it is never logged. */
+export interface Invite {
+  npub: string;
+  token: string;
+}
+
 /** What a link or a scanned or pasted text names; `null` when it is nothing of ours. */
 export function parseLink(raw: string): AppLink | null {
   if (utf8Length(raw) > maxLength) return null;

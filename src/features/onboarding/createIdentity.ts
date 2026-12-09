@@ -3,10 +3,12 @@
 // The sign-up form and its submission. It keeps the identity once it is created, so that trying again never creates a
 // second one.
 import { commandErrorOf } from "../../backend/backend";
+import type { Invite } from "../lock/links";
 import { displayName, imageUrl } from "./sanitize";
 import type { IdentityAccount, IdentityService, ProfileMetadata, ProfilePhoto } from "./service";
 import {
   initialProfile,
+  isKept,
   matchesPublishedProfile,
   newDraft,
   recoveredAccount,
@@ -114,11 +116,17 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
 
   const changeDraft = (change: Partial<SignUpDraft>) => set({ draft: { ...state.draft, ...change } });
 
+  /** The invite stays: starting over is still for the inviter's chat. */
   function forgetEntries() {
     identity = null;
     existingProfile = null;
     uploadedPhotoUrl = null;
-    set({ draft: newDraft(), displayName: "", photo: null, phase: "editing" });
+    set({ draft: newDraft(state.draft.invite ?? null), displayName: "", photo: null, phase: "editing" });
+    try {
+      store?.save(state.draft);
+    } catch {
+      // The invite is in memory still; a restart loses it.
+    }
   }
 
   /** What was published, or is being, is no longer what is entered. */
@@ -136,7 +144,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     if (state.restorationBlocked) throw new SignUpDraftError("unreadable");
     invalidateCompletionAfterEdits();
     if (stage) changeDraft({ stage });
-    if (!requiresRecovery(state.draft)) return;
+    if (!isKept(state.draft)) return;
     changeDraft({
       displayName: state.displayName,
       photo: state.photo,
@@ -277,7 +285,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       if (configured) return;
       configured = true;
       store = draftStore;
-      if (!restored || !requiresRecovery(restored)) return;
+      if (!restored || !isKept(restored)) return;
       uploadedPhotoUrl = restored.uploadedPhotoUrl;
       identity = account;
       existingProfile = profile;
@@ -303,6 +311,31 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
       return true;
     },
 
+    /**
+     * The invite link the sign-up leads to, or none. It is written at once, so that a restart keeps it; a draft that
+     * was not submitted goes with it.
+     */
+    setInvite(invite: Invite | null) {
+      const before = state.draft.invite ?? null;
+      if (before?.npub === invite?.npub && before?.token === invite?.token) return;
+      if (invite === null && !requiresRecovery(state.draft)) {
+        try {
+          store?.clear(state.draft.id);
+        } catch {
+          // What could not be removed is an invite the next start leads to again.
+        }
+        set({ draft: { ...newDraft(), displayName: state.displayName, photo: state.photo } });
+        return;
+      }
+      changeDraft({ invite, revision: state.draft.revision + 1 });
+      if (state.restorationBlocked || isBusy(state)) return;
+      try {
+        checkpoint();
+      } catch {
+        // It is in memory: the sign-up still leads to the chat.
+      }
+    },
+
     edit(change: { displayName?: string }) {
       if (isBusy(state)) return;
       set(change);
@@ -312,7 +345,7 @@ export function createSignUpModel(service: IdentityService, log: (message: strin
     /** Saves the edits of a submitted form a moment later. */
     scheduleSave(delay = draftDelay) {
       clearTimeout(saving);
-      if (!requiresRecovery(state.draft) || state.restorationBlocked || state.finished || isBusy(state)) return;
+      if (!isKept(state.draft) || state.restorationBlocked || state.finished || isBusy(state)) return;
       saving = setTimeout(model.save, delay);
     },
 

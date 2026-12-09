@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-android's ui/InboundLinkEffect.kt and ui/ChatLinkRoute.kt, and
-// whitenoise-ios/whitenoise-ios/Core/AppState+Routing.swift (handle(url:))
-// Opens what the system brought a link to. It waits until somebody is signed in and the app is unlocked.
+// whitenoise-ios/whitenoise-ios/Core/AppState+Routing.swift (handle(url:)). One-time invite links are ours (UI spec P0,
+// card 9; docs/invite-protocol.md): White Noise has none.
+// Opens what the system brought a link to. It waits until somebody is signed in and the app is unlocked. An invite link
+// opened before there is a profile goes into the sign-up, whose welcome is the inviter's; it opens the chat once there is
+// one.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useApp, useSession } from "../../app/context";
+import { useActiveScopeId, useApp, useSession } from "../../app/context";
 import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useBackendEvent } from "../../backend/hooks";
 import { t as translate, useT, userFacingError } from "../../i18n";
 import { ListRow, Sheet, toasts } from "../../ui";
-import { useOpenPerson } from "../people/joinInvite";
+import { isOwnInvite, joinByInvite } from "../invites/invited";
+import { useOptionalSignUp } from "../onboarding/context";
 import { appLockOf } from "./appLock";
-import { chatDestination, parseLink } from "./links";
+import { chatDestination, type Invite, inviteOf, parseLink } from "./links";
 
 interface Choice {
   groupIdHex: string;
@@ -21,11 +25,55 @@ interface Choice {
 export function OpenedLinks() {
   const backend = useBackend();
   const { navigation, presentChat } = useApp();
-  const { phase, activeAccountRef } = useSession();
+  const { phase, activeAccountRef, accounts } = useSession();
+  const signUp = useOptionalSignUp();
+  const scopeId = useActiveScopeId();
   const lock = appLockOf(backend);
   const locked = useSyncExternalStore(lock.subscribe, () => lock.state().locked);
   const [link, setLink] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
+
+  const active = accounts.find(({ accountRef }) => accountRef === activeAccountRef) ?? null;
+  /** The account's scope is open: the chat can be started in it. */
+  const joinable = phase.kind === "ready" && !locked && scopeId !== null && active !== null;
+  const join = useCallback(
+    (invite: Invite) => {
+      if (scopeId === null || active === null) return;
+      // Only the active profile's own invite: another profile of this device can be joined, as a scanned code can (#392).
+      if (isOwnInvite(invite, [active.accountIdHex])) {
+        navigation.presentProfile(invite.npub);
+        return;
+      }
+      const { accountRef, accountIdHex } = active;
+      joinByInvite(backend.commands, { scopeId, accountIdHex }, invite).then(
+        (groupIdHex) => presentChat({ groupIdHex, accountRef }),
+        (error: unknown) => {
+          // The profile has Message, to try again.
+          toasts.error({ title: userFacingError(error) });
+          navigation.presentProfile(invite.npub);
+        },
+      );
+    },
+    [backend, scopeId, active, navigation, presentChat],
+  );
+
+  // Before there is a profile, the sign-up keeps it, over a restart too.
+  const signingUp = phase.kind === "onboarding";
+  useEffect(() => {
+    const invite = link === null ? null : inviteOf(link);
+    if (!signingUp || !signUp || invite === null) return;
+    signUp.holdInvite(invite);
+    setLink(null);
+  }, [signingUp, signUp, link]);
+
+  // The profile is there, made by the sign-up or signed in to instead: the invite's chat opens.
+  useEffect(() => {
+    if (!joinable || !signUp || link !== null) return;
+    const invite = signUp.invite();
+    if (invite === null) return;
+    signUp.dropInvite();
+    join(invite);
+  }, [joinable, signUp, link, join]);
 
   const take = useCallback(() => {
     backend.commands.takeOpenedLink().then(
@@ -41,14 +89,19 @@ export function OpenedLinks() {
   useEffect(take, [take]);
   useBackendEvent("linkOpened", take);
 
-  // A link with an invite starts the chat and opens it (docs/invite-protocol.md, section 5).
-  const person = useOpenPerson(navigation.presentProfile);
-  const ready = link !== null && phase.kind === "ready" && !locked && person.ready;
-  const openPerson = person.open;
+  const ready = link !== null && phase.kind === "ready" && !locked;
   useEffect(() => {
     if (!ready || link === null) return;
     const parsed = parseLink(link);
-    if (parsed?.kind === "profile") void openPerson(parsed);
+    const invite = inviteOf(link);
+    if (invite !== null) {
+      // It waits for the account's scope.
+      if (!joinable) return;
+      setLink(null);
+      join(invite);
+      return;
+    }
+    if (parsed?.kind === "profile") navigation.presentProfile(parsed.npub);
     if (parsed === null) toasts.error({ title: translate("lock.link-unsupported") });
     if (parsed?.kind === "malformedChat") toasts.error({ title: translate("lock.chat-link-invalid") });
     if (parsed?.kind !== "chat") {
@@ -76,7 +129,7 @@ export function OpenedLinks() {
     return () => {
       current = false;
     };
-  }, [ready, link, backend, openPerson, presentChat, activeAccountRef]);
+  }, [ready, link, backend, navigation, presentChat, activeAccountRef, joinable, join]);
 
   if (!choice) return null;
   return (

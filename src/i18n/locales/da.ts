@@ -1695,6 +1695,9 @@ export const da: Translation = {
   "onboarding.acceptable-use": "Regler for acceptabel brug",
   "onboarding.terms-after": ".",
   "onboarding.agree-and-continue": "Accepter og fortsæt",
+  "onboarding.invited-title": "{name} inviterede dig",
+  "onboarding.invited-text": "Skriv dit navn, så er du med. {name} venter i din første chat.",
+  "onboarding.add-photo": "Tilføj et billede",
   "onboarding.your-profile": "Din profil",
   "onboarding.choose-photo": "Vælg et billede",
   "onboarding.take-photo": "Tag et billede",
@@ -2944,4 +2947,6 @@ export const da: Translation = {
   "invites.reply-hi": "Hej {name}!",
   "invites.reply-hi-unnamed": "Hej!",
   "invites.reply-made-it": "Godt, du kom med",
+  "invites.invited-line": "{name} inviterede dig. Sig hej.",
+  "invites.reply-here": "Jeg er her",
 };

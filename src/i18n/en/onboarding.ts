@@ -21,6 +21,11 @@ export const onboarding = {
   "terms-after": ".",
   "agree-and-continue": "Agree & Continue",
 
+  // The welcome of an invite link (UI spec P0, card 9; board 7.2.2). White Noise has no invite links.
+  "invited-title": "{name} invited you",
+  "invited-text": "Add your name and you are in. {name} is waiting in your first chat.",
+  "add-photo": "Add a photo",
+
   // Create a profile
   "your-profile": "Your profile",
   "choose-photo": "Choose a photo",

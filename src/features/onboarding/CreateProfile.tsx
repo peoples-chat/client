@@ -26,6 +26,8 @@ import {
   type SignUpState,
 } from "./createIdentity";
 import { useSignUp, useSignUpModel } from "./context";
+import type { Invite } from "../lock/links";
+import { InvitedHeader } from "./InvitedHeader";
 import { hasCamera } from "./photo";
 import { ProfilePhotoField } from "./ProfilePhotoField";
 import type { IdentityAccount } from "./service";
@@ -54,10 +56,19 @@ function actionTitle(state: SignUpState): MessageKey {
 export function CreateProfile({
   enter,
   onClose,
+  invite,
+  onSignIn,
 }: {
   /** Opens the app with the account. */
   enter: (account: IdentityAccount) => Promise<void>;
   onClose: () => void;
+  /**
+   * The invite link that was opened (UI spec P0, card 9, board 7.2.2): the form is the inviter's welcome, in place of
+   * Welcome and "Your profile", with no way back.
+   */
+  invite?: Invite | null;
+  /** "I already have a profile" on that welcome. */
+  onSignIn?: () => void;
 }) {
   const t = useT();
   const { session } = useApp();
@@ -148,21 +159,44 @@ export function CreateProfile({
     onClose();
   };
 
+  const more = ready && !busy && !blocked && !resetPending && requiresRecovery(state.draft) && (
+    <Menu
+      label={t("onboarding.more")}
+      items={[{ id: "startOver", label: t("onboarding.start-over"), icon: "trash", danger: true }]}
+      onSelect={setAsks}
+      data-testid="sign-up-more"
+    />
+  );
+  const photoField = (size?: number) => (
+    <ProfilePhotoField
+      name={state.displayName}
+      photo={state.photo}
+      size={size}
+      disabled={busy || resetPending}
+      camera={hasCamera()}
+      tools={signUp.photos}
+      onChange={model.acceptPhoto}
+    />
+  );
+
   return (
-    <div className="onboarding onboarding-form" data-testid="create-profile">
+    <div
+      className={invite ? "onboarding onboarding-form onboarding-invited" : "onboarding onboarding-form"}
+      data-testid={invite ? "invited-welcome" : "create-profile"}
+    >
       <div className="onboarding-panel">
-        <header className="onboarding-header">
-          <StepBack disabled={!ready || busy} onClick={onClose} />
-          <h1>{t("onboarding.your-profile")}</h1>
-          {ready && !busy && !blocked && !resetPending && requiresRecovery(state.draft) && (
-            <Menu
-              label={t("onboarding.more")}
-              items={[{ id: "startOver", label: t("onboarding.start-over"), icon: "trash", danger: true }]}
-              onSelect={setAsks}
-              data-testid="sign-up-more"
-            />
-          )}
-        </header>
+        {invite ? (
+          <>
+            <header className="onboarding-header invited-top">{more}</header>
+            <InvitedHeader npub={invite.npub} />
+          </>
+        ) : (
+          <header className="onboarding-header">
+            <StepBack disabled={!ready || busy} onClick={onClose} />
+            <h1>{t("onboarding.your-profile")}</h1>
+            {more}
+          </header>
+        )}
 
         {!ready && (
           <main className="onboarding-state">
@@ -202,14 +236,7 @@ export function CreateProfile({
             }}
           >
             <main className="profile-fields">
-              <ProfilePhotoField
-                name={state.displayName}
-                photo={state.photo}
-                disabled={busy || resetPending}
-                camera={hasCamera()}
-                tools={signUp.photos}
-                onChange={model.acceptPhoto}
-              />
+              {!invite && photoField()}
               <TextField
                 label={t("onboarding.name")}
                 helper={t("onboarding.name-helper")}
@@ -225,6 +252,20 @@ export function CreateProfile({
                 }}
                 data-testid="name"
               />
+              {invite && (
+                <div className="invited-photo" data-testid="invited-photo">
+                  {photoField(48)}
+                  {/* The photo's button says the same to a screen reader; a press on the words presses it. */}
+                  <span
+                    aria-hidden="true"
+                    onClick={(event) =>
+                      event.currentTarget.parentElement?.querySelector<HTMLElement>(".profile-photo-button button")?.click()
+                    }
+                  >
+                    {t(state.photo ? "onboarding.change-photo" : "onboarding.add-photo")}
+                  </span>
+                </div>
+              )}
               <InfoCard icon="key">{t("onboarding.key-on-device")}</InfoCard>
             </main>
             <footer className="profile-footer">
@@ -236,6 +277,11 @@ export function CreateProfile({
               >
                 {t(actionTitle(state))}
               </Button>
+              {invite && onSignIn && (
+                <Button emphasis="text" disabled={busy} onClick={onSignIn} data-testid="invited-sign-in">
+                  {t("onboarding.have-profile")}
+                </Button>
+              )}
               <p className="ui-visually-hidden" role="status">
                 {isSubmitting(state) ? t(actionTitle(state)) : ""}
               </p>

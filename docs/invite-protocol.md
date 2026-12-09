@@ -240,10 +240,20 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | The list | `chats/ChatRow.tsx`: "Joined from your invite. Say hello." while nothing was written, and "New" until the chat is opened (an unread count goes first) |
 | The chat | `JoinedConversation.tsx`: "Mor joined from your invite link" above "Messages and calls here are end-to-end encrypted" at its start; "Hi Mor!" and "You made it" above the field until the account sends anything. The replies are `conversation/composer/QuickReplies.tsx`, for the invited side too (#398) |
 
+**Built in #398** (the joiner's side, section 5; boards 7.2.2 and 7.2.3).
+
+| What | Where |
+| --- | --- |
+| Reading the link | `parseLink` and `inviteOf` in `src/features/lock/links.ts`: the token of section 2, on the web link only |
+| With a profile | `src/features/lock/OpenedLinks.tsx`: once the app is unlocked and the account's scope is open, `joinByInvite` (`src/features/invites/invited.ts`) starts or reuses the direct chat, sends the token with `sendInviteToken`, and opens the chat. A token that cannot be sent leaves a request on the inviter's side; a chat that cannot be started opens the profile and says why. An invite of one of the device's own profiles opens that profile |
+| Before a profile | The link goes into the sign-up draft (`invite` in `src/features/onboarding/signUpDraft.ts`), kept over a restart even before anything is submitted. Onboarding opens at the inviter's welcome (`CreateProfile` with `invite`, `InvitedHeader.tsx`) in place of Welcome. After the name, or after signing in with "I already have a profile", the chat opens as above, and the draft lets go of the invite |
+| The inviter before an account | `personProfile`, then `refreshProfile`, which asks the runtime's relays when no account is active; the picture through `avatar://localhost/welcome/picture/<address>`, which the back end answers only while no account's scope is open (`src-tauri/src/people/pictures.rs`) |
+| The chat | `invitedChats` (`invites.invitedChats` on the device) marks it; `JoinedConversation.tsx` shows "Emil invited you. Say hello." (section 8.3) above the encryption line, and "Hi Emil!" and "I am here" until the account sends anything |
+
 **Built in #392** ("Add someone who is here"): `parseLink` reads the token (`src/features/lock/links.ts`); a scanned code
-or an opened link with one starts the chat, sends the token and opens the chat (`src/features/people/joinInvite.ts`); the
-screen's code holds an invite made with `makeInvite`, shows an open one again, and makes a new one after `inviteJoined`
-(`src/features/profile/useHereInvite.ts`).
+with one starts the chat, sends the token and opens the chat (`src/features/people/joinInvite.ts`); an opened link with one
+goes through `OpenedLinks.tsx` as above (#398); the screen's code holds an invite made with `makeInvite`, shows an open one
+again, and makes a new one after `inviteJoined` (`src/features/profile/useHereInvite.ts`).
 
 ## 10. Sources
 

@@ -22,7 +22,7 @@ import { type FakeContext, fail } from "./context";
 import { createFakeConversations, type FakeConversations } from "./conversations";
 import { createFakeDevices, type FakeDevices } from "./devices";
 import { type Gate, openGate } from "./gate";
-import { createFakeGroups, type FakeGroups } from "./groups";
+import { createFakeGroups, type FakeGroups, seedGroups } from "./groups";
 import { createFakeNetwork, type FakeNetwork } from "./network";
 import { createFakeOnboarding, type FakeOnboarding } from "./onboarding";
 import { fakeAvatarUrl } from "./people";
@@ -133,7 +133,11 @@ export function createFakeBackend(
   });
   const subscriptions = createFakeSubscriptions(runtime);
   const accounts = createFakeAccounts(emit, subscriptions);
-  const groups = createFakeGroups((updated) => emit("groupStateUpdated", updated));
+  // An account without chats (a new install) has no groups either: a chat started with somebody is a new one.
+  const groups = createFakeGroups(
+    (updated) => emit("groupStateUpdated", updated),
+    (accountIdHex) => (seedChats(accountIdHex).length === 0 ? [] : seedGroups(accountIdHex)),
+  );
   const devices = createFakeDevices(emit, accounts, subscriptions);
   const conversations = createFakeConversations(subscriptions, groups, seedChats);
   const attachments = createFakeAttachments(subscriptions, conversations);

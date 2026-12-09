@@ -33,6 +33,9 @@ export function SignUpProvider({ signUp, children }: { signUp: SignUp; children:
   return <SignUpContext value={signUp}>{children}</SignUpContext>;
 }
 
+/** `null`: the app is shown without a sign-up, as some tests do. */
+export const useOptionalSignUp = (): SignUp | null => useContext(SignUpContext);
+
 export function useSignUp(): SignUp {
   const signUp = useContext(SignUpContext);
   if (!signUp) throw new Error("useSignUp needs a SignUpProvider above it");

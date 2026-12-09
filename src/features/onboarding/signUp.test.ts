@@ -714,3 +714,107 @@ describe("the note to self", () => {
     expect(entered).toHaveLength(1);
   });
 });
+
+// UI spec P0, card 9: an invite link opened before there is a profile goes into the draft, so that a restart keeps it.
+describe("an invite link", () => {
+  const invite = { npub: "npub1inviter", token: "Ab-_0123456789abcdefgh" };
+  const newSignUp = () => createSignUp({ service, photos });
+  const restarted = async () => {
+    const signUp = newSignUp();
+    await signUp.accounts(service.source).load();
+    return signUp;
+  };
+
+  it("is kept in the draft before anything is submitted, and over a restart with what was typed", async () => {
+    const signUp = await restarted();
+    expect(signUp.invite()).toBeNull();
+    signUp.holdInvite(invite);
+    expect(saved()).toMatchObject({ invite, stage: "editing" });
+    signUp.open();
+    signUp.model().edit({ displayName: "Nora" });
+    signUp.model().save();
+
+    const again = await restarted();
+    expect(again.invite()).toEqual(invite);
+    // The form is shown without being asked for: it is the inviter's welcome.
+    expect(again.presents()).toBe(true);
+    expect(again.model().state()).toMatchObject({ displayName: "Nora", draft: { invite } });
+  });
+
+  it("stays when the form is closed, and a newer one replaces it", async () => {
+    const signUp = await restarted();
+    signUp.holdInvite(invite);
+    signUp.open();
+    signUp.close();
+    expect(signUp.invite()).toEqual(invite);
+    const newer = { ...invite, token: "Zz-_0123456789abcdefgh" };
+    signUp.holdInvite(newer);
+    expect(signUp.invite()).toEqual(newer);
+    expect(saved()?.invite).toEqual(newer);
+  });
+
+  it("goes with a draft that was not submitted once its chat is opened", async () => {
+    const signUp = await restarted();
+    signUp.holdInvite(invite);
+    signUp.dropInvite();
+    expect(signUp.invite()).toBeNull();
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    // What is typed afterwards is an ordinary form again, kept only once submitted.
+    signUp.model().edit({ displayName: "Nora" });
+    signUp.model().save();
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect((await restarted()).invite()).toBeNull();
+  });
+
+  it("goes with the sign-up, which keeps it until the chat is opened", async () => {
+    const signUp = await restarted();
+    signUp.holdInvite(invite);
+    signUp.open();
+    signUp.model().edit({ displayName: "Nora" });
+    await signUp.model().submit(signal(), enter);
+    expect(entered).toHaveLength(1);
+    expect(saved()).toBeNull();
+    expect(signUp.invite()).toEqual(invite);
+    signUp.dropInvite();
+    expect(signUp.invite()).toBeNull();
+  });
+
+  it("of a sign-up an earlier run finished still leads to the chat", async () => {
+    service.accounts = [fakeAccount("aa")];
+    const profile = { name: "Nora", displayName: "Nora", about: null, picture: null, banner: null, nip05: null, lud16: null };
+    service.profiles.set("aa", profile);
+    createSignUpDraftStore().save({ ...newDraft(invite), stage: "completed", accountRef: "aa", accountIdHex: "aa", displayName: "Nora" });
+    const signUp = await restarted();
+    expect(saved()).toBeNull();
+    expect(signUp.presents()).toBe(false);
+    expect(signUp.invite()).toEqual(invite);
+    signUp.dropInvite();
+    expect(signUp.invite()).toBeNull();
+  });
+
+  it("stays when the user starts over", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    service.fail("createIdentity");
+    const signUp = await restarted();
+    signUp.holdInvite(invite);
+    signUp.open();
+    const model = signUp.model();
+    model.edit({ displayName: "Nora" });
+    await model.submit(signal(), enter);
+    expect(await model.startOver(signal())).toBe(true);
+    expect(model.state()).toMatchObject({ displayName: "", draft: { invite, stage: "editing" } });
+    expect(saved()?.invite).toEqual(invite);
+  });
+
+  it("of an earlier version's draft is none", () => {
+    const { invite: _none, ...older } = newDraft();
+    localStorage.setItem(draftKey, JSON.stringify({ ...older, stage: "setup" }));
+    expect(saved()).toMatchObject({ stage: "setup" });
+    expect(saved()?.invite ?? null).toBeNull();
+  });
+
+  it("that cannot be read makes the draft unreadable", () => {
+    localStorage.setItem(draftKey, JSON.stringify({ ...newDraft(), invite: { npub: 1 } }));
+    expect(() => saved()).toThrow();
+  });
+});
