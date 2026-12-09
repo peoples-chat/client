@@ -39,7 +39,15 @@ async function show(
     parts,
     group = true,
     blockedAuthors,
-  }: { actions?: Partial<MessageActions>; parts?: MessageParts; group?: boolean; blockedAuthors?: ReadonlySet<string> } = {},
+    newest = false,
+  }: {
+    actions?: Partial<MessageActions>;
+    parts?: MessageParts;
+    group?: boolean;
+    blockedAuthors?: ReadonlySet<string>;
+    /** Every row is told it is the user's newest message. */
+    newest?: boolean;
+  } = {},
 ) {
   const backend = createFakeBackend();
   const { scopeId } = await unwrap(backend.commands.activateAccountScope(self.accountIdHex));
@@ -52,7 +60,7 @@ async function show(
         open={open}
         blockedAuthors={blockedAuthors}
         renderMessage={(row) => (
-          <Message {...row} ownAccountIdHex={self.accountIdHex} group={group} actions={all} parts={parts} />
+          <Message {...row} ownAccountIdHex={self.accountIdHex} group={group} actions={all} parts={parts} newest={newest} />
         )}
       />
     );
@@ -154,6 +162,62 @@ describe("how far it got", () => {
     fireEvent.click(within(rowOf(0)).getByRole("button", { name: "Edited" }));
     expect(showEdits).toHaveBeenCalledTimes(1);
     expect(within(rowOf(1)).getByRole("img", { name: "Reported message" })).toBeTruthy();
+  });
+});
+
+describe("the word under the user's newest message (U10)", () => {
+  const own = (change: FakeEvent["timeline"]) => said({ plaintext: "x", ...change }, true);
+  const radio = (confirmation: "confirmed" | null): FakeEvent["radio"] => ({
+    messageIdHex: "", outgoing: true, sentAtMs: 1, confirmation, confirmedAtMs: null, receivedAtMs: null, hops: null,
+    snrQuarterDb: null,
+  });
+
+  it("is Sent once it went out, from this device or another, and under a poll", async () => {
+    const { rowOf } = await show(
+      [own({}), said({ plaintext: "x", sender: self.accountIdHex, direction: "received", sourceMessageIdHex: null }), own({ kind: 1068 })],
+      { newest: true },
+    );
+    for (const index of [0, 1, 2]) expect(within(rowOf(index)).getByTestId("message-sent").textContent).toBe("Sent");
+    // The tick stays in the bubble.
+    expect(within(rowOf(0)).getByRole("img", { name: "Sent" })).toBeTruthy();
+  });
+
+  it("is not there while it waits, when it failed, was deleted or is somebody else's", async () => {
+    const { rowOf } = await show(
+      [
+        own({ sourceMessageIdHex: null }),
+        own({ invalidationStatus: "local_publish_failed" }),
+        own({ deleted: true }),
+        said({ plaintext: "theirs" }),
+      ],
+      { newest: true, actions: { showFailed: vi.fn() } },
+    );
+    for (const index of [0, 1, 2, 3]) expect(within(rowOf(index)).queryByTestId("message-sent")).toBeNull();
+    expect(within(rowOf(0)).getByRole("img", { name: "Sending…" })).toBeTruthy();
+    expect(within(rowOf(1)).getByTestId("failed-notice")).toBeTruthy();
+  });
+
+  it("is not there on one that went by radio: its line is m-chat-radio's", async () => {
+    const { rowOf } = await show(
+      [{ ...own({ sourceMessageIdHex: null }), radio: radio("confirmed") }, { ...own({}), radio: radio("confirmed") }],
+      { newest: true },
+    );
+    for (const index of [0, 1]) {
+      expect(within(rowOf(index)).queryByTestId("message-sent")).toBeNull();
+      expect(within(rowOf(index)).getByTestId("message-radio")).toBeTruthy();
+    }
+    expect(within(rowOf(0)).getByRole("img", { name: "Confirmed by the other radio" })).toBeTruthy();
+  });
+
+  it("is only under the newest", async () => {
+    const { rowOf } = await show([own({})]);
+    expect(within(rowOf(0)).queryByTestId("message-sent")).toBeNull();
+  });
+
+  it("is in Danish", async () => {
+    setLanguage("da");
+    const { rowOf } = await show([own({})], { newest: true });
+    expect(within(rowOf(0)).getByTestId("message-sent").textContent).toBe("Sendt");
   });
 });
 

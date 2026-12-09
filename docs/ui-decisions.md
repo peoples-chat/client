@@ -562,6 +562,10 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Design:** double tick, "Delivered", "Read".
 - **Question for Brian:** keep three states, or plan delivered/read receipts (not in White Noise)?
 - **Where:** #222, `states-middle-*`.
+- **Settled for "Sent" (UI spec U10, #412):** the three states stay, and the user's newest message in a chat or a group
+  also says "Sent" in a word under it, once per chat, once it went out. One that waits keeps its clock, a failed one its
+  notice, and one that went by radio its radio line (m-chat-radio). White Noise shows the tick only. Delivered and read
+  wait for `docs/presence-protocol.md` (`docs/scope.md`: later). #412 `chat-*`, `group-*`, `radio-*`.
 
 ### 57. Sender name and avatar in groups
 - **Built:** the design's: name inside the bubble, no avatar; the name opens the profile. Three name colours (design's plum and blue, and the link green).
