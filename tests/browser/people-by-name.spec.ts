@@ -78,7 +78,7 @@ test("somebody who can't get messages yet (5.2.8)", async ({ page }, testInfo) =
   await person(page, dani).click();
   const card = page.getByTestId("start-prompt-invite");
   await expect(card).toContainText(cant("Dani Roe"));
-  await expect(card.getByTestId("share-invite")).toHaveText("Invite");
+  await expect(card.getByTestId("share-invite")).toHaveText("Invite Dani Roe");
   await expect(card).not.toContainText(/relay|key package/i);
   await fits(page);
   await shot(page, "cant-get-messages", testInfo);

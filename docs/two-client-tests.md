@@ -9,6 +9,7 @@ keychain, no account of anybody. `npm run verify` and `npm run test:rust` run th
 | `src-tauri/tests/support/client.rs` | `Client`: one installation, with its own storage root and in-memory secrets |
 | `src-tauri/tests/support/mod.rs` | `scenario`, `Wake`, `until`, `until_true`, `wait_until`, `group_of_two` |
 | `src-tauri/tests/two_clients.rs` | The tests |
+| `src-tauri/tests/invites.rs` | One-time invite links: the joiner's token, the inviter's app accepting, the token kept out of sight ([invite-protocol.md](invite-protocol.md)) |
 | `src-tauri/tests/radio_spike.rs` | The radio spike ([radio.md](radio.md#the-spike-on-mdk-v0190-1025)) |
 | `src-tauri/tests/calls.rs` | Call signalling between clients ([calls.md](calls.md#signalling-the-protocol-993)) |
 | `src-tauri/tests/call_media.rs` | A voice call that connects by itself, on the fake media engine ([calls.md](calls.md#media-996)) |

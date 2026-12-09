@@ -48,6 +48,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             media::write::outbox::OutgoingMediaChanged,
             groups::lifecycle::events::GroupNoticeRaised,
             groups::lifecycle::events::GroupStateUpdated,
+            crate::invites::InviteJoined,
             mutations::sweep::MessagesExpired,
             crate::plugins::background::BackgroundConnectionChanged,
             crate::plugins::notify::NotificationOpened,

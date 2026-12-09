@@ -447,6 +447,20 @@ export const commands = {
 	/**  The invitations that are still owed to people who were added, the oldest first. */
 	pendingWelcomeDeliveries: (scopeId: U64Text, options?: InvokeOptions) => typedError<PendingWelcomeDelivery_Serialize[], OpenError>(__TAURI_INVOKE("pending_welcome_deliveries", { scopeId }, options)),
 	/**
+	 *  Makes an invite link for one person, kept on this device: `https://on.peoples.chat/<npub>#<token>`. `forName` is the
+	 *  inviter's own note of whom it is for; blank is none.
+	 */
+	makeInvite: (scopeId: U64Text, forName: string | null, options?: InvokeOptions) => typedError<Invite_Serialize, InviteError>(__TAURI_INVOKE("make_invite", { scopeId, forName }, options)),
+	/**  The account's invites on this device, the newest first. */
+	invites: (scopeId: U64Text, options?: InvokeOptions) => typedError<Invite_Serialize[], InviteError>(__TAURI_INVOKE("invites", { scopeId }, options)),
+	/**  Turns an invite off: a token that comes later leads to a request. `inviteSpent` for a used one. */
+	turnOffInvite: (scopeId: U64Text, token: string, options?: InvokeOptions) => typedError<Invite_Serialize, InviteError>(__TAURI_INVOKE("turn_off_invite", { scopeId, token }, options)),
+	/**
+	 *  The joiner's side of an invite link: after `startDirectConversation` with the link's person, sends the link's token in
+	 *  that chat as a hidden message. Once per chat: answers false, and sends nothing, when the account sent one there before.
+	 */
+	sendInviteToken: (scopeId: U64Text, groupIdHex: string, token: string, options?: InvokeOptions) => typedError<boolean, InviteError>(__TAURI_INVOKE("send_invite_token", { scopeId, groupIdHex, token }, options)),
+	/**
 	 *  Makes the protected copy (NIP-49, `ncryptsec1…`) of the account's key with `passphrase`, and saves it as a file: where
 	 *  the computer's save panel says, or through the phone's share sheet. `fileName` is the name it is offered under (`.txt` is
 	 *  added); `title` is the title of Android's chooser. Neither the key nor a path reaches the page.
@@ -1274,6 +1288,7 @@ export const events = {
 	devicesChanged: makeEvent<DevicesChanged, DevicesChanged>("devices-changed"),
 	groupNoticeRaised: makeEvent<GroupNoticeRaised_Serialize, GroupNoticeRaised_Deserialize>("group-notice-raised"),
 	groupStateUpdated: makeEvent<GroupStateUpdated, GroupStateUpdated>("group-state-updated"),
+	inviteJoined: makeEvent<InviteJoined_Serialize, InviteJoined_Deserialize>("invite-joined"),
 	linkOpened: makeEvent<LinkOpened, LinkOpened>("link-opened"),
 	mediaPickChosen: makeEvent<MediaPickChosen, MediaPickChosen>("media-pick-chosen"),
 	menuCommandChosen: makeEvent<MenuCommandChosen, MenuCommandChosen>("menu-command-chosen"),
@@ -5016,6 +5031,59 @@ export type InstalledEmojiSetState = {
 	updateAvailable: boolean,
 };
 
+/**  One of the account's invites on this device, the newest first in `invites`. */
+export type Invite = Invite_Serialize | Invite_Deserialize;
+
+/**  What an invite command fails with. Carries no token. */
+export type InviteError = InviteFailure | OpenError;
+
+/**  Why an invite command did nothing. */
+export type InviteErrorCode = 
+/**  No invite of the account has that token. */
+"inviteUnknown" | 
+/**  The invite was used: it cannot be turned off. */
+"inviteSpent" | 
+/**  Not a token: 22 characters of `A`–`Z`, `a`–`z`, `0`–`9`, `-` and `_`. */
+"inviteTokenInvalid" | 
+/**  The file could not be written. Nothing changed. */
+"invitesUnwritable" | 
+/**  The app has no folder to keep them in. */
+"invitesUnavailable";
+
+export type InviteFailure = {
+	code: InviteErrorCode,
+};
+
+/**
+ *  Somebody joined with one of the account's invite links: the app accepted their request, and `groupIdHex` is now a
+ *  chat on both sides.
+ */
+export type InviteJoined = InviteJoined_Serialize | InviteJoined_Deserialize;
+
+/**
+ *  Somebody joined with one of the account's invite links: the app accepted their request, and `groupIdHex` is now a
+ *  chat on both sides.
+ */
+export type InviteJoined_Deserialize = {
+	accountIdHex: string,
+	groupIdHex: string,
+	joinerAccountIdHex: string,
+	/**  The inviter's note of whom the invite was for, when there is one. */
+	forName?: string | null,
+};
+
+/**
+ *  Somebody joined with one of the account's invite links: the app accepted their request, and `groupIdHex` is now a
+ *  chat on both sides.
+ */
+export type InviteJoined_Serialize = {
+	accountIdHex: string,
+	groupIdHex: string,
+	joinerAccountIdHex: string,
+	/**  The inviter's note of whom the invite was for, when there is one. */
+	forName: string | null,
+};
+
 /**  `summary` is none when nobody could be added: nothing was changed. */
 export type InviteMembersResult = InviteMembersResult_Serialize | InviteMembersResult_Deserialize;
 
@@ -5031,6 +5099,53 @@ export type InviteMembersResult_Serialize = {
 	summary: SendSummary | null,
 	/**  In the order of the request. */
 	memberOutcomes: MemberResolutionOutcome[],
+};
+
+/**  Where an invite stands, as the inviter's list shows it. */
+export type InviteState = 
+/**  Can still be used. */
+"open" | 
+/**  Somebody joined with it. */
+"used" | 
+/**  Turned off by the inviter. */
+"off" | 
+/**  Not used within 7 days of being made. */
+"expired";
+
+/**  One of the account's invites on this device, the newest first in `invites`. */
+export type Invite_Deserialize = {
+	/**  What `turnOffInvite` takes. */
+	token: string,
+	/**  `https://on.peoples.chat/<npub>#<token>`, to share again while it is open. */
+	link: string,
+	/**  The inviter's own note of whom it is for. */
+	forName?: string | null,
+	madeAtMs: EpochMs,
+	/**  7 days after it was made. */
+	expiresAtMs: EpochMs,
+	state: InviteState,
+	/**  Who joined with it, once used. */
+	usedByAccountIdHex?: string | null,
+	/**  The chat it opened, once used. */
+	groupIdHex?: string | null,
+};
+
+/**  One of the account's invites on this device, the newest first in `invites`. */
+export type Invite_Serialize = {
+	/**  What `turnOffInvite` takes. */
+	token: string,
+	/**  `https://on.peoples.chat/<npub>#<token>`, to share again while it is open. */
+	link: string,
+	/**  The inviter's own note of whom it is for. */
+	forName: string | null,
+	madeAtMs: EpochMs,
+	/**  7 days after it was made. */
+	expiresAtMs: EpochMs,
+	state: InviteState,
+	/**  Who joined with it, once used. */
+	usedByAccountIdHex: string | null,
+	/**  The chat it opened, once used. */
+	groupIdHex: string | null,
 };
 
 export type KeyFileOutcome = 

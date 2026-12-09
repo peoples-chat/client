@@ -144,6 +144,26 @@ describe("the people", () => {
     expect(list.contains(line)).toBe(true);
   });
 
+  it("end in an invite under an empty New chat, and the scanner on a phone (#401)", async () => {
+    const share = vi.fn(async (_: ShareData) => {});
+    vi.stubGlobal("navigator", { share });
+    window.innerWidth = 390;
+    const actions = { scan: vi.fn(), shareLink: vi.fn() };
+    show({ overrides: { knownPeople: async () => ok([]) }, actions });
+    await open();
+    const line = await screen.findByTestId("people-empty");
+    const invite = screen.getByTestId("share-invite");
+    expect(line.compareDocumentPosition(invite) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nobody is named: the text is the plain one.
+    expect(invite.textContent).toBe("Invite");
+    press("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0]?.[0].text).toMatch(/^I am on peoples\.chat now\. Tap to chat with me: https:\/\//);
+    expect(backend.calls("makeInvite").map(([, forName]) => forName)).toEqual([null]);
+    press("scan-their-code");
+    expect(actions.scan).toHaveBeenCalledTimes(1);
+  });
+
   it("are those followed first, also without a chat, then the others of the chats", async () => {
     show({
       overrides: {
@@ -270,13 +290,54 @@ describe("a search", () => {
     expect(backend.calls("openUserSearch").every(([, query]) => query === "dan")).toBe(true);
   });
 
-  it("says that nobody matches, once the search is over", async () => {
+  it("of a name that finds nobody ends in an invite for them, once the search is over (7.6.2, #401)", async () => {
     show();
     await open();
-    await type("zzz");
+    await type(" Mikkel ");
     await screen.findByTestId("people-searching");
-    expect(screen.queryByText("No Results for “zzz”")).toBeNull();
-    await screen.findByText("No Results for “zzz”");
+    expect(screen.queryByTestId("people-not-here")).toBeNull();
+    const block = await screen.findByTestId("people-not-here");
+    expect(within(block).getByRole("heading").textContent).toBe("Mikkel is not here yet");
+    expect(block.textContent).toContain("Send Mikkel your invite link. The moment they join, you land in a chat together.");
+    expect(within(block).getByTestId("share-invite").textContent).toBe("Invite Mikkel");
+    expect(screen.queryByText(/No Results|couldn't find anyone/)).toBeNull();
+    // A computer shows its own code; it does not scan.
+    expect(within(block).queryByTestId("scan-their-code")).toBeNull();
+  });
+
+  it("of a name shares a new invite for that name, with the name in the text (#401)", async () => {
+    const share = vi.fn(async (_: ShareData) => {});
+    vi.stubGlobal("navigator", { share });
+    show();
+    await open();
+    await type("Mikkel");
+    await pressed("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0]?.[0].text).toMatch(
+      /^Hi Mikkel, I am on peoples\.chat now\. Tap to chat with me: https:\/\/on\.peoples\.chat\/npub1\w+#[\w-]{22}$/,
+    );
+    expect(backend.calls("makeInvite").map(([, forName]) => forName)).toEqual(["Mikkel"]);
+  });
+
+  it("of a name on a phone also offers to scan their code (#401)", async () => {
+    window.innerWidth = 390;
+    const actions = { scan: vi.fn() };
+    show({ actions });
+    await open();
+    await type("Mikkel");
+    const block = await screen.findByTestId("people-not-here");
+    expect(within(block).getByTestId("scan-their-code").textContent).toBe("Scan their code");
+    press("scan-their-code");
+    expect(actions.scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("that failed knows of nobody missing, and offers no invite", async () => {
+    show({ overrides: searchAnswer({ didFail: true }) });
+    await open();
+    await type("Mikkel");
+    await screen.findByTestId("people-search-failed");
+    await screen.findByText("No Results for “Mikkel”");
+    expect(screen.queryByTestId("people-not-here")).toBeNull();
   });
 
   it("says that it failed, and tries again", async () => {
@@ -366,6 +427,26 @@ describe("an identifier", () => {
     await type("npub1zzz");
     await screen.findByText("No Results for “npub1zzz”");
     expect(backend.calls("openUserSearch").at(-1)?.[1]).toBe("npub1zzz");
+    // A key carries no name to invite by: it keeps its line (#401).
+    expect(screen.queryByTestId("people-not-here")).toBeNull();
+    expect(screen.queryByTestId("share-invite")).toBeNull();
+  });
+
+  it("that is a link or an address with no result keeps its line, without an invite (#401)", async () => {
+    show();
+    await open();
+    await type("mikkel@example.com");
+    expect((await screen.findByTestId("people-no-profile")).textContent).toBe(
+      "We couldn't find anyone with that. Check the name or link.",
+    );
+    expect(screen.queryByTestId("share-invite")).toBeNull();
+    cleanup();
+    show();
+    await open();
+    await type("https://example.com/mikkel");
+    await screen.findByText("No Results for “https://example.com/mikkel”");
+    expect(screen.queryByTestId("people-not-here")).toBeNull();
+    expect(screen.queryByTestId("share-invite")).toBeNull();
   });
 
   it("is pasted", async () => {
@@ -532,16 +613,39 @@ describe("a chat that could not be started", () => {
     expect(backend.calls("startDirectConversation")).toHaveLength(2);
   });
 
-  it("names the person, and shares the invitation", async () => {
-    const share = vi.fn(async () => {});
+  it("names the person, and shares a new invite link for them with their name in the text (#393)", async () => {
+    const share = vi.fn(async (_: ShareData) => {});
     vi.stubGlobal("navigator", { share });
     show({ before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
     await open();
     await choose(dani);
     await screen.findByText("Dani Roe can't get messages in peoples.chat yet. Ask them to open the app, or invite them.");
+    expect(screen.getByTestId("share-invite").textContent).toBe("Invite Dani Roe");
     press("share-invite");
-    await waitFor(() => expect(share).toHaveBeenCalledWith({ text: expect.stringContaining("Let's chat on peoples.chat") }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    const link = /^Hi Dani Roe, I am on peoples\.chat now\. Tap to chat with me: (https:\/\/on\.peoples\.chat\/npub1\w+#[\w-]{22})$/;
+    const first = share.mock.calls[0]?.[0].text?.match(link)?.[1];
+    expect(first).toBeDefined();
+    // The invite is noted as Dani's, and another press makes another.
+    expect(backend.calls("makeInvite").map(([, forName]) => forName)).toEqual(["Dani Roe"]);
+    press("share-invite");
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    const second = share.mock.calls[1]?.[0].text?.match(link)?.[1];
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
     expect(toasts.active()).toBeNull();
+  });
+
+  it("offers to scan their code beside the invite, on a phone (5.2.8, #401)", async () => {
+    window.innerWidth = 390;
+    const actions = { scan: vi.fn() };
+    show({ actions, before: () => backend.setMemberStatus(dani.accountIdHex, "missingKeyPackage") });
+    await open();
+    await choose(dani);
+    const card = await screen.findByTestId("start-prompt-invite");
+    expect(within(card).getByTestId("share-invite").textContent).toBe("Invite Dani Roe");
+    within(card).getByTestId("scan-their-code").click();
+    expect(actions.scan).toHaveBeenCalledTimes(1);
   });
 
   it("copies the invitation where nothing can be shared, and says when that fails", async () => {

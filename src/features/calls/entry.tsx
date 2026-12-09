@@ -74,18 +74,21 @@ export function useCallsAvailable(): boolean {
  */
 export function offersCalls({
   chat,
+  noteToSelf = false,
   ownAccountIdHex,
   available,
   blocked,
   canWrite,
 }: {
   chat: PresentedChatRow | undefined;
+  /** The group of the account alone (#395): `useIsNoteToSelf`. */
+  noteToSelf?: boolean;
   ownAccountIdHex: string;
   available: boolean;
   blocked: boolean;
   canWrite: boolean;
 }): boolean {
-  if (!available || !chat || blocked || !canWrite) return false;
+  if (!available || !chat || blocked || !canWrite || noteToSelf) return false;
   if (!isDirect(chat)) return true;
   const peer = chat.presentation.peerId;
   return peer !== null && peer !== undefined && peer.toLowerCase() !== ownAccountIdHex.toLowerCase();

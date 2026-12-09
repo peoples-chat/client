@@ -45,7 +45,8 @@ test("from the welcome to the chats, and back by signing out", async ({ page }, 
   await page.getByTestId("name").fill("Nora Vind");
   await page.getByTestId("continue").click();
   await expect(page.getByTestId("shell")).toBeVisible();
-  await expect(page.getByText("No chats yet")).toHaveCount(1);
+  // A new profile's one chat is its note to self (#395).
+  await expect(page.getByText("Note to self")).toHaveCount(1);
   await fits(page);
   await shot(page, "chats-new-profile", testInfo);
 

@@ -38,6 +38,57 @@ export async function shareProfileLink(npub: string, native?: (text: string) => 
   await copyProfileLink(npub);
 }
 
+/**
+ * What goes with a one-time invite link (#393): "I am on peoples.chat now. Tap to chat with me:", with "Hi Mikkel, " before
+ * it when the invite is for somebody. White Noise's "Invite" shares a fixed text without a link.
+ */
+export function inviteText(link: string, name: string | null = null): string {
+  const named = name?.trim();
+  const words = named ? t("people.invite-text-named", { name: named }) : t("people.invite-text");
+  return `${words} ${link}`;
+}
+
+/** A text to the system's share sheet; the clipboard where there is none. */
+export async function shareInviteText(text: string, native?: (text: string) => Promise<ShareResult>) {
+  if (native) {
+    reportShare(await native(text));
+    return;
+  }
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (error) {
+      if (wasCancelled(error)) return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toasts.success({ title: t("people.invite-copied") });
+  } catch {
+    toasts.error({ title: t("people.invite-share-failed") });
+  }
+}
+
+/**
+ * The link of an invite that is still being made, to the clipboard. The clipboard item waits for it, so that the
+ * press that asked for it still counts where the system wants one (Safari's web view).
+ */
+export async function copyInviteLink(making: Promise<{ link: string }>) {
+  try {
+    if (typeof ClipboardItem === "function" && typeof navigator.clipboard.write === "function") {
+      const blob = making.then(({ link }) => new Blob([link], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    } else {
+      await navigator.clipboard.writeText((await making).link);
+    }
+    toasts.success({ title: t("people.invite-link-copied") });
+  } catch {
+    // No invite: the dialog it is shown in says so. Otherwise the clipboard refused.
+    if (await making.then(() => true, () => false)) toasts.error({ title: t("people.invite-share-failed") });
+  }
+}
+
 export interface ShareCard {
   name: string;
   npub: string;

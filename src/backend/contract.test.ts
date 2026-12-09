@@ -55,7 +55,6 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
       "chatNotificationSettings",
       "forgetGroupLocal",
       "existingDirectConversation",
-      "groupMemberIdsPage",
       "attachmentDownloadPolicy",
       "setAttachmentDownloadPolicy",
       "runOnboarding",
@@ -97,6 +96,10 @@ const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
     why: "#996: the media engine sends the offer, answer and candidates (docs/calls.md); #994 has no media",
     names: ["sendCallSignal"],
+  },
+  {
+    why: "#391 builds one-time invites in the back end only (docs/invite-protocol.md); #393 makes and turns them off, #394 shows inviteJoined; the other cards of #389 use the rest",
+    names: ["sendInviteToken"],
   },
 ];
 const allowlisted = new Map(unconsumedAllowlist.flatMap(({ why, names }) => names.map((name) => [name, why] as const)));

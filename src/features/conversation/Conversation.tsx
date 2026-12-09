@@ -17,11 +17,13 @@ import { CallBanner } from "../calls/CallBanner";
 import { HeaderCallButtons, offersCalls, useCallsAvailable } from "../calls/entry";
 import { ChatHeading } from "../chats/ChatHeading";
 import { isDirect } from "../chats/preview";
+import { useIsNoteToSelf } from "../chats/useNoteToSelf";
 import type { ChatScope } from "../chats/useChats";
 import { importBoundary, ImportedHistoryDivider } from "../devices/ImportedHistory";
 import { useEmoji } from "../emoji/useEmoji";
 import { GroupDetailsButton } from "../groups/details/GroupDetailsButton";
 import { useGroupStatus } from "../groups/lifecycle/GroupStatusCard";
+import { useJoinedConversation } from "../invites/JoinedConversation";
 import { useInvitationParts } from "../groups/requests/Invitation";
 import { useMedia } from "../media/useMedia";
 import { useLocation } from "../location/useLocation";
@@ -49,6 +51,7 @@ import { useComposer } from "./composer/useComposer";
 import "./conversation.css";
 import { headerSecondary, memberSubtitle } from "./header";
 import { useMessageActions } from "./messages/actions";
+import { NoteToSelfLine } from "./NoteToSelfLine";
 import { TimerLine } from "./TimerLine";
 import { Message } from "./messages/Message";
 import { loadedIn } from "./messages/rules";
@@ -105,6 +108,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const { scopeId, accountIdHex } = scope;
   const { groupIdHex } = chat.row;
   const group = !isDirect(chat);
+  // Only the account is in it: no calls, and a line that says so (#395).
+  const noteToSelf = useIsNoteToSelf(chat);
   const { navigation } = useApp();
   const { messageTarget } = useNavigation();
   const { columns } = useLayout();
@@ -131,6 +136,8 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const open = useConversationWindow({ scopeId, groupIdHex, messageIdHex: opening });
   useConversationAvatars(scopeId, open.state.window?.header, open.state.window?.identities);
   const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
+  // Somebody joined it by an invite link (UI spec P0, card 5).
+  const joined = useJoinedConversation({ accountIdHex, chat, composing, onSent: showLatest });
   const status = useGroupStatus(scope, chat, open.state.window?.header.epoch ?? null);
   const invitation = useInvitationParts({ scope, chat, open, onAccepted: () => heading.current?.focus() });
   const blockList = useBlockList(scopeId);
@@ -270,6 +277,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   // "Start a group call" (m-group-chat; #1013).
   const calls = offersCalls({
     chat,
+    noteToSelf,
     ownAccountIdHex: accountIdHex,
     available: callsAvailable,
     blocked: !group && !!peerId && blockList.list.isBlocked(peerId),
@@ -284,6 +292,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   else {
     footer = (
       <>
+        {joined.replies}
         <Composer
           ref={composer}
           composing={composing}
@@ -370,7 +379,22 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
               </>
             )}
             onVisible={invitation.pending ? undefined : composing.onVisible}
-            start={<TimerLine seconds={retentionSeconds} />}
+            start={
+              <>
+                {joined.lines}
+                {noteToSelf && <NoteToSelfLine />}
+                <TimerLine seconds={retentionSeconds} />
+              </>
+            }
+            // In place of "No messages yet": the chat was just joined, and the quick replies are below.
+            empty={
+              joined.lines && !invitation.pending ? (
+                <>
+                  {joined.lines}
+                  <TimerLine seconds={retentionSeconds} />
+                </>
+              ) : undefined
+            }
           />
         )}
         {radio.offline && !invitation.pending && (

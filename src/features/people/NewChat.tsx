@@ -17,7 +17,6 @@ import {
   LoadingState,
   SearchField,
   Sheet,
-  toasts,
 } from "../../ui";
 import { chatListTime } from "../chats/relativeTime";
 import { groupName } from "../chats/text";
@@ -25,7 +24,7 @@ import { type ChatScope, useChatScope } from "../chats/useChats";
 import { cantGetMessages } from "../groups/memberResolution";
 import { pastedQuery, personLines } from "./identity";
 import "./people.css";
-import { PeopleList, StartingMark } from "./PeopleList";
+import { InviteButtons, PeopleList, StartingMark } from "./PeopleList";
 import { PersonAvatar } from "./PersonAvatar";
 import { type Chooser, type ConversationChoice, type DirectChat, type StartPrompt, useDirectChat } from "./useDirectChat";
 import { usePeople } from "./usePeople";
@@ -122,6 +121,9 @@ function NewChat({
     ),
   );
   const busy = chat.busyWith !== null;
+  // Every dead end ends in an invite (#401). A phone scans their code; a computer shows its own, as in the rows above.
+  const scan = phone ? actions.scan : undefined;
+  const invite = useMemo(() => ({ scan }), [scan]);
   useEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
@@ -141,13 +143,14 @@ function NewChat({
       </div>
       {/* The rows stay focusable while a chat is started, so that the focus is not lost; they do nothing then. */}
       <div className={classes("new-chat-list", busy && "new-chat-busy")} aria-busy={busy} data-testid="new-chat-list">
-        {chat.prompt && <PromptCard prompt={chat.prompt} chat={chat} />}
+        {chat.prompt && <PromptCard prompt={chat.prompt} chat={chat} scan={invite.scan} />}
         <QuickActions actions={actions} disabled={busy} />
         <PeopleList
           people={people}
           query={query}
           scopeId={scopeId}
           emptyHint={t(actions.shareLink || actions.copyLink ? "people.find-people" : "people.empty-hint-paste")}
+          invite={invite}
           trailing={(person) => chat.busyWith === person.accountIdHex && <StartingMark />}
           onSelect={chat.choose}
         />
@@ -198,8 +201,11 @@ function QuickActions({ actions, disabled }: { actions: NewChatActions; disabled
   );
 }
 
-/** What became of a start that failed, above everything else. It takes the focus, so that it is read out. */
-export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: DirectChat }) {
+/**
+ * What became of a start that failed, above everything else. It takes the focus, so that it is read out. `scan`: the
+ * scanner, offered beside the invite of somebody who can't get messages yet (5.2.8, #401).
+ */
+export function PromptCard({ prompt, chat, scan }: { prompt: StartPrompt; chat: DirectChat; scan?: () => void }) {
   const t = useT();
   const id = useId();
   const card = useRef<HTMLElement>(null);
@@ -232,35 +238,14 @@ export function PromptCard({ prompt, chat }: { prompt: StartPrompt; chat: Direct
       </div>
       <p id={`${id}-detail`}>{detail}</p>
       <div className="start-prompt-actions">
-        {invites && (
-          <Button size="compact" icon="share" data-testid="share-invite" onClick={() => void shareInvite(t("people.invite-message"))}>
-            {t("people.invite-action")}
-          </Button>
-        )}
+        {/* A new one-time invite for them, with "Hi <name>, …" (#393). White Noise shares a fixed text. */}
+        {invites && <InviteButtons name={name} scan={scan} />}
         <Button size="compact" emphasis="secondary" data-testid="retry-start" onClick={chat.retry}>
           {t("ui.retry")}
         </Button>
       </div>
     </section>
   );
-
-  /** With the system's share sheet, or the clipboard where there is none. */
-  async function shareInvite(text: string) {
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ text });
-        return;
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      toasts.success({ title: t("people.invite-copied") });
-    } catch {
-      toasts.error({ title: t("people.invite-share-failed") });
-    }
-  }
 }
 
 /** Every chat of two with the person, also archived ones: which to go on with, or a new one. */

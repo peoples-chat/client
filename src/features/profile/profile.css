@@ -321,3 +321,70 @@
   gap: 12px;
   text-align: start;
 }
+
+/* "Invite people" on a computer (d-invite, #393): the link and its terms, the code beside them, the buttons below. */
+.invite-dialog {
+  padding: 4px var(--gutter-form) 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.invite-hint {
+  margin: 0;
+}
+
+.invite-link-and-code {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.invite-link-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Shortened in the middle by the code; the ellipsis here only guards a very narrow window. */
+.invite-link {
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  display: block;
+  line-height: 44px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--color-surface-muted);
+  font-size: var(--text-chip);
+}
+
+.invite-link-buttons {
+  display: flex;
+}
+
+.invite-terms {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-chip);
+}
+
+.invite-code {
+  width: 120px;
+  height: 120px;
+  flex-shrink: 0;
+  padding: 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.invite-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

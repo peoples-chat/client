@@ -230,3 +230,40 @@
 .composer-radio-count.composer-radio-waits {
   color: var(--color-text-muted);
 }
+
+/* Quick replies above the field, as m-invited-chat draws them: pills of 44 px, side by side, that scroll when too wide. */
+.quick-replies {
+  display: flex;
+  gap: 8px;
+  padding: 0 12px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.quick-reply {
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.quick-reply:hover:not(:disabled) {
+  background: var(--color-surface-muted);
+}
+
+.quick-reply:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+.quick-reply:disabled {
+  color: var(--color-disabled);
+  cursor: default;
+}

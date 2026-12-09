@@ -8,6 +8,7 @@ import { userFacingError } from "../../i18n";
 import {
   browseState,
   identifierShape,
+  nameToInvite,
   pastedQuery,
   personLines,
   profileName,
@@ -145,6 +146,27 @@ describe("what was typed", () => {
     }
     expect(identifierShape(" Bo@Example.com ")).toBe("address");
     for (const text of ["", "Bo", "bo@", "@bo", "bo@example", "a@b@c.d", "abc"]) expect(identifierShape(text)).toBeNull();
+  });
+
+  it("is a name to invite by only when it is no key, link or address (#401)", () => {
+    expect(nameToInvite("  Mikkel ")).toBe("Mikkel");
+    expect(nameToInvite("Mikkel Østergaard")).toBe("Mikkel Østergaard");
+    expect(nameToInvite("@mikkel")).toBe("@mikkel");
+    for (const text of [
+      "",
+      "  ",
+      bo.npub,
+      "npub1zzz",
+      `nostr:${bo.npub}`,
+      bo.accountIdHex,
+      "mikkel@example.com",
+      "mikkel@example",
+      "https://example.com/mikkel",
+      "on.peoples.chat/mikkel",
+      "www.example.com",
+    ]) {
+      expect(nameToInvite(text), text).toBeNull();
+    }
   });
 
   it("is pasted when it can be a reference", () => {

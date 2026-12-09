@@ -82,6 +82,16 @@ export function identifierShape(text: string): "reference" | "address" | null {
   return /^[^@]+@[^@]+\.[^@]+$/.test(trimmed) ? "address" : null;
 }
 
+/**
+ * The typed text as the name of somebody to invite, when it finds nobody (#401); null for a key, a link or an address,
+ * which carry no name.
+ */
+export function nameToInvite(text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed === "" || identifierShape(trimmed) !== null) return null;
+  return /\/|^www\.|\S@\S/i.test(trimmed) ? null : trimmed;
+}
+
 /** Longer text is a document and not a reference. */
 const maxPasteLength = 1024;
 

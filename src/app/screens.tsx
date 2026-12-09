@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What each part of the shell shows. A feature puts its components here and the shell does the rest.
-import { type ComponentType, useState } from "react";
+import type { ComponentType } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { CallOverlay } from "../features/calls/CallScreen";
@@ -20,7 +20,9 @@ import { LocalNotifications } from "../features/notifications/LocalNotifications
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
-import { ShareProfileSheet } from "../features/profile/ShareProfile";
+import { useInviteDialog } from "../features/profile/InviteDialog";
+import { useInvites } from "../features/profile/useInvites";
+import { useLayout } from "../shell/layout";
 import { AccountOverlay } from "../features/settings/account/AccountOverlay";
 import { ProfileSelection } from "../features/settings/account/Profiles";
 import { SettingsEmptyPane, SettingsHome, SettingsPane } from "../features/settings/account/SettingsHome";
@@ -59,15 +61,18 @@ export interface Screens {
 export { ChatsEmptyPane };
 
 /**
- * The chats with the first steps of a new account (m-chats-first): "Invite" shows the own code until there is an invite
- * screen, and "Link your computer", on a phone only, opens the linked devices.
+ * The chats with the first steps of a new account (m-chats-first): "Invite" makes a new invite link, for the share sheet
+ * on a phone and in "Invite people" on a computer (#393), and "Link your computer", on a phone only, opens the linked
+ * devices.
  */
 function Chats({ collapsed }: { collapsed: boolean }) {
   const { navigation } = useApp();
   const phone = usePhoneSystem() !== null;
-  const [sharing, setSharing] = useState(false);
+  const oneColumn = useLayout().columns === 1;
+  const invites = useInvites();
+  const inviting = useInviteDialog();
   const firstSteps: FirstSteps = {
-    invite: () => setSharing(true),
+    invite: () => (oneColumn ? void invites.share(null) : inviting.open()),
     ...(phone && {
       linkDevice: () => {
         navigation.showSection("settings");
@@ -78,7 +83,7 @@ function Chats({ collapsed }: { collapsed: boolean }) {
   return (
     <>
       <ChatList collapsed={collapsed} firstSteps={firstSteps} />
-      {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
+      {inviting.dialog}
     </>
   );
 }

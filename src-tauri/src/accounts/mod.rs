@@ -448,6 +448,9 @@ impl Accounts {
         if let Some(folder) = runtime.host().app_data() {
             // The modes of a file that cannot be written name chats that nothing here reads again.
             let _ = PreferencesStore::in_folder(folder).clear_account(&account.account_id_hex);
+            // Its invite tokens too: they could only ever accept chats of an account that is gone.
+            let _ = crate::invites::InviteStore::in_folder(folder)
+                .clear_account(&account.account_id_hex);
         }
         (self.notify)(Notice::Removed(AccountRemoved {
             label: account.label.clone(),

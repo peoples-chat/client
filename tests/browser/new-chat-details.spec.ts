@@ -78,10 +78,22 @@ test("New chat: the close header on a phone, contacts followed first, and the in
   await fits(page);
   await shot(page, "new-chat", testInfo);
 
-  // The computer's row copies the link; the phone's shares it, copied here for want of a share sheet.
-  await page.getByTestId(isDesktop(testInfo) ? "new-chat-copy-link" : "new-chat-share-link").click();
-  await expect(page.getByTestId("toast")).toContainText("Link copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}$/);
+  // A new one-time invite (#393). The computer's row copies its link and shows it in "Invite people"; the phone's shares it
+  // with its words, copied here for want of a share sheet.
+  const link = /https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/;
+  if (isDesktop(testInfo)) {
+    await page.getByTestId("new-chat-copy-link").click();
+    await expect(page.getByTestId("toast")).toContainText("Invite link copied");
+    await expect(page.getByTestId("invite-dialog")).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toMatch(new RegExp(`^${link.source}`));
+    await expect(page.getByTestId("invite-link")).toHaveAttribute("title", copied);
+  } else {
+    await page.getByTestId("new-chat-share-link").click();
+    await expect(page.getByTestId("toast")).toContainText("Invite copied");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toMatch(new RegExp(`^I am on peoples\\.chat now\\. Tap to chat with me: ${link.source}`));
+  }
 });
 
 test("New chat before anyone is a contact (5.2.5)", async ({ page }, testInfo) => {

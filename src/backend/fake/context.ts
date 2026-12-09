@@ -3,6 +3,7 @@
 import type { CommandError, CommandResult, Commands, DesktopSystem, EventName, EventPayload } from "../backend";
 import type { FakeAccountState } from "./accounts";
 import type { FakeCallState } from "./areas/calls";
+import type { FakeInviteState } from "./areas/invites";
 import type { FakeFileDialog, FakeOutgoingControl } from "./areas/media_write";
 import type { FakePhone } from "./areas/phone";
 import type { FakeRadioState } from "./areas/radio";
@@ -38,6 +39,8 @@ export interface FakeContext {
   radio: FakeRadioState;
   /** The account's calls, and the other person of each (areas/calls.ts). */
   calling: FakeCallState;
+  /** The accounts' one-time invites on this device (areas/invites.ts). */
+  invites: FakeInviteState;
   /** While a test holds installs of emoji sets, they stay under way. */
   installs: { held: boolean; onRelease(handler: () => void): void };
   /** How the uploads of media messages on their way go (#1080, areas/media_write.ts). */

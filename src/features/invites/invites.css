@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The lines at the start of a chat somebody joined by an invite link (7.1.10), as m-invited-chat draws its encryption line. */
+.joined-lines {
+  margin-top: auto;
+  padding: 12px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.joined-line {
+  margin: 0;
+  padding: 2px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+  font-size: var(--text-meta);
+  line-height: 18px;
+  text-align: center;
+}
+
+.joined-line .ui-icon {
+  flex-shrink: 0;
+}

@@ -7,6 +7,7 @@ import { unwrap } from "../../backend/call";
 import { useBackend } from "../../backend/context";
 import { useT, userFacingError } from "../../i18n";
 import { Avatar, EmptyState, ErrorState, ListRow, LoadingState, Sheet, Spinner, toasts } from "../../ui";
+import { noteToSelfName } from "../chats/noteToSelf";
 import { groupName } from "../chats/text";
 import { AdvisoryPrompt } from "../groups/details/AdvisoryPrompt";
 import {
@@ -197,7 +198,10 @@ export function AddToGroupSheet({
     if (toast) toasts.error({ title: t("profile.invite-failed"), message });
   };
 
-  const addable = groups?.addable ?? [];
+  // Nobody is added to the note to self (#395): the group of the account alone, by that name.
+  const addable = (groups?.addable ?? []).filter(
+    ({ title, memberCount }) => !(title === noteToSelfName && memberCount === 1),
+  );
   return (
     <Sheet title={t("profile.add-to-group")} dismissible={busy === null} onClose={onClose} data-testid="add-to-group-sheet">
       {state.status === "loading" && busy === null && <LoadingState />}

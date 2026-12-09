@@ -48,6 +48,7 @@ pub mod emoji;
 pub mod forward;
 pub mod group_lifecycle;
 pub mod groups;
+pub mod invites;
 pub mod key_export;
 pub mod lifecycle;
 pub mod link_previews;
@@ -105,6 +106,7 @@ areas! {
     forward,
     group_lifecycle,
     groups,
+    invites,
     key_export,
     lifecycle,
     link_previews,

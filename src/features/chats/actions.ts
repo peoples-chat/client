@@ -54,14 +54,15 @@ export const leadingActions = ({ actions }: PresentedChatRow): ChatAction[] =>
 /**
  * Swiped in from the end. The first is nearest the edge, and what a full swipe does. A chat of two is not left but
  * deleted from this device (Brian, 2026-12-02; m-chat-actions): MDK offers a leave for it, and keeps it until a leave.
+ * The note to self is not left (#395).
  */
-export const trailingActions = ({ actions, row }: PresentedChatRow): ChatAction[] => {
+export const trailingActions = ({ actions, row }: PresentedChatRow, { noteToSelf = false } = {}): ChatAction[] => {
   const direct = row.conversationKind === "direct";
   const leaves = actions.canStartLeave && !row.leaveRequestPending;
   return chosen([
     [actions.canRestore, "unarchive"],
     [actions.canMute || actions.canUnmute, row.muted ? "unmute" : "mute"],
-    [leaves && !direct, "leave"],
+    [leaves && !direct && !noteToSelf, "leave"],
     [actions.canDeleteLocal || (leaves && direct), "delete"],
     [actions.canArchive, "archive"],
   ]);
@@ -81,7 +82,7 @@ const menuOrder: ChatAction[] = [
   "delete",
 ];
 
-export function menuActions(chat: PresentedChatRow): ChatAction[] {
-  const offered = [...leadingActions(chat), ...trailingActions(chat)];
+export function menuActions(chat: PresentedChatRow, options: { noteToSelf?: boolean } = {}): ChatAction[] {
+  const offered = [...leadingActions(chat), ...trailingActions(chat, options)];
   return menuOrder.filter((action) => offered.includes(action));
 }
