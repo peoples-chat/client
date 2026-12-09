@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source: checks the bookkeeping of #1064 (design audit 2026-12-06, calls and radio, P1).
-// docs/ui-decisions.md records every departure from the design. docs/plan.md is generated from the factory's
-// board and rewritten as cards change, so it is not asserted here.
+// docs/ui-decisions.md records every departure from the design. The task list is on GitHub (Project #2), not in
+// the repository, so it is not asserted here.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

@@ -15,8 +15,8 @@ if (!known) throw new Error("the fake knows nobody");
 afterEach(() => clearMocks());
 
 /**
- * What the back end offers and no screen uses yet, by reason (review F13). Each reason names the task in `docs/plan.md`, the
- * item in `docs/ui-decisions.md` or the document that says why. Take a name out when something starts to use it.
+ * What the back end offers and no screen uses yet, by reason (review F13). Each reason names the task (a GitHub issue,
+ * `#<n>`), the item in `docs/ui-decisions.md` or the document that says why. Take a name out when something starts to use it.
  */
 const unconsumedAllowlist: { why: string; names: string[] }[] = [
   {
@@ -208,11 +208,10 @@ describe("every event and command", () => {
     for (const { why } of unconsumedAllowlist) expect(why).toMatch(/#\d+|ui-decisions \d+|docs\/[\w-]+\.md/);
   });
 
-  it("is allowlisted with a reason that exists: a task, a recorded decision, a document", () => {
-    const plan = readFileSync("docs/plan.md", "utf8");
+  // Tasks are GitHub issues, not files in the repository, so only decisions and documents are checked to exist.
+  it("is allowlisted with a reason that exists: a recorded decision, a document", () => {
     const decisions = readFileSync("docs/ui-decisions.md", "utf8");
     for (const { why } of unconsumedAllowlist) {
-      for (const [, task] of why.matchAll(/#(\d+)/g)) expect(plan, why).toContain(`**#${task}**`);
       for (const [, item] of why.matchAll(/ui-decisions (\d+)/g)) expect(decisions, why).toMatch(new RegExp(`^### ${item}\\. `, "m"));
       for (const [document] of why.matchAll(/docs\/[\w-]+\.md/g)) expect(existsSync(document), why).toBe(true);
     }

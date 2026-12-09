@@ -717,7 +717,7 @@ The wording must keep the two apart. Linking says "only a device in front of you
 
 **Read in this repository and MDK v0.19.0**
 
-- `docs/devices.md`, `docs/account-setup.md`, `docs/remote-signer.md`, `docs/ui-decisions.md` (items 17 and 95), `docs/plan.md`
+- `docs/devices.md`, `docs/account-setup.md`, `docs/remote-signer.md`, `docs/ui-decisions.md` (items 17 and 95)
 - `docs/recovery-protocol.md` (sections 6.7, 6.8 and 7), for this revision
 - MDK `crates/marmot-pairing/` (`README.md`, `src/lib.rs`, `src/sas.rs`, `src/session.rs`, `src/message.rs`)
 - MDK `crates/transport-nostr-adapter/src/pairing.rs`

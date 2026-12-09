@@ -1039,7 +1039,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 ## 18. Left out from White Noise
 
 These came from the messaging review of 2026-12-02 (F10, F12, F13). #964 checked each against the code; none was in this
-file or in `docs/plan.md` before.
+file before.
 
 ### 115. Downloads per message, emoji reaction pictures, transcript export, default timer
 - **Built:** none of the four.
