@@ -37,20 +37,22 @@ export const Segments = choice("segments");
 /** The filters above a list. */
 export const FilterChips = choice("chips");
 
-/** Something to know before acting. `warning` is in honey, `success` in green. */
+/** Something to know before acting. `warning` is neutral with its icon (honey means radio), `success` green. */
 export function InfoCard({
   icon,
   tone = "info",
   title,
   children,
+  "data-testid": testId,
 }: {
   icon?: IconName;
   tone?: "info" | "warning" | "success";
   title?: string;
   children: ReactNode;
+  "data-testid"?: string;
 }) {
   return (
-    <div className={classes("ui-card", `ui-card-${tone}`)}>
+    <div className={classes("ui-card", `ui-card-${tone}`)} data-testid={testId}>
       {icon && <Icon name={icon} size={22} />}
       <div>
         {title && <p className="ui-card-title">{title}</p>}

@@ -23,9 +23,15 @@
   --color-radio: #d4a53a;
   --color-radio-soft: #f6ebcc;
   --color-radio-text: #735200;
+  /* A notice: the offline band, warning cards, toasts, banners and marks. Neutral, so that honey means radio (U15). */
+  --color-notice: #566259;
+  --color-notice-soft: #eceee9;
+  --color-notice-text: #3f4a43;
   --color-danger-text: #a3271f;
   --color-sender-blue: #2c5c8a;
   --color-sender-plum: #7a4470;
+  /* The third tone of a picture-less avatar, with sender-blue on it; it was honey before U15. */
+  --color-blue-soft: #dde7f0;
   --color-scrim: rgba(18, 26, 21, 0.45);
   --color-call-bg: #0f1612;
   --color-call-surface: #1c2721;
@@ -34,6 +40,7 @@
   --color-on-primary: #ffffff;
   --color-on-primary-muted: #e3ede5;
   --color-on-radio: #2a1f05;
+  --color-on-notice: #ffffff;
   --color-danger: #b93226;
   --color-call-text: #f1f5f0;
   --color-call-text-muted: #a9b5ac;
@@ -144,9 +151,13 @@
     --color-radio: #d9ae4a;
     --color-radio-soft: #332a14;
     --color-radio-text: #e5c06a;
+    --color-notice: #5d6b62;
+    --color-notice-soft: #232b26;
+    --color-notice-text: #c5cfc8;
     --color-danger-text: #f0a59e;
     --color-sender-blue: #9cc3ea;
     --color-sender-plum: #e0b0d8;
+    --color-blue-soft: #1c2836;
     --color-scrim: rgba(0, 0, 0, 0.6);
     --color-call-bg: #0b110e;
     --color-call-surface: #18221c;
@@ -175,9 +186,13 @@
   --color-radio: #d9ae4a;
   --color-radio-soft: #332a14;
   --color-radio-text: #e5c06a;
+  --color-notice: #5d6b62;
+  --color-notice-soft: #232b26;
+  --color-notice-text: #c5cfc8;
   --color-danger-text: #f0a59e;
   --color-sender-blue: #9cc3ea;
   --color-sender-plum: #e0b0d8;
+  --color-blue-soft: #1c2836;
   --color-scrim: rgba(0, 0, 0, 0.6);
   --color-call-bg: #0b110e;
   --color-call-surface: #18221c;

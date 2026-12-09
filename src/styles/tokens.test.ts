@@ -30,7 +30,7 @@ function contrast(first: string, second: string): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-const onEverySurface = ["text", "text-muted", "link", "danger-text", "radio-text"].flatMap((text) =>
+const onEverySurface = ["text", "text-muted", "link", "danger-text", "radio-text", "notice-text"].flatMap((text) =>
   ["bg", "surface-raised", "surface-muted"].map((surface) => [text, surface] as const),
 );
 const pairs = [
@@ -47,6 +47,12 @@ const pairs = [
   ["on-radio", "radio"],
   ["radio-text", "radio-soft"],
   ["text", "radio-soft"],
+  ["notice-text", "notice-soft"],
+  ["text", "notice-soft"],
+  ["text-muted", "notice-soft"],
+  ["danger-text", "notice-soft"],
+  ["on-notice", "notice"],
+  ["sender-blue", "blue-soft"],
   ["sender-blue", "bubble-in"],
   ["sender-plum", "bubble-in"],
   ["call-text", "call-bg"],
@@ -148,6 +154,45 @@ describe("tokens", () => {
       const used = [...readFileSync(sheet, "utf8").matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]);
       expect(used.filter((token) => token !== "--tint" && !defined.has(token))).toEqual([]);
     }
+  });
+
+  // UI spec U15: honey is seen only where a message goes by radio. Notices have a neutral colour of their own.
+  it("has a neutral notice colour, light and dark, that is not honey", () => {
+    for (const theme of Object.values(themes)) {
+      for (const token of ["notice", "notice-soft", "notice-text"]) {
+        expect(theme[`color-${token}`], token).toMatch(/^#[0-9a-f]{6}$/);
+        const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(theme[`color-${token}`]?.slice(at, at + 2) ?? "", 16));
+        // Neutral: no channel far from the others, unlike honey's red-and-green over blue.
+        expect(Math.max(r ?? 0, g ?? 0, b ?? 0) - Math.min(r ?? 0, g ?? 0, b ?? 0), token).toBeLessThan(24);
+      }
+    }
+    expect(system["color-notice-soft"]).not.toBe(light["color-notice-soft"]);
+  });
+
+  it("uses the radio's colours only in radio components", () => {
+    const sheets = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? sheets(`${dir}/${entry.name}`) : /\.(css|tsx?)$/.test(entry.name) ? [`${dir}/${entry.name}`] : [],
+      );
+    const radioToken = /--color-(on-)?radio\b/;
+    const misuses: string[] = [];
+    let checked = 0;
+    for (const sheet of sheets("src")) {
+      if (sheet === "src/styles/tokens.css" || sheet.endsWith(".test.ts") || sheet.endsWith(".test.tsx")) continue;
+      const text = readFileSync(sheet, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      if (!sheet.endsWith(".css")) {
+        // Code draws with classes; a radio token in an inline style is in a radio file or not at all.
+        if (radioToken.test(text) && !sheet.includes("/radio/")) misuses.push(sheet);
+        continue;
+      }
+      for (const [, selector = "", body = ""] of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!radioToken.test(body)) continue;
+        checked += 1;
+        if (!sheet.startsWith("src/features/radio/") && !/radio/.test(selector)) misuses.push(`${sheet}: ${selector.trim()}`);
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+    expect(misuses).toEqual([]);
   });
 
   it("has no colours of its own in the components", () => {

@@ -490,8 +490,9 @@ test.describe("adding a device", () => {
 });
 
 test.describe("sign-ins", () => {
-  // #974, board 1.9.1: a new sign-in is the yellow card, "Yes, it was me" / "No, it wasn't me".
-  test("a new one is the yellow card of m-devices", async ({ page }, testInfo) => {
+  // #974, board 1.9.1: a new sign-in is the card, "Yes, it was me" / "No, it wasn't me". The board draws it in honey;
+  // UI spec U15 (#416) makes it the neutral notice, as honey means radio.
+  test("a new one is the notice card of m-devices", async ({ page }, testInfo) => {
     await openDevices(page, testInfo, "signins&devices");
     const card = page.getByTestId("new-sign-in");
     await expect(card).toHaveCount(1);
@@ -499,7 +500,7 @@ test.describe("sign-ins", () => {
     await expect(card).toContainText("A device signed in with your profile key. Was this you?");
     await expect(card).toContainText("peoples.chat on Android");
     await expect(card.getByRole("button")).toHaveText(["Yes, it was me", "No, it wasn’t me"]);
-    await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(51, 42, 20)" : "rgb(246, 235, 204)");
+    await expect(card).toHaveCSS("background-color", testInfo.project.name.endsWith("dark") ? "rgb(35, 43, 38)" : "rgb(236, 238, 233)");
     // Above the list, as on the board.
     const cardBox = await card.boundingBox();
     const listBox = await page.getByTestId("your-devices").boundingBox();

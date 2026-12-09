@@ -46,14 +46,15 @@
   gap: 8px;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
   border-bottom: 1px solid var(--color-border);
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  background: var(--color-notice-soft);
+  color: var(--color-notice-text);
   font-size: var(--text-secondary);
   font-weight: 600;
 }
 
-/* m-chats-radio: the radio banner, two lines beside the radio mark. */
+/* m-chats-radio: the radio banner, two lines beside the radio mark. Honey, as messages go by radio meanwhile. */
 .offline-band-radio {
+  background: var(--color-radio-soft);
   justify-content: flex-start;
   gap: 12px;
   padding-left: 16px;

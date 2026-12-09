@@ -95,8 +95,8 @@
 
 .setup-mark-optionalReview,
 .setup-mark-acknowledgment {
-  background: var(--color-radio-soft);
-  color: var(--color-radio-text);
+  background: var(--color-notice-soft);
+  color: var(--color-notice-text);
 }
 
 .setup-mark-requiredFix {

@@ -135,7 +135,7 @@ function PendingProfile({ screens: { Profile } }: { screens: Screens }) {
 
 /**
  * True on every screen, and not to be dismissed. With a radio connected it is the honey banner of m-chats-radio in its
- * place (#1032).
+ * place (#1032); without one the band is neutral, as honey means radio (UI spec U15).
  */
 function OfflineBand() {
   const t = useT();

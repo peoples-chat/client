@@ -213,7 +213,7 @@ function PortList({
         ports.map((port) => (
           <ListRow
             key={port.path}
-            avatar={<Avatar name={port.path} tone="honey" icon="radio" />}
+            avatar={<Avatar name={port.path} tone="radio" icon="radio" />}
             label={port.description ?? port.path}
             subtitle={subtitle(port)}
             trailing={

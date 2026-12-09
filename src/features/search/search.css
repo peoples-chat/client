@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Search in a conversation, search of all messages (m-search) and the shared media library (m-media). */
 
-/* The matched words of the current match, in its bubble: a honey fill takes on-radio (INVENTORY 2.1). */
+/* The matched words of the current match, in its bubble: a neutral fill, as honey means radio (UI spec U15). */
 ::highlight(search-match) {
-  background-color: var(--color-radio);
-  color: var(--color-on-radio);
+  background-color: var(--color-notice);
+  color: var(--color-on-notice);
 }
 
 .search-mark {
@@ -312,7 +312,7 @@ button.shared-media-tile {
   display: inline-flex;
   margin-inline-start: 4px;
   vertical-align: middle;
-  color: var(--color-radio-text);
+  color: var(--color-notice-text);
 }
 
 .shared-media-row-subtitle {

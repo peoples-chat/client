@@ -108,7 +108,7 @@ function Gallery() {
           <SwitchRow icon="lock" label="App lock" subtitle="Ask for Face ID or passcode to open" checked={false} onChange={() => {}} />
           <SwitchRow label="Cannot be changed" checked disabled onChange={() => {}} />
           <CheckboxRow avatar={<Avatar name="Mor" tone="green" />} label="Mor" checked onChange={() => {}} />
-          <CheckboxRow avatar={<Avatar name="Lars Bak" tone="honey" />} label="Lars Bak" checked={false} onChange={() => {}} />
+          <CheckboxRow avatar={<Avatar name="Lars Bak" tone="blue" />} label="Lars Bak" checked={false} onChange={() => {}} />
           <CheckboxRow label="I have spoken to Astrid myself" square checked onChange={() => {}} />
           <CopyRow label="npub" value="npub1exampleexampleexample" display="npub1exam…mple" />
         </div>
@@ -118,7 +118,7 @@ function Gallery() {
         <div className="line">
           <Avatar name="Astrid Holm" tone="green" size={28} />
           <Avatar name="Jonas Kjær" tone="neutral" size={36} />
-          <Avatar name="Sofie Lund" tone="honey" />
+          <Avatar name="Sofie Lund" tone="blue" />
           <Avatar name="Emil Dahl" tone="self" size={52} />
           <Avatar name="Mikkel Østergaard" tone="dashed" size={52} />
           <Avatar name="Familien" icon="users" size={52} />
@@ -138,7 +138,7 @@ function Gallery() {
         <FilterChips label="Filter" value="all" options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "groups", label: "Groups" }]} onChange={() => {}} />
         <Segments label="Kind" value={segment} options={[{ value: "media", label: "Media" }, { value: "files", label: "Files" }, { value: "links", label: "Links" }]} onChange={setSegment} />
         <InfoCard icon="key">Your profile key is created on this phone. Nobody else holds a copy.</InfoCard>
-        <InfoCard icon="shield" tone="warning" title="Handle with care">Keep your copy offline.</InfoCard>
+        <InfoCard icon="shield" tone="warning" title="Handle with care" data-testid="warning-card">Keep your copy offline.</InfoCard>
         <InfoCard icon="shield-check" tone="success" title="Recovery is set up">Three of your five guardians bring it back.</InfoCard>
       </Part>
       <Part name="Loading, empty, error">
