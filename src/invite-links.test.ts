@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // docs/invite-links.md (#1111) is a plan, not code: this checks that it names its sources, keeps Brian's decisions word for
-// word, points at files of the app that exist, and covers what is open, where the page lives and what Brian provides.
+// word, adds those of 9 December (#390), points at files of the app that exist, and covers what is open, where the page
+// lives and what Brian provides.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fakePeople } from "./backend/fake/fixtures";
@@ -52,6 +53,37 @@ describe("the invite-links plan", () => {
       expect(decisions).toContain(quote);
     }
     expect(decisions).toContain("### The suggestions for the open points");
+  });
+
+  it("adds Brian's answers of 9 December after those of 28 November, which stay as they were (#390)", () => {
+    const decisions = section("## Brian's decisions");
+    const heading = "### Brian's answers of 9 December 2026";
+    expect(decisions.indexOf(heading)).toBeGreaterThan(decisions.indexOf("### The suggestions for the open points"));
+    const december = decisions.slice(decisions.indexOf(heading));
+    expect(december).toContain("the newer answer wins; the older text stays as it was written");
+    const rows = december.split("\n").filter((line) => /^\| \*\*/.test(line));
+    expect(rows.map((row) => /^\| \*\*([^*]+)\*\*/.exec(row)?.[1])).toEqual([
+      "The page's code",
+      "Which link skips the request",
+      "A handle in the link",
+      "White Noise and the code",
+    ]);
+    expect(rows[0]).toContain("The page lives in a repository of its own");
+    expect(rows[1]).toContain("Only a one-time link skips the request");
+    expect(rows[1]).toContain("`https://on.peoples.chat/<npub>` never ends");
+    expect(rows[1]).toContain("one person, once, 7 days, can be turned off, and it skips the request");
+    expect(rows[2]).toContain("| A spike |");
+    expect(rows[3]).toContain("The code need not scan in White Noise; the page's button is enough");
+    // Decision 9 of 28 November keeps its words; the newer answer is beside it, not in it.
+    expect(decisions).toContain("**Brian:** ideally Bunny scripting, in the website repository.");
+  });
+
+  it("points at the one-time invite note, which exists", () => {
+    expect(existsSync("docs/invite-protocol.md")).toBe(true);
+    expect(doc).toContain("[invite-protocol.md](invite-protocol.md)");
+    expect(section("## What the app does today")).toContain("One-time invite links are written down in `docs/invite-protocol.md` (#390)");
+    expect(section("## What is still open")).toContain("**One-time invite links** (#389)");
+    expect(section("## What is still open")).toContain("**A handle in the link**");
   });
 
   it("points at files of the app that exist, for links, sharing, scanning, invitations and contacts", () => {
@@ -115,12 +147,15 @@ describe("the invite-links plan", () => {
 
   it("says where the page's code lives and what Brian provides", () => {
     const where = section("## Where the page's code should live");
-    expect(where).toContain("`peoples-chat-www`");
+    expect(where).toContain("**In a repository of its own** (Brian, 9 December 2026), not the website repository, `peoples-chat-www`");
     expect(where).toContain("standalone Bunny edge script");
     expect(where).toContain("Hetzner");
+    expect(where).toContain("The page never sees an invite link's token");
     const brian = section("## What Brian must provide");
     expect(brian).toContain("**The Bunny account**");
     expect(brian).toContain("**DNS:**");
     expect(brian).toContain("`CNAME`");
+    expect(brian).toContain("**The page's repository**");
+    expect(brian).not.toMatch(/^\d+\. \*\*Leave to write to White Noise\*\*/m);
   });
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // No White Noise source: checks #387. The task list moved to GitHub; docs/scope.md keeps the one section of the old plan
-// that records decisions, word for word, and nothing in the repository points at the removed files any more.
+// that records decisions, word for word, and nothing in the repository points at the removed files any more. #390 takes
+// invite links and note to self out of its "later" line, after Brian's answers of 2026-12-09.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -16,17 +17,32 @@ const later = `## Later, not planned yet
 - Dropped: verifying a contact, group permissions.
 `;
 
+/** The same section after Brian's answers of 2026-12-09 (#390): invite links and note to self are no longer "later". */
+const laterNow = later.replace(
+  "guardian\n  recovery and keyless linking (after the research is reviewed), invite links, group calls, receipts and typing, note to self.",
+  "guardian\n  recovery and keyless linking (after the research is reviewed), group calls, receipts and typing.",
+);
+
 describe("docs/scope.md", () => {
   const scope = readFileSync("docs/scope.md", "utf8");
 
-  it("holds the old plan's section 'Later, not planned yet' unchanged", () => {
-    expect(scope.endsWith(`\n${later}`)).toBe(true);
+  it("holds the old plan's section 'Later, not planned yet', less the two items brought forward on 2026-12-09", () => {
+    expect(laterNow).not.toBe(later);
+    expect(scope.endsWith(`\n${laterNow}`)).toBe(true);
   });
 
-  it("says where it came from and when that was removed", () => {
-    const head = scope.slice(0, scope.indexOf(later));
+  it("no longer has invite links or note to self as later (#390)", () => {
+    const section = scope.slice(scope.indexOf("## Later, not planned yet"));
+    expect(section.toLowerCase()).not.toContain("invite links");
+    expect(section.toLowerCase()).not.toContain("note to self");
+  });
+
+  it("says where it came from, when that was removed, and what changed since", () => {
+    const head = scope.slice(0, scope.indexOf(laterNow));
     expect(head).toContain("`plan.md` in this folder");
     expect(head).toContain("removed on 2026-12-09");
+    expect(head).toContain("on 2026-12-09 Brian brought invite links and note to self into the UI spec's first cards (#389)");
+    expect(head).toContain("[invite-protocol.md](invite-protocol.md)");
   });
 });
 

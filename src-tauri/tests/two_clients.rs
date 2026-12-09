@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use cgka_traits::GroupId;
 use marmot_account::AccountHome;
-use marmot_app::{AppMessageQuery, MarmotRootRuntimeLease};
+use marmot_app::{AppMessageQuery, DirectConversationOptions, MarmotRootRuntimeLease};
 use peoples_chat_lib::{
     error::CommandError,
     ids,
@@ -293,6 +293,102 @@ async fn a_chat_opened_once_counts_what_comes_later_as_unread_until_its_last_mes
         drop(lease);
         assert_eq!((read.unread_count, read.has_unread), (0, false));
         assert_eq!(unread(&alice), (0, false));
+    })
+    .await;
+}
+
+/// Issue #390, docs/invite-protocol.md. The two facts one-time invite links rest on: the inviter's device reads a message
+/// of a direct chat it has not accepted yet, also one of the app's own kind (9910), which MDK keeps out of the list's
+/// preview and unread count; and the app can then accept the chat by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_of_the_apps_own_kind_is_read_before_the_chat_is_accepted() {
+    const INVITE_TOKEN_KIND: u64 = 9910;
+    scenario(async {
+        let relay = TestRelay::start().await;
+        let inviter = Client::with_account(&relay).await;
+        let joiner = Client::with_account(&relay).await;
+
+        // The joiner starts the direct chat, as the app does from a link.
+        let group = joiner
+            .lease()
+            .runtime
+            .start_direct_conversation_with_options(
+                joiner.account(),
+                inviter.account(),
+                DirectConversationOptions::default(),
+            )
+            .await
+            .expect("start a direct chat");
+        let group_hex = hex::encode(group.as_slice());
+        wait_until("the request arrives", || inviter.chat(&group).is_some()).await;
+        assert!(
+            inviter
+                .chat(&group)
+                .expect("the request")
+                .pending_confirmation
+        );
+        let lease = inviter.lease();
+        lease
+            .runtime
+            .initialize_chat_read_state(inviter.account(), &group_hex)
+            .expect("initialise the read state");
+        drop(lease);
+
+        joiner
+            .lease()
+            .runtime
+            .send_custom_event(
+                joiner.account(),
+                &group,
+                INVITE_TOKEN_KIND,
+                Vec::new(),
+                "token".to_owned(),
+            )
+            .await
+            .expect("a kind of the app's own is not reserved");
+        let tokens = || {
+            let query = AppMessageQuery {
+                group_id_hex: Some(group_hex.clone()),
+                kinds: Some(vec![INVITE_TOKEN_KIND]),
+                limit: None,
+            };
+            inviter
+                .lease()
+                .runtime
+                .messages_with_query(inviter.account(), query)
+                .expect("read the messages")
+        };
+        wait_until("the token arrives", || !tokens().is_empty()).await;
+        let token = tokens().remove(0);
+        assert_eq!(
+            (token.sender.as_str(), token.plaintext.as_str()),
+            (joiner.account(), "token")
+        );
+        let row = inviter.chat(&group).expect("the request");
+        assert!(row.pending_confirmation, "read while still a request");
+        assert_ne!(
+            row.last_message.map(|last| last.kind),
+            Some(INVITE_TOKEN_KIND)
+        );
+        assert_eq!((row.unread_count, row.has_unread), (0, false));
+
+        // A chat message of the same request is counted, so the token's zero above is the kind's, not the request's.
+        joiner.send(&group, "Hello").await;
+        inviter.receive(&joiner, &group, "Hello").await;
+        wait_until("the request counts the message", || {
+            let row = inviter.chat(&group).expect("the request");
+            (row.unread_count, row.has_unread) == (1, true)
+        })
+        .await;
+        assert!(
+            inviter
+                .chat(&group)
+                .expect("the request")
+                .pending_confirmation
+        );
+
+        inviter.accept_invite(&group).await;
+        assert!(!inviter.chat(&group).expect("the chat").pending_confirmation);
     })
     .await;
 }
