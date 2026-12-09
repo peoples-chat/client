@@ -178,12 +178,8 @@ export const devices = {
   "approve-compare-message":
     "A device signed in to your profile wants to link. Only link it if it shows the same emoji, in the same order.",
   "new-device": "New device",
-  "choices-footer":
-    "“Add to all my chats” adds the new device to the chats your devices are in. “Bring chat history” sends it those chats’ messages.",
-  "this-device-heading": "This device",
-  "this-device-name": "This device’s name",
-  "own-name-footer": "Your other devices show this device by this name.",
-  "match-and-link": "They match — link device",
+  "match-link-it": "They match. Link it",
+  "approve-not-me": "This was not me",
   "mismatch-title": "Device not linked",
   "mismatch-alert":
     "If you didn’t try to link a device, someone else may have your private key. Review sign-ins in Settings → Linked devices.",

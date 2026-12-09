@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkApprovalView.swift. Layout: m-device-link
-// On a device that is signed in: a new device asks to be linked. The user compares the emoji, names the device, and
-// links it or says Not Now.
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Devices/DeviceLinkApprovalView.swift. Layout: m-device-link,
+// board 7.9.14 (UI spec U33)
+// On a device that is signed in: a new device asks to be linked. The user compares the emoji and links it, says it was
+// not them, or says Not now. Unlike White Noise there is no name field and no switches: the device is named on its own
+// page, and both choices are sent on (they stay on the device's page).
 import { useState } from "react";
 import type { DeviceLinkPrompt } from "../../backend/backend";
 import { useLanguage, useT } from "../../i18n";
-import { Button, ConfirmDialog, type IconName, SectionHeading, Sheet, SwitchRow, TextField } from "../../ui";
+import { Button, ConfirmDialog, type IconName, Sheet } from "../../ui";
 import { usePhoneSystem } from "../lock/phoneSystem";
 import { EmojiCode, RunError, StatusHeader, useRun } from "./LinkParts";
 import { defaultDeviceName } from "./NewDeviceLinkSheet";
-import { canDecline, isLabelTooLong, promptSummary, validLabel } from "./presentation";
+import { canDecline, promptSummary } from "./presentation";
 import { thisDevice } from "./store";
 import { now, useDeviceLinks } from "./useDeviceLinks";
 
@@ -21,31 +23,39 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
   const [mismatch, setMismatch] = useState(false);
   const close = () => links.sheetDismissed(promptId);
   const declinable = prompt !== undefined && canDecline(prompt.state);
+  const decline = () =>
+    run("decline", async () => {
+      await links.decline(promptId);
+      links.sheetDismissed(promptId);
+    });
 
   return (
     <Sheet title={t("devices.link-new-title")} onClose={close} data-testid="approve-link">
       <div className="device-flow">
         {prompt ? (
-          <Content prompt={prompt} busy={busy} run={run} onMismatch={() => setMismatch(true)} onClose={close} />
+          <Content
+            prompt={prompt}
+            busy={busy}
+            run={run}
+            onMismatch={() => setMismatch(true)}
+            onDecline={decline}
+            onClose={close}
+          />
         ) : (
           <p className="device-note" role="status" data-testid="request-gone">
             {t("devices.request-gone")}
           </p>
         )}
         <RunError error={error} />
-        {declinable && (
+        {/* While comparing, Not now is beside the link button. */}
+        {declinable && prompt?.state.type !== "comparing" && (
           <Button
             emphasis="text"
             size="standard"
             loading={busy === "decline"}
             disabled={busy !== null && busy !== "decline"}
             data-testid="not-now"
-            onClick={() =>
-              run("decline", async () => {
-                await links.decline(promptId);
-                links.sheetDismissed(promptId);
-              })
-            }
+            onClick={decline}
           >
             {t("devices.not-now")}
           </Button>
@@ -69,17 +79,21 @@ export function ApprovalSheet({ promptId }: { promptId: string }) {
   );
 }
 
+type Run = (key: string, action: () => Promise<unknown>) => void;
+
 function Content({
   prompt,
   busy,
   run,
   onMismatch,
+  onDecline,
   onClose,
 }: {
   prompt: DeviceLinkPrompt;
   busy: string | null;
-  run: (key: string, action: () => Promise<unknown>) => void;
+  run: Run;
   onMismatch: () => void;
+  onDecline: () => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -99,7 +113,16 @@ function Content({
   );
   switch (prompt.state.type) {
     case "comparing":
-      return <Compare prompt={prompt} code={prompt.state.code} busy={busy} run={run} onMismatch={onMismatch} />;
+      return (
+        <Compare
+          prompt={prompt}
+          code={prompt.state.code}
+          busy={busy}
+          run={run}
+          onMismatch={onMismatch}
+          onDecline={onDecline}
+        />
+      );
     case "preparing":
       return (
         <StatusHeader icon="clock" progress title={t("devices.checking-title")} message={t("devices.checking-message")} />
@@ -128,91 +151,56 @@ function Compare({
   busy,
   run,
   onMismatch,
+  onDecline,
 }: {
   prompt: DeviceLinkPrompt;
   code: Parameters<typeof EmojiCode>[0]["code"];
   busy: string | null;
-  run: (key: string, action: () => Promise<unknown>) => void;
+  run: Run;
   onMismatch: () => void;
+  onDecline: () => void;
 }) {
   const t = useT();
   const { links, state } = useDeviceLinks();
   const system = usePhoneSystem();
-  const [label, setLabel] = useState(() => t("devices.new-device"));
-  const [ownLabel, setOwnLabel] = useState(() => defaultDeviceName(system, t));
-  const [addToAllChats, setAddToAllChats] = useState(true);
-  const [bringHistory, setBringHistory] = useState(true);
-  // This device has no name yet, as before its first link: ask for one too, so the new device never lists it unnamed.
-  const needsOwnName = (thisDevice(state)?.label.trim() ?? "") === "";
-  const valid = validLabel(label) !== null && (!needsOwnName || validLabel(ownLabel) !== null);
 
+  // The new device is "New device" until it is renamed; on the new device the name field offers what it is instead
+  // ("iPhone", "Computer"). This device, while it has no name yet, is named what it is, so the new one never lists it
+  // unnamed.
   const link = () => {
-    const name = validLabel(label);
-    const own = needsOwnName ? validLabel(ownLabel) : null;
-    if (name === null || (needsOwnName && own === null)) return;
-    run("link", () => links.link(prompt.promptId, { label: name, addToAllChats, bringHistory }, own));
+    const own = (thisDevice(state)?.label.trim() ?? "") === "" ? defaultDeviceName(system, t) : null;
+    const choices = { label: t("devices.new-device"), addToAllChats: true, bringHistory: true };
+    run("link", () => links.link(prompt.promptId, choices, own));
   };
 
   return (
     <>
       <StatusHeader icon="eye" title={t("devices.compare-title")} message={t("devices.approve-compare-message")} />
       <EmojiCode code={code} />
-      <section className="device-form" aria-labelledby="new-device-heading">
-        <SectionHeading id="new-device-heading">{t("devices.new-device")}</SectionHeading>
-        <TextField
-          label={t("devices.device-name")}
-          value={label}
-          autoCapitalize="words"
-          enterKeyHint="done"
-          error={isLabelTooLong(label) ? t("devices.label-too-long") : undefined}
-          disabled={busy !== null}
-          onChange={setLabel}
-          data-testid="new-device-name"
-        />
-        <SwitchRow
-          label={t("devices.add-to-all-chats")}
-          checked={addToAllChats}
-          disabled={busy !== null}
-          onChange={setAddToAllChats}
-          data-testid="add-to-all-chats"
-        />
-        <SwitchRow
-          label={t("devices.bring-history")}
-          checked={bringHistory}
-          disabled={busy !== null}
-          onChange={setBringHistory}
-          data-testid="bring-history"
-        />
-        <p className="device-footnote">{t("devices.choices-footer")}</p>
-      </section>
-      {needsOwnName && (
-        <section className="device-form" aria-labelledby="own-device-heading">
-          <SectionHeading id="own-device-heading">{t("devices.this-device-heading")}</SectionHeading>
-          <TextField
-            label={t("devices.this-device-name")}
-            value={ownLabel}
-            autoCapitalize="words"
-            enterKeyHint="done"
-            error={isLabelTooLong(ownLabel) ? t("devices.label-too-long") : undefined}
-            disabled={busy !== null}
-            onChange={setOwnLabel}
-            data-testid="this-device-name"
-          />
-          <p className="device-footnote">{t("devices.own-name-footer")}</p>
-        </section>
-      )}
       <div className="device-actions">
         <Button
           loading={busy === "link"}
-          disabled={!valid || (busy !== null && busy !== "link")}
+          disabled={busy !== null && busy !== "link"}
           data-testid="link-device"
           onClick={link}
         >
-          {t("devices.match-and-link")}
+          {t("devices.match-link-it")}
         </Button>
-        <Button emphasis="danger-text" disabled={busy !== null} data-testid="mismatch" onClick={onMismatch}>
-          {t("devices.they-dont-match")}
-        </Button>
+        <div className="device-approve-others">
+          <Button emphasis="danger-text" size="standard" disabled={busy !== null} data-testid="mismatch" onClick={onMismatch}>
+            {t("devices.approve-not-me")}
+          </Button>
+          <Button
+            emphasis="text"
+            size="standard"
+            loading={busy === "decline"}
+            disabled={busy !== null && busy !== "decline"}
+            data-testid="not-now"
+            onClick={onDecline}
+          >
+            {t("devices.not-now")}
+          </Button>
+        </div>
       </div>
     </>
   );

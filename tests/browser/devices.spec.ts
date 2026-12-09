@@ -295,7 +295,8 @@ test.describe("one device", () => {
 });
 
 test.describe("a request to link, on the device that is signed in", () => {
-  test("presents itself, shows the emoji, and links with the choices", async ({ page }, testInfo) => {
+  // U33, board 7.9.14: the pictures and one button, with This was not me and Not now beside it; no name, no switches.
+  test("presents itself, shows the emoji, and links with one button", async ({ page }, testInfo) => {
     await goto(page, "devices");
     await expect(page.getByTestId("chats")).toBeVisible();
     await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
@@ -305,35 +306,29 @@ test.describe("a request to link, on the device that is signed in", () => {
     await expect(code).toHaveAccessibleName("Emoji to compare");
     await expect(code.getByRole("listitem")).toHaveCount(7);
     await expect(code.getByRole("listitem").first()).toHaveAccessibleName("Dog, 1 of 7");
-    await expect(sheet.getByTestId("new-device-name")).toHaveValue("New device");
-    // This device has a name: only the new one is asked for.
-    await expect(sheet.getByTestId("this-device-name")).toHaveCount(0);
+    await expect(sheet.getByRole("textbox")).toHaveCount(0);
+    await expect(sheet.getByRole("switch")).toHaveCount(0);
+    const link = sheet.getByTestId("link-device");
+    await expect(link).toHaveText("They match. Link it");
+    await expect(sheet.getByTestId("mismatch")).toHaveText("This was not me");
+    await expect(sheet.getByTestId("not-now")).toHaveText("Not now");
+    // The other two answers sit side by side, under the button.
+    const notMe = await sheet.getByTestId("mismatch").boundingBox();
+    const notNow = await sheet.getByTestId("not-now").boundingBox();
+    const button = await link.boundingBox();
+    expect(Math.abs((notMe?.y ?? 0) - (notNow?.y ?? 1))).toBeLessThan(2);
+    expect(notMe?.y ?? 0).toBeGreaterThan(button?.y ?? 0);
     await fits(page);
-    await shot(page, "approve", testInfo);
+    await page.screenshot({ path: `evidence/421/approve-${testInfo.project.name}.png`, animations: "disabled" });
 
-    await sheet.getByTestId("new-device-name").fill("   ");
-    await expect(sheet.getByTestId("link-device")).toBeDisabled();
-    await sheet.getByTestId("new-device-name").fill("Laptop");
-    await sheet.getByTestId("add-to-all-chats").click();
-    await sheet.getByTestId("link-device").click();
+    await link.click();
     await expect(sheet.getByTestId("device-status")).toContainText("Linking… Keep peoples.chat open on both devices.");
     expect((await calls(page, "linkDevice"))[0]?.slice(1)).toEqual([
       "p1",
-      { label: "Laptop", addToAllChats: false, bringHistory: true },
+      { label: "New device", addToAllChats: true, bringHistory: true },
     ]);
     await expect(sheet.getByTestId("not-now")).toHaveCount(0);
     await shot(page, "approve-linking", testInfo);
-  });
-
-  test("asks for this device's name too when it has none", async ({ page }) => {
-    await goto(page);
-    await expect(page.getByTestId("chats")).toBeVisible();
-    await setSnapshot(page, { prompts: [comparingPrompt("p1")] });
-    const sheet = page.getByTestId("approve-link");
-    // A computer in the browser build; a phone says what it is.
-    await expect(sheet.getByTestId("this-device-name")).toHaveValue("Computer");
-    await sheet.getByTestId("this-device-name").fill("");
-    await expect(sheet.getByTestId("link-device")).toBeDisabled();
   });
 
   test("that does not match is not linked, and warns", async ({ page }, testInfo) => {

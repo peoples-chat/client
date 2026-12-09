@@ -163,6 +163,19 @@
   flex-wrap: wrap;
 }
 
+/* The approval's other answers, side by side under the link button; they stack where one line has no room. */
+.device-approve-others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+
+.device-approve-others > .ui-button {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
 .device-error {
   margin: 8px 20px;
   display: flex;

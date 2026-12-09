@@ -58,7 +58,8 @@ without a visible change. Listen before the first read.
 - Read `deviceLinkRequests` when the app starts, after `accountsChanged`, and after `devicesChanged` with `link`. An account
   that cannot be read keeps the requests it had. Its requests are compared and answered in its own scope: switch to it.
 - A prompt's id is of this run of the app. MDK keeps a finished one listed, but not a declined one.
-- Offer both choices of `linkDevice` on. Names are trimmed here.
+- Send both choices of `linkDevice` on, without asking; they can be changed on the device's page. The approval asks for no
+  name: the new device is "New device" until it is renamed. Names are trimmed here.
 - An event of an unlink comes once. Afterwards `unlinked` in the account list says it ([accounts.md](accounts.md)): remind the
   user of it at each start. `removeAccount` is what is left to do.
 - `beforeThisDevice`: ask whether the user still has that device, not whether it was them.
