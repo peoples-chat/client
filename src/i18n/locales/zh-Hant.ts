@@ -1420,6 +1420,7 @@ export const zhHant: Translation = {
   "profile.picture-failed": "無法準備個人資料圖片",
   "profile.picture-failed-message": "請嘗試重新分享。",
   "profile.card-title": "你在用 peoples.chat 嗎？在這裡傳訊息給我。",
+  "profile.scan-tab": "掃描",
   "relaySetup.suggest": "建議修復方案",
   "relaySetup.edit-relays": "編輯中繼",
   "relaySetup.edit-inbox": "編輯收件匣中繼",

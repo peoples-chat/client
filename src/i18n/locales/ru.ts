@@ -1420,6 +1420,7 @@ export const ru: Translation = {
   "profile.picture-failed": "Не удалось подготовить изображение профиля",
   "profile.picture-failed-message": "Попробуйте поделиться ещё раз.",
   "profile.card-title": "Вы в peoples.chat? Напишите мне здесь.",
+  "profile.scan-tab": "Сканировать",
   "relaySetup.suggest": "Предложить исправление",
   "relaySetup.edit-relays": "Изменить ретрансляторы",
   "relaySetup.edit-inbox": "Изменить ретрансляторы входящих сообщений",

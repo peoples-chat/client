@@ -41,7 +41,7 @@ test("the home: the profile row, the QR icon, and More settings", async ({ page 
   await shot(page, "home", testInfo);
 
   await page.getByTestId("open-share").click();
-  await expect(page.getByTestId("share-profile")).toBeVisible();
+  await expect(page.getByTestId("add-here")).toBeVisible();
   await shot(page, "home-code", testInfo);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("open-share")).toBeFocused();

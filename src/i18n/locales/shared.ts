@@ -87,6 +87,7 @@ export const shared: Shared = {
   "profile.photo": ["fr"],
   "profile.message": ["fr"],
   "profile.name": ["de"],
+  "profile.scan-tab": ["da","de"],
   "radio.title": ["da"],
   "radio.preset": ["da"],
   "radio.preset-expected": ["da"],

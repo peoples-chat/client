@@ -100,8 +100,8 @@ test("a computer's pane opens Invite people with the code", async ({ page }, tes
   await expect(page.getByTestId("page-devices")).toBeVisible();
 });
 
-test("Add someone who is here opens New chat", async ({ page }, testInfo) => {
+test("Add someone who is here opens that screen, with a one-time invite in its code (#392)", async ({ page }, testInfo) => {
   await newProfile(page, isDesktop(testInfo) ? "" : "&phone");
   await page.getByTestId("first-add").click();
-  await expect(page.getByTestId("new-chat-sheet")).toBeVisible();
+  await expect(page.getByTestId("add-here").getByTestId("invite-code")).toHaveAttribute("data-state", "ready");
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The chat list of a new account in the app as main.tsx starts it (m-chats-first, #973): "Invite" shares a new invite
-// link (#393), and on a phone "Link your computer" opens the linked devices. White Noise has no such screen.
+// link (#393), "Add someone who is here" opens that screen (#392), and on a phone "Link your computer" opens the linked
+// devices. White Noise has no such screen.
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
 const isDesktop = ({ project }: TestInfo) => project.name.startsWith("desktop");
@@ -65,6 +66,16 @@ test("the first steps of a new profile lead to an invite link and the linked dev
     await expect(page.getByTestId("toast")).toHaveCount(0);
   }
   await expect(page.getByTestId("first-invite")).toBeVisible();
+
+  // "Add someone who is here", with a one-time invite link (#392).
+  await page.getByTestId("first-add").click();
+  const here = page.getByTestId("add-here");
+  await expect(here).toBeVisible();
+  await expect(here.getByText("Nora Vind")).toBeVisible();
+  await expect(here.getByTestId("invite-code")).toHaveAttribute("data-state", "ready");
+  await page.screenshot({ path: `evidence/392/first-steps-add-here-${testInfo.project.name}.png`, animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(here).toHaveCount(0);
 
   if (!desktop) {
     await page.getByTestId("first-link").click();

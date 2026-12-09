@@ -261,12 +261,13 @@ describe("Get set up", () => {
     await card();
   });
 
-  it("opens New chat with Add someone who is here, and offers no computer on a computer", async () => {
+  it("opens Add someone who is here with its invite code (#392), and offers no computer on a computer", async () => {
     window.innerWidth = 1280;
     show();
     await note();
     fireEvent.click(await screen.findByTestId("first-add"));
-    expect(await screen.findByTestId("new-chat-sheet")).toBeTruthy();
+    expect(within(await screen.findByTestId("add-here")).getByTestId("invite-code")).toBeTruthy();
+    expect(screen.queryByTestId("new-chat-sheet")).toBeNull();
     expect(screen.queryByTestId("first-link")).toBeNull();
   });
 });

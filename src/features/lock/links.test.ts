@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { npubOf } from "../conversation/messages/bech32";
 import { profileLink } from "../profile/rules";
-import { chatDestination, parseLink, scannedProfile } from "./links";
+import { chatDestination, parseLink, scannedPerson, scannedProfile } from "./links";
 
 // The test vectors of NIP-19.
 const npub = "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg";
@@ -54,6 +54,31 @@ describe("links to people", () => {
 
   it("are read as this app writes them", () => {
     expect(parseLink(profileLink(npub))).toEqual(profile);
+  });
+
+  // docs/invite-protocol.md, section 2: the `#` part is a token only when it is 22 characters of base64url.
+  const token = "AbCdEfGhIjKlMnOpQrSt-_";
+  it.each([`https://on.peoples.chat/${npub}#${token}`, `https://on.peoples.chat/${npub}?from=qr#${token}`])(
+    "carry the invite of %s",
+    (link) => {
+      expect(parseLink(link)).toStrictEqual({ kind: "profile", npub, token });
+      expect(scannedPerson(link)).toStrictEqual({ kind: "profile", npub, token });
+      expect(scannedProfile(link)).toBe(npub);
+    },
+  );
+
+  it.each([
+    `https://on.peoples.chat/${npub}`,
+    `https://on.peoples.chat/${npub}#`,
+    `https://on.peoples.chat/${npub}#${token.slice(1)}`,
+    `https://on.peoples.chat/${npub}#${token}A`,
+    `https://on.peoples.chat/${npub}#${token.slice(1)}=`,
+    `https://on.peoples.chat/${npub}#${token.slice(1)}+`,
+    `https://on.peoples.chat/${npub}#${token}#${token}`,
+    `peopleschat://profile/${npub}#${token}`,
+    `marmot://profile/${npub}#${token}`,
+  ])("carry no invite in %s, and open the profile", (link) => {
+    expect(parseLink(link)).toStrictEqual(profile);
   });
 
   it.each([

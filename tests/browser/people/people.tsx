@@ -83,7 +83,7 @@ Object.assign(window, { fake: backend });
 
 const nowhere = () => {};
 const actions = params.has("actions")
-  ? { newGroup: nowhere, scan: nowhere, showCode: nowhere, shareLink: nowhere }
+  ? { newGroup: nowhere, addHere: nowhere, scan: nowhere, shareLink: nowhere }
   : undefined;
 const screens: Screens = {
   sections: {

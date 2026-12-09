@@ -1420,6 +1420,7 @@ export const de: Translation = {
   "profile.picture-failed": "Profilbild konnte nicht vorbereitet werden",
   "profile.picture-failed-message": "Bitte versuche es erneut zu teilen.",
   "profile.card-title": "Auf peoples.chat? Schreib mir hier.",
+  "profile.scan-tab": "Scan",
   "relaySetup.suggest": "Lösung vorschlagen",
   "relaySetup.edit-relays": "Relays bearbeiten",
   "relaySetup.edit-inbox": "Inbox-Relays bearbeiten",

@@ -361,7 +361,7 @@ test("the own code and link", async ({ page, context }, testInfo) => {
   await fits(page);
   await shot(page, "settings-home", testInfo);
   await page.getByTestId("open-share").click();
-  const code = page.getByTestId("share-profile").getByTestId("qr-code");
+  const code = page.getByTestId("add-here").getByTestId("qr-code");
   await expect(code).toBeVisible();
   await fits(page);
   await shot(page, "share", testInfo);
@@ -395,12 +395,12 @@ test("the own code and link", async ({ page, context }, testInfo) => {
 test("a profile without a name, and its code", async ({ page }, testInfo) => {
   await openSettings(page, testInfo, "empty");
   await page.getByTestId("open-share").click();
-  await expect(page.getByTestId("share-profile").getByTestId("qr-code")).toBeVisible();
+  await expect(page.getByTestId("add-here").getByTestId("qr-code")).toBeVisible();
   await fits(page);
   await shot(page, "share-empty", testInfo);
   await openSettings(page, testInfo, "long");
   await page.getByTestId("open-share").click();
-  await expect(page.getByTestId("share-profile").getByTestId("profile-address")).toBeVisible();
+  await expect(page.getByTestId("add-here").getByTestId("profile-address")).toBeVisible();
   await fits(page);
   await shot(page, "share-long", testInfo);
 });
@@ -437,11 +437,13 @@ test("New chat leads to an invite link and the own code", async ({ page, context
     /^(I am on peoples\.chat now\. Tap to chat with me: )?https:\/\/on\.peoples\.chat\/npub1[a-z0-9]{58}#[\w-]{22}$/,
   );
   await page.screenshot({ path: `evidence/393/new-chat-${testInfo.project.name}.png`, animations: "disabled" });
-  if (!isDesktop(testInfo)) return;
-  await page.getByTestId("invite-done").click();
-  await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
-  await page.getByTestId("new-chat-show-code").click();
-  await expect(page.getByTestId("share-profile")).toBeVisible();
+  if (isDesktop(testInfo)) {
+    await page.getByTestId("invite-done").click();
+    await expect(page.getByTestId("invite-dialog")).toHaveCount(0);
+  }
+  // "Add someone who is here" (#392): the own code with a one-time invite.
+  await page.getByTestId("new-chat-add-here").click();
+  await expect(page.getByTestId("add-here").getByTestId("invite-code")).toBeVisible();
 });
 
 test("a direct chat's notifications from the person's profile", async ({ page }, testInfo) => {

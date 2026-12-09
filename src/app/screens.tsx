@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What each part of the shell shows. A feature puts its components here and the shell does the rest.
-import type { ComponentType } from "react";
+import { type ComponentType, useState } from "react";
 import { useBackend } from "../backend/context";
 import { useLoad } from "../backend/hooks";
 import { CallOverlay } from "../features/calls/CallScreen";
@@ -10,7 +10,6 @@ import { ChatList } from "../features/chats/ChatList";
 import { ChatDetailsSlot } from "../features/chats/details/ChatDetails";
 import { ChatPane, ChatsEmptyPane, NoChatOpen } from "../features/chats/ChatPane";
 import type { FirstSteps, PaneSteps } from "../features/chats/FirstRun";
-import { runMenuCommand } from "../features/desktop/menu";
 import { devicesPage } from "../features/devices/DeviceBanner";
 import { DevicesOverlay } from "../features/devices/DevicesOverlay";
 import { PhoneOverlay } from "../features/lock/PhoneOverlay";
@@ -21,6 +20,7 @@ import { LocalNotifications } from "../features/notifications/LocalNotifications
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { NewChatActionsButton } from "../features/groups/new/NewGroupSheet";
 import { ProfileSheet } from "../features/profile/ProfileSheet";
+import { AddSomeoneHereSheet } from "../features/profile/AddSomeoneHere";
 import { useInviteDialog } from "../features/profile/InviteDialog";
 import { useInvites } from "../features/profile/useInvites";
 import { useLayout } from "../shell/layout";
@@ -73,7 +73,8 @@ function useOpenDevices() {
 /**
  * The chats with the first steps of a new profile (#396): "Invite" makes a new invite link, for the share sheet on a phone
  * and in "Invite people" on a computer (#393); "Share again" hands on the link that is out; "Add someone who is here" opens
- * New chat; and "Use peoples.chat on your computer", on a phone only, opens the linked devices.
+ * that screen with a one-time invite in its code (#392); and "Use peoples.chat on your computer", on a phone only, opens
+ * the linked devices.
  */
 function Chats({ collapsed }: { collapsed: boolean }) {
   const phone = usePhoneSystem() !== null;
@@ -81,16 +82,18 @@ function Chats({ collapsed }: { collapsed: boolean }) {
   const invites = useInvites();
   const inviting = useInviteDialog();
   const openDevices = useOpenDevices();
+  const [adding, setAdding] = useState(false);
   const firstSteps: FirstSteps = {
     invite: () => (oneColumn ? void invites.share(null) : inviting.open()),
     shareAgain: (invite) => (oneColumn ? void invites.shareAgain(invite) : inviting.show(invite)),
-    addSomeone: () => void runMenuCommand("newChat"),
+    addSomeone: () => setAdding(true),
     ...(phone && { linkDevice: openDevices }),
   };
   return (
     <>
       <ChatList collapsed={collapsed} firstSteps={firstSteps} />
       {inviting.dialog}
+      {adding && <AddSomeoneHereSheet mode="invite" onClose={() => setAdding(false)} />}
     </>
   );
 }

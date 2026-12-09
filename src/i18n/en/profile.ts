@@ -85,4 +85,17 @@ export const profile = {
   "picture-failed": "Couldn't prepare profile picture",
   "picture-failed-message": "Please try sharing again.",
   "card-title": "On peoples.chat? Message me here.",
+
+  // Add someone who is here
+  "add-here": "Add someone who is here",
+  "my-code": "My code",
+  "scan-tab": "Scan",
+  "here-line": "Ask them to point their camera at this code. You both land in a chat together.",
+  "share-invite-instead": "Share my invite link instead",
+  "turn-off-link": "Turn off link",
+  "invite-code": "Invite QR code",
+  "link-off": "Link turned off",
+  "link-off-hint": "Nobody can join with this code now.",
+  "new-code": "New code",
+  "invite-link-failed": "Couldn’t make an invite link",
 } as const;

@@ -59,10 +59,10 @@ describe("the invite protocol note", () => {
     for (let attempt = 0; attempt < 64; attempt += 1) {
       expect(randomBytes(16).toString("base64url")).toMatch(/^[A-Za-z0-9_-]{22}$/);
     }
-    // Until the next card reads it, the token is ignored and the link is the profile link.
-    const made = `${profileLink(npub)}#${randomBytes(16).toString("base64url")}`;
-    expect(parseLink(profileLink(npub))).not.toBeNull();
-    expect(parseLink(made)).toEqual(parseLink(profileLink(npub)));
+    // The link's rule reads the token that was made (#392); anything else after the `#` leaves the profile link.
+    const made = randomBytes(16).toString("base64url");
+    expect(parseLink(`${profileLink(npub)}#${made}`)).toStrictEqual({ kind: "profile", npub, token: made });
+    expect(parseLink(`${profileLink(npub)}#${made}x`)).toStrictEqual(parseLink(profileLink(npub)));
   });
 
   it("says where the inviter's app keeps the token, and that the # part never reaches a server", () => {

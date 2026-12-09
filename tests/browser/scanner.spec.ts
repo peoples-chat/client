@@ -43,12 +43,12 @@ async function openScanner(page: Page, testInfo: TestInfo, query = "") {
     // A tablet: beside the own code.
     await page.getByTestId("rail-profile").click();
     await page.getByTestId("open-share").click();
-    await page.getByTestId("scan-code").click();
   } else {
     await page.getByTestId("new-chat").click();
-    await page.getByTestId("new-chat-scan").click();
+    await page.getByTestId("new-chat-add-here").click();
   }
-  await expect(page.getByTestId("scanner")).toBeVisible();
+  await page.getByTestId("add-here-scan").click();
+  await expect(page.getByTestId("add-here-scanner")).toBeVisible();
 }
 
 /** The camera that the page got last, as the page can still see it. */
@@ -85,7 +85,7 @@ test("a profile's code shows the profile; closing it scans on, and closing that 
   await expect(page.getByTestId("profile-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("scanner")).toBeHidden();
+  await expect(page.getByTestId("add-here-scanner")).toBeHidden();
   expect(new Set(await cameraState(page))).toEqual(new Set(["ended"]));
   expect(errors).toEqual([]);
 });
@@ -94,9 +94,25 @@ test("a message to who was scanned leaves the scanner", async ({ sees }, testInf
   const page = await sees(`https://on.peoples.chat/${fakePeople[3]?.npub}`);
   await openScanner(page, testInfo);
   await page.getByTestId("profile-message").click();
-  for (const sheet of ["scanner", "profile-sheet", "new-chat-sheet", "share-profile"]) {
+  for (const sheet of ["add-here", "profile-sheet", "new-chat-sheet"]) {
     await expect(page.getByTestId(sheet)).toBeHidden();
   }
+});
+
+// #392: one scan, and both are in a chat. The code is a one-time invite link (docs/invite-protocol.md).
+test("a code with an invite starts the chat and opens it, with no profile on the way", async ({ sees }, testInfo) => {
+  const person = fakePeople[3];
+  const page = await sees(`${profileLink(person?.npub ?? "")}#AbCdEfGhIjKlMnOpQrSt-_`);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openScanner(page, testInfo);
+  for (const sheet of ["add-here", "profile-sheet", "new-chat-sheet"]) {
+    await expect(page.getByTestId(sheet)).toBeHidden();
+  }
+  await expect(page.getByTestId("chat-title")).toHaveText("Dani Roe");
+  await fits(page);
+  await page.screenshot({ path: `evidence/392/scanned-invite-${testInfo.project.name}.png`, animations: "disabled" });
+  expect(errors).toEqual([]);
 });
 
 test("the code the app shows, the web link, opens that profile in the app (#1114)", async ({ sees }, testInfo) => {
@@ -117,6 +133,9 @@ test("another code gets a hint, and the camera stays on", async ({ sees }, testI
   await expect(page.getByTestId("profile-sheet")).toBeHidden();
   await fits(page);
   await shot(page, "scan-hint", testInfo);
+  // The Scan tab of "Add someone who is here" (#392).
+  await expect(page.getByTestId("add-here-scan")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: `evidence/392/scan-tab-${testInfo.project.name}.png`, animations: "disabled" });
 });
 
 test("the camera is off while the app is not in use", async ({ sees }, testInfo) => {

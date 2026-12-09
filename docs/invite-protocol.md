@@ -240,6 +240,11 @@ Each is answered as far as the facts allow; what needs a decision is a question.
 | The list | `chats/ChatRow.tsx`: "Joined from your invite. Say hello." while nothing was written, and "New" until the chat is opened (an unread count goes first) |
 | The chat | `JoinedConversation.tsx`: "Mor joined from your invite link" above "Messages and calls here are end-to-end encrypted" at its start; "Hi Mor!" and "You made it" above the field until the account sends anything. The replies are `conversation/composer/QuickReplies.tsx`, for the invited side too (#398) |
 
+**Built in #392** ("Add someone who is here"): `parseLink` reads the token (`src/features/lock/links.ts`); a scanned code
+or an opened link with one starts the chat, sends the token and opens the chat (`src/features/people/joinInvite.ts`); the
+screen's code holds an invite made with `makeInvite`, shows an open one again, and makes a new one after `inviteJoined`
+(`src/features/profile/useHereInvite.ts`).
+
 ## 10. Sources
 
 | What | Where |

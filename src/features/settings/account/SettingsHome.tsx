@@ -9,7 +9,7 @@ import { PaneHeader } from "../../../shell/headers";
 import { useLayout } from "../../../shell/layout";
 import { BackButton, ErrorState, HeadingLevel, Icon, IconButton, ListRow, LoadingState } from "../../../ui";
 import { usePhoneSystem } from "../../lock/phoneSystem";
-import { ShareProfileSheet } from "../../profile/ShareProfile";
+import { AddSomeoneHereSheet } from "../../profile/AddSomeoneHere";
 import { useCanPairRadio } from "../../radio/useRadio";
 import { useAccountExit } from "./exit";
 import { PaneActionsSlot } from "./paneActions";
@@ -128,7 +128,7 @@ function Profile({ saysTrouble, selected }: { saysTrouble: boolean; selected: bo
           />
         </div>
       )}
-      {sharing && <ShareProfileSheet onClose={() => setSharing(false)} />}
+      {sharing && <AddSomeoneHereSheet mode="profile" onClose={() => setSharing(false)} />}
       {!only ? (
         <ListRow
           icon="user-plus"

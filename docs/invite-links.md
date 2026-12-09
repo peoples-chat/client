@@ -118,8 +118,8 @@ carry over as code. This is what the current app has, by part of the plan.
   `marmot://<key>` and `marmot://chat/<group id hex>` (White Noise's forms); the same with `peopleschat://`;
   `nostr:npub1…` and `nostr:nprofile1…`; a bare key. An `nprofile`'s relay hints are dropped: the app looks the person
   up on its own relays.
-- **Not read:** an `on.peoples.chat` link with a `#<token>` is read as the profile, and the token is ignored: there are
-  no personal or group invitation tokens in the app yet (see [Invitations](#invitations)).
+- **The invite's token (#392):** an `on.peoples.chat` link whose `#` part is exactly 22 characters of base64url carries
+  it as `token`; anything else after the `#` is ignored, and the link is the profile's. Only the web link carries one.
 - Tests: `src/features/lock/links.test.ts`, after White Noise's `ChatLinkTest.kt` and `DeepLinkTests.swift`.
 
 ### Links that open the app
@@ -132,7 +132,9 @@ carry over as code. This is what the current app has, by part of the plan.
 - **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `src-tauri/src/desktop/links.rs`),
   through the deep-link and single-instance plugins.
 - **What a link opens:** `src/features/lock/OpenedLinks.tsx`, after White Noise's `InboundLinkEffect.kt` and
-  `AppState+Routing.swift`. It waits until someone is signed in and the app is unlocked. A profile link opens the
+  `AppState+Routing.swift`. It waits until someone is signed in and the app is unlocked. A link with an invite starts
+  the chat with its person, sends the token there and opens the chat (`src/features/people/joinInvite.ts`, #392); when
+  the chat cannot be started, or the invite is the account's own, the profile opens. A profile link opens the
   person's profile sheet (`src/features/profile/ProfileSheet.tsx`) with Message and Follow, which the chat's details
   call "Add to contacts". A chat link opens the chat on the account that has it, or asks which account.
 
@@ -140,8 +142,12 @@ carry over as code. This is what the current app has, by part of the plan.
 
 - `profileLink` in `rules.ts` makes `https://on.peoples.chat/<npub>` (#1114), the web link of decision 3, where White
   Noise's `ShareAndConnectView.swift` makes `marmot://profile/<npub>`.
-- `ShareProfile.tsx` shows the own code and link; `share.ts` sends the link and a picture of the code to the system's
-  share sheet, or the clipboard. `ShareContact.tsx` does the same for someone else's profile (#1007).
+- "Add someone who is here" (`AddSomeoneHere.tsx`, #392) has the tabs "My code" and "Scan" (the second on a phone).
+  Opened from the first steps that sign-up ends on and from New chat, its code holds a one-time invite link, renewed as
+  soon as someone joined with it, with "Turn off link" under it. As "Your code", on the profile and in the settings, it
+  holds the profile link, which is kept and passed on, as does the picture of the code. `share.ts` sends a link and that
+  picture to the system's share sheet, or the clipboard. `ShareContact.tsx` does the same for someone else's profile
+  (#1007).
 - New chat offers "Share my invite link" on a phone and "Copy my invite link" on a computer, and "Invite to
   peoples.chat" sends "Let's chat on peoples.chat — private, secure messaging. Get it and share your profile QR with
   me." (`src/features/people/NewChat.tsx`, `src/i18n/en/people.ts`; `docs/ui-decisions.md` 48 and 49).
@@ -152,8 +158,8 @@ carry over as code. This is what the current app has, by part of the plan.
 ### Scanning: `src/features/lock/scanner/`
 
 - `Scanner.tsx` and `reader.ts`, after White Noise's `ShareAndConnectView.swift` (Connect) and `QRScannerView.swift`,
-  take any code that `scannedProfile` reads as a person: the web link, White Noise's link, `nostr:` and a bare key.
-  Chat codes are refused. The profile opens over the camera.
+  take any code that `scannedPerson` reads as a person: the web link, White Noise's link, `nostr:` and a bare key.
+  Chat codes are refused. The profile opens over the camera; a code with an invite starts the chat and opens it (#392).
 - So the app scans the code it shows.
 
 ### Invitations

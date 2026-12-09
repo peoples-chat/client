@@ -7,7 +7,7 @@ import { useT, userFacingError } from "../../../i18n";
 import { ErrorState, LoadingState, Sheet } from "../../../ui";
 import { type ChatScope, useChatScope } from "../../chats/useChats";
 import { NewChatSheet, type NewChatSheetProps } from "../../people/NewChat";
-import { NewChatWithSharing } from "../../profile/ShareProfile";
+import { NewChatWithSharing } from "../../profile/AddSomeoneHere";
 import "./newGroup.css";
 import { PickPeople } from "./PickPeople";
 import { SetUpGroup } from "./SetUpGroup";
