@@ -216,7 +216,7 @@ that file *(to check)*.
 
 **The store's part.** None while we have no package repository. With an APT (and RPM) repository, the system's own
 updater would install new versions with the rest of the system. That repository is something to host and sign, which
-makes it an outside service under the 2026-12-02 scope (`ours: docs/plan.md:464`).
+makes it an outside service under the 2026-12-02 scope (`ours: docs/scope.md`).
 
 **The app's part.**
 - **Tauri's updater can update a `.deb`.** It signs `.deb` updater artifacts (CLI changelog, `#11562`). It installs the

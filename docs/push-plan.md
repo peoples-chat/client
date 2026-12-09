@@ -148,7 +148,7 @@ in part 4, cards 9 to 12.
 | Settings | Local notifications, previews, mentions, Keep connected. No push switch (`src/features/settings/system/NotificationsPage.tsx:6-7`) | "Native Push" on iPhone; "Push notifications / Local notifications" on Android |
 | Calls | Ours, not White Noise's: signals of kind 10 inside the chat, a ring of 30 s, signals older than 60 s ring nothing ([calls.md](calls.md)); CallKit and a self-managed ConnectionService with a full-screen incoming call (`plugins/call`). Rings only while the app runs | No counterpart |
 | Server | None | Transponder, two instances (staging, production) |
-| Test phones | An Android phone and an iPhone are set aside; the iPhone's trust and Developer Mode steps and the paid Apple account are open (`docs/tasks/153.md`, `docs/tasks/61.md`) | |
+| Test phones | An Android phone and an iPhone are set aside; the iPhone's trust and Developer Mode steps and the paid Apple account are open (#153, https://github.com/peoples-chat/client/issues/153; #61, https://github.com/peoples-chat/client/issues/61) | |
 
 Earlier cards this plan replaces or takes up: #4 (push wake-up on iOS, the go or no-go test), #29 (deploy a test
 Transponder), #30 (register and share the token: built as #256), #31 (the extension: the same as #255), #32 (20 messages to
@@ -198,7 +198,7 @@ from a throw-away key.
 **Other options, against "no outside services"**
 
 The decision is recorded as "Needs an outside service, out of scope for now: signing keys and store accounts, push
-server and keys, TURN, GIF search" ([plan.md](plan.md)); the wording "no outside services, 2026-12-02" itself is not in the
+server and keys, TURN, GIF search" ([scope.md](scope.md)); the wording "no outside services, 2026-12-02" itself is not in the
 repository.
 
 | Option | Fits? |
@@ -215,7 +215,7 @@ closed iPhone app there is no other way.** That is decision 1 in part 5.
 
 ## 4. The cards
 
-In order. Each is S or M. "Lab" means the factory's test phones (`docs/tasks/153.md`), which workers may not touch: a
+In order. Each is S or M. "Lab" means the factory's test phones (#153, https://github.com/peoples-chat/client/issues/153), which workers may not touch: a
 lab proof is run by the foreman or Brian with the build the card produced, and its result goes into the card. Cards 1 to
 5 need nothing from Brian. From card 6 on, part 5 must be there.
 

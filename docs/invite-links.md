@@ -26,7 +26,7 @@ updated to the app as it is on 8 December 2026. It is a plan: nothing here is bu
 | --- | --- |
 | The research and Brian's decisions | `docs/spikes/155-invite-links.md` at commit `8a3379f6` ("Record the invite-link decisions in the #155 spike (#162) (#170)"), in the old app's history. Brian's answers are the comments on GitHub issue #162 of 28 November 2026, linked from that file |
 | The Bunny spike | `docs/spikes/177-bunny-page.md` and the proof script `docs/spikes/177-bunny-page/profile-page.ts`, at commit `c37572e0` ("Spike #177: can a Bunny script render the profile page? (#180)") |
-| The task list | `docs/tasks/178.md`, the parent card #178 |
+| The task list | The parent card, GitHub issue #178 (https://github.com/peoples-chat/client/issues/178) |
 | The website | `peoples-chat-www` at `8e1ea4c7f71dbb28bbca31ca5c6f78c1917492ec` (24 November 2026), the commit both spikes read. It has one edge script, `ops/edge/signup.ts`, and no profile page or `.well-known` files |
 | The app | This repository at `5bbc94ec` (8 December 2026). Paths below are relative to it |
 | White Noise | `~/factory/repos/marmot-protocol/whitenoise-*`, as named in each translated file's header |
@@ -85,7 +85,7 @@ them; they were accepted when the spike merged.
 - **Group links.** `https://on.peoples.chat/npub1…#<token>` with the admin's key, so that no record is needed. The page
   shows the admin's public profile, and the token never reaches it (task 19).
 
-The task numbers are those of the follow-up table in the #155 spike; `docs/tasks/178.md` lists them.
+The task numbers are those of the follow-up table in the #155 spike; GitHub issue #178 (https://github.com/peoples-chat/client/issues/178) lists them.
 
 ## What the app does today
 

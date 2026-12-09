@@ -522,7 +522,7 @@ For Brian unless marked.
 
 - Design boards: `~/factory/design/project/` (`m-passphrase`, `m-guardians-choose`, `m-recover`, `m-recovery`, `m-guardian-request`, `d-recovery`, `m-welcome-back`, `d-link`, `m-device-link`); `~/factory/design/INVENTORY.md`; `~/factory/local/ux-feedback/input/boards.md`.
 - Audit: `~/factory/local/design-audit/start.md`, P17, P18, P20 to P25 and "Blocked on Brian".
-- App: `docs/devices.md`, `docs/accounts.md`, `docs/account-setup.md`, `docs/remote-signer.md`, `docs/plan.md` (#1009, #1011).
+- App: `docs/devices.md`, `docs/accounts.md`, `docs/account-setup.md`, `docs/remote-signer.md`; tasks #1009 and #1011.
 - Marmot specification, `~/factory/repos/marmot-protocol/marmot` at `03f0cff`: `features/account-sync.md` (Backups, Restoring history from backups), `features/device-pairing.md`, `features/device-group.md`, `foundation/identity.md`, `foundation/application-messages.md`, `foundation/registries.md`, `security-considerations.md`, `transports/nostr.md`, `ideas/multi-device.md`, `ideas/account-sync.md`.
 - MDK v0.19.0 (`~/.cargo/git/checkouts/mdk-7d5a3a2420b194f5/3fce954`): `crates/marmot-app/src/runtime/mod.rs` (`begin_recovery_words`, `confirm_recovery_words`, `begin_backup_restore`, `start_fresh`, `send_custom_event`, `reveal_nsec`, `export_encrypted_secret_key`), `crates/marmot-app/src/runtime/commands.rs` (`exporter_secret`), `crates/marmot-pairing/README.md`, `formal/pairing/README.md`, `docs/external-signer-accounts.md`.
 

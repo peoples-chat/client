@@ -34,8 +34,7 @@ describe("the invite-links plan", () => {
     expect(sources).toContain("`c37572e0`");
     expect(sources).toContain("#162");
     expect(sources).toContain("8e1ea4c7f71dbb28bbca31ca5c6f78c1917492ec");
-    expect(existsSync("docs/tasks/178.md")).toBe(true);
-    expect(sources).toContain("`docs/tasks/178.md`");
+    expect(sources).toContain("#178 (https://github.com/peoples-chat/client/issues/178)");
   });
 
   it("keeps Brian's ten answers, with Brian's own wording and a link to each comment", () => {
