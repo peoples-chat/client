@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
 import type { Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, fakePeople, fakePhone, ok } from "../../backend/fake";
+import { createFakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
 import { toasts } from "../../ui";
 import { SignUpProvider } from "../onboarding/context";
@@ -456,6 +456,98 @@ describe("a link that opened the app", () => {
     phone.owner = "confirms";
     fireEvent.click(screen.getByTestId("unlock"));
     await waitFor(() => expect(backend.calls("accountsHoldingChat")).toHaveLength(1));
+  });
+});
+
+// UI spec P0, card 9 (docs/invite-protocol.md, section 5): a one-time invite link opens the chat with the inviter.
+describe("an invite link that opened the app", () => {
+  const token = "Ab-_0123456789abcdefgh";
+  const dani = fakePeople[3];
+  const inviteLink = `https://on.peoples.chat/${dani?.npub}#${token}`;
+
+  /** The app with the first `count` of the fake's people as its profiles, so that Dani is somebody else. */
+  function visit(
+    link: string,
+    {
+      count = 3,
+      overrides = {},
+      owner = "confirms",
+    }: { count?: number; overrides?: Partial<Commands>; owner?: "confirms" | "cancels" } = {},
+  ) {
+    const phone = fakePhone({ link, owner });
+    const backend = createFakeBackend(overrides, { phone });
+    backend.setAccounts(
+      fakePeople.slice(0, count).map(({ accountIdHex, npub }) => fakeAccount(accountIdHex, npub, `Profile ${accountIdHex.slice(0, 4)}`)),
+    );
+    render(
+      <BackendProvider backend={backend}>
+        <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+          <App accounts={backendAccounts(backend)} />
+        </SignUpProvider>
+      </BackendProvider>,
+    );
+    return { backend, phone };
+  }
+  const sentTokens = (backend: ReturnType<typeof createFakeBackend>) =>
+    backend.calls("sendInviteToken").map(([, , sent]) => sent);
+  /** The chat the token was sent in. */
+  const tokenChat = (backend: ReturnType<typeof createFakeBackend>) => backend.calls("sendInviteToken")[0]?.[1] ?? "";
+
+  it("with a profile, starts the chat with the inviter, sends the token in it, and opens it", async () => {
+    const { backend } = visit(inviteLink);
+    await waitFor(() => expect(sentTokens(backend)).toEqual([token]));
+    const [[, member]] = backend.calls("startDirectConversation") as [[string, string, number]];
+    expect(member).toBe(dani?.npub);
+    const groupIdHex = tokenChat(backend);
+    await waitFor(() => expect(document.querySelector(`[data-testid="chat-${groupIdHex}"][aria-current="true"]`)).toBeTruthy());
+    expect(screen.queryByTestId("profile-sheet")).toBeNull();
+    // Its chat has the joiner's line.
+    expect(await screen.findByTestId("invited-line")).toBeTruthy();
+  });
+
+  it("opens the chat though the token could not be sent: the inviter gets a request", async () => {
+    const { backend } = visit(inviteLink, {
+      overrides: { sendInviteToken: async () => ({ status: "error", error: { code: "runtimeUnavailable" } }) },
+    });
+    await waitFor(() => expect(backend.calls("sendInviteToken")).toHaveLength(1));
+    const groupIdHex = tokenChat(backend);
+    await waitFor(() => expect(document.querySelector(`[data-testid="chat-${groupIdHex}"][aria-current="true"]`)).toBeTruthy());
+    expect(toasts.active()).toBeNull();
+  });
+
+  it("shows the inviter's profile, and says why, when the chat could not be started", async () => {
+    const { backend } = visit(inviteLink, {
+      overrides: { startDirectConversation: async () => ({ status: "error", error: { code: "StorageBusy", details: "x" } }) },
+    });
+    expect(await screen.findByTestId("profile-sheet")).toBeTruthy();
+    expect(toasts.active()).not.toBeNull();
+    expect(backend.calls("sendInviteToken")).toEqual([]);
+  });
+
+  it("waits while the app is locked", async () => {
+    localStorage.setItem(enabledKey, "true");
+    const { backend, phone } = visit(inviteLink, { owner: "cancels" });
+    await waitFor(() => expect(backend.calls("takeOpenedLink").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByTestId<HTMLButtonElement>("unlock").disabled).toBe(false));
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+    phone.owner = "confirms";
+    fireEvent.click(screen.getByTestId("unlock"));
+    await waitFor(() => expect(sentTokens(backend)).toEqual([token]));
+  });
+
+  it("before there is a profile, goes into the sign-up: the inviter's welcome, and nothing sent", async () => {
+    const { backend } = visit(inviteLink, { count: 0 });
+    expect(await screen.findByTestId("invited-welcome")).toBeTruthy();
+    expect(screen.queryByTestId("welcome")).toBeNull();
+    expect(JSON.parse(localStorage.getItem("onboarding.signUpDraft") ?? "{}").invite).toEqual({ npub: dani?.npub, token });
+    expect(backend.calls("startDirectConversation")).toEqual([]);
+  });
+
+  it("without a token, before there is a profile, leaves the ordinary Welcome", async () => {
+    visit(`https://on.peoples.chat/${dani?.npub}`, { count: 0 });
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect(screen.queryByTestId("invited-welcome")).toBeNull();
+    expect(localStorage.getItem("onboarding.signUpDraft")).toBeNull();
   });
 });
 

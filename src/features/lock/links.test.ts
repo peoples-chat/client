@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { npubOf } from "../conversation/messages/bech32";
 import { profileLink } from "../profile/rules";
-import { chatDestination, parseLink, scannedPerson, scannedProfile } from "./links";
+import { chatDestination, inviteOf, parseLink, scannedPerson, scannedProfile } from "./links";
 
 // The test vectors of NIP-19.
 const npub = "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg";
@@ -56,13 +56,53 @@ describe("links to people", () => {
     expect(parseLink(profileLink(npub))).toEqual(profile);
   });
 
+  // docs/invite-protocol.md, section 2: the `#` part is a token only when it is exactly 22 characters of base64url.
+  describe("with an invite's token", () => {
+    const token = "Ab-_0123456789abcdefgh";
+
+    it.each([
+      `https://on.peoples.chat/${npub}#${token}`,
+      `https://on.peoples.chat/${npub}/?from=qr#${token}`,
+      ` https://on.peoples.chat/${npub}#${token}\n`,
+    ])("carry it: %s", (link) => {
+      expect(parseLink(link)).toEqual({ ...profile, token });
+      expect(inviteOf(link)).toEqual({ npub, token });
+      // A scanned code is the person, as it was.
+      expect(scannedProfile(link)).toBe(npub);
+    });
+
+    it("carry it with an nprofile too", () => {
+      expect(inviteOf(`https://on.peoples.chat/${nprofile}#${token}`)).toEqual({ npub: ofNprofile, token });
+    });
+
+    it.each([
+      `https://on.peoples.chat/${npub}#${token}x`,
+      `https://on.peoples.chat/${npub}#${token.slice(1)}`,
+      `https://on.peoples.chat/${npub}#${token.slice(1)}=`,
+      `https://on.peoples.chat/${npub}#${token.slice(1)}+`,
+      `https://on.peoples.chat/${npub}##${token}`,
+    ])("are profile links when the # part is no token: %s", (link) => {
+      expect(parseLink(link)).toEqual(profile);
+      expect(inviteOf(link)).toBeNull();
+    });
+
+    it.each([
+      `peopleschat://profile/${npub}#${token}`,
+      `marmot://${npub}#${token}`,
+      `nostr:${npub}#${token}`,
+      `https://example.com/${npub}#${token}`,
+    ])("come only on the web link: %s", (link) => {
+      expect(inviteOf(link)).toBeNull();
+    });
+  });
+
   // docs/invite-protocol.md, section 2: the `#` part is a token only when it is 22 characters of base64url.
-  const token = "AbCdEfGhIjKlMnOpQrSt-_";
-  it.each([`https://on.peoples.chat/${npub}#${token}`, `https://on.peoples.chat/${npub}?from=qr#${token}`])(
+  const webToken = "AbCdEfGhIjKlMnOpQrSt-_";
+  it.each([`https://on.peoples.chat/${npub}#${webToken}`, `https://on.peoples.chat/${npub}?from=qr#${webToken}`])(
     "carry the invite of %s",
     (link) => {
-      expect(parseLink(link)).toStrictEqual({ kind: "profile", npub, token });
-      expect(scannedPerson(link)).toStrictEqual({ kind: "profile", npub, token });
+      expect(parseLink(link)).toStrictEqual({ kind: "profile", npub, token: webToken });
+      expect(scannedPerson(link)).toStrictEqual({ kind: "profile", npub, token: webToken });
       expect(scannedProfile(link)).toBe(npub);
     },
   );
@@ -70,13 +110,13 @@ describe("links to people", () => {
   it.each([
     `https://on.peoples.chat/${npub}`,
     `https://on.peoples.chat/${npub}#`,
-    `https://on.peoples.chat/${npub}#${token.slice(1)}`,
-    `https://on.peoples.chat/${npub}#${token}A`,
-    `https://on.peoples.chat/${npub}#${token.slice(1)}=`,
-    `https://on.peoples.chat/${npub}#${token.slice(1)}+`,
-    `https://on.peoples.chat/${npub}#${token}#${token}`,
-    `peopleschat://profile/${npub}#${token}`,
-    `marmot://profile/${npub}#${token}`,
+    `https://on.peoples.chat/${npub}#${webToken.slice(1)}`,
+    `https://on.peoples.chat/${npub}#${webToken}A`,
+    `https://on.peoples.chat/${npub}#${webToken.slice(1)}=`,
+    `https://on.peoples.chat/${npub}#${webToken.slice(1)}+`,
+    `https://on.peoples.chat/${npub}#${webToken}#${webToken}`,
+    `peopleschat://profile/${npub}#${webToken}`,
+    `marmot://profile/${npub}#${webToken}`,
   ])("carry no invite in %s, and open the profile", (link) => {
     expect(parseLink(link)).toStrictEqual(profile);
   });

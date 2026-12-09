@@ -120,6 +120,7 @@ carry over as code. This is what the current app has, by part of the plan.
   up on its own relays.
 - **The invite's token (#392):** an `on.peoples.chat` link whose `#` part is exactly 22 characters of base64url carries
   it as `token`; anything else after the `#` is ignored, and the link is the profile's. Only the web link carries one.
+  An opened link's invite is read with `inviteOf` (#398; see [Invitations](#invitations)).
 - Tests: `src/features/lock/links.test.ts`, after White Noise's `ChatLinkTest.kt` and `DeepLinkTests.swift`.
 
 ### Links that open the app
@@ -127,8 +128,11 @@ carry over as code. This is what the current app has, by part of the plan.
 - **Phones:** the schemes `peopleschat`, `marmot` and `nostr` (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`,
   `src-tauri/gen/apple/peoples-chat_iOS/Info.plist`). Android also has a verified `https` App Link filter for
   `on.peoples.chat` (`android:autoVerify="true"`, paths `/npub1…` and `/nprofile1…`, added in #257), which only
-  verifies once `assetlinks.json` is served from the domain. iOS still has no `applinks:` entitlement: it needs the
-  `apple-app-site-association` file on the domain first.
+  verifies once `assetlinks.json` is served from the domain. iOS has the `applinks:on.peoples.chat` entitlement
+  (`src-tauri/gen/apple/project.yml`, #371), which needs the `apple-app-site-association` file on the domain and a
+  build signed with the team of the app id that file names. Either way the system hands the whole link, the part
+  after `#` included, to `RunEvent::Opened`, also at a cold start; `link_of` in `src-tauri/src/plugins/phone.rs` keeps
+  it for the page.
 - **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `src-tauri/src/desktop/links.rs`),
   through the deep-link and single-instance plugins.
 - **What a link opens:** `src/features/lock/OpenedLinks.tsx`, after White Noise's `InboundLinkEffect.kt` and
@@ -168,6 +172,10 @@ carry over as code. This is what the current app has, by part of the plan.
   the app are MLS welcomes to a group (`src/features/groups/requests/Invitation.tsx`), as in White Noise.
 - One-time invite links are written down in `docs/invite-protocol.md` (#390), before any code, after Brian's answer of
   9 December 2026. The cards after #390 under #389 build them.
+- **Opening one** (#398): with a profile, the link opens the chat with the inviter at once and sends the token there
+  (`src/features/lock/OpenedLinks.tsx`, `src/features/invites/invited.ts`). Before there is a profile it is kept in the
+  sign-up draft, and onboarding opens at the inviter's welcome (`src/features/onboarding/InvitedHeader.tsx`) in place of
+  Welcome; after the name, the chat.
 - Group links wait for the group-link spike (task 19).
 
 ### Contacts without a chat
@@ -193,10 +201,10 @@ carry over as code. This is what the current app has, by part of the plan.
 | **Hosting for `on.peoples.chat`** (task 2) | Nothing. The website has no `/i`, no profile page and no `.well-known` files | The test on Bunny, then a standalone script with its pull zone, the hostname, access log off, and a deploy script. Brian: the DNS record and the Bunny account |
 | **The profile page** (task 3) | A proof script only, never run on Bunny (#177) | `/npub1…` and `/nprofile1…`: photo (served from the same host), name, about text, npub with Copy; Open Graph tags; `noindex`; plain-text profile fields; signature checks; "Open in peoples.chat", "Get peoples.chat", "Open in White Noise" (`marmot://profile/<npub>`), "Open in Nostr" with room for more apps |
 | **The QR code and shared link with the web link** (task 7) | Done in #1114: `profileLink` in `src/features/profile/rules.ts` makes `https://on.peoples.chat/<npub>`, and the app reads it back | Nothing in the app. A camera without the app reaches the profile once the page is live. This departs from White Noise, whose scanner reads only its own forms |
-| **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: schemes only | Android: only `assetlinks.json` with the signing certificate's SHA-256 (from the Play Console with Play App Signing). iOS: `applinks:on.peoples.chat` and `apple-app-site-association` with the team ID. Both files are served by the page's script from two variables, `ANDROID_CERT_SHA256` and `APPLE_TEAM_ID`, and answer 404 until set. Then a check on a phone that a link opens the app and the part after `#` arrives |
+| **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: the `applinks:on.peoples.chat` entitlement (#371). Both `.well-known` files are live on the domain (Brian, 9 December 2026) | Android: a build signed with the certificate that `assetlinks.json` names. iOS: the App ID with Associated Domains, and a build signed with a provisioning profile that has it. Then a check on a phone that a link opens the app and the part after `#` arrives |
 | **The privacy note** (task 16) | None for the page | What the page sees: the visitor's network address and which key was looked at, in passing; it stores nothing. Who to contact for a report. Brian reviews (decision 10) |
 | **The spec's services list** (task 17) | | The profile page added as a service that holds no identities |
-| **One-time invite links** (#389) | Written down in `docs/invite-protocol.md` (#390); nothing built | The cards under #389: making, sharing and turning off a link, the joiner's hidden token message, and the inviter's app accepting the request by itself |
+| **One-time invite links** (#389) | Written down in `docs/invite-protocol.md` (#390). Built: the back end (#391), sharing (#393), somebody joining (#394), opening a link and the invited person's first launch (#398) | The other cards under #389 |
 | **A handle in the link** | Not started | A spike (Brian, 9 December 2026) |
 | **Later** | | Names on the profile (13), email short names (23, 25), search by name (24), customising the page (26), group links (19), links that survive an install on Android (20), the macOS app and universal links (15). Writing to White Noise about our links (18) is dropped: the page's button is enough (Brian, 9 December 2026) |
 

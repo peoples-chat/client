@@ -178,8 +178,8 @@ pub fn run() {
             tauri::RunEvent::Reopen { .. } => desktop::reopen(app),
             #[cfg(mobile)]
             tauri::RunEvent::Opened { urls } => {
-                if let Some(url) = urls.into_iter().next_back() {
-                    plugins::phone::opened(app, url.into());
+                if let Some(link) = plugins::phone::link_of(urls) {
+                    plugins::phone::opened(app, link);
                 }
             }
             _ => {}

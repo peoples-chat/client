@@ -17,6 +17,8 @@
 //                                          gives a 120 MB video, too large to send (#1083)
 //   /?computer=linux                       a Linux computer, or `windows`: radios pair over USB alone (at first a Mac, #1045)
 //   /?previews                             link previews are on (they are off at first, as in White Noise)
+//   /?link=<link>                          the app was opened with that link, on a phone or a computer (#398:
+//                                          `/?new&link=…` is an invite link opened before there is a profile)
 //   /?diagnostics=ask                      the device never answered the diagnostics question (the app does not ask it: #1021)
 //   /?call=incoming                        Ana calls once the account follows its calls (or `answered`, `failed`:
 //                                          a call to Ana that is answered, or whose connection fails; areas/calls.ts)
@@ -62,9 +64,11 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   if (save !== null && save !== "denied" && save !== "failed") throw new Error(`There is no save=${save}`);
   const push = params.get("pushBuild");
   if (push !== null && !Object.hasOwn(pushBuilds, push)) throw new Error(`There is no pushBuild=${push}`);
+  const link = params.get("link");
   const phone = params.has("phone")
     ? fakePhone({
         ...(params.get("phone") === "android" && android),
+        link,
         ...(push !== null && { push: fakePush(pushBuilds[push]) }),
         notificationPermission,
         share: fakeShare({
@@ -83,9 +87,18 @@ export function fakeBackendFromUrl(search: string, given?: FakeBackend): FakeBac
   // A bare `?computer` (the browser tests' "a computer, not a phone") is the default Mac.
   const computer = params.get("computer") || "macos";
   if (!computers.includes(computer)) throw new Error(`There is no computer ${computer}`);
+  // A computer's link comes as a phone's does: once.
+  let waiting = phone ? null : link;
+  const opened = waiting === null ? {} : {
+    takeOpenedLink: async () => {
+      const taken = waiting;
+      waiting = null;
+      return taken;
+    },
+  };
   const backend =
     given ??
-    createFakeBackend({}, { phone, fileDialog, ...(macPhotos && { macPhotos }), computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
+    createFakeBackend(opened, { phone, fileDialog, ...(macPhotos && { macPhotos }), computer: computer as DesktopSystem, ...(isNew && { seedChats: () => [] }) });
   if (isNew) backend.setAccounts([]);
   if (params.has("previews")) void backend.commands.setLinkPreviewsEnabled(true);
   const diagnostics = params.get("diagnostics");

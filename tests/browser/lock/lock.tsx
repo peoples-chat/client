@@ -5,7 +5,7 @@
 //   ?nopasscode      the phone has no passcode
 //   ?cancel          the owner cancels every prompt
 //   ?camera=denied   what the system says about the camera
-//   ?link=…          the link the app was opened with
+//   ?link=…          the link the app was opened with, on a phone or a computer
 //   ?elsewhere       two other accounts have every chat
 // The test has the back end as `backend`.
 import { createRoot } from "react-dom/client";
@@ -40,8 +40,17 @@ const phone = params.has("computer") ? null : fakePhone({
 });
 const others = [1, 2].map((index) => fakePeople[index]?.accountIdHex ?? "");
 const elsewhere = params.has("elsewhere") ? { accountsHoldingChat: async () => ok(others) } : {};
+// A computer is opened with the link as a phone is: once.
+let waiting = phone ? null : params.get("link");
+const computerLink = waiting === null ? {} : {
+  takeOpenedLink: async () => {
+    const taken = waiting;
+    waiting = null;
+    return taken;
+  },
+};
 const computer = (params.get("computer") || "macos") as DesktopSystem;
-const backend = fakeBackendFromUrl(window.location.search, createFakeBackend(elsewhere, { phone, computer }));
+const backend = fakeBackendFromUrl(window.location.search, createFakeBackend({ ...elsewhere, ...computerLink }, { phone, computer }));
 // Initials, as the design draws them.
 backend.avatarUrl = () => "";
 const names = ["Emil Dahl", "Emil at work", "Emil Dahl (old)"];

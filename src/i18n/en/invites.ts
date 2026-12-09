@@ -13,4 +13,7 @@ export const invites = {
   "reply-hi": "Hi {name}!",
   "reply-hi-unnamed": "Hi!",
   "reply-made-it": "You made it",
+  // The joiner's first chat (UI spec P0, card 9; board 7.2.3): the line of docs/invite-protocol.md, section 8.3.
+  "invited-line": "{name} invited you. Say hello.",
+  "reply-here": "I am here",
 } as const;

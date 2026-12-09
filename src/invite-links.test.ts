@@ -127,15 +127,17 @@ describe("the invite-links plan", () => {
     expect(filter).toContain('android:pathPrefix="/nprofile1"');
     const phones = section("## What the app does today");
     expect(phones).toContain("Android also has a verified `https` App Link filter for\n  `on.peoples.chat`");
-    expect(phones).toContain("iOS still has no `applinks:` entitlement");
+    expect(phones).toContain("iOS has the `applinks:on.peoples.chat` entitlement");
+    expect(phones).toContain("the part\n  after `#` included");
     const open = section("## What is still open");
     expect(open).toContain("Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists");
-    expect(open).not.toContain("Schemes only");
-    expect(open).toContain("Android: only `assetlinks.json`");
+    expect(open).not.toContain("schemes only");
+    expect(open).toContain("iOS: the `applinks:on.peoples.chat` entitlement (#371)");
+    expect(open).toContain("iOS: the App ID with Associated Domains");
     expect(section("## Where the page's code should live")).not.toContain("`https` link entries");
-    for (const file of ["Info.plist", "peoples-chat_iOS.entitlements"]) {
-      expect(readFileSync(`src-tauri/gen/apple/peoples-chat_iOS/${file}`, "utf8"), file).not.toContain("applinks:");
-    }
+    const entitlements = readFileSync("src-tauri/gen/apple/peoples-chat_iOS/peoples-chat_iOS.entitlements", "utf8");
+    expect(entitlements).toContain("<string>applinks:on.peoples.chat</string>");
+    expect(readFileSync("src-tauri/gen/apple/peoples-chat_iOS/Info.plist", "utf8")).not.toContain("applinks:");
   });
 
   it("lists what is still open", () => {

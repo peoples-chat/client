@@ -110,6 +110,9 @@ targets:
         aps-environment: $(APS_ENVIRONMENT)
         com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
         keychain-access-groups: [$(KEYCHAIN_ACCESS_GROUP)]
+        # Not in White Noise: links on our web address open the app (#371). The domain's apple-app-site-association
+        # names the app id; a phone build needs an app id with Associated Domains.
+        com.apple.developer.associated-domains: [applinks:on.peoples.chat]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

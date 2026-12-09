@@ -150,6 +150,8 @@ function advisoriesOf({ catchingUp, delivery }: FakeGroupLifecycle): FakeAdvisor
 
 export function createFakeGroups(
   emitUpdated: (updated: { accountIdHex: string; groupIdHex: string }) => void = () => {},
+  /** Which of the seeded groups an account has: all, at first. A new install (`?new`) has none, as it has no chats. */
+  seeds: (accountIdHex: string) => FakeGroup[] = seedGroups,
 ): FakeGroupState {
   const quarantined = new Map<string, (QuarantinedGroup & { recovers?: boolean })[]>();
   const accounts = new Map<string, FakeGroup[]>();
@@ -160,7 +162,7 @@ export function createFakeGroups(
   let created = 0;
 
   function of(accountIdHex: string) {
-    const known = accounts.get(accountIdHex) ?? seedGroups(accountIdHex);
+    const known = accounts.get(accountIdHex) ?? seeds(accountIdHex);
     accounts.set(accountIdHex, known);
     return known;
   }
@@ -292,7 +294,7 @@ function titleOf(accountIdHex: string, { name, memberIds }: Pick<FakeGroup, "nam
 }
 
 /** The account is an admin of all its groups but the one it was invited to and "Book club"; of "Weekend trip", the only one. */
-function seedGroups(accountIdHex: string): FakeGroup[] {
+export function seedGroups(accountIdHex: string): FakeGroup[] {
   return chatMembers(accountIdHex).map((chat) => {
     const [other] = chat.memberIds.filter((id) => id !== accountIdHex);
     const admins = [accountIdHex, other ?? accountIdHex];

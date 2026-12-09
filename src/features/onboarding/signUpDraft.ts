@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/SignUpDraftStore.swift
+// Translated from White Noise: whitenoise-ios/whitenoise-ios/Onboarding/SignUpDraftStore.swift. The invite is ours (UI spec
+// P0, card 9): White Noise has no invite links.
+import type { Invite } from "../lock/links";
 import { displayName } from "./sanitize";
 import type { IdentityAccount, ProfileMetadata, ProfilePhoto } from "./service";
 
@@ -20,10 +22,16 @@ export interface SignUpDraft {
   /** The accounts there were before this one was created. */
   baselineAccountIds: string[] | null;
   stage: SignUpStage;
+  /**
+   * The one-time invite link that was opened before there was a profile: the sign-up leads to the inviter's chat. A
+   * draft of an earlier version has none.
+   */
+  invite?: Invite | null;
 }
 
-export function newDraft(): SignUpDraft {
+export function newDraft(invite: Invite | null = null): SignUpDraft {
   return {
+    invite,
     version: 1,
     id: crypto.randomUUID(),
     revision: 0,
@@ -40,6 +48,11 @@ export function newDraft(): SignUpDraft {
 /** Whether it was submitted. A form that was only filled in is not kept. */
 export function requiresRecovery(draft: SignUpDraft): boolean {
   return draft.stage !== "editing" || draft.baselineAccountIds !== null || draft.accountIdHex !== null;
+}
+
+/** Whether it is kept over a restart: once it was submitted, or while it holds an invite, so that a restart keeps that. */
+export function isKept(draft: SignUpDraft): boolean {
+  return requiresRecovery(draft) || (draft.invite ?? null) !== null;
 }
 
 /** The identity's first profile. A photo needs the account to upload, so it follows in a later one. */
@@ -94,11 +107,19 @@ function isPhotoOrNull(value: unknown): boolean {
   return isText(photo.data) && isText(photo.mediaType) && isText(photo.dim);
 }
 
+function isInviteOrNone(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value !== "object") return false;
+  const invite = value as Partial<Invite>;
+  return isText(invite.npub) && isText(invite.token);
+}
+
 function isDraft(value: unknown): value is SignUpDraft {
   if (typeof value !== "object" || value === null) return false;
   const draft = value as Partial<SignUpDraft>;
   const before = draft.baselineAccountIds;
   return (
+    isInviteOrNone(draft.invite) &&
     draft.version === 1 &&
     isText(draft.id) &&
     Number.isInteger(draft.revision) &&
@@ -115,7 +136,7 @@ function isDraft(value: unknown): value is SignUpDraft {
 export interface SignUpDraftStore {
   /** Throws when there is one that cannot be read; it stays. */
   load(): SignUpDraft | null;
-  /** Throws when it could not be written. An older revision, or one of a cleared draft, is ignored. */
+  /** Throws when it could not be written. An older revision, one of a cleared draft, or one not kept is ignored. */
   save(draft: SignUpDraft): void;
   clear(id: string): void;
   discardUnrestorable(): void;
@@ -151,12 +172,12 @@ export function createSignUpDraftStore(
       if (!isDraft(draft)) throw new SignUpDraftError("unreadable");
       currentId = draft.id;
       lastRevision = Math.max(lastRevision, draft.revision);
-      if (requiresRecovery(draft)) return draft;
+      if (isKept(draft)) return draft;
       clear(draft.id);
       return null;
     },
     save(draft) {
-      if (!requiresRecovery(draft) || closed.has(draft.id)) return;
+      if (!isKept(draft) || closed.has(draft.id)) return;
       if (currentId === draft.id && draft.revision <= lastRevision) return;
       try {
         const text = JSON.stringify(draft);

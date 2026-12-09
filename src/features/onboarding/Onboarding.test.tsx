@@ -6,7 +6,7 @@ import { App } from "../../app/App";
 import { useSession } from "../../app/context";
 import { appScreens, type Screens } from "../../app/screens";
 import { BackendProvider } from "../../backend/context";
-import { createFakeBackend, type FakeBackend, fakePhone } from "../../backend/fake";
+import { createFakeBackend, type FakeBackend, fakePeople, fakePhone } from "../../backend/fake";
 import { SignUpProvider } from "./context";
 import { createFakeIdentityService, fakeAccount, type FakeIdentityService } from "./fakeService";
 import { Onboarding, type OnboardingProps } from "./Onboarding";
@@ -686,5 +686,74 @@ describe("the photo", () => {
     refuse.mockRestore();
     fireEvent.click(removal.getByRole("button", { name: "Retry" }));
     expect(screen.getByRole("button", { name: "Choose a photo" })).toBeTruthy();
+  });
+});
+
+// UI spec P0, card 9 (board 7.2.2): an invite link opened before there is a profile.
+describe("the welcome of an invite link", () => {
+  const invite = { npub: fakePeople[1]?.npub ?? "", token: "Ab-_0123456789abcdefgh" };
+  /** The draft with the invite, as OpenedLinks writes it, or an earlier run left it. */
+  const keepInvite = () => createSignUpDraftStore().save(newDraft(invite));
+
+  it("replaces Welcome: the inviter, one name field, Add a photo, Continue and I already have a profile", async () => {
+    keepInvite();
+    show();
+    const welcome = await screen.findByTestId("invited-welcome");
+    expect(screen.queryByTestId("welcome")).toBeNull();
+    expect(screen.queryByText("Your profile")).toBeNull();
+    expect(screen.queryByTestId("onboarding-back")).toBeNull();
+    expect(within(welcome).getAllByRole("textbox")).toHaveLength(1);
+    expect(within(welcome).getByTestId("invited-photo").textContent).toContain("Add a photo");
+    expect(within(welcome).getByTestId("continue").textContent).toBe("Continue");
+    expect(within(welcome).getByTestId("invited-sign-in").textContent).toBe("I already have a profile");
+  });
+
+  it("names the inviter as the device or the relays know them, before there is an account", async () => {
+    keepInvite();
+    show();
+    await waitFor(() => expect(screen.getByTestId("invited-title").textContent).toBe("Bo Marsh invited you"));
+    expect(screen.getByTestId("invited-header").textContent).toContain(
+      "Add your name and you are in. Bo is waiting in your first chat.",
+    );
+    expect(backend.calls("personProfile").map(([ref]) => ref)).toContain(invite.npub);
+    await waitFor(() => expect(backend.calls("refreshProfile").map(([ref]) => ref)).toContain(invite.npub));
+  });
+
+  it("calls them Someone until they are known", async () => {
+    keepInvite();
+    backend.hold("personProfile");
+    show();
+    expect((await screen.findByTestId("invited-title")).textContent).toBe("Someone invited you");
+  });
+
+  it("goes to signing in, and back to it", async () => {
+    keepInvite();
+    show();
+    fireEvent.click(await screen.findByTestId("invited-sign-in"));
+    fireEvent.click(screen.getByText("Close sign-in"));
+    expect(await screen.findByTestId("invited-welcome")).toBeTruthy();
+  });
+
+  it("makes the profile with the name, as the ordinary form does", async () => {
+    keepInvite();
+    show();
+    await screen.findByTestId("invited-welcome");
+    type("name", "Nora");
+    submit();
+    expect(await screen.findByText("Signed in")).toBeTruthy();
+    expect(service.accounts).toHaveLength(1);
+  });
+
+  it("comes after terms that are still to be agreed to", async () => {
+    keepInvite();
+    show({ terms: agreements });
+    fireEvent.click(await screen.findByTestId("agree"));
+    expect(await screen.findByTestId("invited-welcome")).toBeTruthy();
+  });
+
+  it("is not there without an invite", async () => {
+    show();
+    expect(await screen.findByTestId("welcome")).toBeTruthy();
+    expect(screen.queryByTestId("invited-welcome")).toBeNull();
   });
 });

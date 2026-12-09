@@ -5,14 +5,15 @@
 import type { Account, AccountsSource } from "../../app/session";
 import { answeredError, commandErrorOf } from "../../backend/backend";
 import { asRuntimeError } from "../../runtime/runtimeError";
+import type { Invite } from "../lock/links";
 import { createSignUpModel, type SignUpModel } from "./createIdentity";
 import { browserPhotos, type PhotoTools } from "./photo";
 import type { IdentityAccount, IdentityService } from "./service";
 import {
   createSignUpDraftStore,
+  isKept,
   matchesPublishedProfile,
   recoveredAccount,
-  requiresRecovery,
   type SignUpDraft,
   type SignUpDraftStore,
 } from "./signUpDraft";
@@ -46,6 +47,8 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
   let restoring: Promise<void> | null = null;
   /** Whether the form is to be shown without being asked for: an earlier run left it unfinished. */
   let presents = false;
+  /** The invite of a sign-up that an earlier run finished, which nobody opened the chat of yet. */
+  let leftInvite: Invite | null = null;
   const listeners = new Set<() => void>();
 
   function replace(next: SignUpModel) {
@@ -86,7 +89,8 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
           readiness === "networkReady" &&
           (draft.stage === "completed" || (draft.stage === "publishing" && published && (await madeNote(account))))
         ) {
-          // It was published just before the app could note that it is finished.
+          // It was published just before the app could note that it is finished. Its invite still leads to the chat.
+          leftInvite = draft.invite ?? null;
           store.clear(draft.id);
           model.configure(store);
           return;
@@ -128,6 +132,18 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
     presents: () => presents && !model.state().finished,
     restore,
 
+    /** The invite link opened before there was a profile (UI spec P0, card 9), until its chat is opened. */
+    invite: (): Invite | null => model.state().draft.invite ?? leftInvite,
+    /** A newer one replaces it. */
+    holdInvite(invite: Invite) {
+      model.setInvite(invite);
+    },
+    /** Its chat was opened, with whichever profile. */
+    dropInvite() {
+      leftInvite = null;
+      model.setInvite(null);
+    },
+
     /** The accounts of `source` that can be used: without one whose sign-up is not finished. */
     accounts: (source: AccountsSource): AccountsSource => ({
       async load() {
@@ -153,7 +169,7 @@ export function createSignUp({ service, store = createSignUpDraftStore(), photos
       if (state.phase !== "editing" && !state.phase.endsWith("Failed")) return;
       if (state.resetting) return;
       presents = false;
-      if (state.finished || (!requiresRecovery(state.draft) && !state.restorationBlocked)) {
+      if (state.finished || (!isKept(state.draft) && !state.restorationBlocked)) {
         replace(createSignUpModel(service));
       }
     },
