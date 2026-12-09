@@ -143,6 +143,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
   const blockList = useBlockList(scopeId);
   const safety = useSafety({ scopeId, accountIdHex, groupIdHex, group });
   const composer = useRef<ComposerHandle>(null);
+  const openingFocus = useRef(true);
+  const claimOpenFocus = useCallback(() => {
+    const opening = openingFocus.current;
+    openingFocus.current = false;
+    return opening;
+  }, []);
   const emoji = useEmoji({ scopeId, accountIdHex, groupIdHex, composing, composer });
   const acting = useActing({
     composing,
@@ -284,17 +290,20 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
     canWrite: !invitation.pending && !status.inPlaceOfComposer,
   });
   let footer: ReactNode;
+  let withComposer = false;
   if (invitation.pending) footer = invitation.answer;
   else if (!group && peerId && blockList.list.isBlocked(peerId)) {
     footer = <BlockedConversationNotice peerId={peerId} list={blockList.list} state={blockList.state} />;
   } else if (status.inPlaceOfComposer) footer = status.inPlaceOfComposer;
   else if (threads.current !== null) footer = <ThreadComposer threads={threads} />;
   else {
+    withComposer = true;
     footer = (
       <>
         {joined.replies}
         <Composer
           ref={composer}
+          claimOpenFocus={claimOpenFocus}
           composing={composing}
           onSent={showLatest}
           onEditLast={acting.editLast}
@@ -318,6 +327,12 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       </>
     );
   }
+
+  // On a computer the chat opens with the cursor in its text (U16, whitenoise-mac's composer focus). Only when it opens with
+  // the composer: one that comes later, after an invitation was accepted or a thread closed, leaves the focus where it is.
+  useEffect(() => {
+    if (!withComposer) openingFocus.current = false;
+  }, [withComposer]);
 
   // An open thread takes the timeline's place (whitenoise-linux/app/threads.odin).
   const thread = threads.current === null ? null : (

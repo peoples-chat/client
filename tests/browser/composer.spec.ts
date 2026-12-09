@@ -43,8 +43,8 @@ test("an empty composer", async ({ page }, testInfo) => {
   await ready(page);
   await expect(text(page)).toHaveAttribute("placeholder", "Message");
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
-  // Opening a chat moves no focus into the text, which would open a keyboard.
-  await expect(text(page)).not.toBeFocused();
+  // On a computer, at any width, opening a chat puts the cursor in the text (U16, #417); a phone's is in composer-focus.spec.ts.
+  await expect(text(page)).toBeFocused();
   if (isDesktop(testInfo)) await expect(sendButton(page)).toBeDisabled();
   else await expect(sendButton(page)).toBeHidden();
   await fits(page);

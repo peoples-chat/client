@@ -55,6 +55,9 @@ const composing = useComposer({ open, scopeId, accountIdHex, groupIdHex });
   on its way waits for it, without the draft, so that they are admitted in the order they were sent.
 - While the runtime is suspended, drafts wait. A send goes out without its draft, which is cleared after it.
 - Return sends, Shift and Return makes a new line. With a keyboard on the screen, Return makes a new line.
+- On a computer a chat opens with the cursor at the end of the text (U16, #417), once its draft is read; not over a dialog, a menu,
+  a search with something in it or another field. A composer that comes later (an invitation accepted, a thread closed) takes
+  no focus. A phone never does: it would raise the keyboard. `tests/browser/composer-focus.spec.ts`.
 - Nothing is sent before the draft was read. One that cannot be read does not hold up sending.
 - What is seen is marked as read 100 ms later, the newest only, never back, and only while the app is in front.
 

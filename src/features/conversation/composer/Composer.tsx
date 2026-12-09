@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Translated from White Noise: whitenoise-ios/whitenoise-ios/Conversation/ComposerBar.swift, ComposerTextInput.swift and
 // ConversationView.swift (the reply banner, the draft conflict, the message that was not sent), and
-// whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (the keys)
+// whitenoise-mac/whitenoise-mac/Views/ComposerViews.swift (the keys, and the focus when a chat opens, as MessengerShellView.swift
+// asks for it)
 import {
   type ClipboardEvent,
   type KeyboardEvent,
@@ -18,7 +19,7 @@ import {
 } from "react";
 import { useT } from "../../../i18n";
 import { useLayout } from "../../../shell/layout";
-import { Button, classes, Dialog, Icon, IconButton } from "../../../ui";
+import { Button, classes, Dialog, Icon, IconButton, useLatest } from "../../../ui";
 import { RADIO_TEXT_BYTES, radioBytes } from "../../radio/rules";
 import { noDistinction, secondLines } from "../../people/identity";
 import { PersonAvatar } from "../../people/PersonAvatar";
@@ -84,6 +85,11 @@ export interface ComposerProps {
    * send button in the radio's colour. Longer text can still be sent, and waits for the internet.
    */
   radio?: boolean;
+  /**
+   * Asked once the draft is read: true when the chat opened with this composer, which then takes the cursor on a computer
+   * (U16). Not when it comes later, after an invitation was accepted or a thread closed.
+   */
+  claimOpenFocus?: () => boolean;
   ref?: Ref<ComposerHandle>;
 }
 
@@ -149,6 +155,7 @@ function Entry({
   attachments: given,
   takeover,
   radio: byRadio = false,
+  claimOpenFocus,
   ref,
 }: ComposerProps) {
   // An edit changes the text of a sent message only.
@@ -248,6 +255,15 @@ function Entry({
     if (replyTo !== null && repliedBefore.current !== replyTo && state.draft !== "loading") focusAtEnd(field.current);
     repliedBefore.current = replyTo;
   }, [replyTo, state.draft]);
+
+  // On a computer a chat opens with the cursor in its text, at the end of the draft (whitenoise-mac, U16); on a phone that
+  // would raise the keyboard. Once, when the draft is read.
+  const draftLoading = state.draft === "loading";
+  const claim = useLatest(claimOpenFocus);
+  useEffect(() => {
+    if (draftLoading || !field.current || !claim.current?.()) return;
+    if (mayFocusOnOpen(field.current)) focusAtEnd(field.current);
+  }, [draftLoading, claim]);
 
   // So is an edit.
   const isEditing = editing !== undefined;
@@ -434,6 +450,23 @@ function Entry({
       </div>
     </>
   );
+}
+
+/**
+ * Whether opening a chat may put the cursor in its text: on a computer, and not away from a dialog, a menu, a search with
+ * something in it or another field the user is typing in.
+ */
+function mayFocusOnOpen(field: HTMLTextAreaElement) {
+  if (hasScreenKeyboard()) return false;
+  if (document.querySelector('[aria-modal="true"], dialog[open], [role="menu"]')) return false;
+  // A list under the chat, as on a narrow window, keeps its search, but out of sight.
+  const searching = [...document.querySelectorAll<HTMLInputElement>('[role="search"] input')].some(
+    (input) => input.value !== "" && input.getClientRects().length > 0 && !input.closest("[inert]"),
+  );
+  if (searching) return false;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === field) return true;
+  return !(active.closest('[role="search"]') || active.matches("input, textarea, select") || active.isContentEditable);
 }
 
 function focusAtEnd(field: HTMLTextAreaElement | null) {

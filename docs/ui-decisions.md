@@ -71,7 +71,7 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 | 61 | Conversation | Links MDK flags as dangerous | Never a link | 222 |
 | 62 | Composer | Send button | Phone as WN; desktop always shown | 224 |
 | 63 | Composer | Long text and reply bar | Field grows to half the window | 224 |
-| 64 | Composer | Return key and focus | New line only with on-screen keyboard; no focus on open | 224 |
+| 64 | Composer | Return key and focus | New line only with on-screen keyboard; focus on open on a computer, not on a phone | 224, 417 |
 | 65 | Conversation | Answering an invitation | WN's sentence, Decline / Accept | 231 |
 | 66 | Messages | Menu order, no Forward | Design's order (decided) | 226, 988 |
 | 67 | Messages | Default reactions | Design's ❤️ 👍 😂 😮 😢 🙏 (decided) | 226, 988 |
@@ -613,11 +613,11 @@ Sources: `local/differences/README.md`, `local/evidence/<task>/pr.md`, reviewer 
 - **Where:** #224, `expanded-phone-light.png`, `reply-phone-light.png`.
 
 ### 64. Return key and focus
-- **Built:** Return makes a new line only when an on-screen keyboard is showing; otherwise it sends. Escape closes the mention list. The text field is not focused when a chat opens (iOS), also on desktop.
+- **Built:** Return makes a new line only when an on-screen keyboard is showing; otherwise it sends. Escape closes the mention list. On a computer, at any window width, the cursor is in the text when a chat opens, at the end of its draft (#417, UI spec U16); not while a dialog or a menu is open, a search has something in it or another field has the focus, and not when the composer comes later (an invitation accepted, a thread closed). Never on a phone, where it would raise the keyboard.
 - **White Noise:** Mac: Return sends and the text is focused on opening. iOS: Return makes a new line; no focus.
 - **Design:** says nothing.
-- **Question for Brian:** on desktop, should opening a chat put the cursor in the field (Mac)?
-- **Where:** #224.
+- **Decided:** as White Noise, so no departure: the Mac's focus on computers, iOS's on phones (U16, #417).
+- **Where:** #224, #417, `evidence/417/opened-*`, `evidence/417/phone-opened-*`.
 
 ### 65. Answering a group invitation
 - **Built (#980, Brian 2026-12-02: follow the design):** the design's request. A chat of two: "Not in your contacts" under the name when the account does not follow them, "Accept to reply. {name} won't know you've seen this." with Block, Delete and Accept. A group: "{name} invited you to {group} · N members" with Block, Decline and Accept. The list row says "Wants to chat with you" with a Request label. Delete and Decline are White Noise's decline; the admin and only-admin cases use the 5.2.12 and 5.2.13 words. Block blocks the person (of a group, who invited), and MDK then hides the request. No "About this request" button.

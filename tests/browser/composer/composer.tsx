@@ -118,6 +118,14 @@ function Pane({ scopeId }: { scopeId: string }) {
   const timeline = useRef<TimelineHandle>(null);
   const composer = useRef<ComposerHandle>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [claimOpenFocus] = useState(() => {
+    let opening = true;
+    return () => {
+      const first = opening;
+      opening = false;
+      return first;
+    };
+  });
   // Where other tasks put theirs.
   const button = (icon: "plus" | "camera" | "mic" | "smile", label: string) => <IconButton icon={icon} label={label} />;
   return (
@@ -141,6 +149,8 @@ function Pane({ scopeId }: { scopeId: string }) {
         ref={composer}
         composing={composing}
         onSent={() => timeline.current?.showLatest()}
+        // As the conversation does: the chat opens with this composer (U16).
+        claimOpenFocus={claimOpenFocus}
         leading={button("plus", "Add an attachment")}
         trailing={columns === 2 ? <>{button("smile", "Emoji and stickers")}{button("mic", "Record a voice message")}</> : undefined}
         idle={<>{button("camera", "Take a photo")}{button("mic", "Record a voice message")}</>}
