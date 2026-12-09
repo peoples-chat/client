@@ -128,8 +128,11 @@ carry over as code. This is what the current app has, by part of the plan.
 - **Phones:** the schemes `peopleschat`, `marmot` and `nostr` (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`,
   `src-tauri/gen/apple/peoples-chat_iOS/Info.plist`). Android also has a verified `https` App Link filter for
   `on.peoples.chat` (`android:autoVerify="true"`, paths `/npub1…` and `/nprofile1…`, added in #257), which only
-  verifies once `assetlinks.json` is served from the domain. iOS still has no `applinks:` entitlement: it needs the
-  `apple-app-site-association` file on the domain first.
+  verifies once `assetlinks.json` is served from the domain. iOS has the `applinks:on.peoples.chat` entitlement
+  (`src-tauri/gen/apple/project.yml`, #371), which needs the `apple-app-site-association` file on the domain and a
+  build signed with the team of the app id that file names. Either way the system hands the whole link, the part
+  after `#` included, to `RunEvent::Opened`, also at a cold start; `link_of` in `src-tauri/src/plugins/phone.rs` keeps
+  it for the page.
 - **Computers:** the schemes `peopleschat` and `marmot` (`src-tauri/tauri.conf.json`, `src-tauri/src/desktop/links.rs`),
   through the deep-link and single-instance plugins.
 - **What a link opens:** `src/features/lock/OpenedLinks.tsx`, after White Noise's `InboundLinkEffect.kt` and
@@ -198,7 +201,7 @@ carry over as code. This is what the current app has, by part of the plan.
 | **Hosting for `on.peoples.chat`** (task 2) | Nothing. The website has no `/i`, no profile page and no `.well-known` files | The test on Bunny, then a standalone script with its pull zone, the hostname, access log off, and a deploy script. Brian: the DNS record and the Bunny account |
 | **The profile page** (task 3) | A proof script only, never run on Bunny (#177) | `/npub1…` and `/nprofile1…`: photo (served from the same host), name, about text, npub with Copy; Open Graph tags; `noindex`; plain-text profile fields; signature checks; "Open in peoples.chat", "Get peoples.chat", "Open in White Noise" (`marmot://profile/<npub>`), "Open in Nostr" with room for more apps |
 | **The QR code and shared link with the web link** (task 7) | Done in #1114: `profileLink` in `src/features/profile/rules.ts` makes `https://on.peoples.chat/<npub>`, and the app reads it back | Nothing in the app. A camera without the app reaches the profile once the page is live. This departs from White Noise, whose scanner reads only its own forms |
-| **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: schemes only | Android: only `assetlinks.json` with the signing certificate's SHA-256 (from the Play Console with Play App Signing). iOS: `applinks:on.peoples.chat` and `apple-app-site-association` with the team ID. Both files are served by the page's script from two variables, `ANDROID_CERT_SHA256` and `APPLE_TEAM_ID`, and answer 404 until set. Then a check on a phone that a link opens the app and the part after `#` arrives |
+| **App and universal links** (tasks 5 and 14) | Android: the `https` intent filter for `on.peoples.chat` with `autoVerify` exists (`src-tauri/gen/android/app/src/main/AndroidManifest.xml`), unverified until the domain serves `assetlinks.json`. iOS: the `applinks:on.peoples.chat` entitlement (#371). Both `.well-known` files are live on the domain (Brian, 9 December 2026) | Android: a build signed with the certificate that `assetlinks.json` names. iOS: the App ID with Associated Domains, and a build signed with a provisioning profile that has it. Then a check on a phone that a link opens the app and the part after `#` arrives |
 | **The privacy note** (task 16) | None for the page | What the page sees: the visitor's network address and which key was looked at, in passing; it stores nothing. Who to contact for a report. Brian reviews (decision 10) |
 | **The spec's services list** (task 17) | | The profile page added as a service that holds no identities |
 | **One-time invite links** (#389) | Written down in `docs/invite-protocol.md` (#390). Built: the back end (#391), sharing (#393), somebody joining (#394), opening a link and the invited person's first launch (#398) | The other cards under #389 |

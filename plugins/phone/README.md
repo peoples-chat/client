@@ -71,7 +71,10 @@ sensitive and clears it then, unless something else was copied since. The page h
 - A link waits until somebody is signed in and the app is unlocked. A newer one replaces it.
 - The system hands links to Tauri (`RunEvent::Opened`); `project.yml` and `AndroidManifest.xml` name the schemes. For the web
   address there has to be `apple-app-site-association` and `assetlinks.json` on the domain, and on iOS the
-  `com.apple.developer.associated-domains` entitlement.
+  `com.apple.developer.associated-domains` entitlement (`applinks:on.peoples.chat`, #371) in a build signed with the team
+  that file names.
+- The whole link reaches the page, the part after `#` too: an invite link's token (docs/invite-protocol.md). The system
+  gives it with the rest, at a cold start as well.
 - On a computer the same schemes come as a launch's argument or the system's event, and a second launch hands its link to the running app: see [desktop.md](../../docs/desktop.md).
 
 ## Commands

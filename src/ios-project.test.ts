@@ -17,6 +17,7 @@ import {
   XCODE_PROJECT,
 } from "../scripts/ios-push";
 import { signProject } from "../scripts/ios-signing";
+import { webHost } from "./features/lock/links";
 import { identifier } from "../scripts/tauri-config";
 
 const apple = "src-tauri/gen/apple";
@@ -243,6 +244,17 @@ describe("entitlements", () => {
     expect(settings("APS_ENVIRONMENT")).toEqual([]);
   });
 
+  it("let links on the web address open the app, as Android's verified filter does (#371)", () => {
+    expect(entitlements["com.apple.developer.associated-domains"]).toEqual([`applinks:${webHost}`]);
+    // The same paths as Android's filter: what the domain's apple-app-site-association names.
+    const manifest = read("src-tauri/gen/android/app/src/main/AndroidManifest.xml");
+    const filter = /<intent-filter android:autoVerify="true">[\s\S]*?<\/intent-filter>/.exec(manifest)?.[0] ?? "";
+    expect(filter).toContain(`android:host="${webHost}"`);
+    // A build with push has the same entitlements (the equality of the two specs is checked below).
+    const push = parse(read(PUSH_TEMPLATE)) as Spec;
+    expect(push.targets["peoples-chat_iOS"].entitlements.properties).toEqual(entitlements);
+  });
+
   it("are used, with the settings file, by both configurations", () => {
     expect(settings("CODE_SIGN_ENTITLEMENTS")).toEqual(Array(2).fill("peoples-chat_iOS/peoples-chat_iOS.entitlements"));
     expect(project.match(/baseConfigurationReference = \w+ \/\* Shared\.xcconfig \*\//g)).toHaveLength(2);
@@ -366,6 +378,7 @@ describe("project.yml", () => {
     expect(new Set(settings("CODE_SIGN_ENTITLEMENTS"))).toEqual(new Set([target.entitlements.path]));
     expect(Object.keys(entitlements).sort()).toEqual([
       "aps-environment",
+      "com.apple.developer.associated-domains",
       "com.apple.security.application-groups",
       "keychain-access-groups",
     ]);

@@ -25,6 +25,13 @@ impl OpenedLink {
     }
 }
 
+/// The link of the system's latest open, whole: an invite link's token is its `#` part (docs/invite-protocol.md),
+/// which iOS's universal links and Android's App Links hand over with the rest.
+#[cfg_attr(desktop, allow(dead_code))]
+pub(crate) fn link_of(urls: Vec<tauri::Url>) -> Option<String> {
+    urls.into_iter().next_back().map(String::from)
+}
+
 /// Keeps the link for the page, and tells it. It can come before the app's setup. Links are not logged: they name people.
 pub(crate) fn opened(app: &AppHandle, link: String) {
     app.state::<OpenedLink>().put(link);
@@ -49,7 +56,19 @@ pub(crate) fn launch(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::OpenedLink;
+    use super::{OpenedLink, link_of};
+
+    #[test]
+    fn a_web_link_keeps_its_invite_token_and_the_latest_link_wins() {
+        let npub = "npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsmf4d2";
+        let token = "AbCdEfGhIjKlMnOpQrSt-_";
+        let invite = format!("https://on.peoples.chat/{npub}#{token}");
+        let urls = ["marmot://chat/aa", &invite]
+            .map(|url| url.parse().unwrap())
+            .to_vec();
+        assert_eq!(link_of(urls), Some(invite));
+        assert_eq!(link_of(Vec::new()), None);
+    }
 
     #[test]
     fn a_link_waits_until_it_is_taken_and_a_newer_one_replaces_it() {
