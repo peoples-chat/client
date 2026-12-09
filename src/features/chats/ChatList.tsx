@@ -17,6 +17,8 @@ import {
   SearchField,
 } from "../../ui";
 import { DeviceBanner } from "../devices/DeviceBanner";
+import { bannerOf } from "../devices/store";
+import { useDeviceLinks } from "../devices/useDeviceLinks";
 import {
   ChatMatchesHeading,
   MessageMatches,
@@ -25,7 +27,8 @@ import {
   useMessageSearch,
 } from "../search/GlobalSearch";
 import { useBlockedAccountIds } from "../safety/blockList";
-import { AccountHistoryNotices } from "../safety/HistoryNotices";
+import { AccountHistoryNotices, useHistoryNotices } from "../safety/HistoryNotices";
+import { accountNotices } from "../safety/rules";
 import { groupLifecycle } from "../groups/lifecycle/disband";
 import { type ChatAction, leadingActions, menuActions, trailingActions } from "./actions";
 import { ChatDeparture } from "./ChatDeparture";
@@ -35,13 +38,14 @@ import { ChatActionSheet, ChatContextMenu, MutePicker } from "./ChatMenu";
 import { ChatRow, CollapsedChatRow } from "./ChatRow";
 import { ChatRows } from "./ChatRows";
 import "./chats.css";
-import { type FirstSteps, FirstRun } from "./FirstRun";
+import { PEOPLE_CARD_UNTIL, useOtherChats, usePeopleCard } from "./dayOne";
+import { type FirstSteps, GetSetUp, PeopleCardView } from "./FirstRun";
 import { useWarmPeerProfiles } from "./peerProfiles";
 import { useNotesToSelf } from "./useNoteToSelf";
 import { expiryOf, type RowContext, titleOf } from "./preview";
 import { type Side, SwipeRow } from "./SwipeRow";
 import { type ChatActions, useChatActions } from "./useChatActions";
-import { type ChatScope, searchRows, useChatScope, useChatSearch, useHasChats, useRememberRows } from "./useChats";
+import { type ChatScope, searchRows, useChatScope, useChatSearch, useRememberRows } from "./useChats";
 import { leftQuery, useChatWindowWithLeft } from "./withLeft";
 
 interface ListProps {
@@ -59,7 +63,7 @@ export function ChatList({ collapsed, firstSteps = {} }: ListProps) {
     case "failed":
       return <ErrorState title={t("chats.load-failed")} message={userFacingError(state.error)} onRetry={reload} />;
     case "ready":
-      if (!state.data) return <NoChats hasChats={false} firstSteps={firstSteps} />;
+      if (!state.data) return <NoProfile />;
       return <Chats key={state.data.scopeId} scope={state.data} collapsed={collapsed} firstSteps={firstSteps} />;
   }
 }
@@ -70,9 +74,27 @@ interface OpenMenu {
   at: { x: number; y: number };
 }
 
+/**
+ * The first days of a profile (#396): the card about people while it has fewer than three chats besides its note to self,
+ * unless the list shows another card (a new sign-in, a removed device, missing messages: spec 5.2); and "Get set up" while
+ * the note is its only chat.
+ */
+function useDayOne(scope: ChatScope, otherCard: boolean) {
+  const others = useOtherChats(scope.scopeId);
+  const card = usePeopleCard(scope.scopeId);
+  return {
+    others,
+    card: others !== null && others < PEOPLE_CARD_UNTIL && !otherCard ? card : null,
+    setUp: others === 0,
+  };
+}
+
 function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: boolean; firstSteps: FirstSteps }) {
   const t = useT();
   const phone = useLayout().columns === 1;
+  const history = useHistoryNotices(scope.scopeId);
+  const deviceCard = bannerOf(useDeviceLinks().links) !== null;
+  const dayOne = useDayOne(scope, deviceCard || accountNotices(history.notices).length > 0);
   const [filter, setFilter] = useState<ChatFilter>("all");
   // A collapsed list has no chips, so it shows every chat rather than a filter it cannot name.
   const shown: ChatFilter = collapsed ? "all" : filter;
@@ -86,8 +108,9 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
   const listId = useId();
   // Here, and not in a window: what is under way outlives a change of the folder or the search.
   const actions = useChatActions(scope.scopeId);
-  const shared = { scope, collapsed, firstSteps, actions, onOpened: () => phone && setText("") };
   const searching = !collapsed && text.trim() !== "";
+  const setUp = !collapsed && dayOne.setUp ? <GetSetUp {...firstSteps} /> : null;
+  const shared = { scope, collapsed, setUp, others: dayOne.others, actions, onOpened: () => phone && setText("") };
 
   return (
     <div className="chats" data-testid="chats">
@@ -105,8 +128,9 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
           <div className="chat-filters">
             <ChatFilterChips selected={filter} onSelect={setFilter} />
           </div>
-          <AccountHistoryNotices scopeId={scope.scopeId} />
+          <AccountHistoryNotices history={history} />
           <DeviceBanner />
+          {dayOne.card && !searching && <PeopleCardView card={dayOne.card} steps={firstSteps} />}
         </>
       )}
       {searching ? (
@@ -130,7 +154,10 @@ function Chats({ scope, collapsed, firstSteps }: { scope: ChatScope; collapsed: 
 interface WindowProps {
   scope: ChatScope;
   collapsed: boolean;
-  firstSteps: FirstSteps;
+  /** "Get set up", under All while the note to self is the only chat; nothing otherwise. */
+  setUp: ReactNode;
+  /** Chats besides the note to self, up to three; `null` while not known. */
+  others: number | null;
   actions: ChatActions;
   /** The user opened a chat. */
   onOpened: () => void;
@@ -176,7 +203,8 @@ function SearchResults({
 function WindowOf({
   scope,
   collapsed,
-  firstSteps,
+  setUp,
+  others,
   actions,
   onOpened,
   query,
@@ -206,36 +234,28 @@ function WindowOf({
   useWarmPeerProfiles(list?.rows);
   const context = useRowContext(scope, list?.rows ?? []);
   const rowActions = useRowActions({ actions, collapsed, rows: list?.rows ?? [], context, onOpened });
-  const notes = useNotesToSelf(list?.rows ?? []);
 
   if (!list) {
     if (error === undefined) return <LoadingState />;
     return <ErrorState title={t("chats.load-failed")} message={userFacingError(error)} onRetry={chats.retry} />;
   }
   const empty = list.rows.length === 0 && !list.hasMoreBefore && !list.hasMoreAfter;
-  // A new profile's first steps stay beside its note to self (m-chats-first, #395): it has no other chat yet.
-  const firstDay =
-    filter === "all" &&
-    !found &&
-    !collapsed &&
-    !list.hasMoreBefore &&
-    !list.hasMoreAfter &&
-    list.rows.length > 0 &&
-    list.rows.every(({ row }) => notes.has(row.groupIdHex));
+  // Under the note to self, the only chat of a new profile (m-chats-first, #395 and #396).
+  const firstDay = filter === "all" && !found && !list.hasMoreAfter ? setUp : null;
   return (
     <>
       {empty ? (
         found ? (
           <div className="chat-search-results">{found.messages(true)}</div>
         ) : (
-          !collapsed && <EmptyList scope={scope} filter={filter} firstSteps={firstSteps} />
+          !collapsed && <EmptyList filter={filter} others={others} setUp={setUp} />
         )
       ) : (
         <ChatRows
           list={list}
           window={chats}
           label={t(archived ? "chats.archived" : "chats.title")}
-          heading={found ? <ChatMatchesHeading /> : firstDay ? <FirstRun invite={firstSteps.invite} /> : undefined}
+          heading={found ? <ChatMatchesHeading /> : undefined}
           renderRow={rowActions.render}
           onScroll={rowActions.closeSwipe}
           notice={
@@ -247,7 +267,7 @@ function WindowOf({
                 </p>
               )}
               {found && !list.hasMoreAfter && found.messages(false)}
-              {firstDay && <FirstRun linkDevice={firstSteps.linkDevice} />}
+              {firstDay}
             </>
           }
         />
@@ -408,10 +428,23 @@ const emptyFilters = {
   archived: { icon: "archive", title: "chats.empty-archived", hint: "chats.empty-archived-hint" },
 } as const satisfies Record<Exclude<ChatFilter, "all">, { icon: IconName; title: MessageKey; hint: MessageKey | null }>;
 
-function EmptyList({ scope, filter, firstSteps }: { scope: ChatScope; filter: ChatFilter; firstSteps: FirstSteps }) {
+/**
+ * A signed-in profile's All is never "No chats yet" (#396): while the note to self is the only chat, or there is none yet,
+ * "Get set up"; when every chat is archived, that they are.
+ */
+function EmptyList({ filter, others, setUp }: { filter: ChatFilter; others: number | null; setUp: ReactNode }) {
   const t = useT();
-  const hasChats = useHasChats(scope.scopeId);
-  if (filter === "all") return hasChats === null ? null : <NoChats hasChats={hasChats} firstSteps={firstSteps} />;
+  if (filter === "all") {
+    if (others === null) return null;
+    if (others === 0) return setUp;
+    return (
+      <div className="chat-empty" data-testid="list-all-archived">
+        <EmptyState icon="archive" title={t("chats.empty-all-archived")}>
+          {t("chats.empty-all-archived-hint")}
+        </EmptyState>
+      </div>
+    );
+  }
   const { icon, title, hint } = emptyFilters[filter];
   return (
     <div className="chat-empty" data-testid={`list-filter-empty-${filter}`}>
@@ -422,20 +455,14 @@ function EmptyList({ scope, filter, firstSteps }: { scope: ChatScope; filter: Ch
   );
 }
 
-/** On a desktop the pane says that there are no chats, so that the window says it once; not when some are put away. */
-function NoChats({ hasChats, firstSteps }: { hasChats: boolean; firstSteps: FirstSteps }) {
+/** Nobody is signed in: the list has nothing of anybody's. A signed-in profile never sees this. */
+function NoProfile() {
   const t = useT();
-  const phone = useLayout().columns === 1;
   return (
-    <>
-      {!hasChats && <FirstRun {...firstSteps} />}
-      {(phone || hasChats) && (
-        <div className="chat-empty">
-          <EmptyState icon="message" title={t("chats.empty")}>
-            {t("chats.empty-hint")}
-          </EmptyState>
-        </div>
-      )}
-    </>
+    <div className="chat-empty">
+      <EmptyState icon="message" title={t("chats.empty")}>
+        {t("chats.empty-hint")}
+      </EmptyState>
+    </div>
   );
 }

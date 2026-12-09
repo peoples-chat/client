@@ -85,19 +85,21 @@ describe("on a phone", () => {
     window.innerWidth = 390;
   });
 
-  it("the first-run card sends a new invite to the share sheet, each time another", async () => {
+  it("the first-run card sends a new invite to the share sheet, and then that one again (#396)", async () => {
     const share = vi.fn(async (_: ShareData) => {});
     vi.stubGlobal("navigator", { share });
     show();
     await pressed("first-invite-action");
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0]?.[0].text).toMatch(new RegExp(`^I am on peoples\\.chat now\\. Tap to chat with me: ${LINK.source}$`));
+    // The card says the invite is out, and "Share again" hands on the same link.
+    await waitFor(() => expect(screen.getByTestId("first-invite-action").textContent).toBe("Share again"));
     press("first-invite-action");
     await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
     const shared = share.mock.calls.map(([data]) => data.text?.match(LINK)?.[0]);
-    expect(shared[0]).not.toBe(shared[1]);
+    expect(shared[1]).toBe(shared[0]);
     const made = await invites();
-    expect(made.map(({ link }) => link)).toEqual([shared[1], shared[0]]);
+    expect(made.map(({ link }) => link)).toEqual([shared[0]]);
     expect(made.every(({ state, forName }) => state === "open" && forName === null)).toBe(true);
     // No screen of its own: one tap, and the sheet is the system's.
     expect(screen.queryByTestId("invite-dialog")).toBeNull();
@@ -168,14 +170,16 @@ describe("on a computer", () => {
 
   it("\"Turn off link\" turns that invite off, and no other", async () => {
     show();
-    await pressed("first-invite-action");
+    await pressed("new-chat");
+    await pressed("new-chat-copy-link");
     await screen.findByTestId("invite-link");
     press("invite-done");
     await waitFor(() => expect(screen.queryByTestId("invite-dialog")).toBeNull());
-    await pressed("first-invite-action");
+    await pressed("new-chat-copy-link");
+    await waitFor(() => expect(backend.calls("makeInvite")).toHaveLength(2));
     const link = await screen.findByTestId("invite-link");
     const [second, first] = await invites();
-    expect(link.getAttribute("title")).toBe(second?.link);
+    await waitFor(() => expect(link.getAttribute("title")).toBe(second?.link));
     press("invite-turn-off");
     await waitFor(() => expect(screen.queryByTestId("invite-dialog")).toBeNull());
     expect(toasts.active()?.title).toBe("Link turned off");
@@ -183,6 +187,22 @@ describe("on a computer", () => {
     expect(after.find(({ token }) => token === second?.token)?.state).toBe("off");
     expect(after.find(({ token }) => token === first?.token)?.state).toBe("open");
     expect(backend.calls("turnOffInvite").map(([, token]) => token)).toEqual([second?.token]);
+  });
+
+  it("the card's \"Share again\" shows the invite that is out, with its own link (#396)", async () => {
+    show();
+    await pressed("first-invite-action");
+    await screen.findByTestId("invite-link");
+    press("invite-done");
+    await waitFor(() => expect(screen.getByTestId("first-invite-action").textContent).toBe("Share again"));
+    press("first-invite-action");
+    const link = await screen.findByTestId("invite-link");
+    const [made] = await invites();
+    expect(link.getAttribute("title")).toBe(made?.link);
+    expect(backend.calls("makeInvite")).toHaveLength(1);
+    // Turned off, it is out no more: the card offers a new link.
+    press("invite-turn-off");
+    await waitFor(() => expect(screen.getByTestId("first-invite-title").textContent).toBe("Bring your people"));
   });
 
   it("says when somebody joined already, and stays open", async () => {

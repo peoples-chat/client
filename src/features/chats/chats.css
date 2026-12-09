@@ -388,6 +388,30 @@
   white-space: normal;
 }
 
+.chat-first-heading {
+  margin: 0;
+  padding: 12px 12px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+/* A computer's pane while the note to self is the only chat (7.1.12) */
+.chat-bring-pane {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+}
+
+.chat-bring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* An open chat */
 .chat-pane-title {
   min-width: 0;

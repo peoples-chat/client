@@ -83,9 +83,9 @@ export function HistoryNoticeBanner({
 }
 
 /** The notices about the account as a whole; those of a group belong to it. Nothing when there are none. */
-export function AccountHistoryNotices({ scopeId }: { scopeId: string }) {
+export function AccountHistoryNotices({ history }: { history: ReturnType<typeof useHistoryNotices> }) {
   const t = useT();
-  const { notices, dismissing, dismiss } = useHistoryNotices(scopeId);
+  const { notices, dismissing, dismiss } = history;
   const shown = accountNotices(notices);
   if (shown.length === 0) return null;
   return (

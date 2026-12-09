@@ -402,8 +402,10 @@ test("searching", async ({ page }, testInfo) => {
 });
 
 test("empty, loading and failed", async ({ page }, testInfo) => {
-  await open(page, "chats=none");
-  await expect(page.getByText("No chats yet")).toHaveCount(1);
+  await open(page, "chats=none&first");
+  // A signed-in profile is never told "No chats yet" (#396): it is helped to get set up.
+  await expect(page.getByTestId("get-set-up")).toBeVisible();
+  await expect(page.getByText("No chats yet")).toHaveCount(0);
   await fits(page);
   await shot(page, "empty", testInfo);
   // The four chips stay while there is nothing to show (#1079), and each empty filter says so in words.
@@ -427,7 +429,8 @@ test("empty, loading and failed", async ({ page }, testInfo) => {
   await shot(page, "first", testInfo);
 
   await open(page, "chats=archived");
-  await expect(page.getByText("No chats yet")).toHaveCount(1);
+  await expect(page.getByTestId("list-all-archived")).toContainText("All your chats are archived");
+  await expect(page.getByText("No chats yet")).toHaveCount(0);
   if (isDesktop(testInfo)) await expect(page.getByText("Select a chat")).toBeVisible();
   // Everything archived: Archived still leads to them (#1079).
   await page.getByTestId("list-filter-archived").click();

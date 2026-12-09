@@ -530,21 +530,24 @@ describe("the filter (#1079)", () => {
 });
 
 describe("no chats", () => {
-  it("is said once: in the pane of a desktop, in the list of a phone", async () => {
-    show([]);
-    await screen.findByText("No chats yet");
-    expect(within(screen.getByTestId("main")).getByText("No chats yet")).toBeTruthy();
-    expect(screen.getAllByText("No chats yet").length).toBe(1);
+  it("is never said to a signed-in profile: the list gets it set up, and a computer's pane brings people (#396)", async () => {
+    show([], { firstSteps: { invite: () => {}, addSomeone: () => {} } });
+    await screen.findByTestId("get-set-up");
+    expect(within(screen.getByTestId("main")).getByTestId("bring-people-pane")).toBeTruthy();
+    expect(screen.queryByText("No chats yet")).toBeNull();
     cleanup();
     window.innerWidth = 390;
-    show([]);
-    expect(await within(await screen.findByTestId("list")).findByText("No chats yet")).toBeTruthy();
+    show([], { firstSteps: { invite: () => {}, addSomeone: () => {} } });
+    await within(await screen.findByTestId("list")).findByTestId("get-set-up");
+    expect(screen.queryByText("No chats yet")).toBeNull();
   });
 
-  it("is said in the list when some are put away, and the pane asks to select", async () => {
+  it("says that the chats are archived when all are, and the pane asks to select", async () => {
     show([fakeChat({ title: "Old flat", message: "Bye", row: { archived: true } }, 1)]);
-    expect(await within(await screen.findByTestId("list")).findByText("No chats yet")).toBeTruthy();
+    expect(await within(await screen.findByTestId("list")).findByTestId("list-all-archived")).toBeTruthy();
+    expect(screen.getByTestId("list-all-archived").textContent).toContain("All your chats are archived");
     expect(within(screen.getByTestId("main")).getByText("Select a chat")).toBeTruthy();
+    expect(screen.queryByText("No chats yet")).toBeNull();
   });
 
   it("offers the first steps that lead somewhere", async () => {
@@ -569,7 +572,7 @@ describe("searching", () => {
     search(" lift ");
     expect(screen.getByRole("status").textContent).toBe("Searching…");
     await waitFor(() => expect(titles()).toEqual([4, 8].map(chatId)));
-    // Not the last call: the list's presence probes (useHasChats) may refresh after the search when the machine is busy.
+    // Not the last call: the list's count of chats (useOtherChats) may refresh after the search when the machine is busy.
     expect(backend.calls("chatListIds").map(([, query]) => query)).toContainEqual({
       view: "chats",
       filter: [

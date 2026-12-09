@@ -7,7 +7,9 @@ import { useT, userFacingError } from "../../i18n";
 import { PaneHeader } from "../../shell/headers";
 import { Button, EmptyState, ErrorState, LoadingState } from "../../ui";
 import { Conversation } from "../conversation/Conversation";
-import { type ChatScope, useChatRow, useChatScope, useHasChats } from "./useChats";
+import { useOtherChats } from "./dayOne";
+import { BringPeoplePane, type PaneSteps } from "./FirstRun";
+import { type ChatScope, useChatRow, useChatScope } from "./useChats";
 
 /** How long a chat that was just created may take to be in the list. */
 const patienceMs = 5000;
@@ -81,14 +83,18 @@ export function ChatsEmptyPane({ hasChats }: { hasChats: boolean }) {
   );
 }
 
-/** Says nothing until it is known whether there are chats. */
-export function NoChatOpen() {
+/**
+ * Says nothing until it is known whether there are chats. While the note to self is a profile's only chat, "Bring your
+ * people" (#396, 7.1.12); a signed-in profile is never told "No chats yet".
+ */
+export function NoChatOpen({ steps = {} }: { steps?: PaneSteps }) {
   const { state } = useChatScope();
   if (state.status !== "ready") return null;
-  return state.data ? <NoneOfThem scope={state.data} /> : <ChatsEmptyPane hasChats={false} />;
+  return state.data ? <NoneOfThem scope={state.data} steps={steps} /> : <ChatsEmptyPane hasChats={false} />;
 }
 
-function NoneOfThem({ scope }: { scope: ChatScope }) {
-  const hasChats = useHasChats(scope.scopeId);
-  return hasChats === null ? null : <ChatsEmptyPane hasChats={hasChats} />;
+function NoneOfThem({ scope, steps }: { scope: ChatScope; steps: PaneSteps }) {
+  const others = useOtherChats(scope.scopeId);
+  if (others === null) return null;
+  return others === 0 ? <BringPeoplePane {...steps} /> : <ChatsEmptyPane hasChats />;
 }

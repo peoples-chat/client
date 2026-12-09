@@ -10,8 +10,11 @@ const noStore = () => () => {};
 const none = () => 0;
 const nothing: ReadonlySet<string> = new Set();
 
-/** The ids of those of `chats` that are the active account's note to self. Empty until their members are read. */
-export function useNotesToSelf(chats: readonly (PresentedChatRow | undefined)[]): ReadonlySet<string> {
+/** Which of `chats` are notes to self, and whether that is known of all of them yet. */
+export function useNotesToSelfKnown(chats: readonly (PresentedChatRow | undefined)[]): {
+  notes: ReadonlySet<string>;
+  settled: boolean;
+} {
   const backend = useOptionalBackend();
   const scopeId = useActiveScopeId();
   const ownAccountIdHex = useActiveAccount()?.accountIdHex ?? null;
@@ -22,9 +25,14 @@ export function useNotesToSelf(chats: readonly (PresentedChatRow | undefined)[])
   useEffect(() => {
     if (store && key !== "") store.check(key.split(","));
   }, [store, key]);
-  if (!store || candidates.length === 0) return nothing;
+  if (!store || candidates.length === 0) return { notes: nothing, settled: true };
   const notes = new Set(candidates.filter((id) => store.is(id)));
-  return notes.size === 0 ? nothing : notes;
+  return { notes: notes.size === 0 ? nothing : notes, settled: candidates.every((id) => store.knows(id)) };
+}
+
+/** The ids of those of `chats` that are the active account's note to self. Empty until their members are read. */
+export function useNotesToSelf(chats: readonly (PresentedChatRow | undefined)[]): ReadonlySet<string> {
+  return useNotesToSelfKnown(chats).notes;
 }
 
 /** Whether `chat` is the active account's note to self. False until its members are read. */

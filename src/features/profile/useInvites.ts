@@ -17,8 +17,24 @@ export interface Invites {
   make(forName: string | null): Promise<Invite>;
   /** Makes a new invite and hands its link, with the words of the card, to the share sheet. */
   share(forName: string | null): Promise<void>;
+  /** Hands the link of an invite that is out to the share sheet once more: no new invite (#396). */
+  shareAgain(invite: Invite): Promise<void>;
   /** Turns the invite off: whoever opens it later sends a request. False, said in a toast, when it could not. */
   turnOff(token: string): Promise<boolean>;
+}
+
+const listeners = new Set<() => void>();
+
+/** Runs `listener` whenever an invite is made or turned off here, until the answer is called. */
+export function onInvitesChanged(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function invitesChanged() {
+  for (const listener of [...listeners]) listener();
 }
 
 export function useInvites(): Invites {
@@ -32,6 +48,7 @@ export function useInvites(): Invites {
       if (scopeId === null) throw new InviteRefused("scopeClosed");
       const answer = await commands.makeInvite(scopeId, forName?.trim() || null);
       if (answer.status === "error") throw new InviteRefused(answer.error.code);
+      invitesChanged();
       return answer.data;
     },
     [commands, scopeId],
@@ -51,6 +68,11 @@ export function useInvites(): Invites {
     [make, native],
   );
 
+  const shareAgain = useCallback(
+    (invite: Invite) => shareInviteText(inviteText(invite.link, invite.forName), native),
+    [native],
+  );
+
   const turnOff = useCallback(
     async (token: string) => {
       const answer = scopeId === null ? null : await commands.turnOffInvite(scopeId, token);
@@ -59,11 +81,12 @@ export function useInvites(): Invites {
         toasts.error({ title: t(spent ? "people.invite-spent" : "people.invite-turn-off-failed") });
         return false;
       }
+      invitesChanged();
       toasts.success({ title: t("people.invite-turned-off") });
       return true;
     },
     [commands, scopeId],
   );
 
-  return { make, share, turnOff };
+  return { make, share, shareAgain, turnOff };
 }
