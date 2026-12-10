@@ -111,4 +111,9 @@ export const calls = {
   "ring-again": "Ring again",
   "ring-again-hint": "Ring again rings everyone who is not in the call.",
   "rang-again": "Ringing them again.",
+
+  // A call that failed (UI spec U27, board 7.8.4)
+  "failed-line": "The call with {name} could not connect.",
+  "try-again": "Try again",
+  "voice-message": "Voice message",
 } as const;

@@ -146,6 +146,8 @@ export const fi: Translation = {
   "calls.log-declined": "Hylätty",
   "calls.voice": "Ääni",
   "calls.video": "Video",
+  "calls.try-again": "Yritä uudelleen",
+  "calls.voice-message": "Ääniviesti",
   "chatDetails.more": "Lisää",
   "chatDetails.mute": "Mykistä",
   "chatDetails.unmute": "Poista mykistys",

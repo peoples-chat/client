@@ -147,6 +147,8 @@ export const de: Translation = {
   "calls.log-declined": "Abgelehnt",
   "calls.voice": "Sprache",
   "calls.video": "Video",
+  "calls.try-again": "Erneut versuchen",
+  "calls.voice-message": "Sprachnachricht",
   "chatDetails.more": "Mehr",
   "chatDetails.mute": "Stummschalten",
   "chatDetails.unmute": "Stummschaltung aufheben",

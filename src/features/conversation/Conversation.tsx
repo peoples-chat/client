@@ -185,7 +185,7 @@ function ConversationScreen({ scope, chat, heading }: ConversationProps) {
       ...(contacts.canShare && { contact: contacts.open }),
     },
   });
-  const voice = useVoice({ composing, attachments, scopeId, mediaEnabled, editing, onSent: showLatest });
+  const voice = useVoice({ composing, attachments, scopeId, groupIdHex, mediaEnabled, editing, onSent: showLatest });
 
   // What is shown: with what was done to the messages, and without those of the people the account blocked.
   const blockedKey = [...safety.blocked].sort().join();

@@ -11,7 +11,8 @@ import { useBackendEvent } from "../../backend/hooks";
 import { type MessageKey, type Translate, t as translate, useT, userFacingError } from "../../i18n";
 import { useDesktopSystem } from "../desktop/DesktopIntegration";
 import { type CallAccount, callNotificationsOn, useIncomingCallNotice } from "./incomingNotice";
-import { Icon, type IconName, toasts, useLatest } from "../../ui";
+import { AlertDialog, Button, Icon, type IconName, toasts, useLatest } from "../../ui";
+import { requestVoiceMessage } from "../voice/voiceRequest";
 import { ChatAvatar } from "../chats/ChatRow";
 import { titleOf } from "../chats/preview";
 import { useChatRow } from "../chats/useChats";
@@ -37,7 +38,7 @@ import { type CallVideo, useCallVideo } from "./useCallVideo";
 import { ScreenPickerSheet, ScreenSharingBar, sourceLabel } from "./ScreenPicker";
 import { AddPeopleSheet } from "./AddPeopleSheet";
 
-/** How long a call that the other side ended, or that failed, stays on screen saying so. */
+/** How long a call that the other side ended, or that was missed or declined, stays on screen saying so. */
 export const ENDED_SHOWN_MS = 2_000;
 
 /**
@@ -125,16 +126,18 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
   );
   const screen = useCallScreen(scopeId, machine, call.screen);
 
-  // A call that this user ended or declined closes at once; one the other side ended says so for a moment.
+  // A call that this user ended or declined closes at once; one the other side ended says so for a moment. One that failed
+  // stays, with something to do, until the user closes it (UI spec U27).
+  const failed = machine.phase === "failed" && !shown.closing;
   useEffect(() => {
-    if (!terminal) return;
+    if (!terminal || failed) return;
     if (shown.closing) {
       dismiss();
       return;
     }
     const timer = setTimeout(dismiss, ENDED_SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [terminal, shown.closing, dismiss]);
+  }, [terminal, failed, shown.closing, dismiss]);
 
   if (machine.phase === "idle") return null;
   const closing = (work: () => Promise<void>) => () => {
@@ -164,6 +167,7 @@ export function CallView({ call, scopeId }: { call: UseCall; scopeId: string }) 
     onMinimise: () => setState({ ...shown, minimised: true }),
     onRingAgain: call.ringAgain,
   };
+  if (failed) return <FailedCall machine={machine} scopeId={scopeId} onDismiss={dismiss} onStart={call.start} />;
   if (machine.phase === "ringingIn") return <IncomingCall {...props} />;
   if (shown.minimised) return <CallBar {...props} onOpen={() => setState({ ...shown, minimised: false })} />;
   if (machine.call.group) return <GroupCall {...props} />;
@@ -597,6 +601,54 @@ export function GroupCall({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Board 7.8.4 (UI spec U27): a call that failed ends with something to do. One plain line, Try again (the same call, voice
+ * or video, to the same chat), Voice message (the chat opens with the recorder ready) and Close. It does not close by
+ * itself. A call that was not answered is missed, not failed, and closes as before.
+ */
+export function FailedCall({
+  machine,
+  scopeId,
+  onDismiss,
+  onStart,
+}: {
+  machine: Shown;
+  scopeId: string;
+  onDismiss(): void;
+  /** Places a call: why it was refused, or null. */
+  onStart(groupIdHex: string, video: boolean): Promise<unknown>;
+}) {
+  const t = useT();
+  const { presentChat } = useApp();
+  const chat = usePeer(scopeId, machine);
+  const { groupIdHex, video } = machine.call;
+  // The others joined first: the call has four in it.
+  const line = "reason" in machine && machine.reason === "full" ? t("calls.full") : t("calls.failed-line", { name: nameOf(chat, t) });
+  const tryAgain = async () => {
+    onDismiss();
+    const refused = await onStart(groupIdHex, video);
+    if (refused) toasts.error({ title: userFacingError(refused) });
+  };
+  const voiceMessage = () => {
+    onDismiss();
+    requestVoiceMessage(scopeId, groupIdHex);
+    presentChat({ groupIdHex });
+  };
+  return (
+    <AlertDialog title={t("calls.failed")} message={line} onClose={onDismiss} data-testid="call-failed">
+      <Button size="standard" emphasis="primary" data-autofocus data-testid="call-failed-try-again" onClick={() => void tryAgain()}>
+        {t("calls.try-again")}
+      </Button>
+      <Button size="standard" emphasis="secondary" data-testid="call-failed-voice-message" onClick={voiceMessage}>
+        {t("calls.voice-message")}
+      </Button>
+      <Button size="standard" emphasis="secondary" data-testid="call-failed-close" onClick={onDismiss}>
+        {t("ui.close")}
+      </Button>
+    </AlertDialog>
   );
 }
 

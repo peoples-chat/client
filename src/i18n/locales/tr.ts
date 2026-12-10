@@ -145,6 +145,8 @@ export const tr: Translation = {
   "calls.log-declined": "Reddedildi",
   "calls.voice": "Ses",
   "calls.video": "Video",
+  "calls.try-again": "Tekrar dene",
+  "calls.voice-message": "Sesli mesaj",
   "chatDetails.more": "Daha Fazla",
   "chatDetails.mute": "Sessize Al",
   "chatDetails.unmute": "Sesi Aç",

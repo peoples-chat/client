@@ -13,7 +13,7 @@ export { ErrorBoundary, renderErrorName, renderErrorReports } from "./ErrorBound
 export { Icon, type IconName } from "./Icon";
 export { Logo } from "./Logo";
 export { Menu, type MenuItem } from "./Menu";
-export { ConfirmDialog, Dialog, Sheet } from "./Modal";
+export { AlertDialog, ConfirmDialog, Dialog, Sheet } from "./Modal";
 export { CheckboxRow, HeadingLevel, ListRow, RadioGroup, SectionHeading, Switch, SwitchRow } from "./Row";
 export { EmptyState, ErrorState, LoadingState, Spinner } from "./Spinner";
 export { ToastHost } from "./ToastHost";

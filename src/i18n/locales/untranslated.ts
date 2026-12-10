@@ -192,6 +192,7 @@ export const untranslated: Missing = {
   "calls.ring-again": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "calls.ring-again-hint": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "calls.rang-again": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
+  "calls.failed-line": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "chatDetails.title": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "chatDetails.open": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
   "chatDetails.open-of": ["de","es","fi","fr","it","pt","ru","tr","zh-Hans","zh-Hant"],
