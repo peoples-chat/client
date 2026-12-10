@@ -12,6 +12,7 @@ import type {
   DeviceLinkSnapshot,
   DevicesPart,
   LinkedDevice,
+  LinkedDeviceChats,
   SignInResponse,
   UnrecognizedSignIn,
 } from "../../backend/backend";
@@ -46,7 +47,12 @@ export type DeviceSheet =
    * On a device that is signed in: Link a new device, by code (docs/device-linking-protocol.md, flows A and B). A request
    * of a new device that signed in with its key takes its place, unless a link by code runs.
    */
-  | { type: "codeLink" };
+  | { type: "codeLink" }
+  /**
+   * On a new device that a link by code signed in: how far its chats came over, then what came over (#424, UI spec U35).
+   * A link from Link to another device ends in the same summary inside its own sheet.
+   */
+  | { type: "linkSummary" };
 
 export interface DeviceLinksState {
   scope: DeviceScope | null;
@@ -58,6 +64,8 @@ export interface DeviceLinksState {
   /** The first read of the devices failed; nothing was shown. */
   devicesError: unknown;
   chatsClosedToLinkedDevices: number;
+  /** Chat by chat, whether all the account's devices are in it, and why none can be added where none can. Null until read. */
+  linkedDeviceChats: LinkedDeviceChats | null;
   leftoverChats: number;
   startedFresh: boolean;
   signIns: UnrecognizedSignIn[] | null;
@@ -91,6 +99,7 @@ const empty: Omit<DeviceLinksState, Kept> = {
   devices: null,
   devicesError: null,
   chatsClosedToLinkedDevices: 0,
+  linkedDeviceChats: null,
   leftoverChats: 0,
   startedFresh: false,
   signIns: null,
@@ -100,7 +109,7 @@ const empty: Omit<DeviceLinksState, Kept> = {
   historyImports: {},
 };
 
-const parts: DevicesPart[] = ["link", "devices", "signIns", "compromise", "keyPackage", "historyImports"];
+const parts: DevicesPart[] = ["link", "devices", "signIns", "compromise", "keyPackage", "historyImports", "chats"];
 
 /** MDK's refusal of a build without device groups. */
 const isUnsupported = (error: unknown) => {
@@ -131,6 +140,8 @@ export function createDeviceLinks(backend: Backend) {
   let holdsRequests = false;
   /** The account whose link by code handed over to the user's comparison of MDK's emoji: its flow opens once it is bound. */
   let compareAfterBind: string | null = null;
+  /** The account a link by code just signed in: the summary of its chats opens once it is bound. */
+  let summaryAfterBind: string | null = null;
   /** The active account, and the signed-in accounts in their order. */
   let active: string | null = null;
   let order: string[] = [];
@@ -189,7 +200,32 @@ export function createDeviceLinks(backend: Backend) {
     set({ sheet });
   }
 
-  async function read(part: DevicesPart) {
+  /**
+   * `chats` comes often (docs/devices.md): one read at a time, and one more after it when it came again meanwhile, as
+   * ClosedChatsViewModel.requestReload does.
+   */
+  let chatsReading: Promise<void> | null = null;
+  let chatsAgain = false;
+  function read(part: DevicesPart): Promise<void> {
+    if (part !== "chats") return readPart(part);
+    if (chatsReading) {
+      chatsAgain = true;
+      return chatsReading;
+    }
+    chatsReading = (async () => {
+      try {
+        do {
+          chatsAgain = false;
+          await readPart("chats");
+        } while (chatsAgain);
+      } finally {
+        chatsReading = null;
+      }
+    })();
+    return chatsReading;
+  }
+
+  async function readPart(part: DevicesPart) {
     const scope = state.scope;
     if (!scope) return;
     const mine = ++ticket;
@@ -209,8 +245,7 @@ export function createDeviceLinks(backend: Backend) {
         case "devices": {
           const devices = await unwrap(commands.linkedDevices(scopeId));
           // These have no event of their own; a failure of one says nothing.
-          const [closed, leftover, fresh] = await Promise.all([
-            unwrap(commands.chatsClosedToLinkedDevices(scopeId)).catch(() => 0),
+          const [leftover, fresh] = await Promise.all([
             unwrap(commands.removedDeviceLeftoverChats(scopeId)).catch(() => 0),
             unwrap(commands.startedFresh(scopeId)).catch(() => false),
           ]);
@@ -219,7 +254,6 @@ export function createDeviceLinks(backend: Backend) {
             available: true,
             devices,
             devicesError: null,
-            chatsClosedToLinkedDevices: closed,
             leftoverChats: leftover,
             startedFresh: fresh,
           });
@@ -239,6 +273,15 @@ export function createDeviceLinks(backend: Backend) {
         case "keyPackage": {
           const keyPackageRefreshOverdue = await unwrap(commands.keyPackageRefreshOverdue(scopeId));
           if (still()) set({ keyPackageRefreshOverdue });
+          break;
+        }
+        case "chats": {
+          // docs/devices.md: both are read again on `chats`. A read that fails keeps what was shown.
+          const [linkedDeviceChats, closed] = await Promise.all([
+            unwrap(commands.linkedDeviceChats(scopeId)).catch(() => state.linkedDeviceChats),
+            unwrap(commands.chatsClosedToLinkedDevices(scopeId)).catch(() => state.chatsClosedToLinkedDevices),
+          ]);
+          if (still()) set({ linkedDeviceChats, chatsClosedToLinkedDevices: closed });
           break;
         }
         case "historyImports": {
@@ -349,6 +392,9 @@ export function createDeviceLinks(backend: Backend) {
       if (scope !== null && scope.accountIdHex === compareAfterBind) {
         compareAfterBind = null;
         present({ type: "linkThisDevice" });
+      } else if (scope !== null && scope.accountIdHex === summaryAfterBind) {
+        summaryAfterBind = null;
+        if (state.sheet === null) present({ type: "linkSummary" });
       }
       if (scope) await links.refresh();
     },
@@ -408,6 +454,12 @@ export function createDeviceLinks(backend: Backend) {
       links.want(accountIdHex);
       if (state.scope?.accountIdHex === accountIdHex) present({ type: "linkThisDevice" });
       else compareAfterBind = accountIdHex;
+    },
+    /** A link by code signed this device in to that account and opened its chats: the summary of its chats follows. */
+    linkedByCode(accountIdHex: string) {
+      links.want(accountIdHex);
+      if (state.scope?.accountIdHex !== accountIdHex) summaryAfterBind = accountIdHex;
+      else if (state.sheet === null) present({ type: "linkSummary" });
     },
     /** Whether the flow just opened should start the link itself, once. */
     consumeStartsLinkOnPresent() {
@@ -487,6 +539,15 @@ export function createDeviceLinks(backend: Backend) {
       if (current(scope)) set({ signIns, signInsError: null });
     },
     startFresh: () => act((scopeId) => unwrap(commands.startFresh(scopeId)), "devices", "signIns"),
+
+    // Sync status
+
+    /** Asks the relays now for what the account's devices missed. A device that is offline is not reached by it. */
+    async checkChats() {
+      const scope = actionScope();
+      const linkedDeviceChats = await unwrap(commands.checkLinkedDeviceChats(scope.scopeId));
+      if (current(scope)) set({ linkedDeviceChats });
+    },
     dismissCompromiseWarning: () =>
       act((scopeId) => unwrap(commands.dismissCompromiseWarning(scopeId)), "compromise"),
 

@@ -445,6 +445,8 @@ export const tr: Translation = {
   "devices.from-device": "Yukarıdaki mesajlar {name} cihazından geldi",
   "devices.receiving-history": "Diğer cihazınızdan önceki mesajlar getiriliyor…",
   "devices.receiving-history-retrying": "Diğer cihazınızdan önceki mesajlar hâlâ getirilmeye çalışılıyor…",
+  "devices.sync-turning-on": "Otomatik olarak açılıyor",
+  "devices.sync-limit-reached": "20 cihaz sınırına ulaşıldı",
   "emoji.stickers": "Çıkartmalar",
   "emoji.tray": "Emoji ve çıkartmalar",
   "emoji.open-tray": "Emoji ve çıkartmalar",

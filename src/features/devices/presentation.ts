@@ -255,13 +255,6 @@ export const offersInactiveChoice = (device: LinkedDevice) =>
 export const canRemove = (device: LinkedDevice) =>
   !device.isThisDevice && !device.removalPending && device.status !== "leaving";
 
-export function chatCounts(closedToLinkedDevices: number, leftoverChats: number, t: Translate): string[] {
-  const lines: string[] = [];
-  if (closedToLinkedDevices > 0) lines.push(t("devices.closed-chats", { count: closedToLinkedDevices }));
-  if (leftoverChats > 0) lines.push(t("devices.leftover-chats", { count: leftoverChats }));
-  return lines;
-}
-
 export function signInTitle(signIn: UnrecognizedSignIn, t: Translate): string {
   if (signIn.state === "linkedElsewhere") return t("devices.linked-elsewhere");
   if (signIn.state === "rejectedElsewhere") return t("devices.rejected-elsewhere");

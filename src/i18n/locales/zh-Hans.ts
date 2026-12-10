@@ -455,6 +455,8 @@ export const zhHans: Translation = {
   "devices.from-device": "以上消息来自 {name}",
   "devices.receiving-history": "正在从你的另一台设备获取更早的消息…",
   "devices.receiving-history-retrying": "仍在尝试从你的另一台设备获取更早的消息…",
+  "devices.sync-turning-on": "即将自动开启",
+  "devices.sync-limit-reached": "已达 20 台设备上限",
   "emoji.stickers": "贴纸",
   "emoji.tray": "表情和贴纸",
   "emoji.open-tray": "表情和贴纸",

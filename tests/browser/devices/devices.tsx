@@ -15,9 +15,11 @@
 //   ?setup         this device's setup just finished: it is the new one (with ?signins, it is offered linking)
 //   ?history       the chat "Neighbours" holds history from another device, and more is coming
 //   ?long          long names
+//   ?sync          each chat's state for the devices (#424): one on all of them, two waiting, three closed
+//   ?bringing      this new device's chats are still coming over: 7 of 12, 2 not ready (#424)
 // Tests reach the fake back end as `window.fake` (the timing of its other device in a link by code as `window.linkTiming`),
-// the account as `window.account`, the second as `window.bo`, and the chat
-// "Neighbours" as `window.neighbours`.
+// the account as `window.account`, the second as `window.bo`, the chat
+// "Neighbours" as `window.neighbours`, and the store of linked devices as `window.deviceLinks`.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/app/App";
@@ -27,6 +29,7 @@ import type { DeviceLinkPrompt, LinkedDevice } from "../../../src/backend/backen
 import { BackendProvider } from "../../../src/backend/context";
 import { fakeAccount, fakeLinkCode, fakeLinkedDevice, fakePeople, fakeSignIn } from "../../../src/backend/fake";
 import { seedChats } from "../../../src/backend/fake/chats";
+import type { FakeLinkedDeviceChat } from "../../../src/backend/fake/devices";
 import { fakeLinkTiming } from "../../../src/backend/fake/areas/linking";
 import { fakeBackendFromUrl } from "../../../src/backend/fake/fromUrl";
 import {
@@ -67,7 +70,15 @@ if (params.has("unlinked")) {
 }
 backend.setAccounts(accounts);
 const chats = Object.fromEntries(seedChats(self).map(({ row }) => [row.title, row.groupIdHex]));
-Object.assign(window, { fake: backend, account: self, bo: second, neighbours: chats.Neighbours ?? "", linkTiming: fakeLinkTiming });
+Object.assign(window, {
+  fake: backend,
+  account: self,
+  bo: second,
+  neighbours: chats.Neighbours ?? "",
+  linkTiming: fakeLinkTiming,
+  // The app's store of linked devices, for what the onboarding tells it (#424).
+  deviceLinks: deviceLinksOf(backend),
+});
 
 const slot = (digit: string) => digit.repeat(64);
 const day = 86_400;
@@ -107,6 +118,16 @@ const comparing = (promptId: string): DeviceLinkPrompt => ({
   state: { type: "comparing", code: fakeLinkCode },
 });
 
+/** ?sync's chats: one on all three devices, two waiting (the book club on `bookClub` of them), three closed. */
+const syncChats = (bookClub: number): FakeLinkedDeviceChat[] => [
+  { groupIdHex: chats["Weekend trip"] ?? "", devicesHere: 3 },
+  { groupIdHex: chats.Ana ?? "", devicesHere: 1, closed: { reason: "accountDevicesOff", activation: "eligible" } },
+  { groupIdHex: chats["Book club"] ?? "", devicesHere: bookClub },
+  { groupIdHex: chats.Ben ?? "", devicesHere: 1, closed: { reason: "accountDevicesOff", activation: "membersNeedUpdate" } },
+  { groupIdHex: chats.Neighbours ?? "", devicesHere: 1 },
+  { groupIdHex: chats["Old flat"] ?? "", devicesHere: 1, closed: { reason: "chatRelays", activation: "alreadyEnabled" } },
+];
+
 /** What the address asks for, in the accounts' own state: it outlives the scope the app opens. */
 function seed() {
   const snapshot = { newDevice: null, prompts: [], moves: [], deviceGroupStalled: false, chatProgress: [] };
@@ -125,8 +146,17 @@ function seed() {
             },
           ]
         : [],
-      chatProgress: params.has("progress") ? [{ slotIdHex: slot("2"), onNewDevice: false, total: 12, remaining: 5, closed: 0 }] : [],
+      chatProgress: [
+        ...(params.has("progress") ? [{ slotIdHex: slot("2"), onNewDevice: false, total: 12, remaining: 5, closed: 0 }] : []),
+        ...(params.has("bringing") ? [{ slotIdHex: slot("1"), onNewDevice: true, total: 12, remaining: 5, closed: 2 }] : []),
+      ],
     },
+    ...(params.has("sync") && {
+      // Measured against the three active devices of ?devices.
+      // An invitation not yet accepted, and a chat the account left, are not listed (docs/devices.md).
+      chats: syncChats(2),
+      chatsAfterCheck: syncChats(3),
+    }),
     linkedDevices: params.has("devices") || params.has("stalled") ? devices : [],
     signIns: params.has("signins")
       ? [

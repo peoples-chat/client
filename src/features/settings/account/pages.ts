@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 import type { MessageKey } from "../../../i18n";
 import type { IconName } from "../../../ui";
 import { DevicesPage } from "../../devices/DevicesPage";
+import { SyncStatusPage } from "../../devices/SyncStatusPage";
 import { QuarantinedGroupsPage } from "../../groups/lifecycle/QuarantinedGroupsPage";
 import { PrivacyPage } from "../../lock/PrivacyPage";
 import { OwnProfilePage } from "../../profile/OwnProfilePage";
@@ -21,7 +22,15 @@ import { RelaysPage } from "../system/RelaysPage";
 import { StoragePage } from "../system/StoragePage";
 import { AppearancePage } from "./AppearancePage";
 import { MoreSettingsPage } from "./MoreSettingsPage";
-import { blockedPageId, keysPageId, morePageId, parentOf, privacyPageId, profilePageId } from "./pageIds";
+import {
+  blockedPageId,
+  keysPageId,
+  morePageId,
+  parentOf,
+  privacyPageId,
+  profilePageId,
+  syncStatusPageId,
+} from "./pageIds";
 import { ProfileKeyPage } from "./ProfileKeyPage";
 
 export interface SettingsPage {
@@ -50,6 +59,8 @@ export const settingsPages: SettingsPage[] = [
   { id: profilePageId, icon: "user", label: "profile.own", Page: OwnProfilePage, undivided: true },
   { id: keysPageId, icon: "key", label: "accountSettings.profile-key", Page: ProfileKeyPage },
   { id: "devices", icon: "computer", label: "devices.title", Page: DevicesPage },
+  // Linked devices' "Sync status" row (#424, UI spec U35; board 7.9.15).
+  { id: syncStatusPageId, icon: "activity", label: "devices.sync-status", Page: SyncStatusPage },
   // Only where the device can pair a radio (#1031): over USB on a computer, for now. d-radio puts it after Recovery.
   { id: radioPageId, icon: "radio", label: "radio.title", Page: RadioPage, radio: true },
   // Opened from Radio.

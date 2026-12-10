@@ -14,6 +14,7 @@ import { type CodeLinkSide, looksLikeLinkCode, platformName } from "../../device
 import { CheckEmoji, LinkCode, LinkEnded, LinkWaiting } from "../../devices/CodeLinkParts";
 import { defaultDeviceName } from "../../devices/NewDeviceLinkSheet";
 import { useCodeLink } from "../../devices/useCodeLink";
+import { deviceLinksOf } from "../../devices/useDeviceLinks";
 import { usePhoneSystem } from "../../lock/phoneSystem";
 import { CodeScanner } from "../../lock/scanner/Scanner";
 import type { IdentityAccount } from "../service";
@@ -228,7 +229,15 @@ export function LinkThisDevice({ enter, onSetup, onUnlinked, onCompare, onImport
               <h2 className="link-title link-new-title">{t("onboarding.link-done-title")}</h2>
               <p className="link-text link-new-intro">{t("onboarding.link-done-text")}</p>
             </div>
-            <Button loading={entering} data-testid="link-open-chats" onClick={() => void open(state.accountIdHex)}>
+            <Button
+              loading={entering}
+              data-testid="link-open-chats"
+              onClick={() => {
+                // The link ends in the summary of its chats over them (#424, UI spec U35).
+                deviceLinksOf(backend).linkedByCode(state.accountIdHex);
+                void open(state.accountIdHex);
+              }}
+            >
               {t("onboarding.link-open-chats")}
             </Button>
           </>

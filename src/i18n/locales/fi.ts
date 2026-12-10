@@ -456,6 +456,8 @@ export const fi: Translation = {
   "devices.from-device": "Yllä olevat viestit tulivat laitteelta {name}",
   "devices.receiving-history": "Tuodaan aiempia viestejä toiselta laitteeltasi…",
   "devices.receiving-history-retrying": "Yritetään yhä tuoda aiempia viestejä toiselta laitteeltasi…",
+  "devices.sync-turning-on": "Otetaan käyttöön automaattisesti",
+  "devices.sync-limit-reached": "20 laitteen raja saavutettu",
   "emoji.stickers": "Tarrat",
   "emoji.tray": "Emojit ja tarrat",
   "emoji.open-tray": "Emojit ja tarrat",

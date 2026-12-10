@@ -455,6 +455,8 @@ export const zhHant: Translation = {
   "devices.from-device": "以上訊息來自 {name}",
   "devices.receiving-history": "正在從你的另一台裝置取得更早的訊息…",
   "devices.receiving-history-retrying": "仍在嘗試從你的另一台裝置取得更早的訊息…",
+  "devices.sync-turning-on": "即將自動開啟",
+  "devices.sync-limit-reached": "已達 20 台裝置上限",
   "emoji.stickers": "貼圖",
   "emoji.tray": "表情和貼圖",
   "emoji.open-tray": "表情和貼圖",

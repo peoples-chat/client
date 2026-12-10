@@ -440,3 +440,90 @@ describe("the unlinked notice", () => {
     expect(links.state().unlinked).toBeNull();
   });
 });
+
+describe("sync status (#424, UI spec U35)", () => {
+  const twoDevices = [fakeLinkedDevice(here, { isThisDevice: true }), fakeLinkedDevice(phone)];
+
+  it("reads each chat's state with the devices, and again when MDK says the chats changed", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, {
+      linkedDevices: twoDevices,
+      chatsClosed: 1,
+      chats: [
+        { groupIdHex: "a1", devicesHere: 2 },
+        { groupIdHex: "b2", devicesHere: 1 },
+        { groupIdHex: "c3", devicesHere: 1, closed: { reason: "chatRelays", activation: "alreadyEnabled" } },
+      ],
+    });
+    await links.bind(scope);
+    const read = links.state().linkedDeviceChats;
+    expect(read).toMatchObject({ devices: 2, arrived: 1, waiting: 1, closed: 1 });
+    expect(read?.chats.map(({ state }) => state.type)).toEqual(["arrived", "waiting", "closed"]);
+    expect(links.state().chatsClosedToLinkedDevices).toBe(1);
+
+    // The waiting chat's other device came: `chats` is told, and read again.
+    backend.setDevices(account, {
+      chats: [
+        { groupIdHex: "a1", devicesHere: 2 },
+        { groupIdHex: "b2", devicesHere: 2 },
+      ],
+    });
+    await settled(() => expect(links.state().linkedDeviceChats).toMatchObject({ arrived: 2, waiting: 0, closed: 0 }));
+  });
+
+  it("reads the chats one at a time, and once more for what came meanwhile", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { linkedDevices: twoDevices, chats: [{ groupIdHex: "a1", devicesHere: 1 }] });
+    await links.bind(scope);
+    const before = backend.calls("linkedDeviceChats").length;
+    await Promise.all([1, 2, 3, 4, 5].map(() => links.changed(account, "chats")));
+    expect(backend.calls("linkedDeviceChats").length - before).toBe(2);
+  });
+
+  it("keeps what it showed when a later read fails", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, { linkedDevices: twoDevices, chats: [{ groupIdHex: "a1", devicesHere: 1 }] });
+    await links.bind(scope);
+    expect(links.state().linkedDeviceChats?.waiting).toBe(1);
+    backend.fail("linkedDeviceChats", { code: "RuntimeBusy" });
+    await links.changed(account, "chats");
+    expect(links.state().linkedDeviceChats?.waiting).toBe(1);
+  });
+
+  it("asks the relays on Check now, and shows what that brought", async () => {
+    const { backend, links, scope } = await open();
+    backend.setDevices(account, {
+      linkedDevices: twoDevices,
+      chats: [{ groupIdHex: "a1", devicesHere: 1 }],
+      chatsAfterCheck: [{ groupIdHex: "a1", devicesHere: 2 }],
+    });
+    await links.bind(scope);
+    expect(links.state().linkedDeviceChats?.waiting).toBe(1);
+    await links.checkChats();
+    expect(links.state().linkedDeviceChats).toMatchObject({ arrived: 1, waiting: 0 });
+  });
+
+  it("ends a link by code in the summary of the chats, once the account is open", async () => {
+    const { links, scope } = await open();
+    links.linkedByCode(account);
+    expect(links.state().wanted).toBe(account);
+    expect(links.state().sheet).toBeNull();
+    await links.bind(scope);
+    expect(links.state().sheet).toEqual({ type: "linkSummary" });
+    links.sheetDismissed();
+    // Once: another scope of the account does not bring it back.
+    await links.bind(null);
+    await links.bind(scope);
+    expect(links.state().sheet).toBeNull();
+  });
+
+  it("shows the summary at once when the account is open already, but not over another sheet", async () => {
+    const { links, scope } = await open();
+    await links.bind(scope);
+    links.linkedByCode(account);
+    expect(links.state().sheet).toEqual({ type: "linkSummary" });
+    links.present({ type: "codeLink" });
+    links.linkedByCode(account);
+    expect(links.state().sheet).toEqual({ type: "codeLink" });
+  });
+});

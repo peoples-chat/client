@@ -247,6 +247,22 @@
   font-weight: 700;
 }
 
+/* On the chat list the card opens Sync status (#424). */
+.history-notice-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.history-notice-open:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* How many there are, under the title (#409). */
 .history-notice-count {
   display: block;

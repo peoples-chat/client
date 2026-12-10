@@ -417,3 +417,113 @@
   color: var(--color-text-muted);
   font-size: var(--text-caption);
 }
+
+/* After a link, on the new device (#424, boards 7.3.4 and 7.3.8): its chats coming over, then what came over. */
+.link-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.link-summary-count {
+  font-size: var(--text-title-dialog);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.link-summary-bar {
+  width: min(100%, 280px);
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+
+.link-summary-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.link-summary-lines,
+.sync-summary-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.link-summary-lines {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+  text-align: start;
+}
+
+.link-summary-lines li,
+.sync-summary-lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.link-summary-lines .ui-icon,
+.sync-summary-lines .ui-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--color-primary);
+}
+
+.link-summary-note {
+  color: var(--color-notice-text);
+  font-size: var(--text-subtitle);
+}
+
+/* Sync status (#424, board 7.9.15). */
+.sync-summary {
+  margin: 8px 12px 4px;
+  padding: 14px 8px 4px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+
+.sync-summary-lines {
+  padding: 0 8px;
+}
+
+.sync-summary-text {
+  padding: 0 8px 10px;
+  color: var(--color-text-muted);
+}
+
+.sync-summary .device-actions {
+  padding: 12px 8px 0;
+}
+
+.sync-summary .device-footnote {
+  padding-inline: 8px;
+}
+
+.sync-notices {
+  padding: 4px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sync-notice-chat {
+  padding: 0 4px 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-subtitle);
+  font-weight: 600;
+}
+
+.sync-notice-chat:empty {
+  display: none;
+}
