@@ -1340,8 +1340,6 @@ export const fi: Translation = {
   "profile.nickname-hint": "Vain sinä näet tämän tällä laitteella. Tyhjentäminen palauttaa hänen profiilinimensä.",
   "profile.remove": "Poista",
   "profile.save": "Tallenna",
-  "profile.follow": "Seuraa",
-  "profile.unfollow": "Lopeta seuraaminen",
   "profile.follow-failed": "Seuraamisen tilaa ei voitu päivittää",
   "profile.follow-load-failed": "Seuraamisen tilaa ei voitu ladata. Yritä uudelleen.",
   "profile.try-again": "Yritä uudelleen.",

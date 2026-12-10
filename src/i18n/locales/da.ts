@@ -2077,8 +2077,6 @@ export const da: Translation = {
   "profile.nickname-hint": "Kun du kan se det, og kun på denne enhed. Fjerner du det, vises personens profilnavn igen.",
   "profile.remove": "Fjern",
   "profile.save": "Gem",
-  "profile.follow": "Følg",
-  "profile.unfollow": "Stop med at følge",
   "profile.follow-failed": "Kunne ikke opdatere, om du følger",
   "profile.follow-load-failed": "Kunne ikke indlæse, om du følger. Prøv igen.",
   "profile.try-again": "Prøv igen.",

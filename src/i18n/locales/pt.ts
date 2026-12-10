@@ -1259,8 +1259,6 @@ export const pt: Translation = {
   "profile.nickname-hint": "Só você vê isso neste dispositivo. Ao apagar, o nome do perfil é restaurado.",
   "profile.remove": "Remover",
   "profile.save": "Salvar",
-  "profile.follow": "Seguir",
-  "profile.unfollow": "Deixar de seguir",
   "profile.follow-failed": "Não foi possível atualizar o status de seguir",
   "profile.follow-load-failed": "Não foi possível carregar o status de seguir. Tente novamente.",
   "profile.try-again": "Tente novamente.",

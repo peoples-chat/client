@@ -225,11 +225,11 @@ describe("following", () => {
   it("follows and unfollows", async () => {
     await openPerson(bo.npub);
     await waitFor(() => expect(isDisabled("follow")).toBe(false));
-    expect(screen.getByTestId("follow").textContent).toBe("Follow");
+    expect(screen.getByTestId("follow").textContent).toBe("Add to contactsOthers can see your contacts.");
     await press("follow");
-    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Unfollow"));
+    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Remove from contactsOthers can see your contacts."));
     await press("follow");
-    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Follow"));
+    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Add to contactsOthers can see your contacts."));
     expect(backend.calls("followUser")).toHaveLength(1);
     expect(backend.calls("unfollowUser")).toHaveLength(1);
   });
@@ -248,7 +248,7 @@ describe("following", () => {
     expect(backend.calls("followUser")).toHaveLength(1);
     await act(async () => finish());
     expect((await shown("toast")).textContent).toContain("Couldn't update follow status");
-    expect(screen.getByTestId("follow").textContent).toBe("Follow");
+    expect(screen.getByTestId("follow").textContent).toBe("Add to contactsOthers can see your contacts.");
   });
 
   it("can be looked up again", async () => {
@@ -259,7 +259,7 @@ describe("following", () => {
     await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Couldn't load follow status. Retry."));
     fails = false;
     await press("follow");
-    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Unfollow"));
+    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Remove from contactsOthers can see your contacts."));
   });
 
   it("and a nickname are not for one of this device's own accounts", async () => {

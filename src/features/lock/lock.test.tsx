@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The lock screen, the settings, the scanner and opened links, in the app over the fake back end. The links' cases are those
 // of whitenoise-android's ui/ChatLinkRouteTest.kt.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App";
-import type { Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
+import type { CommandName, Commands, DesktopSystem, ScenePhase } from "../../backend/backend";
 import { BackendProvider } from "../../backend/context";
 import { createFakeBackend, fakeAccount, fakePeople, fakePhone, ok } from "../../backend/fake";
 import { seedChats } from "../../backend/fake/chats";
@@ -367,6 +367,65 @@ describe("a link that opened the app", () => {
   it("to a person shows the profile", async () => {
     visit(`https://on.peoples.chat/${person?.npub}`);
     expect(await screen.findByTestId("profile-sheet")).toBeTruthy();
+  });
+
+  // #460, docs/invite-links.md decision 3: Message and Add to contacts, also for somebody there is no chat with.
+  describe("to a person without a chat", () => {
+    const stranger = fakePeople[4];
+    /** Three profiles on the device, none of them the stranger; the back end's answers to `held` wait. */
+    function start(phone: ReturnType<typeof fakePhone>, held: CommandName[] = []) {
+      const backend = createFakeBackend({}, { phone, computer: "macos" });
+      backend.setAccounts(fakePeople.slice(0, 3).map(({ accountIdHex, npub }) => fakeAccount(accountIdHex, npub, null)));
+      const gates = held.map((name) => backend.hold(name));
+      render(
+        <BackendProvider backend={backend}>
+          <SignUpProvider signUp={createSignUp({ service: createFakeIdentityService() })}>
+            <App accounts={backendAccounts(backend)} />
+          </SignUpProvider>
+        </BackendProvider>,
+      );
+      return { backend, gates };
+    }
+    /** The sheet, once it offers a chat and a follow. */
+    async function offersAChat() {
+      const sheet = await screen.findByTestId("profile-sheet");
+      await waitFor(() => expect(within(sheet).getByTestId("profile-message").textContent).toBe("Message"));
+      const follow = within(sheet).getByTestId<HTMLButtonElement>("follow");
+      expect(follow.textContent).toContain("Add to contacts");
+      await waitFor(() => expect(follow.disabled).toBe(false));
+    }
+
+    it.each([`peopleschat://${stranger?.npub}`, `https://on.peoples.chat/${stranger?.npub}`])(
+      "%s from a cold start offers Message and Add to contacts",
+      async (link) => {
+        const { backend } = start(fakePhone({ link }));
+        await offersAChat();
+        // Nobody has a chat with them.
+        const [scopeId = "", memberRef = ""] = backend.calls("groupsWithPerson")[0] ?? [];
+        const groups = await backend.commands.groupsWithPerson(scopeId, memberRef);
+        expect(groups.status === "ok" && groups.data.directChatGroupIdHex).toBeNull();
+        expect(groups.status === "ok" && groups.data.shared).toEqual([]);
+      },
+    );
+
+    it("while the app is still starting offers them once the account is ready", async () => {
+      const link = `https://on.peoples.chat/${stranger?.npub}`;
+      const { gates } = start(fakePhone({ link }), ["activateAccountScope", "getBlockedUsers", "personProfile", "isFollowing"]);
+      const sheet = await screen.findByTestId("profile-sheet");
+      await gates[0]?.reached;
+      expect(within(sheet).queryByTestId("profile-message")).toBeNull();
+      for (const gate of gates) act(() => gate.release());
+      await offersAChat();
+    });
+
+    it("while the app runs offers Message and Add to contacts", async () => {
+      const phone = fakePhone();
+      const { backend } = start(phone);
+      await screen.findByTestId("shell");
+      phone.link = `peopleschat://${stranger?.npub}`;
+      act(() => backend.emit("linkOpened", {}));
+      await offersAChat();
+    });
   });
 
   // docs/invite-protocol.md, section 5: an invite link starts the chat, sends its token there, and opens it.

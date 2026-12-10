@@ -1338,8 +1338,6 @@ export const ru: Translation = {
   "profile.nickname-hint": "Это видно только вам на этом устройстве. Если очистить, вернётся имя из профиля.",
   "profile.remove": "Удалить",
   "profile.save": "Сохранить",
-  "profile.follow": "Подписаться",
-  "profile.unfollow": "Отписаться",
   "profile.follow-failed": "Не удалось обновить статус подписки",
   "profile.follow-load-failed": "Не удалось загрузить статус подписки. Повторите попытку.",
   "profile.try-again": "Повторите попытку.",

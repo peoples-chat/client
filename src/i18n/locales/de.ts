@@ -1259,8 +1259,6 @@ export const de: Translation = {
   "profile.nickname-hint": "Nur du siehst das auf diesem Gerät. Wenn du es löschst, wird der Profilname wiederhergestellt.",
   "profile.remove": "Entfernen",
   "profile.save": "Speichern",
-  "profile.follow": "Folgen",
-  "profile.unfollow": "Nicht mehr folgen",
   "profile.follow-failed": "Folgestatus konnte nicht aktualisiert werden",
   "profile.follow-load-failed": "Folgestatus konnte nicht geladen werden. Erneut versuchen.",
   "profile.try-again": "Bitte versuche es erneut.",

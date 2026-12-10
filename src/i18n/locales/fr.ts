@@ -1349,8 +1349,6 @@ export const fr: Translation = {
   "profile.nickname-hint": "Vous seul voyez ceci sur cet appareil. En l’effaçant, le nom de profil est rétabli.",
   "profile.remove": "Supprimer",
   "profile.save": "Enregistrer",
-  "profile.follow": "Suivre",
-  "profile.unfollow": "Ne plus suivre",
   "profile.follow-failed": "Impossible de mettre à jour le statut de suivi",
   "profile.follow-load-failed": "Impossible de charger le statut de suivi. Réessayer.",
   "profile.try-again": "Veuillez réessayer.",
