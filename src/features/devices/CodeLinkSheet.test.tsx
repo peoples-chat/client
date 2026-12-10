@@ -151,7 +151,7 @@ describe("flow B on the old device: a computer shows its code", () => {
   it("keeps the rows when the owner was not proven", async () => {
     const { sheet } = await openSheet(null, { pickLinkRow: async () => ok(false) });
     await begin(sheet);
-    say({ type: "pickRow", deviceName: "Anna’s laptop", platform: "macOS", accountIdHex: id, rows: [fakeCheckEmoji] });
+    say({ type: "pickRow", deviceName: "Anna’s laptop", platform: "macOS", accountIdHex: id, rows: [fakeCheckEmoji], join: false });
     fireEvent.click(await within(sheet).findByTestId("link-row-0"));
     expect((await within(sheet).findByTestId("link-not-proven")).textContent).toBe(
       "Your device didn’t confirm that it’s you, so nothing was shared.",
@@ -189,7 +189,7 @@ describe("flow A on the old device: a phone scans", () => {
     const { sheet } = await openSheet(fakePhone());
     await begin(sheet);
     await within(sheet).findByText("Point at the code on your new device.");
-    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id });
+    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id, join: false });
     expect(await within(sheet).findByText("Link this device to Ava Lind’s profile?")).toBeTruthy();
     expect(sheet.textContent).toContain(
       "It will be able to read and send your messages as you. Only continue if you are holding it.",
@@ -204,7 +204,7 @@ describe("flow A on the old device: a phone scans", () => {
     const { sheet } = await openSheet(fakePhone());
     expect(within(sheet).getByTestId("link-warning")).toBeTruthy();
     await begin(sheet);
-    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id });
+    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id, join: false });
     await within(sheet).findByTestId("link-approve");
     expect(within(sheet).queryAllByRole("textbox")).toEqual([]);
     expect(within(sheet).queryAllByRole("switch")).toEqual([]);
@@ -218,7 +218,7 @@ describe("flow A on the old device: a phone scans", () => {
   it("does not link when the owner was not proven, and says so", async () => {
     const { sheet } = await openSheet(fakePhone(), { approveCodeLink: async () => ok(false) });
     await begin(sheet);
-    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id });
+    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id, join: false });
     fireEvent.click(await within(sheet).findByTestId("link-approve"));
     await within(sheet).findByTestId("link-not-proven");
     expect(within(sheet).getByTestId("link-approve")).toBeTruthy();
@@ -227,7 +227,7 @@ describe("flow A on the old device: a phone scans", () => {
   it("stops on Cancel, and nothing is shared", async () => {
     const { sheet } = await openSheet(fakePhone());
     await begin(sheet);
-    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id });
+    say({ type: "approve", deviceName: "Anna’s phone", platform: "iOS", accountIdHex: id, join: false });
     fireEvent.click(await within(sheet).findByTestId("link-cancel"));
     await waitFor(() => expect(backend.calls("cancelCodeLink")).toHaveLength(1));
     say({ type: "ended", reason: "cancelled" });

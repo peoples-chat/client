@@ -43,7 +43,11 @@ struct Installation {
     app: App<MockRuntime>,
     links: Arc<CodeLinks>,
     told: Arc<Mutex<Vec<CodeLinkState>>>,
+    /// Runs on each state as the link tells it, before the link goes on.
+    on_state: Hook,
 }
+
+type Hook = Arc<Mutex<Option<Box<dyn Fn(&CodeLinkState) + Send>>>>;
 
 impl Installation {
     async fn new(relay: &TestRelay) -> Self {
@@ -62,7 +66,12 @@ impl Installation {
         owner.start().await.expect("start");
         let told: Arc<Mutex<Vec<CodeLinkState>>> = Arc::default();
         let telling = told.clone();
+        let on_state: Hook = Arc::default();
+        let hook = on_state.clone();
         let links = Arc::new(CodeLinks::new(Arc::new(move |state| {
+            if let Some(hook) = hook.lock().expect("hook").as_ref() {
+                hook(&state);
+            }
             telling.lock().expect("told").push(state);
         })));
         let session = SessionState::new(SubscriptionRegistry::new(owner.subscribe()));
@@ -80,6 +89,7 @@ impl Installation {
             app,
             links,
             told,
+            on_state,
         }
     }
 
@@ -221,6 +231,7 @@ async fn a_new_device_shows_a_code_the_old_one_scans_and_it_is_signed_in_and_lin
             device_name: "Anna's phone".into(),
             platform: "iOS".into(),
             account_id_hex: account.account_id_hex.clone(),
+            join: false,
         }
     );
     new.until("waiting", |state| {
@@ -805,4 +816,345 @@ async fn without_a_connection_the_link_ends_unreachable() {
         .expect("scan");
     assert_eq!(old.ended().await, CodeLinkEndReason::Unreachable);
     old.owner.shut_down().await;
+}
+
+// ----- A join (spike #474): the new device already signed in with the profile key -----
+
+impl Installation {
+    /// New device of a join: shows its code for the account of `scope`.
+    async fn show_join(&self, scope: U64Text) -> String {
+        let shown = self
+            .links
+            .show_join_code(self.handle(), scope, "Anna's phone".into(), "iOS".into())
+            .await
+            .expect("show");
+        let CodeLinkState::ShowingCode { code, .. } = shown else {
+            panic!("a code, not {:?}", self.links.state_name());
+        };
+        code
+    }
+
+    async fn devices(&self, account: &ScopeAccount) -> usize {
+        let lease = self.owner.lease().expect("lease");
+        lease
+            .runtime
+            .linked_devices(&account.account_ref)
+            .await
+            .expect("devices")
+            .len()
+    }
+}
+
+/// Linked, or an end, on both devices; with the state's JSON, which holds no code.
+async fn both_done(
+    new: &Installation,
+    old: &Installation,
+) -> (serde_json::Value, serde_json::Value) {
+    let done = |state: &CodeLinkState| {
+        matches!(
+            state,
+            CodeLinkState::Linked { .. }
+                | CodeLinkState::CompareCodes { .. }
+                | CodeLinkState::Ended { .. }
+        )
+    };
+    let json = |state: CodeLinkState| serde_json::to_value(state).expect("serialise");
+    (
+        json(new.until("the new device's end", done).await),
+        json(old.until("the old device's end", done).await),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_signed_in_with_the_key_shows_a_code_the_old_one_scans_and_it_is_linked_without_the_key()
+ {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, old_scope, account) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let (new, new_scope, _) = Installation::signed_in(&relay, &nsec, None).await;
+    // A device group of its own: no other device linked yet.
+    assert_eq!(old.devices(&account).await, 0);
+
+    let code = new.show_join(new_scope).await;
+    let approve = old
+        .links
+        .scan_code(old.handle(), old_scope, code)
+        .await
+        .expect("scan");
+    // The approval says it is a join: no key leaves this device.
+    assert_eq!(
+        approve,
+        CodeLinkState::Approve {
+            device_name: "Anna's phone".into(),
+            platform: "iOS".into(),
+            account_id_hex: account.account_id_hex.clone(),
+            join: true,
+        }
+    );
+    new.until("waiting", |state| {
+        matches!(state, CodeLinkState::WaitingForApproval)
+    })
+    .await;
+    // Nothing is linked, and the new device asks nothing of MDK, before the approval.
+    let lease = new.owner.lease().expect("lease");
+    let snapshot = lease
+        .runtime
+        .device_link_snapshot(&account.account_ref)
+        .await
+        .expect("snapshot");
+    drop(lease);
+    assert!(!matches!(
+        snapshot.new_device,
+        Some(marmot_app::NewDeviceLinkState::Comparing { .. })
+    ));
+    assert!(old.links.approve());
+
+    let linked = serde_json::to_value(CodeLinkState::Linked {
+        account_id_hex: account.account_id_hex.clone(),
+    })
+    .expect("serialise");
+    assert_eq!(both_done(&new, &old).await, (linked.clone(), linked));
+    assert_eq!(old.devices(&account).await, 2);
+    // The profile key was never read on the old device: nothing revealed, nothing to mark as handled insecurely.
+    assert_eq!(old.links.key_reads(), 0);
+    // No "Sign in as …?" and no emoji screen on the new device.
+    assert_eq!(
+        names(&new.told),
+        ["showingCode", "waitingForApproval", "linking", "linked"]
+    );
+    assert_eq!(
+        names(&old.told),
+        ["connecting", "approve", "linking", "linked"]
+    );
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_device_shows_a_code_a_device_signed_in_with_the_key_scans_and_it_is_linked_without_the_key()
+ {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, old_scope, account) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let (new, new_scope, _) = Installation::signed_in(&relay, &nsec, None).await;
+
+    let code = old.show_source(old_scope).await;
+    let scanned = new
+        .links
+        .scan_join_code(
+            new.handle(),
+            new_scope,
+            code,
+            "Anna's laptop".into(),
+            "macOS".into(),
+        )
+        .await
+        .expect("scan");
+    let CodeLinkState::CheckEmoji { emoji } = scanned else {
+        panic!("the emoji, not {:?}", new.links.state_name());
+    };
+    // Flow B's rows stay (spike #474, question 2), and the old device knows it is a join.
+    let rows = old
+        .until("the rows", |state| {
+            matches!(state, CodeLinkState::PickRow { .. })
+        })
+        .await;
+    let CodeLinkState::PickRow { rows, join, .. } = rows else {
+        unreachable!()
+    };
+    assert!(join);
+    let right = rows.iter().position(|row| *row == emoji).expect("the row") as u32;
+    assert!(!old.links.approve());
+    assert_eq!(old.links.pick_row(Some(right)), Some(true));
+    assert!(old.links.approve());
+
+    let linked = serde_json::to_value(CodeLinkState::Linked {
+        account_id_hex: account.account_id_hex.clone(),
+    })
+    .expect("serialise");
+    assert_eq!(both_done(&new, &old).await, (linked.clone(), linked));
+    assert_eq!(old.devices(&account).await, 2);
+    assert_eq!(old.links.key_reads(), 0);
+    assert_eq!(
+        names(&new.told),
+        ["connecting", "checkEmoji", "linking", "linked"]
+    );
+    assert_eq!(
+        names(&old.told),
+        ["showingCode", "connecting", "pickRow", "linking", "linked"]
+    );
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_signed_in_to_another_profile_is_told_so_on_both_devices() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let other = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, old_scope, account) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let (new, new_scope, _) = Installation::signed_in(&relay, &other, None).await;
+
+    // Flow A: the old device scans, reads S6, and stops before its user is asked.
+    let code = new.show_join(new_scope).await;
+    let scanned = old
+        .links
+        .scan_code(old.handle(), old_scope, code)
+        .await
+        .expect("scan");
+    assert_eq!(
+        scanned,
+        CodeLinkState::Ended {
+            reason: CodeLinkEndReason::OtherProfile
+        }
+    );
+    assert_eq!(new.ended().await, CodeLinkEndReason::OtherProfile);
+
+    // Flow B: the same, before the rows.
+    let code = old.show_source(old_scope).await;
+    new.links
+        .scan_join_code(new.handle(), new_scope, code, "x".into(), "y".into())
+        .await
+        .expect("scan");
+    assert_eq!(old.ended().await, CodeLinkEndReason::OtherProfile);
+    assert_eq!(new.ended().await, CodeLinkEndReason::OtherProfile);
+    assert!(!names(&old.told).contains(&"pickRow".to_owned()));
+
+    assert_eq!(old.devices(&account).await, 0);
+    assert_eq!(old.links.key_reads(), 0);
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+}
+
+/// Someone else holds the profile key and runs it on a device of their own, which answers the new device's request
+/// before the old device can and links it at once (spike #474, section 4). The new device must not join their group, and
+/// nothing is linked to the user's.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attacker_with_the_key_who_answers_first_links_nothing() {
+    let _turn = TURN.lock().await;
+    let relay = TestRelay::start().await;
+    let nsec = Keys::generate().secret_key().to_bech32().expect("nsec");
+    let (old, old_scope, account) = Installation::signed_in(&relay, &nsec, Some("Anna")).await;
+    let (new, new_scope, _) = Installation::signed_in(&relay, &nsec, None).await;
+    let (attacker, _, _) = Installation::signed_in(&relay, &nsec, None).await;
+
+    // The old device's MDK pauses as it says go, so that the attacker's answers the request first.
+    let pausing = old.owner.clone();
+    let paused = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let once = paused.clone();
+    *old.on_state.lock().expect("hook") = Some(Box::new(move |state| {
+        if matches!(state, CodeLinkState::Linking { .. })
+            && !once.swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            tokio::spawn(pausing.suspend());
+        }
+    }));
+    // The attacker's device links whatever asks, at once.
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let attacking = {
+        let lease = attacker.owner.lease().expect("lease");
+        let runtime = lease.runtime.clone();
+        let account_ref = account.account_ref.clone();
+        let stop = stop.clone();
+        tokio::spawn(async move {
+            let mut answered = false;
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                if let Ok(snapshot) = runtime.device_link_snapshot(&account_ref).await {
+                    for prompt in snapshot.prompts {
+                        if matches!(
+                            prompt.state,
+                            marmot_app::DeviceLinkPromptState::Comparing { .. }
+                        ) {
+                            let choices = marmot_app::DeviceLinkChoices::new("Mallory");
+                            let _ = runtime
+                                .link_device(&account_ref, &prompt.prompt_id, choices)
+                                .await;
+                            answered = true;
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            answered
+        })
+    };
+
+    let code = new.show_join(new_scope).await;
+    old.links
+        .scan_code(old.handle(), old_scope, code)
+        .await
+        .expect("scan");
+    assert!(old.links.approve());
+    // Once the attacker has answered, the old device's MDK runs again and sees the request answered elsewhere.
+    let resumed =
+        async {
+            loop {
+                let lease = attacker.owner.lease().expect("lease");
+                let snapshot = lease
+                    .runtime
+                    .device_link_snapshot(&account.account_ref)
+                    .await
+                    .expect("snapshot");
+                if snapshot.prompts.iter().any(|prompt| {
+                    !matches!(prompt.state, marmot_app::DeviceLinkPromptState::Preparing)
+                }) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            old.owner.resume().await.expect("resume");
+        };
+    tokio::time::timeout(Duration::from_secs(120), resumed)
+        .await
+        .expect("the attacker answered");
+    assert!(paused.load(std::sync::atomic::Ordering::SeqCst));
+
+    let (new_end, old_end) = both_done(&new, &old).await;
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        attacking.await.expect("the attacker"),
+        "the attacker answered"
+    );
+    // Both devices end, with the same words: another device answered, or the devices could not check each other.
+    let ended = |reason| serde_json::to_value(CodeLinkState::Ended { reason }).expect("serialise");
+    assert!(
+        [
+            CodeLinkEndReason::AnsweredElsewhere,
+            CodeLinkEndReason::NotVerified
+        ]
+        .into_iter()
+        .any(|reason| new_end == ended(reason)),
+        "{new_end}"
+    );
+    assert_eq!(new_end, old_end);
+    // The new device did not confirm the attacker's code, so it joined no group: neither the attacker's group nor the
+    // user's has another device, and the new device is not joining or linked.
+    assert_eq!(attacker.devices(&account).await, 0);
+    assert_eq!(old.devices(&account).await, 0);
+    let lease = new.owner.lease().expect("lease");
+    let snapshot = lease
+        .runtime
+        .device_link_snapshot(&account.account_ref)
+        .await
+        .expect("snapshot");
+    drop(lease);
+    assert!(
+        !matches!(
+            snapshot.new_device,
+            Some(
+                marmot_app::NewDeviceLinkState::Joining
+                    | marmot_app::NewDeviceLinkState::Linked
+                    | marmot_app::NewDeviceLinkState::WaitingForOtherDevice
+            )
+        ),
+        "{:?}",
+        snapshot.new_device
+    );
+    assert_eq!(old.links.key_reads(), 0);
+    old.owner.shut_down().await;
+    new.owner.shut_down().await;
+    attacker.owner.shut_down().await;
 }

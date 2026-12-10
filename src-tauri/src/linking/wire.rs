@@ -42,10 +42,16 @@ pub enum MessageType {
     S4 = 0x24,
     /// Sealed: Abort.
     S5 = 0x25,
+    /// Sealed: Join, the hello of a Target that already has the key (spike #474).
+    S6 = 0x26,
+    /// Sealed: Go, the Source's approval of a join.
+    S7 = 0x27,
+    /// Sealed: Join heard.
+    S8 = 0x28,
 }
 
 impl MessageType {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::A1,
         Self::A2,
         Self::B1,
@@ -58,6 +64,9 @@ impl MessageType {
         Self::S3,
         Self::S4,
         Self::S5,
+        Self::S6,
+        Self::S7,
+        Self::S8,
     ];
 
     pub fn from_byte(byte: u8) -> Option<Self> {
@@ -71,7 +80,14 @@ impl MessageType {
             Self::A2 | Self::B3 | Self::B4 | Self::B5 => 32,
             Self::B1 => 32 + 32,
             Self::B2 => 16,
-            Self::S1 | Self::S2 | Self::S3 | Self::S4 | Self::S5 => FRAME_LEN,
+            Self::S1
+            | Self::S2
+            | Self::S3
+            | Self::S4
+            | Self::S5
+            | Self::S6
+            | Self::S7
+            | Self::S8 => FRAME_LEN,
         }
     }
 

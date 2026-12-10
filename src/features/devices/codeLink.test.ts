@@ -29,8 +29,8 @@ describe("a link that runs", () => {
       { type: "waitingForApproval" },
       { type: "connecting" },
       { type: "checkEmoji", emoji: [] },
-      { type: "pickRow", deviceName: "", platform: "", accountIdHex: "", rows: [] },
-      { type: "approve", deviceName: "", platform: "", accountIdHex: "" },
+      { type: "pickRow", deviceName: "", platform: "", accountIdHex: "", rows: [], join: false },
+      { type: "approve", deviceName: "", platform: "", accountIdHex: "", join: false },
       { type: "confirmSignIn", accountIdHex: "", npub: "", displayName: "", picture: "" },
       { type: "sending" },
       { type: "signingIn" },
@@ -86,6 +86,25 @@ describe("how a link ended", () => {
     const danish = translator("da", da);
     expect(danish(endingOf("relaysRefused", "old").title)).toBe("Forbindelsen kom ikke igennem.");
     expect(danish(endingOf("relaysRefused", "old").text)).toContain("Intet blev delt.");
+  });
+
+  it("tells the ends of a join (spike #474): another profile, another device answered, an older version, no check", () => {
+    for (const side of ["old", "new"] as const) {
+      expect(t(endingOf("otherProfile", side).text)).toBe(
+        "The two devices are signed in to different profiles, so nothing was shared.",
+      );
+      expect(t(endingOf("answeredElsewhere", side).text)).toBe("Another of your devices answered this request.");
+      expect(t(endingOf("notVerified", side).text)).toContain("someone else may have your profile key");
+      expect(endingOf("answeredElsewhere", side).retry).toBe(true);
+    }
+    expect(t(endingOf("otherDeviceOutdated", "new").text)).toBe(
+      "Your other device has an older version of peoples.chat. Update it and try again.",
+    );
+    expect(endingOf("otherDeviceOutdated", "new").retry).toBe(false);
+    const danish = translator("da", da);
+    expect(danish(endingOf("otherDeviceOutdated", "new").text)).toBe(
+      "Din anden enhed har en ældre version af peoples.chat. Opdater den, og prøv igen.",
+    );
   });
 
   it("names the screen to open when a code of the device's own role was scanned", () => {

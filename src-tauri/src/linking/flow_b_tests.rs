@@ -16,7 +16,7 @@ use super::{
     Purpose, Role,
     flow_a::{Channel, FlowError, ShownCode},
     flow_b::{self, ShowingSource, b1_body, rows},
-    frame::{AbortReason, Frame, Hello},
+    frame::{AbortReason, Frame, Go, Greeting, Hello, Join},
     label, limits,
     qr::{QrCode, QrError, Rid},
     schedule::{self, EphemeralKey, SessionKeys, Transcript},
@@ -124,13 +124,24 @@ async fn handshake(
     (Channel<FakeRelays>, [u8; 3]),
     (Channel<FakeRelays>, Hello, [u8; 3]),
 ) {
+    let (target, (source, greeting, check)) = greeted(bus, Greeting::Key(hello())).await;
+    (target, (source, greeting.hello().clone(), check))
+}
+
+/// Both sides through B1 to B5 and the Target's `greeting`: as `handshake`, with the greeting the Source read.
+async fn greeted(
+    bus: &Bus,
+    greeting: Greeting,
+) -> (
+    (Channel<FakeRelays>, [u8; 3]),
+    (Channel<FakeRelays>, Greeting, [u8; 3]),
+) {
     let (shown, scanned) = a_code();
     let showing = ShowingSource::open(bus.relays(), shown, Purpose::Link)
         .await
         .expect("show");
-    let hello = hello();
     let (target, source) = tokio::join!(
-        flow_b::scan(bus.relays(), &scanned, Purpose::Link, &hello),
+        flow_b::scan(bus.relays(), &scanned, Purpose::Link, &greeting),
         async { showing.knocked().await?.handshake().await }
     );
     (
@@ -822,4 +833,135 @@ fn b1_is_the_documents_concatenation() {
     assert_eq!(body.len(), MessageType::B1.body_len());
     assert_eq!(&body[..32], &[1; 32]);
     assert_eq!(&body[32..], &[2; 32]);
+}
+
+// ----- A join (spike #474): the new device already signed in with the key -----
+
+/// The profile both devices are signed in to, in a join.
+const PROFILE: [u8; 32] = [0x77; 32];
+
+fn join_of(profile: [u8; 32]) -> Greeting {
+    Greeting::Join(Join {
+        hello: hello(),
+        account_pubkey: profile,
+    })
+}
+
+fn go_of(profile: [u8; 32]) -> Go {
+    Go {
+        account_pubkey: profile,
+        source_slot: "cd".repeat(16),
+    }
+}
+
+#[tokio::test]
+async fn a_join_after_the_right_row_sends_no_key_and_the_devices_compare_mdks_emoji() {
+    let bus = Bus::new();
+    let ((mut target, shown), (mut source, got, check)) = greeted(&bus, join_of(PROFILE)).await;
+    // The rows are the same check as for a key: the Target shows its three emoji, the Source finds them.
+    assert_eq!(shown, check);
+    let Greeting::Join(join) = got else {
+        panic!("a join, not {got:?}");
+    };
+    assert_eq!(join.hello.device_name, "Anna's phone");
+    assert_eq!(join.account_pubkey, PROFILE);
+
+    // S8 at once; S7 once the user tapped the right row and approved.
+    let (went, ()) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await.expect("S8");
+        source.send_go(go_of(PROFILE)).await.expect("S7");
+    });
+    assert!(went.expect("the go") == go_of(PROFILE));
+
+    // From the go a late B1 no longer ends the session, as after S2, and the link step goes on.
+    let (_, scanned) = a_code();
+    bus.inject(valid_b1(&scanned, &Keys::generate(), &[5; 32]));
+    let (t, s) = tokio::join!(
+        target.compare(&[1; 7], b"slot"),
+        source.compare(&[1; 7], b"slot")
+    );
+    assert_eq!((t.expect("S4"), s.expect("S4")), (true, true));
+
+    // No key was asked for or sent; the relays saw no profile.
+    for kind in [MessageType::S1, MessageType::S2, MessageType::S3] {
+        assert_eq!(published(&bus, kind), 0, "{kind:?}");
+    }
+    for event in bus.published.lock().expect("published").iter() {
+        let bytes = STANDARD.decode(&event.content).expect("base64");
+        assert!(!bytes.windows(32).any(|w| w == PROFILE));
+    }
+}
+
+#[tokio::test]
+async fn a_join_ends_on_the_wrong_row_a_second_scan_or_another_profile() {
+    // The wrong row or "None of these", as for a key.
+    let bus = Bus::new();
+    let ((mut target, _), (mut source, _, _)) = greeted(&bus, join_of(PROFILE)).await;
+    source.heard().await.expect("S8");
+    source.abort(AbortReason::NotMatched).await;
+    assert_eq!(
+        target.go_ahead(&PROFILE).await.unwrap_err(),
+        FlowError::Aborted(AbortReason::NotMatched)
+    );
+
+    // A second valid B1 before the go ends it.
+    let bus = Bus::new();
+    let ((_target, _), (mut source, _, _)) = greeted(&bus, join_of(PROFILE)).await;
+    let (_, scanned) = a_code();
+    bus.inject(valid_b1(&scanned, &Keys::generate(), &[5; 32]));
+    assert_eq!(source.next().await.unwrap_err(), FlowError::TwoAnswers);
+
+    // Another profile: the Source says so before any row.
+    let bus = Bus::new();
+    let ((mut target, _), (source, _, _)) = greeted(&bus, join_of(PROFILE)).await;
+    source.abort(AbortReason::OtherProfile).await;
+    assert_eq!(
+        target.go_ahead(&PROFILE).await.unwrap_err(),
+        FlowError::Aborted(AbortReason::OtherProfile)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_source_drops_the_join_and_both_devices_end_within_thirty_seconds() {
+    // An older Source does not know S6: it never reads it, waits for S1 until B1's thirty seconds run out, and shows no
+    // rows. The new Target hears no S8 and ends: the other device must be updated.
+    let bus = Bus::new();
+    bus.unknown_to_the_peer(MessageType::S6);
+    let (shown, scanned) = a_code();
+    let showing = ShowingSource::open(bus.relays(), shown, Purpose::Link)
+        .await
+        .expect("show");
+    let started = tokio::time::Instant::now();
+    let (target, source) = tokio::join!(
+        async {
+            let (mut target, _) =
+                flow_b::scan(bus.relays(), &scanned, Purpose::Link, join_of(PROFILE)).await?;
+            target.go_ahead(&PROFILE).await
+        },
+        async { showing.knocked().await?.handshake().await }
+    );
+    assert_eq!(
+        source.unwrap_err(),
+        FlowError::Session(SessionError::Timeout)
+    );
+    assert_eq!(target.unwrap_err(), FlowError::OldPeer);
+    assert!(started.elapsed() <= 2 * limits::HANDSHAKE);
+}
+
+#[tokio::test]
+async fn someone_with_the_key_who_answers_first_is_not_vouched_for() {
+    // The Target holds the seven emoji of whoever answered MDK's request first; the Source holds its own. Neither tag
+    // verifies on the other side, so the Target never confirms the attacker's group.
+    let bus = Bus::new();
+    let ((mut target, _), (mut source, _, _)) = greeted(&bus, join_of(PROFILE)).await;
+    let (went, ()) = tokio::join!(target.go_ahead(&PROFILE), async {
+        source.heard().await.expect("S8");
+        source.send_go(go_of(PROFILE)).await.expect("S7");
+    });
+    went.expect("the go");
+    let (t, s) = tokio::join!(
+        target.compare(&[11, 12, 13, 14, 15, 16, 17], b"slot"),
+        source.compare(&[1, 2, 3, 4, 5, 6, 7], b"slot")
+    );
+    assert_eq!((t.expect("S4"), s.expect("S4")), (false, false));
 }

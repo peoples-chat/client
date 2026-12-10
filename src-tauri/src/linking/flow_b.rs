@@ -24,8 +24,8 @@ use zeroize::Zeroizing;
 
 use super::{
     Purpose, Role,
-    flow_a::{Channel, FlowError, Openings, ShownCode},
-    frame::{Frame, Hello},
+    flow_a::{Channel, FlowError, Openings, ShownCode, greeted},
+    frame::Greeting,
     limits::{self, Answers, Deadline, Verdict, WrongTags},
     qr::QrCode,
     schedule::{self, EphemeralKey, SessionKeys, Transcript},
@@ -184,10 +184,10 @@ impl<R: Relays> std::fmt::Debug for Knocked<R> {
 }
 
 impl<R: Relays> Knocked<R> {
-    /// B2 to B5 and the Target's Hello, within thirty seconds of B1. Answers the channel, the Hello and the three emoji
-    /// the user must find among the rows (6.4). The nonce is chosen now, after B1 arrived; a B3 that does not match the
-    /// commitment, or a B5 that does not verify, ends the session.
-    pub async fn handshake(self) -> Result<(Channel<R>, Hello, [u8; 3]), FlowError> {
+    /// B2 to B5 and the Target's greeting (S1, or S6 for a join), within thirty seconds of B1. Answers the channel, the
+    /// greeting and the three emoji the user must find among the rows (6.4). The nonce is chosen now, after B1 arrived; a
+    /// B3 that does not match the commitment, or a B5 that does not verify, ends the session.
+    pub async fn handshake(self) -> Result<(Channel<R>, Greeting, [u8; 3]), FlowError> {
         let Self {
             mut session,
             shown,
@@ -253,26 +253,14 @@ impl<R: Relays> Knocked<R> {
         drop(shown);
         let check = schedule::check_emoji(&keys.check());
         session.establish(&keys);
-        let mut channel = Channel {
+        let (channel, greeting) = greeted(Channel {
             session,
             keys,
             role: Role::Source,
             watch: Some(Openings::B(knocks)),
-        };
-        match channel.expect(MessageType::S1).await {
-            Ok(Frame::Hello(hello)) => {
-                channel.extend(limits::APPROVAL);
-                Ok((channel, hello, check))
-            }
-            Ok(_) => {
-                channel.abort(super::frame::AbortReason::Failed).await;
-                Err(FlowError::Unexpected)
-            }
-            Err(error) => {
-                channel.close().await;
-                Err(error)
-            }
-        }
+        })
+        .await?;
+        Ok((channel, greeting, check))
     }
 
     pub async fn close(self) {
@@ -318,15 +306,16 @@ pub fn rows(real: [u8; 3]) -> ([[u8; 3]; 3], usize) {
 // ----- The Target -----
 
 /// The Target scanned a Source's code: it sends B1 and waits ten seconds for a B2, then answers B3 to each B2 and waits
-/// for the B4 that proves its sender holds the scanned key, within thirty seconds of B1. Then it sends B5 and S1 with
-/// `hello`. Answers the channel and the three emoji to show, which only now may be shown. `NoAnswer` when no B2 came in
-/// time: open the camera again (section 7).
+/// for the B4 that proves its sender holds the scanned key, within thirty seconds of B1. Then it sends B5 and the
+/// greeting: S1 to ask for the key, S6 for a join. Answers the channel and the three emoji to show, which only now may be
+/// shown. `NoAnswer` when no B2 came in time: open the camera again (section 7).
 pub async fn scan<R: Relays>(
     relays: R,
     code: &QrCode,
     purpose: Purpose,
-    hello: &Hello,
+    greeting: impl Into<Greeting>,
 ) -> Result<(Channel<R>, [u8; 3]), FlowError> {
+    let greeting = greeting.into();
     let te = EphemeralKey::generate();
     if !te.agrees_with(&code.shower_pub) {
         return Err(FlowError::BadCode);
@@ -415,7 +404,7 @@ pub async fn scan<R: Relays>(
     };
     let sent = async {
         channel.session.send(MessageType::B5, &tag_t).await?;
-        channel.send(&Frame::Hello(hello.clone())).await
+        channel.send(&greeting.frame()).await
     };
     if let Err(error) = sent.await {
         channel.close().await;
