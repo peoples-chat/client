@@ -637,6 +637,45 @@ describe("the port", () => {
     });
   });
 
+  describe("names the holder's folder from /proc/<pid>/cwd on Linux, as lsof on GitHub's runner does not (#470)", () => {
+    type Answers = { procCwd?: string | null; lsofCwd?: string | null };
+    const holder = ({ procCwd = null, lsofCwd = null }: Answers) => {
+      const asked: string[] = [];
+      const run = (program: string, args: string[]) => {
+        asked.push([program, ...args].join(" "));
+        if (program === "lsof") return args.includes("-iTCP:1500") ? "p4242\ncMainThread\n" : args.join(" ") === "-a -p 4242 -d cwd -Fn" ? lsofCwd : null;
+        if (program === "readlink") return args[0] === "/proc/4242/exe" ? "/usr/bin/node\n" : args[0] === "/proc/4242/cwd" ? procCwd : null;
+        return null;
+      };
+      return { name: portHolder(computer({ run }), 1500), asked };
+    };
+
+    it("first from /proc/<pid>/cwd, also when lsof gives nothing", () => {
+      const linux = holder({ procCwd: "/tmp/peoples-chat-port-one-4u9wDB\n", lsofCwd: "" });
+      expect(linux.name).toBe("node (pid 4242) in /tmp/peoples-chat-port-one-4u9wDB");
+      expect(linux.asked).not.toContain("lsof -a -p 4242 -d cwd -Fn");
+      expect(holder({ procCwd: "/tmp/peoples-chat-port-one-4u9wDB\n", lsofCwd: null }).name).toBe("node (pid 4242) in /tmp/peoples-chat-port-one-4u9wDB");
+      // A folder removed while the process runs in it.
+      expect(holder({ procCwd: "/tmp/gone (deleted)\n" }).name).toBe("node (pid 4242) in /tmp/gone");
+      // /proc wins over lsof when both answer.
+      expect(holder({ procCwd: "/home/me/a\n", lsofCwd: "p4242\nfcwd\nn/home/me/b\n" }).name).toBe("node (pid 4242) in /home/me/a");
+    });
+
+    it("else from lsof's cwd, as on macOS", () => {
+      expect(holder({ lsofCwd: "p4242\nfcwd\nn/Users/me/other-checkout\n" }).name).toBe("node (pid 4242) in /Users/me/other-checkout");
+      expect(holder({ procCwd: "", lsofCwd: "p4242\nfcwd\nn/Users/me/other-checkout\n" }).name).toBe("node (pid 4242) in /Users/me/other-checkout");
+    });
+
+    it("and says nothing about the folder when neither gives it", async () => {
+      expect(holder({}).name).toBe("node (pid 4242)");
+      expect(holder({ procCwd: "\n", lsofCwd: "p4242\n" }).name).toBe("node (pid 4242)");
+      const run = (program: string, args: string[]) => (program === "lsof" && args.includes("-iTCP:1500") ? "p4242\ncnode\n" : null);
+      await expect(start("web", undefined, computer({ portFree: async (n) => n !== 1500, run }), [], undefined, "1500")).rejects.toThrow(
+        "port 1500 is in use by node (pid 4242), probably another `npm run dev`. Stop that one, or choose another port: --port <n>, or PC_DEV_PORT.",
+      );
+    });
+  });
+
   it("is refused for the browser with a device or a relay, and needs the packages", async () => {
     await expect(start("web", "iPhone 17")).rejects.toThrow("the browser takes no device");
     await expect(start("web", undefined, computer(), [], "ws://127.0.0.1:7777")).rejects.toThrow("--relay: the browser has the fake back end");
