@@ -4,10 +4,9 @@
 # Differences, secrets and variables: docs/release/README.md. Checked by src/release.test.ts.
 name: Build and Release
 
+# A full build only for a release (a version tag) or by hand: not on every push to main (Brian, 2026-12-11).
 on:
   push:
-    branches:
-      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -756,66 +755,6 @@ jobs:
           releaseName: ${{ github.ref_name }}
           track: ${{ vars.PLAY_TRACK || 'internal' }}
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
-
-  # =============================================================================
-  # Development Release (Pre-release)
-  # =============================================================================
-  release-dev:
-    name: Create Dev Release
-    needs: [config, build-desktop, build-android]
-    if: needs.config.outputs.publish == 'true' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
-    steps:
-      - name: Download desktop artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          path: artifacts
-          pattern: desktop-*
-          merge-multiple: false
-
-      - name: Download Android artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        continue-on-error: true
-        with:
-          name: android-build
-          path: artifacts/android-build
-
-      - name: Display artifacts structure
-        run: find artifacts -type f | head -50
-
-      - name: Create dev release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          short="${GITHUB_SHA:0:7}"
-          tag="dev-$short"
-          date="$(date +'%Y-%m-%d')"
-          cat > "$RUNNER_TEMP/notes.md" << EOF
-          ## ⚠️ Development Build
-
-          **This is an automated development build and has not been thoroughly tested.**
-
-          Use at your own risk. For stable releases, please use a versioned release (e.g., \`v1.0.0\`).
-
-          ---
-
-          **Build Information:**
-          - Commit: [\`$short\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)
-          - Branch: \`$GITHUB_REF_NAME\`
-          - Date: $date
-          - Workflow: [$GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
-          EOF
-          files=()
-          while IFS= read -r -d '' file; do files+=("$file"); done < <(
-            find artifacts -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' \
-              -o -name '*.apk' -o -name '*.aab' \) -print0)
-          gh release view "$tag" > /dev/null 2>&1 ||
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Dev Build - $date ($short)" --notes-file "$RUNNER_TEMP/notes.md"
-          gh release upload "$tag" --clobber "${files[@]}"
 
   # =============================================================================
   # Stable Release

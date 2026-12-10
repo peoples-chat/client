@@ -1,10 +1,9 @@
 name: Verify
 
 # Linux, not macOS: GitHub's macOS runners are short on capacity, and agents verify on a Mac already.
+# On the pull request only: it guards main, and the push after the merge would test the same code again (Brian, 2026-12-11).
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
 
 concurrency:

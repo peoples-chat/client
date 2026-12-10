@@ -180,7 +180,6 @@ report format of their own here: their symbol files are kept for a debugger.
 | `build-ios-simulator` | every run | Unsigned simulator app |
 | `build-android` | every run | Branch and by hand: debug APK. Tag: release APK and AAB, signed with the upload key when its secrets are set, else unsigned. May fail without failing the run, as in the reference |
 | `upload-play` | tag, when publishing, with its secrets | The signed AAB to a Google Play testing track |
-| `release-dev` | `main`, when publishing | GitHub pre-release `dev-<commit>` |
 | `release-stable` | tag, when publishing | GitHub release |
 
 ## Secrets and variables
@@ -201,7 +200,7 @@ None is set by this proposal. Certificates, profiles and the API key are base64.
 
 | Variable | Jobs | What it is |
 | --- | --- | --- |
-| `PUBLISH_RELEASES` | `config`, and through it `release-dev`, `release-stable` and the upload steps | `true` turns publishing on. Anything else, or unset, is off |
+| `PUBLISH_RELEASES` | `config`, and through it `release-stable` and the upload steps | `true` turns publishing on. Anything else, or unset, is off |
 | `APPLE_TEAM_ID` | `build-ios-appstore` (and `config`, for both store jobs) | Team ID. Not confidential: every signed app shows it |
 | `APPLE_SIGNING_IDENTITY` | `build-macos-appstore` | Name of the distribution certificate |
 | `APPLE_INSTALLER_IDENTITY` | `build-macos-appstore` | Name of the installer certificate |
@@ -369,7 +368,7 @@ Added 2026-12-04 at Brian's request. Play signs the app with its own app key (Pl
 Each version gets its own `versionCode` from the version number (Tauri: major × 1,000,000 + minor × 1,000 + patch), so
 every release needs a new version, as Play refuses a code twice.
 
-### `release-dev` and `release-stable`
+### `release-stable`
 
 - No checkout: they need nothing from the repository. The short commit is the first seven characters of `GITHUB_SHA` instead
   of `git rev-parse --short`, and it, the date and the version are made in the release step.
@@ -377,7 +376,7 @@ every release needs a new version, as Play refuses a code twice.
 - Store artifacts are downloaded only when their job succeeded, instead of with `continue-on-error`, so a failed download
   fails the release. The Android download keeps `continue-on-error`, as that job may fail.
 - The file patterns `.app.tar.gz` and `.nsis.zip` are gone; this build makes neither.
-- `release-dev` runs only on `main` (reference: every run, so a tag too), and also waits for `build-android`.
+- There is no `release-dev` and no build on a push to `main` (Brian, 2026-12-11): the workflow runs for a version tag or by hand only, and Verify runs on the pull request only.
 - `release-stable` runs only on a tag (reference: every run), also waits for `build-android`, and runs when a store job was
   skipped, but not when one failed. It requires the tag to exist (`--verify-tag`). Its text names only the store uploads
   that happened.

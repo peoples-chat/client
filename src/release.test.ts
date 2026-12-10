@@ -127,19 +127,20 @@ describe.each(proposals)("%s", (_, source, withSymbols) => {
   const job = (name: string) => jobs[name] as Job;
   const steps = Object.entries(jobs).flatMap(([name, { steps }]) => steps.map((step) => ({ job: name, ...step })));
   const signed = ["build-macos-appstore", "build-ios-appstore"];
-  const reference = ["build-desktop", ...signed, "build-android", "release-dev", "release-stable"];
+  const reference = ["build-desktop", ...signed, "build-android", "release-stable"];
 
   it("has the reference's jobs, and three more", () => {
-    expect(Object.keys(jobs)).toEqual(["config", "build-desktop", ...signed, "build-ios-simulator", "build-android", "upload-play", "release-dev", "release-stable"]);
+    expect(Object.keys(jobs)).toEqual(["config", "build-desktop", ...signed, "build-ios-simulator", "build-android", "upload-play", "release-stable"]);
     expect(Object.keys(jobs)).toEqual(expect.arrayContaining(reference));
     for (const { steps } of Object.values(jobs)) {
       for (const step of steps) expect([step.name, Boolean(step.run) !== Boolean(step.uses)]).toEqual([step.name, true]);
     }
   });
 
+  // Brian, 2026-12-11: a full build for a release or by hand, not on every push to main.
   it("runs on the decided triggers", () => {
     expect(workflow.on).toEqual({
-      push: { branches: ["main"], tags: ["v*"] },
+      push: { tags: ["v*"] },
       workflow_dispatch: null,
     });
   });
@@ -209,7 +210,7 @@ describe.each(proposals)("%s", (_, source, withSymbols) => {
   it("publishes only when PUBLISH_RELEASES is true", () => {
     expect(source.match(/vars\.PUBLISH_RELEASES/g)).toHaveLength(1);
     expect(source).toContain("vars.PUBLISH_RELEASES == 'true'");
-    for (const name of ["release-dev", "release-stable"]) {
+    for (const name of ["release-stable"]) {
       expect(job(name).if).toContain("needs.config.outputs.publish == 'true'");
       expect(job(name).permissions).toEqual({ contents: "write" });
     }
@@ -217,7 +218,7 @@ describe.each(proposals)("%s", (_, source, withSymbols) => {
     expect(store.map((step) => step.job)).toEqual([...signed.slice(0, 1), ...signed.slice(0, 1), ...signed.slice(1), ...signed.slice(1)]);
     for (const step of store) expect(step.if).toContain("needs.config.outputs.upload == 'true'");
     expect(workflow.permissions).toEqual({ contents: "read" });
-    expect(steps.filter(({ run }) => /gh release/.test(run ?? "")).map((step) => step.job)).toEqual(["release-dev", "release-stable"]);
+    expect(steps.filter(({ run }) => /gh release/.test(run ?? "")).map((step) => step.job)).toEqual(["release-stable"]);
   });
 
   it("keeps secrets out of commands, logs and the runner's home", () => {
