@@ -306,7 +306,7 @@ Custom events raise no push, so a guardian who never opens the app looks unreach
 
 In plain words: the new phone shows a code. The owner calls a guardian and reads it out. The guardian makes sure it is really the owner, opens "Help someone recover", picks the owner, types the code and presses "Release share". The two phones use the code to build a private channel that nobody in between can enter, and the share crosses it. The new phone then shows a new code for the next guardian. After three, the owner types the six words.
 
-**Session events.** Short-lived Nostr events between throwaway keys, provisionally kind `24470` (the ephemeral range, which relays pass on but do not store). They go to the app's built-in relays. They carry no account identifiers in the clear.
+**Session events.** Short-lived Nostr events between throwaway keys, provisionally kind `24470` (the ephemeral range, which relays pass on but do not store). They go to the app's built-in relays. They carry no account identifiers in the clear. *The app's built-in relays refuse the linking kind 24910 (docs/device-linking-protocol.md 6.14, 10 December 2026), and may refuse this kind too: recovery sessions use the same rendezvous relays and the same rule (a refusal is not an outage), and the kind must be tried against the relays before release.*
 
 **The exchange.** A balanced PAKE keyed by the code. We propose CPace (draft-irtf-cfrg-cpace, with the RFC Editor as of 2026) with SPAKE2 (RFC 9382) as the alternative; see reviewer item 5.
 

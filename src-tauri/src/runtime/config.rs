@@ -23,6 +23,9 @@ pub enum SecretStorage {
 #[derive(Clone)]
 pub struct RuntimeConfig {
     pub relays: Vec<String>,
+    /// Relays known to carry a handover's ephemeral events (device linking), which the runtime's may refuse. Empty
+    /// where the app must contact no relay but its own (development and tests).
+    pub rendezvous_relays: Vec<String>,
     pub deployment: MarmotDeployment,
     pub secrets: SecretStorage,
     /// `Frozen` is for short background passes: they must not move the durable cursor past events they had no time to
@@ -37,6 +40,7 @@ impl RuntimeConfig {
     pub fn production() -> Self {
         Self {
             relays: deployment::runtime_relays(),
+            rendezvous_relays: deployment::rendezvous_relays(),
             deployment: deployment::deployment(),
             secrets: SecretStorage::Keychain,
             cursor: CursorPersistence::Advance,

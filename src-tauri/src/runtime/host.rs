@@ -22,6 +22,8 @@ pub struct OpenRuntime {
     pub runtime: MarmotAppRuntime,
     /// The relays it was opened with.
     pub relays: Vec<String>,
+    /// The relays a handover uses besides those (`RuntimeConfig::rendezvous_relays`).
+    pub rendezvous_relays: Vec<String>,
     /// The accounts and their secret store, which MDK does not hand out.
     pub home: AccountHome,
 }
@@ -128,6 +130,7 @@ fn open(app_data: &Path, config: &RuntimeConfig) -> Result<OpenRuntime, RuntimeE
         app,
         runtime,
         relays: config.relays.clone(),
+        rendezvous_relays: config.rendezvous_relays.clone(),
         home,
     })
 }

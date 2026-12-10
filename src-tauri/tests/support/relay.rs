@@ -7,7 +7,7 @@ use std::{
     net::SocketAddr,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU16, Ordering},
     },
     time::Duration,
 };
@@ -36,9 +36,10 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 /// The events of groups: messages and commits.
 const GROUP_EVENT: u16 = 445;
 
-/// Whether the relay answers group events with `OK false`, which is final.
+/// Whether the relay answers group events with `OK false`, which is final; and one more kind it answers so, if any
+/// (0 for none). The relay builder puts "blocked: " before the text, as the White Noise relays answer.
 #[derive(Debug, Default)]
-struct RefuseGroupEvents(Arc<AtomicBool>);
+struct RefuseGroupEvents(Arc<AtomicBool>, Arc<AtomicU16>);
 
 impl WritePolicy for RefuseGroupEvents {
     fn admit_event<'a>(
@@ -46,10 +47,14 @@ impl WritePolicy for RefuseGroupEvents {
         event: &'a Event,
         _: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
-        let refused = event.kind.as_u16() == GROUP_EVENT && self.0.load(Ordering::SeqCst);
+        let kind = event.kind.as_u16();
+        let group = kind == GROUP_EVENT && self.0.load(Ordering::SeqCst);
+        let other = kind != 0 && kind == self.1.load(Ordering::SeqCst);
         Box::pin(async move {
-            if refused {
+            if group {
                 PolicyResult::Reject("refused by the test".to_owned())
+            } else if other {
+                PolicyResult::Reject(format!("kind {kind} is not accepted by this relay"))
             } else {
                 PolicyResult::Accept
             }
@@ -61,6 +66,7 @@ impl WritePolicy for RefuseGroupEvents {
 pub struct TestRelay {
     url: String,
     refuse_group_events: Arc<AtomicBool>,
+    refused_kind: Arc<AtomicU16>,
     offline: watch::Sender<bool>,
     stalled: watch::Sender<bool>,
     _relay: LocalRelay,
@@ -75,9 +81,13 @@ impl TestRelay {
     /// On this port, or on a free one for 0.
     pub async fn start_on(port: u16) -> Self {
         let refuse_group_events = Arc::new(AtomicBool::new(false));
+        let refused_kind = Arc::new(AtomicU16::new(0));
         let relay = LocalRelay::new(
             RelayBuilder::default()
-                .write_policy(RefuseGroupEvents(refuse_group_events.clone()))
+                .write_policy(RefuseGroupEvents(
+                    refuse_group_events.clone(),
+                    refused_kind.clone(),
+                ))
                 .max_filter_limit(FILTER_LIMIT)
                 .rate_limit(RateLimit {
                     notes_per_minute: EVENTS_PER_MINUTE,
@@ -99,6 +109,7 @@ impl TestRelay {
         Self {
             url: format!("ws://{address}"),
             refuse_group_events,
+            refused_kind,
             offline,
             stalled,
             _relay: relay,
@@ -128,6 +139,13 @@ impl TestRelay {
     #[allow(dead_code)] // Not every test binary with this file uses it.
     pub fn refuse_group_events(&self, refuse: bool) {
         self.refuse_group_events.store(refuse, Ordering::SeqCst);
+    }
+
+    /// Answers events of this kind "blocked: kind … is not accepted by this relay" from now on, as the White Noise relays
+    /// answer the device linking kind (#463). 0 takes every kind again.
+    #[allow(dead_code)] // Not every test binary with this file uses it.
+    pub fn refuse_kind(&self, kind: u16) {
+        self.refused_kind.store(kind, Ordering::SeqCst);
     }
 
     pub fn url(&self) -> &str {

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { CodeLinkState } from "../../backend/backend";
 import { fakeSourceCode, fakeTargetCode } from "../../backend/fake/areas/linking";
+import { da } from "../../i18n/locales/da";
 import { translator } from "../../i18n/translate";
 import { endingOf, endReasons, linkRuns, looksLikeLinkCode, platformName } from "./codeLink";
 
@@ -73,6 +74,18 @@ describe("how a link ended", () => {
     expect(t(endingOf("twoAnswers", "old").text)).toBe(
       "Two devices scanned this code. Make sure nobody else can see your screen, then try again.",
     );
+  });
+
+  it("tells no network apart from relays that would not carry the link (#463)", () => {
+    for (const side of ["old", "new"] as const) {
+      expect(t(endingOf("unreachable", side).title)).toBe("Couldn’t reach the network.");
+      expect(t(endingOf("relaysRefused", side).title)).toBe("The link couldn’t get through.");
+      expect(t(endingOf("relaysRefused", side).text)).toContain("Nothing was shared.");
+      expect(endingOf("relaysRefused", side).retry).toBe(true);
+    }
+    const danish = translator("da", da);
+    expect(danish(endingOf("relaysRefused", "old").title)).toBe("Forbindelsen kom ikke igennem.");
+    expect(danish(endingOf("relaysRefused", "old").text)).toContain("Intet blev delt.");
   });
 
   it("names the screen to open when a code of the device's own role was scanned", () => {

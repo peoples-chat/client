@@ -2987,8 +2987,10 @@ export type CodeLinkEndReason =
 "rateLimited" | 
 /**  The account signs with a remote signer: there is no key to send. */
 "remoteSigner" | 
-/**  No relay could be reached. */
+/**  No relay could be reached: no network. */
 "unreachable" | 
+/**  Relays answered, but each refused the link's events: the network is there, no relay would carry it (#463). */
+"relaysRefused" | 
 /**  Another link started on this device. */
 "replaced" | 
 /**

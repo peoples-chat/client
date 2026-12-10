@@ -39,7 +39,7 @@ use super::{
     flow_b::{self, ShowingSource},
     frame::{AbortReason, Frame, Hello, Identity, MAX_DEVICE_NAME_BYTES, MAX_LABEL_BYTES},
     limits::{self, HourlyLimit, LiveSession, LiveSessions},
-    qr::{QrCode, QrError},
+    qr::{MAX_RELAY_HINTS, QrCode, QrError, valid_hint},
     session::{SdkRelays, SessionError, rendezvous_relays},
 };
 use crate::{
@@ -83,8 +83,10 @@ pub enum CodeLinkEndReason {
     RateLimited,
     /// The account signs with a remote signer: there is no key to send.
     RemoteSigner,
-    /// No relay could be reached.
+    /// No relay could be reached: no network.
     Unreachable,
+    /// Relays answered, but each refused the link's events: the network is there, no relay would carry it (#463).
+    RelaysRefused,
     /// Another link started on this device.
     Replaced,
     /// The key arrived and this device is signed in, but MDK did not link it. It can be linked again from the devices
@@ -684,6 +686,7 @@ fn reason(error: FlowError) -> CodeLinkEndReason {
     match error {
         FlowError::Session(SessionError::Timeout) => CodeLinkEndReason::TimedOut,
         FlowError::Session(SessionError::Unreachable) => CodeLinkEndReason::Unreachable,
+        FlowError::Session(SessionError::Refused) => CodeLinkEndReason::RelaysRefused,
         FlowError::NoAnswer => CodeLinkEndReason::NoAnswer,
         FlowError::TwoAnswers => CodeLinkEndReason::TwoAnswers,
         FlowError::Aborted(AbortReason::RemoteSigner) => CodeLinkEndReason::RemoteSigner,
@@ -719,17 +722,70 @@ async fn end<R: super::session::Relays>(
     reason
 }
 
-/// The relays of a session: the app's defaults and the code's hints (6.1).
+/// This device's relays for a session, before the code's hints (6.1, 6.14): the rendezvous relays, which carry the
+/// handover's kind, then the runtime's, then the account's NIP-65 list on the old device. The White Noise relays and
+/// ours refuse kind 24910 (#463), so without the first a link could not get through.
+pub(crate) fn own_relays(
+    rendezvous: &[String],
+    runtime: &[String],
+    account: &[String],
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for relay in rendezvous.iter().chain(runtime).chain(account) {
+        if !out.contains(relay) {
+            out.push(relay.clone());
+        }
+    }
+    out
+}
+
+/// What a device that shows a code names in it: its first two rendezvous relays that a code can carry, so a device with
+/// another list (another version) listens and speaks where this one does.
+pub(crate) fn shown_hints(rendezvous: &[String]) -> Vec<String> {
+    rendezvous
+        .iter()
+        .filter(|relay| valid_hint(relay))
+        .take(MAX_RELAY_HINTS)
+        .cloned()
+        .collect()
+}
+
+/// This device's relays for a session, and the hints a code it shows names.
+async fn own<R: Runtime>(
+    handle: &tauri::AppHandle<R>,
+    account: Option<&crate::scope::ScopeAccount>,
+) -> Result<(Vec<String>, Vec<String>), CodeLinkEndReason> {
+    let runtime = handle.state::<AppRuntime>();
+    let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
+    let account_relays = match account {
+        Some(account) => match accounts::resolve(&lease, &account.account_ref).await {
+            Ok(item) => lease
+                .app
+                .account_relay_list_status(&item.label)
+                .map(|lists| lists.nip65.relays)
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
+        },
+        None => Vec::new(),
+    };
+    Ok((
+        own_relays(&lease.rendezvous_relays, &lease.relays, &account_relays),
+        shown_hints(&lease.rendezvous_relays),
+    ))
+}
+
+/// The relays of a session: this device's (`own_relays`) and the code's hints (6.1).
 async fn relays<R: Runtime>(
     handle: &tauri::AppHandle<R>,
+    account: Option<&crate::scope::ScopeAccount>,
     hints: &[String],
 ) -> Result<SdkRelays, CodeLinkEndReason> {
-    let defaults = {
-        let runtime = handle.state::<AppRuntime>();
-        let lease = runtime.lease().map_err(|_| CodeLinkEndReason::Failed)?;
-        lease.relays.clone()
-    };
-    SdkRelays::connect(&rendezvous_relays(&defaults, hints))
+    let (own, _) = own(handle, account).await?;
+    connect(&own, hints).await
+}
+
+async fn connect(own: &[String], hints: &[String]) -> Result<SdkRelays, CodeLinkEndReason> {
+    SdkRelays::connect(&rendezvous_relays(own, hints))
         .await
         .map_err(|_| CodeLinkEndReason::Unreachable)
 }
@@ -743,8 +799,9 @@ async fn target<R: Runtime>(
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
     // A new code, with a new key and secret, every two minutes, until one is answered.
     let channel = loop {
-        let shown = ShownCode::new(vec![]);
-        let relays = run.guard(relays(handle, &[])).await??;
+        let (own, hints) = run.guard(own(handle, None)).await??;
+        let shown = ShownCode::new(hints);
+        let relays = run.guard(connect(&own, &[])).await??;
         let showing = run
             .guard(Showing::open(relays, shown, Purpose::Link))
             .await?
@@ -772,7 +829,7 @@ async fn target_scans<R: Runtime>(
     code: QrCode,
     hello: Hello,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
-    let relays = run.guard(relays(handle, &code.relay_hints)).await??;
+    let relays = run.guard(relays(handle, None, &code.relay_hints)).await??;
     let (channel, check) = run
         .guard(flow_b::scan(relays, &code, Purpose::Link, &hello))
         .await?
@@ -1050,7 +1107,9 @@ async fn source<R: Runtime>(
     code: QrCode,
     account: crate::scope::ScopeAccount,
 ) -> Result<CodeLinkState, CodeLinkEndReason> {
-    let relays = run.guard(relays(handle, &code.relay_hints)).await??;
+    let relays = run
+        .guard(relays(handle, Some(&account), &code.relay_hints))
+        .await??;
     let (mut channel, hello) = run
         .guard(flow_a::scan(relays, &code, Purpose::Link))
         .await?
@@ -1108,8 +1167,9 @@ async fn source_shows<R: Runtime>(
         return Err(CodeLinkEndReason::RemoteSigner);
     }
     let knocked = loop {
-        let shown = ShownCode::source(vec![]);
-        let relays = run.guard(relays(handle, &[])).await??;
+        let (own, hints) = run.guard(own(handle, Some(&account))).await??;
+        let shown = ShownCode::source(hints);
+        let relays = run.guard(connect(&own, &[])).await??;
         let showing = run
             .guard(ShowingSource::open(relays, shown, Purpose::Link))
             .await?

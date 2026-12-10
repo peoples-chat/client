@@ -261,7 +261,7 @@ Terms: **Source** is the old device, which holds the key. **Target** is the new 
 - **Keys.** Each side generates a fresh Nostr key per session and signs its events with it. These keys authenticate nothing; they exist so relays accept the events.
 - **Tags.** `["x", <rid hex>]` on the first message of a session, `["p", <peer's one-time key>]` after that, and `["expiration", <time>]` on all.
 - **Content.** Base64 of `version (1) ‖ type (1) ‖ body`. After the handshake, bodies are sealed frames (6.5).
-- **Relays.** The app's built-in default relays, at least two. The QR code may add up to two more. Each message goes to all of them and duplicates are dropped by event id.
+- **Relays.** The app's built-in default relays, at least two. The QR code may add up to two more. Each message goes to all of them and duplicates are dropped by event id. *As built (#463):* the rendezvous relays known to carry the kind come first, then the app's defaults, then the account's relays on the old device; the device that shows a code names its rendezvous relays in it. See 6.14, "Real relays".
 - **Liveness.** Ephemeral events reach only live subscribers. The device that shows the code subscribes before it shows anything, and the device that scans speaks first.
 
 **QR content, both flows.** Plain text, not a link, so the system camera and other apps do nothing with it:
@@ -451,7 +451,7 @@ This document named the fields but left their byte layout open. `src-tauri/src/l
 - **Bind tag (6.7).** The role is one byte, as the QR flag: 0 Target, 1 Source.
 - **Checks before S3.** The Target derives the public key from the secret and refuses a secret that is not a valid key or whose public key differs from the one named.
 
-**Gap found while building (#1016).** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays before release (task #1020 could not: it publishes nothing to public relays, see 6.14); until then a session succeeds when at least one relay takes each message.
+**Gap found while building (#1016).** The White Noise relays among the app's defaults accept only the event kinds White Noise needs (`src-tauri/src/runtime/deployment.rs`), so they may refuse kind 24910. Then only `relay.peoples.chat` of the three defaults would carry a link, and "at least two" (6.1) would not hold. This must be checked against the real relays before release (task #1020 could not: it publishes nothing to public relays, see 6.14); until then a session succeeds when at least one relay takes each message. *Checked on 10 December 2026: all three defaults refuse it. The rule that followed is in 6.14, "Real relays" (#463).*
 
 ### 6.11 Flow A, as built (#1017)
 
@@ -516,7 +516,29 @@ Gaps and deviations found by these tests, for reviewers:
 - **The words of a declined link.** After "No, stop" on the new device (S5 "declined"), the old device says the link was stopped on the other device (`cancelledElsewhere`), not "declined"; the new device says "declined". Both are right for their side; section 9 has no line for either.
 - **S1's platform was empty from a new computer.** Its screen showed the first code before it knew its own system; it now waits for it (fixed in `LinkThisDevice.tsx`). The platform remains a claim, only shown (6.4).
 - **A code of the wrong role** is refused by the scanner before anything starts, so nothing reaches the other device and the screen that shows its code goes on, as section 7 asks.
-- **Real relays (gap of 6.10) not checked.** Whether the White Noise relays among the defaults take kind 24910 still has to be tried against them before release. The factory publishes nothing to public relays, so these tests use the local relay only, which takes every kind.
+- **Real relays (gap of 6.10) not checked.** Whether the White Noise relays among the defaults take kind 24910 still has to be tried against them before release. The factory publishes nothing to public relays, so these tests use the local relay only, which takes every kind. *Checked since, see below.*
+
+**Real relays (#463).** Release 0.1.9 could not link: an iPhone linking a Mac ended with "Couldn't reach the network. Nothing was shared." (#403). A link session used the runtime's relays only (`lease.relays`, which are the inbox relays of `runtime/deployment.rs`: relay.us.whitenoise.chat, relay.eu.whitenoise.chat, relay.peoples.chat), for a new account and a signed-in one alike, and the code named no hints, so nos.lol and relay.primal.net were never in it. All three refuse kind 24910. A subscription was still taken, so the device that showed a code went on showing it; the first message of the device that scanned came back `OK false` from every relay, and a publish that no relay took was reported as `Unreachable`, whatever the relays had said.
+
+The foreman's publish test on 10 December 2026 (a throwaway key, one ephemeral event of each kind per relay, approved by Brian):
+
+| Relay | kind 24910 (linking) | kind 24133 (NIP-46, control) |
+| --- | --- | --- |
+| relay.us.whitenoise.chat | refused: "blocked: kind 24910 is not accepted by this relay" | accepted |
+| relay.eu.whitenoise.chat | refused: same | accepted |
+| whitenoise.nostrdev.com | refused: "event kind blocked by relay" | refused |
+| nos.lol | accepted | accepted |
+| relay.primal.net | accepted | accepted |
+| relay.peoples.chat | refused: "blocked: this relay only carries Marmot messaging events" | refused |
+
+The rule from now on:
+
+- **Which relays.** A session uses, in this order and without repeats: the *rendezvous relays* (`RENDEZVOUS_RELAYS` in `src-tauri/src/runtime/deployment.rs`, today nos.lol and relay.primal.net, with the date of this test), the runtime's relays, on the old device the account's NIP-65 relays, and the code's hints. The rendezvous relays are part of the runtime's configuration (`RuntimeConfig::rendezvous_relays`): the released app has them, development builds and tests have none, so they contact no public relay.
+- **The code carries them.** The device that shows a code names its first two rendezvous relays as the code's two hints (6.1), so a device with another list, such as another version, listens and speaks on the same ones. This makes the code longer by the two addresses.
+- **At least one relay.** A subscription is live once one relay confirmed it (`EOSE`); a message is sent once one relay took it (`OK true`). Relays that refuse are passed over.
+- **A refusal is not an outage.** A relay's `OK false` (its message begins with a NIP-01 prefix such as `blocked:`) and a `CLOSED` subscription are refusals. When no relay took a message or a subscription and at least one refused it, the session ends `Refused`, and the screens say "The link couldn't get through" (`relaysRefused`). Only when no relay answered at all (none connected, none answered in time) is it `Unreachable`, "Couldn't reach the network".
+- **Tests.** `linking/tests.rs` runs sessions over relays in the test process that refuse the kind with `blocked:`, beside one that takes it, all refusing, and none listening; `linking/command_tests.rs` links two installations of the app whose own relay refuses the kind and whose rendezvous relay takes it, and ends with `relaysRefused` when there is none.
+- **Recovery** (`docs/recovery-protocol.md`, kind 24470) has no code yet. When it is built on this base, it takes the same rule; its kind must be tried against the relays as 24910 was.
 
 ## 7. Failure cases
 
@@ -688,7 +710,7 @@ After the user confirms on the Source, the Source sends `tag_s` and the Target a
 - **A check in the other direction in flow A.** For example the same three emoji, shown on the old device and found on the new one. One more step for every user; one more thing a phisher must ask for; and both flows would then look alike.
 - **Scanning with a computer's camera.** Flow B with a laptop as the new device means holding a phone screen up to a webcam. Not tested in this app's desktop build.
 - **Which device answers MDK's request.** MDK takes the first Answer from any linked device. Step 6.7.4 only works when the Source answers. Can the app make the Source answer first, or must it fall back?
-- **Default relays as rendezvous.** A user who removed the defaults still connects to them for the minutes of a link. Acceptable?
+- **Default relays as rendezvous.** A user who removed the defaults still connects to them for the minutes of a link. Acceptable? Since #463 the same holds for the rendezvous relays (nos.lol, relay.primal.net, 6.14).
 - **One kind and one label prefix with guardian recovery.** `docs/recovery-protocol.md` proposes kind `24470` and labels under `peoples.chat/session/v1/`; this document proposes `24910` and `peoples.chat/handover/v1/`. One of each should be chosen before either is built.
 - **The phone as a signer for the laptop** (4.5), so the key never leaves the phone. Worth a later study?
 - **A delay before a new device gets history**, so a wrongly linked device can be removed first.

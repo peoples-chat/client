@@ -771,6 +771,9 @@ export const da: Translation = {
   "devices.code-remote-signer": "Der er ingen nøgle at sende.",
   "devices.code-remote-signer-text": "Denne profil signerer med en signer-app. Log ind på den nye enhed med den signer-app i stedet.",
   "devices.code-unreachable": "Kunne ikke nå netværket.",
+  "devices.code-refused": "Forbindelsen kom ikke igennem.",
+  "devices.code-refused-text":
+    "Du er online, men de tjenester, der bringer forbindelsen mellem dine enheder, afviste den. Intet blev delt. Prøv igen senere.",
   "devices.code-replaced": "En anden forbindelse blev startet på denne enhed.",
   "devices.code-link-failed-old": "Den nye enhed har din profil, men er ikke forbundet endnu.",
   "devices.code-link-failed-old-text": "Åbn Forbundne enheder på den nye enhed for at forbinde den, og sammenlign emojierne der og her.",

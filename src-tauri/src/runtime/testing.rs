@@ -59,6 +59,7 @@ pub fn config(relays: Vec<String>, secrets: MemorySecretStore) -> RuntimeConfig 
     storage_sqlite::relax_storage_for_test_process();
     RuntimeConfig {
         relays,
+        rendezvous_relays: Vec::new(),
         deployment: MarmotDeployment::neutral(),
         secrets: SecretStorage::Custom(Arc::new(secrets)),
         cursor: CursorPersistence::Advance,

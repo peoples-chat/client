@@ -256,6 +256,9 @@ export const devices = {
   "code-remote-signer": "There is no key to send.",
   "code-remote-signer-text": "This profile signs with a signer app. Sign in on the new device with that signer app instead.",
   "code-unreachable": "Couldn’t reach the network.",
+  "code-refused": "The link couldn’t get through.",
+  "code-refused-text":
+    "You’re online, but the services that pass the link between your devices turned it away. Nothing was shared. Try again later.",
   "code-replaced": "Another link started on this device.",
   "code-link-failed-old": "The new device has your profile, but isn’t linked yet.",
   "code-link-failed-old-text": "Open Linked devices on the new device to link it, and compare the emoji there and here.",
